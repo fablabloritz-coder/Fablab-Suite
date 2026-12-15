@@ -1011,7 +1011,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         body = self.admin.get('/').get_data(as_text=True)
         # Une seule règle : la pastille de compte de l'en-tête.
         self.assertIn('lz-compte-pastille', body)
-        self.assertIn('Se déconnecter', body)
+        self.assertIn('Quitter le poste', body)
+        self.assertIn('data-fs-quitter-poste', body)
         self.assertIn('/admin/logout', body)
         self.assertIn('>admin<', body)
         self.assertNotIn('lz-connexion', body)

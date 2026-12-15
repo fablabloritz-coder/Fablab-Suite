@@ -17,6 +17,8 @@
 <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.css') }}">
 <script src="{{ url_for('fabsuite_profil.static', filename='fabsuite-anim.js') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+<script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
 </head>
 <body>
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
@@ -64,7 +66,7 @@
               <span class="fi-nom">{{ admin_name }}</span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end fi-sous-menu">
-              <li><a class="dropdown-item" href="/admin/logout"><i class="bi bi-box-arrow-right me-1"></i>Déconnexion</a></li>
+              <li><a class="dropdown-item" href="/admin/logout" data-fs-quitter-poste><i class="bi bi-box-arrow-right me-1"></i>Quitter le poste</a></li>
             </ul>
           </li>
         {% else %}

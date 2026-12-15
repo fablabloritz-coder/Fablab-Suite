@@ -1739,7 +1739,7 @@ load_env() {
     set_env_var "FABSUITE_SESSION_SECRET" "$FABSUITE_SESSION_SECRET"
     echo "Generated FABSUITE_SESSION_SECRET in $ENV_FILE"
   fi
-  FABSUITE_SHARED_SESSION_HOURS="${FABSUITE_SHARED_SESSION_HOURS:-12}"
+  FABSUITE_SHARED_SESSION_HOURS="${FABSUITE_SHARED_SESSION_HOURS:-24}"
   set_env_var "FABSUITE_SHARED_SESSION_HOURS" "$FABSUITE_SHARED_SESSION_HOURS"
   # Niveau 3 : chaque application a son nom (fabhome.domaine, pretgo.domaine).
   # Le cookie commun doit alors couvrir le domaine, sinon le navigateur ne

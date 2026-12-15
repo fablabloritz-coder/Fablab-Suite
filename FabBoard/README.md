@@ -628,6 +628,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.23.2 — 2026-12-15
+
+#### Le poste reste connecté toute la journée
+
+- La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.
+- Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.
+- Le verrou des réglages de 30 minutes reste limité aux paramètres ; l'écran et ses widgets ne demandent jamais le mot de passe.
+- Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé.
+
+---
+
 ### v3.23.1 — 2026-12-15
 
 #### Brouillon de saisie fiabilisé

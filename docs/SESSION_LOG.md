@@ -6,7 +6,34 @@ action imperative.
 
 ---
 
-## 2026-12-15 — Brouillon de saisie fiabilisé et nouveau prêt PretGo vierge
+## 2026-12-15 — Session de poste jusqu'à « Quitter le poste »
+
+**Objectif** : un poste se connecte une fois pour la journée et reste connecté jusqu'à « Quitter le poste », sans code court, sans verrou automatique et sans nouvelle demande pendant la journée ; le verrou des réglages de 30 minutes reste limité aux réglages.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : `SESSION_IDLE_DEFAULT_MINUTES` passe à 1440 (24 h) et `SHARED_SESSION_DEFAULT_HOURS` à 24 ; cookie de session permanent (`SESSION_PERMANENT` et `PERMANENT_SESSION_LIFETIME` alignés sur la même durée, lus depuis `FABSUITE_SESSION_IDLE_MINUTES`, `0` pour désactiver) posé à la connexion locale, SSO/OIDC et session partagée. La déconnexion revient à `/admin/login?deconnexion=1&next=…` en local ; en SSO, la fin de session fournisseur est conservée.
+- Purge commune des brouillons locaux : `fabsuite:brouillon:` effacé dans `sessionStorage` et `localStorage` par le script partagé (`window.FabSuiteBrouillon.clearAll`), par la page de connexion marquée `deconnexion=1`, et de façon proactive par `profil.js` au clic sur la confirmation.
+- `selecteur.html`, `profil.js`, `profil.css` (cinq copies) : libellé « Quitter le poste » dans le menu, dialogue sobre « Le poste sera verrouillé. » avec les choix « Quitter le poste » et « Annuler ». Le lien de la page mot de passe suit la même confirmation.
+- Cinq applications : menus mis à jour dans `FabHome/templates/launcher.html`, `PretGo/templates/admin_dashboard.html`, `FabInventory/FabInventory/templates/base.html` et `admin/base_admin.html`, et via le sélecteur commun pour Fabtrack, PretGo et FabBoard ; FabInventory charge aussi `profil.css` et `profil.js`.
+- Variables, compose, `.env.example`, `fabsuite-ubuntu.env.example`, `fabsuite-ubuntu.sh`, `README.md`, `SECURITY.md`, `docs/IDENTITY.md`, `docs/APPLICATIONS.md` et READMEs des apps alignés sur 24 h / 1440 minutes.
+- Tests : `tests/test_auth_sessions.py` (défaut 24 h, 2 h et 23 h ouvertes, cookie persistant repris dans un nouveau client, écriture refusée sans session puis acceptée, verrou sans effet sur une mission, déconnexion vers `/admin/login`), `tests/test_session_partagee.py`, `tests/test_profile.py`, `FabInventory/FabInventory/tests/test_session_policy.py`, `Fabtrack/tests/test_write_auth.py` (mission et mouvement de stock après verrou expiré), `PretGo/tests/test_droits_comptoir.py` (prêt, retour et réservation après verrou expiré), `Fabtrack/tests/test_brouillon_navigateur.py` (Annuler garde session et brouillon ; confirmer coupe la session côté serveur et vide les brouillons des deux stockages).
+- Reviews `freebuff_auditor` : lien de la page mot de passe harmonisé, purge mutualisée via `FabSuiteBrouillon.clearAll`, tests retour/réservation/mouvement de stock ajoutés, notes de version adaptées à chaque application.
+- Versions et notes : FabHome 1.44.2, Fabtrack 2.27.2, PretGo 1.37.2, FabBoard 3.23.2, FabInventory 2.22.2 ; changelogs README synchronisés.
+- Captures relues à l'œil : `docs/captures/session-poste/1-fabtrack-menu-quitter-poste.png` et `2-fabtrack-confirmation-quitter-poste.png` (menu et confirmation Fabtrack).
+
+**Vérifié**
+- `ruff check .`, `node --check` de `profil.js` et du script de connexion, contrats `contract_*.py` : OK.
+- Tests ciblés racine (`test_auth_sessions`, `test_session_partagee`, `test_profile`, `test_security_common`, `test_identity`, `test_oidc`) et applications (`profile_selector`, `oidc_sso`, `sso_mode` sur les cinq apps ; `session_policy`, `session_isolation`, `write_auth`, `brouillon_saisie`, `droits_comptoir`, `launcher`) : OK (hors échecs Windows connus `0600` de `test_persistance_connexion` et `test_poste`).
+- Preuve Chromium Fabtrack (`FABSUITE_E2E=1`) : « Quitter le poste » → Annuler conserve la session et le brouillon ; confirmer affiche la connexion, vide `sessionStorage`/`localStorage` et une écriture anonyme répond 401.
+- `changelog_gen.py --check` et `release_notes_gen.py --check` : OK sur les cinq applications.
+
+**Non vérifié**
+- Suites complètes des applications sous Windows (échecs propres à Windows déjà connus) ; la CI Linux tranche.
+- Les cinq scénarios Playwright (`tests/e2e/run_smoke.py`) passent en local (9 tests, code 0) avant les derniers ajustements de la page mot de passe ; la CI rejoue l'ensemble sur la PR et reste la référence.
+- Parcours manuel sur le serveur réel : fermeture/réouverture du vrai navigateur, SSO FabDesk, postes de comptoir.
+- Vérification visuelle limitée à Fabtrack (menu et confirmation) : les quatre autres applications n'ont pas été capturées à l'œil, même si leurs gabarits et sélecteurs sont couverts par les tests ciblés.
+
+**Prochaine action** : sur le serveur réel, se connecter une fois le matin, fermer puis rouvrir le navigateur et vérifier que le poste reste connecté jusqu'à « Quitter le poste ».
 
 **Objectif** : ne plus perdre la saisie Fabtrack (référent, surface, grammage, actions multiples) quand la connexion admin s'ouvre, et faire repartir un nouveau prêt PretGo sans la personne ni les objets du précédent.
 

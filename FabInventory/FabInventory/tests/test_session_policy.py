@@ -1,8 +1,9 @@
-"""Politique de session FabInventory : 2 h d'inactivité, sans verrou par page.
+"""Politique de session FabInventory : 24 h d'inactivité, sans verrou par page.
 
 C'est la règle commune fournie par `fabsuite_core.auth.init_session_policy` :
 
-- `FABSUITE_SESSION_IDLE_MINUTES` (120 minutes par défaut, `0` désactive) ;
+- `FABSUITE_SESSION_IDLE_MINUTES` (1440 minutes par défaut, `0` désactive) ;
+- le cookie est persistant : fermer le navigateur ne déconnecte pas ;
 - une seule connexion administrateur ouvre toutes les pages `/admin`, y
   compris `/admin/settings` : aucun mot de passe n'est redemandé en route.
 
@@ -61,12 +62,15 @@ class SessionPolicyTests(unittest.TestCase):
 
     # ── inactivité de la session normale ────────────────────────────────────
 
-    def test_defaut_de_deux_heures(self):
+    def test_defaut_de_24_heures(self):
         with mock.patch.dict(os.environ, {IDLE_ENV: ""}):
-            self._age_session(90 * 60)
+            self._age_session(2 * 3600)
             self.assertEqual(self.client.get("/admin/").status_code, 200)
 
-            self._age_session(121 * 60)
+            self._age_session(23 * 3600)
+            self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+            self._age_session(24 * 3600 + 60)
             response = self.client.get("/admin/")
 
         self.assertEqual(response.status_code, 302)
@@ -78,6 +82,28 @@ class SessionPolicyTests(unittest.TestCase):
         page = self.client.get(location)
         self.assertEqual(page.status_code, 200)
         self.assertIn(SESSION_IDLE_MESSAGE, page.get_data(as_text=True))
+
+    def test_session_survit_a_la_fermeture_du_navigateur(self):
+        client = app.test_client()
+        with mock.patch.dict(os.environ, {IDLE_ENV: ""}):
+            response = client.post(
+                "/admin/login",
+                data={"username": "admin", "password": PASSWORD},
+            )
+            self.assertEqual(response.status_code, 302)
+            entetes = "; ".join(response.headers.getlist("Set-Cookie"))
+            self.assertIn("Expires=", entetes)
+            self.assertEqual(app.config["SESSION_PERMANENT"], True)
+            self.assertAlmostEqual(
+                app.config["PERMANENT_SESSION_LIFETIME"].total_seconds(),
+                24 * 3600,
+                delta=2,
+            )
+            cookie = client.get_cookie(app.config["SESSION_COOKIE_NAME"])
+            self.assertIsNotNone(cookie)
+            nouveau = app.test_client()
+            nouveau.set_cookie(cookie.key, cookie.value)
+            self.assertEqual(nouveau.get("/admin/").status_code, 200)
 
     def test_variable_surcharge_la_duree(self):
         with mock.patch.dict(os.environ, {IDLE_ENV: "5"}):

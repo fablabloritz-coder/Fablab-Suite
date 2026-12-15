@@ -29,7 +29,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial, wraps
 from urllib.parse import quote, urlsplit
 
@@ -134,13 +134,13 @@ LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_WINDOW_MINUTES = LOGIN_WINDOW_SECONDS // 60
 
-# Expiration de session par inactivité. Un poste partagé (salle informatique)
-# ne doit pas laisser une session administrateur ouverte indéfiniment, mais
-# deux heures laissent le temps de remplir une fiche sans être déconnecté en
-# pleine saisie. Les réglages sensibles ont leur propre verrou court.
+# Expiration de session par inactivité. Un poste se connecte une fois pour la
+# journée et reste connecté jusqu'à « Quitter le poste » : 24 h par défaut,
+# le temps de couvrir une journée de travail sans nouvelle demande. Les
+# réglages sensibles ont leur propre verrou court.
 # La valeur est lue à chaque requête : 0 désactive l'expiration.
 SESSION_IDLE_ENV = "FABSUITE_SESSION_IDLE_MINUTES"
-SESSION_IDLE_DEFAULT_MINUTES = 120
+SESSION_IDLE_DEFAULT_MINUTES = 24 * 60
 SESSION_IDLE_MESSAGE = "Session expirée après inactivité. Reconnectez-vous."
 _LAST_ACTIVITY_KEY = "last_activity"
 
@@ -654,13 +654,35 @@ _LOGIN_TEMPLATE = """<!doctype html>
   {% if forgot_url %}<a class="forgot" href="{{ forgot_url }}">Mot de passe oublié ?</a>{% endif %}
   <a class="back" href="{{ back_url }}">← Retour à l'application</a>
   <p class="note">L'administration sert à configurer {{ brand }}.<br>Son usage courant reste accessible sans connexion.</p>
-</main></body></html>
+</main>
+<script>
+(function () {
+  // La sortie du poste revient ici avec deconnexion=1 : aucun brouillon
+  // de saisie ne doit rester pour la personne suivante.
+  if (!/[?&]deconnexion=1/.test(location.search)) return;
+  [window.sessionStorage, window.localStorage].forEach(function (mem) {
+    try {
+      Object.keys(mem).forEach(function (key) {
+        if (key.indexOf('fabsuite:brouillon:') === 0) mem.removeItem(key);
+      });
+    } catch (e) {}
+  });
+  try {
+    var propre = location.search
+      .replace(/([?&])deconnexion=1&?/, '$1')
+      .replace(/[?&]$/, '');
+    history.replaceState(null, '', location.pathname + propre + location.hash);
+  } catch (e) {}
+})();
+</script>
+</body></html>
 """
 
 _PASSWORD_TEMPLATE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mot de passe — {{ brand }}</title><style>{{ style }}</style></head>
+<title>Mot de passe — {{ brand }}</title><style>{{ style }}</style>
+<link rel="stylesheet" href="/fabsuite/profil/profil.css"></head>
 <body>
 <main class="card">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
@@ -711,9 +733,10 @@ _PASSWORD_TEMPLATE = """<!doctype html>
       <p class="hint">Tapez le même mot de passe une seconde fois.</p></div>
     <button type="submit">Enregistrer</button>
   </form>
-  <a class="logout" href="{{ logout_url }}">Se déconnecter</a>
+  <a class="logout" href="{{ logout_url }}" data-fs-quitter-poste>Quitter le poste</a>
   {% endif %}
-</main></body></html>
+</main>
+<script src="/fabsuite/profil/profil.js" defer></script></body></html>
 """
 
 _UNLOCK_TEMPLATE = """<!doctype html>
@@ -986,16 +1009,17 @@ _CSRF_SCRIPT = Markup(r"""<script>
   }
   function clearAll() {
     entry = null;
-    var mem = storage();
-    if (!mem) return;
-    try {
-      Object.keys(mem).forEach(function (key) {
-        if (key.indexOf(PREFIX) === 0) mem.removeItem(key);
-      });
-    } catch (e) {}
+    [window.sessionStorage, window.localStorage].forEach(function (mem) {
+      if (!mem) return;
+      try {
+        Object.keys(mem).forEach(function (key) {
+          if (key.indexOf(PREFIX) === 0) mem.removeItem(key);
+        });
+      } catch (e) {}
+    });
   }
   function purgeAfterLogout() {
-    // La déconnexion revient avec deconnexion=1 : rien ne reste pour le
+    // La sortie du poste revient avec deconnexion=1 : rien ne reste pour le
     // prochain utilisateur du poste.
     if (!/[?&]deconnexion=1/.test(location.search)) return;
     clearAll();
@@ -1206,6 +1230,7 @@ _CSRF_SCRIPT = Markup(r"""<script>
   loadEntry();
   window.FabSuiteBrouillon = {
     clear: clear,
+    clearAll: clearAll,
     save: save,
     appliquer: restaurerDynamique,
     valeur: valeur,
@@ -1411,6 +1436,7 @@ def _build_blueprint(
                     _clear_login_failures(ip)
                     session.clear()
                     session["admin_logged_in"] = True
+                    session.permanent = True
                     session[_LAST_ACTIVITY_KEY] = time.time()
                     # Les réglages d'administration redemandent le mot de passe
                     # à la première entrée (0 = verrouillé, voir unlock).
@@ -1447,12 +1473,18 @@ def _build_blueprint(
     def logout():
         _audit("logout")
         session.clear()
-        # Le marqueur demande au navigateur de vider les brouillons de
-        # saisie : sur un poste partagé, le suivant ne doit rien retrouver.
-        separateur = "&" if "?" in login_redirect else "?"
-        # Une seule déconnexion ferme les cinq applications de la suite.
+        # Retour direct à l'écran de connexion ; le marqueur demande au
+        # navigateur de vider les brouillons de saisie : sur un poste partagé,
+        # le suivant ne doit rien retrouver. Une seule sortie ferme les cinq
+        # applications de la suite.
         return delete_shared_session_cookie(
-            redirect(f"{login_redirect}{separateur}deconnexion=1")
+            redirect(
+                url_for(
+                    "fabsuite_admin.login",
+                    deconnexion="1",
+                    next=login_redirect,
+                )
+            )
         )
 
     def _local_name():
@@ -1682,7 +1714,7 @@ def _idle_limit_seconds():
 
     ``FABSUITE_SESSION_IDLE_MINUTES`` est lue à chaque requête : la valeur
     peut être changée sans redémarrer et les tests n'ont pas à recréer l'app.
-    Une valeur illisible retombe sur le défaut de 120 minutes.
+    Une valeur illisible retombe sur le défaut de 24 heures (1440 minutes).
     """
     raw = (os.environ.get(SESSION_IDLE_ENV) or "").strip()
     if not raw:
@@ -1700,6 +1732,18 @@ def _is_static_request():
     return request.endpoint == "static" or request.path.startswith("/static/")
 
 
+def _session_cookie_lifetime():
+    """Durée du cookie de session persistant, alignée sur l'inactivité.
+
+    Le cookie porte une date d'expiration pour survivre à la fermeture du
+    navigateur. Avec 0 (inactivité désactivée), il reste très longtemps valide.
+    """
+    seconds = _idle_limit_seconds()
+    if not seconds:
+        seconds = 365 * 24 * 3600
+    return timedelta(seconds=seconds)
+
+
 def _expire_idle_session(
     login_endpoint="fabsuite_admin.login",
     logout_endpoint="fabsuite_admin.logout",
@@ -1707,9 +1751,10 @@ def _expire_idle_session(
     """Ferme une session authentifiée restée inactive trop longtemps.
 
     L'heure de dernière activité est avancée à chaque requête authentifiée
-    (hors fichiers statiques). À l'expiration, la session est vidée et
-    l'utilisateur revient à la connexion avec un message et un ``next``
-    interne uniquement : jamais une URL externe.
+    (hors fichiers statiques). La session est persistante : le cookie garde
+    sa date d'expiration après la fermeture du navigateur. À l'expiration, la
+    session est vidée et l'utilisateur revient à la connexion avec un message
+    et un ``next`` interne uniquement : jamais une URL externe.
 
     ``login_endpoint`` permet aux applications qui gardent leur propre écran
     de connexion (FabInventory) d'utiliser exactement la même règle.
@@ -1718,8 +1763,18 @@ def _expire_idle_session(
     # les brouillons du poste, même si l'inactivité a déjà dépassé la limite.
     if request.endpoint == logout_endpoint:
         return None
+    if not _is_static_request():
+        # Le cookie et la limite d'inactivité restent alignés sur la même
+        # variable, même si elle change sans redémarrer l'application.
+        current_app.config["SESSION_PERMANENT"] = True
+        current_app.config["PERMANENT_SESSION_LIFETIME"] = (
+            _session_cookie_lifetime()
+        )
+    if not _is_logged_in() or _is_static_request():
+        return None
+    session.permanent = True
     limit = _idle_limit_seconds()
-    if not limit or not _is_logged_in() or _is_static_request():
+    if not limit:
         return None
 
     now = time.time()
@@ -1861,6 +1916,8 @@ def init_session_policy(
     app.config.setdefault(
         "FABSUITE_ADMIN_ZONE_WRITE_PATHS", tuple(admin_zone_write_paths or ())
     )
+    app.config["SESSION_PERMANENT"] = True
+    app.config["PERMANENT_SESSION_LIFETIME"] = _session_cookie_lifetime()
     app.before_request(
         partial(
             _expire_idle_session,
@@ -1996,7 +2053,7 @@ def _revoke_stale_session():
 SHARED_SESSION_SECRET_ENV = "FABSUITE_SESSION_SECRET"
 SHARED_SESSION_DOMAIN_ENV = "FABSUITE_SHARED_SESSION_DOMAIN"
 SHARED_SESSION_HOURS_ENV = "FABSUITE_SHARED_SESSION_HOURS"
-SHARED_SESSION_DEFAULT_HOURS = 12
+SHARED_SESSION_DEFAULT_HOURS = 24
 SHARED_SESSION_COOKIE_PREFIX = "fabsuite_suite_admin"
 _SHARED_SESSION_CONTEXT = "fabsuite-shared-admin-session"
 _SHARED_MARK = "fabsuite_shared_admin"
@@ -2263,6 +2320,7 @@ def init_shared_admin_session(
             return None
         versions[app_name] = version
         session["admin_logged_in"] = True
+        session.permanent = True
         session["admin_username"] = str(data.get("u") or DEFAULT_ADMIN_USERNAME)
         session[_SHARED_MARK] = True
         session[_SHARED_VERSIONS] = versions
@@ -2360,6 +2418,8 @@ def init_admin_auth(
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_PATH"] = "/"
+    app.config["SESSION_PERMANENT"] = True
+    app.config["PERMANENT_SESSION_LIFETIME"] = _session_cookie_lifetime()
     app.config.setdefault(
         "FABSUITE_ADMIN_ZONE_PATHS", tuple(admin_zone_paths or ())
     )

@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.22.1"
+APP_VERSION = "2.22.2"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -228,7 +228,7 @@ app.config["LOGIN_WINDOW_SECONDS"] = LOGIN_WINDOW_SECONDS
 app.config["LOGIN_LOCKOUT_SECONDS"] = LOGIN_WINDOW_SECONDS
 
 # Politique de session commune aux cinq applications : expiration après
-# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par défaut).
+# inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 24 h par défaut).
 # FabInventory garde son propre compte en base : seule l'identité change, la
 # règle vient de `fabsuite_core.auth`. Une seule connexion administrateur
 # ouvre toutes les pages /admin de la session : aucun verrou court ne
@@ -2214,6 +2214,7 @@ def admin_login():
             # inconnu est refusé comme un mauvais mot de passe.
             role = ROLE_ADMIN
             session['admin_logged_in'] = True
+            session.permanent = True
             session['admin_username'] = username
             session['admin_user_id'] = user['id']
             session['admin_role'] = role

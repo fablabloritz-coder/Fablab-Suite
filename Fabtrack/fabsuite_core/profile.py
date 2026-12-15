@@ -1,7 +1,7 @@
 """fabsuite_core.profile — sélecteur de profil partagé (pièce 3 du plan SSO).
 
 Le composant affiche, en haut à gauche, une pastille d'avatar, le nom affiché
-et un menu : « Se connecter » sans session, le nom et « Se déconnecter » avec
+et un menu : « Se connecter » sans session, le nom et « Quitter le poste » avec
 une session. Il s'appuie entièrement sur :mod:`fabsuite_core.identity` et ne
 crée ni ne vérifie aucun mot de passe.
 
@@ -79,7 +79,7 @@ def create_profile_blueprint() -> Blueprint:
         """Ferme la session et revient au formulaire de connexion.
 
         Même geste que la déconnexion existante (qui reste la seule à être
-        proposée comme « Se déconnecter »), mais atterrit sur la connexion
+        proposée comme « Quitter le poste »), mais atterrit sur la connexion
         pour choisir un autre profil.
         """
         session.clear()

@@ -267,10 +267,14 @@ class SharedSessionTests(unittest.TestCase):
 
     # ── Durée de vie ───────────────────────────────────────────────────────
 
+    def test_duree_par_defaut_24_heures(self):
+        self.assertEqual(auth.SHARED_SESSION_DEFAULT_HOURS, 24)
+        self.assertEqual(auth._shared_max_age_seconds(), 24 * 3600)
+
     def test_cookie_trop_ancien_refuse(self):
         client_a = self._login(self.a)
         payload = self._payload(client_a)
-        payload["iat"] = time.time() - 13 * 3600
+        payload["iat"] = time.time() - 25 * 3600
         payload["l"] = time.time()
         _client, response = self._send(self.b, self._mint(payload))
         self.assertEqual(response.status_code, 302)
@@ -279,7 +283,7 @@ class SharedSessionTests(unittest.TestCase):
     def test_cookie_inactif_refuse(self):
         client_a = self._login(self.a)
         payload = self._payload(client_a)
-        payload["l"] = time.time() - 3 * 3600
+        payload["l"] = time.time() - 25 * 3600
         _client, response = self._send(self.b, self._mint(payload))
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login", response.headers["Location"])
