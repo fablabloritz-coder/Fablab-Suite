@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mot de passe administrateur demandé — FabLab Suite</title>
+  <link rel="stylesheet" href="{{ url_for('fabsuite_acces.static', filename='acces.css') }}">
+</head>
+<body class="fs-acces-body">
+  <main class="fs-acces-contenu" style="max-width: 560px">
+    <h1 class="fs-acces-titre">Mot de passe administrateur demandé</h1>
+    <p class="fs-acces-chapo">
+      L'action « {{ action_label }} » est protégée. Revenez à l'écran précédent
+      et relancez l'action depuis l'interface : une fenêtre demandera le mot de
+      passe sans couper la session du poste.
+    </p>
+    <p><a class="fs-acces-retour" style="color: var(--fs-acces-ink); border-color: #cbd2da" href="{{ back_url }}">← Revenir à l'écran</a></p>
+  </main>
+</body>
+</html>

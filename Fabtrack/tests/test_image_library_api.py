@@ -6,6 +6,7 @@ import unittest
 
 import app as app_module
 import models
+from auth_support import access_headers
 
 
 class ImageLibraryApiTests(unittest.TestCase):
@@ -46,7 +47,12 @@ class ImageLibraryApiTests(unittest.TestCase):
             'entity_hint': 'materiaux',
             'label': 'Image test',
         }
-        upload = self.client.post('/api/image-library/upload', data=payload, content_type='multipart/form-data')
+        upload = self.client.post(
+            '/api/image-library/upload',
+            data=payload,
+            content_type='multipart/form-data',
+            headers=access_headers(app_module.app, 'fabtrack.image.library'),
+        )
         self.assertEqual(upload.status_code, 200, upload.data)
         upload_body = upload.get_json()
         self.assertTrue(upload_body.get('success'), upload_body)
@@ -68,7 +74,12 @@ class ImageLibraryApiTests(unittest.TestCase):
             'entity_hint': 'machines',
             'label': 'Machine image',
         }
-        upload = self.client.post('/api/image-library/upload', data=payload, content_type='multipart/form-data')
+        upload = self.client.post(
+            '/api/image-library/upload',
+            data=payload,
+            content_type='multipart/form-data',
+            headers=access_headers(app_module.app, 'fabtrack.image.library'),
+        )
         self.assertEqual(upload.status_code, 200, upload.data)
         path = upload.get_json()['path']
 
@@ -89,7 +100,10 @@ class ImageLibraryApiTests(unittest.TestCase):
         listing = self.client.get('/api/image-library').get_json()
         image_id = listing['items'][0]['id']
 
-        deletion = self.client.delete(f'/api/image-library/{image_id}')
+        deletion = self.client.delete(
+            f'/api/image-library/{image_id}',
+            headers=access_headers(app_module.app, 'fabtrack.image.library'),
+        )
         self.assertEqual(deletion.status_code, 400, deletion.data)
         body = deletion.get_json()
         self.assertFalse(body.get('success', True))

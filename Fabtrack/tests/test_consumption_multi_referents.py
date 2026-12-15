@@ -5,7 +5,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class ConsumptionMultiReferentsTests(unittest.TestCase):
@@ -192,6 +192,7 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
                 'quantite': 0,
                 'unite': '',
             },
+            headers=access_headers(app_module.app, 'fabtrack.consumption.edit'),
         )
         self.assertEqual(update.status_code, 200, update.data)
         self.assertTrue(update.get_json()['success'])

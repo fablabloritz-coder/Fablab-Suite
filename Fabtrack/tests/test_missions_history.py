@@ -5,7 +5,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class MissionsHistoryApiTests(unittest.TestCase):
@@ -55,7 +55,11 @@ class MissionsHistoryApiTests(unittest.TestCase):
         return int(body["data"]["id"])
 
     def _create_preparateur(self, nom="Ada Export"):
-        response = self.client.post("/api/preparateurs", json={"nom": nom})
+        response = self.client.post(
+            "/api/preparateurs",
+            json={"nom": nom},
+            headers=access_headers(self.app if hasattr(self, "app") else app_module.app, "fabtrack.ref.manage"),
+        )
         self.assertEqual(response.status_code, 200, response.data)
         body = response.get_json()
         self.assertTrue(body.get("success"), body)
@@ -65,6 +69,10 @@ class MissionsHistoryApiTests(unittest.TestCase):
         response = self.client.post(
             "/missions/api/categories",
             json={"nom": nom, "couleur": "#123abc"},
+            headers=access_headers(
+                self.app if hasattr(self, "app") else app_module.app,
+                "fabtrack.ref.manage",
+            ),
         )
         self.assertEqual(response.status_code, 201, response.data)
         body = response.get_json()

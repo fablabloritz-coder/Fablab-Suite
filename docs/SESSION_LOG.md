@@ -11842,3 +11842,60 @@ inventer de salle.
 
 **Non vérifié**
 - Une vraie imprimante et un vrai papier ; la tournée réelle de l'après-midi.
+
+## 2026-12-15 — Accès admin réglable par cases : socle commun et FabTrack
+
+**Fait**
+- `fabsuite_core/access_policy.py` : catalogue unique des actions des cinq
+  applications (identifiant, libellé lisible, app, niveau par défaut libre /
+  coché / verrouillé, selon le document de Steven), stockage JSON partagé
+  (`access_policy.json` dans le dossier de l'agent, surchargeable par
+  `FABSUITE_ACCESS_POLICY_FILE`), lecture tolérante aux fichiers absents ou
+  corrompus, écriture atomique et API refusant de désactiver une action
+  toujours protégée (`400`, code `action_locked`).
+- Confirmation ponctuelle : `confirmer_mot_de_passe_admin` vérifie le mot de
+  passe sans toucher à la session ni au verrou des réglages ; jeton court
+  signé lié à l'action ; garde commune sur les routes d'écriture. Les copies
+  de `fabsuite_core` restent identiques dans les cinq applications.
+- Page commune `/acces-admin` : un onglet par app (plus « Toute la Suite »),
+  trois sections, cases, cadenas et cases verrouillées non décochables,
+  bouton « Revenir aux défauts » ; accessible depuis les Paramètres FabTrack
+  et depuis `/outils` de FabHome. Fenêtre de confirmation commune
+  (`acces.js` / `acces.css`) avec action nommée et mention que la session du
+  poste reste ouverte ; les formulaires HTML natifs (ajout d'article ou de
+  fournisseur, mouvement de stock) passent par fetch pour ouvrir la fenêtre
+  sans quitter la page ni perdre la saisie ; deux demandes simultanées sont
+  présentées l'une après l'autre.
+- FabTrack entièrement branché : les 66 routes d'écriture sont associées à une
+  action ; les actions libres restent libres, les actions proposées demandent
+  le mot de passe, les actions verrouillées le demandent toujours. Les tests
+  métier existants fournissent un jeton signé lorsqu'ils simulent une
+  confirmation déjà accordée.
+- Tests dédiés `Fabtrack/tests/test_access_policy.py` (catalogue, fichier
+  partagé, verrouillé indécochable, action cochée refusée sans mot de passe
+  puis acceptée, session conservée, page et réinitialisation, branchement de
+  toutes les écritures FabTrack) et scénario Playwright
+  `tests/e2e/test_acces_admin.py` avec captures dans
+  `docs/captures/acces-admin/`.
+
+**Limites de cette passe**
+- Seule l'application FabTrack applique la garde sur ses routes d'écriture.
+  La page de réglages et le catalogue couvrent déjà PretGo, FabInventory,
+  FabBoard, FabHome et la Suite ; leurs routes seront branchées ensuite.
+- Point ambigu du document « Exporter les données depuis un écran (CSV, PDF) » :
+  classé « coché » par prudence, pas encore branché sur les exports GET.
+
+**Vérifié**
+- FabTrack : 225 tests OK (4 ignorés) sur 230 ; `test_page_500` dépend de
+  `chmod 000`, non simulable sous Windows. Contrat `fabsuite_core` et tests de
+  session racine OK ; `ruff` et `git diff --check` propres.
+- Scénario Playwright `test_acces_admin` OK sans en-tête CSRF injecté : réglages,
+  bascule de case, demande de mot de passe (mauvais puis bon), session
+  conservée, formulaire natif d'ajout d'article ; captures dans
+  `docs/captures/acces-admin/`.
+- `release_notes_gen.py --check` à jour pour FabHome et FabTrack.
+
+**Non vérifié**
+- Le déploiement Docker réel avec écriture dans `/suite-admin/run/` ; le
+  fichier partagé sera créé au premier changement de case.
+- Les quatre autres applications n'ont pas encore de garde branchée.

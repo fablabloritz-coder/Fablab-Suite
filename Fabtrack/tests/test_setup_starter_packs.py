@@ -5,7 +5,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class SetupStarterPackTests(unittest.TestCase):
@@ -45,7 +45,11 @@ class SetupStarterPackTests(unittest.TestCase):
         self.assertIn('Premier démarrage Fabtrack', setup_page.data.decode('utf-8'))
 
     def test_apply_empty_pack_completes_setup_without_seed(self):
-        response = self.client.post('/api/setup/apply', json={'pack': 'empty'})
+        response = self.client.post(
+            '/api/setup/apply',
+            json={'pack': 'empty'},
+            headers=access_headers(app_module.app, 'fabtrack.settings'),
+        )
         self.assertEqual(response.status_code, 200, response.data)
         body = response.get_json()
         self.assertTrue(body.get('success'), body)
@@ -87,7 +91,11 @@ class SetupStarterPackTests(unittest.TestCase):
         self.assertEqual(body['starter_pack'], 'legacy-existing')
 
     def test_apply_loritz_pack_inserts_reference_data(self):
-        response = self.client.post('/api/setup/apply', json={'pack': 'loritz'})
+        response = self.client.post(
+            '/api/setup/apply',
+            json={'pack': 'loritz'},
+            headers=access_headers(app_module.app, 'fabtrack.settings'),
+        )
         self.assertEqual(response.status_code, 200, response.data)
         body = response.get_json()
         self.assertTrue(body.get('success'), body)

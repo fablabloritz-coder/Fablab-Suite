@@ -16,7 +16,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class MissionServicesApiTests(unittest.TestCase):
@@ -42,7 +42,11 @@ class MissionServicesApiTests(unittest.TestCase):
     def _service(self, nom=None, couleur="#0ea5e9"):
         nom = nom or f"Service-{self._testMethodName}-{self._service_seq}"
         self._service_seq += 1
-        r = self.client.post("/missions/api/services", json={"nom": nom, "couleur": couleur})
+        r = self.client.post(
+            "/missions/api/services",
+            json={"nom": nom, "couleur": couleur},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
+        )
         self.assertEqual(r.status_code, 201, r.data)
         return r.get_json()["data"]
 
@@ -76,6 +80,7 @@ class MissionServicesApiTests(unittest.TestCase):
         r = self.client.put(
             f"/missions/api/services/{service['id']}",
             json={"nom": service["nom"] + " (renommé)", "couleur": "#ef4444"},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
         )
         self.assertEqual(r.status_code, 200, r.data)
         relue = self._list_mission(mission["id"])
@@ -90,12 +95,20 @@ class MissionServicesApiTests(unittest.TestCase):
 
     def test_nom_de_service_unique(self):
         service = self._service()
-        r = self.client.post("/missions/api/services", json={"nom": service["nom"]})
+        r = self.client.post(
+            "/missions/api/services",
+            json={"nom": service["nom"]},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
+        )
         self.assertEqual(r.status_code, 400, r.data)
         self.assertFalse(r.get_json()["success"])
 
     def test_nom_de_service_requis(self):
-        r = self.client.post("/missions/api/services", json={"nom": "   "})
+        r = self.client.post(
+            "/missions/api/services",
+            json={"nom": "   "},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
+        )
         self.assertEqual(r.status_code, 400, r.data)
 
     # ── Rétro-compatibilité des mises à jour ──────────────────
@@ -145,7 +158,10 @@ class MissionServicesApiTests(unittest.TestCase):
         service = self._service()
         mission = self._mission(service_id=service["id"])
 
-        r = self.client.delete(f"/missions/api/services/{service['id']}")
+        r = self.client.delete(
+            f"/missions/api/services/{service['id']}",
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
+        )
         self.assertEqual(r.status_code, 200, r.data)
 
         # Plus proposé pour une nouvelle affectation...
@@ -185,6 +201,7 @@ class MissionServicesApiTests(unittest.TestCase):
         r = self.client.put(
             f"/missions/api/services/{service['id']}",
             json={"nom": service["nom"], "couleur": service["couleur"], "actif": 1},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
         )
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.get_json()["data"]["actif"], 1)
@@ -194,11 +211,16 @@ class MissionServicesApiTests(unittest.TestCase):
     def test_put_service_sans_actif_conserve_la_desactivation(self):
         """Contrat utilisé par l'écran de gestion : renommer ne réactive pas."""
         service = self._service()
-        self.client.delete(f"/missions/api/services/{service['id']}")
+        suppression = self.client.delete(
+            f"/missions/api/services/{service['id']}",
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
+        )
+        self.assertEqual(suppression.status_code, 200, suppression.data)
 
         r = self.client.put(
             f"/missions/api/services/{service['id']}",
             json={"nom": service["nom"] + " renommé", "couleur": "#f97316"},
+            headers=access_headers(app_module.app, "fabtrack.ref.manage"),
         )
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.get_json()["data"]["actif"], 0)

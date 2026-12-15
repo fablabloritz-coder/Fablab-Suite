@@ -5,7 +5,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class StockSurfaceConversionApiTests(unittest.TestCase):
@@ -32,7 +32,11 @@ class StockSurfaceConversionApiTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def _create_article(self, payload):
-        response = self.client.post("/stock/api/articles", json=payload)
+        response = self.client.post(
+            "/stock/api/articles",
+            json=payload,
+            headers=access_headers(app_module.app, "fabtrack.stock.manage"),
+        )
         self.assertEqual(response.status_code, 200, response.data)
         body = response.get_json()
         self.assertTrue(body.get("success"), body)
@@ -86,6 +90,9 @@ class StockSurfaceConversionApiTests(unittest.TestCase):
                 "quantite_maximum": 4,
                 "threshold_unit_mode": "planches",
             },
+            headers=access_headers(
+                app_module.app, "fabtrack.stock.manage"
+            ),
         )
         self.assertEqual(update_response.status_code, 200, update_response.data)
         body = update_response.get_json()

@@ -489,6 +489,32 @@ def change_current_password(current_password, new_password):
     return _store().change_password(current_password, new_password)
 
 
+def confirmer_mot_de_passe_admin(password):
+    """Vérifie le mot de passe admin pour une action, sans toucher la session.
+
+    Retourne ``(ok, message)``. La limitation des tentatives de connexion par
+    IP s'applique aussi à ces confirmations ponctuelles.
+    """
+    ip = _client_ip()
+    if _login_limited(ip):
+        _audit("access_confirm_blocked")
+        return False, (
+            "Trop de tentatives. Réessayez dans "
+            f"{LOGIN_WINDOW_MINUTES} minutes."
+        )
+    try:
+        ok = bool(_store().verify(DEFAULT_ADMIN_USERNAME, password or ""))
+    except Exception:
+        ok = False
+    if ok:
+        _clear_login_failures(ip)
+        _audit("access_action_confirmed")
+        return True, ""
+    _record_login_failure(ip)
+    _audit("access_action_confirm_failure")
+    return False, "Mot de passe administrateur incorrect."
+
+
 def _safe_next(value):
     """N'accepte qu'un chemin interne, jamais une redirection externe."""
     return chemin_interne(value or "")
@@ -534,6 +560,10 @@ def admin_required(view):
             )
         return view(*args, **kwargs)
 
+    # Marqueur lu par la garde de politique d'accès : un poste de comptoir ne
+    # doit pas être invité à confirmer une action qui reste réservée à
+    # l'administrateur ; le refus d'authentification existant garde la main.
+    decorated.fabsuite_admin_required = True
     return decorated
 
 

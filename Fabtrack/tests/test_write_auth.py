@@ -13,13 +13,16 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # ``fabsuite_poste.`` déclare la personne sur un poste de comptoir : cette
 # écriture ne pose qu'un cookie, jamais une session, et refuse (403) sans
 # poste déclaré. Elle est publique par construction, comme la connexion.
 EXEMPT_ENDPOINTS = ("fabsuite.", "fabsuite_poste.", "fabsuite_admin.", "static")
+# Formulaire de réinitialisation de la politique d'accès : page protégée par
+# admin_required, qui redirige un anonyme vers la connexion (302), pas une API.
+REDIRECT_WRITE_ENDPOINTS = frozenset({"fabsuite_acces.reinitialiser_page"})
 
 
 class WriteAuthMatrixTests(unittest.TestCase):
@@ -70,6 +73,14 @@ class WriteAuthMatrixTests(unittest.TestCase):
                     response = self.client.open(
                         self._url(rule), method=method, json={}
                     )
+                    if rule.endpoint in REDIRECT_WRITE_ENDPOINTS:
+                        self.assertEqual(
+                            response.status_code,
+                            302,
+                            f"{method} {rule.rule} doit renvoyer vers la connexion",
+                        )
+                        self.assertIn("/admin/login", response.headers.get("Location", ""))
+                        continue
                     self.assertEqual(
                         response.status_code,
                         401,
@@ -92,7 +103,9 @@ class WriteAuthMatrixTests(unittest.TestCase):
     def test_ecriture_autorisee_apres_connexion_admin(self):
         login_admin(self.client)
         response = self.client.post(
-            "/api/preparateurs", json={"nom": "Admin matrice"}
+            "/api/preparateurs",
+            json={"nom": "Admin matrice"},
+            headers=access_headers(self.app, "fabtrack.ref.manage"),
         )
         self.assertIn(response.status_code, (200, 201), response.data)
         reference = self.client.get("/api/reference").get_json()
