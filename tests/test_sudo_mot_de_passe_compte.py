@@ -91,6 +91,17 @@ class SudoMotDePasseCompteTest(unittest.TestCase):
         self.assertIn(f"SUDO_PASSWORD={shlex.quote(COMPTE)}", commande)
         self.assertIn("FABSUITE_SUDO_SOURCE=compte", commande)
 
+    def test_phrase_de_cle_chiffree_n_est_jamais_essayee_pour_sudo(self):
+        self.backend.state["auth"] = "key"
+        self.backend.state["password"] = "phrase-de-cle-privee"
+        self.backend._session_account_password = ""
+
+        self.assertEqual(self.backend._mot_de_passe_sudo(), ("", ""))
+        commande = self.backend._helper_command("install-maintenance-timer")
+        self.assertNotIn("SUDO_PASSWORD=", commande)
+        self.assertNotIn("phrase-de-cle-privee", commande)
+        self.assertEqual(self.backend.state["sudo_password"], "")
+
     def test_aucune_ecriture_dans_le_fichier_de_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
             chemin = Path(tmp) / "config.json"
@@ -232,6 +243,43 @@ class SudoMotDePasseCompteTest(unittest.TestCase):
         self.assertIn("section Avancé", message)
         self.assertNotIn(COMPTE, message)
 
+    def test_https_local_garde_le_message_clair_si_le_timer_echoue(self):
+        sortie = (
+            "[https-local] configured=1\n"
+            "[https-local] enabled=1\n"
+            "[https-local] timer=0\n"
+            + gui.MESSAGE_SUDO_REFUSE_COMPTE
+            + "\n"
+        )
+        self.backend._registration_host_for_server = lambda: "192.168.1.50"
+        self.backend._run_helper_action_capture = (
+            lambda action, extra_args=None, timeout_sec=None: (0, sortie)
+        )
+
+        message, action = self.backend._simple_enable_https_local()
+
+        self.assertIn("mot de passe du compte", message)
+        self.assertIn("certificat reste valable un an", message)
+        self.assertEqual(action, gui.PHRASE_SUDO_CHAMP_AVANCE)
+
+    def test_https_local_dit_quand_le_mot_de_passe_du_compte_a_servi(self):
+        sortie = (
+            "[https-local] configured=1\n"
+            "[https-local] enabled=1\n"
+            "[https-local] timer=1\n"
+            + gui.MESSAGE_SUDO_COMPTE_REUSSI
+            + "\n"
+        )
+        self.backend._registration_host_for_server = lambda: "192.168.1.50"
+        self.backend._run_helper_action_capture = (
+            lambda action, extra_args=None, timeout_sec=None: (0, sortie)
+        )
+
+        message, action = self.backend._simple_enable_https_local()
+
+        self.assertIn(gui.MESSAGE_SUDO_COMPTE_REUSSI, message)
+        self.assertEqual(action, "")
+
 
 class HelperSudoCompteReelTest(unittest.TestCase):
     """Le vrai script bash : un seul essai en cas d'echec, message de succes."""
@@ -242,7 +290,7 @@ class HelperSudoCompteReelTest(unittest.TestCase):
         "if [ \"${FAKE_SUDO_FAIL:-0}\" = \"1\" ]; then exit 1; fi\n"
         "while [ $# -gt 0 ]; do\n"
         "  case \"$1\" in\n"
-        "    -S|-n) shift ;;\n"
+        "    -S|-n|-k) shift ;;\n"
         "    -p) shift 2 ;;\n"
         "    -v) exit 0 ;;\n"
         "    *) break ;;\n"
@@ -325,9 +373,11 @@ class HelperSudoCompteReelTest(unittest.TestCase):
             (self.unites / "fabsuite-maintenance.timer").exists(),
             "le timer ne doit pas etre installe apres un refus sudo",
         )
-        # Un seul appel a sudo : pas de nouvel essai en boucle.
+        # Un seul appel a sudo, sans cache : pas de nouvel essai en boucle et
+        # le mot de passe est reellement verifie.
         lignes = self.journal_sudo.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lignes), 1, lignes)
+        self.assertIn("-k", lignes[0])
 
     def test_bon_mot_de_passe_du_compte_reussit_et_le_dit(self):
         resultat = self._lancer(

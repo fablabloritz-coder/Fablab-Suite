@@ -2345,7 +2345,10 @@ class FabSuiteBackend:
         if sudo_pass:
             return sudo_pass, "sudo"
         compte = str(getattr(self, "_session_account_password", "") or "")
-        if not compte:
+        if not compte and str(self.state.get("auth") or "").strip().lower() != "key":
+            # En connexion par cle, `state["password"]` est la phrase de passe
+            # de la cle privee : ce n'est pas un mot de passe de compte et il
+            # ne doit jamais etre essaye pour sudo.
             compte = str(self.state.get("password") or "")
         if compte.strip():
             return compte, "compte"
@@ -3643,7 +3646,7 @@ if chown -R "$uid:$gid" "$target" >/dev/null 2>&1; then
 fi
 
 if [ -z "$method" ] && [ -n "$sudo_pass" ]; then
-    if ! printf '%s\\n' "$sudo_pass" | sudo -S -p '' -v >/dev/null 2>&1; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
         if [ "$sudo_compte" = "1" ]; then
             echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
         else
@@ -3723,7 +3726,7 @@ if tar -czf "$archive" -C "$parent" "$base" 2>/dev/null; then
 fi
 
 if [ -n "$sudo_pass" ]; then
-    if ! printf '%s\\n' "$sudo_pass" | sudo -S -p '' -v >/dev/null 2>&1; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
         if [ "$sudo_compte" = "1" ]; then
             echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
         else
@@ -3781,7 +3784,7 @@ if [ ! -e "$target" ]; then
 fi
 
 if [ -z "$method" ] && [ -n "$sudo_pass" ]; then
-    if ! printf '%s\\n' "$sudo_pass" | sudo -S -p '' -v >/dev/null 2>&1; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
         if [ "$sudo_compte" = "1" ]; then
             echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
         else
@@ -4795,14 +4798,28 @@ exit 0
             message += " " + MESSAGE_SUDO_COMPTE_REUSSI
         action = ""
         if not etat.get("timer"):
-            message += (
-                " Le renouvellement automatique n'est pas encore armé : "
-                "le certificat reste valable un an."
-            )
-            action = (
-                "Ajoute le mot de passe administrateur dans les options "
-                "avancées, puis clique de nouveau sur Appliquer les choix."
-            )
+            if PHRASE_SUDO_CHAMP_AVANCE in (sortie or ""):
+                refus = ""
+                for motif in (
+                    MESSAGE_SUDO_REFUSE_COMPTE,
+                    MESSAGE_SUDO_REFUSE,
+                    MESSAGE_SUDO_REQUIS,
+                ):
+                    if motif in (sortie or ""):
+                        refus = motif.replace(PHRASE_SUDO_CHAMP_AVANCE, "").strip()
+                        break
+                message += " " + refus if refus else ""
+                message += " Le certificat reste valable un an."
+                action = PHRASE_SUDO_CHAMP_AVANCE
+            else:
+                message += (
+                    " Le renouvellement automatique n'est pas encore armé : "
+                    "le certificat reste valable un an."
+                )
+                action = (
+                    "Ajoute le mot de passe administrateur dans les options "
+                    "avancées, puis clique de nouveau sur Appliquer les choix."
+                )
         return message, action
 
     def _simple_install_update_worker(self, exposition, connexion):
@@ -10779,7 +10796,7 @@ exit 0
             'if [ "$sudo_etat" = "2" ]; then return 1; fi; '
             'if [ -n "$SUDO_PASS" ]; then '
             'if [ "$sudo_etat" = "0" ]; then '
-            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' -v >/dev/null 2>&1; then '
+            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -k -S -p \'\' -v >/dev/null 2>&1; then '
             'sudo_etat=2; '
             'if [ "$sudo_compte" = "1" ]; then '
             'echo "Le mot de passe du compte n\'a pas permis l\'administration du serveur." >&2; '
@@ -11209,7 +11226,7 @@ exit 0
             'if [ "$sudo_etat" = "2" ]; then return 1; fi; '
             'if [ -n "$SUDO_PASS" ]; then '
             'if [ "$sudo_etat" = "0" ]; then '
-            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' -v >/dev/null 2>&1; then '
+            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -k -S -p \'\' -v >/dev/null 2>&1; then '
             'sudo_etat=2; '
             'if [ "$sudo_compte" = "1" ]; then '
             'echo "Le mot de passe du compte n\'a pas permis l\'administration du serveur." >&2; '

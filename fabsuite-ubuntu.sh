@@ -379,7 +379,7 @@ run_privileged() {
     fi
     # Validation du mot de passe seul : une commande qui echoue ensuite n'est
     # pas confondue avec un refus d'identifiants.
-    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' -v >/dev/null 2>&1; then
+    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -k -S -p '' -v >/dev/null 2>&1; then
       SUDO_PASSWORD_REFUSEE=1
       if [[ "${FABSUITE_SUDO_SOURCE:-}" == "compte" ]]; then
         echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
@@ -3267,11 +3267,22 @@ run_enable_https_local() {
   fi
 
   local timer=0
-  if ( set -e; run_install_tls_timer ) >/dev/null 2>&1; then
+  local fichier_timer="${fichier}.timer"
+  trap 'rm -f "$fichier" "$fichier_timer"' RETURN
+  if ( set -e; run_install_tls_timer ) >"$fichier_timer" 2>&1; then
     timer=1
+    # Le message de succes sudo eventuel reste visible par le lanceur.
+    cat "$fichier_timer"
   else
+    # Conserver le message clair de refus sudo (ou l'erreur technique) au lieu
+    # de le perdre dans /dev/null ; le HTTPS lui-meme reste actif.
+    cat "$fichier_timer" >&2
     echo "[https-local] timer=0"
-    echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé. Ajoute le mot de passe administrateur dans le mode avancé, puis réessaie."
+    if grep -q "champ « Sudo » de la section Avancé" "$fichier_timer" 2>/dev/null; then
+      echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé : le mot de passe administrateur n'a pas été accepté."
+    else
+      echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé. Ajoute le mot de passe administrateur dans le mode avancé, puis réessaie."
+    fi
   fi
 
   python3 "$module" status --dir "$dossier" --renew-before 30 >"$fichier" 2>/dev/null || true
