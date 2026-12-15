@@ -14,7 +14,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class CorrectionSurfaceTests(unittest.TestCase):
@@ -125,6 +125,7 @@ class CorrectionSurfaceTests(unittest.TestCase):
         return self.client.put(
             f'/api/consommations/{conso_id}/surface',
             json={'surface_m2': surface},
+            headers=access_headers(app_module.app, "fabtrack.consumption.edit"),
         )
 
     def _corriger_ok(self, conso_id, surface):

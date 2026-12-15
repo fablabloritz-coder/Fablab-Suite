@@ -45,6 +45,10 @@
     <button class="filter-tab" onclick="showSection('donnees_test',this)">
         <i class="bi bi-database-add"></i> Données de test
     </button>
+    <a class="filter-tab" href="{{ url_for('fabsuite_acces.page', retour=url_for('pages.parametres')) }}"
+       title="Choisir quelles actions demandent le mot de passe administrateur">
+        <i class="bi bi-shield-lock"></i> Accès admin
+    </a>
 </div>
 
 <!-- ================ MATRICE COMPATIBILITÉ ================ -->

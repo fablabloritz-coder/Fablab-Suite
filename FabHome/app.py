@@ -10,6 +10,7 @@ from flask import (
     Flask, request, jsonify, redirect, send_from_directory, url_for, session)
 
 from fabsuite_core.auth import init_admin_auth
+from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from routes import register_blueprints
@@ -168,6 +169,17 @@ init_admin_auth(
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et déconnexion
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
+
+# Politique d'accès commune (socle) : la page de réglages /acces-admin est
+# disponible depuis FabHome ; le branchement des routes d'écriture de FabHome
+# suivra, comme pour les autres applications après FabTrack.
+init_access_policy(
+    app,
+    app_name='fabhome',
+    action_routes={},
+    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
+    accent='#F9DD70',
+)
 
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne

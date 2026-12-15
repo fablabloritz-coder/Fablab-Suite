@@ -21,7 +21,7 @@ for _chemin in (_APP_DIR, _ROOT, _TESTS_DIR):
 import app as app_module  # noqa: E402
 import models  # noqa: E402
 import comptoir_admin  # noqa: E402
-from auth_support import login_admin  # noqa: E402
+from auth_support import access_headers, login_admin  # noqa: E402
 
 
 class ComptoirTraceTests(unittest.TestCase):
@@ -238,13 +238,19 @@ class ComptoirTraceTests(unittest.TestCase):
             db.close()
         self._declarer(f"preparateur:{bob_id}")
 
-        reponse = self.client.put(f"/api/consommations/{conso_id}", json={
-            "date_saisie": "2026-12-13 10:00",
-            "preparateur_id": self.prep_id,
-            "type_activite_id": self.type_id,
-            "quantite": 2,
-            "projet_nom": "Projet comptoir",
-        })
+        reponse = self.client.put(
+            f"/api/consommations/{conso_id}",
+            json={
+                "date_saisie": "2026-12-13 10:00",
+                "preparateur_id": self.prep_id,
+                "type_activite_id": self.type_id,
+                "quantite": 2,
+                "projet_nom": "Projet comptoir",
+            },
+            headers=access_headers(
+                self.app, "fabtrack.consumption.edit"
+            ),
+        )
         self.assertEqual(reponse.status_code, 200, reponse.data)
 
         db = models.get_db()

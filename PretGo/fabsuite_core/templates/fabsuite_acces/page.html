@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  {{ csrf_script }}
+  <title>Accès admin — FabLab Suite</title>
+  <link rel="stylesheet" href="{{ url_for('fabsuite_acces.static', filename='acces.css') }}">
+  <style>:root { --fs-acces-accent: {{ accent }}; }</style>
+</head>
+<body class="fs-acces-body">
+  <header class="fs-acces-entete">
+    <div class="fs-acces-entete-boite">
+      <a class="fs-acces-marque" href="{{ retour }}">
+        <span>FabLab Suite</span>
+        <span class="fs-acces-marque-sep">/</span>
+        <span class="fs-acces-marque-page">Accès admin</span>
+      </a>
+      <a class="fs-acces-retour" href="{{ retour }}">← Retour aux réglages</a>
+    </div>
+  </header>
+
+  <main class="fs-acces-contenu" data-fs-acces-page
+        data-api-policy="{{ url_for('fabsuite_acces.api_policy_get') }}">
+    <h1 class="fs-acces-titre">Accès admin — mot de passe demandé par action</h1>
+    <p class="fs-acces-chapo">
+      Choisissez, application par application, les actions qui demandent le mot
+      de passe administrateur. Une action protégée demande le mot de passe dans
+      une fenêtre ponctuelle, juste avant l'action : la session du poste reste
+      ouverte et le mot de passe n'est jamais demandé au milieu d'une saisie.
+    </p>
+
+    {% if message %}
+    <div class="fs-acces-flash" role="status">{{ message }}</div>
+    {% endif %}
+
+    <div class="fs-acces-onglets" role="tablist" aria-label="Applications">
+      {% for app in apps %}
+      <button type="button" class="fs-acces-onglet" role="tab"
+              id="fs-acces-onglet-{{ app.id }}"
+              aria-controls="fs-acces-panneau-{{ app.id }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}"
+              tabindex="{{ '0' if loop.first else '-1' }}"
+              data-fs-acces-onglet="{{ app.id }}">
+        {{ app.name }}
+      </button>
+      {% endfor %}
+    </div>
+
+    {% for app in apps %}
+    {% set meta = apps_meta[app.id] %}
+    <section class="fs-acces-panneau" role="tabpanel"
+             id="fs-acces-panneau-{{ app.id }}"
+             aria-labelledby="fs-acces-onglet-{{ app.id }}"
+             data-fs-acces-panneau="{{ app.id }}"
+             {% if not loop.first %}hidden{% endif %}>
+      <div class="fs-acces-panneau-entete">
+        <h2 class="fs-acces-panneau-titre">{{ app.label }}</h2>
+        {% if app.free_note %}
+        <p class="fs-acces-panneau-note">{{ app.free_note }}</p>
+        {% endif %}
+      </div>
+
+      <section class="fs-acces-section fs-acces-section--free">
+        <div class="fs-acces-section-entete">
+          <span class="fs-acces-pastille" aria-hidden="true">☐</span>
+          <h3 class="fs-acces-section-titre">Tous les jours — libre</h3>
+        </div>
+        <p class="fs-acces-section-aide">Aucun mot de passe : le geste quotidien.</p>
+        <ul class="fs-acces-liste" data-fs-acces-liste="free">
+          {% for action in app.sections.free %}
+          <li class="fs-acces-action" data-fs-acces-action="{{ action.id }}"
+              data-niveau="{{ action.level }}" data-defaut="{{ action.default }}">
+            <label class="fs-acces-ligne">
+              <input type="checkbox" class="fs-acces-case"
+                     data-fs-acces-case
+                     data-action-id="{{ action.id }}"
+                     data-niveau="{{ action.level }}"
+                     {% if action.level == 'checked' %}checked{% endif %}>
+              <span class="fs-acces-libelle">{{ action.label }}</span>
+            </label>
+          </li>
+          {% endfor %}
+          <li class="fs-acces-vide"{% if app.sections.free %} hidden{% endif %}>
+            Aucune action libre.
+          </li>
+        </ul>
+      </section>
+
+      <section class="fs-acces-section fs-acces-section--checked">
+        <div class="fs-acces-section-entete">
+          <span class="fs-acces-pastille" aria-hidden="true">☑</span>
+          <h3 class="fs-acces-section-titre">Proposé (coché)</h3>
+        </div>
+        <p class="fs-acces-section-aide">Mot de passe demandé avant l'action. Vous pouvez décocher une action pour la rendre libre.</p>
+        <ul class="fs-acces-liste" data-fs-acces-liste="checked">
+          {% for action in app.sections.checked %}
+          <li class="fs-acces-action" data-fs-acces-action="{{ action.id }}"
+              data-niveau="{{ action.level }}" data-defaut="{{ action.default }}">
+            <label class="fs-acces-ligne">
+              <input type="checkbox" class="fs-acces-case"
+                     data-fs-acces-case
+                     data-action-id="{{ action.id }}"
+                     data-niveau="{{ action.level }}" checked>
+              <span class="fs-acces-libelle">{{ action.label }}</span>
+            </label>
+          </li>
+          {% endfor %}
+          <li class="fs-acces-vide"{% if app.sections.checked %} hidden{% endif %}>
+            Aucune action proposée.
+          </li>
+        </ul>
+      </section>
+
+      <section class="fs-acces-section fs-acces-section--locked">
+        <div class="fs-acces-section-entete">
+          <span class="fs-acces-pastille" aria-hidden="true">🔒</span>
+          <h3 class="fs-acces-section-titre">Toujours protégé</h3>
+        </div>
+        <p class="fs-acces-section-aide">Mot de passe toujours demandé. Non décochable, pour ne pas risquer de se bloquer dehors.</p>
+        <ul class="fs-acces-liste" data-fs-acces-liste="locked">
+          {% for action in app.sections.locked %}
+          <li class="fs-acces-action" data-fs-acces-action="{{ action.id }}"
+              data-niveau="locked" data-defaut="locked" data-verrouille="1">
+            <label class="fs-acces-ligne">
+              <input type="checkbox" class="fs-acces-case"
+                     data-fs-acces-case
+                     data-action-id="{{ action.id }}"
+                     data-niveau="locked" data-verrouille="1"
+                     checked disabled aria-disabled="true">
+              <span class="fs-acces-libelle">{{ action.label }}</span>
+              <span class="fs-acces-cadenas" aria-label="Toujours protégé" title="Toujours protégé — non décochable">🔒</span>
+            </label>
+          </li>
+          {% endfor %}
+          <li class="fs-acces-vide"{% if app.sections.locked %} hidden{% endif %}>
+            Aucune action verrouillée.
+          </li>
+        </ul>
+      </section>
+
+      <div class="fs-acces-bas">
+        <span class="fs-acces-statut" role="status" aria-live="polite" data-fs-acces-statut></span>
+        <form method="post" action="{{ url_for('fabsuite_acces.reinitialiser_page') }}"
+              class="fs-acces-form-reset">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="retour" value="{{ retour }}">
+          <button type="submit" class="fs-acces-btn" data-fs-acces-reset>
+            Revenir aux défauts
+          </button>
+        </form>
+      </div>
+      <p class="fs-acces-pied-note">
+        Les changements sont enregistrés côté serveur et partagés par les cinq
+        applications. « Revenir aux défauts » rétablit les niveaux du document.
+      </p>
+    </section>
+    {% endfor %}
+  </main>
+
+  <script src="{{ url_for('fabsuite_acces.static', filename='acces.js') }}" defer></script>
+</body>
+</html>

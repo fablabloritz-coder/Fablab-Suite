@@ -18,6 +18,7 @@ if _APP_DIR not in sys.path:
 import app as app_module  # noqa: E402
 import models  # noqa: E402
 from routes import api_admin  # noqa: E402
+from auth_support import access_headers  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -59,6 +60,9 @@ class UploadSecurityTests(unittest.TestCase):
             path,
             data={"file": (io.BytesIO(content), filename), "entity": "general"},
             content_type="multipart/form-data",
+            headers=access_headers(
+                app_module.app, "fabtrack.image.library"
+            ),
         )
 
     def test_html_renamed_as_png_is_refused(self):

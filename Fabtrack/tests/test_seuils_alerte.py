@@ -20,7 +20,7 @@ if _APP_DIR not in sys.path:
 
 import app as app_module  # noqa: E402
 import models  # noqa: E402
-from auth_support import login_admin  # noqa: E402
+from auth_support import access_headers, login_admin  # noqa: E402
 
 # Donnees de reference rejouees avant chaque test :
 # (date, cle de type, surface_m2, longueur_mm, largeur_mm, poids_g, feuilles)
@@ -115,7 +115,11 @@ class SeuilsAlerteTests(unittest.TestCase):
         payload = {'seuils': seuils}
         if depuis is not None:
             payload['depuis'] = depuis
-        reponse = self.client.put('/api/stats/seuils', json=payload)
+        reponse = self.client.put(
+            '/api/stats/seuils',
+            json=payload,
+            headers=access_headers(app_module.app, 'fabtrack.custom.settings'),
+        )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         return reponse.get_json()['categories']
 
@@ -420,6 +424,9 @@ class SeuilsAlerteTests(unittest.TestCase):
         reponse = self.client.put(
             f'/api/consommations/{ligne["id"]}/surface',
             json={'surface_m2': 0.06},
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
         )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         corps = self._saisies(type_id=self.type_ids['laser'])
@@ -430,10 +437,17 @@ class SeuilsAlerteTests(unittest.TestCase):
         invalide = self.client.put(
             f'/api/consommations/{ligne["id"]}/surface',
             json={'surface_m2': 'abc'},
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
         )
         self.assertEqual(invalide.status_code, 400)
         inconnue = self.client.put(
-            '/api/consommations/999999/surface', json={'surface_m2': 1})
+            '/api/consommations/999999/surface', json={'surface_m2': 1},
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
+        )
         self.assertEqual(inconnue.status_code, 404)
 
     def test_une_saisie_au_dessus_du_seuil_demande_confirmation(self):

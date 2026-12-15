@@ -6,6 +6,7 @@ Suivi de consommation pour Fablab (Loritz)
 from flask import Flask, render_template, request, jsonify, session
 from models import get_db, init_db, DATA_DIR, FABTRACK_SCHEMA_VERSION
 from fabsuite_core.auth import init_admin_auth
+from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.poste import init_poste, declarer_personnes, poste_courant
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
@@ -108,6 +109,93 @@ def _personnes_comptoir():
 init_poste(app, app_name='fabtrack', data_dir=DATA_DIR)
 declarer_personnes(app, {'mode': 'liste', 'liste': _personnes_comptoir})
 
+# Correspondance route d'écriture FabTrack -> action de la politique d'accès.
+FABTRACK_ACCESS_ROUTES = {
+    # Missions et étapes
+    'missions.api_create': 'fabtrack.mission.create',
+    'missions.api_update': (
+        'fabtrack.mission.edit',
+        'fabtrack.draft.referent_class',
+    ),
+    'missions.api_steps_create': 'fabtrack.mission.steps',
+    'missions.api_steps_update': 'fabtrack.mission.steps',
+    'missions.api_steps_delete': 'fabtrack.mission.delete',
+    'missions.api_delete': 'fabtrack.mission.delete',
+    # Consommations
+    'api_consommations.api_create_consommation': 'fabtrack.consumption.create',
+    'api_consommations.api_create_consommation_batch': 'fabtrack.consumption.create',
+    'api_consommations.api_update_consommation_surface': 'fabtrack.consumption.edit',
+    'api_consommations.api_update_consommation': 'fabtrack.consumption.edit',
+    'api_consommations.api_delete_consommation': 'fabtrack.consumption.edit',
+    'api_consommations.api_stats_seuils_put': 'fabtrack.custom.settings',
+    'api_consommations.api_import_csv': 'fabtrack.import.csv',
+    # Stock
+    'stock.api_stock_add_mouvement': 'fabtrack.stock.movement',
+    'stock.api_stock_mouvement_rapide': 'fabtrack.stock.movement',
+    'stock.api_stock_validate_inventaire': 'fabtrack.stock.inventory.validate',
+    'stock.api_stock_add_article': 'fabtrack.stock.manage',
+    'stock.api_stock_update_article': 'fabtrack.stock.manage',
+    'stock.api_stock_archive_article': 'fabtrack.stock.manage',
+    'stock.api_stock_add_fournisseur': 'fabtrack.stock.manage',
+    'stock.api_stock_update_fournisseur': 'fabtrack.stock.manage',
+    'stock.api_stock_archive_fournisseur': 'fabtrack.stock.manage',
+    # Référentiels, machines, matériaux, matrice
+    'api_reference.api_add_type_activite': 'fabtrack.ref.manage',
+    'api_reference.api_update_type_activite': 'fabtrack.ref.manage',
+    'api_reference.api_delete_type_activite': 'fabtrack.ref.manage',
+    'api_reference.api_add_classe': 'fabtrack.ref.manage',
+    'api_reference.api_update_classe': 'fabtrack.ref.manage',
+    'api_reference.api_delete_classe': 'fabtrack.ref.manage',
+    'api_reference.api_add_referent': 'fabtrack.ref.manage',
+    'api_reference.api_update_referent': 'fabtrack.ref.manage',
+    'api_reference.api_delete_referent': 'fabtrack.ref.manage',
+    'api_reference.api_add_preparateur': 'fabtrack.ref.manage',
+    'api_reference.api_update_preparateur': 'fabtrack.ref.manage',
+    'api_reference.api_delete_preparateur': 'fabtrack.ref.manage',
+    'missions.api_create_category': 'fabtrack.ref.manage',
+    'missions.api_update_category': 'fabtrack.ref.manage',
+    'missions.api_delete_category': 'fabtrack.ref.manage',
+    'missions.api_create_service': 'fabtrack.ref.manage',
+    'missions.api_update_service': 'fabtrack.ref.manage',
+    'missions.api_delete_service': 'fabtrack.ref.manage',
+    'api_reference.api_add_machine': 'fabtrack.machine.material.manage',
+    'api_reference.api_update_machine': 'fabtrack.machine.material.manage',
+    'api_reference.api_delete_machine': 'fabtrack.machine.material.manage',
+    'api_reference.api_add_materiau': 'fabtrack.machine.material.manage',
+    'api_reference.api_update_materiau': 'fabtrack.machine.material.manage',
+    'api_reference.api_delete_materiau': 'fabtrack.machine.material.manage',
+    'api_reference.api_update_matrix_cell': 'fabtrack.machine.material.manage',
+    'api_admin.api_update_machine_statut': 'fabtrack.machine.status',
+    'api_reference.api_replace_and_delete': 'fabtrack.ref.bulk',
+    'api_reference.api_mass_delete': 'fabtrack.ref.bulk',
+    'api_reference.api_usage_count': None,
+    # Images
+    'api_admin.api_upload_image': 'fabtrack.image.library',
+    'api_admin.api_image_library_upload': 'fabtrack.image.library',
+    'api_admin.api_image_library_delete': 'fabtrack.image.library',
+    # Réglages, champs personnalisés, année scolaire
+    'api_admin.api_school_year_put': 'fabtrack.custom.settings',
+    'api_admin.api_add_custom_field': 'fabtrack.custom.settings',
+    'api_admin.api_update_custom_field': 'fabtrack.custom.settings',
+    'api_admin.api_delete_custom_field': 'fabtrack.custom.settings',
+    'api_admin.api_save_custom_values': 'fabtrack.custom.settings',
+    # Verrouillé : mise en place, sauvegardes, restauration, reset, démo
+    'api_admin.api_setup_apply': 'fabtrack.settings',
+    'api_admin.api_backup_create': 'fabtrack.backup',
+    'api_admin.api_backup_delete': 'fabtrack.backup',
+    'api_admin.api_backup_settings_put': 'fabtrack.backup',
+    'api_admin.api_backup_validate_path': 'fabtrack.backup',
+    'api_admin.api_backup_import': 'fabtrack.restore',
+    'api_admin.api_reset': 'fabtrack.reset',
+    'api_admin.api_generate_demo': 'fabtrack.demo',
+}
+# Retirer l'entrée sans action (lecture) pour ne garder que les écritures.
+FABTRACK_ACCESS_ROUTES = {
+    endpoint: action_id
+    for endpoint, action_id in FABTRACK_ACCESS_ROUTES.items()
+    if action_id
+}
+
 
 _API_WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
 
@@ -132,6 +220,17 @@ def _api_writes_require_admin_json():
     if poste_courant():
         return None
     return jsonify(error="Authentification administrateur requise"), 401
+
+
+# Politique d'accès commune : demander le mot de passe avant les actions
+# cochées ou verrouillées, sans jamais couper la session du poste.
+init_access_policy(
+    app,
+    app_name='fabtrack',
+    action_routes=FABTRACK_ACCESS_ROUTES,
+    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
+    accent='#8FD9B6',
+)
 
 
 # ── Init DB au premier request ──

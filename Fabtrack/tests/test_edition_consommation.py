@@ -14,7 +14,7 @@ import unittest
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class EditionConsommationTests(unittest.TestCase):
@@ -130,7 +130,11 @@ class EditionConsommationTests(unittest.TestCase):
         if poids is not None:
             payload['poids_grammes'] = poids
         reponse = self.client.put(
-            f'/api/consommations/{conso_id}', json=payload)
+            f'/api/consommations/{conso_id}', json=payload,
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
+        )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         return reponse
 
@@ -228,7 +232,12 @@ class EditionConsommationTests(unittest.TestCase):
 
     def test_suppression_rend_le_stock(self):
         conso_id = self._creer(poids=5)
-        reponse = self.client.delete(f'/api/consommations/{conso_id}')
+        reponse = self.client.delete(
+            f'/api/consommations/{conso_id}',
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
+        )
 
         self.assertEqual(reponse.status_code, 200, reponse.data)
         self.assertEqual(self._stock(), 1000)
@@ -246,13 +255,19 @@ class EditionConsommationTests(unittest.TestCase):
                          [('sortie', 5), ('entree', 2)])
 
     def test_modification_d_une_saisie_inconnue_repond_404(self):
-        reponse = self.client.put('/api/consommations/9999', json={
-            'date_saisie': '2026-12-12 09:00',
-            'preparateur_id': self.prep_id,
-            'type_activite_id': self.type_id,
-            'materiau_id': self.mat_g,
-            'poids_grammes': 5,
-        })
+        reponse = self.client.put(
+            '/api/consommations/9999',
+            json={
+                'date_saisie': '2026-12-12 09:00',
+                'preparateur_id': self.prep_id,
+                'type_activite_id': self.type_id,
+                'materiau_id': self.mat_g,
+                'poids_grammes': 5,
+            },
+            headers=access_headers(
+                app_module.app, 'fabtrack.consumption.edit'
+            ),
+        )
         self.assertEqual(reponse.status_code, 404, reponse.data)
 
 

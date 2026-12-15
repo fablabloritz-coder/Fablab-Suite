@@ -7,7 +7,7 @@ from pathlib import Path
 
 import app as app_module
 import models
-from auth_support import login_admin
+from auth_support import access_headers, login_admin
 
 
 class MissionStepsApiTests(unittest.TestCase):
@@ -59,13 +59,20 @@ class MissionStepsApiTests(unittest.TestCase):
         mission = next(m for m in self.client.get("/missions/api/list").get_json()["data"] if m["id"] == mid)
         self.assertEqual(mission["derniere_etape_texte"], "Commande passée")
 
-        r = self.client.delete(f"/missions/api/steps/{first['id']}")
+        r = self.client.delete(
+            f"/missions/api/steps/{first['id']}",
+            headers=access_headers(app_module.app, "fabtrack.mission.delete"),
+        )
         self.assertEqual(r.status_code, 200)
         steps = self.client.get(f"/missions/api/{mid}/steps").get_json()["data"]
         self.assertEqual(len(steps), 1)
 
     def _preparateur(self, nom, image=''):
-        r = self.client.post('/api/preparateurs', json={'nom': nom, 'image_path': image})
+        r = self.client.post(
+            '/api/preparateurs',
+            json={'nom': nom, 'image_path': image},
+            headers=access_headers(app_module.app, 'fabtrack.ref.manage'),
+        )
         self.assertEqual(r.status_code, 200, r.data)
         body = r.get_json()
         self.assertTrue(body.get('success'), body)
@@ -100,6 +107,7 @@ class MissionStepsApiTests(unittest.TestCase):
         r = self.client.put(
             f'/api/preparateurs/{prep_id}',
             json={'nom': nouveau_nom, 'image_path': image},
+            headers=access_headers(app_module.app, 'fabtrack.ref.manage'),
         )
         self.assertEqual(r.status_code, 200, r.data)
         mission = next(m for m in self.client.get('/missions/api/list').get_json()['data'] if m['id'] == mid)
@@ -157,7 +165,10 @@ class MissionStepsApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/missions/api/999999/steps", json={"texte": "x"}).status_code, 404)
 
         self.client.post(f"/missions/api/{mid}/steps", json={"texte": "a"})
-        self.client.delete(f"/missions/api/{mid}")
+        self.client.delete(
+            f"/missions/api/{mid}",
+            headers=access_headers(app_module.app, "fabtrack.mission.delete"),
+        )
         db = models.get_db()
         try:
             n = db.execute("SELECT COUNT(*) FROM mission_steps WHERE mission_id = ?", (mid,)).fetchone()[0]
