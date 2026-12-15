@@ -39,7 +39,9 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-15-entretien-actions-v40"
+HELPER_VERSION="2026-12-15-entretien-actions-v41"
+SUDO_PASSWORD_REFUSEE=0
+SUDO_COMPTE_MESSAGE_DIT=0
 
 usage() {
   cat <<'EOF'
@@ -370,12 +372,35 @@ run_privileged() {
   fi
 
   if [[ -n "${SUDO_PASSWORD:-}" ]]; then
-    # For non-interactive SSH execution (GUI/automation), provide sudo password through env var.
-    printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' "$@"
+    # Un seul essai par action : un mot de passe refuse ne sera pas retente
+    # par un appel suivant (evite les blocages sudo).
+    if [[ "${SUDO_PASSWORD_REFUSEE:-0}" == "1" ]]; then
+      return 1
+    fi
+    # Validation du mot de passe seul : une commande qui echoue ensuite n'est
+    # pas confondue avec un refus d'identifiants.
+    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' -v >/dev/null 2>&1; then
+      SUDO_PASSWORD_REFUSEE=1
+      if [[ "${FABSUITE_SUDO_SOURCE:-}" == "compte" ]]; then
+        echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
+      else
+        echo "Le mot de passe administrateur a été refusé." >&2
+      fi
+      echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
+      return 1
+    fi
+    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' "$@"; then
+      return 1
+    fi
+    if [[ "${FABSUITE_SUDO_SOURCE:-}" == "compte" && "${SUDO_COMPTE_MESSAGE_DIT:-0}" != "1" ]]; then
+      SUDO_COMPTE_MESSAGE_DIT=1
+      echo "Administrateur : mot de passe du compte utilisé."
+    fi
+    return 0
   elif [[ "${NON_INTERACTIVE:-0}" == "1" ]]; then
     if ! sudo -n "$@"; then
-      echo "ERROR: sudo privileges are required for this action."
-      echo "Tip: fill 'Sudo password' in the GUI advanced section."
+      echo "Mot de passe administrateur requis." >&2
+      echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
       return 1
     fi
   else
