@@ -19,7 +19,8 @@
       "notes": [
         "Le brouillon de saisie commun garde aussi les champs cachés autorisés et les champs ajoutés après le chargement, puis les restaure après reconnexion.",
         "Une écriture pleine page réussie efface le brouillon de sa page d'origine sans bloquer le brouillon d'une autre page."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.23.1"
     },
     {
       "version": "3.23.0",
