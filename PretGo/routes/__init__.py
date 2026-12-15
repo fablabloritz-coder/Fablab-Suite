@@ -7,7 +7,7 @@ from utils import get_app_db, retard_pret, TYPE_LONGUE_DUREE
 from fabsuite_core.widgets import counter, item_list, chart, notification
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.37.0"
+APP_VERSION = "1.37.1"
 
 
 # ── Callbacks FabSuite widgets ──

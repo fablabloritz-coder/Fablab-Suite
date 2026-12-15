@@ -304,6 +304,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.22.1 — 2026-12-15
+
+#### Brouillon de saisie fiabilisé
+
+- Le brouillon de saisie commun garde les champs ajoutés après le chargement et les champs cachés autorisés, puis les restaure après reconnexion.
+- Le marqueur d'effacement ne s'applique qu'à la page d'origine de l'écriture, jamais à la page de destination ni à la connexion.
+
+---
+
 ### v2.22.0 — 2026-12-14
 
 #### En-tête collant et filet d'accent en bas

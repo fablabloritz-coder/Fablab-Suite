@@ -288,6 +288,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.44.1 — 2026-12-15
+
+#### Brouillon de saisie fiabilisé
+
+- Le brouillon de saisie commun garde aussi les champs cachés autorisés et les champs ajoutés après le chargement, puis les restaure après reconnexion.
+- Une écriture pleine page réussie efface le brouillon de sa page d'origine sans bloquer le brouillon d'une autre page.
+
+---
+
 ### v1.44.0 — 2026-12-14
 
 #### En-tête collant et filet d'accent en bas

@@ -655,6 +655,15 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.27.1 — 2026-12-15
+
+#### La saisie survit à la connexion admin
+
+- Référents, classe, poids, surface, unité, commentaires et actions multiples reviennent après la connexion admin, prêts à être validés.
+- La date saisie n'est plus remplacée par la date par défaut et le brouillon disparaît après un enregistrement réussi.
+
+---
+
 ### v2.27.0 — 2026-12-14
 
 #### En-tête collant et filet d'accent en bas

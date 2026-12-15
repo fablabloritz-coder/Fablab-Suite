@@ -500,6 +500,49 @@ class AdminUnlockTests(unittest.TestCase):
                     self.assertEqual(handle.read(), expected)
 
 
+class DraftSavedTests(unittest.TestCase):
+    """Un POST pleine page réussi dépose le marqueur d'effacement du brouillon."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.app = Flask(__name__)
+        self.app.secret_key = "draft-test-secret-0123456789abcdef"
+        self.app.config["TESTING"] = True
+
+        @self.app.route("/saisie", methods=["POST"])
+        def saisie():
+            return "", 302, {"Location": "/termine"}
+
+        init_admin_auth(
+            self.app, data_dir=self._tmp.name, app_name="drafttest"
+        )
+
+    def test_redirection_apres_envoi_marque_la_page_d_origine(self):
+        client = self.app.test_client()
+        response = client.post(
+            "/saisie", headers={"Referer": "/saisie"}
+        )
+        self.assertEqual(response.status_code, 302)
+        cookies = "; ".join(response.headers.getlist("Set-Cookie"))
+        self.assertIn("fabsuite_brouillon_soumis=/saisie", cookies)
+
+    def test_redirection_vers_la_connexion_ne_marque_rien(self):
+        client = self.app.test_client()
+        self.app.view_functions["saisie"] = lambda: (
+            "",
+            302,
+            {"Location": "/admin/login?next=/saisie"},
+        )
+        response = client.post(
+            "/saisie", headers={"Referer": "/saisie"}
+        )
+        self.assertNotIn(
+            "fabsuite_brouillon_soumis",
+            "; ".join(response.headers.getlist("Set-Cookie")),
+        )
+
+
 class ProxySupportTests(unittest.TestCase):
     """Reverse proxy de confiance : en-têtes X-Forwarded-* et cookie Secure."""
 

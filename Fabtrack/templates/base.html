@@ -16,6 +16,10 @@
                     var url = typeof input === 'string' ? input : (input && input.url) || '';
                     if (url.indexOf('/api/') !== -1
                             && window.location.pathname.indexOf('/admin/') !== 0) {
+                        // Garder la saisie avant de quitter la page vers la connexion.
+                        if (window.FabSuiteBrouillon && window.FabSuiteBrouillon.save) {
+                            window.FabSuiteBrouillon.save();
+                        }
                         window.location.href = '/admin/login?next=' + encodeURIComponent(
                             window.location.pathname + window.location.search
                         );
