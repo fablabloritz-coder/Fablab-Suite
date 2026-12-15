@@ -194,6 +194,52 @@ class ReglagesTest(unittest.TestCase):
         )
         self.assertEqual(appels, ["install-maintenance-timer"])
 
+    def test_enregistrement_reel_ajoute_les_cles_absentes_de_l_env(self):
+        """Sans les cles FABSUITE_MAINTENANCE_* dans le fichier, le code les ajoute."""
+        backend = _backend()
+        backend.health_save_env = gui.FabSuiteBackend.health_save_env.__get__(
+            backend, gui.FabSuiteBackend
+        )
+        backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
+        contenu = (
+            "# Configuration existante\n"
+            "FABSUITE_NOTIFY_EMAIL=ancien@exemple.org\n"
+            "AUTRE_VALEUR=gardee\n"
+        )
+        ecrit = {}
+        backend._read_remote_text = lambda path: ecrit.get("texte", contenu)
+        backend._write_remote_env = lambda path, texte: ecrit.update({"texte": texte})
+        appels = []
+        backend._run_helper_action_capture = lambda action, timeout_sec=60: (
+            appels.append(action) or (0, "[maintenance-timer] installed=1\n")
+        )
+
+        resultat = backend.entretien_save_settings(
+            {"invalid_age_days": "21", "journal_max": "500M", "heure": "05:30"}
+        )
+
+        self.assertTrue(resultat["ok"], resultat)
+        texte = ecrit["texte"]
+        self.assertIn("FABSUITE_MAINTENANCE_INVALID_AGE_DAYS='21'", texte)
+        self.assertIn("FABSUITE_MAINTENANCE_JOURNAL_MAX='500M'", texte)
+        self.assertIn("FABSUITE_MAINTENANCE_ON_CALENDAR='Sun *-*-* 05:30:00'", texte)
+        self.assertIn("AUTRE_VALEUR=gardee", texte)
+        self.assertIn("FABSUITE_NOTIFY_EMAIL=ancien@exemple.org", texte)
+        self.assertEqual(appels, ["install-maintenance-timer"])
+
+    def test_enregistrement_refuse_une_valeur_hors_format(self):
+        backend = _backend()
+        backend.health_save_env = gui.FabSuiteBackend.health_save_env.__get__(
+            backend, gui.FabSuiteBackend
+        )
+        backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
+        resultat = backend.health_save_env(
+            {"FABSUITE_MAINTENANCE_ON_CALENDAR": "Sun *-*-* 04:00:00; rm -rf /"}
+        )
+
+        self.assertIn("error", resultat)
+        self.assertIn("Sun *-*-* HH:MM:00", resultat["error"])
+
     def test_timer_non_installe_dit_quoi_faire(self):
         backend = _backend()
         backend._run_helper_action_capture = lambda action, timeout_sec=60: (

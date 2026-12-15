@@ -51,6 +51,7 @@ from fabsuite_health import (
     parse_env,
     validate_domain_setting,
     validate_exposition_setting,
+    validate_maintenance_setting,
     validate_tls_host_setting,
     validate_tls_path_setting,
 )
@@ -11811,6 +11812,9 @@ exit 0
             if any(ord(caractere) < 32 for caractere in texte) or len(texte) > 500:
                 return {"error": f"Valeur invalide pour {cle}."}
             erreur = validate_notify_setting(cle, texte)
+            if erreur:
+                return {"error": erreur}
+            erreur = validate_maintenance_setting(cle, texte)
             if erreur:
                 return {"error": erreur}
             if cle == adresses.ENV_DOMAINE:

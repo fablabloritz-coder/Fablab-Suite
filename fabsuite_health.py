@@ -52,6 +52,13 @@ NOTIFY_EXTRA_KEYS = (
     "FABSUITE_NOTIFY_MENTION",
 )
 TIMER_KEYS = ("FABSUITE_BACKUP_ON_CALENDAR", "FABSUITE_VERIFY_ON_CALENDAR")
+# Reglages de l'entretien hebdomadaire, enregistres par la carte Entretien de
+# l'onglet Sante (meme mecanisme health_save_env que les autres cartes).
+MAINTENANCE_KEYS = (
+    "FABSUITE_MAINTENANCE_INVALID_AGE_DAYS",
+    "FABSUITE_MAINTENANCE_JOURNAL_MAX",
+    "FABSUITE_MAINTENANCE_ON_CALENDAR",
+)
 NOTIFY_FORMATS = ("generic", "discord", "slack")
 NOTIFY_MENTIONS = ("none", "everyone", "here")
 NOTIFY_FORMAT_LABELS = {
@@ -92,6 +99,7 @@ EDITABLE_ENV_KEYS = (
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
+    + MAINTENANCE_KEYS
     + (
         adresses.ENV_DOMAINE,
         EXPOSITION_KEY,
@@ -100,6 +108,36 @@ EDITABLE_ENV_KEYS = (
         "TLS_KEY_FILE",
     )
 )
+
+
+def validate_maintenance_setting(cle: str, texte: str) -> str:
+    """Regles des trois reglages de l'entretien, partagees par l'ecriture.
+
+    Le fichier d'environnement est source par bash et le calendrier est ecrit
+    tel quel dans l'unite systemd : chaque valeur est refusee si elle sort du
+    format attendu, jamais nettoyee en silence.
+    """
+    valeur = str(texte or "").strip()
+    if cle == "FABSUITE_MAINTENANCE_INVALID_AGE_DAYS":
+        if not valeur.isdigit() or not 0 <= int(valeur) <= 3650:
+            return (
+                "L'âge des sauvegardes invalides doit être un nombre de jours "
+                "entre 0 et 3650."
+            )
+    elif cle == "FABSUITE_MAINTENANCE_JOURNAL_MAX":
+        if not re.fullmatch(r"[0-9]+[KMG]", valeur):
+            return (
+                "La taille maximale des journaux doit être un nombre suivi de "
+                "K, M ou G (par exemple 300M)."
+            )
+    elif cle == "FABSUITE_MAINTENANCE_ON_CALENDAR":
+        if not re.fullmatch(
+            r"Sun \*-\*-\* (?:[01][0-9]|2[0-3]):[0-5][0-9]:00", valeur
+        ):
+            return (
+                "L'heure du dimanche doit être au format « Sun *-*-* HH:MM:00 »."
+            )
+    return ""
 
 
 def validate_domain_setting(valeur: str) -> str:
