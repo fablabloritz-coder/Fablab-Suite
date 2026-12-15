@@ -190,6 +190,24 @@ class PersistanceConnexionTest(unittest.TestCase):
         self.assertNotIn("passphrase", client.kwargs)
         self.assertEqual(self.alertes, [])
 
+    def test_connexion_automatique_reactive_les_boutons_ssh(self):
+        # Au lancement, la session se rouvre par `demarrer_connexion`, hors
+        # `_run_async` : le backend doit quand meme pousser l'etat des boutons,
+        # sinon la carte Entretien et les autres boutons SSH restent grises.
+        self._premier_lancement()
+        second = self._backend()
+        poussees = []
+        second._set_actions_enabled = lambda enabled: poussees.append(bool(enabled))
+        second._refresh_actions_state = lambda: second._set_actions_enabled(
+            second._compute_actions_enabled()
+        )
+        self._brancher_paramiko(_ClientFictif())
+
+        resultat = second.demarrer_connexion()
+
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(poussees, [True])
+
     def test_le_fichier_est_prive_et_ne_contient_aucun_mot_de_passe(self):
         mot_de_passe = "secret-du-serveur"
         self._premier_lancement(mot_de_passe=mot_de_passe)

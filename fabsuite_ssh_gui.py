@@ -1955,6 +1955,11 @@ class FabSuiteBackend:
         self.remote_home = self._exec_remote_simple("echo $HOME").strip()
         self._save_config()
         self._set_connection_status(f"Connecte: {user}@{host}:{port}")
+        # La connexion automatique du lancement passe par ici, hors `_run_async` :
+        # sans cette ligne, `actions_enabled` restait faux cote interface et les
+        # boutons SSH (Analyser maintenant, Verifier, ...) restaient grises
+        # jusqu'au prochain changement d'onglet.
+        self._refresh_actions_state()
         self._log(f"Connected to {host}:{port} as {user}")
 
     def disconnect_ssh(self, silent=False):
