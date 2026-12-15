@@ -699,7 +699,7 @@ def _ecrire_surcharges(surcharges, chemin=None):
                 handle.flush()
                 os.fsync(handle.fileno())
             try:
-                os.chmod(tmp_path, 0o644)
+                os.chmod(tmp_path, 0o600)
             except OSError:
                 pass
             os.replace(tmp_path, path)
