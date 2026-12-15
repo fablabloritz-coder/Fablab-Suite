@@ -436,7 +436,9 @@ class PretGoOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         # La déconnexion porte le marqueur qui vide les brouillons de saisie.
-        self.assertEqual(self._localiser(response).split("?")[0], "/")
+        self.assertEqual(
+            self._localiser(response).split("?")[0], "/admin/login"
+        )
         self.assertIn("deconnexion=1", self._localiser(response))
 
 

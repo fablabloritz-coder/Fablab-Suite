@@ -1,14 +1,25 @@
 {
   "history": [
     {
+      "version": "2.22.2",
+      "date": "2026-12-15",
+      "title": "Le poste reste connecté toute la journée",
+      "notes": [
+        "La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.",
+        "Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.",
+        "Le verrou des réglages de 30 minutes reste limité aux réglages ; les fiches et les écritures courantes de l'inventaire ne sont jamais bloquées.",
+        "Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.22.2"
+    },
+    {
       "version": "2.22.1",
       "date": "2026-12-15",
       "title": "Brouillon de saisie fiabilisé",
       "notes": [
         "Le brouillon de saisie commun garde les champs ajoutés après le chargement et les champs cachés autorisés, puis les restaure après reconnexion.",
         "Le marqueur d'effacement ne s'applique qu'à la page d'origine de l'écriture, jamais à la page de destination ni à la connexion."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.22.1"
+      ]
     },
     {
       "version": "2.22.0",

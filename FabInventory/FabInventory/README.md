@@ -279,7 +279,7 @@ lieu d'être ignorée.
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
 | `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
-| `FABSUITE_SESSION_IDLE_MINUTES` | `120` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Les fichiers statiques ne comptent pas comme une activité. |
+| `FABSUITE_SESSION_IDLE_MINUTES` | `1440` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Le cookie est persistant. Les fichiers statiques ne comptent pas comme une activité. |
 
 ### Limitation des tentatives de connexion
 
@@ -303,6 +303,17 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.22.2 — 2026-12-15
+
+#### Le poste reste connecté toute la journée
+
+- La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.
+- Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.
+- Le verrou des réglages de 30 minutes reste limité aux réglages ; les fiches et les écritures courantes de l'inventaire ne sont jamais bloquées.
+- Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé.
+
+---
 
 ### v2.22.1 — 2026-12-15
 

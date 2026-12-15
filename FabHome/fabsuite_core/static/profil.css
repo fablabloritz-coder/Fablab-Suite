@@ -307,3 +307,88 @@
 [data-bs-theme="dark"] .fs-profil-personne:focus-visible {
     background: rgba(230, 126, 34, 0.24);
 }
+
+/* ── Confirmation « Quitter le poste » (commune aux cinq apps) ──────────── */
+
+.fs-verrou {
+    width: min(22rem, calc(100vw - 2rem));
+    padding: 0;
+    border: 0;
+    border-radius: 0.9rem;
+    background: transparent;
+    color: #212529;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+
+.fs-verrou::backdrop {
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.fs-verrou-boite {
+    padding: 1.2rem 1.25rem 1.05rem;
+    background: #fff;
+    border-radius: 0.9rem;
+    font-family: inherit;
+}
+
+.fs-verrou-titre {
+    margin: 0 0 1rem;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.fs-verrou-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.fs-verrou-actions button {
+    padding: 0.45rem 0.8rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    background: #fff;
+    color: #212529;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fs-verrou-actions button:hover,
+.fs-verrou-actions button:focus-visible {
+    background: #f1f3f5;
+}
+
+.fs-verrou-actions .fs-verrou-confirmer {
+    border-color: #b02a37;
+    background: #b02a37;
+    color: #fff;
+}
+
+.fs-verrou-actions .fs-verrou-confirmer:hover,
+.fs-verrou-actions .fs-verrou-confirmer:focus-visible {
+    background: #8f1f2b;
+}
+
+[data-bs-theme="dark"] .fs-verrou {
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .fs-verrou-boite {
+    background: #212529;
+}
+
+[data-bs-theme="dark"] .fs-verrou-actions button {
+    background: #2b3035;
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .fs-verrou-actions .fs-verrou-confirmer {
+    border-color: #e4606d;
+    background: #c93c4a;
+    color: #fff;
+}

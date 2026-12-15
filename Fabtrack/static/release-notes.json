@@ -1,14 +1,25 @@
 {
   "history": [
     {
+      "version": "2.27.2",
+      "date": "2026-12-15",
+      "title": "Le poste reste connecté toute la journée",
+      "notes": [
+        "La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.",
+        "Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.",
+        "Le verrou des réglages de 30 minutes reste limité aux réglages : créer ou modifier une mission et enregistrer un mouvement de stock n'est jamais bloqué.",
+        "Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.27.2"
+    },
+    {
       "version": "2.27.1",
       "date": "2026-12-15",
       "title": "La saisie survit à la connexion admin",
       "notes": [
         "Référents, classe, poids, surface, unité, commentaires et actions multiples reviennent après la connexion admin, prêts à être validés.",
         "La date saisie n'est plus remplacée par la date par défaut et le brouillon disparaît après un enregistrement réussi."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.27.1"
+      ]
     },
     {
       "version": "2.27.0",

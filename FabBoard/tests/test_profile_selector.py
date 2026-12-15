@@ -69,7 +69,7 @@ class ProfileSelectorTests(unittest.TestCase):
                 html = client.get(chemin).get_data(as_text=True)
                 self.assertNotIn('data-fs-profil', html)
                 self.assertNotIn('fs-profil-initiales', html)
-                self.assertNotIn('Se déconnecter', html)
+                self.assertNotIn('Quitter le poste', html)
 
     def test_les_pages_d_administration_affichent_le_selecteur(self):
         # Ces pages étaient déjà réservées à l'administration (302 vers
@@ -79,7 +79,7 @@ class ProfileSelectorTests(unittest.TestCase):
             with self.subTest(chemin=chemin):
                 html = client.get(chemin).get_data(as_text=True)
                 self.assertIn('data-fs-profil', html)
-                self.assertIn('Se déconnecter', html)
+                self.assertIn('Quitter le poste', html)
 
     def test_les_pages_publiques_ne_demandent_pas_de_connexion(self):
         for chemin in ('/', '/ecran/2'):

@@ -112,6 +112,7 @@ def _ouvrir_session(identite):
     # Nouvelle session : évite toute fixation et efface les marqueurs locaux.
     session.clear()
     session["admin_logged_in"] = True
+    session.permanent = True
     # Les réglages d'administration redemandent le mot de passe.
     session["admin_unlocked_at"] = 0
     session["admin_role"] = "admin"

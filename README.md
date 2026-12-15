@@ -22,13 +22,13 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.42.0 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.24.7 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.33.15 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.20.6 |
-| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.19.3 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.44.2 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.27.2 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.37.2 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.23.2 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.22.2 |
 
-Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 13/12/2026. Les tags et les
+Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 15/12/2026. Les tags et les
 releases correspondants existent pour ces cinq versions.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
@@ -673,7 +673,7 @@ PretGo sans mot de passe : la personne qui agit se déclare sur le poste.
   redémarrage.
 - **Le poste n'est pas un compte** : il ne crée pas de session administrateur.
   Le panneau admin, les suppressions et les réglages demandent toujours une
-  connexion ; `FABSUITE_SESSION_IDLE_MINUTES` (120 min) ne concerne que ces
+  connexion ; `FABSUITE_SESSION_IDLE_MINUTES` (1440 min) ne concerne que ces
   comptes.
 - **Registre** : `comptoir/postes.json`, écrit par `comptoir_admin.py`, monté en
   lecture seule dans Fabtrack et PretGo (`FABSUITE_COMPTOIR_PATH`, défaut
@@ -858,9 +858,10 @@ virgules) pour autoriser un parent à les afficher dans une iframe, par exemple
 `FRAME_ANCESTORS=http://127.0.0.1:5580` pour le widget « page web » de FabBoard. Vide : même origine
 uniquement (FabInventory reste en `frame-ancestors 'none'` par défaut).
 
-Une session administrateur se ferme après **120 minutes sans activité** : un poste partagé ne garde
-pas une connexion ouverte, mais une fiche ou une mission se remplit sans être déconnecté en pleine
-saisie. `FABSUITE_SESSION_IDLE_MINUTES` règle la durée (lue à chaque requête, `0` pour désactiver).
+Un poste se connecte une fois pour la journée et reste connecté jusqu'à **« Quitter le poste »**.
+La session expire après **1440 minutes (24 h) sans activité** par défaut, et son cookie est
+persistant : fermer puis rouvrir le navigateur ne déconnecte pas. `FABSUITE_SESSION_IDLE_MINUTES`
+règle la durée (lue à chaque requête, `0` pour désactiver).
 À l'expiration, la connexion revient avec le message « Session expirée après inactivité.
 Reconnectez-vous. » et un `next` interne seulement ; les fichiers statiques ne comptent pas comme
 une activité.
@@ -868,8 +869,8 @@ une activité.
 En **administration locale** (sans SSO), les cinq applications partagent un cookie admin signé,
 activé par `FABSUITE_SESSION_SECRET` (généré par `fabsuite-ubuntu.sh`, secret propre à la bêta) :
 une connexion ouvre les cinq, une déconnexion les ferme toutes, et la carte « Compte admin »
-révoque les sessions partout. Le cookie dure au plus `FABSUITE_SHARED_SESSION_HOURS` (12 h, `0`
-pour désactiver) et expire après 120 minutes d'inactivité. Au niveau 3 (un nom par application),
+révoque les sessions partout. Le cookie dure au plus `FABSUITE_SHARED_SESSION_HOURS` (24 h, `0`
+pour désactiver) et expire après 24 h d'inactivité. Au niveau 3 (un nom par application),
 `FABSUITE_SHARED_SESSION_DOMAIN` (déduit de `FABSUITE_DOMAINE`) couvre les cinq noms. Sans la
 variable, chaque application garde son cookie. Voir `SECURITY.md`, « Session admin partagée ».
 
@@ -894,9 +895,9 @@ connexion : personne n'est bloqué au déploiement.
 stockage de l'onglet. Si la session expire pendant la saisie, le retour sur la page après
 reconnexion restaure les champs et rouvre la fenêtre concernée (« Saisie restaurée après
 reconnexion. »). Le brouillon est effacé après une écriture réussie (aucun doublon), y compris
-pour un formulaire pleine page qui revient par une redirection, à la déconnexion et au plus tard
-après deux heures ; les mots de passe ne sont jamais conservés. Les écritures restent refusées
-sans session.
+pour un formulaire pleine page qui revient par une redirection, à la sortie « Quitter le poste »
+et au plus tard après deux heures ; les mots de passe ne sont jamais conservés. Les écritures
+restent refusées sans session.
 
 ### Mémoire des conteneurs
 

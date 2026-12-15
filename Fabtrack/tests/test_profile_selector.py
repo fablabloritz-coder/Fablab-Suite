@@ -60,7 +60,7 @@ class ProfileSelectorTests(unittest.TestCase):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("data-fs-profil", html)
         self.assertIn("Se connecter", html)
-        self.assertNotIn("Se déconnecter", html)
+        self.assertNotIn("Quitter le poste", html)
         self.assertNotIn("Se connecter avec FabDesk", html)
         self.assertIn("fs-profil-silhouette", html)
 
@@ -83,7 +83,8 @@ class ProfileSelectorTests(unittest.TestCase):
         login_admin(self.client)
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("Compte local", html)
-        self.assertIn("Se déconnecter", html)
+        self.assertIn("Quitter le poste", html)
+        self.assertIn("data-fs-quitter-poste", html)
         self.assertIn('href="/admin/logout"', html)
         self.assertIn("Changer de profil", html)
         # Compte local sans nom affiché : repli documenté « admin » → « A ».

@@ -68,7 +68,7 @@ class ProfileSelectorTests(unittest.TestCase):
         self.assertIn('Connexion', html)
         # Le sélecteur de profil ne figure plus dans le corps du lanceur.
         self.assertNotIn('fs-profil-barre', html)
-        self.assertNotIn('Se déconnecter', html)
+        self.assertNotIn('Quitter le poste', html)
         self.assertNotIn('Se connecter avec FabDesk', html)
 
     def test_les_pages_publiques_ne_demandent_pas_de_connexion(self):
@@ -87,12 +87,13 @@ class ProfileSelectorTests(unittest.TestCase):
             with self.subTest(chemin=chemin):
                 html = self._get(chemin, client=self.admin).get_data(as_text=True)
                 self.assertIn('data-fs-profil', html)
-                self.assertIn('Se déconnecter', html)
+                self.assertIn('Quitter le poste', html)
 
     def test_connecte_affiche_le_nom_et_les_actions(self):
         html = self._get('/', client=self.admin).get_data(as_text=True)
         self.assertIn('Compte local', html)
-        self.assertIn('Se déconnecter', html)
+        self.assertIn('Quitter le poste', html)
+        self.assertIn('data-fs-quitter-poste', html)
         self.assertIn('Changer de profil', html)
         # Compte local sans nom affiché : repli documenté « admin » → « A ».
         self.assertIn('>A<', html)

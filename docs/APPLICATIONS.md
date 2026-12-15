@@ -92,7 +92,7 @@ Les cinq applications partagent le même contrat d'administration :
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
 - l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
 
-Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 120 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe.
+Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe.
 
 ### Règle de synchronisation de `fabsuite_core`
 

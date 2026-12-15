@@ -79,8 +79,8 @@ Ce que le partage change en cas de vol de cookie :
 
 Ce qui borne le risque :
 
-- durée de vie absolue de 12 heures (`FABSUITE_SHARED_SESSION_HOURS`, 0 pour
-  désactiver) et expiration après 120 minutes d'inactivité ;
+- durée de vie absolue de 24 heures (`FABSUITE_SHARED_SESSION_HOURS`, 0 pour
+  désactiver) et expiration après 24 heures d'inactivité ;
 - `HttpOnly` (aucun accès JavaScript), `SameSite=Lax`, `Secure` dès que la
   requête est HTTPS ;
 - signature HMAC-SHA256 avec un secret propre au canal : un cookie du stable

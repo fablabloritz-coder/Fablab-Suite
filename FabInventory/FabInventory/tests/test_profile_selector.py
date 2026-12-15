@@ -65,7 +65,7 @@ class ProfileSelectorTests(unittest.TestCase):
         self.assertNotIn("data-fs-profil", html)
         self.assertIn("fi-btn-connexion", html)
         self.assertIn('href="/admin/login"', html)
-        self.assertNotIn("Se déconnecter", html)
+        self.assertNotIn("Quitter le poste", html)
 
     def test_les_pages_publiques_ne_demandent_pas_de_connexion(self):
         for chemin in ("/", "/roadmaps", "/search", "/compare"):
@@ -81,7 +81,8 @@ class ProfileSelectorTests(unittest.TestCase):
         self.assertIn('class="fi-avatar"', html)
         self.assertIn(">A</span>", html)
         self.assertIn('class="fi-nom"', html)
-        self.assertIn("Déconnexion", html)
+        self.assertIn("Quitter le poste", html)
+        self.assertIn("data-fs-quitter-poste", html)
         self.assertIn('href="/admin/logout"', html)
 
     def test_deconnexion_passe_par_la_route_historique(self):

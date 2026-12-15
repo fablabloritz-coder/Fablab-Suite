@@ -70,8 +70,8 @@
             </p>
         </form>
         {% if p.authentifie %}
-        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem">
-            Se déconnecter
+        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem" data-fs-quitter-poste>
+            Quitter le poste
         </a>
         {% else %}
         <a class="fs-profil-lien fs-profil-lien--discret" href="{{ p.login_url }}" role="menuitem">
@@ -86,8 +86,8 @@
         <a class="fs-profil-lien" href="{{ p.changer_url }}" role="menuitem">
             Changer de profil
         </a>
-        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem">
-            Se déconnecter
+        <a class="fs-profil-lien fs-profil-lien--sortie" href="{{ p.deconnexion_url }}" role="menuitem" data-fs-quitter-poste>
+            Quitter le poste
         </a>
         {% else %}
         <div class="fs-profil-entete" role="none">

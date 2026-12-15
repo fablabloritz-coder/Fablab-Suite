@@ -167,7 +167,7 @@ Il expose :
 Le **sélecteur de profil** (pièce 3) vit à côté, dans `fabsuite_core/profile.py`
 avec son gabarit, son CSS et son JS, également copiés à l'identique. Il affiche
 en haut à gauche une pastille, le nom affiché et un menu (« Se connecter » sans
-session ; le nom, « Changer de profil » et « Se déconnecter » avec une session).
+session ; le nom, « Changer de profil » et « Quitter le poste » avec une session).
 
 L'avatar est une image **déposée à la main** dans
 `static/avatars/<identifiant>.png`, `.jpg` ou `.webp` : l'identifiant est
@@ -207,7 +207,7 @@ Il ouvre ensuite Fabtrack et PretGo sans mot de passe.
   changement de jour.
 - **Un poste ne crée ni ne prolonge jamais de session administrateur.** Il ne
   pose pas `admin_logged_in` et ne touche pas à
-  `FABSUITE_SESSION_IDLE_MINUTES` (120 minutes pour les comptes normaux). Sur
+  `FABSUITE_SESSION_IDLE_MINUTES` (1440 minutes pour les comptes normaux). Sur
   un poste, seules les écritures réversibles passent ; le panneau admin, les
   suppressions, les réglages et les exports protégés exigent une connexion.
 - **La personne déclarée n'est pas une preuve.** Elle dit qui elle est : un

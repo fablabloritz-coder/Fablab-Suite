@@ -288,6 +288,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.44.2 — 2026-12-15
+
+#### Le poste reste connecté toute la journée
+
+- La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.
+- Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.
+- Le verrou des réglages de 30 minutes reste limité à l'administration ; le lanceur et les pages courantes ne demandent jamais le mot de passe.
+- Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé.
+
+---
+
 ### v1.44.1 — 2026-12-15
 
 #### Brouillon de saisie fiabilisé

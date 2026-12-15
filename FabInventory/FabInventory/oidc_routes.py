@@ -84,6 +84,7 @@ def _ouvrir_session(identite):
     # Nouvelle session : évite toute fixation et efface les marqueurs locaux.
     session.clear()
     session["admin_logged_in"] = True
+    session.permanent = True
     session["admin_role"] = "admin"
     session["admin_username"] = identite["nom"] or identite["sub"]
     # Même clé que la connexion locale : la révocation par époque continue de

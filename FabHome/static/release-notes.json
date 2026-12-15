@@ -1,14 +1,25 @@
 {
   "history": [
     {
+      "version": "1.44.2",
+      "date": "2026-12-15",
+      "title": "Le poste reste connecté toute la journée",
+      "notes": [
+        "La session de poste tient 24 h d'inactivité et son cookie est persistant : fermer puis rouvrir le navigateur ne déconnecte plus.",
+        "Le menu du compte propose « Quitter le poste », avec une confirmation sobre ; la session est coupée, retour à la connexion et brouillons locaux de saisie effacés.",
+        "Le verrou des réglages de 30 minutes reste limité à l'administration ; le lanceur et les pages courantes ne demandent jamais le mot de passe.",
+        "Les écritures restent protégées par la session admin ; si elle tombe, le brouillon de saisie déjà en place est conservé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.44.2"
+    },
+    {
       "version": "1.44.1",
       "date": "2026-12-15",
       "title": "Brouillon de saisie fiabilisé",
       "notes": [
         "Le brouillon de saisie commun garde aussi les champs cachés autorisés et les champs ajoutés après le chargement, puis les restaure après reconnexion.",
         "Une écriture pleine page réussie efface le brouillon de sa page d'origine sans bloquer le brouillon d'une autre page."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.44.1"
+      ]
     },
     {
       "version": "1.44.0",

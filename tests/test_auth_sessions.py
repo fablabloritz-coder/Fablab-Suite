@@ -4,8 +4,9 @@
 reset CLI (ou un changement de mot de passe) incrémente la version et les
 cookies plus anciens sont détruits au premier appel.
 
-L'expiration par inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 120 minutes par
-defaut, 0 pour désactiver) ferme la session d'un poste resté sans activité.
+L'expiration par inactivité (`FABSUITE_SESSION_IDLE_MINUTES`, 1440 minutes
+par défaut, 0 pour désactiver) ferme la session d'un poste resté sans
+activité. Le cookie est persistant : fermer le navigateur ne déconnecte pas.
 
 La zone des réglages d'administration a son propre verrou
 (`FABSUITE_ADMIN_UNLOCK_MINUTES`, 30 minutes par défaut) : y entrer redemande
@@ -198,6 +199,11 @@ class SessionIdleTests(unittest.TestCase):
         def api_secret():
             return "ok"
 
+        @self.app.route("/api/write", methods=["POST"])
+        @admin_required
+        def api_write():
+            return "ecrit"
+
         init_admin_auth(self.app, data_dir=self._tmp.name, app_name="idletest")
         data_path = os.path.join(self._tmp.name, "admin_auth.json")
         with open(data_path, encoding="utf-8") as handle:
@@ -260,19 +266,66 @@ class SessionIdleTests(unittest.TestCase):
             with client.session_transaction() as session:
                 self.assertGreater(session["last_activity"], time.time() - 60)
 
-    def test_defaut_de_deux_heures_sans_variable(self):
-        """Sans réglage, 90 minutes d'inactivité gardent la session ouverte."""
+    def test_defaut_de_24_heures_sans_variable(self):
+        """Sans réglage, 2 h puis 23 h d'inactivité gardent la session ouverte."""
         with patch.dict(os.environ, {self.ENV: ""}):
             client = self.app.test_client()
             self._login(client)
-            self._age_session(client, 90 * 60)
+            self._age_session(client, 2 * 3600)
             self.assertEqual(client.get("/secret").status_code, 200)
 
-            self._age_session(client, 121 * 60)
+            self._age_session(client, 23 * 3600)
+            self.assertEqual(client.get("/secret").status_code, 200)
+
+            self._age_session(client, 24 * 3600 + 60)
             response = client.get("/secret")
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("session=expired", response.headers["Location"])
+
+    def test_session_survit_a_la_fermeture_du_navigateur(self):
+        """Le cookie porte une date d'expiration : un nouveau navigateur le garde."""
+        with patch.dict(os.environ, {self.ENV: ""}):
+            client = self.app.test_client()
+            response = self._login(client)
+            cookie_name = self.app.config["SESSION_COOKIE_NAME"]
+            entetes = "; ".join(response.headers.getlist("Set-Cookie"))
+            self.assertIn("Expires=", entetes)
+            self.assertEqual(self.app.config["SESSION_PERMANENT"], True)
+            self.assertAlmostEqual(
+                self.app.config["PERMANENT_SESSION_LIFETIME"].total_seconds(),
+                24 * 3600,
+                delta=2,
+            )
+
+            # Fermeture puis réouverture : seul le cookie persistant est repris.
+            cookie = client.get_cookie(cookie_name)
+            self.assertIsNotNone(cookie)
+            nouveau = self.app.test_client()
+            nouveau.set_cookie(cookie_name, cookie.value)
+            self.assertEqual(nouveau.get("/secret").status_code, 200)
+
+    def test_duree_du_cookie_suit_la_meme_variable(self):
+        with patch.dict(os.environ, {self.ENV: "600"}):
+            client = self.app.test_client()
+            self._login(client)
+            self.assertEqual(client.get("/secret").status_code, 200)
+            self.assertAlmostEqual(
+                self.app.config["PERMANENT_SESSION_LIFETIME"].total_seconds(),
+                600 * 60,
+                delta=2,
+            )
+
+    def test_ecriture_sans_session_reste_refusee(self):
+        anonyme = self.app.test_client()
+        response = anonyme.post("/api/write")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "Authentification administrateur requise")
+
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            self.assertEqual(client.post("/api/write").status_code, 200)
 
     def test_valeur_zero_desactive_l_expiration(self):
         with patch.dict(os.environ, {self.ENV: "0"}):
@@ -361,6 +414,11 @@ class AdminUnlockTests(unittest.TestCase):
         @admin_required
         def api_lecture():
             return "ok"
+
+        @self.app.route("/api/mission", methods=["POST"])
+        @admin_required
+        def api_mission():
+            return "mission creee"
 
         init_admin_auth(
             self.app,
@@ -457,6 +515,18 @@ class AdminUnlockTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertIn("/admin/unlock", response.get_json()["unlock_url"])
 
+    def test_le_verrou_des_reglages_ne_bloque_pas_une_ecriture_courante(self):
+        """Créer une mission ou un prêt reste possible après le verrouillage."""
+        client = self.app.test_client()
+        self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+
+        self.assertEqual(client.get("/parametres").status_code, 302)
+        response = client.post("/api/mission")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "mission creee")
+
     def test_deconnexion_porte_le_marqueur_de_vidage(self):
         client = self.app.test_client()
         self._login(client)
@@ -464,7 +534,9 @@ class AdminUnlockTests(unittest.TestCase):
         response = client.get("/admin/logout")
 
         self.assertEqual(response.status_code, 302)
-        self.assertIn("deconnexion=1", response.headers["Location"])
+        location = response.headers["Location"]
+        self.assertIn("/admin/login", location)
+        self.assertIn("deconnexion=1", location)
 
     def test_valeur_zero_desactive_le_verrou(self):
         with patch.dict(os.environ, {self.ENV: "0"}):

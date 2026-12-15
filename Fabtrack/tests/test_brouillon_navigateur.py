@@ -498,5 +498,81 @@ class BrouillonNavigateurTests(unittest.TestCase):
                 db.close()
 
 
+    def test_quitter_le_poste_confirme_coupe_la_session_et_vide_les_brouillons(self):
+        """Menu « Quitter le poste » : Annuler garde tout, confirmer coupe et efface."""
+        page = self.browser.new_page(viewport={"width": 1440, "height": 900})
+        capture_dir = os.environ.get("FABSUITE_CAPTURE_DIR")
+        try:
+            self._connexion(page)
+            page.goto(self.base + "/missions/")
+            page.wait_for_load_state("networkidle")
+            _fermer_fenetres(page)
+            page.click("button:has-text('Nouvelle mission')")
+            page.wait_for_selector("#modalMission.show")
+            page.fill("#missionTitre", TITRE)
+            page.fill("#missionDesc", DESC)
+            page.wait_for_timeout(700)
+            _fermer_fenetres(page)
+            page.evaluate(
+                """() => {
+                  sessionStorage.setItem('fabsuite:brouillon:test-local', '{\"x\":1}');
+                  localStorage.setItem('fabsuite:brouillon:test-local', '{\"x\":1}');
+                }"""
+            )
+
+            # Annuler ne coupe rien et ne touche pas au brouillon.
+            page.click(".fs-profil-bouton")
+            page.wait_for_selector(".fs-profil-menu:not([hidden])")
+            if capture_dir:
+                page.screenshot(path=os.path.join(capture_dir, "menu-quitter-poste.png"))
+            page.click("[data-fs-quitter-poste]")
+            page.wait_for_selector("dialog.fs-verrou[open]")
+            self.assertIn("Le poste sera verrouillé.", page.locator("dialog.fs-verrou").inner_text())
+            if capture_dir:
+                page.screenshot(
+                    path=os.path.join(capture_dir, "confirmation-quitter-poste.png")
+                )
+            page.click("dialog.fs-verrou [data-fs-verrou-annuler]")
+            page.wait_for_timeout(200)
+            self.assertFalse(page.locator("dialog.fs-verrou[open]").count())
+            self.assertIn("/missions/", page.url)
+            self.assertTrue(
+                page.evaluate(
+                    "() => Object.keys(sessionStorage)"
+                    ".some(k => k.indexOf('fabsuite:brouillon:') === 0)"
+                )
+            )
+
+            # Confirmer : session coupée, retour connexion, brouillons effacés.
+            page.click(".fs-profil-bouton")
+            page.wait_for_selector(".fs-profil-menu:not([hidden])")
+            page.click("[data-fs-quitter-poste]")
+            page.wait_for_selector("dialog.fs-verrou[open]")
+            page.click("dialog.fs-verrou [data-fs-verrou-confirmer]")
+            page.wait_for_url("**/admin/login**", timeout=15000)
+            page.wait_for_load_state("networkidle")
+            restants = page.evaluate(
+                """() => ({
+                  session: Object.keys(sessionStorage)
+                    .filter(k => k.indexOf('fabsuite:brouillon:') === 0),
+                  local: Object.keys(localStorage)
+                    .filter(k => k.indexOf('fabsuite:brouillon:') === 0)
+                })"""
+            )
+            self.assertEqual(restants, {"session": [], "local": []})
+
+            # La session est bien fermée côté serveur : écriture refusée.
+            statut = page.evaluate(
+                """() => fetch('/api/preparateurs', {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json'},
+                  body: '{}'
+                }).then(r => r.status)"""
+            )
+            self.assertEqual(statut, 401)
+        finally:
+            page.close()
+
+
 if __name__ == "__main__":
     unittest.main()

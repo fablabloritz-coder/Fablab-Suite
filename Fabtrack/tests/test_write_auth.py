@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import unittest
 
 import app as app_module
@@ -97,6 +98,56 @@ class WriteAuthMatrixTests(unittest.TestCase):
         reference = self.client.get("/api/reference").get_json()
         noms = [item["nom"] for item in reference["preparateurs"]]
         self.assertIn("Admin matrice", noms)
+
+    def test_le_verrou_des_reglages_ne_bloque_pas_une_mission(self):
+        login_admin(self.client)
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+            session["must_change_password"] = False
+
+        response = self.client.post(
+            "/missions/api/create",
+            json={"titre": "Mission apres verrou"},
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(response.get_json().get("success"))
+
+    def test_le_verrou_des_reglages_ne_bloque_pas_un_mouvement_de_stock(self):
+        db = models.get_db()
+        try:
+            article_id = db.execute(
+                "INSERT INTO stock_articles (nom, quantite_actuelle, actif) "
+                "VALUES ('Article apres verrou', 10, 1)"
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
+
+        login_admin(self.client)
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+            session["must_change_password"] = False
+
+        response = self.client.post(
+            "/stock/api/mouvements",
+            json={
+                "article_id": article_id,
+                "type": "sortie",
+                "quantite": 2,
+                "notes": "Mouvement apres verrou",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.get_json().get("success"))
+        db = models.get_db()
+        try:
+            quantite = db.execute(
+                "SELECT quantite_actuelle FROM stock_articles WHERE id = ?",
+                (article_id,),
+            ).fetchone()["quantite_actuelle"]
+        finally:
+            db.close()
+        self.assertEqual(quantite, 8)
 
 
 if __name__ == "__main__":
