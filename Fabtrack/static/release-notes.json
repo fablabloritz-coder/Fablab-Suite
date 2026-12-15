@@ -19,7 +19,8 @@
       "notes": [
         "Référents, classe, poids, surface, unité, commentaires et actions multiples reviennent après la connexion admin, prêts à être validés.",
         "La date saisie n'est plus remplacée par la date par défaut et le brouillon disparaît après un enregistrement réussi."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.27.1"
     },
     {
       "version": "2.27.0",

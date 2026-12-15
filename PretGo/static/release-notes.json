@@ -19,7 +19,8 @@
       "notes": [
         "Un prêt enregistré efface son brouillon : le prêt suivant repart vierge pour la personne et les objets.",
         "Le préremplissage n'apparaît que pour une réservation ouverte explicitement ; une saisie en cours restaure aussi la personne et les lignes d'objets."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.37.1"
     },
     {
       "version": "1.37.0",
