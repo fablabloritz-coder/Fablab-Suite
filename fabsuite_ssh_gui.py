@@ -331,6 +331,25 @@ LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
 # disque : `_save_config` ne le connait pas, seule la session le garde.
 PERSIST_SSH_IDENTITY = True
 
+# Phrases affichees pour l'administration du serveur. Le helper et les scripts
+# distants impriment la meme phrase d'action : le lanceur la reconnait pour
+# remplacer une erreur technique par ce message clair.
+MESSAGE_SUDO_COMPTE_REUSSI = "Administrateur : mot de passe du compte utilisé."
+PHRASE_SUDO_CHAMP_AVANCE = (
+    "Saisis le mot de passe administrateur dans le champ « Sudo » de la "
+    "section Avancé, puis réessaie."
+)
+MESSAGE_SUDO_REFUSE_COMPTE = (
+    "Le mot de passe du compte n'a pas permis l'administration du serveur. "
+    + PHRASE_SUDO_CHAMP_AVANCE
+)
+MESSAGE_SUDO_REFUSE = (
+    "Le mot de passe administrateur a été refusé. " + PHRASE_SUDO_CHAMP_AVANCE
+)
+MESSAGE_SUDO_REQUIS = (
+    "Mot de passe administrateur requis. " + PHRASE_SUDO_CHAMP_AVANCE
+)
+
 
 def _dossier_parent_distant(chemin):
     """Dossier parent d'un chemin POSIX **distant**, sans `pathlib`.
@@ -473,6 +492,15 @@ class ArgumentHelperRefuse(HelperTropAncien):
         self.capacite = capacite
 
 
+class SudoMotDePasseRefuse(RuntimeError):
+    """Le mot de passe administrateur fourni a ete refuse par sudo.
+
+    Sous-classe de RuntimeError : les workers qui affichent deja l'erreur d'une
+    action gardent leur alerte, et le message dit ou saisir le mot de passe
+    administrateur. Ne contient jamais le mot de passe.
+    """
+
+
 def _erreurs_transport():
     """Types d'erreur qui signifient « transport SSH tombe ».
 
@@ -563,6 +591,14 @@ class FabSuiteBackend:
         # Derniere erreur brute d'une connexion : `demarrer_connexion` la
         # traduit en phrase simple, sans fenetre d'alerte au lancement.
         self._derniere_erreur_connexion = None
+        # Mot de passe du compte utilise pour ouvrir la session (connexion par
+        # mot de passe) : garde en memoire pour la session seulement, jamais
+        # ecrit dans le fichier local. Il sert d'essai unique comme mot de
+        # passe administrateur quand le champ « Sudo » est vide.
+        self._session_account_password = ""
+        # Le mode simple a son propre ecran de resultat : pas de boite d'alerte
+        # en plus si sudo refuse le mot de passe du compte.
+        self._simple_flow_active = False
 
         # State dict (replaces tk.StringVar)
         self.state = {
@@ -1005,13 +1041,43 @@ class FabSuiteBackend:
             return "log_info"
         return "log_normal"
 
+    def _masquer_mots_de_passe(self, texte):
+        """Remplace les mots de passe connus par des etoiles dans un texte."""
+        texte = str(texte or "")
+        secrets = (
+            str(self.state.get("sudo_password") or "").strip(),
+            str(self.state.get("password") or ""),
+            str(getattr(self, "_session_account_password", "") or ""),
+        )
+        for secret in secrets:
+            if secret:
+                texte = texte.replace(secret, "***")
+        return texte
+
+    def _verifier_refus_sudo(self, command, code, sortie):
+        """Remplace un echec sudo par une phrase claire, sans le mot de passe."""
+        if code == 0 or PHRASE_SUDO_CHAMP_AVANCE not in (sortie or ""):
+            return
+        if (
+            "FABSUITE_SUDO_SOURCE=compte" in command
+            or "sudo_compte=1" in command
+        ):
+            message = MESSAGE_SUDO_REFUSE_COMPTE
+        elif "SUDO_PASSWORD=" in command or "sudo_fourni=1" in command:
+            message = MESSAGE_SUDO_REFUSE
+        else:
+            message = MESSAGE_SUDO_REQUIS
+        raise SudoMotDePasseRefuse(self._masquer_mots_de_passe(message))
+
     def _log(self, msg):
-        for line in str(msg).splitlines():
+        for line in self._masquer_mots_de_passe(msg).splitlines():
             tag = self._classify_log_tag(line)
             try:
                 eel.log_append(line, tag)()
             except Exception:
-                print(f"[{tag}] {line}")
+                # Ne jamais recopier la ligne sur la console : meme masquee,
+                # un repli ne doit pas devenir un journal en clair.
+                pass
 
     def _set_connection_status(self, text):
         connected = "Connect" in text
@@ -1349,6 +1415,7 @@ class FabSuiteBackend:
                 "une autre ; l'interface est reverrouillee.",
             )
             self._log(f"Action refusee ({label}): action deja en cours.")
+            self._simple_flow_active = False
             return
         self._cancel_requested.clear()
         self._actions_locked = True
@@ -1378,6 +1445,10 @@ class FabSuiteBackend:
                     f"« {label} »", "du terminal", helper=False
                 )
                 self._log(f"Connexion perdue ({label}): {exc.detail}")
+            except SudoMotDePasseRefuse as exc:
+                self._log(f"ERROR: {exc}")
+                if not getattr(self, "_simple_flow_active", False):
+                    self._show_alert("Mot de passe administrateur", str(exc))
             except RuntimeError as exc:
                 # Erreur metier deja expliquee par l'alerte : une traceback
                 # Python dans la console du GUI n'aide pas l'operateur.
@@ -1398,6 +1469,7 @@ class FabSuiteBackend:
                     pass
             finally:
                 self._log(f"--- end: {label} ---")
+                self._simple_flow_active = False
                 self._actions_locked = False
                 self._action_running = False
                 self._set_action_running()
@@ -1869,6 +1941,10 @@ class FabSuiteBackend:
         # En memoire pour la session seulement (mot de passe ou phrase de
         # passe de la cle) : jamais ecrit dans le fichier local.
         self.state["password"] = password
+        # Memoire de session seulement : le mot de passe du compte pourra
+        # servir une fois a sudo si le champ « Sudo » reste vide, meme si la
+        # cle a ete posee et que `state["password"]` est ensuite vide.
+        self._session_account_password = password if auth != "key" else ""
         if resultat_cle.get("ok"):
             # La cle est posee (ou deja presente) : la prochaine connexion
             # l'utilise. Le mot de passe reste accepte cote serveur.
@@ -1915,6 +1991,7 @@ class FabSuiteBackend:
         }
 
         auth = self.state.get("auth", "password").strip()
+        password = ""
         if auth == "key":
             key_path = self.state.get("key_path", "").strip()
             if not key_path:
@@ -1955,6 +2032,7 @@ class FabSuiteBackend:
         self._docker_host_override = ""
         self.remote_home = self._exec_remote_simple("echo $HOME").strip()
         self._save_config()
+        self._session_account_password = password if auth != "key" else ""
         self._set_connection_status(f"Connecte: {user}@{host}:{port}")
         # La connexion automatique du lancement passe par ici, hors `_run_async` :
         # sans cette ligne, `actions_enabled` restait faux cote interface et les
@@ -1986,6 +2064,9 @@ class FabSuiteBackend:
             finally:
                 self.client = None
                 self.remote_home = None
+        # Une session fermee ne garde pas le mot de passe du compte : il ne
+        # servira pas a sudo apres une reconnexion par cle.
+        self._session_account_password = ""
         self._set_connection_status("Non connecte")
         self._refresh_actions_state()
         self._set_dir_rows([])
@@ -2214,8 +2295,10 @@ class FabSuiteBackend:
             except Exception:
                 pass
 
+        sortie = "".join(morceaux)
         self._log(f"Exit code: {code}")
-        return code, "".join(morceaux)
+        self._verifier_refus_sudo(command, code, sortie)
+        return code, sortie
 
     def cancel_current_action(self):
         """Demande l'arret de la capture en cours (le helper continue serveur)."""
@@ -2250,9 +2333,30 @@ class FabSuiteBackend:
             )
         return prefixe + commande
 
+    def _mot_de_passe_sudo(self):
+        """Mot de passe administrateur de l'action et sa source.
+
+        Ordre : mot de passe « Sudo » memorise, sinon mot de passe du compte
+        utilise pour la connexion SSH (garde en memoire pour la session),
+        sinon rien. Aucun essai n'ecrit dans le fichier de configuration et le
+        mot de passe du compte n'est jamais recopie dans `sudo_password`.
+        """
+        sudo_pass = str(self.state.get("sudo_password") or "").strip()
+        if sudo_pass:
+            return sudo_pass, "sudo"
+        compte = str(getattr(self, "_session_account_password", "") or "")
+        if not compte and str(self.state.get("auth") or "").strip().lower() != "key":
+            # En connexion par cle, `state["password"]` est la phrase de passe
+            # de la cle privee : ce n'est pas un mot de passe de compte et il
+            # ne doit jamais etre essaye pour sudo.
+            compte = str(self.state.get("password") or "")
+        if compte.strip():
+            return compte, "compte"
+        return "", ""
+
     def _helper_command(self, action, app_name=None, extra_args=None):
         remote_dir = self._resolve_remote_dir()
-        sudo_pass = self.state.get("sudo_password", "").strip()
+        sudo_pass, sudo_source = self._mot_de_passe_sudo()
         repo_url = self._effective_repo_url()
         register_host = self._registration_host_for_server()
 
@@ -2271,6 +2375,8 @@ class FabSuiteBackend:
         env_prefix = "NON_INTERACTIVE=1"
         if sudo_pass:
             env_prefix += f" SUDO_PASSWORD={shlex.quote(sudo_pass)}"
+            if sudo_source == "compte":
+                env_prefix += " FABSUITE_SUDO_SOURCE=compte"
         env_prefix += f" GIT_REPO_URL={shlex.quote(repo_url)}"
         if register_host:
             env_prefix += f" FABHOME_REGISTER_HOST={shlex.quote(register_host)}"
@@ -2287,12 +2393,14 @@ class FabSuiteBackend:
         return repo_url
 
     def _core_env_prefix(self):
-        sudo_pass = self.state.get("sudo_password", "").strip()
+        sudo_pass, sudo_source = self._mot_de_passe_sudo()
         repo_url = self._effective_repo_url()
         register_host = self._registration_host_for_server()
         env_prefix = "NON_INTERACTIVE=1"
         if sudo_pass:
             env_prefix += f" SUDO_PASSWORD={shlex.quote(sudo_pass)}"
+            if sudo_source == "compte":
+                env_prefix += " FABSUITE_SUDO_SOURCE=compte"
         env_prefix += f" GIT_REPO_URL={shlex.quote(repo_url)}"
         if register_host:
             env_prefix += f" FABHOME_REGISTER_HOST={shlex.quote(register_host)}"
@@ -3514,11 +3622,16 @@ du -h --max-depth=2 "$target" 2>/dev/null | sort -h | tail -n 30
     def _fix_permissions_dir_worker(self, path):
         self._require_connection()
         safe_path = self._ensure_safe_remote_path(path)
-        sudo_pass = shlex.quote(self.state.get("sudo_password", "").strip())
+        sudo_pass_raw, sudo_source = self._mot_de_passe_sudo()
+        sudo_pass = shlex.quote(sudo_pass_raw)
+        sudo_compte = "1" if sudo_source == "compte" else "0"
+        sudo_fourni = "1" if sudo_pass_raw else "0"
         cmd = f"""
 set +e
 target={shlex.quote(safe_path)}
 sudo_pass={sudo_pass}
+sudo_compte={sudo_compte}
+sudo_fourni={sudo_fourni}
 uid=$(id -u)
 gid=$(id -g)
 method=""
@@ -3533,6 +3646,15 @@ if chown -R "$uid:$gid" "$target" >/dev/null 2>&1; then
 fi
 
 if [ -z "$method" ] && [ -n "$sudo_pass" ]; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
+        if [ "$sudo_compte" = "1" ]; then
+            echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
+        else
+            echo "Le mot de passe administrateur a été refusé." >&2
+        fi
+        echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
+        exit 1
+    fi
     if printf '%s\\n' "$sudo_pass" | sudo -S -p '' chown -R "$uid:$gid" "$target" >/dev/null 2>&1; then
         method="avec sudo"
     fi
@@ -3545,7 +3667,8 @@ if [ -z "$method" ]; then
 fi
 
 if [ -z "$method" ]; then
-    echo "Permissions insuffisantes: renseigne 'Mot de passe sudo' dans Options avancees."
+    echo "Mot de passe administrateur requis."
+    echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie."
     exit 1
 fi
 
@@ -3557,6 +3680,9 @@ else
     sudo -n chmod -R u+rwX "$target" >/dev/null 2>&1 || true
 fi
 
+if [ "$method" = "avec sudo" ] && [ "$sudo_compte" = "1" ]; then
+    echo "Administrateur : mot de passe du compte utilisé."
+fi
 echo "Permissions corrigees ($method): $target"
 exit 0
 """
@@ -3573,11 +3699,16 @@ exit 0
     def _archive_dir_worker(self, path):
         self._require_connection()
         safe_path = self._ensure_safe_remote_path(path)
-        sudo_pass = shlex.quote(self.state.get("sudo_password", "").strip())
+        sudo_pass_raw, sudo_source = self._mot_de_passe_sudo()
+        sudo_pass = shlex.quote(sudo_pass_raw)
+        sudo_compte = "1" if sudo_source == "compte" else "0"
+        sudo_fourni = "1" if sudo_pass_raw else "0"
         cmd = f"""
 set +e
 target={shlex.quote(safe_path)}
 sudo_pass={sudo_pass}
+sudo_compte={sudo_compte}
+sudo_fourni={sudo_fourni}
 if [ ! -d "$target" ]; then
   echo "Dossier introuvable: $target"
   exit 1
@@ -3595,12 +3726,24 @@ if tar -czf "$archive" -C "$parent" "$base" 2>/dev/null; then
 fi
 
 if [ -n "$sudo_pass" ]; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
+        if [ "$sudo_compte" = "1" ]; then
+            echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
+        else
+            echo "Le mot de passe administrateur a été refusé." >&2
+        fi
+        echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
+        exit 1
+    fi
     if printf '%s\\n' "$sudo_pass" | sudo -S -p '' tar -czf "$archive" -C "$parent" "$base"; then
         sudo chown "$(id -u):$(id -g)" "$archive" 2>/dev/null || true
+        if [ "$sudo_compte" = "1" ]; then
+            echo "Administrateur : mot de passe du compte utilisé."
+        fi
         echo "Archive creee (avec sudo): $archive"
         exit 0
     fi
-    echo "Archivage echoue avec sudo. Verifie le mot de passe sudo."
+    echo "Archivage echoue avec sudo."
     exit 1
 fi
 
@@ -3610,7 +3753,8 @@ if sudo -n tar -czf "$archive" -C "$parent" "$base" 2>/dev/null; then
     exit 0
 fi
 
-echo "Permissions insuffisantes: renseigne 'Mot de passe sudo' dans Options avancees."
+echo "Mot de passe administrateur requis."
+echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie."
 exit 1
 """
         self._exec_remote_logged(cmd, allow_failure=False)
@@ -3618,11 +3762,16 @@ exit 1
     def _delete_dir_worker(self, path):
         self._require_connection()
         safe_path = self._ensure_safe_remote_path(path)
-        sudo_pass = shlex.quote(self.state.get("sudo_password", "").strip())
+        sudo_pass_raw, sudo_source = self._mot_de_passe_sudo()
+        sudo_pass = shlex.quote(sudo_pass_raw)
+        sudo_compte = "1" if sudo_source == "compte" else "0"
+        sudo_fourni = "1" if sudo_pass_raw else "0"
         cmd = f"""
 set +e
 target={shlex.quote(safe_path)}
 sudo_pass={sudo_pass}
+sudo_compte={sudo_compte}
+sudo_fourni={sudo_fourni}
 method=""
 if [ ! -e "$target" ]; then
   echo "Deja absent: $target"
@@ -3635,6 +3784,15 @@ if [ ! -e "$target" ]; then
 fi
 
 if [ -z "$method" ] && [ -n "$sudo_pass" ]; then
+    if ! printf '%s\\n' "$sudo_pass" | sudo -k -S -p '' -v >/dev/null 2>&1; then
+        if [ "$sudo_compte" = "1" ]; then
+            echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
+        else
+            echo "Le mot de passe administrateur a été refusé." >&2
+        fi
+        echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
+        exit 1
+    fi
     printf '%s\\n' "$sudo_pass" | sudo -S -p '' rm -rf -- "$target" >/dev/null 2>&1 || true
     if [ ! -e "$target" ]; then
         method="avec sudo"
@@ -3649,10 +3807,14 @@ if [ -z "$method" ]; then
 fi
 
 if [ -z "$method" ]; then
-    echo "Permissions insuffisantes: renseigne 'Mot de passe sudo' dans Options avancees."
+    echo "Mot de passe administrateur requis."
+    echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie."
     exit 1
 fi
 
+if [ "$method" = "avec sudo" ] && [ "$sudo_compte" = "1" ]; then
+    echo "Administrateur : mot de passe du compte utilisé."
+fi
 echo "Supprime ($method): $target"
 exit 0
 """
@@ -3915,6 +4077,12 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if isinstance(exc, SudoMotDePasseRefuse):
+            return (
+                str(exc),
+                "Saisis le mot de passe administrateur dans le champ « Sudo » de "
+                "la section Avancé, puis réessaie.",
+            )
         if isinstance(exc, (NonConnecte, ConnexionSSHPerdue)) or "connexion" in texte:
             return (
                 "La connexion au serveur a été coupée.",
@@ -4445,6 +4613,7 @@ exit 0
                 "action": "Attends la fin, puis réessaie.",
             }
 
+        self._simple_flow_active = True
         self._run_async(
             "Installer / mettre à jour",
             lambda: self._simple_install_update_worker(exposition, connexion),
@@ -4596,7 +4765,7 @@ exit 0
             code, sortie = self._run_helper_action_capture(
                 "enable-https-local", extra_args=args, timeout_sec=300
             )
-        except (NonConnecte, ConnexionSSHPerdue):
+        except (NonConnecte, ConnexionSSHPerdue, SudoMotDePasseRefuse):
             raise
         except Exception as exc:
             raise RuntimeError(f"certificat local : {exc}") from exc
@@ -4625,16 +4794,32 @@ exit 0
                 "Le certificat local est prêt pour localhost, l'adresse IP et le "
                 "nom du serveur. Les adresses HTTPS sont affichées ci-dessous."
             )
+        if MESSAGE_SUDO_COMPTE_REUSSI in (sortie or ""):
+            message += " " + MESSAGE_SUDO_COMPTE_REUSSI
         action = ""
         if not etat.get("timer"):
-            message += (
-                " Le renouvellement automatique n'est pas encore armé : "
-                "le certificat reste valable un an."
-            )
-            action = (
-                "Ajoute le mot de passe administrateur dans les options "
-                "avancées, puis clique de nouveau sur Appliquer les choix."
-            )
+            if PHRASE_SUDO_CHAMP_AVANCE in (sortie or ""):
+                refus = ""
+                for motif in (
+                    MESSAGE_SUDO_REFUSE_COMPTE,
+                    MESSAGE_SUDO_REFUSE,
+                    MESSAGE_SUDO_REQUIS,
+                ):
+                    if motif in (sortie or ""):
+                        refus = motif.replace(PHRASE_SUDO_CHAMP_AVANCE, "").strip()
+                        break
+                message += " " + refus if refus else ""
+                message += " Le certificat reste valable un an."
+                action = PHRASE_SUDO_CHAMP_AVANCE
+            else:
+                message += (
+                    " Le renouvellement automatique n'est pas encore armé : "
+                    "le certificat reste valable un an."
+                )
+                action = (
+                    "Ajoute le mot de passe administrateur dans les options "
+                    "avancées, puis clique de nouveau sur Appliquer les choix."
+                )
         return message, action
 
     def _simple_install_update_worker(self, exposition, connexion):
@@ -6732,6 +6917,15 @@ exit 0
                 "message": f"Connexion perdue : {exc.detail}",
                 "action": "Reconnecte-toi, puis réessaie.",
             }
+        except SudoMotDePasseRefuse as exc:
+            return {
+                "ok": False,
+                "message": str(exc),
+                "action": (
+                    "Saisis le mot de passe administrateur dans le champ « Sudo » "
+                    "de la section Avancé, puis réessaie."
+                ),
+            }
         except Exception as exc:
             return {
                 "ok": False,
@@ -6816,6 +7010,15 @@ exit 0
             )
         except (NonConnecte, ConnexionSSHPerdue) as exc:
             return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except SudoMotDePasseRefuse as exc:
+            return {
+                "ok": False,
+                "message": str(exc),
+                "action": (
+                    "Saisis le mot de passe administrateur dans le champ « Sudo » "
+                    "de la section Avancé, puis réessaie."
+                ),
+            }
         except Exception as exc:
             return {"ok": False, "message": f"Le timer n'a pas pu être installé : {exc}", "action": "Réessaie dans un instant."}
         if code != 0:
@@ -6825,7 +7028,10 @@ exit 0
                 "message": raison or "Le timer d'entretien n'a pas pu être installé.",
                 "action": "Vérifie les droits du lanceur, puis réessaie.",
             }
-        return {"ok": True, "message": "Réglages enregistrés, prochain passage planifié.", "action": ""}
+        message = "Réglages enregistrés, prochain passage planifié."
+        if MESSAGE_SUDO_COMPTE_REUSSI in (sortie or ""):
+            message += " " + MESSAGE_SUDO_COMPTE_REUSSI
+        return {"ok": True, "message": message, "action": ""}
 
     @classmethod
     def _parse_notify_status(cls, sortie):
@@ -7230,6 +7436,8 @@ exit 0
             return {"error": str(exc)}
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
+        except SudoMotDePasseRefuse as exc:
+            return {"error": str(exc)}
         except Exception as exc:
             return {
                 "error": "Impossible de reinstaller le timer "
@@ -7260,6 +7468,8 @@ exit 0
                 "Prochaine execution : systemd ne l'a pas encore calculee, "
                 "rouvre « Regler les heures » pour la relire."
             )
+        if MESSAGE_SUDO_COMPTE_REUSSI in (sortie or ""):
+            message += " " + MESSAGE_SUDO_COMPTE_REUSSI
         return {
             "ok": True,
             "service": service,
@@ -7311,6 +7521,10 @@ exit 0
                 "Verifie la connexion SSH, l'URL du monorepo et le mot de passe "
                 "sudo (section Avance), puis reessaie.",
             )
+            if isinstance(exc, SudoMotDePasseRefuse):
+                # L'alerte est deja affichee : ne pas declencher la boite
+                # generique de `_run_async` une seconde fois.
+                raise RuntimeError(str(exc)) from exc
             raise
 
         # Le helper a repondu : l'etat a pu changer, meme en echec partiel.
@@ -7342,13 +7556,19 @@ exit 0
             )
             raise RuntimeError(f"{action} echoue (code {code})")
 
+        suffixe_admin = (
+            "\n\n" + MESSAGE_SUDO_COMPTE_REUSSI
+            if MESSAGE_SUDO_COMPTE_REUSSI in (sortie or "")
+            else ""
+        )
         if desactivation:
             self._log(f"Timer de {libelle} desactive.")
             self._show_alert(
                 "Timer desactive",
                 f"Le timer de {libelle} est desactive : plus aucune execution "
                 "planifiee.\n\n"
-                "Le bouton Réactiver permet de le remettre en service.",
+                "Le bouton Réactiver permet de le remettre en service."
+                + suffixe_admin,
             )
             return
 
@@ -7356,7 +7576,8 @@ exit 0
         self._show_alert(
             "Timer en service",
             f"Le timer de {libelle} est actif.\n\n"
-            "La ligne d'etat de la carte se met a jour automatiquement.",
+            "La ligne d'etat de la carte se met a jour automatiquement."
+            + suffixe_admin,
         )
 
     def _start_timer_action(self, service, action):
@@ -10566,9 +10787,22 @@ exit 0
 
     def _repair_start_docker(self, observations):
         """Relance le moteur, avec le mot de passe administrateur s'il est connu."""
+        mdp, source = self._mot_de_passe_sudo()
         script = (
             "read -r SUDO_PASS || true; "
-            'run() { if [ -n "$SUDO_PASS" ]; then '
+            "sudo_etat=0; sudo_fourni=" + ("1" if mdp else "0") + "; "
+            "sudo_compte=" + ("1" if source == "compte" else "0") + "; "
+            'run() { '
+            'if [ "$sudo_etat" = "2" ]; then return 1; fi; '
+            'if [ -n "$SUDO_PASS" ]; then '
+            'if [ "$sudo_etat" = "0" ]; then '
+            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -k -S -p \'\' -v >/dev/null 2>&1; then '
+            'sudo_etat=2; '
+            'if [ "$sudo_compte" = "1" ]; then '
+            'echo "Le mot de passe du compte n\'a pas permis l\'administration du serveur." >&2; '
+            'else echo "Le mot de passe administrateur a été refusé." >&2; fi; '
+            'echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2; '
+            'return 1; fi; sudo_etat=1; fi; '
             'printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' "$@"; '
             'else sudo -n "$@"; fi; }; '
             "ok=0; "
@@ -10578,15 +10812,21 @@ exit 0
             "run systemctl start docker && ok=1; fi; "
             "if command -v service >/dev/null 2>&1; then "
             "run service docker start && ok=1; fi; "
-            '[ "$ok" = 1 ] && exit 0; exit 1'
+            '[ "$ok" = 1 ] && exit 0; '
+            'if [ -z "$SUDO_PASS" ]; then '
+            'echo "Mot de passe administrateur requis." >&2; '
+            'echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2; '
+            'fi; exit 1'
         )
-        mdp = str(self.state.get("sudo_password") or "")
-        code, _ = self._exec_remote_capture(
-            script,
-            timeout_sec=90,
-            stdin_data=(mdp + "\n") if mdp else "",
-            log_output=False,
-        )
+        try:
+            code, _ = self._exec_remote_capture(
+                script,
+                timeout_sec=90,
+                stdin_data=(mdp + "\n") if mdp else "",
+                log_output=False,
+            )
+        except SudoMotDePasseRefuse as exc:
+            return False, str(exc)
         if code != 0:
             return (
                 False,
@@ -10612,7 +10852,10 @@ exit 0
                 False,
                 "Le moteur ne répond toujours pas. Ouvre le mode avancé pour voir son état.",
             )
-        return True, "Le moteur des applications a été relancé."
+        message = "Le moteur des applications a été relancé."
+        if source == "compte":
+            message += " " + MESSAGE_SUDO_COMPTE_REUSSI
+        return True, message
 
     def _repair_switch_docker(self, observations):
         """Garde l'adresse qui voit la suite et l'ecrit dans le fichier d'environnement."""
@@ -10769,7 +11012,10 @@ exit 0
                 "droits d'administrateur de lancer la ligne affichée, puis reviens "
                 "vérifier.",
             )
-        code, _ = self._exec_remote_capture(commande_helper, timeout_sec=900)
+        try:
+            code, sortie = self._exec_remote_capture(commande_helper, timeout_sec=900)
+        except SudoMotDePasseRefuse as exc:
+            return False, str(exc)
         if code != 0:
             return (
                 False,
@@ -10777,10 +11023,13 @@ exit 0
                 "droits d'administrateur de lancer la ligne affichée, puis reviens "
                 "vérifier.",
             )
+        message = "Le moteur des applications est installé."
+        if MESSAGE_SUDO_COMPTE_REUSSI in (sortie or ""):
+            message += " " + MESSAGE_SUDO_COMPTE_REUSSI
         self._repair_progress(
             "Le moteur des applications est installé. Je revérifie."
         )
-        return True, "Le moteur des applications est installé."
+        return True, message
 
     def _repair_stop_old_suite(self, noms):
         """Arrete proprement des conteneurs de l'ancienne suite, sans rien supprimer."""
@@ -10968,9 +11217,22 @@ exit 0
 
     def _repair_resync_time(self, observations):
         """Remet l'heure sur une horloge de reference, puis redit l'ecart."""
+        mdp, source = self._mot_de_passe_sudo()
         script = (
             "read -r SUDO_PASS || true; "
-            'run() { if [ -n "$SUDO_PASS" ]; then '
+            "sudo_etat=0; sudo_fourni=" + ("1" if mdp else "0") + "; "
+            "sudo_compte=" + ("1" if source == "compte" else "0") + "; "
+            'run() { '
+            'if [ "$sudo_etat" = "2" ]; then return 1; fi; '
+            'if [ -n "$SUDO_PASS" ]; then '
+            'if [ "$sudo_etat" = "0" ]; then '
+            'if ! printf \'%s\\n\' "$SUDO_PASS" | sudo -k -S -p \'\' -v >/dev/null 2>&1; then '
+            'sudo_etat=2; '
+            'if [ "$sudo_compte" = "1" ]; then '
+            'echo "Le mot de passe du compte n\'a pas permis l\'administration du serveur." >&2; '
+            'else echo "Le mot de passe administrateur a été refusé." >&2; fi; '
+            'echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2; '
+            'return 1; fi; sudo_etat=1; fi; '
             'printf \'%s\\n\' "$SUDO_PASS" | sudo -S -p \'\' "$@"; '
             'else sudo -n "$@"; fi; }; '
             "ok=0; "
@@ -10980,15 +11242,21 @@ exit 0
             "run systemctl restart systemd-timesyncd && ok=1; fi; "
             "if command -v chronyc >/dev/null 2>&1; then "
             "run chronyc makestep && ok=1; fi; "
-            '[ "$ok" = 1 ] && exit 0; exit 1'
+            '[ "$ok" = 1 ] && exit 0; '
+            'if [ -z "$SUDO_PASS" ]; then '
+            'echo "Mot de passe administrateur requis." >&2; '
+            'echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2; '
+            'fi; exit 1'
         )
-        mdp = str(self.state.get("sudo_password") or "")
-        code, _ = self._exec_remote_capture(
-            script,
-            timeout_sec=90,
-            stdin_data=(mdp + "\n") if mdp else "",
-            log_output=False,
-        )
+        try:
+            code, _ = self._exec_remote_capture(
+                script,
+                timeout_sec=90,
+                stdin_data=(mdp + "\n") if mdp else "",
+                log_output=False,
+            )
+        except SudoMotDePasseRefuse as exc:
+            return False, str(exc)
         if code != 0:
             return (
                 False,
@@ -10997,23 +11265,29 @@ exit 0
         time.sleep(3)
         temps = self._repair_time_offset()
         offset = temps.get("offset_seconds")
+        suffixe_admin = (
+            " " + MESSAGE_SUDO_COMPTE_REUSSI if source == "compte" else ""
+        )
         if offset is None:
             return (
                 True,
                 "L'heure a été resynchronisée. La vérification reprendra au "
-                "prochain contrôle.",
+                "prochain contrôle."
+                + suffixe_admin,
             )
         secondes = abs(float(offset))
         if secondes > 60:
             return (
                 True,
                 f"L'heure a été resynchronisée, mais l'écart reste de "
-                f"{secondes:.0f} secondes. Ouvre le mode avancé.",
+                f"{secondes:.0f} secondes. Ouvre le mode avancé."
+                + suffixe_admin,
             )
         return (
             True,
             f"L'heure est resynchronisée. L'écart est maintenant de "
-            f"{secondes:.0f} secondes.",
+            f"{secondes:.0f} secondes."
+            + suffixe_admin,
         )
 
     def _repair_run_backup(self, observations):
