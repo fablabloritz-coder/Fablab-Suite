@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-14-correctifs-agent-v39"
+HELPER_VERSION="2026-12-15-entretien-actions-v40"
 
 usage() {
   cat <<'EOF'
@@ -68,6 +68,10 @@ Usage:
   ./fabsuite-ubuntu.sh install-backup-timer [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh backup-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh disable-backup-timer [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh entretien-analyse [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh entretien-appliquer [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh install-maintenance-timer [--env-file /path/to/fabsuite-ubuntu.env]
+  ./fabsuite-ubuntu.sh maintenance-timer-status [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh enable-https-local [--host nom-ou-ip] [--env-file /path/to/fabsuite-ubuntu.env]
   ./fabsuite-ubuntu.sh import-tls-certificate --cert-source /chemin/cert.pem --key-source /chemin/key.pem
   ./fabsuite-ubuntu.sh https-local-status [--env-file /path/to/fabsuite-ubuntu.env]
@@ -133,7 +137,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -312,10 +316,14 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     *)
-      if [[ -z "$LOG_APP" ]]; then
+      # Un seul cas accepte un argument positionnel : `logs <app>`. Tout
+      # autre mot inconnu est une vraie erreur (code 1), jamais une aide
+      # silencieuse en code 0 : le lanceur croyait l'action executee alors
+      # que le script n'avait rien fait.
+      if [[ "$ACTION" == "logs" && -z "$LOG_APP" ]]; then
         LOG_APP="$1"
       else
-        echo "ERROR: unknown argument '$1'"
+        echo "ERROR: unknown argument '$1'" >&2
         exit 1
       fi
       shift
