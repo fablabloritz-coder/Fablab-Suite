@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.44.1",
+      "date": "2026-12-15",
+      "title": "Brouillon de saisie fiabilisé",
+      "notes": [
+        "Le brouillon de saisie commun garde aussi les champs cachés autorisés et les champs ajoutés après le chargement, puis les restaure après reconnexion.",
+        "Une écriture pleine page réussie efface le brouillon de sa page d'origine sans bloquer le brouillon d'une autre page."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.44.1"
+    },
+    {
       "version": "1.44.0",
       "date": "2026-12-14",
       "title": "En-tête collant et filet d'accent en bas",

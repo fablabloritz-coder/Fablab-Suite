@@ -998,6 +998,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.37.1 — 2026-12-15
+
+#### Nouveau prêt sans reprise du précédent
+
+- Un prêt enregistré efface son brouillon : le prêt suivant repart vierge pour la personne et les objets.
+- Le préremplissage n'apparaît que pour une réservation ouverte explicitement ; une saisie en cours restaure aussi la personne et les lignes d'objets.
+
+---
+
 ### v1.37.0 — 2026-12-14
 
 #### En-tête collant et filet d'accent en bas

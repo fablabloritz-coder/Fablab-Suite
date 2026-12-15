@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-15 — Brouillon de saisie fiabilisé et nouveau prêt PretGo vierge
+
+**Objectif** : ne plus perdre la saisie Fabtrack (référent, surface, grammage, actions multiples) quand la connexion admin s'ouvre, et faire repartir un nouveau prêt PretGo sans la personne ni les objets du précédent.
+
+**Cause** : le script de brouillon commun ne restaurait que les champs présents au chargement, sans clé stable pour les champs dynamiques ni pour les champs cachés autorisés ; `mark_draft_saved` n'était branché que dans FabInventory, donc le brouillon de `/nouveau-pret` n'était jamais effacé après un prêt réussi.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : clés `data-draft-key` / `id` / `name` avec rang, champs cachés `data-draft-keep`, restauration dynamique par `MutationObserver` et reprises différées, API `FabSuiteBrouillon` (`appliquer`, `valeur`, `nombreValeursNom`, `data`) et événement `fabsuite:brouillon-applique`.
+- Brouillon commun : `mark_draft_saved` est branché dans `init_admin_auth`, ignore les endpoints de connexion et ne marque que la page d'origine de l'écriture ; une réponse `401` enregistre la saisie avant la redirection vers la connexion.
+- Fabtrack `templates/index.html` et `base.html` : `referent_ids`, `actionCount` et `classe_id` conservés, clés stables sur tous les champs des cartes d'action (type, machine, matériau, poids, dimensions, surface, unité, papier, occurrences, commentaires), reprise des cartes et référents après chargement des données, date saisie non écrasée.
+- PretGo `templates/nouveau_pret.html` : `personne_id` et les identifiants d'objets liés conservés, reprise de la sélection de personne et des lignes du brouillon, effacement du brouillon après prêt réussi, sur « Annuler » et sur un départ explicite vers une autre page ; un rechargement ou une redirection de connexion le garde. L'enregistrement met aussi à jour l'instantané en mémoire pour ne pas réinjecter une ligne supprimée.
+- Tests : `tests/test_auth_sessions.py` (marquage du brouillon), `Fabtrack/tests/test_brouillon_saisie.py`, `Fabtrack/tests/test_brouillon_navigateur.py` (parcours Chromium avec référent, poids, surface et unité après connexion admin), `PretGo/tests/test_saisie_pret.py` (cookie après prêt réussi, formulaire vierge, réservation explicite), `PretGo/tests/test_brouillon_navigateur.py` (rechargement avec plusieurs lignes, suppression/ajout de ligne, prêt suivant vierge, brouillon abandonné vidé).
+- Revue `freebuff_auditor` : écart principal corrigé (brouillon PretGo abandonné restauré automatiquement et réinjection d'une ligne supprimée), test navigateur complété.
+- Versions et notes : FabHome 1.44.1, Fabtrack 2.27.1, PretGo 1.37.1, FabBoard 3.23.1, FabInventory 2.22.1 ; changelogs README synchronisés.
+
+**Vérifié**
+- `ruff check .`, `node --check FabHome/static/js/app.js`, syntaxe des scripts de `auth.py` : OK.
+- `tests/test_auth_sessions.py` (28), contrat FabSuite (25), `Fabtrack/tests/test_brouillon_saisie.py` (7), `PretGo/tests/test_saisie_pret.py` + `test_public_usage.py` (13), `FabInventory/tests/test_session_policy.py` (14) : OK.
+- Navigateur (`FABSUITE_E2E=1`) : les trois tests Fabtrack (`test_brouillon_navigateur.py`) et le test PretGo passent ; captures relues à l'œil pour la saisie Fabtrack restaurée et le formulaire PretGo vierge.
+- Modes SSO locaux : `test_sso_mode.py` + `test_oidc_sso.py` OK sur les cinq applications ; `release_notes_gen.py --check` et `changelog_gen.py --check` OK sur les cinq applications.
+
+**Non vérifié**
+- Suites complètes FabHome/Fabtrack/PretGo sous Windows : échecs propres à Windows (ports/agent local, `chmod 000` sans effet, `os.geteuid`) ; la CI Linux tranche.
+- Parcours manuel sur le serveur réel avec le compte admin partagé/SSO et les postes de comptoir.
+
 ## 2026-12-15 — Entretien hebdomadaire : routine intégrée, analyse par défaut
 
 **Objectif** : Steven veut une routine d'entretien qui tourne seule une fois par semaine sur chaque installation, et qu'il puisse tester depuis l'interface, sans terminal.

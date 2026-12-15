@@ -803,6 +803,11 @@ _CSRF_SCRIPT = Markup(r"""<script>
         if (response && response.ok && window.FabSuiteBrouillon) {
           window.FabSuiteBrouillon.clear();
         }
+        // Connexion admin demandée : garder la saisie avant la redirection.
+        if (response && response.status === 401 && window.FabSuiteBrouillon
+            && window.FabSuiteBrouillon.save) {
+          window.FabSuiteBrouillon.save();
+        }
         // Réglages verrouillés : la page suit le lien de déverrouillage.
         if (response && response.status === 403 && response.clone) {
           response.clone().json().then(function (data) {
@@ -830,7 +835,8 @@ _CSRF_SCRIPT = Markup(r"""<script>
 /*
  * Brouillon de saisie : ne jamais perdre un formulaire à cause d'une
  * connexion expirée. Les valeurs sont gardées dans le stockage de l'onglet
- * (sessionStorage), puis restaurées au retour sur la même page. Le brouillon
+ * (sessionStorage), puis restaurées au retour sur la même page, y compris les
+ * champs créés après coup (cartes d'action, lignes ajoutées). Le brouillon
  * disparaît après une écriture réussie et au plus tard après deux heures.
  */
 (function () {
@@ -840,6 +846,13 @@ _CSRF_SCRIPT = Markup(r"""<script>
               'image', 'search'];
   var timer = null;
   var soumis = false;
+  var entry = null;
+  var restaureDiffuse = false;
+  var noticeShown = false;
+  var observer = null;
+  var observerTimer = null;
+  var observerStop = null;
+  var touched = typeof WeakSet === 'function' ? new WeakSet() : null;
 
   function storage() {
     try { return window.sessionStorage; } catch (e) { return null; }
@@ -857,50 +870,88 @@ _CSRF_SCRIPT = Markup(r"""<script>
       try { mem.removeItem(cible); } catch (e) {}
     }
     document.cookie = 'fabsuite_brouillon_soumis=; Max-Age=0; path=/';
-    // Ecriture reussie : ce document ne doit plus rien reecrire. Le navigateur
-    // peut avoir restaure les champs du formulaire ; une nouvelle frappe
-    // relance l'enregistrement du brouillon.
-    soumis = true;
+    // Seule la page d'origine de l'ecriture est marquee : une autre page
+    // (destination de la redirection) garde son propre brouillon.
+    if (cible === storageKey()) {
+      entry = null;
+      soumis = true;
+    }
   }
   function usable(el) {
     if (!el || !el.tagName) return false;
     var tag = el.tagName.toLowerCase();
     if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return false;
     if (el.disabled || el.readOnly) return false;
-    if (!el.id && !el.name) return false;
     if (el.hasAttribute('data-no-draft')) return false;
+    if (!el.id && !el.name && !el.getAttribute('data-draft-key')) return false;
     if (tag === 'input' && SKIP.indexOf((el.type || '').toLowerCase()) !== -1) {
       // Un champ caché ne peut entrer dans le brouillon que sur demande
       // explicite : un identifiant de fiche doit survivre à la reconnexion.
-      if (!(el.type === 'hidden' && el.hasAttribute('data-draft-keep'))) return false;
+      if (!(el.type === 'hidden' && (el.hasAttribute('data-draft-keep') ||
+          el.hasAttribute('data-draft-key')))) return false;
     }
     return true;
   }
-  function collect() {
-    var data = {};
-    var seen = 0;
+  function draftKeyOf(el, indexes) {
+    var dk = el.getAttribute('data-draft-key');
+    if (dk) return 'key:' + dk;
+    if (el.id) return el.id;
+    var name = el.name || '';
+    if (!name) return '';
+    var type = (el.type || '').toLowerCase();
+    if (el.tagName.toLowerCase() === 'input' && type === 'radio') {
+      return 'radio:' + name;
+    }
+    // Champs répétés (lignes d'objets, cases à cocher) : clé stable par rang.
+    var base = 'name:' + name;
+    var idx = indexes ? (indexes[base] || 0) : 0;
+    if (indexes) indexes[base] = idx + 1;
+    return idx === 0 ? base : base + ':' + idx;
+  }
+  function fieldMap() {
+    var map = [];
+    var indexes = {};
     Array.prototype.forEach.call(
       document.querySelectorAll('input, select, textarea'),
       function (el) {
         if (!usable(el)) return;
-        var type = (el.type || '').toLowerCase();
-        if (type === 'radio') {
-          if (!el.checked || !el.name) return;
-          data['radio:' + el.name] = el.value;
-          seen += 1;
-          return;
-        }
-        if (type === 'checkbox') {
-          if (!el.checked) return;
-          data[el.id || el.name] = true;
-          seen += 1;
-          return;
-        }
-        if (el.value === '') return;
-        data[el.id || el.name] = el.value;
-        seen += 1;
+        var key = draftKeyOf(el, indexes);
+        if (key) map.push({el: el, key: key});
       }
     );
+    return map;
+  }
+  function isDone(el) {
+    return el.getAttribute('data-fs-draft-done') === '1' ||
+      (touched && touched.has(el));
+  }
+  function markDone(el) {
+    try { el.setAttribute('data-fs-draft-done', '1'); } catch (e) {}
+    if (touched) { try { touched.add(el); } catch (e) {} }
+  }
+  function collect() {
+    var data = {};
+    var seen = 0;
+    fieldMap().forEach(function (item) {
+      var el = item.el;
+      var key = item.key;
+      var type = (el.type || '').toLowerCase();
+      if (type === 'radio') {
+        if (!el.checked) return;
+        data[key] = el.value;
+        seen += 1;
+        return;
+      }
+      if (type === 'checkbox') {
+        if (!el.checked) return;
+        data[key] = true;
+        seen += 1;
+        return;
+      }
+      if (el.value === '') return;
+      data[key] = el.value;
+      seen += 1;
+    });
     return seen ? {ts: Date.now(), data: data} : null;
   }
   function save() {
@@ -909,8 +960,13 @@ _CSRF_SCRIPT = Markup(r"""<script>
     if (timer) { clearTimeout(timer); timer = null; }
     try {
       var snapshot = collect();
-      if (snapshot) mem.setItem(storageKey(), JSON.stringify(snapshot));
-      else mem.removeItem(storageKey());
+      if (snapshot) {
+        mem.setItem(storageKey(), JSON.stringify(snapshot));
+        entry = snapshot;
+      } else {
+        mem.removeItem(storageKey());
+        entry = null;
+      }
     } catch (e) {}
   }
   function schedule() {
@@ -922,12 +978,14 @@ _CSRF_SCRIPT = Markup(r"""<script>
     // Une écriture a réussi : ce brouillon ne doit jamais revenir, sinon le
     // formulaire ressusciterait une fiche déjà enregistrée (doublon).
     soumis = true;
+    entry = null;
     if (timer) { clearTimeout(timer); timer = null; }
     var mem = storage();
     if (!mem) return;
     try { mem.removeItem(storageKey()); } catch (e) {}
   }
   function clearAll() {
+    entry = null;
     var mem = storage();
     if (!mem) return;
     try {
@@ -976,73 +1034,164 @@ _CSRF_SCRIPT = Markup(r"""<script>
     host.style.display = 'block';
     host.removeAttribute('aria-hidden');
   }
-  function fill(entry, selectsOnly) {
+  function estCache(el) {
+    return el.tagName.toLowerCase() === 'input' &&
+      (el.type || '').toLowerCase() === 'hidden';
+  }
+  function applyEntry(targetEntry) {
     var first = null;
-    Object.keys(entry.data).forEach(function (key) {
-      var value = entry.data[key];
-      if (key.indexOf('radio:') === 0) {
-        if (selectsOnly) return;
-        var groupe = document.getElementsByName(key.slice(6));
-        Array.prototype.forEach.call(groupe, function (item) {
-          if (item.value === value && !item.checked) {
-            item.checked = true;
-            first = first || item;
+    var visibleFirst = null;
+    var filled = [];
+    fieldMap().forEach(function (item) {
+      var el = item.el;
+      var key = item.key;
+      if (!Object.prototype.hasOwnProperty.call(targetEntry.data, key)) return;
+      var value = targetEntry.data[key];
+      var type = (el.type || '').toLowerCase();
+      if (isDone(el)) return;
+      if (type === 'radio') {
+        if (el.value === value) {
+          if (!el.checked) {
+            el.checked = true;
+            filled.push(el);
+            first = first || el;
+            if (!estCache(el)) visibleFirst = visibleFirst || el;
           }
-        });
+          markDone(el);
+        }
         return;
       }
-      var el = document.getElementById(key);
-      if (!el && !selectsOnly) {
-        el = document.querySelector('[name="' + String(key).replace(/"/g, '') + '"]');
+      if (type === 'checkbox') {
+        if (value === true && !el.checked) {
+          el.checked = true;
+          filled.push(el);
+          first = first || el;
+          if (!estCache(el)) visibleFirst = visibleFirst || el;
+          markDone(el);
+        } else if (value === true || value === false) {
+          markDone(el);
+        }
+        return;
       }
-      if (!el) return;
       if (el.tagName.toLowerCase() === 'select') {
-        if (el.value === value) return;
+        if (el.value === value) { markDone(el); return; }
         var trouve = false;
         Array.prototype.forEach.call(el.options, function (option) {
           if (option.value === value) trouve = true;
         });
+        // Liste encore vide ou remplie après coup : on réessaiera.
         if (!trouve) return;
         el.value = value;
+        markDone(el);
+        filled.push(el);
         first = first || el;
+        if (!estCache(el)) visibleFirst = visibleFirst || el;
         return;
       }
-      if (selectsOnly || el.type === 'checkbox') return;
-      if (el.value !== '') return;
+      if (el.value === value) { markDone(el); return; }
       el.value = value;
+      markDone(el);
+      filled.push(el);
       first = first || el;
+      if (!estCache(el)) visibleFirst = visibleFirst || el;
     });
-    return first;
+    return {first: first, visibleFirst: visibleFirst, filled: filled};
   }
-  function restore() {
+  function diffuser(nom, result) {
+    try {
+      document.dispatchEvent(new CustomEvent(nom, {
+        detail: {data: entry ? entry.data : {}, first: result.visibleFirst || result.first}
+      }));
+    } catch (e) {}
+  }
+  function traiter(result) {
+    if (!result || !result.filled.length) return;
+    if (result.visibleFirst && !noticeShown) {
+      noticeShown = true;
+      // Un champ peut être dans une fenêtre fermée : on la rouvre.
+      openHost(result.visibleFirst);
+      notice(result.visibleFirst);
+      try { result.visibleFirst.focus({preventScroll: true}); } catch (e) {}
+    }
+    if (!restaureDiffuse && result.visibleFirst) {
+      restaureDiffuse = true;
+      diffuser('fabsuite:brouillon-restaure', result);
+    } else {
+      diffuser('fabsuite:brouillon-applique', result);
+    }
+  }
+  function restaurerDynamique() {
+    if (!entry || soumis) return false;
+    var result = applyEntry(entry);
+    traiter(result);
+    return result.filled.length > 0;
+  }
+  function surveiller() {
+    if (observer || !window.MutationObserver || !document.documentElement) return;
+    observer = new MutationObserver(function () {
+      if (observerTimer) return;
+      observerTimer = setTimeout(function () {
+        observerTimer = null;
+        restaurerDynamique();
+      }, 60);
+    });
+    observer.observe(document.documentElement, {childList: true, subtree: true});
+    if (!observerStop) observerStop = setTimeout(function () {
+      if (observer) { observer.disconnect(); observer = null; }
+    }, 15000);
+  }
+  function loadEntry() {
     var mem = storage();
     if (!mem) return;
     var raw = null;
-    var entry = null;
     try { raw = mem.getItem(storageKey()); } catch (e) { return; }
     if (!raw) return;
-    try { entry = JSON.parse(raw); } catch (e) { clear(); return; }
-    if (!entry || !entry.data || !entry.ts || Date.now() - entry.ts > MAX_AGE) {
+    var parsed = null;
+    try { parsed = JSON.parse(raw); } catch (e) { clear(); return; }
+    if (!parsed || !parsed.data || !parsed.ts || Date.now() - parsed.ts > MAX_AGE) {
       clear();
       return;
     }
-    var first = fill(entry, false);
-    if (!first) return;
-    // Un champ peut être dans une fenêtre fermée : on la rouvre.
-    openHost(first);
-    notice(first);
-    try {
-      document.dispatchEvent(new CustomEvent('fabsuite:brouillon-restaure', {
-        detail: {data: entry.data, first: first}
-      }));
-    } catch (e) {}
+    entry = parsed;
+  }
+  function restore() {
+    if (!entry) return;
+    restaurerDynamique();
+    surveiller();
     // Les listes sont parfois remplies après coup (catégories, services).
-    setTimeout(function () { fill(entry, true); }, 1200);
-    setTimeout(function () { fill(entry, true); }, 3000);
+    setTimeout(restaurerDynamique, 300);
+    setTimeout(restaurerDynamique, 1200);
+    setTimeout(restaurerDynamique, 3000);
+  }
+  function valeur(el) {
+    if (!entry || !entry.data || !el) return undefined;
+    var map = fieldMap();
+    for (var i = 0; i < map.length; i += 1) {
+      if (map[i].el === el) return entry.data[map[i].key];
+    }
+    return undefined;
+  }
+  function nombreValeursNom(name) {
+    if (!entry || !entry.data || !name) return 0;
+    var base = 'name:' + name;
+    var max = 0;
+    Object.keys(entry.data).forEach(function (key) {
+      if (key === base) max = Math.max(max, 1);
+      else if (key.indexOf(base + ':') === 0) {
+        var n = parseInt(key.slice(base.length + 1), 10);
+        if (!isNaN(n)) max = Math.max(max, n + 1);
+      }
+    });
+    return max;
   }
 
-  document.addEventListener('input', schedule, true);
-  document.addEventListener('change', schedule, true);
+  function surFrappe(event) {
+    var cible = event.target;
+    if (cible && cible.setAttribute) markDone(cible);
+    schedule();
+  }
+  document.addEventListener('input', surFrappe, true);
+  document.addEventListener('change', surFrappe, true);
   document.addEventListener('submit', function () {
     // Le brouillon est garde au cas ou la session expire pendant l'envoi,
     // mais la navigation qui suit ne le reecrit pas : sinon il reviendrait
@@ -1054,12 +1203,20 @@ _CSRF_SCRIPT = Markup(r"""<script>
   window.addEventListener('beforeunload', save);
   consumeServerMarker();
   purgeAfterLogout();
+  loadEntry();
+  window.FabSuiteBrouillon = {
+    clear: clear,
+    save: save,
+    appliquer: restaurerDynamique,
+    valeur: valeur,
+    nombreValeursNom: nombreValeursNom,
+    data: function () { return entry && entry.data ? entry.data : null; }
+  };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', restore);
   } else {
     restore();
   }
-  window.FabSuiteBrouillon = {clear: clear, save: save};
 })();
 </script>""")
 
@@ -1080,6 +1237,9 @@ def mark_draft_saved(response):
     un message d'erreur, ne compte pas comme une écriture réussie.
     """
     if request.method not in CSRF_METHODS or not (300 <= response.status_code < 400):
+        return response
+    # La connexion et le déverrouillage ne sont pas des saisies de formulaire.
+    if (request.endpoint or "").startswith("fabsuite_admin."):
         return response
     location = response.headers.get("Location", "")
     if "login" in location or "unlock" in location:
@@ -2292,6 +2452,11 @@ def init_admin_auth(
         ):
             _audit("admin_write", status=response.status_code)
         return response
+
+    @app.after_request
+    def _mark_draft_saved(response):
+        """Un formulaire pleine page réussi efface le brouillon d'origine."""
+        return mark_draft_saved(response)
 
     _require_admin_unlock = _make_admin_unlock_guard(
         "fabsuite_admin.unlock", exempt_prefix="fabsuite_admin."

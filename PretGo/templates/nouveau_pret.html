@@ -18,7 +18,7 @@
         {% set selected_linked_items = linked_items if linked_items else [] %}
         {% set selected_free_text_items = free_text_items if free_text_items else [] %}
         <form method="POST" action="{{ url_for('prets.nouveau_pret') }}" id="formNouveauPret">
-            <input type="hidden" id="personne_id" name="personne_id" value="{{ selected_person_id }}">
+            <input type="hidden" id="personne_id" name="personne_id" value="{{ selected_person_id }}" data-draft-keep>
             <input type="hidden" name="reservation_id" value="{{ reservation_prefill.id if reservation_prefill else '' }}">
 
             {% if reservation_prefill %}
@@ -115,7 +115,7 @@
                                    autocomplete="off"
                                    value="{{ item.description }}"
                                    required>
-                            <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="{{ item.materiel_id if item.materiel_id else '' }}">
+                            <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="{{ item.materiel_id if item.materiel_id else '' }}" data-draft-keep>
                             {% if mode_scanner != 'douchette' %}
                             <button type="button" class="btn btn-outline-info btn-scan-item" title="Scanner un code-barres">
                                 <i class="bi bi-upc-scan"></i>
@@ -141,7 +141,7 @@
                                    placeholder="N° inventaire, marque, modèle..."
                                    autocomplete="off"
                                    required>
-                            <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="">
+                            <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="" data-draft-keep>
                             {% if mode_scanner != 'douchette' %}
                             <button type="button" class="btn btn-outline-info btn-scan-item" title="Scanner un code-barres">
                                 <i class="bi bi-upc-scan"></i>
@@ -371,7 +371,8 @@
                 <button type="button" id="btn-valider-pret" class="btn btn-primary btn-lg flex-grow-1">
                     <i class="bi bi-check-lg"></i> Enregistrer le prêt
                 </button>
-                <a href="{{ url_for('core.index') }}" class="btn btn-outline-secondary btn-lg">
+                <a href="{{ url_for('core.index') }}" class="btn btn-outline-secondary btn-lg"
+                   onclick="if(window.FabSuiteBrouillon && window.FabSuiteBrouillon.clear) window.FabSuiteBrouillon.clear()">
                     <i class="bi bi-x-lg"></i> Annuler
                 </a>
             </div>
@@ -490,9 +491,15 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
         return Number.isNaN(n) ? 0 : n;
     });
     let itemIndex = (existingIndexes.length ? Math.max.apply(null, existingIndexes) : 0) + 1;
-    let debounceTimers = {};
+        let debounceTimers = {};
     let activeScanTarget = null;
     let html5QrCode = null;
+
+    function sauverBrouillonPret() {
+        if (window.FabSuiteBrouillon && window.FabSuiteBrouillon.save) {
+            try { window.FabSuiteBrouillon.save(); } catch (e) {}
+        }
+    }
 
     function createItemRow(index) {
         const row = document.createElement('div');
@@ -504,7 +511,7 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                        class="form-control form-control-lg item-input"
                        placeholder="N° inventaire, marque, modèle..."
                        autocomplete="off" required>
-                <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="">
+                <input type="hidden" name="linked_items_materiel_id[]" class="item-materiel-id" value="" data-draft-keep>
                 {% if mode_scanner != 'douchette' %}
                 <button type="button" class="btn btn-outline-info btn-scan-item" title="Scanner un code-barres">
                     <i class="bi bi-upc-scan"></i>
@@ -637,6 +644,7 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
     if (btnAddFreeText && freeTextContainer) {
         btnAddFreeText.addEventListener('click', function() {
             freeTextContainer.appendChild(createFreeTextRow(''));
+            sauverBrouillonPret();
         });
     }
 
@@ -645,11 +653,13 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
         if (e.target.closest('.btn-remove-item')) {
             e.target.closest('.item-row').remove();
             updateRemoveButtons();
+            sauverBrouillonPret();
         }
         if (e.target.closest('.btn-unlink-item')) {
             const row = e.target.closest('.item-row');
             row.querySelector('.item-materiel-id').value = '';
             row.querySelector('.item-linked').style.display = 'none';
+            sauverBrouillonPret();
         }
         if (e.target.closest('.btn-scan-item')) {
             activeScanTarget = e.target.closest('.item-row');
@@ -836,6 +846,67 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
     ensureEmptyRow(false);
     updateRemoveButtons();
 
+    // ── Reprise d'un brouillon (connexion admin, rechargement) ──
+    let restaurationBrouillon = false;
+    function restorePretDraftUi() {
+        if (restaurationBrouillon) return;
+        const draft = window.FabSuiteBrouillon;
+        if (!draft) return;
+        restaurationBrouillon = true;
+        try {
+            const linkedCount = draft.nombreValeursNom
+                ? draft.nombreValeursNom('linked_items_description[]') : 0;
+            while (container.querySelectorAll('.item-row').length < linkedCount) {
+                container.appendChild(createItemRow(itemIndex));
+                itemIndex += 1;
+            }
+            const freeCount = draft.nombreValeursNom
+                ? draft.nombreValeursNom('free_text_items[]') : 0;
+            if (freeTextContainer) {
+                while (freeTextContainer.querySelectorAll('.free-text-row').length < freeCount) {
+                    freeTextContainer.appendChild(createFreeTextRow(''));
+                }
+            }
+            updateRemoveButtons();
+            if (typeof draft.appliquer === 'function') draft.appliquer();
+            container.querySelectorAll('.item-row').forEach(row => {
+                const linkedId = (row.querySelector('.item-materiel-id')?.value || '').trim();
+                const linked = row.querySelector('.item-linked');
+                if (!linkedId || !linked) return;
+                linked.style.display = 'block';
+                const label = row.querySelector('.linked-label');
+                if (label && !label.textContent.trim()) label.textContent = 'Objet lié';
+            });
+            const pid = (document.getElementById('personne_id')?.value || '').trim();
+            const selectedDiv = document.getElementById('personne-selected');
+            const searchInput = document.getElementById('personne-search');
+            if (pid && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
+                const searchBox = searchInput.closest('.search-box');
+                if (searchBox) searchBox.style.display = 'none';
+                const label = (searchInput.value || '').trim() || ('Personne #' + pid);
+                selectedDiv.innerHTML =
+                    '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
+                    + '<div><strong>' + escapeHtml(label) + '</strong></div>'
+                    + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+                    + '<i class="bi bi-x-lg"></i> Changer</button></div>'
+                    + '<div id="prets-actifs-zone"></div>';
+                selectedDiv.style.display = 'block';
+                majAlerteListeRouge(false);
+                fetch('/api/personnes?q=' + encodeURIComponent(label))
+                    .then(r => r.ok ? r.json() : [])
+                    .then(list => {
+                        const personne = (list || []).find(p => String(p.id) === pid);
+                        if (personne) majAlerteListeRouge(!!personne.liste_rouge);
+                    })
+                    .catch(() => {});
+            }
+        } finally {
+            restaurationBrouillon = false;
+        }
+    }
+    document.addEventListener('fabsuite:brouillon-restaure', restorePretDraftUi);
+    document.addEventListener('fabsuite:brouillon-applique', restorePretDraftUi);
+
     // ── Scanner code-barres ──
     {% if mode_scanner != 'douchette' %}
     function openScanner() {
@@ -904,6 +975,7 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 const input = rows[0].querySelector('input[name="free_text_items[]"]');
                 if (input) input.value = '';
             }
+            sauverBrouillonPret();
         });
     }
 
@@ -917,6 +989,19 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
         }
         document.getElementById('formNouveauPret').submit();
     });
+
+    // Un départ explicite vers une autre page abandonne le brouillon en cours.
+    // Une redirection de connexion ou un rechargement le garde intact.
+    document.addEventListener('click', function(e) {
+        const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        if (link.target === '_blank' || link.hasAttribute('download')) return;
+        const href = link.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) return;
+        if (window.FabSuiteBrouillon && window.FabSuiteBrouillon.clear) {
+            window.FabSuiteBrouillon.clear();
+        }
+    }, true);
 })();
 </script>
 {% endblock %}

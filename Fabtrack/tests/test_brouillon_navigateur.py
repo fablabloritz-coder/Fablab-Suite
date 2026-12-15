@@ -84,6 +84,29 @@ class BrouillonNavigateurTests(unittest.TestCase):
         models.DB_PATH = os.path.join(cls._tmp, "fabtrack.db")
         models.init_db()
         models.apply_starter_pack("empty")
+        db = models.get_db()
+        try:
+            db.execute(
+                "INSERT INTO preparateurs (nom, actif) VALUES (?, 1)",
+                ("E2E Préparateur",),
+            )
+            db.execute(
+                "INSERT INTO types_activite (nom, unite_defaut, actif) "
+                "VALUES (?, ?, 1)",
+                ("Impression 3D", "g"),
+            )
+            db.execute(
+                "INSERT INTO types_activite (nom, unite_defaut, actif) "
+                "VALUES (?, ?, 1)",
+                ("Découpe Laser", "m²"),
+            )
+            db.execute(
+                "INSERT INTO referents (nom, categorie, actif) VALUES (?, ?, 1)",
+                ("Référent Test", "Professeur"),
+            )
+            db.commit()
+        finally:
+            db.close()
         os.makedirs(CAPTURES, exist_ok=True)
 
         # Compte de test isolé : le dépôt ne dépend pas du vrai mot de passe.
@@ -304,6 +327,172 @@ class BrouillonNavigateurTests(unittest.TestCase):
             db = models.get_db()
             try:
                 db.execute("DELETE FROM missions WHERE id = ?", (mission_id,))
+                db.commit()
+            finally:
+                db.close()
+
+
+    def test_saisie_fabtrack_survit_a_la_demande_de_connexion_admin(self):
+        """Référent, poids, surface et unité reviennent après connexion admin."""
+        marker = "E2E reprise saisie admin"
+        date_voulue = "2026-01-15T10:30"
+        page = self.browser.new_page(viewport={"width": 1440, "height": 1000})
+        try:
+            self._connexion(page)
+            page.goto(self.base + "/", wait_until="networkidle")
+            _fermer_fenetres(page)
+            page.wait_for_selector(
+                '#currentUser option:not([value=""])', state="attached"
+            )
+            page.select_option("#currentUser", label="E2E Préparateur")
+            page.wait_for_selector("[data-action-id] .activity-type-btn")
+
+            # Référent choisi dans la liste.
+            page.fill("#referent_search", "Référent Test")
+            page.wait_for_selector(
+                "#referent_suggestions .lookup-suggestion-item"
+            )
+            page.click("#referent_suggestions .lookup-suggestion-item")
+            page.fill("#projet_nom", marker)
+            page.fill("#date_saisie", date_voulue)
+
+            # Action 1 : Impression 3D, poids et commentaire.
+            card1 = page.locator('[data-action-id="1"]')
+            card1.locator(
+                ".activity-type-btn", has_text="Impression 3D"
+            ).click()
+            card1.locator(".f-poids").fill("150.5")
+            card1.locator(".f-commentaire").fill("Pièce 3D")
+
+            # Action 2 : Découpe Laser en cm, surface saisie à la main.
+            page.click('button[onclick="addAction()"]')
+            page.wait_for_selector('[data-action-id="2"]')
+            card2 = page.locator('[data-action-id="2"]')
+            card2.locator(
+                ".activity-type-btn", has_text="Découpe Laser"
+            ).click()
+            card2.locator(
+                ".unit-tabs .filter-tab", has_text="cm"
+            ).click()
+            card2.locator(".f-longueur").fill("50")
+            card2.locator(".f-largeur").fill("40")
+            card2.locator(".f-surface").fill("0.25")
+            card2.locator(".f-commentaire").fill("Plaque découpée")
+            page.wait_for_timeout(700)
+
+            cles = page.evaluate(
+                "() => Object.keys(sessionStorage)"
+                ".filter(k => k.indexOf('fabsuite:brouillon:') === 0)"
+            )
+            self.assertIn("fabsuite:brouillon:/", cles)
+
+            # Plus de session admin : la validation demande la connexion.
+            page.context.clear_cookies()
+            page.click("#submitBtn")
+            page.wait_for_url("**/admin/login**", timeout=20000)
+
+            # Rien n'a été enregistré sans admin.
+            db = models.get_db()
+            try:
+                avant = db.execute(
+                    "SELECT COUNT(*) AS n FROM consommations "
+                    "WHERE projet_nom = ?",
+                    (marker,),
+                ).fetchone()["n"]
+            finally:
+                db.close()
+            self.assertEqual(avant, 0)
+
+            self._connexion(page)
+            page.wait_for_function(
+                "() => window.location.pathname === '/'", timeout=20000
+            )
+            page.wait_for_selector("[data-action-id] .activity-type-btn")
+            _fermer_fenetres(page)
+            page.wait_for_function(
+                "marker => document.querySelector('#projet_nom')?.value === marker"
+                " && document.querySelectorAll('[data-action-id]').length === 2"
+                " && document.querySelector('[data-action-id=\"2\"] .f-surface')"
+                "?.value === '0.25'",
+                arg=marker,
+                timeout=15000,
+            )
+            _fermer_fenetres(page)
+
+            self.assertEqual(page.input_value("#projet_nom"), marker)
+            self.assertEqual(page.input_value("#date_saisie"), date_voulue)
+            self.assertTrue(page.input_value("#referent_ids"))
+            self.assertIn(
+                "Référent Test",
+                page.locator("#referent_selected").inner_text(),
+            )
+
+            self.assertEqual(
+                card1.locator(".f-type-activite").input_value() != "", True
+            )
+            self.assertEqual(card1.locator(".f-poids").input_value(), "150.5")
+            self.assertEqual(
+                card1.locator(".f-commentaire").input_value(), "Pièce 3D"
+            )
+            self.assertEqual(
+                card2.locator(".f-type-activite").input_value() != "", True
+            )
+            self.assertEqual(
+                card2.locator(".unit-tabs .filter-tab.active").inner_text(),
+                "cm",
+            )
+            self.assertEqual(
+                card2.locator(".unit-label").first.inner_text(), "cm"
+            )
+            self.assertEqual(card2.locator(".f-longueur").input_value(), "50")
+            self.assertEqual(card2.locator(".f-largeur").input_value(), "40")
+            self.assertEqual(card2.locator(".f-surface").input_value(), "0.25")
+            self.assertEqual(
+                card2.locator(".f-commentaire").input_value(),
+                "Plaque découpée",
+            )
+
+            # Prête à valider : une seule saisie, avec référent et valeurs.
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.click("#submitBtn")
+            page.wait_for_function(
+                "marker => (document.querySelector('#recentTable')"
+                "?.innerText || '').includes(marker)",
+                arg=marker,
+                timeout=15000,
+            )
+            db = models.get_db()
+            try:
+                lignes = db.execute(
+                    "SELECT id, poids_grammes, surface_m2, commentaire "
+                    "FROM consommations WHERE projet_nom = ? ORDER BY id",
+                    (marker,),
+                ).fetchall()
+                liens = db.execute(
+                    "SELECT cr.referent_id FROM consommation_referents cr "
+                    "JOIN consommations c ON c.id = cr.consommation_id "
+                    "WHERE c.projet_nom = ?",
+                    (marker,),
+                ).fetchall()
+            finally:
+                db.close()
+            self.assertEqual(len(lignes), 2)
+            self.assertEqual(lignes[0]["poids_grammes"], 150.5)
+            self.assertEqual(lignes[1]["surface_m2"], 0.25)
+            self.assertEqual(len(liens), 2)
+            self.assertTrue(all(row["referent_id"] for row in liens))
+            restants = page.evaluate(
+                "() => Object.keys(sessionStorage)"
+                ".filter(k => k.indexOf('fabsuite:brouillon:') === 0)"
+            )
+            self.assertNotIn("fabsuite:brouillon:/", restants)
+        finally:
+            page.close()
+            db = models.get_db()
+            try:
+                db.execute(
+                    "DELETE FROM consommations WHERE projet_nom = ?", (marker,)
+                )
                 db.commit()
             finally:
                 db.close()

@@ -41,7 +41,7 @@
                            placeholder="Tapez pour filtrer..." autocomplete="off">
                     <div id="classe_suggestions" class="lookup-suggestions" style="display:none"></div>
                 </div>
-                <input type="hidden" id="classe_id" value="">
+                <input type="hidden" id="classe_id" value="" data-draft-keep>
             </div>
             <div class="col-md-6">
                 <label class="form-label"><i class="bi bi-person-badge me-1"></i> Référent(s)</label>
@@ -55,6 +55,7 @@
                     </div>
                     <div id="referent_suggestions" class="lookup-suggestions" style="display:none"></div>
                 </div>
+                <input type="hidden" id="referent_ids" value="" data-draft-keep>
                 <div id="referent_selected" class="d-flex flex-wrap gap-2 mt-2"></div>
                 <div class="form-text">Vous pouvez associer plusieurs référents à une même saisie.</div>
             </div>
@@ -63,6 +64,7 @@
 </div>
 
 <!-- ===== Section 2 : Actions (dynamique, multi-action) ===== -->
+<input type="hidden" id="actionCount" value="" data-draft-keep>
 <div id="actionsContainer"></div>
 
 <div class="d-flex gap-2 mb-4">
@@ -204,15 +206,89 @@ function onReferenceDataLoaded() {
     populateGlobalSelects();
     bindGlobalLookupInputs();
     setDefaultDate();
-    addAction();           // start with one empty action
+    restoreActionDraft();
     loadRecent();
 }
 
 function setDefaultDate() {
+    const input = document.getElementById('date_saisie');
+    if (!input || input.value) return;
     const now = new Date();
     const pad = n => String(n).padStart(2,'0');
-    document.getElementById('date_saisie').value =
+    input.value =
         `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+function draftValue(selector) {
+    if (!window.FabSuiteBrouillon || typeof window.FabSuiteBrouillon.valeur !== 'function') return undefined;
+    const field = document.querySelector(selector);
+    return field ? window.FabSuiteBrouillon.valeur(field) : undefined;
+}
+
+function draftActionIds() {
+    const data = window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.data === 'function'
+        ? window.FabSuiteBrouillon.data() : null;
+    if (!data) return [];
+    const ids = new Set();
+    Object.keys(data).forEach(key => {
+        const m = /^key:action-(\d+)-/.exec(key);
+        if (m) ids.add(parseInt(m[1], 10));
+    });
+    return Array.from(ids).filter(n => n > 0).sort((a, b) => a - b).slice(0, 50);
+}
+
+function draftActionCount() {
+    const hidden = document.getElementById('actionCount');
+    const saved = parseInt(hidden && hidden.value, 10);
+    if (Number.isFinite(saved) && saved > 0) return Math.min(saved, 50);
+    const ids = draftActionIds();
+    return ids.length ? ids[ids.length - 1] : 1;
+}
+
+function restoreActionDraft() {
+    // Reprendre les identifiants enregistrés : supprimer l'action 1 laisse
+    // une carte action-2, qui doit revenir sous le même identifiant.
+    const savedIds = draftActionIds();
+    if (savedIds.length) {
+        savedIds.forEach(aid => addAction(aid));
+    } else {
+        const count = draftActionCount();
+        for (let i = 0; i < count; i++) addAction();
+    }
+    document.querySelectorAll('[data-action-id]').forEach(card => {
+        const aid = card.dataset.actionId;
+        const savedTypeId = draftValue(`[data-action-id="${aid}"] .f-type-activite`);
+        const type = savedTypeId ? getTypeById(savedTypeId) : null;
+        if (type) selectActionType(aid, type);
+        const savedUnit = draftValue(`[data-action-id="${aid}"] .f-unite`);
+        if (savedUnit && UNIT_TO_MM[savedUnit]) {
+            const btn = Array.from(card.querySelectorAll('.unit-tabs .filter-tab'))
+                .find(b => b.textContent.trim() === savedUnit) || null;
+            setActionUnit(aid, savedUnit, btn);
+        }
+    });
+    if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.appliquer === 'function') {
+        window.FabSuiteBrouillon.appliquer();
+    }
+    document.querySelectorAll('[data-action-id]').forEach(card => {
+        syncPaperMaterialSelection(card);
+    });
+    syncReferentsFromHidden();
+}
+
+function syncReferentHidden() {
+    const hidden = document.getElementById('referent_ids');
+    if (hidden) hidden.value = selectedReferentIds.join(',');
+}
+
+function syncReferentsFromHidden() {
+    const hidden = document.getElementById('referent_ids');
+    if (!hidden) return;
+    const ids = String(hidden.value || '').split(',')
+        .map(v => parseInt(v, 10))
+        .filter(id => id && referentChoices.some(choice => parseInt(choice.id, 10) === id));
+    selectedReferentIds = Array.from(new Set(ids));
+    renderSelectedReferents();
 }
 
 // Live clock: update date/time every 30 seconds if user hasn't manually changed it
@@ -252,8 +328,7 @@ function populateGlobalSelects() {
     syncGlobalLookupHidden('classe_search', 'classe_id', classeChoices);
     hideLookupSuggestions('classe_suggestions');
     hideLookupSuggestions('referent_suggestions');
-    selectedReferentIds = selectedReferentIds.filter(id => referentChoices.some(choice => parseInt(choice.id, 10) === parseInt(id, 10)));
-    renderSelectedReferents();
+    syncReferentsFromHidden();
 }
 
 function normalizeLookup(value) {
@@ -346,6 +421,7 @@ function addReferentSelection(choice) {
         return;
     }
     selectedReferentIds.push(id);
+    syncReferentHidden();
     document.getElementById('referent_search').value = '';
     hideLookupSuggestions('referent_suggestions');
     renderSelectedReferents();
@@ -354,6 +430,7 @@ function addReferentSelection(choice) {
 function removeReferentSelection(idValue) {
     const numericId = parseInt(idValue, 10);
     selectedReferentIds = selectedReferentIds.filter(id => id !== numericId);
+    syncReferentHidden();
     renderSelectedReferents();
 }
 
@@ -514,9 +591,10 @@ function qs(aid, sel) {
 }
 
 /* ---------- Add / Remove action ---------- */
-function addAction() {
-    actionCounter++;
-    const aid = actionCounter;
+function addAction(forcedAid) {
+    const wanted = parseInt(forcedAid, 10);
+    const aid = Number.isFinite(wanted) && wanted > 0 ? wanted : actionCounter + 1;
+    actionCounter = Math.max(actionCounter, aid);
     actionUnits[aid] = 'mm';
 
     const container = document.getElementById('actionsContainer');
@@ -547,6 +625,8 @@ function updateActionNumbers() {
         const btn = c.querySelector('.btn-remove-action');
         if (btn) btn.style.display = cards.length > 1 ? '' : 'none';
     });
+    const counter = document.getElementById('actionCount');
+    if (counter) counter.value = String(cards.length);
 }
 
 function buildActionHTML(aid) {
@@ -563,18 +643,18 @@ function buildActionHTML(aid) {
         <div class="mb-3">
             <label class="form-label"><i class="bi bi-grid-3x3-gap me-1"></i> Type d'activité</label>
             <div class="activity-selector act-sel-${aid}"></div>
-            <input type="hidden" class="f-type-activite">
+            <input type="hidden" class="f-type-activite" data-draft-key="action-${aid}-type">
         </div>
 
         <!-- Machine + Matériau -->
         <div class="row g-3 mb-3">
             <div class="col-md-6 grp-machine" style="display:none;">
                 <label class="form-label"><i class="bi bi-cpu me-1"></i> Machine</label>
-                <select class="form-select f-machine" onchange="onMachineChange(this)"><option value="">Sélectionner...</option></select>
+                <select class="form-select f-machine" data-draft-key="action-${aid}-machine" onchange="onMachineChange(this)"><option value="">Sélectionner...</option></select>
             </div>
             <div class="col-md-6 grp-materiau" style="display:none;">
                 <label class="form-label"><i class="bi bi-box-seam me-1"></i> Matériau</label>
-                <select class="form-select f-materiau"><option value="">Sélectionner...</option></select>
+                <select class="form-select f-materiau" data-draft-key="action-${aid}-materiau"><option value="">Sélectionner...</option></select>
             </div>
         </div>
 
@@ -587,11 +667,11 @@ function buildActionHTML(aid) {
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label"><i class="bi bi-speedometer me-1"></i> Poids (grammes)</label>
-                        <input type="number" class="form-control f-poids" step="0.1" min="0" placeholder="Ex: 150.5">
+                        <input type="number" class="form-control f-poids" data-draft-key="action-${aid}-poids" step="0.1" min="0" placeholder="Ex: 150.5">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label"><i class="bi bi-123 me-1"></i> Occurrences</label>
-                        <input type="number" class="form-control f-occurrence-count" min="1" step="1" value="1">
+                        <input type="number" class="form-control f-occurrence-count" data-draft-key="action-${aid}-occ3d" min="1" step="1" value="1">
                         <div class="form-text">Appliqué aux consommations filament.</div>
                     </div>
                 </div>
@@ -601,6 +681,7 @@ function buildActionHTML(aid) {
             <div class="sp-decoupe specific-fields" style="display:none;">
                 <div class="mb-2">
                     <label class="form-label fw-bold"><i class="bi bi-rulers me-1"></i> Unité</label>
+                    <input type="hidden" class="f-unite" value="mm" data-draft-key="action-${aid}-unite">
                     <div class="filter-tabs unit-tabs">
                         <button type="button" class="filter-tab active" onclick="setActionUnit(${aid},'mm',this)">mm</button>
                         <button type="button" class="filter-tab" onclick="setActionUnit(${aid},'cm',this)">cm</button>
@@ -611,7 +692,7 @@ function buildActionHTML(aid) {
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-ruler me-1"></i> Longueur</label>
                         <div class="input-group">
-                            <input type="number" class="form-control f-longueur" step="0.1" min="0" placeholder="0"
+                            <input type="number" class="form-control f-longueur" data-draft-key="action-${aid}-longueur" step="0.1" min="0" placeholder="0"
                                    oninput="calcActionSurface(${aid})">
                             <span class="input-group-text unit-label">mm</span>
                         </div>
@@ -619,19 +700,19 @@ function buildActionHTML(aid) {
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-arrows-angle-expand me-1"></i> Largeur</label>
                         <div class="input-group">
-                            <input type="number" class="form-control f-largeur" step="0.1" min="0" placeholder="0"
+                            <input type="number" class="form-control f-largeur" data-draft-key="action-${aid}-largeur" step="0.1" min="0" placeholder="0"
                                    oninput="calcActionSurface(${aid})">
                             <span class="input-group-text unit-label">mm</span>
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-calculator me-1"></i> Surface</label>
-                           <input type="text" class="form-control f-surface" inputmode="decimal" autocomplete="off" placeholder="Auto ou manuel"
+                           <input type="text" class="form-control f-surface" data-draft-key="action-${aid}-surface" inputmode="decimal" autocomplete="off" placeholder="Auto ou manuel"
                                onblur="normalizeSurfaceInput(this)">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-123 me-1"></i> Occurrences</label>
-                        <input type="number" class="form-control f-occurrence-count" min="1" step="1" value="1">
+                        <input type="number" class="form-control f-occurrence-count" data-draft-key="action-${aid}-occdecoupe" min="1" step="1" value="1">
                         <div class="form-text">Multiplie la surface totale consommée.</div>
                     </div>
                 </div>
@@ -642,11 +723,11 @@ function buildActionHTML(aid) {
                 <div class="row g-3">
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-file-earmark me-1"></i> Nb feuilles</label>
-                        <input type="number" class="form-control f-nb-feuilles" min="0" placeholder="Ex: 10">
+                        <input type="number" class="form-control f-nb-feuilles" data-draft-key="action-${aid}-nb-feuilles" min="0" placeholder="Ex: 10">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-aspect-ratio me-1"></i> Format</label>
-                        <select class="form-select f-format-papier" onchange="syncPaperMaterialSelectionFromField(this)">
+                        <select class="form-select f-format-papier" data-draft-key="action-${aid}-format-papier" onchange="syncPaperMaterialSelectionFromField(this)">
                             <option value="">Sélectionner...</option>
                             <option value="A0">A0 (1189×841)</option>
                             <option value="A1">A1 (841×594)</option>
@@ -658,7 +739,7 @@ function buildActionHTML(aid) {
                     </div>
                     <div class="col-md-4">
                         <label class="form-label"><i class="bi bi-palette me-1"></i> Couleur / N&B</label>
-                        <select class="form-select f-impression-couleur" onchange="syncPaperMaterialSelectionFromField(this)">
+                        <select class="form-select f-impression-couleur" data-draft-key="action-${aid}-impression-couleur" onchange="syncPaperMaterialSelectionFromField(this)">
                             <option value="">Sélectionner...</option>
                             <option value="couleur">🎨 Couleur</option>
                             <option value="nb">⬛ Noir & Blanc</option>
@@ -673,11 +754,11 @@ function buildActionHTML(aid) {
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label"><i class="bi bi-fire me-1"></i> Nb feuilles plastique</label>
-                        <input type="number" class="form-control f-nb-feuilles-plastique" min="0" placeholder="Ex: 2">
+                        <input type="number" class="form-control f-nb-feuilles-plastique" data-draft-key="action-${aid}-nb-feuilles-plastique" min="0" placeholder="Ex: 2">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Type de feuille</label>
-                        <select class="form-select f-type-feuille">
+                        <select class="form-select f-type-feuille" data-draft-key="action-${aid}-type-feuille">
                             <option value="">Sélectionner...</option>
                             <option value="opaque">Feuille opaque</option>
                             <option value="transparente">Feuille transparente</option>
@@ -690,7 +771,7 @@ function buildActionHTML(aid) {
         <!-- Commentaire par action -->
         <div class="mt-3">
             <label class="form-label"><i class="bi bi-chat-left-text me-1"></i> Commentaire (optionnel)</label>
-            <input type="text" class="form-control f-commentaire" placeholder="Détail de cette action...">
+            <input type="text" class="form-control f-commentaire" data-draft-key="action-${aid}-commentaire" placeholder="Détail de cette action...">
         </div>
     </div>`;
 }
@@ -846,6 +927,8 @@ const UNIT_TO_MM = { mm: 1, cm: 10, m: 1000 };
 function setActionUnit(aid, unit, btn) {
     actionUnits[aid] = unit;
     const card = document.querySelector(`[data-action-id="${aid}"]`);
+    const hidden = card.querySelector('.f-unite');
+    if (hidden) hidden.value = unit;
     card.querySelectorAll('.unit-tabs .filter-tab').forEach(t => t.classList.remove('active'));
     if (btn) btn.classList.add('active');
     card.querySelectorAll('.unit-label').forEach(el => el.textContent = unit);
@@ -1048,6 +1131,7 @@ function resetForm() {
     document.getElementById('referent_search').value = '';
     document.getElementById('classe_id').value = '';
     selectedReferentIds = [];
+    syncReferentHidden();
     renderSelectedReferents();
     hideLookupSuggestions('classe_suggestions');
     hideLookupSuggestions('referent_suggestions');

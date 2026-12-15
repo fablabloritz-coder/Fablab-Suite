@@ -79,6 +79,27 @@ class BrouillonSaisieTests(unittest.TestCase):
         self.assertIn("soumis", page)
         self.assertIn("FabSuiteBrouillon", page)
 
+    def test_la_saisie_garde_referents_et_actions_dans_le_brouillon(self):
+        """Le formulaire principal transmet tous ses champs au script commun."""
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="classe_id" value="" data-draft-keep', page)
+        self.assertIn('id="referent_ids" value="" data-draft-keep', page)
+        self.assertIn('id="actionCount" value="" data-draft-keep', page)
+        self.assertIn('data-draft-key="action-${aid}-machine"', page)
+        self.assertIn('data-draft-key="action-${aid}-poids"', page)
+        self.assertIn('data-draft-key="action-${aid}-surface"', page)
+        self.assertIn('data-draft-key="action-${aid}-unite"', page)
+        self.assertIn('data-draft-key="action-${aid}-format-papier"', page)
+        self.assertIn("restoreActionDraft", page)
+        self.assertIn("syncReferentHidden", page)
+        self.assertIn("FabSuiteBrouillon.appliquer", page)
+        # Le script commun sait restaurer les champs créés après coup.
+        self.assertIn("data-draft-key", page)
+        self.assertIn("fabsuite:brouillon-applique", page)
+        self.assertIn("data-fs-draft-done", page)
+        # Avant de partir vers la connexion, la saisie est enregistrée.
+        self.assertIn("FabSuiteBrouillon.save()", page)
+
     def test_ecriture_expiree_reste_refusee_et_renvoie_la_connexion(self):
         with patch.dict(os.environ, {IDLE_ENV: "30"}):
             client = self.app.test_client()
