@@ -666,6 +666,42 @@ class HealthBackendTest(unittest.TestCase):
             any("127.0.0.1:3999/api/suite/apps" in c for c in self.commandes)
         )
 
+    def test_save_env_accepte_les_reglages_entretien_et_ajoute_les_cles(self):
+        contenu = "FABSUITE_NOTIFY_EMAIL=ancien@exemple.org\n"
+        ecrit = {}
+        self.backend._read_remote_text = lambda path: ecrit.get("texte", contenu)
+        self.backend._write_remote_env = lambda path, texte: ecrit.update(
+            {"texte": texte}
+        )
+
+        resultat = self.backend.health_save_env(
+            {
+                "FABSUITE_MAINTENANCE_INVALID_AGE_DAYS": "21",
+                "FABSUITE_MAINTENANCE_JOURNAL_MAX": "500M",
+                "FABSUITE_MAINTENANCE_ON_CALENDAR": "Sun *-*-* 05:30:00",
+            }
+        )
+
+        self.assertTrue(resultat.get("ok"), resultat)
+        for attendu in (
+            "FABSUITE_MAINTENANCE_INVALID_AGE_DAYS='21'",
+            "FABSUITE_MAINTENANCE_JOURNAL_MAX='500M'",
+            "FABSUITE_MAINTENANCE_ON_CALENDAR='Sun *-*-* 05:30:00'",
+        ):
+            self.assertIn(attendu, ecrit["texte"])
+        self.assertIn("FABSUITE_NOTIFY_EMAIL=ancien@exemple.org", ecrit["texte"])
+
+    def test_save_env_refuse_les_reglages_entretien_invalides(self):
+        for valeur in (
+            {"FABSUITE_MAINTENANCE_INVALID_AGE_DAYS": "beaucoup"},
+            {"FABSUITE_MAINTENANCE_JOURNAL_MAX": "300 Mo"},
+            {"FABSUITE_MAINTENANCE_ON_CALENDAR": "daily"},
+            {"FABSUITE_MAINTENANCE_ON_CALENDAR": "Sun *-*-* 04:00:00; id"},
+        ):
+            with self.subTest(valeur=valeur):
+                resultat = self.backend.health_save_env(valeur)
+                self.assertIn("error", resultat)
+
     def test_save_env_refuse_un_saut_de_ligne(self):
         resultat = self.backend.health_save_env(
             {"FABSUITE_NOTIFY_EMAIL": "a@b.c\nFABSUITE_OIDC_ENABLED=0"}
