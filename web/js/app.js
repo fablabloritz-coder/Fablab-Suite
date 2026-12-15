@@ -7239,6 +7239,11 @@ document.addEventListener("DOMContentLoaded", () => {
 /* ─── Entretien hebdomadaire : analyse, menage prudent, reglages ─── */
 
 let entretienBusy = false;
+// Vrai quand la zone de statut montre le resultat d'une action (analyse,
+// menage, enregistrement). Le rafraichissement d'etat en arriere-plan ne doit
+// pas l'ecraser, ni avec le rappel « Enregistrer » tant que le timer n'est
+// pas installe, ni avec une erreur de lecture passagere.
+let entretienResultatAffiche = false;
 
 function entretienTaille(octets) {
   const n = Number(octets) || 0;
@@ -7276,6 +7281,7 @@ async function refreshEntretien() {
     dernier.textContent = "inconnu";
     if (libre) libre.textContent = "—";
     if (prochain) prochain.textContent = "inconnu";
+    entretienResultatAffiche = false;
     return;
   }
   badge.textContent = "LECTURE...";
@@ -7288,7 +7294,9 @@ async function refreshEntretien() {
   if (!etat || etat.error) {
     badge.className = "badge maintenance-badge";
     badge.textContent = "NON LU";
-    entretienStatut((etat && etat.error) || "Lecture impossible.", true);
+    if (!entretienResultatAffiche) {
+      entretienStatut((etat && etat.error) || "Lecture impossible.", true);
+    }
     return;
   }
   const age = document.getElementById("entretienAge");
@@ -7323,11 +7331,15 @@ async function refreshEntretien() {
   } else {
     badge.className = "badge maintenance-badge";
     badge.textContent = "NON INSTALL\u00c9";
-    entretienStatut(
-      "Le passage automatique n'est pas encore install\u00e9. Clique sur " +
-        "\u00ab Enregistrer \u00bb pour le planifier chaque dimanche.",
-      true
-    );
+    // Le rappel n'ecrase jamais le resultat d'une action qui vient d'etre
+    // affiche (analyse, menage ou enregistrement).
+    if (!entretienResultatAffiche) {
+      entretienStatut(
+        "Le passage automatique n'est pas encore install\u00e9. Clique sur " +
+          "\u00ab Enregistrer \u00bb pour le planifier chaque dimanche.",
+        true
+      );
+    }
   }
 }
 
@@ -7396,8 +7408,10 @@ async function entretienLancer(dryRun) {
         (reponse.action ? " " + reponse.action : "");
       entretienStatut(texte, false);
     }
+    entretienResultatAffiche = true;
   } catch (e) {
     entretienStatut("Le centre de contr\u00f4le n'a pas r\u00e9pondu : " + e, true);
+    entretienResultatAffiche = true;
   } finally {
     entretienBusy = false;
     refreshEntretien();
@@ -7422,11 +7436,14 @@ async function entretienEnregistrer() {
           ((reponse && reponse.action) ? " " + reponse.action : ""),
         true
       );
+      entretienResultatAffiche = true;
       return;
     }
     entretienStatut("\u2705 " + (reponse.message || "R\u00e9glages enregistr\u00e9s."), false);
+    entretienResultatAffiche = true;
     refreshEntretien();
   } catch (e) {
     entretienStatut("Le centre de contr\u00f4le n'a pas r\u00e9pondu : " + e, true);
+    entretienResultatAffiche = true;
   }
 }
