@@ -1075,7 +1075,9 @@ class FabSuiteBackend:
             try:
                 eel.log_append(line, tag)()
             except Exception:
-                print(f"[{tag}] {line}")
+                # Ne jamais recopier la ligne sur la console : meme masquee,
+                # un repli ne doit pas devenir un journal en clair.
+                pass
 
     def _set_connection_status(self, text):
         connected = "Connect" in text
