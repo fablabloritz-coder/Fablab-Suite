@@ -250,6 +250,17 @@ class ReglagesTest(unittest.TestCase):
         self.assertFalse(resultat["ok"])
         self.assertTrue(resultat["action"])
 
+    def test_enregistrement_reussi_dit_que_le_mot_de_passe_du_compte_a_servi(self):
+        backend = _backend()
+        backend._run_helper_action_capture = lambda action, timeout_sec=60: (
+            0,
+            gui.MESSAGE_SUDO_COMPTE_REUSSI
+            + "\n[maintenance-timer] installed=1\n",
+        )
+        resultat = backend.entretien_save_settings({"invalid_age_days": "14"})
+        self.assertTrue(resultat["ok"])
+        self.assertIn(gui.MESSAGE_SUDO_COMPTE_REUSSI, resultat["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

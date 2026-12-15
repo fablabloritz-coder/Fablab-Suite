@@ -190,6 +190,25 @@ class PersistanceConnexionTest(unittest.TestCase):
         self.assertNotIn("passphrase", client.kwargs)
         self.assertEqual(self.alertes, [])
 
+    def test_le_mot_de_passe_du_compte_reste_en_memoire_pour_sudo(self):
+        mot_de_passe = "secret-du-serveur"
+        backend = self._premier_lancement(mot_de_passe=mot_de_passe)
+
+        # L'etat public et le fichier ne gardent rien, mais la session peut
+        # essayer ce mot de passe une fois pour sudo si le champ Sudo est vide.
+        self.assertEqual(backend.state["password"], "")
+        self.assertEqual(backend._session_account_password, mot_de_passe)
+        self.assertEqual(backend._mot_de_passe_sudo(), (mot_de_passe, "compte"))
+        self.assertEqual(backend.state["sudo_password"], "")
+        texte = fabsuite_ssh_gui.CONFIG_PATH.read_text(encoding="utf-8")
+        donnees = json.loads(texte)
+        self.assertNotIn(mot_de_passe, texte)
+        self.assertNotIn("password", donnees)
+        self.assertNotIn("sudo_password", donnees)
+
+        backend.state["sudo_password"] = "sudo-autre"
+        self.assertEqual(backend._mot_de_passe_sudo(), ("sudo-autre", "sudo"))
+
     def test_connexion_automatique_reactive_les_boutons_ssh(self):
         # Au lancement, la session se rouvre par `demarrer_connexion`, hors
         # `_run_async` : le backend doit quand meme pousser l'etat des boutons,

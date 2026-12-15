@@ -39,7 +39,9 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-15-entretien-actions-v40"
+HELPER_VERSION="2026-12-15-entretien-actions-v41"
+SUDO_PASSWORD_REFUSEE=0
+SUDO_COMPTE_MESSAGE_DIT=0
 
 usage() {
   cat <<'EOF'
@@ -370,12 +372,35 @@ run_privileged() {
   fi
 
   if [[ -n "${SUDO_PASSWORD:-}" ]]; then
-    # For non-interactive SSH execution (GUI/automation), provide sudo password through env var.
-    printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' "$@"
+    # Un seul essai par action : un mot de passe refuse ne sera pas retente
+    # par un appel suivant (evite les blocages sudo).
+    if [[ "${SUDO_PASSWORD_REFUSEE:-0}" == "1" ]]; then
+      return 1
+    fi
+    # Validation du mot de passe seul : une commande qui echoue ensuite n'est
+    # pas confondue avec un refus d'identifiants.
+    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -k -S -p '' -v >/dev/null 2>&1; then
+      SUDO_PASSWORD_REFUSEE=1
+      if [[ "${FABSUITE_SUDO_SOURCE:-}" == "compte" ]]; then
+        echo "Le mot de passe du compte n'a pas permis l'administration du serveur." >&2
+      else
+        echo "Le mot de passe administrateur a été refusé." >&2
+      fi
+      echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
+      return 1
+    fi
+    if ! printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' "$@"; then
+      return 1
+    fi
+    if [[ "${FABSUITE_SUDO_SOURCE:-}" == "compte" && "${SUDO_COMPTE_MESSAGE_DIT:-0}" != "1" ]]; then
+      SUDO_COMPTE_MESSAGE_DIT=1
+      echo "Administrateur : mot de passe du compte utilisé."
+    fi
+    return 0
   elif [[ "${NON_INTERACTIVE:-0}" == "1" ]]; then
     if ! sudo -n "$@"; then
-      echo "ERROR: sudo privileges are required for this action."
-      echo "Tip: fill 'Sudo password' in the GUI advanced section."
+      echo "Mot de passe administrateur requis." >&2
+      echo "Saisis le mot de passe administrateur dans le champ « Sudo » de la section Avancé, puis réessaie." >&2
       return 1
     fi
   else
@@ -3242,11 +3267,22 @@ run_enable_https_local() {
   fi
 
   local timer=0
-  if ( set -e; run_install_tls_timer ) >/dev/null 2>&1; then
+  local fichier_timer="${fichier}.timer"
+  trap 'rm -f "$fichier" "$fichier_timer"' RETURN
+  if ( set -e; run_install_tls_timer ) >"$fichier_timer" 2>&1; then
     timer=1
+    # Le message de succes sudo eventuel reste visible par le lanceur.
+    cat "$fichier_timer"
   else
+    # Conserver le message clair de refus sudo (ou l'erreur technique) au lieu
+    # de le perdre dans /dev/null ; le HTTPS lui-meme reste actif.
+    cat "$fichier_timer" >&2
     echo "[https-local] timer=0"
-    echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé. Ajoute le mot de passe administrateur dans le mode avancé, puis réessaie."
+    if grep -q "champ « Sudo » de la section Avancé" "$fichier_timer" 2>/dev/null; then
+      echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé : le mot de passe administrateur n'a pas été accepté."
+    else
+      echo "[https-local] timer_hint=Le HTTPS fonctionne, mais le renouvellement automatique n'a pas pu être armé. Ajoute le mot de passe administrateur dans le mode avancé, puis réessaie."
+    fi
   fi
 
   python3 "$module" status --dir "$dossier" --renew-before 30 >"$fichier" 2>/dev/null || true
