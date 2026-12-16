@@ -1513,9 +1513,9 @@ def _build_blueprint(
                     session["admin_logged_in"] = True
                     session.permanent = True
                     session[_LAST_ACTIVITY_KEY] = time.time()
-                    # Les réglages d'administration redemandent le mot de passe
-                    # à la première entrée (0 = verrouillé, voir unlock).
-                    session[_UNLOCK_KEY] = 0
+                    # La connexion vaut identification : la zone des réglages
+                    # s'ouvre immédiatement (verrou à nouveau après 30 min).
+                    session[_UNLOCK_KEY] = time.time()
                     session["session_version"] = _store().session_version()
                     session["must_change_password"] = (
                         _store().must_change_password()
@@ -2427,9 +2427,11 @@ def init_shared_admin_session(
         session["must_change_password"] = (
             bool(store.must_change_password()) if store else False
         )
-        # Le verrou court des réglages s'applique aussi à une session venue
-        # d'une autre application : sans cette clé, la garde laisse passer.
-        session.setdefault(_UNLOCK_KEY, 0)
+        # La session partagée vient d'une identification réussie : la zone
+        # des réglages s'ouvre pour la fenêtre de 30 min à partir de cette
+        # identification, puis se reverrouille.
+        if not session.get(_UNLOCK_KEY):
+            session[_UNLOCK_KEY] = issued or now
         session[_LAST_ACTIVITY_KEY] = now
         return None
 

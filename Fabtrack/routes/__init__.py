@@ -12,7 +12,7 @@ import logging
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.28.2"
+APP_VERSION = "2.29.0"
 
 
 def register_blueprints(app):
@@ -31,8 +31,19 @@ def register_blueprints(app):
     app.register_blueprint(stock_bp)
     app.register_blueprint(missions_bp)
 
-    # Filtre Jinja pour le module stock
+    # Filtres et helpers Jinja pour le module stock
     app.jinja_env.filters['fmt_qte'] = _fmt_qte
+    from stock_logic import (STATUS_META, classify_stock_status,
+                             estimated_boards, estimated_spools,
+                             is_stock_alert, unit_label)
+    app.jinja_env.globals.update(
+        stock_status=classify_stock_status,
+        stock_alert=is_stock_alert,
+        stock_status_meta=STATUS_META,
+        unit_label=unit_label,
+        estimated_boards=estimated_boards,
+        estimated_spools=estimated_spools,
+    )
 
     # ── FabSuite blueprint via fabsuite_core ──
     fabsuite_bp = create_fabsuite_blueprint(
@@ -210,26 +221,36 @@ def _widget_recent_activity():
 
 
 def _widget_stock_low():
-    """Articles sous le seuil minimum de stock."""
+    """Articles en alerte de stock (seuil atteint, vide ou déficit)."""
+    from stock_logic import STATUS_META, classify_stock_status, unit_label
     db = get_db()
     try:
         rows = db.execute('''
-            SELECT a.nom, a.quantite_actuelle, a.quantite_minimum, a.unite
+            SELECT a.id, a.nom, a.quantite_actuelle, a.quantite_minimum, a.unite
             FROM stock_articles a
             WHERE a.actif = 1
-              AND a.quantite_minimum IS NOT NULL
-              AND a.quantite_actuelle < a.quantite_minimum
-            ORDER BY (a.quantite_minimum - a.quantite_actuelle) DESC
-            LIMIT 10
         ''').fetchall()
-        return widgets.item_list([
-            {
-                "label": r['nom'],
-                "value": f"{_fmt_qte(r['quantite_actuelle'])} / {_fmt_qte(r['quantite_minimum'])} {r['unite']}",
-                "status": "warning" if r['quantite_actuelle'] > 0 else "error"
-            }
-            for r in rows
-        ])
+        alertes = []
+        for r in rows:
+            statut = classify_stock_status(
+                r['quantite_actuelle'], r['quantite_minimum'])
+            if statut == 'ok':
+                continue
+            meta = STATUS_META[statut]
+            mini = (f"{_fmt_qte(r['quantite_minimum'])} "
+                    if r['quantite_minimum'] is not None else '— ')
+            alertes.append((
+                0 if statut == 'deficit' else (1 if statut == 'vide' else 2),
+                r['id'],
+                {
+                    'label': f"{r['nom']} — {meta['symbol']} {meta['label']}",
+                    'value': (f"{_fmt_qte(r['quantite_actuelle'])} / "
+                              f"{mini}{unit_label(r['unite'])}"),
+                    'status': meta['widget'],
+                },
+            ))
+        alertes.sort(key=lambda item: (item[0], item[1]))
+        return widgets.item_list([item[2] for item in alertes[:10]])
     finally:
         db.close()
 
@@ -319,25 +340,43 @@ def _get_notifications():
                 created_at=m['date_reparation'] or datetime.now().isoformat(),
             ))
 
-        # Articles de stock sous le seuil minimum
+        # Articles de stock en alerte (seuil atteint, vide ou déficit)
         try:
-            stock_alertes = db.execute('''
+            from stock_logic import STATUS_META, classify_stock_status, unit_label
+            stock_rows = db.execute('''
                 SELECT id, nom, quantite_actuelle, quantite_minimum, unite
                 FROM stock_articles
                 WHERE actif = 1
-                  AND quantite_minimum IS NOT NULL
-                  AND quantite_actuelle < quantite_minimum
-                ORDER BY (quantite_minimum - quantite_actuelle) DESC
-                LIMIT 10
             ''').fetchall()
-            for a in stock_alertes:
+            stock_alertes = []
+            for a in stock_rows:
+                statut = classify_stock_status(
+                    a['quantite_actuelle'], a['quantite_minimum'])
+                if statut == 'ok':
+                    continue
+                stock_alertes.append((
+                    0 if statut == 'deficit' else (
+                        1 if statut == 'vide' else 2),
+                    a['id'], statut, a))
+            stock_alertes.sort(key=lambda item: (item[0], item[1]))
+            for _, _, statut, a in stock_alertes[:10]:
+                meta = STATUS_META[statut]
+                unit = unit_label(a['unite'])
                 qte = _fmt_qte(a['quantite_actuelle'])
-                mini = _fmt_qte(a['quantite_minimum'])
+                if a['quantite_minimum'] is not None:
+                    mini = f"{_fmt_qte(a['quantite_minimum'])} {unit}"
+                else:
+                    mini = 'aucun seuil'
+                titres = {
+                    'deficit': 'Stock en déficit',
+                    'vide': 'Stock vide',
+                    'faible': 'Stock faible',
+                }
                 notifs.append(widgets.notification(
                     id=f"stock-low-{a['id']}",
-                    type="warning",
-                    title=f"Stock faible — {a['nom']}",
-                    message=f"Stock : {qte} {a['unite']} (min : {mini} {a['unite']})",
+                    type=meta['widget'],
+                    title=f"{titres.get(statut, 'Stock faible')} — {a['nom']}",
+                    message=f"Stock : {qte} {unit} (min : {mini})",
                     link="/stock/articles",
                     created_at=datetime.now().isoformat(),
                 ))

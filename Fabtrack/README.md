@@ -655,6 +655,18 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.29.0 — 2026-12-16
+
+#### Stock fiabilisé, identification unique et icônes dédoublonnées
+
+- Stock fiabilisé : unités harmonisées g, m², feuilles et pièces, un seul article actif par matériau (doublons fusionnés sans perte au démarrage), saisie explicite en planches (L × l × nombre) ou en bobines, équivalents estimés affichés.
+- Stock négatif non bloquant affiché en « Déficit » et compté comme alerte ; règle quantité <= seuil appliquée au badge, au filtre, au tableau de bord, au widget « Stock faible » et aux notifications.
+- Déductions de stock strictes : plus de conversion silencieuse, avertissements visibles quand l'unité n'est pas convertible, quand aucun article n'est relié au matériau ou en cas d'erreur ; dates des mouvements en heure locale et auteur enregistré.
+- Formulaire planches sans conversion cachée des seuils ni du prix, aperçu avant validation ; validations des saisies, erreurs JSON sur /stock/api/..., fournisseur en PUT partiel, catégories désactivées et articles sans catégorie visibles au tableau de bord.
+- Une seule identification suffit pour ouvrir les Paramètres (verrou de 30 minutes conservé) et les icônes de matériaux ne sont plus en double, y compris sur une nouvelle installation.
+
+---
+
 ### v2.28.2 — 2026-12-16
 
 #### Exports CSV/PDF sous confirmation admin

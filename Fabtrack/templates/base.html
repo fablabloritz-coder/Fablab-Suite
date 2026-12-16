@@ -339,6 +339,7 @@ function showToast(message, type = 'success') {
     const icons = {
         success: '<i class="bi bi-check-circle-fill text-success"></i>',
         error: '<i class="bi bi-x-circle-fill text-danger"></i>',
+        warning: '<i class="bi bi-exclamation-triangle-fill text-warning"></i>',
         info: '<i class="bi bi-info-circle-fill text-primary"></i>'
     };
     const toast = document.createElement('div');
@@ -350,7 +351,11 @@ function showToast(message, type = 'success') {
         toast.style.transform = 'translateX(100%)';
         toast.style.transition = 'all 0.3s';
         setTimeout(() => toast.remove(), 300);
-    }, 3500);
+    }, type === 'warning' ? 8000 : 3500);
+}
+
+function showStockWarnings(warnings) {
+    (warnings || []).forEach(warning => showToast(warning, 'warning'));
 }
 
 // ========== Confirm Dialog (Bootstrap Modal) ==========

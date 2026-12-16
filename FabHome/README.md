@@ -288,6 +288,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 <!-- changelog:start -->
 
+### v1.45.3 — 2026-12-16
+
+#### Identification admin unique
+
+- Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle.
+
+---
+
 ### v1.45.2 — 2026-12-16
 
 #### Socle d'accès : exports CSV/PDF sous confirmation admin

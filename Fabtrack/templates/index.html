@@ -1100,7 +1100,13 @@ async function doSubmit(andNew) {
 
         if (result.success) {
             const n = result.count || actions.length;
-            showToast(`${n} action(s) enregistrée(s) !`);
+            const avertissements = result.avertissements_stock || [];
+            if (avertissements.length) {
+                console.warn('Avertissements stock', avertissements);
+                showToast(`${n} action(s) enregistrée(s). ⚠ ${avertissements.join(' ')}`, 'warning');
+            } else {
+                showToast(`${n} action(s) enregistrée(s) !`);
+            }
             if (andNew) {
                 resetActions();
             } else {
@@ -1195,6 +1201,7 @@ async function deleteEntry(id) {
         const res = await fetch(`/api/consommations/${id}`, {method: 'DELETE'});
         const result = await res.json();
         if (result.success) {
+            showStockWarnings(result.avertissements_stock);
             showToast('Saisie supprimée');
             loadRecent();
         } else {

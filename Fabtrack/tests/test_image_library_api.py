@@ -109,7 +109,7 @@ class ImageLibraryApiTests(unittest.TestCase):
         self.assertFalse(body.get('success', True))
         self.assertIn('encore utilisée', body.get('error', ''))
 
-    def test_migration_backfills_existing_entity_image_paths(self):
+    def test_migration_harmonise_les_icones_sans_doublon(self):
         db = models.get_db()
         try:
             db.execute(
@@ -128,7 +128,17 @@ class ImageLibraryApiTests(unittest.TestCase):
         body = listing.get_json()
         self.assertTrue(body.get('success'), body)
         paths = [item['path'] for item in body.get('items', [])]
-        self.assertIn('/static/img/pla.png', paths)
+        self.assertIn('/api/image-library/base-pack/pla.png', paths)
+        self.assertNotIn('/static/img/pla.png', paths)
+
+        db = models.get_db()
+        try:
+            mat = db.execute(
+                "SELECT image_path FROM materiaux WHERE nom='PLA Legacy'"
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(mat['image_path'], '/api/image-library/base-pack/pla.png')
 
     def test_init_includes_base_material_pack_images(self):
         if not models.get_base_material_pack_dir():

@@ -447,9 +447,21 @@ class AdminUnlockTests(unittest.TestCase):
             data={"password": password, "next": next_url},
         )
 
-    def test_entree_dans_les_reglages_redemande_le_mot_de_passe(self):
+    def test_connexion_ouvre_les_reglages_sans_seconde_identification(self):
         client = self.app.test_client()
         self._login(client)
+
+        response = client.get("/parametres")
+
+        # Une seule identification : la connexion ouvre la zone des réglages.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "reglages")
+
+    def test_reglages_reverrouilles_redemandent_le_mot_de_passe(self):
+        client = self.app.test_client()
+        self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = client.get("/parametres")
 
@@ -465,6 +477,8 @@ class AdminUnlockTests(unittest.TestCase):
     def test_mot_de_passe_incorrect_laisse_la_zone_fermee(self):
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = self._unlock(client, password="faux")
 
@@ -498,6 +512,8 @@ class AdminUnlockTests(unittest.TestCase):
     def test_api_de_reglages_repond_403_avec_le_lien(self):
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = client.put("/api/settings/school-year")
 
@@ -509,6 +525,8 @@ class AdminUnlockTests(unittest.TestCase):
         """Un écran qui lit son API à chaque chargement reste utilisable."""
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         self.assertEqual(client.get("/api/lecture").status_code, 200)
         response = client.put("/api/lecture")

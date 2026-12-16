@@ -304,6 +304,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.3 — 2026-12-16
+
+#### Identification admin unique
+
+- Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle.
+
+---
+
 ### v2.23.2 — 2026-12-16
 
 #### Exports CSV/PDF sous confirmation admin

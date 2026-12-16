@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.2"
+APP_VERSION = "2.23.3"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -2221,11 +2221,10 @@ def admin_login():
             session['admin_user_id'] = user['id']
             session['admin_role'] = role
             session['auth_epoch'] = _auth_epoch(db)
-            # Meme politique que les quatre autres applications : l'inactivite
-            # se compte a partir de maintenant et les reglages redemandent le
-            # mot de passe a la premiere entree.
+            # Meme politique que les quatre autres applications : la connexion
+            # vaut identification, la zone des reglages s'ouvre pour 30 min.
             session['last_activity'] = time.time()
-            session['admin_unlocked_at'] = 0
+            session['admin_unlocked_at'] = time.time()
             # Le compte administrateur historique ouvre aussi les quatre
             # autres applications : c'est le compte admin commun de la suite.
             # Un autre administrateur FabInventory reste local.
