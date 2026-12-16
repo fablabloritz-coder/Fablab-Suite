@@ -488,9 +488,16 @@ class SharedSessionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, b"reglages")
 
-        # Passé le délai, les réglages redemandent le mot de passe.
+        # Passé le délai, les réglages redemandent le mot de passe : la
+        # session locale et le cookie commun vieillissent ensemble.
         with client_b.session_transaction() as local:
             local["admin_unlocked_at"] = time.time() - 31 * 60
+        payload = self._payload(client_b)
+        payload["iat"] = time.time() - 31 * 60
+        payload["a"] = time.time() - 31 * 60
+        client_b.set_cookie(
+            auth.shared_session_cookie_name(), self._mint(payload)
+        )
         verrou = client_b.get("/parametres")
         self.assertEqual(verrou.status_code, 302)
         self.assertIn("/admin/unlock", verrou.headers["Location"])
@@ -500,13 +507,75 @@ class SharedSessionTests(unittest.TestCase):
         self.assertEqual(ouverture.status_code, 302)
         self.assertEqual(client_b.get("/parametres").status_code, 200)
 
+    def test_confirmation_admin_survit_a_la_session_locale_reconstruite(self):
+        """Le cookie commun porte le déverrouillage admin, borné à 30 min.
+
+        Une session locale perdue (cookie écrasé ou nettoyé) est reconstruite
+        depuis le cookie commun. Sans l'horodatage ``a``, le déverrouillage
+        retombait sur l'heure de connexion : après 30 min, le mot de passe
+        était redemandé à chaque écriture malgré la confirmation.
+        """
+        maintenant = time.time()
+        client_a = self._login(self.a)
+        payload = self._payload(client_a)
+        self.assertIn("a", payload)
+        self.assertGreater(payload["a"], maintenant - 5)
+
+        # Connexion ancienne (31 min), session locale de B absente : le
+        # déverrouillage est expiré et la demande revient.
+        ancien = dict(payload)
+        ancien["iat"] = maintenant - 31 * 60
+        ancien["a"] = maintenant - 31 * 60
+        ancien["l"] = maintenant
+        client_b, verrou = self._send(
+            self.b, self._mint(ancien), path="/parametres"
+        )
+        self.assertEqual(verrou.status_code, 302)
+        self.assertIn("/admin/unlock", verrou.headers["Location"])
+
+        # Le mot de passe ressaisi sur B ouvre la fenêtre ; le cookie commun
+        # publie ce nouveau déverrouillage sans changer l'heure de connexion.
+        ouverture = client_b.post(
+            "/admin/unlock", data={"password": "1234", "next": "/parametres"}
+        )
+        self.assertEqual(ouverture.status_code, 302)
+        partage = self._payload(client_b)
+        self.assertAlmostEqual(partage["iat"], ancien["iat"])
+        self.assertGreater(partage["a"], maintenant - 5)
+
+        # Session locale effacée : seul le cookie commun reste. La page des
+        # réglages s'ouvre quand même pendant la fenêtre.
+        client_b2 = self.b.test_client()
+        client_b2.set_cookie(
+            auth.shared_session_cookie_name(), self._shared_value(client_b)
+        )
+        page = client_b2.get("/parametres")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.data, b"reglages")
+        with client_b2.session_transaction() as local:
+            self.assertGreater(
+                local.get("admin_unlocked_at") or 0, maintenant - 5
+            )
+
+        # Passé 30 min depuis le déverrouillage, la demande revient même avec
+        # le cookie commun : la fenêtre n'est pas rallongée.
+        expire = dict(partage)
+        expire["a"] = maintenant - 31 * 60
+        expire["iat"] = maintenant - 31 * 60
+        expire["l"] = maintenant
+        _client_b3, verrou2 = self._send(
+            self.b, self._mint(expire), path="/parametres"
+        )
+        self.assertEqual(verrou2.status_code, 302)
+        self.assertIn("/admin/unlock", verrou2.headers["Location"])
+
     def test_cookie_ne_porte_aucun_mot_de_passe_ni_hash(self):
         client_a = self._login(self.a)
         valeur = self._shared_value(client_a)
         self.assertNotIn("1234", valeur)
         self.assertNotIn("scrypt", valeur)
         payload = auth.decode_shared_session(valeur)
-        self.assertEqual(set(payload), {"u", "v", "iat", "l", "n"})
+        self.assertEqual(set(payload), {"u", "v", "iat", "l", "n", "a"})
 
     # ── Mode inactif et SSO ────────────────────────────────────────────────
 

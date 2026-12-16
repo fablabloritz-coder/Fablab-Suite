@@ -172,6 +172,72 @@ class FabBoardAccessPolicyTests(unittest.TestCase):
         self.assertEqual(refuse.status_code, 403, refuse.data)
         self.assertTrue(refuse.get_json()["password_required"])
 
+    def test_admin_deverrouille_enchaine_les_modifications_de_slides(self):
+        """Déverrouillé, l'admin enchaîne ajout, édition, ordre et suppression.
+
+        Une seule confirmation ouvre la fenêtre : les modifications suivantes
+        passent sans jeton ni nouvelle demande. Après expiration, la demande
+        revient ; une confirmation rouvre la fenêtre pour la suite.
+        """
+        conn = models.get_db()
+        try:
+            layout_id = conn.execute(
+                "SELECT id FROM layouts ORDER BY id LIMIT 1"
+            ).fetchone()["id"]
+        finally:
+            conn.close()
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time()
+
+        creation = self.client.post(
+            "/api/slides",
+            json={"nom": "Diapo chaînée", "layout_id": layout_id},
+        )
+        self.assertEqual(creation.status_code, 201, creation.data)
+        slide_id = creation.get_json()["data"]["id"]
+        modification = self.client.put(
+            f"/api/slides/{slide_id}", json={"nom": "Diapo chaînée 2"}
+        )
+        self.assertEqual(modification.status_code, 200, modification.data)
+        reorder = self.client.patch(
+            "/api/slides/reorder", json={"order": [slide_id]}
+        )
+        self.assertEqual(reorder.status_code, 200, reorder.data)
+        widget = self.client.put(
+            f"/api/slides/{slide_id}",
+            json={"nom": "Diapo chaînée 3", "widgets": []},
+        )
+        self.assertEqual(widget.status_code, 200, widget.data)
+        suppression = self.client.delete(f"/api/slides/{slide_id}")
+        self.assertEqual(suppression.status_code, 200, suppression.data)
+
+        # Expiration : la demande revient sur la modification suivante.
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        refus = self.client.put(
+            f"/api/slides/{slide_id}", json={"nom": "Diapo verrouillée"}
+        )
+        self.assertEqual(refus.status_code, 403, refus.data)
+        self.assertEqual(
+            refus.get_json()["code"], "access_password_required"
+        )
+
+        # Une seule confirmation rouvre la fenêtre pour les modifications
+        # suivantes, sans jeton ni nouvelle demande.
+        bon = self._confirmer("fabboard.slide.manage")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        creation2 = self.client.post(
+            "/api/slides",
+            json={"nom": "Diapo rouverte", "layout_id": layout_id},
+        )
+        self.assertEqual(creation2.status_code, 201, creation2.data)
+        second_id = creation2.get_json()["data"]["id"]
+        modification2 = self.client.put(
+            f"/api/slides/{second_id}", json={"nom": "Diapo rouverte 2"}
+        )
+        self.assertEqual(modification2.status_code, 200, modification2.data)
+        self.client.delete(f"/api/slides/{second_id}")
+
     def test_verrouille_refuse_desactivation_et_demande_toujours(self):
         refus = self.client.delete("/api/slides/all")
         self.assertEqual(refus.status_code, 403, refus.data)

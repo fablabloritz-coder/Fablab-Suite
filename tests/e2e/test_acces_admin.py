@@ -784,6 +784,94 @@ class AccesAdminTests(unittest.TestCase):
                 self.assertEqual(
                     page.locator("dialog.fs-acces-demande[open]").count(), 0
                 )
+                page.wait_for_selector("#slideModal", state="hidden")
+
+                # Déverrouillé, l'admin enchaîne les modifications sans
+                # nouvelle demande de mot de passe.
+                modifie = nom + " modifiée"
+                page.locator("button[onclick^='editSlide']").first.click()
+                page.wait_for_selector("#slideModal.show")
+                page.fill("#slideName", modifie)
+                page.click("#btnSaveSlide")
+                page.wait_for_function(
+                    "text => (document.querySelector('#slidesList')"
+                    "?.innerText || '').includes(text)",
+                    arg=modifie,
+                )
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+                page.wait_for_selector("#slideModal", state="hidden")
+
+                suivante = "E2E Slide Suivante"
+                page.click("#btnAddSlide")
+                page.wait_for_selector("#slideModal.show")
+                page.fill("#slideName", suivante)
+                page.wait_for_selector("#layoutSelector .layout-option")
+                page.locator("#layoutSelector .layout-option").first.click()
+                page.click("#btnSaveSlide")
+                page.wait_for_function(
+                    "text => (document.querySelector('#slidesList')"
+                    "?.innerText || '').includes(text)",
+                    arg=suivante,
+                )
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+                page.wait_for_selector("#slideModal", state="hidden")
+
+                page.locator("#slidesList .slide-item", has_text=suivante).click()
+                page.once("dialog", lambda d: d.accept())
+                page.click("#btnDeleteSlide")
+                page.wait_for_function(
+                    "text => !(document.querySelector('#slidesList')"
+                    "?.innerText || '').includes(text)",
+                    arg=suivante,
+                )
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+                page.screenshot(
+                    path=str(CAPTURES / "14-fabboard-slides-sans-redemande.png"),
+                    full_page=False,
+                )
+
+                # Deux écritures simultanées : une seule confirmation suffit
+                # et les deux requêtes aboutissent sans nouvelle fenêtre.
+                self._expirer_deverrouillage(run)
+                page.evaluate(
+                    """() => {
+                        window.__essaisSlides = null;
+                        (async () => {
+                            const slide = currentSlides.find(s => s.nom === '%s')
+                                || currentSlides[0];
+                            const entetes = {'Content-Type': 'application/json'};
+                            const envoyer = (nom) => fetch('/api/slides/' + slide.id, {
+                                method: 'PUT', headers: entetes,
+                                body: JSON.stringify({nom: nom})
+                            });
+                            const p1 = envoyer('E2E parallèle 1');
+                            const p2 = envoyer('E2E parallèle 2');
+                            const r1 = await p1;
+                            const r2 = await p2;
+                            window.__essaisSlides = [r1.status, r2.status];
+                        })();
+                    }""" % (modifie.replace("'", "\\'"),)
+                )
+                dialogue = self._dialogue(
+                    run,
+                    "Créer, modifier, supprimer, réordonner une diapo",
+                    "15-fabboard-demande-retour.png",
+                )
+                self._confirmer(dialogue, NEW_PASSWORD)
+                page.wait_for_function("() => window.__essaisSlides !== null")
+                self.assertEqual(
+                    page.evaluate("() => window.__essaisSlides"), [200, 200]
+                )
+                page.wait_for_timeout(600)
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
                 reponse = page.goto(run.base + "/acces-admin", wait_until="load")
                 self.assertEqual(reponse.status, 200)
 
