@@ -19,7 +19,9 @@
             <a href="#section-apparence" class="btn btn-outline-primary btn-sm"><i class="bi bi-palette"></i> Apparence</a>
             <a href="#section-scanner" class="btn btn-outline-primary btn-sm"><i class="bi bi-upc-scan"></i> Scanner</a>
             <a href="#section-durees" class="btn btn-outline-primary btn-sm"><i class="bi bi-clock"></i> Durées</a>
+            {% if pronote_enabled %}
             <a href="#section-pronote" class="btn btn-outline-primary btn-sm"><i class="bi bi-mortarboard"></i> Pronote</a>
+            {% endif %}
             <a href="#section-rappels-email" class="btn btn-outline-primary btn-sm"><i class="bi bi-envelope"></i> Rappels email</a>
             <a href="{{ url_for('admin.historique_rappels') }}" class="btn btn-outline-info btn-sm"><i class="bi bi-envelope-heart"></i> Historique</a>
             <a href="#section-etiquettes" class="btn btn-outline-primary btn-sm"><i class="bi bi-printer"></i> Étiquettes</a>
@@ -887,6 +889,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+{% if pronote_enabled %}
 <!-- ════════════════════════════════════════════════════════
      SECTION : CONNEXION PRONOTE
      ════════════════════════════════════════════════════════ -->
@@ -1026,6 +1029,7 @@ async function testerConnexionPronote() {
     }
 }
 </script>
+{% endif %}
 
 <!-- ══  SECTION 4 : IMPRESSION D'ÉTIQUETTES  ══ -->
 <div id="section-etiquettes">

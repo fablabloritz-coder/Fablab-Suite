@@ -2158,8 +2158,11 @@ def register_context_processors(app):
             'mode_sombre': _parametre('theme_mode_sombre', '0') == '1',
         }
 
+        from pronote_config import pronote_enabled
+
         return {
             'now': datetime.now,
+            'pronote_enabled': pronote_enabled(),
             'nb_alertes': nb_alertes,
             'nb_alertes_plafonne': nb_alertes_plafonne,
             'is_admin': is_admin,

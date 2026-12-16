@@ -87,6 +87,8 @@ class PretGoWidgetTests(unittest.TestCase):
                 PRETGO_API_TOKEN="jeton-test",
             )
             app_module._db_initialized = True
+            from access_support import enable_auto_access
+            enable_auto_access(app_module.app)
             cls.client = app_module.app.test_client()
 
         from routes import api_pretgo
@@ -100,6 +102,11 @@ class PretGoWidgetTests(unittest.TestCase):
 
     def setUp(self):
         self.api_pretgo.clear_pretgo_cache()
+        env_patcher = mock.patch.dict(
+            os.environ, {"FABSUITE_PRONOTE_ENABLED": "1"}
+        )
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
         patcher = mock.patch.object(self.api_pretgo, 'date', DateFixe)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -221,6 +228,176 @@ class PretGoWidgetTests(unittest.TestCase):
         codes = {widget["code"] for widget in body["data"]}
         self.assertIn("pretgo_tournee", codes)
         self.assertIn("pretgo_menus", codes)
+
+    # ── Intégration Pronote coupée par défaut ─────────────────
+    def test_coupe_par_defaut_masque_widgets_et_bloque_api(self):
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+            codes = {
+                widget["code"]
+                for widget in self.client.get("/api/widgets").get_json()["data"]
+            }
+            self.assertNotIn("pretgo_tournee", codes)
+            self.assertNotIn("pretgo_menus", codes)
+
+            for code in ("pretgo_tournee", "pretgo_menus"):
+                response = self.client.post(
+                    f"/api/widgets/{code}/render", json={"config": {}}
+                )
+                self.assertEqual(response.status_code, 404)
+
+            with mock.patch.object(self.api_pretgo, "_get_client") as client:
+                for path in ("/api/pretgo/tournee", "/api/pretgo/menus"):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 503)
+                    body = response.get_json()
+                    self.assertEqual(body["code"], "feature_disabled")
+                    self.assertIsNone(body["data"])
+                client.assert_not_called()
+
+            fake_app = mock.Mock()
+            fake_app.config = {"PRETGO_API_TOKEN": ""}
+            fake_app.logger = mock.Mock()
+            self.assertFalse(self.api_pretgo.warn_if_token_missing(fake_app))
+            fake_app.logger.warning.assert_not_called()
+
+    def test_coupe_par_defaut_masque_widget_de_slide_sans_le_supprimer(self):
+        conn = models.get_db()
+        try:
+            layout = conn.execute(
+                "SELECT id FROM layouts ORDER BY id LIMIT 1"
+            ).fetchone()
+            widget_row = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'pretgo_menus'"
+            ).fetchone()
+            cur = conn.execute(
+                "INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif) "
+                "VALUES ('Test Pronote', ?, 99, 30, 0)",
+                (layout["id"],),
+            )
+            slide_id = cur.lastrowid
+            conn.execute(
+                "INSERT INTO slide_widgets (slide_id, widget_id, position, config_json) "
+                "VALUES (?, ?, 0, '{}')",
+                (slide_id, widget_row["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+                body = self.client.get(
+                    f"/api/slides/{slide_id}"
+                ).get_json()
+                self.assertEqual(body["data"]["widgets"], [])
+                liste = self.client.get(
+                    "/api/slides?include_inactive=true"
+                ).get_json()["data"]
+                self.assertNotIn(slide_id, [slide["id"] for slide in liste])
+            conn = models.get_db()
+            try:
+                stored = conn.execute(
+                    "SELECT COUNT(*) AS c FROM slide_widgets WHERE slide_id = ?",
+                    (slide_id,),
+                ).fetchone()["c"]
+            finally:
+                conn.close()
+            self.assertEqual(stored, 1)
+        finally:
+            conn = models.get_db()
+            try:
+                conn.execute(
+                    "DELETE FROM slide_widgets WHERE slide_id = ?", (slide_id,)
+                )
+                conn.execute("DELETE FROM slides WHERE id = ?", (slide_id,))
+                conn.commit()
+            finally:
+                conn.close()
+
+    def test_mise_a_jour_slide_ne_plante_pas_avec_un_widget_masque(self):
+        conn = models.get_db()
+        try:
+            layout = conn.execute(
+                "SELECT id FROM layouts ORDER BY id LIMIT 1"
+            ).fetchone()
+            hidden = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'pretgo_menus'"
+            ).fetchone()
+            visible = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'horloge'"
+            ).fetchone()
+            cur = conn.execute(
+                "INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif) "
+                "VALUES ('Test collision', ?, 98, 30, 0)",
+                (layout["id"],),
+            )
+            slide_id = cur.lastrowid
+            conn.execute(
+                "INSERT INTO slide_widgets (slide_id, widget_id, position, config_json) "
+                "VALUES (?, ?, 0, '{}')",
+                (slide_id, hidden["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            with self.client.session_transaction() as session:
+                session["admin_logged_in"] = True
+                session["admin_username"] = "admin"
+                session["admin_role"] = "admin"
+            with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+                response = self.client.put(
+                    f"/api/slides/{slide_id}",
+                    json={"widgets": [{"widget_id": visible["id"], "position": 0, "config": {}}]},
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+            conn = models.get_db()
+            try:
+                rows = conn.execute(
+                    "SELECT sw.widget_id, sw.position, w.code "
+                    "FROM slide_widgets sw JOIN widgets_disponibles w ON sw.widget_id = w.id "
+                    "WHERE sw.slide_id = ? ORDER BY sw.position",
+                    (slide_id,),
+                ).fetchall()
+            finally:
+                conn.close()
+            codes = [row["code"] for row in rows]
+            self.assertIn("horloge", codes)
+            self.assertIn("pretgo_menus", codes)
+            positions = [row["position"] for row in rows]
+            self.assertEqual(len(positions), len(set(positions)))
+        finally:
+            conn = models.get_db()
+            try:
+                conn.execute("DELETE FROM slide_widgets WHERE slide_id = ?", (slide_id,))
+                conn.execute("DELETE FROM slides WHERE id = ?", (slide_id,))
+                conn.commit()
+            finally:
+                conn.close()
+
+    def test_demo_nutile_pas_de_slides_pour_les_widgets_masques(self):
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+            models.generate_demo_slides()
+            conn = models.get_db()
+            try:
+                noms = [
+                    row["nom"]
+                    for row in conn.execute(
+                        "SELECT nom FROM slides WHERE nom LIKE 'Demo %'"
+                    ).fetchall()
+                ]
+                self.assertNotIn("Demo Menu de la semaine", noms)
+                self.assertNotIn("Demo Tournée du jour", noms)
+                widgets = models.get_all_widgets_disponibles()
+                self.assertNotIn("pretgo_menus", [w["code"] for w in widgets])
+                self.assertNotIn("pretgo_tournee", [w["code"] for w in widgets])
+            finally:
+                conn.execute(
+                    "DELETE FROM slide_widgets WHERE slide_id IN "
+                    "(SELECT id FROM slides WHERE nom LIKE 'Demo %')"
+                )
+                conn.execute("DELETE FROM slides WHERE nom LIKE 'Demo %'")
+                conn.commit()
+                conn.close()
 
     # ── Rendu des templates ───────────────────────────────────
     def test_render_tournee_contient_le_bandeau_partiel_et_l_horodatage(self):

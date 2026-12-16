@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from flask import Blueprint, current_app, jsonify, request
 
+from fabsuite_core import pronote as pronote_feature
 from fabsuite_core.pretgo_client import STATE_UNAVAILABLE, PretGoClient
 from models import get_db
 
@@ -19,6 +20,30 @@ bp = Blueprint("api_pretgo", __name__)
 
 _CLIENT = None
 _CLIENT_KEY = None
+
+
+def _pronote_enabled():
+    """Drapeau partagé, surchargeable par la configuration Flask."""
+    try:
+        config = current_app.config
+    except Exception:  # noqa: BLE001 - hors contexte Flask, environnement seul
+        config = None
+    return pronote_feature.app_enabled(config)
+
+
+def _disabled_response():
+    response = jsonify(
+        {
+            "success": False,
+            "state": STATE_UNAVAILABLE,
+            "code": "feature_disabled",
+            "error": pronote_feature.DISABLED_MESSAGE,
+            "data": None,
+        }
+    )
+    response.status_code = 503
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _is_running_in_docker():
@@ -111,6 +136,8 @@ def warn_if_token_missing(app) -> bool:
     les autres widgets et les réglages continuent de fonctionner. Retourne True
     si un avertissement a été émis.
     """
+    if not pronote_feature.app_enabled(getattr(app, "config", None)):
+        return False
     value = app.config.get("PRETGO_API_TOKEN")
     if value is None:
         value = os.environ.get("PRETGO_API_TOKEN")
@@ -225,6 +252,8 @@ def _menus_for_current_week(payload, today=None):
 
 @bp.route("/api/pretgo/tournee", methods=["GET"])
 def pretgo_tournee():
+    if not _pronote_enabled():
+        return _disabled_response()
     requested = request.args.get("date", "").strip()
     day = _parse_civil_date(requested) if requested else date.today()
     if day is None:
@@ -275,6 +304,8 @@ def pretgo_tournee():
 
 @bp.route("/api/pretgo/menus", methods=["GET"])
 def pretgo_menus():
+    if not _pronote_enabled():
+        return _disabled_response()
     result = _get_client().get_menus()
     body = result.to_dict()
     body["success"] = result.state != STATE_UNAVAILABLE

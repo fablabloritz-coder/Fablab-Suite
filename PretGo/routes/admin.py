@@ -4,9 +4,11 @@ from database import init_db, reset_db, get_setting, set_setting, DATA_DIR, DOCU
 from utils import get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret, retard_pret, UPLOAD_FOLDER, effectuer_backup, envoyer_rappels_alertes_email, generer_preview_email, tester_connexion_smtp, valider_email, obtenir_statistiques_rappels_email, numero_tentative_pret, csv_response, lister_prets_pour_rappel_mail, envoyer_email_reference_manuel, TYPE_LONGUE_DUREE
 from fabsuite_core.auth import change_current_password
 from pronote_config import (
+    PRONOTE_DISABLED_MESSAGE,
     PronoteConfigError,
     build_test_config,
     describe_sources,
+    pronote_enabled,
     save_config as save_pronote_config,
 )
 from pronote_connection_test import check_connection
@@ -243,6 +245,9 @@ def admin_reglages():
                 flash('Veuillez entrer une valeur numérique valide.', 'danger')
 
         elif action == 'pronote_config':
+            if not pronote_enabled():
+                flash(PRONOTE_DISABLED_MESSAGE, 'info')
+                return redirect(url_for('admin.admin_reglages'))
             # Le mot de passe n'est jamais reaffiche, journalise ni renvoye :
             # un champ vide conserve celui deja stocke en base.
             try:
@@ -633,13 +638,25 @@ def admin_reglages():
                            rappel_email_scheduler_minute=get_setting('rappel_email_scheduler_minute', '00'),
                            rappel_email_scheduler_jours=get_setting('rappel_email_scheduler_jours', 'mon,tue,wed,thu,fri'),
                            rappel_email_max_tentatives=get_setting('rappel_email_max_tentatives', '3'),
-                           pronote=describe_sources())
+                           pronote=describe_sources() if pronote_enabled() else None)
 
 
 @bp.route('/admin/reglages/pronote/test', methods=['POST'])
 @admin_required
 def admin_pronote_test():
     """Teste la connexion Pronote sans rien enregistrer (lecture seule)."""
+    if not pronote_enabled():
+        response = jsonify(
+            {
+                'ok': False,
+                'code': 'feature_disabled',
+                'message': PRONOTE_DISABLED_MESSAGE,
+            }
+        )
+        response.status_code = 503
+        response.headers['Cache-Control'] = 'no-store, private'
+        response.headers['Pragma'] = 'no-cache'
+        return response
     try:
         config = build_test_config(
             url=request.form.get('pronote_url', ''),

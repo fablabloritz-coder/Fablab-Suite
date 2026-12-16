@@ -37,6 +37,14 @@ Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
 
 ### PretGo : tournée du jour et annuaire Pronote
 
+> **Intégration Pronote désactivée par défaut.** Depuis le 16/12/2026, aucun appel
+> vers Pronote n'est émis et les pages, menus, widgets, réglages, import et
+> raccourci Pronote sont masqués (PretGo, FabBoard, FabHome, centre de contrôle).
+> Le code, les routes, les tables et les données restent en place. Pour réactiver
+> sans ressaisir la configuration : `FABSUITE_PRONOTE_ENABLED=1` dans le fichier
+> d'environnement de la suite (`fabsuite-ubuntu.env` en stable, `.env` du dossier
+> bêta pour `servlefchr`), puis redémarrer la suite. Remettre `0` pour recouper.
+
 - PretGo expose la **tournée du jour** (`GET /api/fabsuite/tournee`) et les
   **menus de la semaine** (`GET /api/fabsuite/menus`). Ces lectures sont
   protégées par `PRETGO_API_TOKEN`, le même jeton que le reste des échanges

@@ -9,6 +9,7 @@ Deux familles de tests :
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -837,9 +838,28 @@ class AccesEtHeureTest(unittest.TestCase):
         self.assertEqual(rapport["main"]["id"], "time-unsynced")
         self.assertEqual(rapport["main"]["repair"], "resync-time")
 
-    def test_pronote_injoignable_est_une_information_pas_une_panne(self):
+    def test_pronote_masque_par_defaut_dans_les_problemes(self):
         rapport = build_repair_report(
             _observations(pronote={"unreachable": True, "last_state": "injoignable"})
+        )
+        self.assertNotIn("pronote", json.dumps(rapport["problems"]).lower())
+
+    def test_pronote_suit_le_fichier_env_du_serveur(self):
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "1"}):
+            rapport = build_repair_report(
+                _observations(
+                    env={"FABSUITE_PRONOTE_ENABLED": "0"},
+                    pronote={"unreachable": True, "last_state": "injoignable"},
+                )
+            )
+        self.assertNotIn("pronote", json.dumps(rapport["problems"]).lower())
+
+    def test_pronote_injoignable_est_une_information_pas_une_panne(self):
+        rapport = build_repair_report(
+            _observations(
+                env={"FABSUITE_PRONOTE_ENABLED": "1"},
+                pronote={"unreachable": True, "last_state": "injoignable"},
+            )
         )
 
         principal = rapport["main"]
@@ -1367,9 +1387,20 @@ class BackendRepairTest(unittest.TestCase):
             "login=secret password=secret Pronote injoignable"
         )
 
-        pronote = self.backend._repair_pronote([])
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "1"}):
+            pronote = self.backend._repair_pronote(
+                [], {"FABSUITE_PRONOTE_ENABLED": "1"}
+            )
 
         self.assertTrue(pronote["unreachable"])
+
+    def test_lecture_pronote_coupee_ne_lit_pas_les_journaux(self):
+        logs = mock.Mock(side_effect=AssertionError("ne pas lire les logs"))
+        self.backend._health_pretgo_logs = logs
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+            pronote = self.backend._repair_pronote([])
+        self.assertFalse(pronote["unreachable"])
+        logs.assert_not_called()
         self.assertNotIn("secret", json.dumps(pronote))
 
     def test_relance_du_routeur_echouee_ne_se_relance_pas(self):

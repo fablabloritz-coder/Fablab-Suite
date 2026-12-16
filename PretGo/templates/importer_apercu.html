@@ -2,6 +2,7 @@
 {% block title %}Aperçu de l'import{% endblock %}
 
 {% block content %}
+{% set source_pronote = pronote_enabled and source == 'Pronote' %}
 <style>
 #btnAppliquer:disabled { opacity: .5; pointer-events: none; }
 </style>
@@ -19,7 +20,7 @@
     <div>
         <strong>La valeur actuelle est conservée par défaut.</strong>
         Chaque différence est montrée sur sa propre ligne. Pour appliquer une
-        valeur de Pronote, choisissez <strong>« Prendre la valeur proposée »</strong>.
+        valeur de {{ 'Pronote' if source_pronote else 'la source' }}, choisissez <strong>« Prendre la valeur proposée »</strong>.
         Sans choix, rien n'est modifié.
         <div class="small mt-1">Source : {{ source }}</div>
     </div>
@@ -96,7 +97,7 @@
 <div class="alert alert-warning">
     <i class="bi bi-exclamation-triangle-fill"></i>
     <strong>Beaucoup de départs proposés ({{ diff.departs|length }}).</strong>
-    Vérifiez que le fichier est complet avant de choisir « Tout prendre de Pronote ».
+    Vérifiez que le fichier est complet avant de choisir « Tout prendre de la source ».
 </div>
 {% endif %}
 
@@ -164,7 +165,7 @@
                     <i class="bi bi-shield-check"></i> Tout garder
                 </button>
                 <button type="button" class="btn btn-sm btn-primary" id="btnToutPrendre">
-                    <i class="bi bi-cloud-download"></i> Tout prendre de Pronote
+                    <i class="bi bi-cloud-download"></i> Tout prendre de {{ 'Pronote' if source_pronote else 'la source' }}
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSelectionGarder">
                     Garder pour la sélection
@@ -186,7 +187,7 @@
                             <th>Qui</th>
                             <th>Champ</th>
                             <th>Valeur actuelle</th>
-                            <th>Valeur Pronote</th>
+                            <th>Valeur {{ 'Pronote' if source_pronote else 'proposée' }}</th>
                             <th style="min-width:290px">Choix</th>
                         </tr>
                     </thead>
@@ -340,7 +341,7 @@
                 {% for entry in journal %}
                 <tr>
                     <td>{{ entry.ligne.applied_at }}</td>
-                    <td>{{ entry.ligne.source }}</td>
+                    <td>{{ entry.ligne.source if pronote_enabled or entry.ligne.source != 'Pronote' else 'Import fichier' }}</td>
                     <td>{{ entry.ligne.ajouts }}</td>
                     <td>{{ entry.ligne.modifications }}</td>
                     <td>{{ entry.ligne.desactivations }}</td>

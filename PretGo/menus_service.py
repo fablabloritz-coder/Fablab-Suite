@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Callable, Optional
 
+from pronote_config import PRONOTE_DISABLED_MESSAGE, pronote_enabled
 from pronote_menus import (
     INVALID_RESPONSE_MESSAGE,
     UNAVAILABLE_MESSAGE,
@@ -105,6 +106,10 @@ def get_menus(
     gateway_factory: Optional[GatewayFactory] = None,
 ) -> dict[str, Any]:
     """Retourne les menus de la semaine de ``day``, depuis le cache si possible."""
+    if not pronote_enabled():
+        raise MenusUnavailable(
+            PRONOTE_DISABLED_MESSAGE, code="feature_disabled", status=503
+        )
     monday = start_of_week(day)
     key = monday.isoformat()
     found, data, error = _read_cache(key, time.monotonic())

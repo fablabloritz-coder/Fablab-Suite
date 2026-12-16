@@ -228,12 +228,34 @@ class FabHomeLauncherTests(unittest.TestCase):
     def test_raccourcis_par_defaut_installes(self):
         names = [s['name'] for s in self.models.get_shortcuts()]
         for attendu in (
-                'Pronote vie scolaire', 'Mon Bureau Numérique',
-                'GitHub FabLab', 'FabDesk', 'pc21.fr',
-                'Messagerie académique'):
+                'Mon Bureau Numérique', 'GitHub FabLab', 'FabDesk',
+                'pc21.fr', 'Messagerie académique'):
             self.assertIn(attendu, names)
+        # Intégration Pronote coupée par défaut : aucun raccourci Pronote.
+        self.assertNotIn('Pronote vie scolaire', names)
         body = self._home()
-        self.assertIn('Pronote vie scolaire', body)
+        self.assertNotIn('Pronote vie scolaire', body)
+
+    def test_raccourci_pronote_masque_mais_conserve_en_base(self):
+        created = self.models.create_shortcut(
+            'Pronote vie scolaire', 'https://www.pronote.com',
+            'bi-calendar-check', '', None)
+        try:
+            with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '0'}):
+                body = self._home()
+                self.assertNotIn('Pronote vie scolaire', body)
+                admin_page = self.admin.get('/raccourcis').get_data(as_text=True)
+                self.assertNotIn('Pronote vie scolaire', admin_page)
+            with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+                body = self._home()
+                self.assertIn('Pronote vie scolaire', body)
+        finally:
+            self.models.delete_shortcut(created)
+
+    def test_raccourcis_par_defaut_reactive_avec_pronote(self):
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+            names = [item[0] for item in self.models.default_shortcuts()]
+        self.assertIn('Pronote vie scolaire', names)
 
     # ── Pied de page et mises à jour ─────────────────────
 
@@ -309,13 +331,21 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     # ── Bandeau du jour ──────────────────────────────────
 
-    def test_bandeau_affiche_les_prets_en_retard(self):
-        body = self._home(total=3)
+    def test_bandeau_coupe_par_defaut_sans_appel_pretgo(self):
+        with patch('routes.launcher.get_pretgo_client') as factory:
+            body = self._home(total=3)
+        factory.assert_not_called()
+        self.assertNotIn('lz-alert-text', body)
+
+    def test_bandeau_affiche_les_prets_en_retard_si_pronote_reactive(self):
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+            body = self._home(total=3)
         self.assertIn("3 prêts en retard à relancer aujourd'hui", body)
         self.assertIn('Ouvrir PretGo', body)
 
     def test_bandeau_au_singulier(self):
-        body = self._home(total=1)
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+            body = self._home(total=1)
         self.assertIn("1 prêt en retard à relancer aujourd'hui", body)
 
     def test_bandeau_absent_sans_pret_en_retard(self):
@@ -324,7 +354,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertNotIn('lz-alert-text', body)
 
     def test_bandeau_absent_quand_pretgo_est_injoignable(self):
-        body = self._home(status=503)
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+            body = self._home(status=503)
         self.assertNotIn('lz-alert-text', body)
         # Aucune erreur visible : la page reste le lanceur.
         self.assertNotIn('PretGo indisponible', body)
@@ -332,13 +363,15 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('TES OUTILS', body)
 
     def test_bandeau_absent_quand_l_api_n_est_pas_configuree(self):
-        body = self._home(configured=False)
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}):
+            body = self._home(configured=False)
         self.assertNotIn('lz-alert-text', body)
         self.assertIn('TES OUTILS', body)
 
     def test_bandeau_absent_si_pretgo_leve(self):
-        with patch('routes.launcher.get_pretgo_client',
-                   side_effect=RuntimeError('panne')):
+        with patch.dict(os.environ, {'FABSUITE_PRONOTE_ENABLED': '1'}), patch(
+                'routes.launcher.get_pretgo_client',
+                side_effect=RuntimeError('panne')):
             response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('lz-alert-text', response.get_data(as_text=True))
@@ -1047,7 +1080,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('href="/outils"', body)
         self.assertIn('href="/raccourcis"', body)
         self.assertEqual(body.count('launchpad-app-item'), 4)
-        self.assertIn('Pronote vie scolaire', body)
+        self.assertNotIn('Pronote vie scolaire', body)
 
         normal = self._home(client=self.admin)
         self.assertIn('aria-pressed="false"', normal)

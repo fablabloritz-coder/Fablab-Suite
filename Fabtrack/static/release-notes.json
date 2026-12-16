@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.29.1",
+      "date": "2026-12-16",
+      "title": "Socle partagé : drapeau Pronote désactivé par défaut",
+      "notes": [
+        "Nouveau module fabsuite_core/pronote.py partagé (FABSUITE_PRONOTE_ENABLED=0 par défaut) et libellé des réglages sans mention Pronote.",
+        "Aucun changement fonctionnel pour les écrans Fabtrack ; copies fabsuite_core alignées."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.29.1"
+    },
+    {
       "version": "2.29.0",
       "date": "2026-12-16",
       "title": "Stock fiabilisé, identification unique et icônes dédoublonnées",
@@ -10,8 +20,7 @@
         "Déductions de stock strictes : plus de conversion silencieuse, avertissements visibles quand l'unité n'est pas convertible, quand aucun article n'est relié au matériau ou en cas d'erreur ; dates des mouvements en heure locale et auteur enregistré.",
         "Formulaire planches sans conversion cachée des seuils ni du prix, aperçu avant validation ; validations des saisies, erreurs JSON sur /stock/api/..., fournisseur en PUT partiel, catégories désactivées et articles sans catégorie visibles au tableau de bord.",
         "Une seule identification suffit pour ouvrir les Paramètres (verrou de 30 minutes conservé) et les icônes de matériaux ne sont plus en double, y compris sur une nouvelle installation."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.29.0"
+      ]
     },
     {
       "version": "2.28.2",

@@ -19,6 +19,7 @@ from flask import (
 )
 
 import database
+from pronote_gate import pronote_html_required
 from pronote_tournee import RoomListResult, get_pronote_rooms
 from tournee_impression import construire_modele
 from tournee_service import TourneeUnavailable, get_tournee, refresh_tournee
@@ -336,6 +337,7 @@ def _context_from_request(payload: dict) -> tuple:
 
 @bp.route("/tournee")
 @admin_required
+@pronote_html_required('core.index')
 def index():
     now = dt.datetime.now()
     raw_date = request.args.get("date", "").strip()
@@ -461,6 +463,7 @@ def index():
 
 @bp.route("/tournee/rafraichir", methods=["POST"])
 @admin_required
+@pronote_html_required('core.index')
 def rafraichir():
     """Interroge Pronote, remplace l'instantane, puis revient sur la page."""
     now = dt.datetime.now()
@@ -518,6 +521,7 @@ def rafraichir():
 
 @bp.route("/tournee/imprimer")
 @admin_required
+@pronote_html_required('core.index')
 def imprimer():
     """Feuille papier de la meme tournee que /tournee, en lecture seule."""
     now = dt.datetime.now()
@@ -805,6 +809,7 @@ def _config_context(day: dt.date, at: dt.time) -> dict[str, Any]:
 
 @bp.route("/tournee/etablissement", methods=["GET"])
 @admin_required
+@pronote_html_required('core.index')
 def etablissement_page():
     """Écran lisible pour classer les salles et régler l'ordre de passage."""
     now = dt.datetime.now()
@@ -976,6 +981,7 @@ def _save_catalog(rooms_seen: list[str]) -> str:
 
 @bp.route("/tournee/etablissement", methods=["POST"])
 @admin_required
+@pronote_html_required('core.index')
 def etablissement():
     """Enregistre les choix de l'écran, avec validation et message clair."""
     target = _config_target()
@@ -1266,6 +1272,7 @@ def etablissement():
 
 @bp.route("/tournee/etablissement/export")
 @admin_required
+@pronote_html_required('core.index')
 def etablissement_export():
     """Télécharge le JSON standard de la disposition effective."""
     layout, _warning = read_layout(db_path=database.DATABASE_PATH)

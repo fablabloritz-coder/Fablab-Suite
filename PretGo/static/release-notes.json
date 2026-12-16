@@ -1,13 +1,23 @@
 {
   "history": [
     {
+      "version": "1.38.4",
+      "date": "2026-12-16",
+      "title": "Intégration Pronote coupée par défaut",
+      "notes": [
+        "Tournée, synchro annuaire, import Pronote et réglages Pronote masqués et routés proprement ; aucun appel sortant vers Pronote.",
+        "API inter-apps /api/fabsuite/tournee et /api/fabsuite/menus en 503 sans accès réseau ; test de connexion et enregistrement refusés.",
+        "Code, routes, tables et configuration Pronote conservés ; réactivation par FABSUITE_PRONOTE_ENABLED=1 sans ressaisir le mot de passe."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.38.4"
+    },
+    {
       "version": "1.38.3",
       "date": "2026-12-16",
       "title": "Identification admin unique",
       "notes": [
         "Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.38.3"
+      ]
     },
     {
       "version": "1.38.2",

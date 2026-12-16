@@ -16,6 +16,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from pronote_config import PRONOTE_DISABLED_MESSAGE, pronote_enabled
 from pronote_tournee import UNAVAILABLE_MESSAGE, PronoteUnavailable, build_gateway
 from tournee_lib import (
     DEFAULT_LIMIT,
@@ -215,6 +216,8 @@ def get_tournee(
     aucun appel Pronote n'est possible. C'est le mode de la page et de l'API
     FabBoard ; le bouton passe par :func:`refresh_tournee`.
     """
+    if not pronote_enabled():
+        raise TourneeUnavailable(PRONOTE_DISABLED_MESSAGE)
     if cache_only:
         snapshot = read_snapshot()
         return snapshot["data"] if snapshot else None
@@ -272,6 +275,8 @@ def refresh_tournee(
     Appelee uniquement par le bouton de la page. En cas d'echec, l'erreur est
     conservee en base et l'ancien instantane reste intact.
     """
+    if not pronote_enabled():
+        raise TourneeUnavailable(PRONOTE_DISABLED_MESSAGE)
     fallback_place = read_fallback_place(db_path)
     request_info = request_payload(
         day=day,

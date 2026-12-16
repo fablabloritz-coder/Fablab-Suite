@@ -22,8 +22,10 @@ from typing import Any, Optional
 
 from pronote_config import (
     CONFIGURE_HINT,
+    PRONOTE_DISABLED_MESSAGE,
     PronoteConfig as _Config,
     load_effective_config,
+    pronote_enabled,
     validate_config,
 )
 from tournee_lib import PronoteGateway, load_personnel
@@ -916,6 +918,8 @@ def build_client(
     ``detailed`` est reserve au bouton de test des reglages : il expose un
     message fixe et categorise, jamais l'exception brute de pronotepy.
     """
+    if not pronote_enabled():
+        raise PronoteUnavailable(PRONOTE_DISABLED_MESSAGE)
     config = config or _load_config()
     validate_config(config)
     try:

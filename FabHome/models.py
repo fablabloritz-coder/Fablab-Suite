@@ -6,6 +6,7 @@ import json
 import logging
 import re
 from fabsuite_core import adresses
+from fabsuite_core.pronote import enabled as pronote_enabled
 from fabsuite_core.schema import (
     assert_min_schema_version,
     get_schema_version,
@@ -32,14 +33,33 @@ SHORTCUT_PALETTE = (
     ('cyan', 'Cyan', '#0e9aa7'),
 )
 SHORTCUT_COLORS = tuple(key for key, _label, _hex in SHORTCUT_PALETTE)
+PRONOTE_SHORTCUT = (
+    'Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check',
+)
 DEFAULT_SHORTCUTS = (
-    ('Pronote vie scolaire', 'https://www.pronote.com', 'bi-calendar-check'),
+    PRONOTE_SHORTCUT,
     ('Mon Bureau Numérique', 'https://www.monbureaunumerique.fr', 'bi-globe'),
     ('GitHub FabLab', 'https://github.com/fablabloritz-coder/Fablab-Suite', 'bi-code-slash'),
     ('FabDesk', 'https://fabdesk.loritz.fr', 'bi-layers'),
     ('pc21.fr', 'https://www.pc21.fr', 'bi-cart'),
     ('Messagerie académique', 'https://messagerie.ac-nancy-metz.fr', 'bi-envelope'),
 )
+
+
+def default_shortcuts():
+    """Raccourcis installés au premier lancement, Pronote masqué s'il est coupé."""
+    if pronote_enabled():
+        return DEFAULT_SHORTCUTS
+    return tuple(item for item in DEFAULT_SHORTCUTS if item != PRONOTE_SHORTCUT)
+
+
+def is_pronote_shortcut(shortcut):
+    """Reconnaît le raccourci Pronote par son URL ou son nom historiques."""
+    if not shortcut:
+        return False
+    url = str(shortcut.get('url') or '').casefold()
+    name = str(shortcut.get('name') or '').casefold()
+    return 'pronote' in url or 'index-education' in url or name == 'pronote vie scolaire'
 
 
 def get_db():
@@ -463,7 +483,7 @@ def init_db():
     if not conn.execute(
             "SELECT 1 FROM settings WHERE key='shortcuts_seeded' LIMIT 1").fetchone():
         if not conn.execute('SELECT 1 FROM shortcuts LIMIT 1').fetchone():
-            for order, (name, url, icon) in enumerate(DEFAULT_SHORTCUTS):
+            for order, (name, url, icon) in enumerate(default_shortcuts()):
                 conn.execute(
                     'INSERT INTO shortcuts '
                     '(name, url, icon, group_id, sort_order) '

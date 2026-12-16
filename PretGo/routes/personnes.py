@@ -9,6 +9,7 @@ import unicodedata
 import personnes_import
 from pronote_annuaire import AnnuaireUnavailable, fetch_students
 from pronote_config import PRONOTE_SETTINGS_PATH
+from pronote_gate import pronote_html_required
 
 bp = Blueprint('personnes', __name__)
 
@@ -292,13 +293,13 @@ def importer_personnes():
                 token = None
                 if diff.has_difference:
                     token = personnes_import.save_draft(
-                        conn, fichier.filename or 'Fichier Pronote', records
+                        conn, fichier.filename or 'Fichier CSV', records
                     )
                 conn.commit()
                 return _import_preview(
                     conn,
                     diff,
-                    source=fichier.filename or 'Fichier Pronote',
+                    source=fichier.filename or 'Fichier CSV',
                     token=token,
                     custom_fields=champs_custom,
                 )
@@ -415,6 +416,7 @@ def importer_personnes():
 
 @bp.route('/personnes/importer/pronote', methods=['POST'])
 @admin_required
+@pronote_html_required('personnes.importer_personnes')
 def preparer_import_pronote():
     """Lit Pronote, puis montre le même aperçu que pour un CSV."""
     conn = get_app_db()
@@ -507,7 +509,7 @@ def appliquer_import():
 
     try:
         result = personnes_import.apply_import(
-            conn, diff, choices, source=source or 'Fichier Pronote'
+            conn, diff, choices, source=source or 'Fichier importé'
         )
         personnes_import.delete_draft(conn, token)
         conn.commit()

@@ -19,7 +19,13 @@ from flask import Blueprint, current_app, jsonify, request
 
 import database
 from menus_service import get_menus
-from pronote_config import CONFIGURE_HINT, PRONOTE_SETTINGS_PATH
+from pronote_config import (
+    CONFIGURE_HINT,
+    PRONOTE_DISABLED_MESSAGE,
+    PRONOTE_SETTINGS_PATH,
+    pronote_enabled,
+)
+from pronote_gate import pronote_api_required
 from pronote_menus import MenusError
 from tournee_lib import (
     DEFAULT_DAY_END,
@@ -72,6 +78,8 @@ def warn_if_token_missing(app) -> bool:
     indisponible : le reste de PretGo continue de fonctionner normalement.
     Retourne True si un avertissement a été émis.
     """
+    if not pronote_enabled():
+        return False
     if _configured_token(app):
         return False
     app.logger.warning(
@@ -141,6 +149,7 @@ def _parse_time(raw: str, default: dt.time) -> dt.time:
 
 @bp.route("/api/fabsuite/tournee")
 @inter_app_required
+@pronote_api_required
 def tournee():
     """Tournee du jour, au meme format que ``report_to_dict``.
 
@@ -226,6 +235,7 @@ def tournee():
 
 @bp.route("/api/fabsuite/menus")
 @inter_app_required
+@pronote_api_required
 def menus():
     """Menus de la semaine en cours, sans appel pour la semaine suivante."""
     try:

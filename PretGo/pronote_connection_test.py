@@ -18,7 +18,13 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Callable, Optional
 
-from pronote_config import PronoteConfig, PronoteConfigError, validate_config
+from pronote_config import (
+    PRONOTE_DISABLED_MESSAGE,
+    PronoteConfig,
+    PronoteConfigError,
+    pronote_enabled,
+    validate_config,
+)
 from pronote_menus import MenusAccessDenied, MenusError
 from pronote_tournee import (
     AUTH_REFUSED_MESSAGE,
@@ -156,6 +162,8 @@ def check_connection(
     timeout: int = TEST_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Teste une connexion sans rien ecrire, avec une borne de temps."""
+    if not pronote_enabled():
+        return _failure("feature_disabled", PRONOTE_DISABLED_MESSAGE)
     try:
         validate_config(config)
     except PronoteConfigError as exc:

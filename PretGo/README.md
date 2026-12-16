@@ -98,6 +98,15 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 
 ### Tournée du jour (Pronote)
 
+> **Désactivée par défaut.** Aucune requête n'est envoyée vers Pronote et les
+> pages Tournée, Synchro annuaire, import Pronote et réglages Pronote redirigent
+> proprement. Le code, les routes et les données existantes sont conservés.
+> Réactivation complète, sans ressaisir le mot de passe : mettre
+> `FABSUITE_PRONOTE_ENABLED=1` dans le fichier d'environnement de la suite
+> (`fabsuite-ubuntu.env` en stable, `.env` du dossier bêta pour `servlefchr`, ou
+> `.env` de PretGo) puis redémarrer PretGo. La valeur `0` ou absente laisse
+> l'intégration coupée.
+
 La page **Tournée du jour** est disponible sur **`/tournee`** et dans la
 navigation (« Tournée »). Elle demande la connexion administrateur de PretGo :
 contrairement aux pages de prêt publiques, elle affiche des noms d'élèves et
@@ -245,6 +254,10 @@ repli) écrivent dans `parametres`, sans modifier le schéma.
 
 ### Annuaire et synchro Pronote
 
+> **Désactivée par défaut** avec le reste de l'intégration Pronote
+> (`FABSUITE_PRONOTE_ENABLED=0`). L'import CSV des personnes reste disponible.
+
+
 La page **`/annuaire/synchronisation`** (bouton « Synchro Pronote » sur
 `/personnes`, menu Admin) compare la base locale avec les élèves Pronote et
 propose un **diff**, jamais appliqué directement. Le compte Pronote doit voir
@@ -320,6 +333,11 @@ Les règles de tri et le schéma du fichier sont détaillés dans
 `tools/pronote/README.md` (section « Choisir l'ordre de visite »).
 
 ### API inter-apps Pronote (lecture seule)
+
+> **Désactivée par défaut** : les endpoints `/api/fabsuite/tournee` et
+> `/api/fabsuite/menus` répondent `503` (`code: feature_disabled`) sans aucun
+> appel sortant. Réactivation : `FABSUITE_PRONOTE_ENABLED=1` puis redémarrage.
+
 
 PretGo est le **seul propriétaire de la connexion Pronote**. Les autres
 applications de la suite, dont **FabBoard sera le premier consommateur**, lisent
@@ -997,6 +1015,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.38.4 — 2026-12-16
+
+#### Intégration Pronote coupée par défaut
+
+- Tournée, synchro annuaire, import Pronote et réglages Pronote masqués et routés proprement ; aucun appel sortant vers Pronote.
+- API inter-apps /api/fabsuite/tournee et /api/fabsuite/menus en 503 sans accès réseau ; test de connexion et enregistrement refusés.
+- Code, routes, tables et configuration Pronote conservés ; réactivation par FABSUITE_PRONOTE_ENABLED=1 sans ressaisir le mot de passe.
+
+---
 
 ### v1.38.3 — 2026-12-16
 

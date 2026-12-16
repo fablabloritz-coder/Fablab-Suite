@@ -655,6 +655,15 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.29.1 — 2026-12-16
+
+#### Socle partagé : drapeau Pronote désactivé par défaut
+
+- Nouveau module fabsuite_core/pronote.py partagé (FABSUITE_PRONOTE_ENABLED=0 par défaut) et libellé des réglages sans mention Pronote.
+- Aucun changement fonctionnel pour les écrans Fabtrack ; copies fabsuite_core alignées.
+
+---
+
 ### v2.29.0 — 2026-12-16
 
 #### Stock fiabilisé, identification unique et icônes dédoublonnées

@@ -12,6 +12,7 @@ ligne de commande : les boutons du GUI executent l'action cote serveur.
 
 from __future__ import annotations
 
+import os
 import re
 from urllib.parse import urlsplit
 import unicodedata
@@ -19,6 +20,22 @@ from datetime import datetime
 from typing import Any, Iterable
 
 import fabsuite_adresses as adresses
+
+
+def pronote_enabled(env=None) -> bool:
+    """Intégration Pronote coupée par défaut.
+
+    ``env`` permet de lire le fichier d'environnement du serveur (dict de
+    ``parse_env`` ou texte brut) ; sans argument, la variable locale sert de
+    repli pour les appels hors GUI.
+    """
+    if env is None:
+        value = os.environ.get("FABSUITE_PRONOTE_ENABLED", "")
+    else:
+        if isinstance(env, str):
+            env = parse_env(env)
+        value = env.get("FABSUITE_PRONOTE_ENABLED", "")
+    return str(value).strip().lower() in {"1", "true", "yes", "on", "oui"}
 
 # Conteneurs attendus, dans l'ordre d'affichage. Le nom Docker peut etre
 # prefixe par le projet compose (`fabsuite-fabhome-1`) : on cherche le motif.
@@ -1576,7 +1593,8 @@ def build_health_report(
     if controle_proxies is not None:
         checks.append(controle_proxies)
     checks.append(_check_sources(apps, apps_error))
-    checks.append(_check_rights(pretgo_logs, pretgo_running))
+    if pronote_enabled(env):
+        checks.append(_check_rights(pretgo_logs, pretgo_running))
     checks.append(_check_resources(icons_count, icon_error))
 
     bloques = sum(1 for c in checks if c["state"] == "blocked")

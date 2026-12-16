@@ -304,6 +304,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.4 — 2026-12-16
+
+#### Socle partagé : drapeau Pronote désactivé par défaut
+
+- Nouveau module fabsuite_core/pronote.py partagé (FABSUITE_PRONOTE_ENABLED=0 par défaut) et libellé des réglages sans mention Pronote.
+- Aucun changement fonctionnel pour les écrans FabInventory ; copies fabsuite_core alignées.
+
+---
+
 ### v2.23.3 — 2026-12-16
 
 #### Identification admin unique

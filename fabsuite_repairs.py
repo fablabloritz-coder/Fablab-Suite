@@ -10,8 +10,11 @@ n'apparait qu'une fois, entre parentheses, dans la cause du premier probleme.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import Any
+
+from fabsuite_health import pronote_enabled
 
 APP_LABELS = {
     "fabhome": "FabHome",
@@ -995,9 +998,9 @@ def _time_problems(
 
 
 def _pronote_problems(
-    pronote: dict[str, Any], attempted: set[str]
+    pronote: dict[str, Any], attempted: set[str], env=None
 ) -> list[dict[str, Any]]:
-    if not pronote.get("unreachable"):
+    if not pronote_enabled(env) or not pronote.get("unreachable"):
         return []
     return [
         _problem(
@@ -1046,7 +1049,7 @@ def build_repair_report(
     problemes.extend(_domain_problems(domain, deja))
     problemes.extend(_certificate_problems(cert, deja))
     problemes.extend(_time_problems(temps, deja))
-    problemes.extend(_pronote_problems(pronote, deja))
+    problemes.extend(_pronote_problems(pronote, deja, observations.get("env")))
     problemes.extend(_backup_problems(backup))
     problemes.extend(_disk_problem(disk))
     port_problemes = _port_problems(port_conflicts, deja)

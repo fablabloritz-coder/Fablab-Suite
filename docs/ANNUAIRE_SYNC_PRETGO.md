@@ -4,6 +4,12 @@
 injectés ; **aucune vérification sur un compte Pronote réel disposant des
 droits élèves n'a pu être faite depuis ce poste** (voir §7).
 
+> **Intégration Pronote désactivée par défaut (16/12/2026).** Aucun appel
+> vers Pronote n'est émis et les écrans liés sont masqués. Le code et les
+> données restent en place ; réactiver avec `FABSUITE_PRONOTE_ENABLED=1` dans
+> le fichier d'environnement de la suite (`fabsuite-ubuntu.env` en stable,
+> `.env` du dossier bêta pour `servlefchr`) puis redémarrer la suite.
+
 ## 1. Ce que fait la synchro
 
 PretGo garde sa table `personnes` comme **source de vérité locale**. Pronote ne
