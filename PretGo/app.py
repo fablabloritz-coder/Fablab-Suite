@@ -14,6 +14,7 @@ from database import (
 )
 from utils import (get_app_db, register_filters, register_context_processors,
                    register_alertes_cache_invalidation, check_and_run_backup)
+from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
@@ -213,6 +214,76 @@ except OSError:
 
 # Les réglages de l'ancienne authentification ne servent plus.
 purge_legacy_admin_settings()
+
+# Correspondance route d'écriture PretGo -> action de la politique d'accès.
+PRETGO_ACCESS_ROUTES = {
+    # Prêts et réservations : gestes du comptoir (libres par défaut)
+    'prets.nouveau_pret': 'pretgo.loan.create',
+    'prets.confirmer_retour': 'pretgo.loan.return',
+    'prets.retourner_objet_pret': 'pretgo.loan.return',
+    'prets.retour_masse': 'pretgo.loan.return',
+    'prets.modifier_pret': 'pretgo.loan.edit',
+    'prets.prolonger_pret': 'pretgo.loan.extend',
+    'reservations.reservations': 'pretgo.reservation.edit',
+    'reservations.modifier_reservation': 'pretgo.reservation.edit',
+    'reservations.annuler_reservation': 'pretgo.reservation.edit',
+    'inventaire.imprimer_zebra': 'pretgo.zebra.print',
+    'tournee.rafraichir': 'pretgo.tournee.refresh',
+    # Proposés : suppressions, référentiels, réglages
+    'prets.supprimer_pret': 'pretgo.loan.delete',
+    'reservations.supprimer_reservation': 'pretgo.reservation.delete',
+    'personnes.ajouter_personne': 'pretgo.people.manage',
+    'personnes.modifier_personne': 'pretgo.people.manage',
+    'personnes.supprimer_personne': 'pretgo.people.manage',
+    'personnes.importer_personnes': 'pretgo.people.manage',
+    'personnes.preparer_import_pronote': 'pretgo.people.manage',
+    'personnes.appliquer_import': 'pretgo.people.manage',
+    'personnes.categories_personnes_admin': 'pretgo.people.categories',
+    'personnes.modifier_categorie_personne': 'pretgo.people.categories',
+    'personnes.supprimer_categorie_personne': 'pretgo.people.categories',
+    'inventaire.categories': 'pretgo.inventory.manage',
+    'inventaire.modifier_prefixe_categorie': 'pretgo.inventory.manage',
+    'inventaire.supprimer_categorie': 'pretgo.inventory.manage',
+    'inventaire.ajouter_materiel': 'pretgo.inventory.manage',
+    'inventaire.modifier_materiel': 'pretgo.inventory.manage',
+    'inventaire.supprimer_materiel': 'pretgo.inventory.manage',
+    'inventaire.importer_inventaire': 'pretgo.inventory.manage',
+    'inventaire.gestion_lieux': 'pretgo.inventory.manage',
+    'inventaire.gestion_images': 'pretgo.inventory.manage',
+    'inventaire.images_bulk_assign': 'pretgo.inventory.manage',
+    'api.api_upload_image': 'pretgo.inventory.manage',
+    'api.api_supprimer_image': 'pretgo.inventory.manage',
+    'annuaire.appliquer': 'pretgo.annuaire.sync',
+    'liste_rouge.ajouter_liste_rouge': 'pretgo.redlist.manage',
+    'liste_rouge.retirer_liste_rouge': 'pretgo.redlist.manage',
+    'admin.ajouter_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.supprimer_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.modifier_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.reordonner_champs': 'pretgo.loan.custom_fields',
+    'admin.admin_reglages': 'pretgo.settings',
+    'admin.admin_pronote_test': 'pretgo.settings',
+    'admin.admin_rappel_mail': 'pretgo.settings',
+    'admin.admin_test_zebra_url': 'pretgo.settings',
+    'admin.api_email_actions': 'pretgo.settings',
+    # Configuration de l'établissement de la tournée : point non nommé par
+    # le document, classé dans les réglages par prudence (protéger plutôt que
+    # libérer).
+    'tournee.etablissement': 'pretgo.settings',
+    'admin.rentree_retour_groupe': 'pretgo.rentree',
+    # Toujours protégés : sauvegarde, base, démonstration
+    'admin.admin_restaurer': 'pretgo.backup.restore',
+    'admin.admin_reset_db': 'pretgo.reset',
+    'admin.admin_reset_db_partiel': 'pretgo.reset',
+    'admin.admin_generer_demo': 'pretgo.demo',
+}
+
+init_access_policy(
+    app,
+    app_name='pretgo',
+    action_routes=PRETGO_ACCESS_ROUTES,
+    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
+    accent='#75c4ed',
+)
 
 # ── Démarrer le scheduler des rappels email automatiques ──
 email_scheduler.start(app)

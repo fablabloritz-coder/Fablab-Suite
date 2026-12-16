@@ -33,6 +33,11 @@ from app import (  # noqa: E402
     init_db,
 )
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 
 def _software(name, version="1.0"):
     return {"n": name, "v": version, "e": "Editeur test", "d": "-", "s": 1.0, "src": "Registre"}

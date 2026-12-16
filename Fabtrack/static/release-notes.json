@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "2.28.0",
+      "date": "2026-12-16",
+      "title": "Socle commun d'accès admin aligné",
+      "notes": [
+        "Fenêtre du mot de passe admin recentrée même sur les pages qui remettent les marges à zéro.",
+        "Connexion admin : redirection robuste vers la page de connexion, y compris quand l'URL de connexion est personnalisée.",
+        "Socle commun partagé aligné sur les quatre autres applications (confirmation par mot de passe ou clé partagée, requêtes JSON)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.28.0"
+    },
+    {
       "version": "2.27.2",
       "date": "2026-12-15",
       "title": "Le poste reste connecté toute la journée",

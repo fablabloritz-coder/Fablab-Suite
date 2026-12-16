@@ -39,6 +39,11 @@ _os.environ["SECRET_KEY"] = "tests"
 
 from app import app, parse_inventory_html, _normalize_software_fields, _upsert_snapshot_software_index, init_db, get_db
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 
 class V3CategoryIntegrationTests(unittest.TestCase):
     """Tests for v3 software category parsing and storage."""

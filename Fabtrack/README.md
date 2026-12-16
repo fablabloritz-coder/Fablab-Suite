@@ -655,6 +655,16 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.28.0 — 2026-12-16
+
+#### Socle commun d'accès admin aligné
+
+- Fenêtre du mot de passe admin recentrée même sur les pages qui remettent les marges à zéro.
+- Connexion admin : redirection robuste vers la page de connexion, y compris quand l'URL de connexion est personnalisée.
+- Socle commun partagé aligné sur les quatre autres applications (confirmation par mot de passe ou clé partagée, requêtes JSON).
+
+---
+
 ### v2.27.2 — 2026-12-15
 
 #### Le poste reste connecté toute la journée

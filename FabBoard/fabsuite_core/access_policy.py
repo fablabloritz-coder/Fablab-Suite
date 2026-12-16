@@ -873,7 +873,12 @@ def jeton_requete():
     token = request.headers.get(ACTION_TOKEN_HEADER)
     if token:
         return token.strip()
-    return (request.form.get(ACTION_FORM_FIELD) or "").strip()
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        try:
+            return (request.form.get(ACTION_FORM_FIELD) or "").strip()
+        except Exception:
+            return ""
+    return ""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -908,6 +913,11 @@ def _accepte_json():
         return True
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return True
+    # Un fetch de page (même vers une URL HTML interceptée par acces.js) n'est
+    # pas une navigation : il attend la réponse JSON pour ouvrir la fenêtre.
+    mode = (request.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+    if mode and mode != "navigate":
+        return True
     accept = request.headers.get("Accept", "")
     return "application/json" in accept and "text/html" not in accept
 
@@ -925,13 +935,20 @@ def init_access_policy(
     action_routes=None,
     fallback_file=None,
     accent=None,
+    confirm_password=None,
 ):
     """Installe la garde commune sur les routes d'écriture d'une application.
 
     ``action_routes`` associe un nom d'endpoint Flask à un identifiant
-    d'action. La garde s'applique aux méthodes d'écriture (POST, PUT, PATCH,
-    DELETE) : niveau libre, elle laisse passer ; niveau coché ou verrouillé,
-    elle exige un jeton de confirmation obtenu avec le mot de passe admin.
+    d'action (ou à une fonction qui renvoie cet identifiant, ou ``None`` pour
+    laisser passer une requête d'authentification). La garde s'applique aux
+    méthodes d'écriture (POST, PUT, PATCH, DELETE) : niveau libre, elle laisse
+    passer ; niveau coché ou verrouillé, elle exige un jeton de confirmation
+    obtenu avec le mot de passe admin.
+
+    ``confirm_password`` remplace la vérification par défaut (fichier
+    ``admin_auth.json`` du noyau) pour une application qui garde son propre
+    compte admin, comme FabInventory.
     """
     app.config["FABSUITE_ACCESS_APP"] = app_name
     app.config["FABSUITE_ACCESS_ROUTES"] = dict(action_routes or {})
@@ -939,12 +956,16 @@ def init_access_policy(
         app.config["FABSUITE_ACCESS_POLICY_FALLBACK"] = str(fallback_file)
     if accent:
         app.config["FABSUITE_ACCESS_ACCENT"] = accent
+    if confirm_password is not None:
+        app.config["FABSUITE_ACCESS_CONFIRM_PASSWORD"] = confirm_password
     app.extensions["fabsuite_access_routes"] = dict(action_routes or {})
 
     @app.before_request
     def _appliquer_politique_acces():
         routes = current_app.config.get("FABSUITE_ACCESS_ROUTES") or {}
         mapped = routes.get(request.endpoint or "")
+        if callable(mapped):
+            mapped = mapped()
         if not mapped:
             return None
         if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
@@ -1016,7 +1037,13 @@ def init_access_policy(
 
 
 def _confirmer_mot_de_passe(password):
+    hook = current_app.config.get("FABSUITE_ACCESS_CONFIRM_PASSWORD")
     try:
+        if callable(hook):
+            result = hook(password)
+            if isinstance(result, (tuple, list)) and len(result) == 2:
+                return bool(result[0]), str(result[1] or "")
+            return False, "La confirmation du mot de passe est indisponible."
         from .auth import confirmer_mot_de_passe_admin
 
         return confirmer_mot_de_passe_admin(password)
@@ -1062,6 +1089,76 @@ def create_access_blueprint():
             if request.args.get("reinitialise")
             else "",
         )
+
+    @bp.route("/acces-admin/api/verifier", methods=["GET"])
+    def api_verifier():
+        """Indique si l'action d'un formulaire demande un mot de passe.
+
+        Le script des formulaires vérifie avant d'intercepter : une action
+        libre ou exemptée garde l'envoi natif du navigateur.
+        """
+        from urllib.parse import urlsplit
+
+        if not _requete_authentifiee():
+            return jsonify(ok=True, requires_password=False)
+        method = (request.args.get("method") or "POST").upper()
+        if method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return jsonify(ok=True, requires_password=False)
+        path = urlsplit((request.args.get("path") or "").strip()).path or "/"
+        try:
+            environ = {
+                "SERVER_NAME": "localhost",
+                "SERVER_PORT": "80",
+                "REQUEST_METHOD": method,
+                "PATH_INFO": path,
+                "SCRIPT_NAME": "",
+                "wsgi.url_scheme": "http",
+            }
+            endpoint, _ = current_app.url_map.bind_to_environ(environ).match(
+                path, method=method
+            )
+        except Exception:
+            return jsonify(ok=True, requires_password=False)
+        routes = current_app.config.get("FABSUITE_ACCESS_ROUTES") or {}
+        mapped = routes.get(endpoint or "")
+        if callable(mapped):
+            try:
+                mapped = mapped()
+            except Exception:
+                mapped = None
+        if not mapped:
+            return jsonify(ok=True, requires_password=False)
+        view = current_app.view_functions.get(endpoint or "")
+        if (
+            getattr(view, "fabsuite_admin_required", False)
+            and not _est_admin_connecte()
+        ):
+            return jsonify(ok=True, requires_password=False)
+        action_ids = [mapped] if isinstance(mapped, str) else mapped
+        for candidate in action_ids:
+            if not candidate:
+                continue
+            level = niveau(str(candidate))
+            if level and level != LEVEL_FREE:
+                action_id = str(candidate)
+                entry = ACTIONS_BY_ID.get(action_id) or {}
+                label = entry.get("label") or action_id
+                return jsonify(
+                    ok=True,
+                    requires_password=True,
+                    action_id=action_id,
+                    action_label=label,
+                    app=entry.get("app")
+                    or current_app.config.get("FABSUITE_ACCESS_APP")
+                    or "",
+                    level=level,
+                    error=(
+                        "Mot de passe administrateur demandé pour : "
+                        f"{label}."
+                    ),
+                    confirm_url=url_for("fabsuite_acces.api_confirmer"),
+                )
+        return jsonify(ok=True, requires_password=False)
 
     @bp.route("/acces-admin/api/policy", methods=["GET"])
     @admin_required

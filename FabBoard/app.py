@@ -7,6 +7,7 @@ Architecture blueprints + fabsuite_core
 from flask import (Flask, render_template, request, jsonify, session,
                    redirect, url_for)
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
+from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
@@ -120,6 +121,38 @@ def _require_admin_for_api_writes():
     if not session.get('admin_logged_in'):
         return jsonify(error='Authentification administrateur requise'), 401
     return None
+
+
+# Correspondance route d'écriture FabBoard -> action de la politique d'accès.
+FABBOARD_ACCESS_ROUTES = {
+    'api_slides.create_slide': 'fabboard.slide.manage',
+    'api_slides.update_slide': 'fabboard.slide.manage',
+    'api_slides.delete_slide': 'fabboard.slide.manage',
+    'api_slides.reorder_slides': 'fabboard.slide.manage',
+    'api_media.upload': 'fabboard.media.manage',
+    'api_media.upload_video': 'fabboard.media.manage',
+    'api_media.delete_media': 'fabboard.media.manage',
+    'api_sources.create_source': 'fabboard.source.manage',
+    'api_sources.update_source': 'fabboard.source.manage',
+    'api_sources.delete_source': 'fabboard.source.manage',
+    'api_sources.test_source': 'fabboard.source.manage',
+    'api_sources.resync_source': 'fabboard.source.manage',
+    'api_sources.cleanup_cache': 'fabboard.source.manage',
+    'api_sources.refresh_cache': 'fabboard.source.manage',
+    'api_dashboard.update_parametre': 'fabboard.settings',
+    'api_dashboard.update_theme_config': 'fabboard.settings',
+    # Toujours protégés
+    'api_slides.delete_all_slides': 'fabboard.slides.delete_all',
+    'api_slides.generate_demo_slides': 'fabboard.demo',
+}
+
+init_access_policy(
+    app,
+    app_name='fabboard',
+    action_routes=FABBOARD_ACCESS_ROUTES,
+    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
+    accent='#caade5',
+)
 
 # Démarrer le sync worker au démarrage de l'app
 try:

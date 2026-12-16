@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.38.0",
+      "date": "2026-12-16",
+      "title": "Accès admin réglable par action",
+      "notes": [
+        "Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.",
+        "Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.",
+        "Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.38.0"
+    },
+    {
       "version": "1.37.2",
       "date": "2026-12-15",
       "title": "Le poste reste connecté toute la journée",

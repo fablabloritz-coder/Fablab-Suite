@@ -23,6 +23,8 @@
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ app_version }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
+    <link rel="stylesheet" href="{{ url_for('fabsuite_acces.static', filename='acces.css') }}">
+    <script src="{{ url_for('fabsuite_acces.static', filename='acces.js') }}" defer></script>
     <script src="{{ url_for('fabsuite_profil.static', filename='profil.js') }}" defer></script>
     {% block extra_css %}{% endblock %}
     

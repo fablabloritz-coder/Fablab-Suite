@@ -24,6 +24,11 @@ if _APP_DIR not in sys.path:
 from tests.support import login_admin, reset_temp_db  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 
 def _software(name="Firefox", version="128.0"):
     return {

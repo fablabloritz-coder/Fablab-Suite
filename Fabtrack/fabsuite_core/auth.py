@@ -545,6 +545,17 @@ def _wants_json():
     return "application/json" in accept and "text/html" not in accept
 
 
+def _admin_login_url(next_url):
+    """URL de connexion admin, avec repli pour les apps sans blueprint auth."""
+    from werkzeug.routing import BuildError
+
+    try:
+        return url_for("fabsuite_admin.login", next=next_url)
+    except BuildError:
+        target = quote(next_url or "", safe="/")
+        return f"/admin/login?next={target}"
+
+
 def admin_required(view):
     """Protège une page ou une API d'administration.
 
@@ -555,9 +566,7 @@ def admin_required(view):
         if not _is_logged_in():
             if _wants_json():
                 return jsonify(error="Authentification administrateur requise"), 401
-            return redirect(
-                url_for("fabsuite_admin.login", next=_requested_next())
-            )
+            return redirect(_admin_login_url(_requested_next()))
         return view(*args, **kwargs)
 
     # Marqueur lu par la garde de politique d'accès : un poste de comptoir ne

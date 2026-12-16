@@ -170,16 +170,59 @@ init_admin_auth(
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
 
-# Politique d'accès commune (socle) : la page de réglages /acces-admin est
-# disponible depuis FabHome ; le branchement des routes d'écriture de FabHome
-# suivra, comme pour les autres applications après FabTrack.
-init_access_policy(
-    app,
-    app_name='fabhome',
-    action_routes={},
-    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
-    accent='#F9DD70',
-)
+# Correspondance route d'écriture FabHome -> action de la politique d'accès.
+FABHOME_ACCESS_ROUTES = {
+    # Gestes quotidiens : lecture du tableau de bord, profil, thème
+    'api_profiles.api_switch_profile': 'fabhome.profile.display',
+    'api_profiles.api_update_theme': 'fabhome.theme',
+    # Proposés : raccourcis, tableau de bord, applis, services, profils, config
+    'launcher.shortcut_group_create': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_group_update': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_group_move': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_group_delete': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_create': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_update': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_delete': 'fabhome.shortcuts.manage',
+    'launcher.shortcut_move': 'fabhome.shortcuts.manage',
+    'launcher.tool_update': 'fabhome.suite_apps.manage',
+    'api_dashboard.api_create_group': 'fabhome.dashboard.manage',
+    'api_dashboard.api_update_group': 'fabhome.dashboard.manage',
+    'api_dashboard.api_delete_group': 'fabhome.dashboard.manage',
+    'api_dashboard.api_move_group': 'fabhome.dashboard.manage',
+    'api_dashboard.api_create_link': 'fabhome.dashboard.manage',
+    'api_dashboard.api_update_link': 'fabhome.dashboard.manage',
+    'api_dashboard.api_delete_link': 'fabhome.dashboard.manage',
+    'api_dashboard.api_reorder_links': 'fabhome.dashboard.manage',
+    'api_dashboard.api_create_grid_widget': 'fabhome.dashboard.manage',
+    'api_dashboard.api_update_grid_widget': 'fabhome.dashboard.manage',
+    'api_dashboard.api_move_grid_widget': 'fabhome.dashboard.manage',
+    'api_dashboard.api_delete_grid_widget': 'fabhome.dashboard.manage',
+    'api_dashboard.api_update_widgets': 'fabhome.dashboard.manage',
+    'api_dashboard.api_create_page': 'fabhome.dashboard.manage',
+    'api_dashboard.api_update_page': 'fabhome.dashboard.manage',
+    'api_dashboard.api_delete_page': 'fabhome.dashboard.manage',
+    'api_dashboard.api_reorder_pages': 'fabhome.dashboard.manage',
+    'api_suite.api_suite_app_background_upload': 'fabhome.suite_apps.manage',
+    'api_suite.api_suite_app_background_opacity': 'fabhome.suite_apps.manage',
+    'api_suite.api_suite_app_background_delete': 'fabhome.suite_apps.manage',
+    'api_suite.api_suite_register': 'fabhome.suite_apps.manage',
+    'api_suite.api_suite_delete': 'fabhome.suite_apps.manage',
+    'api_suite.api_suite_test_url': 'fabhome.suite_apps.manage',
+    'api_services.api_create_service': 'fabhome.services.manage',
+    'api_services.api_update_service': 'fabhome.services.manage',
+    'api_services.api_delete_service': 'fabhome.services.manage',
+    'api_profiles.api_create_profile': 'fabhome.profiles.manage',
+    'api_profiles.api_update_profile': 'fabhome.profiles.manage',
+    'api_profiles.api_delete_profile': 'fabhome.profiles.manage',
+    'api_config.api_import_config': 'fabhome.config.import_icon',
+    'api_config.api_upload_icon': 'fabhome.config.import_icon',
+    'api_config.api_delete_icon': 'fabhome.config.import_icon',
+    'api_config.api_upload_background': 'fabhome.config.import_icon',
+    # Les réglages généraux du tableau de bord relèvent de la configuration.
+    'api_profiles.api_update_settings': 'fabhome.config.import_icon',
+    # Toujours protégé : accès sécurisé (HTTPS, certificat)
+    'tls_access.page': 'fabhome.secure_access',
+}
 
 # Seules les ecritures d'administration exigent une connexion. La consultation
 # du tableau de bord et le changement de profil restent libres : l'admin ne
@@ -208,6 +251,17 @@ def _require_admin_for_api_writes():
     if not session.get('admin_logged_in'):
         return jsonify(error='Authentification administrateur requise'), 401
     return None
+
+
+# Politique d'accès commune : la page de réglages /acces-admin est disponible
+# depuis FabHome, et la garde couvre les écritures mappées ci-dessus.
+init_access_policy(
+    app,
+    app_name='fabhome',
+    action_routes=FABHOME_ACCESS_ROUTES,
+    fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
+    accent='#F9DD70',
+)
 
 # ============================================================
 #  PAGES D'ERREUR PERSONNALISÉES

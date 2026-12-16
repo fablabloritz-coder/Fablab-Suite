@@ -266,6 +266,8 @@ class TourneeRoomsPageTests(unittest.TestCase):
         database.init_db()
 
         import app as app_module
+        from access_support import enable_auto_access
+        enable_auto_access(app_module.app)
 
         app_module.app.config.update(TESTING=True, SECRET_KEY="test-rooms")
         cls.app = app_module.app

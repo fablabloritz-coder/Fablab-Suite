@@ -324,6 +324,9 @@ body.fs-acces-body {
 
 /* Fenêtre ponctuelle de confirmation du mot de passe admin. */
 dialog.fs-acces-demande {
+  /* Certaines apps remettent `* { margin: 0 }` ; sans marge auto la fenêtre
+     modale se cale en haut à gauche au lieu d'être centrée. */
+  margin: auto;
   border: 0;
   border-radius: 14px;
   padding: 0;

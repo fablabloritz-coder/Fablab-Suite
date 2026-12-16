@@ -304,6 +304,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.0 — 2026-12-16
+
+#### Accès admin réglable par action
+
+- Page /acces-admin : onglet FabInventory, actions des masters, de la feuille de route et des demandes d'installation classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
+- Le mot de passe est vérifié avec le compte administrateur en base sans fermer la session ; les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+
+---
+
 ### v2.22.2 — 2026-12-15
 
 #### Le poste reste connecté toute la journée

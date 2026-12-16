@@ -293,6 +293,47 @@ class SmokeRun:
                 }"""
             )
 
+    def liberer_actions_proposees(self) -> None:
+        """Rend libres les actions « proposées » pour les parcours métier.
+
+        Les scénarios métier ne testent pas la politique d'accès : celle-ci
+        garde ses défauts dans test_acces_admin. Les actions toujours
+        protégées restent verrouillées et leurs rares formulaires sont
+        confirmés explicitement par ``confirmer_acces``.
+        """
+        reponse = self.context.request.get(self.base + "/acces-admin/api/policy")
+        assert reponse.status == 200, (
+            f"lecture politique : HTTP {reponse.status} {reponse.text()}"
+        )
+        actions = {}
+        for app in reponse.json().get("apps", []):
+            for row in app.get("actions", []):
+                if row.get("level") == "checked" and not row.get("locked"):
+                    actions[row["id"]] = "free"
+        if not actions:
+            return
+        reponse = self.context.request.put(
+            self.base + "/acces-admin/api/policy",
+            data=json.dumps({"actions": actions}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert reponse.status == 200, (
+            f"libération des actions proposées : HTTP {reponse.status} "
+            f"{reponse.text()}"
+        )
+
+    def confirmer_acces(self, password: str | None = None) -> None:
+        """Renseigne et valide la fenêtre ponctuelle d'un formulaire protégé.
+
+        L'envoi natif qui suit recharge la page : on attend la navigation.
+        """
+        dialogue = self.page.locator("dialog.fs-acces-demande[open]")
+        dialogue.wait_for(state="visible")
+        dialogue.locator('input[type="password"]').fill(password or self.password)
+        with self.page.expect_navigation(wait_until="domcontentloaded"):
+            dialogue.locator("[data-fs-acces-confirmer]").click()
+        dialogue.wait_for(state="hidden")
+
     def anonymous(self) -> None:
         with self.step("parcours-anonyme"):
             for path, marker in self.spec.public_pages:
