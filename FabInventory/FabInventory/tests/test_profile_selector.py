@@ -84,6 +84,44 @@ class ProfileSelectorTests(unittest.TestCase):
         self.assertIn("Quitter le poste", html)
         self.assertIn("data-fs-quitter-poste", html)
         self.assertIn('href="/admin/logout"', html)
+        self.assertIn("data-fs-compte-connecte", html)
+        self.assertIn("data-fs-connexion", html)
+
+    def test_deconnexion_json_garde_la_page_et_ferme_la_session(self):
+        login_admin(self.client)
+        with self.client.session_transaction() as sess:
+            sess["_csrf_token"] = "jeton-page"
+
+        reponse = self.client.get(
+            "/admin/logout?next=/roadmaps",
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(reponse.status_code, 200)
+        donnees = reponse.get_json()
+        self.assertTrue(donnees["ok"])
+        self.assertEqual(
+            donnees["message"],
+            "Le poste est verrouillé. La session est fermée.",
+        )
+        self.assertIn("/admin/login", donnees["login_url"])
+        self.assertIn("next=/roadmaps", donnees["login_url"])
+        self.assertIsNone(donnees["sso_logout_url"])
+        with self.client.session_transaction() as sess:
+            self.assertNotIn("admin_logged_in", sess)
+            self.assertNotIn("admin_role", sess)
+            self.assertEqual(sess.get("_csrf_token"), "jeton-page")
+        # Une page protégée redemande la connexion.
+        self.assertEqual(self.client.get("/admin/").status_code, 302)
+
+    def test_deconnexion_json_refuse_un_retour_externe(self):
+        login_admin(self.client)
+        reponse = self.client.get(
+            "/admin/logout?next=//evil.example/x",
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(reponse.status_code, 200)
+        self.assertNotIn("evil.example", reponse.get_json()["login_url"])
 
     def test_deconnexion_passe_par_la_route_historique(self):
         login_admin(self.client)

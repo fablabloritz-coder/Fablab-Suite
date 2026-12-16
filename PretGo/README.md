@@ -998,6 +998,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.38.1 — 2026-12-16
+
+#### Quitter le poste sans redirection
+
+- « Quitter le poste » ferme toujours la session côté serveur, mais la page en cours reste affichée : un bandeau confirme « Le poste est verrouillé. La session est fermée. » avec un bouton Connexion qui ramène sur la même page après reconnexion.
+- Le menu compte repasse en non connecté sans recharger la page ; sur un poste de comptoir, la déclaration de personne reste disponible et la sortie admin devient « Connexion administrateur ».
+- Les écritures protégées redemandent la connexion comme avant, y compris depuis la page laissée ouverte ; le jeton CSRF de la page est conservé sans marqueur d'administration.
+
+---
+
 ### v1.38.0 — 2026-12-16
 
 #### Accès admin réglable par action

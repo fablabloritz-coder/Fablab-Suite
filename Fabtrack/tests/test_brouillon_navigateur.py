@@ -499,7 +499,7 @@ class BrouillonNavigateurTests(unittest.TestCase):
 
 
     def test_quitter_le_poste_confirme_coupe_la_session_et_vide_les_brouillons(self):
-        """Menu « Quitter le poste » : Annuler garde tout, confirmer coupe et efface."""
+        """« Quitter le poste » : Annuler garde tout ; confirmer reste sur la page."""
         page = self.browser.new_page(viewport={"width": 1440, "height": 900})
         capture_dir = os.environ.get("FABSUITE_CAPTURE_DIR")
         try:
@@ -543,14 +543,24 @@ class BrouillonNavigateurTests(unittest.TestCase):
                 )
             )
 
-            # Confirmer : session coupée, retour connexion, brouillons effacés.
+            # Confirmer : la page reste affichée avec le message, le menu
+            # repasse en non connecté et les brouillons sont effacés.
             page.click(".fs-profil-bouton")
             page.wait_for_selector(".fs-profil-menu:not([hidden])")
             page.click("[data-fs-quitter-poste]")
             page.wait_for_selector("dialog.fs-verrou[open]")
             page.click("dialog.fs-verrou [data-fs-verrou-confirmer]")
-            page.wait_for_url("**/admin/login**", timeout=15000)
-            page.wait_for_load_state("networkidle")
+            page.wait_for_selector("[data-fs-sortie]", timeout=15000)
+            self.assertIn("/missions/", page.url)
+            self.assertNotIn("/admin/login", page.url)
+            self.assertIn(
+                "Le poste est verrouillé. La session est fermée.",
+                page.locator("[data-fs-sortie]").inner_text(),
+            )
+            if capture_dir:
+                page.screenshot(
+                    path=os.path.join(capture_dir, "apres-quitter-poste.png")
+                )
             restants = page.evaluate(
                 """() => ({
                   session: Object.keys(sessionStorage)
@@ -561,15 +571,38 @@ class BrouillonNavigateurTests(unittest.TestCase):
             )
             self.assertEqual(restants, {"session": [], "local": []})
 
+            # Le menu compte propose la reconnexion vers la page courante.
+            page.click(".fs-profil-bouton")
+            page.wait_for_selector(".fs-profil-menu:not([hidden])")
+            self.assertIn("Non connecté", page.locator(".fs-profil-menu").inner_text())
+            lien = page.locator(
+                ".fs-profil-menu a:has-text('Se connecter')"
+            ).first
+            self.assertIn("/admin/login", lien.get_attribute("href"))
+            self.assertIn("missions", lien.get_attribute("href"))
+
             # La session est bien fermée côté serveur : écriture refusée.
-            statut = page.evaluate(
-                """() => fetch('/api/preparateurs', {
-                  method: 'POST',
-                  headers: {'Content-Type': 'application/json'},
-                  body: '{}'
-                }).then(r => r.status)"""
+            # Requête hors page pour ne pas déclencher le repli 401 existant
+            # de l'application, qui renvoie normalement vers la connexion.
+            refus = page.context.request.post(
+                self.base + "/api/preparateurs",
+                data="{}",
+                headers={"Content-Type": "application/json"},
             )
-            self.assertEqual(statut, 401)
+            self.assertEqual(refus.status, 401)
+            self.assertIn("/missions/", page.url)
+
+            # Le bouton Connexion ramène sur la même page après connexion.
+            cible = page.locator(
+                "[data-fs-sortie] a.fs-sortie-lien"
+            ).get_attribute("href")
+            self.assertIn("/admin/login", cible)
+            self.assertIn("missions", cible)
+            page.goto(self.base + cible)
+            self.assertIn("next=", page.url)
+            self._connexion(page)
+            page.wait_for_url("**/missions/**", timeout=15000)
+            self.assertIn("/missions/", page.url)
         finally:
             page.close()
 

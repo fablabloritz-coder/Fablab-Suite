@@ -325,6 +325,39 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.assertIn("/admin/login", self._localiser(response))
         self.assertFalse(self._session().get("admin_logged_in"))
 
+    def test_deconnexion_json_en_mode_sso_expose_le_fournisseur(self):
+        self._mode()
+        login_admin(self.client)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+
+        response = self.client.get(
+            "/admin/logout?next=/admin/",
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["sso_logout_url"], URL_DECONNEXION)
+        self.assertFalse(self._session().get("admin_logged_in"))
+
+    def test_deconnexion_json_en_mode_secours_reste_locale(self):
+        self._mode(False)
+        login_admin(self.client)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+
+        response = self.client.get(
+            "/admin/logout?next=/admin/",
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertIsNone(payload["sso_logout_url"])
+        self.assertIn("/admin/login", payload["login_url"])
+        self.assertFalse(self._session().get("admin_logged_in"))
+
     # ── Non-régression des rôles et du portail ─────────────────────────────
 
     def test_role_inconnu_refuse(self):

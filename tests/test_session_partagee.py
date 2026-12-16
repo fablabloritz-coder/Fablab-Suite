@@ -166,6 +166,28 @@ class SharedSessionTests(unittest.TestCase):
         with client_b.session_transaction() as local:
             self.assertNotIn("admin_logged_in", local)
 
+    def test_deconnexion_json_supprime_le_cookie_et_ferme_b(self):
+        client_a = self._login(self.a)
+        valeur = self._shared_value(client_a)
+        client_b, avant = self._send(self.b, valeur)
+        self.assertEqual(avant.status_code, 200)
+
+        sortie = client_a.get(
+            "/admin/logout?next=/secret",
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(sortie.status_code, 200)
+        self.assertTrue(sortie.get_json()["ok"])
+        self.assertTrue(self._deleted(sortie))
+        self.assertIsNone(client_a.get_cookie(auth.shared_session_cookie_name()))
+
+        client_b.delete_cookie(auth.shared_session_cookie_name())
+        apres = client_b.get("/secret")
+        self.assertEqual(apres.status_code, 302)
+        with client_a.session_transaction() as local:
+            self.assertNotIn("admin_logged_in", local)
+
     def test_copie_du_cookie_reste_valide_jusqu_a_expiration(self):
         """Une copie volée survit à la déconnexion : d'où la durée limitée.
 

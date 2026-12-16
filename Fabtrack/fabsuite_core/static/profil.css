@@ -392,3 +392,69 @@
     background: #c93c4a;
     color: #fff;
 }
+
+/* ── Message après « Quitter le poste » (commun aux cinq apps) ─────────── */
+
+.fs-sortie {
+    position: fixed;
+    left: 50%;
+    bottom: 1.25rem;
+    transform: translateX(-50%);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    flex-wrap: wrap;
+    max-width: min(42rem, calc(100vw - 2rem));
+    padding: 0.7rem 0.75rem 0.7rem 1rem;
+    border-radius: 0.65rem;
+    background: #212529;
+    color: #fff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.9rem;
+    line-height: 1.35;
+}
+
+.fs-sortie-texte {
+    flex: 1 1 auto;
+    font-weight: 600;
+}
+
+.fs-sortie-lien {
+    padding: 0.3rem 0.6rem;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 0.45rem;
+    color: #ffb38a;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.fs-sortie-lien:hover,
+.fs-sortie-lien:focus-visible {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+}
+
+.fs-sortie-fermer {
+    padding: 0.3rem 0.5rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: transparent;
+    color: #ced4da;
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.fs-sortie-fermer:hover,
+.fs-sortie-fermer:focus-visible {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+}
+
+[data-fs-connexion][hidden],
+[data-fs-compte-connecte][hidden],
+[data-fs-quitter-poste][hidden] {
+    display: none !important;
+}

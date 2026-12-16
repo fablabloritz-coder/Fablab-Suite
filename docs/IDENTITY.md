@@ -190,6 +190,13 @@ les routes historiques `/admin/login` et `/admin/logout` : seule la sortie du
 sélecteur passe par un alias qui redirige vers `/admin/logout`, pour ne pas
 dupliquer le traitement de déconnexion.
 
+« Quitter le poste » ferme toujours la session côté serveur et le cookie
+partagé, mais la page en cours reste affichée : un bandeau confirme que le poste
+est verrouillé et que la session est fermée, et le menu repasse en non connecté
+avec un lien Connexion qui revient sur la même page après reconnexion. En SSO
+actif, la fin de session du fournisseur FabDesk reste une redirection vers le
+fournisseur.
+
 ## 6. Postes de comptoir
 
 Un poste de comptoir est un ordinateur partagé — comptoir des prêts, poste

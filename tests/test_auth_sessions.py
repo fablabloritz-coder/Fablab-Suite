@@ -538,6 +538,84 @@ class AdminUnlockTests(unittest.TestCase):
         self.assertIn("/admin/login", location)
         self.assertIn("deconnexion=1", location)
 
+    def test_deconnexion_json_garde_la_page_et_ferme_la_session(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        client = self.app.test_client()
+        self._login(client)
+        with client.session_transaction() as session:
+            session["_csrf_token"] = "jeton-page"
+
+        response = client.get(
+            "/admin/logout?next=/secret",
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(
+            payload["message"],
+            "Le poste est verrouillé. La session est fermée.",
+        )
+        login = urlsplit(payload["login_url"])
+        self.assertEqual(login.path, "/admin/login")
+        self.assertEqual(parse_qs(login.query).get("next"), ["/secret"])
+        self.assertIsNone(payload["sso_url"])
+        self.assertIsNone(payload["sso_logout_url"])
+
+        # Session administrateur fermée, jeton CSRF de la page conservé pour
+        # que la prochaine écriture redemande la connexion.
+        with client.session_transaction() as session:
+            self.assertNotIn("admin_logged_in", session)
+            self.assertNotIn("session_version", session)
+            self.assertEqual(session.get("_csrf_token"), "jeton-page")
+
+        protected = client.get("/secret")
+        self.assertEqual(protected.status_code, 302)
+        self.assertIn("/admin/login", protected.headers["Location"])
+        self.assertIn("next=/secret", protected.headers["Location"])
+
+    def test_deconnexion_json_expose_la_fin_de_session_sso_seulement_si_actif(self):
+        import fabsuite_core.oidc as oidc_module
+        import fabsuite_core.sso_mode as sso_module
+
+        client = self.app.test_client()
+        self._login(client)
+        with patch.object(
+            oidc_module, "configuration_depuis_env", return_value=object()
+        ), patch.object(
+            oidc_module, "url_deconnexion", return_value="https://idp.example/logout"
+        ), patch.object(
+            sso_module, "etat_actuel", return_value=sso_module.STATE_SSO
+        ):
+            actif = client.get(
+                "/admin/logout?next=/secret",
+                headers={"Accept": "application/json"},
+            )
+        self.assertEqual(actif.status_code, 200)
+        self.assertEqual(
+            actif.get_json()["sso_logout_url"],
+            "https://idp.example/logout",
+        )
+
+        client = self.app.test_client()
+        self._login(client)
+        with patch.object(
+            oidc_module, "configuration_depuis_env", return_value=object()
+        ), patch.object(
+            oidc_module, "url_deconnexion", return_value="https://idp.example/logout"
+        ), patch.object(
+            sso_module, "etat_actuel", return_value=sso_module.STATE_SECOURS
+        ):
+            secours = client.get(
+                "/admin/logout?next=/secret",
+                headers={"Accept": "application/json"},
+            )
+        self.assertEqual(secours.status_code, 200)
+        self.assertIsNone(secours.get_json()["sso_logout_url"])
+        self.assertIn("/admin/login", secours.get_json()["login_url"])
+
     def test_valeur_zero_desactive_le_verrou(self):
         with patch.dict(os.environ, {self.ENV: "0"}):
             client = self.app.test_client()
