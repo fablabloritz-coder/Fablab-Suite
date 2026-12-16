@@ -112,9 +112,11 @@
                     <li class="nav-item">
                         <a class="nav-link pg-onglet" href="{{ url_for('core.historique') }}"><i class="bi bi-clock-history" aria-hidden="true"></i>Historique</a>
                     </li>
+                    {% if pronote_enabled %}
                     <li class="nav-item">
                         <a class="nav-link pg-onglet" href="{{ url_for('tournee.index') }}" title="Tournée du jour (connexion requise)"><i class="bi bi-signpost-split" aria-hidden="true"></i>Tournée</a>
                     </li>
+                    {% endif %}
                 </ul>
 
                 {# Actions : fond plein, icone + libelle, 32 px, rayon 8 px. #}
@@ -163,8 +165,10 @@
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('personnes.personnes') }}">
                                 <i class="bi bi-people-fill"></i> Personnes</a></li>
+                            {% if pronote_enabled %}
                             <li><a class="dropdown-item" href="{{ url_for('annuaire.synchronisation') }}">
                                 <i class="bi bi-arrow-repeat"></i> Synchro annuaire</a></li>
+                            {% endif %}
                             <li><a class="dropdown-item" href="{{ url_for('inventaire.inventaire') }}">
                                 <i class="bi bi-pc-display"></i> Matériel</a></li>
                             <li><hr class="dropdown-divider"></li>

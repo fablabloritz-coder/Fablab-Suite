@@ -49,6 +49,8 @@ services:
       PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      # Intégration Pronote : coupée par défaut (réactiver avec 1).
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
       # Connexion unique FabDesk : commun + client/URL propres à PretGo.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.

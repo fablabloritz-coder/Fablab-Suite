@@ -31,7 +31,12 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from annuaire_sync import SourcePerson
-from pronote_config import CONFIGURE_HINT, PronoteConfigError
+from pronote_config import (
+    CONFIGURE_HINT,
+    PRONOTE_DISABLED_MESSAGE,
+    PronoteConfigError,
+    pronote_enabled,
+)
 from pronote_tournee import (
     PronoteNotConfigured,
     PronoteUnavailable,
@@ -271,6 +276,10 @@ def fetch_students(day: Optional[dt.date] = None) -> AnnuaireEleves:
     n'est levée que si aucune classe n'a pu être lue, avec un message qui
     distingue un vrai refus de droit d'une réponse Pronote inattendue.
     """
+    if not pronote_enabled():
+        raise AnnuaireUnavailable(
+            PRONOTE_DISABLED_MESSAGE, code="feature_disabled"
+        )
     day = day or dt.date.today()
     try:
         client = build_client(detailed=True)

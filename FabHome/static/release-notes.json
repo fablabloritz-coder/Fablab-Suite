@@ -1,13 +1,22 @@
 {
   "history": [
     {
+      "version": "1.45.4",
+      "date": "2026-12-16",
+      "title": "Raccourci et bandeau Pronote masqués par défaut",
+      "notes": [
+        "Le raccourci Pronote n'est plus installé ni affiché (un raccourci existant reste conservé en base) et le bandeau PretGo n'émet plus d'appel.",
+        "Réactivation par FABSUITE_PRONOTE_ENABLED=1 puis redémarrage."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.45.4"
+    },
+    {
       "version": "1.45.3",
       "date": "2026-12-16",
       "title": "Identification admin unique",
       "notes": [
         "Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.45.3"
+      ]
     },
     {
       "version": "1.45.2",

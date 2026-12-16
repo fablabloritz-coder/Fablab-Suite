@@ -44,6 +44,8 @@ from flask import (
 )
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from .pronote import enabled as pronote_enabled
+
 logger = logging.getLogger(__name__)
 
 LEVEL_FREE = "free"
@@ -55,6 +57,11 @@ LEVEL_LABELS = {
     LEVEL_CHECKED: "Coché",
     LEVEL_LOCKED: "Toujours protégé",
 }
+
+PRONOTE_ACTION_IDS = frozenset({
+    "pretgo.tournee.refresh",
+    "pretgo.annuaire.sync",
+})
 
 POLICY_ENV = "FABSUITE_ACCESS_POLICY_FILE"
 POLICY_FILENAME = "access_policy.json"
@@ -345,7 +352,7 @@ ACTIONS = (
     _action(
         "pretgo.settings",
         "pretgo",
-        "Réglages (Pronote, Zebra, rappels par mail)",
+        "Réglages (Zebra, rappels par mail)",
         LEVEL_CHECKED,
     ),
     _action(
@@ -806,6 +813,8 @@ def politique_complete(chemin=None):
         rows = []
         for entry in ACTIONS:
             if entry["app"] != app_id:
+                continue
+            if entry["id"] in PRONOTE_ACTION_IDS and not pronote_enabled():
                 continue
             level = (
                 LEVEL_LOCKED

@@ -14,6 +14,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from annuaire_sync import apply_selected, build_diff
 from pronote_annuaire import AnnuaireUnavailable, fetch_students
 from pronote_config import PRONOTE_SETTINGS_PATH, describe_sources
+from pronote_gate import pronote_html_required
 from utils import admin_required, get_app_db
 
 bp = Blueprint('annuaire', __name__)
@@ -58,6 +59,7 @@ def _resume(result) -> str:
 
 @bp.route('/annuaire/synchronisation')
 @admin_required
+@pronote_html_required('personnes.personnes')
 def synchronisation():
     conn = get_app_db()
     preparer = request.args.get('preparer') == '1'
@@ -96,6 +98,7 @@ def synchronisation():
 
 @bp.route('/annuaire/synchronisation/appliquer', methods=['POST'])
 @admin_required
+@pronote_html_required('personnes.personnes')
 def appliquer():
     conn = get_app_db()
     selection = request.form.getlist('lignes')

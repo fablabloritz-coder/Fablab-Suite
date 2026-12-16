@@ -289,13 +289,24 @@ class HealthReportCasesTest(unittest.TestCase):
         self.assertIn("reparer l'environnement", [b["label"].lower() for b in controle["buttons"]])
 
     def test_droits_pronote_nomment_le_droit_et_qui_le_donne(self):
+        import os
+        from unittest import mock
         # Ligne reellement ecrite par PretGo (le message d'interface, lui,
         # n'est jamais journalise).
         logs = (
             "2026-12-07 08:12:03 [WARN] Annuaire Pronote : lecture des classes "
             "refusée : HTTP 403 Forbidden"
         )
-        controle = _controle(_rapport(pretgo_logs=logs), "rights")
+        controle = _controle(
+            _rapport(
+                env_text=(
+                    "FABSUITE_OIDC_ENABLED=0\n"
+                    "FABSUITE_PRONOTE_ENABLED=1\n"
+                ),
+                pretgo_logs=logs,
+            ),
+            "rights",
+        )
 
         self.assert_blocage(
             controle,
@@ -305,9 +316,39 @@ class HealthReportCasesTest(unittest.TestCase):
         )
         self.assertIn("consultation des eleves", _normalise(controle["cause"]))
 
+    def test_pronote_masque_par_defaut_dans_le_journal_de_sante(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
+            rapport = _rapport(
+                pretgo_logs=(
+                    "Annuaire Pronote : lecture des classes refusée : HTTP 403 "
+                    "Pronote n'est pas configure"
+                )
+            )
+        self.assertNotIn("pronote", json.dumps(rapport["checks"]).lower())
+
+    def test_pronote_suit_le_fichier_env_du_serveur(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "1"}):
+            rapport = _rapport(
+                env_text=(
+                    "FABSUITE_OIDC_ENABLED=0\n"
+                    "FABSUITE_PRONOTE_ENABLED=0\n"
+                ),
+                pretgo_logs="Annuaire Pronote : lecture des classes refusée",
+            )
+        self.assertNotIn("pronote", json.dumps(rapport["checks"]).lower())
+
     def test_pronote_non_configure_dit_ou_le_renseigner(self):
         controle = _controle(
-            _rapport(pretgo_logs="Pronote n'est pas configure dans PretGo."), "rights"
+            _rapport(
+                env_text=(
+                    "FABSUITE_OIDC_ENABLED=0\n"
+                    "FABSUITE_PRONOTE_ENABLED=1\n"
+                ),
+                pretgo_logs="Pronote n'est pas configure dans PretGo.",
+            ),
+            "rights",
         )
 
         self.assert_blocage(controle, "n'est pas configure", "Ouvrir la connexion Pronote", "open-pretgo")

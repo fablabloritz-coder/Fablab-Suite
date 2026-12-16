@@ -1,13 +1,22 @@
 {
   "history": [
     {
+      "version": "2.23.4",
+      "date": "2026-12-16",
+      "title": "Socle partagé : drapeau Pronote désactivé par défaut",
+      "notes": [
+        "Nouveau module fabsuite_core/pronote.py partagé (FABSUITE_PRONOTE_ENABLED=0 par défaut) et libellé des réglages sans mention Pronote.",
+        "Aucun changement fonctionnel pour les écrans FabInventory ; copies fabsuite_core alignées."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.23.4"
+    },
+    {
       "version": "2.23.3",
       "date": "2026-12-16",
       "title": "Identification admin unique",
       "notes": [
         "Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.23.3"
+      ]
     },
     {
       "version": "2.23.2",

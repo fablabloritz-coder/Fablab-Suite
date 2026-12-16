@@ -20,6 +20,22 @@ from typing import Any, Mapping, Optional
 from urllib.parse import urlparse
 
 import database
+from fabsuite_core import pronote as _pronote_feature
+
+PRONOTE_FEATURE_ENV = _pronote_feature.ENV_VAR
+PRONOTE_DISABLED_MESSAGE = _pronote_feature.DISABLED_MESSAGE
+
+
+def pronote_enabled() -> bool:
+    """Drapeau partagé, désactivé par défaut, surchargeable par la config Flask."""
+    try:
+        from flask import current_app, has_app_context
+        if has_app_context():
+            return _pronote_feature.app_enabled(current_app.config)
+    except Exception:  # noqa: BLE001 - hors requete Flask, lire l'environnement
+        pass
+    return _pronote_feature.enabled()
+
 
 SETTING_URL = "pronote_url"
 SETTING_USERNAME = "pronote_username"

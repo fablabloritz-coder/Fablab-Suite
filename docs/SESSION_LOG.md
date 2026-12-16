@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Intégration Pronote coupée par défaut dans toute la suite
+
+**Objectif** : après la réponse d'Index Education sur l'API Pronote non documentée, couper tous les canaux sortants et l'affichage lié à Pronote dans PretGo, FabBoard, FabHome et le centre de contrôle/GUI, sans supprimer le code, les routes, les tables ni les données, et en gardant une réactivation simple.
+
+**Fait**
+- Socle `fabsuite_core/pronote.py` (cinq copies identiques) : drapeau partagé `FABSUITE_PRONOTE_ENABLED` désactivé par défaut, valeurs vraies `1/true/yes/on/oui`, lu à chaque appel depuis l'environnement ou la config Flask ; message neutre `Cette fonctionnalité est désactivée.` et code JSON `feature_disabled`.
+- PretGo : `pronote_config.py` et `pronote_gate.py` (`pronote_html_required` redirige avec flash, `pronote_api_required` répond `503`) ; gardes basses dans `pronote_tournee`, `pronote_connection_test`, `pronote_annuaire`, `menus_service`, `tournee_service` ; routes `annuaire`, `personnes` (import Pronote), `tournee.*`, `admin` (enregistrement et test Pronote refusés) et `api_pronote` (503, pas d'avertissement de jeton) gardées ; onglet Tournée, boutons d'import Pronote, bouton et section `#section-pronote` masqués ; sources d'import Pronote neutralisées.
+- FabBoard : widgets `pretgo_tournee` et `pretgo_menus` retirés de la liste disponible, des slides servies/rendues, de la création et de la génération de démo ; une slide devenue vide après filtrage quitte la rotation sans être supprimée ; les associations existantes restent en base et sont préservées à la mise à jour même si un widget visible réutilise leur position (pas de collision `UNIQUE`) ; proxies `/api/pretgo/*` en `503` sans appel à PretGo ni Pronote.
+- FabHome : raccourci Pronote exclu des raccourcis par défaut, filtré des vues, de l'édition et des compteurs, sans suppression en base ; bandeau PretGo de l'accueil coupé sans appel.
+- Centre de contrôle/GUI : contrôle « Droits d'accès Pronote » et problèmes `pronote-unreachable` omis quand désactivé ; le drapeau est lu dans le fichier d'environnement du serveur (transmis par le GUI) et non plus seulement dans l'environnement local ; `_repair_pronote` ne lit plus les logs ; lien PretGo vers `/admin/reglages` ; actions Pronote masquées de la page `/acces-admin` ; libellé partagé `access_policy.py` « Réglages (Zebra, rappels par mail) » dans les cinq copies.
+- Configuration : `FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}` dans `docker-compose.yml` et dans les compose autonomes `FabHome/docker-compose.yml`, `PretGo/docker-compose.yml`, `FabBoard/docker-compose.yml` ; `.env.example`, `PretGo/.env.example`, `FabBoard/.env.example`, `fabsuite-ubuntu.env.example` documentent le drapeau et la réactivation par `FABSUITE_PRONOTE_ENABLED=1` puis redémarrage ; README et notes `ANNUAIRE_SYNC_PRETGO.md` / `MENUS_SOURCES_PRETGO.md` / `APPLICATIONS.md` annotés.
+- Tests : nouveau `PretGo/tests/test_pronote_desactive.py` (8 tests, dont page `/personnes` et actions `/acces-admin`) ; tests de masquage, mise à jour avec collision et démo FabBoard ; tests de masquage FabHome ; tests racine centre de contrôle/réparations adaptés et complétés (drapeau lu depuis `env_text` / fichier serveur) ; anciens tests Pronote activent explicitement le drapeau.
+- Playwright avant/après (worktree `e2c4905` contre arbre courant) : `docs/captures/pronote-off/` (PretGo accueil/personnes/import/réglages, FabBoard slides/sélecteur de widgets/paramètres, FabHome accueil/raccourcis) ; `avant` montre les éléments Pronote, `après` ne les montre plus, aucune requête externe vers Pronote.
+- Versions : FabHome 1.45.4, Fabtrack 2.29.1, PretGo 1.38.4, FabBoard 3.24.4, FabInventory 2.23.4 ; notes et changelogs README synchronisés.
+
+**Limites**
+- La réactivation n'est pas testée sur un compte Pronote réel ; les tests existants la couvrent avec des passerelles simulées.
+- Captures limitées aux interfaces web PretGo, FabBoard et FabHome : le centre de contrôle/GUI (Tkinter) n'est pas capturé par Playwright.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 tests, copies `fabsuite_core` identiques), `git diff --check`.
+- PretGo : `test_pronote_desactive` (8 tests), `test_access_policy` (5 tests), suite ciblée Pronote/tournée (264 tests) OK ; suite complète 525 tests avec les 9 échecs connus sous Windows (`test_page_500_en_francais_sans_base` et 8 sous-tests `test_droits_comptoir` qui passent seuls).
+- FabBoard : suite complète 297 tests OK ; FabHome : `test_launcher` + `test_access_policy` (90 tests) OK (suite complète 7 échecs d'environnement : agent de mots de passe, port/TLS, santé) ; Fabtrack : `test_access_policy` (22 tests) OK ; FabInventory : `run_all.py` 55 modules OK.
+- Racine : tests ciblés santé/réparations/SSH/notifications 397 tests, nouveaux tests Pronote OK ; seuls les échecs d'environnement Windows connus subsistent (helper bash/WSL, chemins et nettoyage temporaire).
+- Playwright avant/après : rapports `docs/captures/pronote-off/` (aucune requête vers un domaine Pronote, éléments Pronote absents du texte visible après, 17 widgets FabBoard au lieu de 19).
+- CI de la PR et bêta `servlefchr` : à compléter.
+
 ## 2026-12-16 — Exports CSV/PDF branchés sur la confirmation admin
 
 **Objectif** : appliquer aux téléchargements CSV/PDF la politique d'accès admin existante (action « Exporter les données depuis un écran (CSV, PDF) »), avec fenêtre de confirmation, mot de passe admin et jeton court signé lié à l'action, sur les cinq applications.

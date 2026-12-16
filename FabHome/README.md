@@ -82,6 +82,13 @@ personnalisé, bandeau « ce qui presse aujourd'hui », tuiles des quatre outils
 (PretGo, Fabtrack, FabBoard, FabInventory) puis raccourcis web. La page est
 pensée pour 1440 px comme pour un téléphone (390 px).
 
+**Intégration Pronote désactivée par défaut.** Le bandeau du jour lié à l'API
+PretGo `/api/fabsuite/tournee` est masqué sans appel réseau, et le raccourci
+Pronote n'est ni installé ni affiché (un raccourci déjà présent en base reste
+conservé et masqué). Pour réactiver : `FABSUITE_PRONOTE_ENABLED=1` dans le
+fichier d'environnement de la suite (`fabsuite-ubuntu.env` en stable, `.env` du
+dossier bêta pour `servlefchr`) puis redémarrage de la suite.
+
 **Bandeau du jour.** Il interroge PretGo en lecture seule
 (`GET /api/fabsuite/tournee`, jeton `PRETGO_API_TOKEN`) et n'affiche qu'une
 ligne : le nombre de prêts en retard, avec un bouton « Ouvrir PretGo ». Si
@@ -93,6 +100,7 @@ périmée n'est réutilisée.
 
 | Variable | Rôle |
 |---|---|
+| `FABSUITE_PRONOTE_ENABLED` | Active le bandeau PretGo et le raccourci Pronote (`0` par défaut) |
 | `PRETGO_URL` | URL de PretGo côté serveur (`http://pretgo:5000` en Docker) |
 | `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps, généré par le déploiement |
 | `FABHOME_PRETGO_TIMEOUT` | Délai maximal de l'appel, en secondes (0,5 à 10) |
@@ -119,9 +127,11 @@ gardent leur comportement, et les raccourcis web ne sont pas concernés : seules
 les tuiles portent `data-suite-tab`. Le `target` d'origine reste en repli si le
 script ne peut pas agir.
 
-**Raccourcis.** À la première ouverture, six raccourcis de départ sont
-installés en base (table `shortcuts`) : Pronote, Mon Bureau Numérique, GitHub
-FabLab, FabDesk, pc21.fr et la messagerie. Ce sont des destinations à adapter.
+**Raccourcis.** À la première ouverture, cinq raccourcis de départ sont
+installés en base (table `shortcuts`) : Mon Bureau Numérique, GitHub FabLab,
+FabDesk, pc21.fr et la messagerie. Le raccourci Pronote n'est plus installé ni
+affiché tant que l'intégration est coupée ; `FABSUITE_PRONOTE_ENABLED=1` le
+réactive. Ce sont des destinations à adapter.
 Un admin connecté voit une tuile « Ajouter un raccourci » dans chaque groupe
 visible, qui ouvre `/raccourcis` : ajout, renommage, changement d'adresse,
 suppression, ordre et changement de groupe y sont possibles. Seules les
@@ -287,6 +297,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.45.4 — 2026-12-16
+
+#### Raccourci et bandeau Pronote masqués par défaut
+
+- Le raccourci Pronote n'est plus installé ni affiché (un raccourci existant reste conservé en base) et le bandeau PretGo n'émet plus d'appel.
+- Réactivation par FABSUITE_PRONOTE_ENABLED=1 puis redémarrage.
+
+---
 
 ### v1.45.3 — 2026-12-16
 
