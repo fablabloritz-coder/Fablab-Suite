@@ -270,6 +270,18 @@
     });
   }
 
+  function afficherDocument(html, url) {
+    // Reproduit la page HTML renvoyée par le serveur (erreur de validation,
+    // formulaire d'authentification, etc.) comme le ferait le navigateur pour
+    // un envoi natif, au lieu de recharger et de perdre le message.
+    if (url && url !== window.location.href) {
+      try { window.history.replaceState(null, "", url); } catch (e) {}
+    }
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
   async function envoyerFormulaire(form, submitter) {
     var action = form.getAttribute("action") || window.location.href;
     var body = new FormData(form);
@@ -282,7 +294,8 @@
         credentials: "same-origin",
         body: body,
         headers: {
-          "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"
+          "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+          "X-Requested-With": "XMLHttpRequest"
         },
       });
       var type = reponse.headers.get("content-type") || "";
@@ -297,6 +310,10 @@
             window.alert(data.error || "Enregistrement impossible.");
             return;
           }
+        }
+        if (type.indexOf("text/html") !== -1) {
+          afficherDocument(await reponse.text(), reponse.url);
+          return;
         }
         window.location.reload();
         return;
@@ -313,6 +330,10 @@
         window.location.href = "/admin/login?next=" + encodeURIComponent(
           window.location.pathname + window.location.search
         );
+        return;
+      }
+      if (type.indexOf("text/html") !== -1) {
+        afficherDocument(await reponse.text(), reponse.url);
         return;
       }
       window.alert((erreur && erreur.error) || "Enregistrement impossible.");

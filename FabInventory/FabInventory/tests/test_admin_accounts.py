@@ -24,6 +24,11 @@ from werkzeug.security import generate_password_hash  # noqa: E402
 from tests.support import reset_temp_db  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 ADMIN_USER = "admin-test"
 ADMIN_PASSWORD = "admin-pass"
 

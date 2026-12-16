@@ -65,6 +65,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         cls.models = fabhome_models
 
         import app as app_module
+        from access_support import enable_auto_access
+        enable_auto_access(app_module.app)
 
         app_module.app.config['TESTING'] = True
         cls.app = app_module.app

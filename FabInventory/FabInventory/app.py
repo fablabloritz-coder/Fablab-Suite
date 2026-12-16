@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.22.2"
+APP_VERSION = "2.23.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -9557,8 +9557,16 @@ def fabsuite_status():
 # aucune exigence de connexion et ne touche à aucune route existante.
 from flask import Blueprint  # noqa: E402
 from fabsuite_core.profile import create_profile_blueprint  # noqa: E402
+from fabsuite_core.access_policy import (  # noqa: E402
+    create_access_blueprint,
+    init_access_policy,
+)
 
 app.register_blueprint(create_profile_blueprint())
+
+# Politique d'accès commune : page de réglages /acces-admin, API et
+# confirmation ponctuelle du mot de passe admin (vérifié sur le compte local).
+app.register_blueprint(create_access_blueprint())
 
 # Le composant cherche `fabsuite_admin.login` / `fabsuite_admin.logout`.
 # FabInventory garde ses routes historiques `/admin/login` et `/admin/logout` :
@@ -9599,6 +9607,107 @@ init_sso_mode(
     app,
     login_paths=("/admin/login",),
     mot_de_passe_par_defaut=_mot_de_passe_admin_par_defaut,
+)
+
+
+# ── POLITIQUE D'ACCÈS COMMUNE (identifiants d'action du document Steven) ────
+def _confirmer_mot_de_passe_admin_acces(password):
+    """Vérifie le mot de passe admin local sans toucher à la session."""
+    ip = _client_ip()
+    retry_after = _login_retry_after(ip)
+    if retry_after:
+        minutes = max(1, (retry_after + 59) // 60)
+        return False, (
+            "Trop de tentatives. Réessayez dans "
+            f"{minutes} minute{'s' if minutes > 1 else ''}."
+        )
+    db = get_db()
+    # Le compte de la session (admin secondaire ou compte historique `admin`),
+    # comme pour le changement de mot de passe et la connexion.
+    user, _ = _admin_du_changement(db)
+    if (
+        not user
+        or not user["is_active"]
+        or user["role"] != ROLE_ADMIN
+        or not check_password_hash(user["password_hash"], password or "")
+    ):
+        _record_login_failure(ip)
+        return False, "Mot de passe administrateur incorrect."
+    _clear_login_failures(ip)
+    return True, ""
+
+
+def _action_admin_settings():
+    """Le formulaire de changement de mot de passe reste un geste d'auth."""
+    if request.form.get("old_password") or request.form.get("new_password"):
+        return None
+    return "fabinventory.admin.space"
+
+
+FABINVENTORY_ACCESS_ROUTES = {
+    # Gestes quotidiens : masters, logiciels, préparation, feuille de route,
+    # snapshots, demandes d'installation par le lien prof.
+    "master_new": "fabinventory.master.create_edit",
+    "master_update": "fabinventory.master.create_edit",
+    "master_edit": "fabinventory.master.create_edit",
+    "master_followups": "fabinventory.master.create_edit",
+    "upload": "fabinventory.master.create_edit",
+    "master_software_manual_add": "fabinventory.master.software",
+    "api_flag": "fabinventory.preparation",
+    "preparation_list_save": "fabinventory.preparation",
+    "preparation_list_apply": "fabinventory.preparation",
+    "roadmap_apply_minimal_pack": "fabinventory.preparation",
+    "master_export_importants_checklist_save": "fabinventory.preparation",
+    "master_roadmap_from_importants": "fabinventory.preparation",
+    "roadmap_add_item": "fabinventory.roadmap.edit",
+    "roadmap_update_item": "fabinventory.roadmap.edit",
+    "roadmap_toggle_item": "fabinventory.roadmap.edit",
+    "minimal_pack_add_item": "fabinventory.roadmap.edit",
+    "minimal_pack_update_item": "fabinventory.roadmap.edit",
+    "snapshot_delete": "fabinventory.snapshot",
+    "api_prof_creer_demande": "fabinventory.request",
+    "api_prof_annuler_demande": "fabinventory.request",
+    # Proposés : suppressions et validation des demandes
+    "master_delete": "fabinventory.master.delete",
+    "master_software_manual_delete": "fabinventory.master.software.remove",
+    "roadmap_delete_item": "fabinventory.preparation.delete",
+    "minimal_pack_delete_item": "fabinventory.preparation.delete",
+    "preparation_list_delete": "fabinventory.preparation.delete",
+    "api_admin_update_demande": "fabinventory.request.review",
+    # Toujours protégés : espace admin
+    "admin_logiciels_add": "fabinventory.admin.catalog",
+    "admin_logiciels_edit": "fabinventory.admin.catalog",
+    "admin_logiciels_delete": "fabinventory.admin.catalog",
+    "admin_logiciels_version_add": "fabinventory.admin.catalog",
+    "admin_logiciels_version_delete": "fabinventory.admin.catalog",
+    "admin_logiciels_plugin_add": "fabinventory.admin.catalog",
+    "admin_logiciels_plugin_delete": "fabinventory.admin.catalog",
+    "admin_logiciels_alias_add": "fabinventory.admin.catalog",
+    "admin_logiciels_alias_delete": "fabinventory.admin.catalog",
+    "admin_profs_add": "fabinventory.admin.teacher_links",
+    "admin_profs_revoke": "fabinventory.admin.teacher_links",
+    "admin_profs_activate": "fabinventory.admin.teacher_links",
+    "admin_profs_regen": "fabinventory.admin.teacher_links",
+    "admin_wiki_save": "fabinventory.admin.space",
+    "admin_accounts_add": "fabinventory.admin.space",
+    "admin_accounts_password": "fabinventory.admin.space",
+    "admin_accounts_toggle": "fabinventory.admin.space",
+    "admin_audit_log": "fabinventory.admin.space",
+    "admin_settings": _action_admin_settings,
+    "admin_trash_purge": "fabinventory.admin.trash",
+    "admin_trash_restore": "fabinventory.admin.trash",
+    "admin_reindex_software": "fabinventory.admin.backup",
+    "admin_backup_restore": "fabinventory.admin.backup",
+}
+
+
+init_access_policy(
+    app,
+    app_name="fabinventory",
+    action_routes=FABINVENTORY_ACCESS_ROUTES,
+    fallback_file=os.path.join(os.path.dirname(DB_PATH), "access_policy.json"),
+    accent="#fea087",
+    confirm_password=_confirmer_mot_de_passe_admin_acces,
 )
 
 

@@ -998,6 +998,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.38.0 — 2026-12-16
+
+#### Accès admin réglable par action
+
+- Page /acces-admin : onglet PretGo, actions des prêts, réservations, personnes, inventaire, annuaire, liste rouge et réglages classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
+- Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+
+---
+
 ### v1.37.2 — 2026-12-15
 
 #### Le poste reste connecté toute la journée

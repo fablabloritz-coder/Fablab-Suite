@@ -32,6 +32,8 @@ class LayoutsPersonnalisesTests(unittest.TestCase):
         with mock.patch('sync_worker.start_sync_worker', return_value=None), \
              mock.patch('sync_worker.stop_sync_worker', return_value=None):
             import app as app_module
+            from access_support import enable_auto_access
+            enable_auto_access(app_module.app)
             app_module.app.config['TESTING'] = True
             app_module._db_initialized = True
             cls.app = app_module.app

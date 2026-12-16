@@ -27,6 +27,11 @@ from app import (  # noqa: E402
     init_db,
 )
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 
 class PreparationListsTests(unittest.TestCase):
     @classmethod

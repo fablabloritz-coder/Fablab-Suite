@@ -628,6 +628,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.24.0 — 2026-12-16
+
+#### Accès admin réglable par action
+
+- Page /acces-admin : onglet FabBoard, actions des diapos, médias, sources et du thème classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
+- Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+
+---
+
 ### v3.23.2 — 2026-12-15
 
 #### Le poste reste connecté toute la journée

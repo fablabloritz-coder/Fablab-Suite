@@ -6,6 +6,33 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Accès admin réglable : PretGo, FabInventory, FabBoard et FabHome branchés
+
+**Objectif** : `/acces-admin` agit dans les quatre autres applications comme dans FabTrack (libre, coché avec confirmation ponctuelle décochable, verrouillé non décochable avec cadenas et refus serveur), avec les défauts du document validé par Steven, sans toucher aux formulaires ni aux pages et sans brancher les exports CSV/PDF.
+
+**Fait**
+- `fabsuite_core` (cinq copies) : `access_policy.py` accepte un hook `confirm_password` et une configuration `FABSUITE_ACCESS_CONFIRM_PASSWORD`, reconnaît `Sec-Fetch-Mode` non `navigate`, accepte un mapping callable pour les réglages FabInventory ; `auth.py` ajoute un repli `BuildError` vers `/admin/login?next=...` ; `acces.js` envoie `X-Requested-With` sur les formulaires interceptés ; `acces.css` recentre la fenêtre modale avec `margin: auto` (FabBoard remet `* { margin: 0 }`).
+- Blueprints `create_access_blueprint()` enregistrés dans PretGo, FabBoard, FabHome et FabInventory ; assets `acces.css`/`acces.js` ajoutés aux gabarits de base (et à la checklist autonome FabInventory, avec son jeton CSRF).
+- Mappings : PretGo 52 routes (prêts, réservations, personnes, inventaire, annuaire, liste rouge, réglages), FabBoard 18 (diapos, médias, sources, thème), FabHome 46 (raccourcis, pages et widgets, applis de la Suite, services, profils, configuration ; aucune section « fonds »), FabInventory environ 51 + callable `admin_settings` (masters, feuille de route, demandes d'installation).
+- Choix prudents sur les ambiguïtés : PretGo `tournee.etablissement` → `pretgo.settings` ; FabHome `api_update_settings` → `fabhome.config.import_icon`, `/api/profiles/switch` → `fabhome.profile.display`, `/api/theme` libres, `tool_update` → `fabhome.suite_apps.manage` ; FabBoard `delete_all_slides` → `fabboard.slides.delete_all`, `generate_demo_slides` → `fabboard.demo`, `update_parametre`/`update_theme_config` → `fabboard.settings`.
+- Exemptions d'écriture : PretGo `password_reset.request_reset/form` ; FabBoard `api_slides.render_widget` (lecture POST) ; FabHome `api_suite_refresh_all` (lecture des manifestes) ; FabInventory `admin_login`, `admin_unlock`, `admin_password`, `admin_password_retry`, `api_compare` ; le changement de mot de passe admin (`old_password`/`new_password`) n'est pas soumis à la politique.
+- FabInventory garde son compte admin en base : hook `_confirmer_mot_de_passe_admin_acces()` vérifiant `admin_users` (rôle admin, actif, `check_password_hash`, limitation des tentatives) sans fermer la session.
+- Tests : `test_access_policy.py` dans les quatre applications (défauts du document, couverture des écritures, case refusée puis acceptée avec mot de passe/jeton, session conservée, verrou API `action_locked`, page `/acces-admin`, hook et `admin_settings`) ; dans FabInventory, un test dédié vérifie qu'un compte admin secondaire confirme avec son propre mot de passe ; helper `access_support.py` copié dans chaque dossier `tests/` pour ajouter le jeton des actions mappées aux tests métier existants ; contrat des cinq copies `fabsuite_core` à jour.
+- E2E `tests/e2e/test_acces_admin.py` : cinq tests (FabTrack + quatre applications), plus un contrôle FabInventory qu'un formulaire d'authentification exempté affiche bien son erreur HTML ; captures `docs/captures/acces-admin/1..10-*.png`, relues à l'œil.
+- Revue de code `freebuff_auditor` : historique complet des `static/release-notes.json` conservé (régénéré avec `--max-entries 0`), `acces.js` rend désormais le HTML 200/erreur renvoyé par le serveur au lieu de recharger (cas `/admin/settings` et `/admin/password` FabInventory), contrepartie de test du compte admin secondaire ajoutée, helper de test nettoyé, README des captures corrigé.
+- Versions et notes : FabTrack 2.28.0, FabBoard 3.24.0, PretGo 1.38.0, FabHome 1.45.0, FabInventory 2.23.0 ; notes de version (historique complet) et changelogs README synchronisés.
+
+**Vérifié**
+- `ruff check .`, `git diff --check`, `py_compile` des fichiers Python touchés, `PYTHONPATH="$PWD/tests" python -m unittest contract_fabsuite` (25 tests) : OK.
+- Tests métier : PretGo (512 tests, seul échec local préexistant `test_page_500_en_francais_sans_base` dû à `chmod 000` sous Windows), FabBoard 289 OK, FabHome 353 (7 échecs locaux environnementaux : `test_sante_de_l_application` 501, cinq `test_password_suite` socket Unix, `test_port_occupe_est_signale` socket Windows), FabInventory `tests/run_all.py` 54 modules OK, `test_access_policy.py` (5 tests, dont compte admin secondaire) et `test_admin_roles.py` (17 tests) OK.
+- E2E Chromium `test_acces_admin` : 5/5 OK (cinq onglets `/acces-admin`, fenêtre de confirmation avec saisie conservée pour une écriture par app, création effective après confirmation, erreur HTML du formulaire d'authentification FabInventory affichée sans recharger).
+- `node --check` sur `acces.js`, `release_notes_gen.py --check` et `changelog_gen.py --check` : OK sur les cinq applications.
+
+**Non vérifié**
+- Aucune écriture ni déploiement sur le serveur de Steven (tout est dans le dépôt) ; les captures sont celles du banc local à base temporaire.
+- `tests/test_release_versions.py` compare la version publiée au dernier tag : il reste rouge localement tant qu'`Auto release` n'a pas posé les nouveaux tags après la fusion (contrôle prévu après `Auto release`).
+- Les exports CSV/PDF ne sont pas branchés (classés « coché »), en attente de l'arbitrage de Steven.
+
 ## 2026-12-15 — Agent des mots de passe : vrais dossiers de données des apps
 
 **Objectif** : l'agent des mots de passe prend le propriétaire de sa socket sur les vrais dossiers de données des cinq applications, même quand le fichier d'environnement donne des chemins relatifs au dossier de chaque app.

@@ -9,7 +9,7 @@ from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.23.2"
+APP_VERSION = "3.24.0"
 
 
 def _health_check():
@@ -72,6 +72,7 @@ def register_blueprints(app):
     from routes.api_media import bp as media_bp
     from routes.api_dashboard import bp as dashboard_bp
     from routes.api_pretgo import bp as pretgo_bp, warn_if_token_missing
+    from fabsuite_core.access_policy import create_access_blueprint
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(slides_bp)
@@ -108,6 +109,10 @@ def register_blueprints(app):
     # Sélecteur de profil commun (pièce 3 du plan SSO) : gabarit, CSS, JS et
     # changement de profil. Inerte tant que le gabarit n'est pas inclus.
     app.register_blueprint(create_profile_blueprint())
+
+    # Politique d'accès commune : page de réglages /acces-admin, API et
+    # confirmation ponctuelle du mot de passe admin.
+    app.register_blueprint(create_access_blueprint())
 
     # Mode SSO / local / secours : en mode SSO, la page de connexion locale est
     # redirigée vers /oidc/login. Enregistré avant `init_admin_auth()` pour

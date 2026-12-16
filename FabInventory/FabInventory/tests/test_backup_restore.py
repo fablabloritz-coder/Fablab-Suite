@@ -35,6 +35,11 @@ from app import (  # noqa: E402
     init_db,
 )
 
+from tests.access_support import enable_auto_access  # noqa: E402
+enable_auto_access(
+    app, {"admin_settings": "fabinventory.admin.space"}
+)
+
 
 def _inventory_html(pc_name="PC-BACKUP", scan_date="28/11/2026 10:00"):
     payload = {
