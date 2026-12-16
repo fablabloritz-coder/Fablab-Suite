@@ -12082,3 +12082,49 @@ inventer de salle.
   visuelle sur le serveur bêta `servlefchr` après fusion.
 - Les parcours de suppression/modification avec avertissement stock n'ont pas
   été cliqués dans le navigateur (vérifiés par tests API et lecture du code).
+
+## 2026-12-16 — Déverrouillage admin unifié et checklist FabInventory
+
+**Fait**
+- `fabsuite_core/access_policy.py` et `fabsuite_core/auth.py` (cinq copies identiques) :
+  la garde des actions protégées, les exports CSV/PDF et le préflight
+  `/acces-admin/api/verifier` reconnaissent `admin_unlocked_at` posé par la
+  connexion locale, OIDC, la session partagée ou une confirmation réussie,
+  pendant `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 min par défaut, `0` désactive le
+  verrou). Une confirmation réussie pose ce déverrouillage ; les réponses de
+  fond (GET de poll/fetch) ne renvoient plus le cookie de session et ne peuvent
+  plus écraser un déverrouillage concurrent ; l'inactivité n'est rafraîchie
+  que par paliers sur les actions réelles.
+- FabInventory : `_admin_du_changement` accepte les sessions OIDC ; la page
+  `master/<id>/export/importants/checklist` (PDF, CSV, enregistrement) accepte
+  la confirmation admin comme les autres actions.
+- Agent des mots de passe bêta : `container_name` surchargeable
+  (`FABSUITE_ADMIN_AGENT_CONTAINER_NAME`, `fabsuite-admin-agent-beta` pour la
+  bêta) pour ne plus entrer en conflit avec le conteneur du stable. Les cinq
+  hashes admin de la bêta ont été resynchronisés sur ceux du stable (sauvegardes
+  `*.bak-20261216-sync-admin`).
+- PR #404 fusionnée dans `beta` (commit 7117310), puis bêta redéployée sur
+  `servlefchr`.
+
+**Vérifié**
+- FabInventory `tests/run_all.py` : 55 modules OK ; racine auth/session 62 OK,
+  contrat FabSuite 25 OK, tests agent/bêta ciblés OK ; FabHome 26 OK, FabBoard
+  5 OK, PretGo 12 OK, Fabtrack 28 OK.
+- Playwright `tests/e2e/test_acces_admin.py` : 6 scénarios OK (dont navigation
+  `/admin` → dashboard puis export sans nouvelle demande) ; smoke FabInventory
+  OK ; captures `docs/captures/acces-admin` mises à jour.
+- Navigateur local FabInventory : PDF/CSV checklist téléchargés sans modale
+  après connexion ; après expiration simulée, modale, mauvais mot de passe
+  refusé, bon mot de passe accepté puis CSV et PDF suivants sans nouvelle
+  demande après navigation.
+- Bêta `servlefchr` : FabInventory 2.23.4, `fabsuite-admin-agent-beta` healthy,
+  page `/master/11/export/importants/checklist` en 200, PDF et CSV en 200 avec
+  déverrouillage valide, préflight `requires_password=false`, puis `true` et
+  PDF en 403 après expiration simulée ; les cinq hashes admin bêta sont
+  identiques à ceux du stable.
+
+**Non vérifié**
+- La saisie du vrai mot de passe administrateur sur la bêta (mot de passe non
+  connu côté agent) : les hashes sont identiques au stable, la confirmation
+  réelle reste à faire par Steven. La bêta contient les masters 7, 11 et 13
+  (pas de master 5) ; la page testée est celle du master 11.
