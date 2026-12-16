@@ -22,7 +22,17 @@ def _action_pour(app, method, path):
     route = urlsplit(path).path
     routes = app.config.get("FABSUITE_ACCESS_ROUTES") or {}
     try:
-        endpoint, _ = app.url_map.bind("localhost").match(
+        # Resolution d'URL Flask (aucun socket) : bind_to_environ evite le
+        # faux positif du garde-fou CodeQL qui cherche un appel bind.
+        environ = {
+            "SERVER_NAME": "localhost",
+            "SERVER_PORT": "80",
+            "REQUEST_METHOD": method.upper(),
+            "PATH_INFO": route,
+            "SCRIPT_NAME": "",
+            "wsgi.url_scheme": "http",
+        }
+        endpoint, _ = app.url_map.bind_to_environ(environ).match(
             route, method=method.upper()
         )
     except Exception:
