@@ -12001,3 +12001,56 @@ inventer de salle.
 - Le déploiement Docker réel avec écriture dans `/suite-admin/run/` ; le
   fichier partagé sera créé au premier changement de case.
 - Les quatre autres applications n'ont pas encore de garde branchée.
+
+## 2026-12-16 — Fiabilisation du stock FabTrack, identification unique et icônes
+
+**Fait**
+- `Fabtrack/stock_logic.py` : référentiel d'unités harmonisé avec les
+  consommations (`g`, `m²`, `feuilles`, `pièces`), statuts centralisés
+  (`Déficit`, `Vide`, `Faible`, `OK`) avec la règle `quantité <= seuil` et
+  alerte systématique à 0 ou moins, conversions explicites planches/bobines,
+  estimations en planches/bobines.
+- Stock négatif accepté et conservé négatif, affiché en « Déficit » (badge,
+  filtre, tableau de bord, widget « Stock faible », notifications).
+- Un seul article actif par matériau : contrôle à la création/édition (409),
+  index unique partiel et migration au démarrage qui fusionne les doublons
+  existants sans perte (somme des quantités/seuils, mouvements déplacés,
+  doublon archivé avec note) et archive les articles d'unité incompatible.
+- Saisie d'article/mouvement en quantité de l'unité OU en surface
+  `(L × l) × nombre de planches` (m²) ou en bobines (g), avec aperçu exact ;
+  formulaire d'édition sans conversion cachée des seuils ni du prix, unité
+  verrouillée et changement d'unité/matériau refusé dès qu'il y a du stock.
+- Déductions de stock strictes et non silencieuses : surface calculée depuis
+  les dimensions injectée pour la déduction, avertissements visibles dans la
+  saisie, l'historique (modification/suppression), les statistiques
+  (correction de surface) et la suppression récente ; erreurs journalisées et
+  remontées, dates en heure locale, auteur enregistré.
+- Validations des saisies et erreurs JSON sur `/stock/api/...` (404/500),
+  fournisseur en PUT partiel avec nom vide refusé et id inexistant en 404,
+  unités des matériaux limitées au référentiel, catégories désactivées et
+  articles sans catégorie visibles au tableau de bord, en-têtes de colonnes
+  lisibles.
+- Double identification : la connexion locale, la session partagée et OIDC
+  posent l'horodatage de déverrouillage ; une seule identification ouvre les
+  Paramètres (verrou de 30 minutes conservé) dans les cinq applications.
+- Icônes en double : chemin canonique unique `/api/image-library/base-pack/`,
+  migration qui réécrit les références et désactive les anciennes entrées
+  `/static/img/...`, y compris sur une nouvelle installation Loritz.
+- Versions : FabTrack 2.29.0, FabBoard 3.24.3, PretGo 1.38.3, FabHome 1.45.3,
+  FabInventory 2.23.3, avec notes et changelogs.
+
+**Vérifié**
+- FabTrack : 248 tests, 1 échec connu sous Windows (`test_page_500`, `chmod 000`
+  non bloquant), 4 ignorés ; racine auth/session/versions/contrat OK ; OIDC des
+  cinq apps OK ; `ruff` et `git diff --check` propres.
+- Captures Playwright avant/après sur base temporaire : identification unique
+  (`/parametres` en 200 sans second écran), bibliothèque d'images 46 → 23
+  entrées sans doublon, tableau de bord avec Déficit/Vide/Faible et catégories
+  désactivée/sans catégorie, formulaire d'édition en m² sans conversion
+  (12,5 m² / seuil 5 conservés). Captures dans `docs/captures/stock-fiab/`.
+
+**Non vérifié**
+- Le test `test_page_500` sous Windows (chmod non bloquant) ; la validation
+  visuelle sur le serveur bêta `servlefchr` après fusion.
+- Les parcours de suppression/modification avec avertissement stock n'ont pas
+  été cliqués dans le navigateur (vérifiés par tests API et lecture du code).

@@ -562,6 +562,20 @@ main.ft-contenu {
     --bs-table-color: var(--ft-text-muted);
 }
 
+/* Tableaux du module Stock : en-têtes espacés et jamais collés. */
+.stock-table > thead > tr > th {
+    padding: 0.65rem 0.85rem;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--ft-text-muted);
+    vertical-align: middle;
+}
+
+.stock-table > tbody > tr > td {
+    padding: 0.55rem 0.85rem;
+    vertical-align: middle;
+}
+
 /* ============================================
    DYNAMIC FIELDS
    ============================================ */
@@ -756,6 +770,7 @@ main.ft-contenu {
 
 .toast-ft.success { border-left: 4px solid var(--ft-success); }
 .toast-ft.error { border-left: 4px solid var(--ft-danger); }
+.toast-ft.warning { border-left: 4px solid #f59e0b; }
 .toast-ft.info { border-left: 4px solid var(--ft-primary); }
 
 @keyframes ftSlideIn {

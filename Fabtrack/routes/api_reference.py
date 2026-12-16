@@ -5,6 +5,7 @@ import sqlite3
 from flask import Blueprint, request, jsonify
 from fabsuite_core.auth import admin_required
 from models import get_db, init_db
+from stock_logic import CANONICAL_UNIT_NAMES, normalize_unit
 
 bp = Blueprint('api_reference', __name__)
 
@@ -202,11 +203,17 @@ def api_delete_machine(id):
 def api_add_materiau():
     data = request.get_json(); db = get_db()
     try:
+        unite = normalize_unit(data.get('unite', ''))
+        if unite not in CANONICAL_UNIT_NAMES:
+            return jsonify({
+                'success': False,
+                'error': 'Unité invalide : utilisez g, m², feuilles ou pièces.',
+            }), 400
         cur = db.execute(
             'INSERT INTO materiaux (nom,unite,count_occurrences,image_path) VALUES (?,?,?,?)',
             (
                 data['nom'].strip(),
-                data.get('unite',''),
+                unite,
                 _to_nullable_bool_int(data.get('count_occurrences', True)),
                 data.get('image_path',''),
             )
@@ -236,6 +243,43 @@ def api_delete_materiau(id):
 def api_update_materiau(id):
     data = request.get_json(); db = get_db()
     try:
+        unite = normalize_unit(data.get('unite', ''))
+        if unite not in CANONICAL_UNIT_NAMES:
+            return jsonify({
+                'success': False,
+                'error': 'Unité invalide : utilisez g, m², feuilles ou pièces.',
+            }), 400
+        existing = db.execute(
+            'SELECT unite FROM materiaux WHERE id=?', (id,)
+        ).fetchone()
+        if not existing:
+            return jsonify({'success': False, 'error': 'Matériau introuvable'}), 404
+        if normalize_unit(existing['unite']) != unite:
+            article = db.execute(
+                'SELECT * FROM stock_articles WHERE materiau_id=? AND actif=1',
+                (id,),
+            ).fetchone()
+            if article:
+                has_movements = bool(db.execute(
+                    'SELECT 1 FROM stock_mouvements WHERE article_id=? LIMIT 1',
+                    (article['id'],),
+                ).fetchone())
+                has_values = has_movements or any(
+                    article[key] not in (None, '', 0)
+                    for key in ('quantite_actuelle', 'quantite_minimum',
+                                'quantite_maximum', 'prix_unitaire')
+                )
+                if has_values:
+                    return jsonify({
+                        'success': False,
+                        'error': "Impossible de changer l'unité du matériau : "
+                                 "l'article de stock lié contient déjà des données. "
+                                 "Créez un nouvel article pour cette unité.",
+                    }), 400
+                db.execute(
+                    'UPDATE stock_articles SET unite=? WHERE id=?',
+                    (unite, article['id']),
+                )
         raw = data.get('count_occurrences')
         count_occ = _to_nullable_bool_int(raw)
         if count_occ is None:
@@ -244,7 +288,7 @@ def api_update_materiau(id):
             'UPDATE materiaux SET nom=?,unite=?,count_occurrences=?,image_path=? WHERE id=?',
             (
                 data['nom'].strip(),
-                data.get('unite',''),
+                unite,
                 count_occ,
                 data.get('image_path',''),
                 id,

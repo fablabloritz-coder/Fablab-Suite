@@ -365,14 +365,22 @@ class SharedSessionTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-    def test_verrou_des_reglages_s_applique_a_la_session_partagee(self):
+    def test_session_partagee_ouvre_les_reglages_puis_se_reverrouille(self):
         client_a = self._login(self.a)
         client_b, response = self._send(
             self.b, self._shared_value(client_a), path="/parametres"
         )
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/unlock", response.headers["Location"])
-        # Le mot de passe redemandé ouvre les réglages de b.
+        # Une seule identification suffit : la session partagée ouvre les
+        # réglages de b pendant la fenêtre de 30 minutes.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, b"reglages")
+
+        # Passé le délai, les réglages redemandent le mot de passe.
+        with client_b.session_transaction() as local:
+            local["admin_unlocked_at"] = time.time() - 31 * 60
+        verrou = client_b.get("/parametres")
+        self.assertEqual(verrou.status_code, 302)
+        self.assertIn("/admin/unlock", verrou.headers["Location"])
         ouverture = client_b.post(
             "/admin/unlock", data={"password": "1234", "next": "/parametres"}
         )

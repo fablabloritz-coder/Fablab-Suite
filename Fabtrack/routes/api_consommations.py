@@ -10,6 +10,13 @@ from routes.api_reference import rows_to_list, _resolve_nom
 from datetime import datetime, timedelta
 import csv, io
 import logging
+import math
+from stock_logic import (
+    consumed_quantity_for_unit,
+    stock_warning_for_missing_article,
+    stock_warning_for_quantity,
+    stock_warning_for_unit,
+)
 
 bp = Blueprint('api_consommations', __name__)
 
@@ -302,13 +309,22 @@ def _alertes_response(alertes, prefix=''):
 
 def _surface_from_action(action):
     surface = _to_float(action.get('surface_m2'))
-    if surface is not None:
+    if surface is not None and math.isfinite(surface) and surface >= 0:
         return surface
     longueur_mm = _to_float(action.get('longueur_mm'))
     largeur_mm = _to_float(action.get('largeur_mm'))
-    if longueur_mm and largeur_mm:
+    if (longueur_mm and largeur_mm
+            and math.isfinite(longueur_mm) and math.isfinite(largeur_mm)
+            and longueur_mm > 0 and largeur_mm > 0):
         return (longueur_mm * largeur_mm) / 1e6
     return None
+
+
+def _with_surface(action, surface):
+    """Injecte la surface calculée des dimensions pour la déduction stock."""
+    if surface is not None and action.get('surface_m2') in (None, ''):
+        action['surface_m2'] = surface
+    return action
 
 
 def _normalized_occurrence_count(action):
@@ -460,38 +476,13 @@ def _validate_action_selection(db, action):
 
 
 def _consumed_qty_for_unit(action, stock_unit):
-    """Retourne la quantité consommée dans l'unité de l'article stock."""
-    poids_g = _to_float(action.get('poids_grammes'))
-    surface_m2 = _surface_from_action(action)
-    nb_feuilles = _to_float(action.get('nb_feuilles'))
-    nb_feuilles_pl = _to_float(action.get('nb_feuilles_plastique'))
-    quantite = _to_float(action.get('quantite'))
+    """Quantité consommée dans l'unité du stock, ou None si non convertible.
 
-    unit = _normalize_unit(stock_unit)
-
-    if unit in ('g', 'gr', 'gramme', 'grammes') and poids_g and poids_g > 0:
-        return poids_g
-    if unit in ('kg', 'kilogramme', 'kilogrammes') and poids_g and poids_g > 0:
-        return poids_g / 1000.0
-    if unit in ('m²', 'm2') and surface_m2 and surface_m2 > 0:
-        return surface_m2
-    if unit in ('cm²', 'cm2') and surface_m2 and surface_m2 > 0:
-        return surface_m2 * 10000.0
-    if 'feuille' in unit:
-        if nb_feuilles and nb_feuilles > 0:
-            return nb_feuilles
-        if nb_feuilles_pl and nb_feuilles_pl > 0:
-            return nb_feuilles_pl
-
-    if quantite and quantite > 0:
-        return quantite
-
-    # Fallback volontairement permissif: on privilégie une estimation plutôt qu'un blocage.
-    for candidate in (poids_g, surface_m2, nb_feuilles, nb_feuilles_pl):
-        if candidate and candidate > 0:
-            return candidate
-
-    return 0.0
+    Aucune conversion implicite : seule l'unité canonique du stock est
+    comparée à la valeur réellement saisie dans les activités.
+    """
+    qty, _raison = consumed_quantity_for_unit(action, stock_unit)
+    return qty
 
 
 def _stock_article_for_material(db, materiau_id):
@@ -502,12 +493,25 @@ def _stock_article_for_material(db, materiau_id):
         return None
 
     return db.execute('''
-        SELECT id, nom, unite, quantite_actuelle
+        SELECT id, nom, unite, quantite_actuelle, quantite_minimum
         FROM stock_articles
         WHERE actif=1 AND materiau_id=?
-        ORDER BY quantite_actuelle DESC, id ASC
+        ORDER BY id ASC
         LIMIT 1
     ''', (materiau_id,)).fetchone()
+
+
+def _stock_material_name(db, materiau_id):
+    if not materiau_id:
+        return ''
+    try:
+        row = db.execute(
+            'SELECT nom FROM materiaux WHERE id=?', (materiau_id,)
+        ).fetchone()
+        return row['nom'] if row else str(materiau_id)
+    except Exception:
+        logging.warning('Nom du matériau %s introuvable', materiau_id, exc_info=True)
+        return str(materiau_id)
 
 
 def _stock_note(consommation_id, action, suffixe=''):
@@ -518,37 +522,104 @@ def _stock_note(consommation_id, action, suffixe=''):
     return note + suffixe
 
 
+def _stock_auteur():
+    try:
+        trace = auteur_trace() or {}
+        return (trace.get('nom') or '').strip()
+    except Exception:
+        logging.warning('Auteur du mouvement stock introuvable', exc_info=True)
+        return ''
+
+
 def _write_stock_movement(db, article, mouvement, qty, note):
     """Écrit un mouvement de stock et met l'article à jour.
 
     Seul point d'écriture du stock d'une consommation : création, modification
     et suppression passent par ici, pour que le stock et l'historique des
-    mouvements restent d'accord.
+    mouvements restent d'accord. La date est l'heure locale et l'auteur est
+    enregistré.
     """
     avant = float(article['quantite_actuelle'] or 0)
     apres = avant - qty if mouvement == 'sortie' else avant + qty
+    apres = round(apres, 6)
+    maintenant = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
     db.execute('''
         INSERT INTO stock_mouvements
-        (article_id, type, quantite, quantite_avant, quantite_apres, source, notes)
-        VALUES (?, ?, ?, ?, ?, 'consommation', ?)
-    ''', (article['id'], mouvement, qty, avant, apres, note))
+        (article_id, type, quantite, quantite_avant, quantite_apres,
+         source, utilisateur, notes, date)
+        VALUES (?, ?, ?, ?, ?, 'consommation', ?, ?, ?)
+    ''', (article['id'], mouvement, qty, avant, apres,
+          _stock_auteur(), note, maintenant))
 
     db.execute(
-        "UPDATE stock_articles SET quantite_actuelle=?, date_modification=datetime('now','localtime') WHERE id=?",
-        (apres, article['id'])
+        'UPDATE stock_articles SET quantite_actuelle=?, date_modification=? WHERE id=?',
+        (apres, maintenant, article['id'])
     )
     return apres
 
 
-def _decrease_stock_from_action(db, consommation_id, action):
-    """Décrémente le stock lié au matériau consommé; ne bloque jamais la saisie."""
-    article = _stock_article_for_material(db, action.get('materiau_id'))
+def _stock_warning_for_action(db, action, article):
+    """Message clair quand la quantité d'une action ne peut pas être déduite."""
+    materiau_id = action.get('materiau_id')
+    mat_nom = _stock_material_name(db, materiau_id)
     if not article:
+        return stock_warning_for_missing_article(mat_nom or 'inconnu')
+    qty, raison = consumed_quantity_for_unit(action, article['unite'])
+    if qty is not None and qty > 0:
+        return None
+    raisons_quantite = (
+        'poids_grammes absent', 'surface_m2 absente',
+        'nombre de feuilles absent', 'quantité absente',
+    )
+    if raison in raisons_quantite:
+        return stock_warning_for_quantity(article['nom'], mat_nom)
+    return stock_warning_for_unit(article['nom'], article['unite'], raison)
+
+
+def _execute_stock_step(db, warnings, label, fn):
+    """Exécute une écriture de stock sans bloquer la saisie, mais en la signalant.
+
+    Les erreurs sont journalisées et remontées en avertissement ; la saisie
+    d'activité reste enregistrée grâce au point de sauvegarde.
+    """
+    db.execute('SAVEPOINT stock_sync')
+    try:
+        fn()
+        db.execute('RELEASE SAVEPOINT stock_sync')
+    except Exception:
+        logging.exception('Synchronisation stock impossible (%s)', label)
+        try:
+            db.execute('ROLLBACK TO SAVEPOINT stock_sync')
+            db.execute('RELEASE SAVEPOINT stock_sync')
+        except Exception:
+            logging.exception('Point de sauvegarde stock non libéré')
+        warnings.append(
+            "Avertissement stock : la déduction n'a pas pu être enregistrée "
+            f"({label}). La saisie est conservée ; vérifiez le stock."
+        )
+
+
+def _decrease_stock_from_action(db, consommation_id, action, warnings=None):
+    """Décrémente le stock lié au matériau consommé; ne bloque jamais la saisie."""
+    if warnings is None:
+        warnings = []
+    materiau_id = action.get('materiau_id')
+    if not materiau_id:
+        return False
+    article = _stock_article_for_material(db, materiau_id)
+    if not article:
+        warning = stock_warning_for_missing_article(
+            _stock_material_name(db, materiau_id))
+        if warning not in warnings:
+            warnings.append(warning)
         return False
 
-    qty = _consumed_qty_for_unit(action, article['unite'])
-    if qty <= 0:
+    qty, raison = consumed_quantity_for_unit(action, article['unite'])
+    if qty is None or qty <= 0:
+        warning = _stock_warning_for_action(db, action, article)
+        if warning and warning not in warnings:
+            warnings.append(warning)
         return False
 
     _write_stock_movement(
@@ -556,26 +627,50 @@ def _decrease_stock_from_action(db, consommation_id, action):
     return True
 
 
-def _apply_stock_delta(db, consommation_id, ancien, nouveau):
+def _apply_stock_delta(db, consommation_id, ancien, nouveau, warnings=None):
     """Ajuste le stock à l'écart entre l'ancienne et la nouvelle saisie.
 
     Même règle que la création : ce qui est consommé sort du stock. Passer de
     5 à 7 retire 2 de plus, passer de 5 à 3 rend 2, et changer de matériau
     rend l'ancien puis retire le nouveau. `nouveau` vaut None pour une
-    suppression : tout est rendu.
+    suppression : tout est rendu. Les déductions impossibles sont signalées.
     """
+    if warnings is None:
+        warnings = []
     article_ancien = (_stock_article_for_material(db, ancien.get('materiau_id'))
                       if ancien else None)
     article_nouveau = (_stock_article_for_material(db, nouveau.get('materiau_id'))
                        if nouveau else None)
-    qty_ancienne = (_consumed_qty_for_unit(ancien, article_ancien['unite'])
-                    if article_ancien else 0.0)
-    qty_nouvelle = (_consumed_qty_for_unit(nouveau, article_nouveau['unite'])
-                    if article_nouveau else 0.0)
+    if article_ancien:
+        qty_ancienne, _ = consumed_quantity_for_unit(
+            ancien, article_ancien['unite'])
+        if qty_ancienne is None or qty_ancienne <= 0:
+            warning = _stock_warning_for_action(db, ancien, article_ancien)
+            if warning and warning not in warnings:
+                warnings.append(warning)
+            qty_ancienne = 0.0
+    else:
+        qty_ancienne = 0.0
+
+    if article_nouveau:
+        qty_nouvelle, _ = consumed_quantity_for_unit(
+            nouveau, article_nouveau['unite'])
+        if qty_nouvelle is None or qty_nouvelle <= 0:
+            warning = _stock_warning_for_action(db, nouveau, article_nouveau)
+            if warning and warning not in warnings:
+                warnings.append(warning)
+            qty_nouvelle = 0.0
+    else:
+        qty_nouvelle = 0.0
+        if nouveau is not None and nouveau.get('materiau_id'):
+            warning = stock_warning_for_missing_article(
+                _stock_material_name(db, nouveau.get('materiau_id')))
+            if warning not in warnings:
+                warnings.append(warning)
 
     if (article_ancien and article_nouveau
             and article_ancien['id'] == article_nouveau['id']):
-        delta = qty_nouvelle - qty_ancienne
+        delta = round(qty_nouvelle - qty_ancienne, 6)
         if delta > 0:
             _write_stock_movement(
                 db, article_nouveau, 'sortie', delta,
@@ -798,6 +893,7 @@ def api_create_consommation():
             return jsonify({'success': False, 'error': validation_error}), 400
 
         surface = _surface_from_action(payload)
+        payload = _with_surface(payload, surface)
 
         if not _to_bool_int(payload.get('confirmer_alertes', 0)):
             alertes = _alertes_saisie(
@@ -860,13 +956,17 @@ def api_create_consommation():
         _replace_consumption_referents(db, cur.lastrowid, referent_links)
 
         # Synchronisation stock non bloquante (on autorise les stocks négatifs).
-        try:
-            _decrease_stock_from_action(db, cur.lastrowid, payload)
-        except Exception:
-            pass
+        # Les déductions impossibles sont signalées dans la réponse.
+        warnings_stock = []
+        _execute_stock_step(
+            db, warnings_stock, 'création de saisie',
+            lambda: _decrease_stock_from_action(
+                db, cur.lastrowid, payload, warnings_stock),
+        )
 
         db.commit()
-        return jsonify({'success':True,'id':cur.lastrowid}), 201
+        return jsonify({'success': True, 'id': cur.lastrowid,
+                        'avertissements_stock': warnings_stock}), 201
     except Exception:
         db.rollback()
         logging.exception('Enregistrement de consommation impossible')
@@ -897,6 +997,7 @@ def api_create_consommation_batch():
 
     db = get_db()
     ids = []
+    warnings_stock = []
     trace = auteur_trace()
     try:
         nom_prep = _resolve_nom(db, 'preparateurs', common['preparateur_id'])
@@ -915,6 +1016,7 @@ def api_create_consommation_batch():
                 return jsonify({'success': False, 'error': f'Action {index}: {validation_error}'}), 400
 
             surface = _surface_from_action(action_payload)
+            action_payload = _with_surface(action_payload, surface)
 
             if not common['confirmer_alertes']:
                 alertes = _alertes_saisie(
@@ -977,15 +1079,19 @@ def api_create_consommation_batch():
             _replace_consumption_referents(db, conso_id, referent_links)
 
             # Synchronisation stock non bloquante (on autorise les stocks négatifs).
-            try:
-                _decrease_stock_from_action(db, conso_id, action_payload)
-            except Exception:
-                pass
+            _execute_stock_step(
+                db, warnings_stock, f'action {index}',
+                lambda action_payload=action_payload, conso_id=conso_id:
+                    _decrease_stock_from_action(
+                        db, conso_id, action_payload, warnings_stock),
+            )
 
         db.commit()
-        return jsonify({'success': True, 'ids': ids, 'count': len(ids)}), 201
+        return jsonify({'success': True, 'ids': ids, 'count': len(ids),
+                        'avertissements_stock': warnings_stock}), 201
     except Exception as e:
         db.rollback()
+        logging.exception('Enregistrement batch impossible')
         return jsonify({'success': False, 'error': str(e)}), 400
     finally:
         db.close()
@@ -1029,13 +1135,18 @@ def api_update_consommation_surface(id):
         )
         # La surface corrigée change la matière consommée : le stock suit
         # l'écart, avec la même règle que la modification (PR #307).
-        _apply_stock_delta(db, id, ancien, nouveau)
+        warnings_stock = []
+        _execute_stock_step(
+            db, warnings_stock, 'correction de surface',
+            lambda: _apply_stock_delta(db, id, ancien, nouveau, warnings_stock),
+        )
         db.commit()
         return jsonify({
             'success': True,
             'id': id,
             'ancienne_surface_m2': row['surface_m2'],
             'surface_m2': round(surface, 4),
+            'avertissements_stock': warnings_stock,
         })
     finally:
         db.close()
@@ -1050,11 +1161,17 @@ def api_delete_consommation(id):
         if not row:
             return jsonify({'success': False, 'error': 'Saisie introuvable'}), 404
         # Même règle que la création, à l'envers : ce qui était sorti revient.
-        _apply_stock_delta(db, id, dict(row), None)
+        warnings_stock = []
+        _execute_stock_step(
+            db, warnings_stock, 'suppression de saisie',
+            lambda: _apply_stock_delta(db, id, dict(row), None, warnings_stock),
+        )
         db.execute('DELETE FROM consommations WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
+        return jsonify({'success': True, 'avertissements_stock': warnings_stock})
     except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
+        db.rollback()
+        logging.exception('Suppression de consommation impossible')
+        return jsonify({'success':False,'error':'Suppression impossible'}), 400
     finally:
         db.close()
 
@@ -1078,6 +1195,7 @@ def api_update_consommation(id):
             return jsonify({'success': False, 'error': validation_error}), 400
 
         surface = _surface_from_action(payload)
+        payload = _with_surface(payload, surface)
         referent_links = _resolve_referent_links(db, payload.get('referent_ids', payload.get('referent_id')))
         primary_referent = referent_links[0] if referent_links else None
 
@@ -1124,10 +1242,18 @@ def api_update_consommation(id):
             id,
         ))
         _replace_consumption_referents(db, id, referent_links)
-        _apply_stock_delta(db, id, dict(ancien), payload)
-        db.commit(); return jsonify({'success':True})
+        warnings_stock = []
+        _execute_stock_step(
+            db, warnings_stock, 'modification de saisie',
+            lambda: _apply_stock_delta(
+                db, id, dict(ancien), payload, warnings_stock),
+        )
+        db.commit()
+        return jsonify({'success': True, 'avertissements_stock': warnings_stock})
     except Exception as e:
-        db.rollback(); return jsonify({'success':False,'error':str(e)}), 400
+        db.rollback()
+        logging.exception('Modification de consommation impossible')
+        return jsonify({'success':False,'error':str(e)}), 400
     finally:
         db.close()
 

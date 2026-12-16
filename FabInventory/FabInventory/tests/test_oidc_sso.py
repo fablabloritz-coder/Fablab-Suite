@@ -223,9 +223,9 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         epoch = int(expected_epoch["value"]) if expected_epoch else 0
         self.assertEqual(session["auth_epoch"], epoch)
         # Même politique de session que la connexion locale : l'inactivité
-        # part de maintenant et aucun verrou de page ne s'interpose.
+        # part de maintenant et la connexion SSO vaut identification.
         self.assertIn("last_activity", session)
-        self.assertEqual(session["admin_unlocked_at"], 0)
+        self.assertGreater(session["admin_unlocked_at"], 0)
 
         # La session SSO est une vraie session admin : la garde par époque ne
         # la révoque pas et l'espace /admin répond.

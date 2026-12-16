@@ -249,16 +249,20 @@ class CorrectionSurfaceTests(unittest.TestCase):
         self.assertEqual(lignes[0]['valeur'], 1.0)
         self.assertNotEqual(lignes[0].get('alerte'), 'unite')
 
-    def test_article_en_cm2_suit_la_correction(self):
+    def test_article_en_unite_non_convertible_est_signale_sans_deduction(self):
+        # cm² est hors référentiel des consommations (m²) : l'article inséré
+        # directement après migration n'est pas déduit au lieu d'être mal
+        # converti, et la correction remonte un avertissement explicite.
         conso_id = self._creer(1.0, matiere=self.mat_cm2)
-        self.assertEqual(self._stock(self.article_cm2), 90000.0)
+        self.assertEqual(self._stock(self.article_cm2), 100000.0)
 
-        self._corriger_ok(conso_id, 0.5)
-
-        self.assertEqual(self._stock(self.article_cm2), 95000.0)
-        self.assertEqual(
-            self._mouvements(self.article_cm2),
-            [('sortie', 10000), ('entree', 5000)])
+        reponse = self._corriger(conso_id, 0.5)
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        corps = reponse.get_json()
+        self.assertTrue(corps.get('avertissements_stock'))
+        self.assertIn('cm²', ' '.join(corps['avertissements_stock']))
+        self.assertEqual(self._stock(self.article_cm2), 100000.0)
+        self.assertEqual(self._mouvements(self.article_cm2), [])
 
     def test_matiere_sans_article_de_stock_ne_casse_rien(self):
         conso_id = self._creer(100, matiere=self.mat_sans_stock)

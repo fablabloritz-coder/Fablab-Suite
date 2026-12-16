@@ -998,6 +998,14 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.38.3 — 2026-12-16
+
+#### Identification admin unique
+
+- Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle.
+
+---
+
 ### v1.38.2 — 2026-12-16
 
 #### Exports CSV sous confirmation admin
