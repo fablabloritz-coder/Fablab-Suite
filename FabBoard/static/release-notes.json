@@ -8,7 +8,8 @@
         "Le socle d'accès admin gère désormais les téléchargements GET d'export CSV/PDF : en niveau libre le fichier part directement ; en niveau coché ou verrouillé, une fenêtre demande le mot de passe admin, nomme l'action et rappelle que la session du poste reste ouverte, puis le téléchargement est rejoué avec un jeton court signé lié à l'action.",
         "Sans jeton, un GET direct sur une route d'export est refusé en 403, pour un administrateur connecté comme pour un visiteur anonyme.",
         "FabBoard n'a pas d'export CSV/PDF à ce jour."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.24.2"
     },
     {
       "version": "3.24.1",
