@@ -10,7 +10,8 @@ supprimer :
 2. la barre ne déborde pas à 1440, 1400 et 1280 px, et le logo, « Admin » et
    le compte restent entièrement dans la fenêtre (défaut connu à 1440 px
    avant la refonte : 119 px de débordement, compte hors écran) ;
-3. les onglets sont ceux des six sections, dans l'ordre, et l'onglet de la
+3. les onglets sont ceux des cinq sections (Tournée masquée quand Pronote
+   est désactivé), dans l'ordre, et l'onglet de la
    page en cours porte le fond blanc translucide à 10 % (`.fs-onglets-fond`)
    avec un texte blanc en gras ;
 4. chaque action a son fond plein, son rayon de 8 px et sa hauteur de 32 px ;
@@ -37,7 +38,7 @@ from support import SmokeRun
 NEW_PASSWORD = "E2e-entete-refonte-2026!"
 VIEWPORT = {"width": 1440, "height": 900}
 
-ONGLETS = ["Accueil", "Réservations", "Étiquettes", "Recherche", "Historique", "Tournée"]
+ONGLETS = ["Accueil", "Réservations", "Étiquettes", "Recherche", "Historique"]
 # Icone decoratrice de chaque onglet, dans l'ordre. Meme jeu que les autres
 # apps de la suite quand le sens est identique.
 ICONES = {
@@ -259,7 +260,7 @@ class PretGoEnteteTests(unittest.TestCase):
 
         self.assertEqual(
             [onglet["texte"] for onglet in mesure["onglets"]], ONGLETS,
-            "les onglets doivent être les six sections, dans l'ordre",
+            "les onglets doivent être les cinq sections, dans l'ordre",
         )
         self.assertEqual(
             [action["texte"].split(" ")[0] for action in mesure["actions"]],
@@ -350,7 +351,7 @@ class PretGoEnteteTests(unittest.TestCase):
         )
         self.assertEqual(
             [onglet["texte"] for onglet in mesure["onglets"]], ONGLETS,
-            "les six onglets ou un libelle ont change",
+            "les cinq onglets ou un libelle ont change",
         )
         # La police d'icones vient du CDN : sans elle, les glyphes
         # disparaissent en silence et le test passerait quand meme.
