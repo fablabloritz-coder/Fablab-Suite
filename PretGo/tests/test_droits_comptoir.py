@@ -75,21 +75,34 @@ class DroitsComptoirTests(unittest.TestCase):
                 self._assert_connexion_requise(method, path)
 
     def test_exports_statistiques_et_tournee_restent_admin(self):
+        # Pages et export JSON : redirection vers la connexion comme avant.
         for path in (
             "/export",
+            "/statistiques",
+            "/tournee",
+            "/tournee/etablissement/export",
+        ):
+            with self.subTest(path=path):
+                self._assert_connexion_requise("get", path)
+        # Routes d'export CSV branchées : refus 403 sans jeton, même anonyme.
+        for path in (
             "/export-prets",
             "/export-prets-en-cours",
             "/export-alertes",
             "/export-personnes",
             "/export-inventaire",
             "/export-reservations",
-            "/statistiques",
             "/statistiques/export",
-            "/tournee",
-            "/tournee/etablissement/export",
+            "/api/admin/rappels-export",
         ):
             with self.subTest(path=path):
-                self._assert_connexion_requise("get", path)
+                reponse = self.client.get(
+                    path, headers={"Accept": "application/json"}
+                )
+                self.assertEqual(reponse.status_code, 403, path)
+                self.assertEqual(
+                    reponse.get_json()["code"], "access_password_required"
+                )
 
     def test_un_admin_ouvre_les_exports(self):
         with self.client.session_transaction() as session:

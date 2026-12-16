@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 
-from flask import Flask, jsonify
+from flask import Flask, Response, jsonify, request
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT = os.path.dirname(_APP_DIR)
@@ -232,16 +232,45 @@ class AccessApiTests(unittest.TestCase):
         def screen_export():
             return jsonify(ok=True, action="export")
 
+        @cls.app.route("/api/ecran/export.csv")
+        def screen_export_csv():
+            return Response(
+                "nom;valeur\nAlpha;1\n",
+                mimetype="text/csv",
+                headers={"Content-Disposition": 'attachment; filename="ecran.csv"'},
+            )
+
+        @cls.app.route("/api/ecran/recherche")
+        def screen_recherche():
+            if (request.args.get("export") or "").lower() == "csv":
+                return Response(
+                    "resultat\nAlpha\n",
+                    mimetype="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="recherche.csv"'},
+                )
+            return jsonify(ok=True, vue="recherche")
+
+        def _action_recherche(args=None):
+            source = args if args is not None else request.args
+            if (source.get("export") or "").lower() == "csv":
+                return "suite.screen_export"
+            return None
+
         cls.routes = {
             "mission_create": "fabtrack.mission.create",
             "mission_delete": "fabtrack.mission.delete",
             "locked_reset": "fabtrack.reset",
             "screen_export": "suite.screen_export",
         }
+        cls.export_routes = {
+            "screen_export_csv": "suite.screen_export",
+            "screen_recherche": _action_recherche,
+        }
         politique.init_access_policy(
             cls.app,
             app_name="fabtrack",
             action_routes=cls.routes,
+            export_routes=cls.export_routes,
             accent="#8FD9B6",
         )
 
@@ -343,6 +372,129 @@ class AccessApiTests(unittest.TestCase):
         )
         self.assertEqual(retour.status_code, 200, retour.data)
         self.assertEqual(self.client.post("/api/missions/create").status_code, 200)
+
+    def test_export_get_refuse_sans_confirmation_puis_livre_le_fichier(self):
+        refus = self.client.get(
+            "/api/ecran/export.csv", headers={"Accept": "application/json"}
+        )
+        self.assertEqual(refus.status_code, 403, refus.data)
+        corps = refus.get_json()
+        self.assertEqual(corps["code"], "access_password_required")
+        self.assertEqual(corps["action_id"], "suite.screen_export")
+        self.assertIn("Exporter les données depuis un écran", corps["action_label"])
+        self.assertEqual(corps["level"], "checked")
+
+        # Le GET direct sans jeton refuse aussi sans en-tête JSON.
+        direct = self.client.get("/api/ecran/export.csv")
+        self.assertEqual(direct.status_code, 403, direct.data)
+        self.assertNotIn("Alpha;1", direct.get_data(as_text=True))
+
+        # Même un client anonyme est refusé sans jeton.
+        anonyme = self.app.test_client()
+        self.assertEqual(
+            anonyme.get(
+                "/api/ecran/export.csv", headers={"Accept": "application/json"}
+            ).status_code,
+            403,
+        )
+
+        mauvais = self._confirmer("suite.screen_export", "faux")
+        self.assertEqual(mauvais.status_code, 403, mauvais.data)
+        bon = self._confirmer("suite.screen_export")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        token = bon.get_json()["token"]
+
+        jeton_etranger = self._confirmer("fabtrack.reset").get_json()["token"]
+        refuse = self.client.get(
+            "/api/ecran/export.csv",
+            headers={politique.ACTION_TOKEN_HEADER: jeton_etranger},
+        )
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+
+        livre = self.client.get(
+            "/api/ecran/export.csv",
+            headers={politique.ACTION_TOKEN_HEADER: token},
+        )
+        self.assertEqual(livre.status_code, 200, livre.data)
+        self.assertIn("text/csv", livre.content_type)
+        self.assertIn("ecran.csv", livre.headers["Content-Disposition"])
+        self.assertIn("Alpha;1", livre.get_data(as_text=True))
+
+    def test_export_libre_telecharge_sans_mot_de_passe(self):
+        changement = self.client.put(
+            "/acces-admin/api/policy",
+            json={"action_id": "suite.screen_export", "level": "free"},
+        )
+        self.assertEqual(changement.status_code, 200, changement.data)
+        libre = self.client.get("/api/ecran/export.csv")
+        self.assertEqual(libre.status_code, 200, libre.data)
+        self.assertIn("Alpha;1", libre.get_data(as_text=True))
+        self.assertEqual(
+            self.app.config["FABSUITE_ACCESS_EXPORT_ROUTES"].get("screen_export_csv"),
+            "suite.screen_export",
+        )
+
+    def test_preflight_get_export_et_verification_par_action(self):
+        preflight = self.client.get(
+            "/acces-admin/api/verifier?path=/api/ecran/export.csv&method=GET"
+        )
+        self.assertEqual(preflight.status_code, 200, preflight.data)
+        corps = preflight.get_json()
+        self.assertTrue(corps["requires_password"])
+        self.assertEqual(corps["action_id"], "suite.screen_export")
+
+        par_action = self.client.get(
+            "/acces-admin/api/verifier?action_id=suite.screen_export"
+        ).get_json()
+        self.assertTrue(par_action["requires_password"])
+        self.assertEqual(par_action["action_label"], "Exporter les données depuis un écran (CSV, PDF)")
+
+        # La vérification par action fonctionne aussi pour l'écran public qui
+        # décide lui-même d'appeler la fenêtre avant un export navigateur.
+        anonyme = self.app.test_client()
+        anonyme_action = anonyme.get(
+            "/acces-admin/api/verifier?action_id=suite.screen_export"
+        ).get_json()
+        self.assertTrue(anonyme_action["requires_password"])
+
+        self.client.put(
+            "/acces-admin/api/policy",
+            json={"action_id": "suite.screen_export", "level": "free"},
+        )
+        libre = self.client.get(
+            "/acces-admin/api/verifier?action_id=suite.screen_export"
+        ).get_json()
+        self.assertFalse(libre["requires_password"])
+
+    def test_export_avec_query_callable_et_page_libre(self):
+        page = self.client.get("/api/ecran/recherche")
+        self.assertEqual(page.status_code, 200, page.data)
+        self.assertEqual(page.get_json()["vue"], "recherche")
+
+        refus = self.client.get(
+            "/api/ecran/recherche?export=csv",
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(refus.status_code, 403, refus.data)
+        self.assertEqual(refus.get_json()["action_id"], "suite.screen_export")
+
+        preflight = self.client.get(
+            "/acces-admin/api/verifier?path="
+            "%2Fapi%2Fecran%2Frecherche%3Fexport%3Dcsv&method=GET"
+        ).get_json()
+        self.assertTrue(preflight["requires_password"])
+        preflight_page = self.client.get(
+            "/acces-admin/api/verifier?path=%2Fapi%2Fecran%2Frecherche&method=GET"
+        ).get_json()
+        self.assertFalse(preflight_page["requires_password"])
+
+        token = self._confirmer("suite.screen_export").get_json()["token"]
+        livre = self.client.get(
+            "/api/ecran/recherche?export=csv",
+            headers={politique.ACTION_TOKEN_HEADER: token},
+        )
+        self.assertEqual(livre.status_code, 200, livre.data)
+        self.assertIn("Alpha", livre.get_data(as_text=True))
 
     def test_verrouille_api_refuse_de_le_desactiver(self):
         refus = self.client.post("/api/locked/reset")
@@ -536,6 +688,64 @@ class FabTrackBranchmentTests(unittest.TestCase):
         verrou = self.client.post("/api/reset", json={})
         self.assertEqual(verrou.status_code, 403, verrou.data)
         self.assertEqual(verrou.get_json()["action_id"], "fabtrack.reset")
+
+    def test_exports_fabtrack_sont_branches_et_proteges(self):
+        routes = self.app.config["FABSUITE_ACCESS_EXPORT_ROUTES"]
+        attendus = {
+            "api_consommations.api_export_csv",
+            "api_consommations.api_export_depassements_csv",
+            "api_consommations.api_export_stats_csv",
+            "missions.api_history_export",
+        }
+        self.assertEqual(set(routes), attendus)
+        for endpoint, mapped in routes.items():
+            self.assertIn(endpoint, self.app.view_functions)
+            self.assertEqual(mapped, "suite.screen_export")
+
+        for url in (
+            "/api/export/csv",
+            "/api/export/depassements.csv",
+            "/api/export/stats.csv",
+            "/missions/api/history/export?format=csv",
+        ):
+            with self.subTest(url=url):
+                refus = self.client.get(url)
+                self.assertEqual(refus.status_code, 403, refus.data)
+                anonyme = self.app.test_client().get(url)
+                self.assertEqual(anonyme.status_code, 403, anonyme.data)
+
+        # Contenu réel des fichiers derrière la confirmation.
+        token = self.client.post(
+            "/acces-admin/api/confirmer",
+            json={"action_id": "suite.screen_export", "password": "1234"},
+        ).get_json()["token"]
+        headers = {politique.ACTION_TOKEN_HEADER: token}
+
+        csv_export = self.client.get("/api/export/csv", headers=headers)
+        self.assertEqual(csv_export.status_code, 200, csv_export.data)
+        self.assertIn("text/csv", csv_export.content_type)
+        self.assertIn("Date;Préparateur;Type activité", csv_export.get_data(as_text=True))
+        self.assertIn("attachment;", csv_export.headers["Content-Disposition"])
+
+        stats = self.client.get("/api/export/stats.csv", headers=headers)
+        self.assertEqual(stats.status_code, 200, stats.data)
+        self.assertIn("Statistique;Valeur", stats.get_data(as_text=True))
+        self.assertIn("Total interventions", stats.get_data(as_text=True))
+
+        depassements = self.client.get("/api/export/depassements.csv", headers=headers)
+        self.assertEqual(depassements.status_code, 200, depassements.data)
+        self.assertIn("Date;Type;Projet", depassements.get_data(as_text=True))
+
+        for fmt, marqueur in (("csv", "ID;Titre"), ("html", "<html"), ("pdf", "%PDF-")):
+            with self.subTest(format=fmt):
+                reponse = self.client.get(
+                    f"/missions/api/history/export?format={fmt}", headers=headers
+                )
+                self.assertEqual(reponse.status_code, 200, reponse.data[:200])
+                if fmt == "pdf":
+                    self.assertTrue(reponse.data.startswith(b"%PDF-"))
+                else:
+                    self.assertIn(marqueur, reponse.get_data(as_text=True))
 
     def test_page_reglages_fabtrack(self):
         page = self.client.get("/acces-admin")

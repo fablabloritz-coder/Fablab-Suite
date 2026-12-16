@@ -1126,7 +1126,7 @@ function changeHistoryPage(delta) {
 function exportHistory(format) {
     const fmt = ['csv', 'html', 'pdf'].includes(format) ? format : 'csv';
     const q = historySearchQuery ? `&q=${encodeURIComponent(historySearchQuery)}` : '';
-    window.open(`${API}/history/export?format=${fmt}${q}`, '_blank');
+    FabSuiteAcces.telecharger(`${API}/history/export?format=${fmt}${q}`);
 }
 
 function renderKanban() {

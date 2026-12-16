@@ -39,6 +39,12 @@ class MissionsHistoryApiTests(unittest.TestCase):
         finally:
             db.close()
 
+    def _export_get(self, path, **kwargs):
+        headers = dict(kwargs.pop("headers", None) or {})
+        headers.update(access_headers(app_module.app, "suite.screen_export"))
+        kwargs["headers"] = headers
+        return self.client.get(path, **kwargs)
+
     def _create_mission(self, titre, statut="a_faire"):
         response = self.client.post(
             "/missions/api/create",
@@ -199,21 +205,21 @@ class MissionsHistoryApiTests(unittest.TestCase):
         mission_id = self._create_mission("Mission export", statut="termine")
         self.assertGreater(mission_id, 0)
 
-        csv_res = self.client.get("/missions/api/history/export?format=csv")
+        csv_res = self._export_get("/missions/api/history/export?format=csv")
         self.assertEqual(csv_res.status_code, 200, csv_res.data)
         self.assertIn("text/csv", csv_res.headers.get("Content-Type", ""))
         csv_text = csv_res.data.decode("utf-8")
         self.assertIn("Mission export", csv_text)
         self.assertIn("ID;Titre;Description;Categorie;Definition categorie;Priorite;Creee le;Debut;Terminee le", csv_text)
 
-        html_res = self.client.get("/missions/api/history/export?format=html")
+        html_res = self._export_get("/missions/api/history/export?format=html")
         self.assertEqual(html_res.status_code, 200, html_res.data)
         self.assertIn("text/html", html_res.headers.get("Content-Type", ""))
         html_text = html_res.data.decode("utf-8")
         self.assertIn("<html", html_text.lower())
         self.assertIn("Mission export", html_text)
 
-        pdf_res = self.client.get("/missions/api/history/export?format=pdf")
+        pdf_res = self._export_get("/missions/api/history/export?format=pdf")
         self.assertEqual(pdf_res.status_code, 200, pdf_res.data)
         self.assertIn("application/pdf", pdf_res.headers.get("Content-Type", ""))
         self.assertTrue(pdf_res.data.startswith(b"%PDF-"))
@@ -246,26 +252,26 @@ class MissionsHistoryApiTests(unittest.TestCase):
     def test_history_export_follows_search_filter(self):
         self._create_mission("Réparer imprimante", statut="termine")
         self._create_mission("Nettoyer atelier", statut="termine")
-        full = self.client.get("/missions/api/history/export", query_string={"format": "csv"})
+        full = self._export_get("/missions/api/history/export", query_string={"format": "csv"})
         self.assertIn("Nettoyer atelier", full.data.decode("utf-8-sig"))
         for fmt in ("csv", "html"):
-            res = self.client.get("/missions/api/history/export", query_string={"format": fmt, "q": "imprimante"})
+            res = self._export_get("/missions/api/history/export", query_string={"format": fmt, "q": "imprimante"})
             self.assertEqual(res.status_code, 200)
             text = res.data.decode("utf-8-sig")
             self.assertIn("Réparer imprimante", text)
             self.assertNotIn("Nettoyer atelier", text)
-        pdf = self.client.get("/missions/api/history/export", query_string={"format": "pdf", "q": "imprimante"})
+        pdf = self._export_get("/missions/api/history/export", query_string={"format": "pdf", "q": "imprimante"})
         self.assertTrue(pdf.data.startswith(b"%PDF-"))
 
     def test_history_exports_include_steps(self):
         mid = self._create_mission("Réparer imprimante", statut="termine")
         self.client.post(f"/missions/api/{mid}/steps", json={"texte": "Pièce commandée & reçue"})
         for fmt in ("csv", "html"):
-            res = self.client.get("/missions/api/history/export", query_string={"format": fmt})
+            res = self._export_get("/missions/api/history/export", query_string={"format": fmt})
             text = res.data.decode("utf-8-sig")
             self.assertIn("Pièce commandée", text)
         self.assertIn("&amp; reçue", text)
-        pdf = self.client.get("/missions/api/history/export", query_string={"format": "pdf"})
+        pdf = self._export_get("/missions/api/history/export", query_string={"format": "pdf"})
         self.assertEqual(pdf.status_code, 200)
 
     def test_history_exports_include_step_authors(self):
@@ -278,19 +284,19 @@ class MissionsHistoryApiTests(unittest.TestCase):
         self.assertEqual(step.status_code, 201, step.data)
         self.client.post(f"/missions/api/{mid}/steps", json={"texte": "Étape sans auteur"})
 
-        csv_res = self.client.get("/missions/api/history/export", query_string={"format": "csv"})
+        csv_res = self._export_get("/missions/api/history/export", query_string={"format": "csv"})
         self.assertEqual(csv_res.status_code, 200, csv_res.data)
         csv_text = csv_res.data.decode("utf-8-sig")
         self.assertIn("Ada Export : Pièce commandée & reçue", csv_text)
         self.assertIn("Étape sans auteur", csv_text)
 
-        html_res = self.client.get("/missions/api/history/export", query_string={"format": "html"})
+        html_res = self._export_get("/missions/api/history/export", query_string={"format": "html"})
         self.assertEqual(html_res.status_code, 200, html_res.data)
         html_text = html_res.data.decode("utf-8-sig")
         self.assertIn("<strong>Ada Export</strong> : Pièce commandée &amp; reçue", html_text)
         self.assertIn("Étape sans auteur", html_text)
 
-        pdf_res = self.client.get("/missions/api/history/export", query_string={"format": "pdf"})
+        pdf_res = self._export_get("/missions/api/history/export", query_string={"format": "pdf"})
         self.assertEqual(pdf_res.status_code, 200, pdf_res.data)
         pdf_text = pdf_res.data.decode("latin-1")
         self.assertIn("- Ada Export : Pièce commandée & reçue", pdf_text)

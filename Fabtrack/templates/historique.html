@@ -521,7 +521,7 @@ function resetFilters() {
 function exportCSV() {
     const filters = getFilters();
     const params = new URLSearchParams(filters);
-    window.location.href = `/api/export/csv?${params}`;
+    FabSuiteAcces.telecharger(`/api/export/csv?${params}`);
 }
 </script>
 {% endblock %}

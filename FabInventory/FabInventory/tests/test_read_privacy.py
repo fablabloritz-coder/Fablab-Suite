@@ -20,7 +20,10 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.access_support import enable_auto_access  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
+
+enable_auto_access(app)
 
 SECRET_NOTE = "CLE-LICENCE-SECRETE"
 SECRET_ROADMAP_NOTE = "NOTE-ROADMAP-PRIVEE"
@@ -184,6 +187,19 @@ class ReadPrivacyTests(unittest.TestCase):
         self.admin = app.test_client()
         login_admin(self.admin)
 
+    def _export_paths(self):
+        return {
+            "/rapports/export/licences.csv",
+            "/rapports/export/importants.csv",
+            "/rapports/export/importants/pdf",
+            f"/master/{self.master_id}/export",
+            f"/master/{self.master_id}/export/importants.csv",
+            f"/master/{self.master_id}/export/importants/checklist.csv",
+            f"/master/{self.master_id}/export/importants/pdf",
+            f"/master/{self.master_id}/historique.csv",
+            f"/master/{self.master_id}/historique.pdf",
+        }
+
     def _protected_paths(self):
         return (
             "/sante",
@@ -205,8 +221,25 @@ class ReadPrivacyTests(unittest.TestCase):
         )
 
     def test_anonyme_est_redirige_sur_les_lectures_sensibles(self):
+        exports = self._export_paths()
         for path in self._protected_paths():
             with self.subTest(path=path):
+                if path in exports:
+                    # En-tête vide explicite : le helper de test ne doit pas
+                    # ajouter de jeton pour vérifier le refus anonyme.
+                    response = self.anonymous.get(
+                        path,
+                        headers={
+                            "Accept": "application/json",
+                            "X-FabSuite-Access-Token": "",
+                        },
+                    )
+                    self.assertEqual(response.status_code, 403, path)
+                    self.assertEqual(
+                        response.get_json()["code"],
+                        "access_password_required",
+                    )
+                    continue
                 response = self.anonymous.get(path)
                 self.assertEqual(response.status_code, 302, path)
                 self.assertTrue(response.headers["Location"].endswith("/admin/login"))

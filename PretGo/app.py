@@ -277,10 +277,23 @@ PRETGO_ACCESS_ROUTES = {
     'admin.admin_generer_demo': 'pretgo.demo',
 }
 
+# Routes GET d'export CSV branchées sur la confirmation admin.
+PRETGO_ACCESS_EXPORT_ROUTES = {
+    'export.export_prets': 'suite.screen_export',
+    'export.export_prets_en_cours': 'suite.screen_export',
+    'export.export_alertes': 'suite.screen_export',
+    'export.export_personnes': 'suite.screen_export',
+    'export.export_inventaire': 'suite.screen_export',
+    'export.export_reservations': 'suite.screen_export',
+    'admin.export_statistiques': 'suite.screen_export',
+    'admin.api_rappels_export': 'suite.screen_export',
+}
+
 init_access_policy(
     app,
     app_name='pretgo',
     action_routes=PRETGO_ACCESS_ROUTES,
+    export_routes=PRETGO_ACCESS_EXPORT_ROUTES,
     fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
     accent='#75c4ed',
 )

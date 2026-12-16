@@ -1071,7 +1071,7 @@ function exportDepassementsCSV() {
     if (referentId) params.set('referent_id', referentId);
     if (classeId)   params.set('classe_id', classeId);
     if (keyword)    params.set('q', keyword);
-    window.location.href = `/api/export/depassements.csv?${params}`;
+    FabSuiteAcces.telecharger(`/api/export/depassements.csv?${params}`);
 }
 
 async function loadStats() {
@@ -1660,7 +1660,8 @@ function buildFilterInfo() {
     return f;
 }
 
-function exportStatsPDF() {
+async function exportStatsPDF() {
+    if (!(await FabSuiteAcces.autoriserExport())) return;
     const filters = buildFilterInfo();
     const el = document.getElementById('printFilterSummary');
     if (el) {
@@ -1672,7 +1673,8 @@ function exportStatsPDF() {
     window.print();
 }
 
-function exportStatsHTML() {
+async function exportStatsHTML() {
+    if (!(await FabSuiteAcces.autoriserExport())) return;
     // Get fablab info if available
     const fablabInfo = JSON.parse(localStorage.getItem('fabtrack_fablab_info') || '{}');
     const fablabLogoHtml = fablabInfo.logo ? `<img src="${fablabInfo.logo}" alt="Logo" style="max-height:60px;border-radius:8px;margin-bottom:0.5rem;"><br>` : '';
@@ -1791,6 +1793,7 @@ async function fetchAllConsommations(params) {
 }
 
 async function exportStatsCSV() {
+    if (!(await FabSuiteAcces.autoriserExport())) return;
     const referentId = document.getElementById('exportFilterReferent').value;
     const classeId   = document.getElementById('exportFilterClasse').value;
     const keyword    = document.getElementById('exportFilterKeyword').value.trim();

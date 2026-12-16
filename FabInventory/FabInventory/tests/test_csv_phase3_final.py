@@ -11,6 +11,7 @@ if _APP_DIR not in _sys.path:
     _sys.path.insert(0, _APP_DIR)
 
 from tests.support import login_admin, reset_temp_db
+from tests.access_support import enable_auto_access  # noqa: E402
 
 _MODULE_TMP = _tempfile.mkdtemp(prefix="fabinventory-tests-")
 _os.environ["DB_PATH"] = _os.path.join(_MODULE_TMP, "test.db")
@@ -18,6 +19,8 @@ _os.environ["UPLOAD_FOLDER"] = _os.path.join(_MODULE_TMP, "uploads")
 _os.environ["SECRET_KEY"] = "tests"
 
 from app import app, init_db, get_db
+
+enable_auto_access(app)
 
 class CSVExportPhase3Tests(unittest.TestCase):
     def setUp(self):

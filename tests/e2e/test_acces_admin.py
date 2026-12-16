@@ -264,6 +264,178 @@ class AccesAdminTests(unittest.TestCase):
 
             run.assert_no_page_errors()
 
+    def test_exports_confirmes_fabtrack(self):
+        with SmokeRun(SPECS["fabtrack"], self.browser) as run:
+            page = run.page
+            run.anonymous()
+            run.protected_action()
+            run.login_and_change_password(NEW_PASSWORD)
+            run.context.set_extra_http_headers({})
+
+            with run.step("export-direct-refuse"):
+                # URL d'export à la main, sans jeton : le serveur refuse.
+                refus = run.context.request.get(
+                    run.base + "/api/export/csv",
+                    headers={"Accept": "application/json"},
+                )
+                self.assertEqual(refus.status, 403, refus.text())
+                corps = refus.json()
+                self.assertEqual(corps["code"], "access_password_required")
+                self.assertIn(
+                    "Exporter les données depuis un écran (CSV, PDF)",
+                    corps["action_label"],
+                )
+                navigation = page.goto(
+                    run.base + "/api/export/csv", wait_until="load"
+                )
+                self.assertEqual(navigation.status, 403)
+
+            with run.step("export-confirme-fabtrack"):
+                page.goto(run.base + "/export", wait_until="load")
+                run.dismiss_updates()
+                page.locator(
+                    "a.action-card", has_text="Export CSV complet"
+                ).click()
+                dialogue = page.locator("dialog.fs-acces-demande[open]")
+                dialogue.wait_for(state="visible")
+                self.assertIn(
+                    "Exporter les données depuis un écran (CSV, PDF)",
+                    dialogue.locator("[data-fs-acces-libelle]").inner_text(),
+                )
+                self.assertIn(
+                    "La session du poste reste ouverte", dialogue.inner_text()
+                )
+                CAPTURES.mkdir(parents=True, exist_ok=True)
+                page.screenshot(
+                    path=str(
+                        CAPTURES / "11-export-demande-mot-de-passe-fabtrack.png"
+                    ),
+                    full_page=False,
+                )
+
+                # Mauvais mot de passe : erreur, aucun téléchargement.
+                telechargements = []
+
+                def noter_download(download):
+                    telechargements.append(download)
+
+                page.on("download", noter_download)
+                dialogue.locator("input[type=password]").fill("mauvais")
+                dialogue.locator("[data-fs-acces-confirmer]").click()
+                erreur = dialogue.locator(".fs-acces-demande-erreur")
+                erreur.wait_for(state="visible")
+                self.assertIn("incorrect", erreur.inner_text().lower())
+                self.assertEqual(telechargements, [])
+
+                # Bon mot de passe : téléchargement du CSV sans quitter /export.
+                dialogue.locator("input[type=password]").fill(NEW_PASSWORD)
+                with page.expect_download() as download_info:
+                    dialogue.locator("[data-fs-acces-confirmer]").click()
+                download = download_info.value
+                self.assertRegex(
+                    download.suggested_filename,
+                    r"^fabtrack_export_\d+\.csv$",
+                )
+                contenu = Path(download.path()).read_text(encoding="utf-8-sig")
+                self.assertIn("Date;Préparateur;Type activité", contenu)
+                self.assertTrue(page.url.endswith("/export"), page.url)
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+                page.remove_listener("download", noter_download)
+
+            with run.step("export-client-statistiques-fabtrack"):
+                page.goto(run.base + "/statistiques", wait_until="load")
+                run.dismiss_updates()
+                page.locator(
+                    'button[title="Exporter les données en CSV"]'
+                ).click()
+                dialogue = page.locator("dialog.fs-acces-demande[open]")
+                dialogue.wait_for(state="visible")
+                self.assertIn(
+                    "Exporter les données depuis un écran (CSV, PDF)",
+                    dialogue.locator("[data-fs-acces-libelle]").inner_text(),
+                )
+                dialogue.locator("[data-fs-acces-annuler]").click()
+                dialogue.wait_for(state="hidden")
+                self.assertIn("/statistiques", page.url)
+
+                # Impression / PDF après confirmation : window.print est
+                # appelé une fois le mot de passe validé.
+                page.evaluate(
+                    """() => {
+                        window.__printAppele = false;
+                        window.print = () => { window.__printAppele = true; };
+                    }"""
+                )
+                page.locator('button[title="Imprimer / PDF"]').click()
+                dialogue = page.locator("dialog.fs-acces-demande[open]")
+                dialogue.wait_for(state="visible")
+                dialogue.locator("input[type=password]").fill(NEW_PASSWORD)
+                dialogue.locator("[data-fs-acces-confirmer]").click()
+                dialogue.wait_for(state="hidden")
+                page.wait_for_function("() => window.__printAppele === true")
+
+                # Export HTML généré dans le navigateur : confirmation puis
+                # téléchargement réel du fichier HTML.
+                with page.expect_download() as download_info:
+                    page.locator('button[title="Exporter en HTML"]').click()
+                    dialogue = page.locator("dialog.fs-acces-demande[open]")
+                    dialogue.wait_for(state="visible")
+                    dialogue.locator("input[type=password]").fill(NEW_PASSWORD)
+                    dialogue.locator("[data-fs-acces-confirmer]").click()
+                download = download_info.value
+                self.assertTrue(
+                    download.suggested_filename.lower().endswith(".html")
+                )
+                contenu_html = Path(download.path()).read_text(
+                    encoding="utf-8", errors="replace"
+                )
+                self.assertIn("FabTrack — Statistiques", contenu_html)
+
+            with run.step("export-libre-fabtrack"):
+                resultat = page.evaluate(
+                    """async () => {
+                        const meta = document.querySelector('meta[name="csrf-token"]');
+                        const headers = {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        };
+                        if (meta && meta.content) headers['X-CSRF-Token'] = meta.content;
+                        const r = await fetch('/acces-admin/api/policy', {
+                            method: 'PUT',
+                            credentials: 'same-origin',
+                            headers,
+                            body: JSON.stringify({
+                                action_id: 'suite.screen_export',
+                                level: 'free'
+                            })
+                        });
+                        return {status: r.status, corps: await r.json()};
+                    }"""
+                )
+                self.assertEqual(resultat["status"], 200, resultat)
+                self.assertEqual(resultat["corps"]["level"], "free")
+
+                libre = run.context.request.get(run.base + "/api/export/csv")
+                self.assertEqual(libre.status, 200, libre.text())
+                self.assertIn("Date;Préparateur;Type activité", libre.text())
+
+                page.goto(run.base + "/export", wait_until="load")
+                run.dismiss_updates()
+                with page.expect_download() as download_info:
+                    page.locator(
+                        "a.action-card", has_text="Export CSV complet"
+                    ).click()
+                download = download_info.value
+                contenu = Path(download.path()).read_text(encoding="utf-8-sig")
+                self.assertIn("Date;Préparateur;Type activité", contenu)
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+
+            run.assert_no_page_errors()
+
     def _verifier_reglages(self, run, app_id, action_verrouillee, capture):
         """Ouvre /acces-admin sur l'onglet de l'app et vérifie le verrou."""
         page = run.page
@@ -384,6 +556,30 @@ class AccesAdminTests(unittest.TestCase):
                 reponse = page.goto(run.base + "/acces-admin", wait_until="load")
                 self.assertEqual(reponse.status, 200)
 
+            with run.step("export-csv-confirme-pretgo"):
+                page.goto(run.base + "/statistiques", wait_until="load")
+                run.dismiss_updates()
+                page.locator('a[href*="/statistiques/export"]').click()
+                dialogue = self._dialogue(
+                    run,
+                    "Exporter les données depuis un écran (CSV, PDF)",
+                    "12-export-csv-pretgo.png",
+                )
+                dialogue.locator("input[type=password]").fill(NEW_PASSWORD)
+                with page.expect_download() as download_info:
+                    dialogue.locator("[data-fs-acces-confirmer]").click()
+                download = download_info.value
+                self.assertTrue(
+                    download.suggested_filename.lower().endswith(".csv")
+                )
+                contenu = Path(download.path()).read_text(
+                    encoding="utf-8-sig", errors="replace"
+                )
+                self.assertIn(";", contenu)
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+
             run.assert_no_page_errors()
 
     def test_reglages_et_demande_de_mot_de_passe_fabinventory(self):
@@ -450,6 +646,36 @@ class AccesAdminTests(unittest.TestCase):
                 page.get_by_text(
                     "Mot de passe actuel incorrect."
                 ).wait_for(state="visible")
+
+            with run.step("export-pdf-confirme-fabinventory"):
+                page.goto(
+                    run.base + "/rapports/export/importants/checklist",
+                    wait_until="load",
+                )
+                run.dismiss_updates()
+                lien_pdf = page.locator(
+                    'a[href$="/rapports/export/importants/pdf"]'
+                )
+                self.assertEqual(lien_pdf.count(), 1)
+                lien_pdf.click()
+                dialogue = self._dialogue(
+                    run,
+                    "Exporter les données depuis un écran (CSV, PDF)",
+                    "13-export-pdf-fabinventory.png",
+                )
+                dialogue.locator("input[type=password]").fill(NEW_PASSWORD)
+                with page.expect_download() as download_info:
+                    dialogue.locator("[data-fs-acces-confirmer]").click()
+                download = download_info.value
+                self.assertTrue(
+                    download.suggested_filename.lower().endswith(".pdf")
+                )
+                self.assertTrue(
+                    Path(download.path()).read_bytes().startswith(b"%PDF-")
+                )
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
 
             run.assert_no_page_errors()
 

@@ -19,6 +19,7 @@ if _APP_DIR not in sys.path:
 
 import app as app_module  # noqa: E402
 import models  # noqa: E402
+from auth_support import access_headers, login_admin  # noqa: E402
 
 
 def extraire_fonction(page, nom):
@@ -209,7 +210,7 @@ class StatistiquesUiTests(unittest.TestCase):
         page = self.client.get('/statistiques').get_data(as_text=True)
         self.assertIn('Dépassements de seuil', page)
         self.assertIn('renderTimeline(timeline.timeline, timeline.depassements)', page)
-        self.assertIn('window.location.href = `/api/export/depassements.csv?', page)
+        self.assertIn('FabSuiteAcces.telecharger(`/api/export/depassements.csv?', page)
         # Lisibilite : periode en clair dans l'infobulle, legende a la couleur
         # de la categorie, dates au format francais dans le tableau.
         self.assertIn('title: function(items)', page)
@@ -234,8 +235,10 @@ class StatistiquesUiTests(unittest.TestCase):
             '/api/stats/depassements?date_debut=2026-03-01&date_fin=2026-03-31')
         self.assertEqual(vide.get_json()['count'], 0)
 
+        login_admin(self.client)
         export = self.client.get(
-            '/api/export/depassements.csv?date_debut=2026-01-01&date_fin=2026-01-31')
+            '/api/export/depassements.csv?date_debut=2026-01-01&date_fin=2026-01-31',
+            headers=access_headers(app_module.app, 'suite.screen_export'))
         self.assertEqual(export.status_code, 200)
         self.assertIn('text/csv', export.content_type)
         self.assertIn('attachment;', export.headers['Content-Disposition'])

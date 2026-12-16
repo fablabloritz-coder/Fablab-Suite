@@ -304,6 +304,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.2 — 2026-12-16
+
+#### Exports CSV/PDF sous confirmation admin
+
+- Exports CSV/PDF FabInventory branchés : journal d'audit, rapports licences/importants/PDF, exports de master, importants PDF/CSV, historique CSV/PDF et recherche ?export=csv demandent la confirmation admin (mot de passe ponctuel, jeton court lié à l'action) quand l'action est cochée ou verrouillée.
+- La checklist imprimable du parc charge le socle d'accès pour que le lien « Télécharger le PDF » ouvre la fenêtre de confirmation.
+- En niveau libre, le téléchargement reste direct ; sans jeton, un GET direct sur une route d'export est refusé en 403, pour un administrateur connecté comme pour un visiteur anonyme.
+
+---
+
 ### v2.23.1 — 2026-12-16
 
 #### Quitter le poste sans redirection

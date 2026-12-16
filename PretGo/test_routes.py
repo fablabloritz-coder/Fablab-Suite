@@ -4,9 +4,15 @@ os.environ['TESTING'] = '1'
 sys.path.insert(0, '.')
 from app import app
 from database import get_db, init_db
+from fabsuite_core.access_policy import ACTION_TOKEN_HEADER, signer_jeton
 
 app.config['TESTING'] = True
 app.config['SECRET_KEY'] = 'test'
+
+with app.app_context():
+    _EXPORT_HEADERS = {
+        ACTION_TOKEN_HEADER: signer_jeton('suite.screen_export')
+    }
 
 c = app.test_client()
 errors = []
@@ -47,7 +53,7 @@ def get(url, expect=200, label=None):
     try:
         if _needs_admin(url):
             _force_admin_session()
-        r = c.get(url, follow_redirects=True)
+        r = c.get(url, headers=_EXPORT_HEADERS, follow_redirects=True)
         valid = r.status_code == expect if isinstance(expect, int) else r.status_code in set(expect)
         if not valid:
             errors.append(f'{label}: got {r.status_code}, expected {expect}')

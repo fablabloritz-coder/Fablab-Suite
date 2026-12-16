@@ -51,17 +51,27 @@ le fournisseur pourra changer sans toucher aux applications.
   commune `require_authenticated`. Sans connexion, une page renvoie vers le
   formulaire de connexion et une API répond `401` en JSON.
 
-**Un seul export public : Fabtrack.** `/export` et `/api/history/export` font
-partie de la lecture : ils ne demandent aucune connexion et ne figurent pas
-dans la liste des actions à connexion. Ce n'est pas un oubli. Ne pas les y
-ajouter sans rouvrir ce contrat.
+**Les exports CSV/PDF sont branchés sur la politique d'accès admin.** Tous les
+téléchargements CSV/PDF des applications — y compris les exports FabTrack
+(`/api/export/csv`, `/api/export/depassements.csv`, `/api/export/stats.csv`,
+`/missions/api/history/export`) et ceux de PretGo et FabInventory — relèvent de
+l'action « Exporter les données depuis un écran (CSV, PDF) », classée « coché »
+par défaut :
 
-Tous les autres exports restent réservés à l'administrateur : les exports CSV,
-les statistiques et l'export de la tournée de PretGo (`/export*`,
-`/statistiques/export`, `/tournee/etablissement/export`), et les exports de
-rapports, de master et de snapshot de FabInventory. Lire une page publique
-n'ouvre jamais l'export de ses données. Un poste de comptoir n'ouvre aucun
-export.
+- en niveau **libre**, le téléchargement reste direct comme avant ;
+- en niveau **coché** ou **verrouillé**, la fenêtre de confirmation demande le
+  mot de passe administrateur, nomme l'action et rappelle que la session du
+  poste reste ouverte ; le fichier n'est ensuite délivré qu'avec un jeton court
+  signé lié à l'action (`X-FabSuite-Access-Token`), sans quitter la page ;
+- sans jeton, même en GET direct avec l'URL à la main, la route d'export refuse
+  `403`, pour un administrateur connecté comme pour un visiteur anonyme. Un
+  poste de comptoir n'ouvre aucun export.
+
+La page `/export` de FabTrack reste une page publique, mais ses boutons
+passent la confirmation admin. Les exports qui ne sont pas des fichiers
+CSV/PDF (export JSON de configuration FabHome, export JSON de la tournée
+PretGo, sauvegardes, impressions HTML de checklists) gardent leurs contrôles
+existants ; FabBoard n'a pas d'export CSV/PDF à ce jour.
 
 ### Qui a fait quoi
 

@@ -628,6 +628,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.24.2 — 2026-12-16
+
+#### Socle d'accès : exports CSV/PDF sous confirmation admin
+
+- Le socle d'accès admin gère désormais les téléchargements GET d'export CSV/PDF : en niveau libre le fichier part directement ; en niveau coché ou verrouillé, une fenêtre demande le mot de passe admin, nomme l'action et rappelle que la session du poste reste ouverte, puis le téléchargement est rejoué avec un jeton court signé lié à l'action.
+- Sans jeton, un GET direct sur une route d'export est refusé en 403, pour un administrateur connecté comme pour un visiteur anonyme.
+- FabBoard n'a pas d'export CSV/PDF à ce jour.
+
+---
+
 ### v3.24.1 — 2026-12-16
 
 #### Quitter le poste sans redirection

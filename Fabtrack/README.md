@@ -655,6 +655,16 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.28.2 — 2026-12-16
+
+#### Exports CSV/PDF sous confirmation admin
+
+- Exports FabTrack branchés sur la confirmation admin : /api/export/csv, /api/export/depassements.csv, le nouveau résumé /api/export/stats.csv et /missions/api/history/export (CSV/HTML/PDF) demandent le mot de passe admin quand l'action « Exporter les données depuis un écran (CSV, PDF) » est cochée ou verrouillée, puis téléchargent avec un jeton court sans quitter la page.
+- Le clic sur un export libre télécharge directement comme avant ; un GET direct sans jeton est refusé en 403.
+- Les exports PDF/HTML/CSV des statistiques FabTrack générés dans le navigateur passent aussi par la fenêtre de confirmation.
+
+---
+
 ### v2.28.1 — 2026-12-16
 
 #### Quitter le poste sans redirection

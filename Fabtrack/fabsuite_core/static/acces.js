@@ -348,6 +348,172 @@
     HTMLFormElement.prototype.submit.call(form);
   }
 
+  /* ── Exports CSV/PDF (GET) ─────────────────────────────────────────────
+   * Un clic sur un lien d'export, ou un appel à FabSuiteAcces.telecharger(),
+   * récupère le fichier en fetch. Si la politique d'accès répond 403
+   * « access_password_required », la fenêtre de confirmation demande le mot
+   * de passe admin, puis le fetch est rejoué avec le jeton court lié à
+   * l'action dans X-FabSuite-Access-Token. Le fichier est ensuite enregistré
+   * par le navigateur sans quitter la page ni perdre son état. En niveau
+   * libre, le serveur renvoie directement le fichier.
+   */
+  function estUrlExport(url) {
+    var p = url.pathname;
+    if (/\/master\/\d+\/export$/.test(p)) return true;
+    if (/\/master\/\d+\/export\/importants(\.csv|\/pdf|\/checklist\.csv)?$/.test(p)) return true;
+    if (/\/master\/\d+\/historique\.(csv|pdf)$/.test(p)) return true;
+    if (/\/(export-prets(-en-cours)?|export-alertes|export-personnes|export-inventaire|export-reservations)$/.test(p)) return true;
+    if (/\/statistiques\/export$/.test(p)) return true;
+    if (/\/api\/admin\/rappels-export$/.test(p)) return true;
+    if (/\/api\/export(\/|$)/.test(p)) return true;
+    if (/\/api\/history\/export$/.test(p)) return true;
+    if (/\/admin\/journal\/export\.csv$/.test(p)) return true;
+    if (/\/rapports\/export\/.+\.(csv|pdf)$/.test(p)) return true;
+    if (/\/rapports\/export\/importants\/pdf$/.test(p)) return true;
+    if (/^\/search$/.test(p) && /(?:^|[?&])export=csv(?:&|$)/.test(url.search)) return true;
+    return false;
+  }
+
+  function nomFichierDepuisReponse(reponse, url) {
+    var dispo = reponse.headers.get("Content-Disposition") || "";
+    var match = /filename\*=UTF-8''([^;]+)/i.exec(dispo) || /filename="?([^";]+)"?/i.exec(dispo);
+    if (match && match[1]) {
+      var nom = match[1].trim();
+      try {
+        return decodeURIComponent(nom);
+      } catch (e) {
+        return nom;
+      }
+    }
+    try {
+      var morceau = new URL(url, window.location.href).pathname.split("/").pop();
+      if (morceau) return decodeURIComponent(morceau);
+    } catch (e) { /* nom de repli */ }
+    return "export";
+  }
+
+  function enregistrerFichier(blob, nom) {
+    var href = URL.createObjectURL(blob);
+    var lien = document.createElement("a");
+    lien.href = href;
+    lien.download = nom || "export";
+    lien.style.display = "none";
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(href); }, 1000);
+  }
+
+  function signalerErreurExport(message) {
+    if (message) window.alert(message);
+  }
+
+  async function telecharger(url) {
+    var cible;
+    try {
+      cible = new URL(url, window.location.href);
+    } catch (e) {
+      return false;
+    }
+    if (cible.origin !== window.location.origin) {
+      window.location.href = cible.href;
+      return true;
+    }
+    var origine = window.__fabsuiteFetchOrigine || window.fetch.bind(window);
+    var entetes = { "Accept": "application/json" };
+    var reponse = await origine(cible.href, {
+      method: "GET",
+      credentials: "same-origin",
+      headers: entetes,
+    });
+    if (reponse.status === 403) {
+      var data = null;
+      try { data = await reponse.clone().json(); } catch (e) { data = null; }
+      if (data && data.code === "access_password_required") {
+        var jeton = await demanderMotDePasse(data);
+        if (!jeton) return false; // Fenêtre annulée : aucun téléchargement.
+        var entetesJeton = { "Accept": "application/json" };
+        entetesJeton[HEADER] = jeton;
+        reponse = await origine(cible.href, {
+          method: "GET",
+          credentials: "same-origin",
+          headers: entetesJeton,
+        });
+      }
+    }
+    if (reponse.redirected && /(?:\/admin)?\/login(?:\?|$)/.test(reponse.url || "")) {
+      signalerErreurExport("Authentification administrateur requise pour cet export.");
+      return false;
+    }
+    if (!reponse.ok) {
+      var erreur = null;
+      try { erreur = await reponse.json(); } catch (e) { erreur = null; }
+      signalerErreurExport(
+        (erreur && (erreur.error || erreur.message)) ||
+        "Téléchargement refusé."
+      );
+      return false;
+    }
+    var typeContenu = (reponse.headers.get("Content-Type") || "").toLowerCase();
+    if (!reponse.headers.get("Content-Disposition") && typeContenu.indexOf("text/html") !== -1) {
+      signalerErreurExport("Authentification administrateur requise pour cet export.");
+      return false;
+    }
+    var blob = await reponse.blob();
+    enregistrerFichier(blob, nomFichierDepuisReponse(reponse, cible.href));
+    return true;
+  }
+
+  async function autoriserExport(actionId) {
+    actionId = actionId || "suite.screen_export";
+    try {
+      var origine = window.__fabsuiteFetchOrigine || window.fetch.bind(window);
+      var reponse = await origine(
+        "/acces-admin/api/verifier?action_id=" + encodeURIComponent(actionId),
+        { credentials: "same-origin", headers: { "Accept": "application/json" } }
+      );
+      if (!reponse.ok) return false;
+      var data = await reponse.json();
+      if (!data || !data.requires_password) return true;
+      var jeton = await demanderMotDePasse(data);
+      return !!jeton;
+    } catch (e) {
+      signalerErreurExport("Impossible de vérifier la politique d'accès. Réessayez.");
+      return false;
+    }
+  }
+
+  function installerExports() {
+    if (window.__fabsuiteAccesExports) return;
+    window.__fabsuiteAccesExports = true;
+    document.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.button !== 0 ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      var noeud = event.target;
+      if (!noeud || noeud.nodeType !== 1 || !noeud.closest) return;
+      var lien = noeud.closest("a[href]");
+      if (!lien) return;
+      if (lien.hasAttribute("data-fs-acces-natif")) return;
+      if (lien.classList && lien.classList.contains("disabled")) return;
+      var href = lien.getAttribute("href") || "";
+      if (!href || href.charAt(0) === "#" || /^javascript:/i.test(href)) return;
+      var url;
+      try {
+        url = new URL(lien.href, window.location.href);
+      } catch (e) {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+      if (!lien.hasAttribute("data-fs-export") && !estUrlExport(url)) return;
+      event.preventDefault();
+      telecharger(url.href).catch(function () {
+        signalerErreurExport("Téléchargement impossible. Réessayez.");
+      });
+    });
+  }
+
   /* ── Page de réglages ─────────────────────────────────────────────────── */
 
   function initialiserPage(page) {
@@ -482,8 +648,11 @@
 
   installerFetch();
   installerFormulaires();
+  installerExports();
   window.FabSuiteAcces = {
     demanderMotDePasse: demanderMotDePasse,
+    telecharger: telecharger,
+    autoriserExport: autoriserExport,
   };
 
   function demarrer() {
