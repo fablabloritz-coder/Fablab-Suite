@@ -31,7 +31,8 @@ action imperative.
 - FabBoard : suite complète 297 tests OK ; FabHome : `test_launcher` + `test_access_policy` (90 tests) OK (suite complète 7 échecs d'environnement : agent de mots de passe, port/TLS, santé) ; Fabtrack : `test_access_policy` (22 tests) OK ; FabInventory : `run_all.py` 55 modules OK.
 - Racine : tests ciblés santé/réparations/SSH/notifications 397 tests, nouveaux tests Pronote OK ; seuls les échecs d'environnement Windows connus subsistent (helper bash/WSL, chemins et nettoyage temporaire).
 - Playwright avant/après : rapports `docs/captures/pronote-off/` (aucune requête vers un domaine Pronote, éléments Pronote absents du texte visible après, 17 widgets FabBoard au lieu de 19).
-- CI de la PR et bêta `servlefchr` : à compléter.
+- PR #402 fusionnée dans `beta` (commit `d76773b`) après tous les checks verts, y compris les cinq scénarios Playwright : le scénario d'en-tête PretGo attend désormais cinq onglets (sans Tournée) et 12 entrées dans le menu Admin.
+- Bêta `servlefchr` installée sur `d76773b` : `FABSUITE_PRONOTE_ENABLED` absent du `.env` bêta et résolu à `0` dans les conteneurs FabHome, PretGo et FabBoard ; `/api/fabsuite/tournee`, `/api/fabsuite/menus` et `/api/pretgo/menus` répondent `503 feature_disabled`, `/tournee` redirige, FabBoard expose 17 widgets sans `pretgo_tournee` ni `pretgo_menus` ; journaux des conteneurs bêta sans aucune occurrence Pronote et sans erreur, 0 redémarrage ; 5 conteneurs stables restés intacts ; bêta arrêtée ensuite, données conservées.
 
 ## 2026-12-16 — Exports CSV/PDF branchés sur la confirmation admin
 
