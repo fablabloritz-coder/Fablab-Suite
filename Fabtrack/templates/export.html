@@ -314,8 +314,9 @@ function onReferenceDataLoaded() {
 }
 
 function exportCSV() {
-    window.location.href = '/api/export/csv';
-    showToast('Téléchargement lancé', 'info');
+    FabSuiteAcces.telecharger('/api/export/csv').then(ok => {
+        if (ok) showToast('Téléchargement lancé', 'info');
+    });
 }
 
 function exportCSVFiltered() {
@@ -329,38 +330,15 @@ function doFilteredExport() {
         date_fin: document.getElementById('exportDateFin').value,
         type_activite_id: document.getElementById('exportType').value,
     });
-    window.location.href = `/api/export/csv?${params}`;
-    showToast('Export filtré téléchargé', 'info');
+    FabSuiteAcces.telecharger(`/api/export/csv?${params}`).then(ok => {
+        if (ok) showToast('Export filtré téléchargé', 'info');
+    });
 }
 
 function exportStats() {
-    // Generate a simple stats export
-    fetch('/api/stats/summary')
-        .then(r => r.json())
-        .then(data => {
-            let csv = 'Statistique;Valeur\n';
-            csv += `Total interventions;${data.total_interventions}\n`;
-            csv += `Filament 3D (g);${data.total_3d_grammes}\n`;
-            csv += `Surface découpe (m²);${data.total_decoupe_m2}\n`;
-            csv += `Feuilles papier;${data.total_papier_feuilles}\n\n`;
-            csv += 'Type activité;Nombre\n';
-            data.by_type.forEach(t => {
-                csv += `${t.nom};${t.count}\n`;
-            });
-            csv += '\nPréparateur;Nombre\n';
-            data.by_preparateur.forEach(p => {
-                csv += `${p.nom};${p.count}\n`;
-            });
-
-            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `fabtrack_stats_${new Date().toISOString().split('T')[0]}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('Statistiques exportées', 'info');
-        });
+    FabSuiteAcces.telecharger('/api/export/stats.csv').then(ok => {
+        if (ok) showToast('Statistiques exportées', 'info');
+    });
 }
 
 // ========== IMPORT CSV ==========

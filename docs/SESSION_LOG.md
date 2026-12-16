@@ -6,6 +6,37 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Exports CSV/PDF branchés sur la confirmation admin
+
+**Objectif** : appliquer aux téléchargements CSV/PDF la politique d'accès admin existante (action « Exporter les données depuis un écran (CSV, PDF) »), avec fenêtre de confirmation, mot de passe admin et jeton court signé lié à l'action, sur les cinq applications.
+
+**Fait**
+- Socle `fabsuite_core/access_policy.py` (cinq copies identiques) : `init_access_policy(..., export_routes=...)` configure `FABSUITE_ACCESS_EXPORT_ROUTES` ; la garde s'applique aussi aux GET mappés, refuse sans jeton (`403` JSON ou page), vérifie le jeton lié à l'action et laisse passer en niveau libre. Un mapping peut être une fonction avec les arguments de requête (FabInventory `/search?export=csv`). `/acces-admin/api/verifier` accepte `method=GET` sur les routes d'export et un appel par `action_id` pour les exports générés dans le navigateur.
+- `fabsuite_core/static/acces.js` (cinq copies) : interception des liens/routeurs d'export, `FabSuiteAcces.telecharger(url)` (fetch, fenêtre de confirmation sur 403, rejeu avec `X-FabSuite-Access-Token`, téléchargement Blob avec le nom du serveur, page et état conservés) et `FabSuiteAcces.autoriserExport(afterId)` pour les statistiques FabTrack générées côté client. En niveau libre, le fetch renvoie directement le fichier.
+- FabTrack : `/api/export/csv`, `/api/export/depassements.csv`, nouveau `/api/export/stats.csv` (résumé auparavant généré côté navigateur) et `/missions/api/history/export` (CSV/HTML/PDF) branchés ; templates `export.html`, `historique.html`, `statistiques.html`, `missions/index.html` passent par `FabSuiteAcces` ; les exports PDF/HTML/CSV des statistiques client demandent la confirmation.
+- PretGo : `/export-prets`, `/export-prets-en-cours`, `/export-alertes`, `/export-personnes`, `/export-inventaire`, `/export-reservations`, `/statistiques/export`, `/api/admin/rappels-export` branchés.
+- FabInventory : `/admin/journal/export.csv`, `/rapports/export/licences.csv`, `/rapports/export/importants.csv`, `/rapports/export/importants/pdf`, `/master/<id>/export`, `/master/<id>/export/importants.csv`, `/master/<id>/export/importants/checklist.csv`, `/master/<id>/export/importants/pdf`, `/master/<id>/historique.csv`, `/master/<id>/historique.pdf`, `/search?export=csv` branchés ; la checklist imprimable du parc charge le socle d'accès pour que son lien PDF ouvre la confirmation.
+- FabHome et FabBoard : socle commun aligné ; aucun export CSV/PDF à brancher (l'export JSON de configuration FabHome garde son contrôle admin).
+- Tests : `tests/test_access_policy.py` des apps (GET direct 403 sans jeton y compris anonyme, mauvais mot de passe, jeton d'une autre action refusé, contenu CSV/PDF réel derrière confirmation, niveau libre, préflight GET/action, query callable FabInventory, liste des endpoints), helpers `tests/access_support.py` (jeton automatique sur les GET d'export pour les tests métier), tests FabTrack/PretGo/FabInventory ajustés et `PretGo/test_routes.py` muni du jeton d'export.
+- Playwright : nouveau scénario FabTrack (403 en GET direct pour admin comme anonyme, fenêtre, mauvais mot de passe, CSV téléchargé et contenu vérifié sans quitter `/export`, confirmation sur les statistiques client PDF et HTML, puis niveau libre) et étapes d'export CSV PretGo et PDF FabInventory ; captures `11-export-demande-mot-de-passe-fabtrack.png`, `12-export-csv-pretgo.png`, `13-export-pdf-fabinventory.png` relues.
+- Versions : FabHome 1.45.2, Fabtrack 2.28.2, PretGo 1.38.2, FabBoard 3.24.2, FabInventory 2.23.2 ; notes et changelogs README synchronisés.
+
+**Limites**
+- Toutes les routes d'export branchées refusent `403` sans jeton, pour un administrateur connecté comme pour un visiteur anonyme, même en GET direct ; les pages HTML et les exports non CSV/PDF gardent leur contrôle existant (redirection `302` vers la connexion pour les pages admin anonymes).
+- Les pages HTML imprimables (`/admin/export-pdf`, checklists HTML) ne sont pas des téléchargements CSV/PDF et gardent leur contrôle existant ; l'export JSON de FabHome et l'export JSON de tournée PretGo, les gabarits CSV, sauvegardes et scripts ne sont pas branchés.
+- Les exports PDF/HTML/CSV des statistiques FabTrack générés dans le navigateur (hors résumé CSV passé en route serveur) passent la fenêtre de confirmation et le jeton court, mais n'ont pas de route fichier serveur propre à refuser en GET direct.
+- Parcours manuel sur `servlefchr` : non touché.
+
+**Vérifié**
+- Contrat `contract_fabsuite`, Ruff et tests ciblés : FabTrack (`test_access_policy`, `test_missions_history`, `test_statistiques_ui`), PretGo (`test_access_policy`, `test_prets_longue_duree`, `test_droits_comptoir`), FabInventory (politique, rapports, recherche, confidentialité, checklists, CSV, snapshots, etc.), FabHome/FabBoard politique : OK.
+- Playwright (`FABSUITE_E2E=1`) : `test_exports_confirmes_fabtrack` (CSV, PDF via `window.print` après confirmation, HTML téléchargé et vérifié, niveau libre), `test_reglages_et_demande_de_mot_de_passe_pretgo` et `test_reglages_et_demande_de_mot_de_passe_fabinventory` OK ; captures 11–13 relues à l'œil.
+- Refus sans jeton vérifié aussi pour un visiteur anonyme (403) sur les exports branchés, notamment FabInventory `test_read_privacy`.
+- `git diff --check` et `release_publish.py --check` ; CI de la PR avant fusion.
+
+**Non vérifié**
+- Les parcours Playwright FabHome et FabBoard n'ont pas été rejoués après le changement du socle commun (aucun export CSV/PDF concerné, tests unitaires de politique OK).
+- Les applications réelles déployées sur `servlefchr` ne sont pas touchées ici.
+
 ## 2026-12-16 — « Quitter le poste » reste sur la page avec un message
 
 **Objectif** : après confirmation de « Quitter le poste », ne plus renvoyer vers `/admin/login` ; rester sur la page en cours avec un message qui dit que le poste est verrouillé et la session fermée, sur les cinq applications.

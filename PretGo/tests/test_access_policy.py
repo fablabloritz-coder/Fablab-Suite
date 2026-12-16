@@ -157,6 +157,73 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_exports_csv_proteges_par_confirmation_admin(self):
+        routes = self.app.config["FABSUITE_ACCESS_EXPORT_ROUTES"]
+        for endpoint in (
+            "export.export_prets",
+            "export.export_prets_en_cours",
+            "export.export_alertes",
+            "export.export_personnes",
+            "export.export_inventaire",
+            "export.export_reservations",
+            "admin.export_statistiques",
+            "admin.api_rappels_export",
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.assertIn(endpoint, self.app.view_functions)
+                self.assertEqual(routes.get(endpoint), "suite.screen_export")
+
+        anonyme = self.app.test_client()
+        for url in (
+            "/export-prets",
+            "/export-prets-en-cours",
+            "/export-alertes",
+            "/export-personnes",
+            "/export-inventaire",
+            "/export-reservations",
+            "/statistiques/export",
+            "/api/admin/rappels-export",
+        ):
+            with self.subTest(url=url):
+                refus = self.client.get(url, headers={"Accept": "application/json"})
+                self.assertEqual(refus.status_code, 403, refus.data)
+                corps = refus.get_json()
+                self.assertEqual(corps["action_id"], "suite.screen_export")
+                self.assertIn("Exporter les données depuis un écran", corps["action_label"])
+                anonyme_refus = anonyme.get(
+                    url, headers={"Accept": "application/json"}
+                )
+                self.assertEqual(anonyme_refus.status_code, 403, anonyme_refus.data)
+                self.assertEqual(
+                    anonyme_refus.get_json()["code"],
+                    "access_password_required",
+                )
+
+        mauvais = self._confirmer("suite.screen_export", "faux")
+        self.assertEqual(mauvais.status_code, 403, mauvais.data)
+        bon = self._confirmer("suite.screen_export")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        headers = {politique.ACTION_TOKEN_HEADER: bon.get_json()["token"]}
+
+        export = self.client.get("/export-prets", headers=headers)
+        self.assertEqual(export.status_code, 200, export.data)
+        self.assertIn("text/csv", export.content_type)
+        self.assertIn("attachment;", export.headers["Content-Disposition"])
+        self.assertIn("Nom;Prénom", export.get_data(as_text=True))
+
+        stats = self.client.get("/statistiques/export", headers=headers)
+        self.assertEqual(stats.status_code, 200, stats.data)
+        self.assertIn("text/csv", stats.content_type)
+        self.assertIn("attachment;", stats.headers["Content-Disposition"])
+
+        self.client.put(
+            "/acces-admin/api/policy",
+            json={"action_id": "suite.screen_export", "level": "free"},
+        )
+        libre = self.client.get("/export-prets")
+        self.assertEqual(libre.status_code, 200, libre.data)
+        self.assertIn("text/csv", libre.content_type)
+
     def test_verrouille_refuse_desactivation_et_demande_toujours(self):
         refus = self.client.post(
             "/admin/reset-db",

@@ -23,7 +23,10 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.access_support import enable_auto_access  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
+
+enable_auto_access(app)
 
 
 def _inventory_html(pc_name, scan_date, software):

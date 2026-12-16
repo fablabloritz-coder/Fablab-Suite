@@ -196,6 +196,14 @@ FABTRACK_ACCESS_ROUTES = {
     if action_id
 }
 
+# Routes GET d'export CSV/PDF branchées sur la confirmation admin.
+FABTRACK_ACCESS_EXPORT_ROUTES = {
+    'api_consommations.api_export_csv': 'suite.screen_export',
+    'api_consommations.api_export_depassements_csv': 'suite.screen_export',
+    'api_consommations.api_export_stats_csv': 'suite.screen_export',
+    'missions.api_history_export': 'suite.screen_export',
+}
+
 
 _API_WRITE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
 
@@ -228,6 +236,7 @@ init_access_policy(
     app,
     app_name='fabtrack',
     action_routes=FABTRACK_ACCESS_ROUTES,
+    export_routes=FABTRACK_ACCESS_EXPORT_ROUTES,
     fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
     accent='#8FD9B6',
 )

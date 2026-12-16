@@ -15,6 +15,9 @@ Captures Playwright réelles des cinq applications, produites par
 | `8-demande-mot-de-passe-fabboard.png` | Fenêtre ponctuelle sur FabBoard avant l'enregistrement d'une diapo : la configuration en cours (durée, écran, widgets) reste visible derrière la fenêtre. |
 | `9-reglages-acces-admin-fabhome.png` | Page `/acces-admin`, onglet FabHome : raccourcis, pages et widgets, applis de la Suite, services, profils et configuration ; aucune section « fonds ». |
 | `10-demande-mot-de-passe-fabhome.png` | Fenêtre ponctuelle sur FabHome avant la création d'un groupe de raccourcis : le formulaire et la saisie « E2E Groupe Acces Admin » restent sur la page. |
+| `11-export-demande-mot-de-passe-fabtrack.png` | Fenêtre ponctuelle sur FabTrack avant l'export CSV complet depuis `/export` : action « Exporter les données depuis un écran (CSV, PDF) », mention « La session du poste reste ouverte », page d'export conservée derrière. |
+| `12-export-csv-pretgo.png` | Fenêtre ponctuelle sur PretGo avant l'export CSV depuis `/statistiques` : la confirmation précède le téléchargement, sans quitter la page. |
+| `13-export-pdf-fabinventory.png` | Fenêtre ponctuelle sur FabInventory avant le téléchargement du PDF des logiciels importants depuis la checklist imprimable (checklist vide dans la base temporaire du test). |
 
 Le scénario vérifie pour chaque application que `/acces-admin` affiche les
 défauts du document validé, qu'une action « toujours protégée » est grisée avec
@@ -22,7 +25,10 @@ cadenas et refusée côté API, et qu'une écriture protégée ouvre la fenêtre
 quitter la page ni perdre la saisie. Il vérifie aussi qu'un mauvais mot de passe
 affiche une erreur sans fermer la fenêtre, que le bon mot de passe rejoue
 l'action avec le jeton court, que la session administrateur reste ouverte et
-que l'écriture aboutit. Sur FabTrack, il bascule aussi une case puis la remet ;
-sur FabInventory, il vérifie qu'un formulaire d'authentification exempté affiche
-bien son erreur HTML après envoi. Les exports CSV/PDF restent classés « coché »
-et ne sont pas branchés.
+que l'écriture aboutit. Sur FabTrack, il bascule aussi une case puis la remet et
+vérifie les exports : GET direct refusé en 403 sans jeton, fenêtre de
+confirmation avec action nommée, mauvais mot de passe refusé, CSV téléchargé et
+lisible après confirmation sans quitter `/export`, puis niveau « libre » qui
+télécharge directement. PretGo et FabInventory vérifient aussi le téléchargement
+d'un CSV et d'un PDF réels derrière la confirmation. Sur FabInventory, un
+formulaire d'authentification exempté affiche bien son erreur HTML après envoi.

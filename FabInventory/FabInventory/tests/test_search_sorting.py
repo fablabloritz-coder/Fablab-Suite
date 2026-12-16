@@ -9,6 +9,7 @@ if _APP_DIR not in _sys.path:
     _sys.path.insert(0, _APP_DIR)
 
 from tests.support import reset_temp_db
+from tests.access_support import enable_auto_access  # noqa: E402
 
 _MODULE_TMP = _tempfile.mkdtemp(prefix="fabinventory-tests-")
 _os.environ["DB_PATH"] = _os.path.join(_MODULE_TMP, "test.db")
@@ -43,6 +44,7 @@ class SearchSortingRouteTests(unittest.TestCase):
         cls._module = fabinventory_app
         cls.app = fabinventory_app.app
         cls.app.config.update(TESTING=True)
+        enable_auto_access(cls.app)
 
     @classmethod
     def tearDownClass(cls):

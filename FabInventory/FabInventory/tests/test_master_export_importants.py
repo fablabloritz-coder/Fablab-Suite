@@ -22,12 +22,16 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.access_support import enable_auto_access  # noqa: E402
 from app import (  # noqa: E402
+
     _upsert_snapshot_software_index,
     app,
     get_db,
     init_db,
 )
+
+enable_auto_access(app)
 
 
 class MasterExportImportantsTests(unittest.TestCase):

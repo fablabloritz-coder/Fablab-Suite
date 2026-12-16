@@ -17,7 +17,10 @@ if _APP_DIR not in sys.path:
 
 from tests import run_all  # noqa: E402
 from tests.support import login_admin, reset_temp_db, simuler_base_ancienne  # noqa: E402
+from tests.access_support import enable_auto_access  # noqa: E402
 from app import APP_VERSION, app, get_db, init_db  # noqa: E402
+
+enable_auto_access(app)
 
 
 class MetaGuardTests(unittest.TestCase):

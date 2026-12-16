@@ -998,6 +998,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.38.2 — 2026-12-16
+
+#### Exports CSV sous confirmation admin
+
+- Exports CSV PretGo branchés : /export-prets, /export-prets-en-cours, /export-alertes, /export-personnes, /export-inventaire, /export-reservations, /statistiques/export et /api/admin/rappels-export demandent la confirmation admin (mot de passe ponctuel, jeton court lié à l'action) quand l'action est cochée ou verrouillée.
+- En niveau libre, le téléchargement reste direct ; sans jeton, un GET direct sur une route d'export est refusé en 403, pour un administrateur connecté comme pour un visiteur anonyme.
+
+---
+
 ### v1.38.1 — 2026-12-16
 
 #### Quitter le poste sans redirection

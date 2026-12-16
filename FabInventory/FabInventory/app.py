@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.1"
+APP_VERSION = "2.23.2"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1509,6 +1509,8 @@ def roles_required(*roles):
             if _current_role() not in roles:
                 abort(403)
             return f(*args, **kwargs)
+        if ROLE_ADMIN in roles:
+            decorated.fabsuite_admin_required = True
         return decorated
     return decorator
 
@@ -9669,6 +9671,14 @@ def _action_admin_settings():
     return "fabinventory.admin.space"
 
 
+def _action_export_search(args=None):
+    """Seule la recherche au format CSV est un export ; la page reste libre."""
+    source = args if args is not None else request.args
+    if (source.get("export") or "").strip().lower() == "csv":
+        return "suite.screen_export"
+    return None
+
+
 FABINVENTORY_ACCESS_ROUTES = {
     # Gestes quotidiens : masters, logiciels, préparation, feuille de route,
     # snapshots, demandes d'installation par le lien prof.
@@ -9725,11 +9735,27 @@ FABINVENTORY_ACCESS_ROUTES = {
     "admin_backup_restore": "fabinventory.admin.backup",
 }
 
+# Routes GET d'export CSV/PDF branchées sur la confirmation admin.
+FABINVENTORY_ACCESS_EXPORT_ROUTES = {
+    "admin_audit_export": "suite.screen_export",
+    "parc_reports_licences_csv": "suite.screen_export",
+    "parc_reports_importants_csv": "suite.screen_export",
+    "parc_reports_importants_pdf": "suite.screen_export",
+    "master_export": "suite.screen_export",
+    "master_export_importants": "suite.screen_export",
+    "master_export_importants_checklist_csv": "suite.screen_export",
+    "master_export_importants_pdf": "suite.screen_export",
+    "master_history_csv": "suite.screen_export",
+    "master_history_pdf": "suite.screen_export",
+    "search_multi_master": _action_export_search,
+}
+
 
 init_access_policy(
     app,
     app_name="fabinventory",
     action_routes=FABINVENTORY_ACCESS_ROUTES,
+    export_routes=FABINVENTORY_ACCESS_EXPORT_ROUTES,
     fallback_file=os.path.join(os.path.dirname(DB_PATH), "access_policy.json"),
     accent="#fea087",
     confirm_password=_confirmer_mot_de_passe_admin_acces,

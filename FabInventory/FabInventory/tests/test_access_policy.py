@@ -178,6 +178,96 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
             self.assertIsNone(supprime)
         self.assertEqual(self.client.get("/acces-admin").status_code, 200)
 
+    def test_exports_csv_pdf_proteges_par_confirmation_admin(self):
+        routes = app.config["FABSUITE_ACCESS_EXPORT_ROUTES"]
+        for endpoint in (
+            "admin_audit_export",
+            "parc_reports_licences_csv",
+            "parc_reports_importants_csv",
+            "parc_reports_importants_pdf",
+            "master_export",
+            "master_export_importants",
+            "master_export_importants_checklist_csv",
+            "master_export_importants_pdf",
+            "master_history_csv",
+            "master_history_pdf",
+            "search_multi_master",
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.assertIn(endpoint, app.view_functions)
+                self.assertIn(endpoint, routes)
+
+        master_id = self._creer_master()
+        urls_csv = (
+            "/admin/journal/export.csv",
+            "/rapports/export/licences.csv",
+            "/rapports/export/importants.csv",
+            f"/master/{master_id}/export",
+            f"/master/{master_id}/export/importants.csv",
+            f"/master/{master_id}/export/importants/checklist.csv",
+            f"/master/{master_id}/historique.csv",
+            "/search?q=office&scope=all&export=csv",
+        )
+        urls_pdf = (
+            "/rapports/export/importants/pdf",
+            f"/master/{master_id}/export/importants/pdf",
+            f"/master/{master_id}/historique.pdf",
+        )
+        anonyme = app.test_client()
+        for url in urls_csv + urls_pdf:
+            with self.subTest(url=url):
+                refus = self.client.get(url, headers={"Accept": "application/json"})
+                self.assertEqual(refus.status_code, 403, refus.data)
+                corps = refus.get_json()
+                self.assertEqual(corps["action_id"], "suite.screen_export")
+                self.assertIn("Exporter les données depuis un écran", corps["action_label"])
+                anonyme_refus = anonyme.get(
+                    url, headers={"Accept": "application/json"}
+                )
+                self.assertEqual(anonyme_refus.status_code, 403, anonyme_refus.data)
+                self.assertEqual(
+                    anonyme_refus.get_json()["code"],
+                    "access_password_required",
+                )
+
+        # La page de recherche normale n'est pas un export.
+        self.assertEqual(self.client.get("/search?q=office").status_code, 200)
+
+        mauvais = self._confirmer("suite.screen_export", "faux")
+        self.assertEqual(mauvais.status_code, 403, mauvais.data)
+        bon = self._confirmer("suite.screen_export")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        headers = {politique.ACTION_TOKEN_HEADER: bon.get_json()["token"]}
+
+        csv_export = self.client.get(
+            "/rapports/export/licences.csv", headers=headers
+        )
+        self.assertEqual(csv_export.status_code, 200, csv_export.data)
+        self.assertIn("text/csv", csv_export.content_type)
+        self.assertIn("attachment;", csv_export.headers["Content-Disposition"])
+        self.assertIn("master_id;master;logiciel", csv_export.get_data(as_text=True))
+
+        pdf_export = self.client.get(
+            f"/master/{master_id}/historique.pdf", headers=headers
+        )
+        self.assertEqual(pdf_export.status_code, 200, pdf_export.data[:200])
+        self.assertIn("application/pdf", pdf_export.content_type)
+        self.assertTrue(pdf_export.data.startswith(b"%PDF-"))
+
+        search_csv = self.client.get(
+            "/search?q=office&scope=all&export=csv", headers=headers
+        )
+        self.assertEqual(search_csv.status_code, 200, search_csv.data)
+        self.assertIn("text/csv", search_csv.content_type)
+
+        self.client.put(
+            "/acces-admin/api/policy",
+            json={"action_id": "suite.screen_export", "level": "free"},
+        )
+        libre = self.client.get("/rapports/export/licences.csv")
+        self.assertEqual(libre.status_code, 200, libre.data)
+        self.assertIn("text/csv", libre.content_type)
+
     def test_confirmation_accepte_un_compte_admin_secondaire(self):
         from werkzeug.security import generate_password_hash
 

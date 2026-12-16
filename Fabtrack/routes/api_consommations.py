@@ -1933,6 +1933,35 @@ def api_export_csv():
         db.close()
 
 
+@bp.route('/api/export/stats.csv')
+def api_export_stats_csv():
+    """Export CSV du résumé statistique (même contenu que l'écran d'export)."""
+    db = get_db()
+    try:
+        data = _stats_summary_payload(db)
+        out = io.StringIO()
+        out.write('\ufeff')
+        wr = csv.writer(out, delimiter=';')
+        wr.writerow(['Statistique', 'Valeur'])
+        wr.writerow(['Total interventions', data['total_interventions']])
+        wr.writerow(['Filament 3D (g)', data['total_3d_grammes']])
+        wr.writerow(['Surface découpe (m²)', data['total_decoupe_m2']])
+        wr.writerow(['Feuilles papier', data['total_papier_feuilles']])
+        wr.writerow([])
+        wr.writerow(['Type activité', 'Nombre'])
+        for item in data['by_type']:
+            wr.writerow([item['nom'], item['count']])
+        wr.writerow([])
+        wr.writerow(['Préparateur', 'Nombre'])
+        for item in data['by_preparateur']:
+            wr.writerow([item['nom'], item['count']])
+        nom = f"fabtrack_stats_{datetime.now().strftime('%Y%m%d')}.csv"
+        return Response(out.getvalue(), mimetype='text/csv',
+                        headers={'Content-Disposition': f'attachment; filename={nom}'})
+    finally:
+        db.close()
+
+
 # ── Gabarits CSV ──
 
 CSV_TEMPLATES = {
