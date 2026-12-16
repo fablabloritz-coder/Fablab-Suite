@@ -55,6 +55,7 @@ class LaunchpadVisualTests(unittest.TestCase):
             run.anonymous()
             run.protected_action()
             run.login_and_change_password(NEW_PASSWORD)
+            run.liberer_actions_proposees()
 
             with run.step("bascule-launchpad"):
                 self._put_settings(

@@ -43,6 +43,7 @@ class ListeRougeTests(unittest.TestCase):
             run.page.on("dialog", self._accepter_dialogue)
             self._acces_refuse(run)
             run.login_and_change_password(NEW_PASSWORD)
+            run.liberer_actions_proposees()
             self._ajout(run)
             self._remplacement(run)
             self._pret_avec_confirmation(run)

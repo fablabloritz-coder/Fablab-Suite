@@ -37,6 +37,7 @@ class SmokeTests(unittest.TestCase):
             run.anonymous()
             run.protected_action()
             run.login_and_change_password(new_password)
+            run.liberer_actions_proposees()
             business = BUSINESS_FLOWS.get(key)
             if business is not None:
                 business(run)

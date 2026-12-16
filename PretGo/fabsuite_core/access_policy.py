@@ -873,7 +873,12 @@ def jeton_requete():
     token = request.headers.get(ACTION_TOKEN_HEADER)
     if token:
         return token.strip()
-    return (request.form.get(ACTION_FORM_FIELD) or "").strip()
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        try:
+            return (request.form.get(ACTION_FORM_FIELD) or "").strip()
+        except Exception:
+            return ""
+    return ""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1084,6 +1089,76 @@ def create_access_blueprint():
             if request.args.get("reinitialise")
             else "",
         )
+
+    @bp.route("/acces-admin/api/verifier", methods=["GET"])
+    def api_verifier():
+        """Indique si l'action d'un formulaire demande un mot de passe.
+
+        Le script des formulaires vérifie avant d'intercepter : une action
+        libre ou exemptée garde l'envoi natif du navigateur.
+        """
+        from urllib.parse import urlsplit
+
+        if not _requete_authentifiee():
+            return jsonify(ok=True, requires_password=False)
+        method = (request.args.get("method") or "POST").upper()
+        if method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return jsonify(ok=True, requires_password=False)
+        path = urlsplit((request.args.get("path") or "").strip()).path or "/"
+        try:
+            environ = {
+                "SERVER_NAME": "localhost",
+                "SERVER_PORT": "80",
+                "REQUEST_METHOD": method,
+                "PATH_INFO": path,
+                "SCRIPT_NAME": "",
+                "wsgi.url_scheme": "http",
+            }
+            endpoint, _ = current_app.url_map.bind_to_environ(environ).match(
+                path, method=method
+            )
+        except Exception:
+            return jsonify(ok=True, requires_password=False)
+        routes = current_app.config.get("FABSUITE_ACCESS_ROUTES") or {}
+        mapped = routes.get(endpoint or "")
+        if callable(mapped):
+            try:
+                mapped = mapped()
+            except Exception:
+                mapped = None
+        if not mapped:
+            return jsonify(ok=True, requires_password=False)
+        view = current_app.view_functions.get(endpoint or "")
+        if (
+            getattr(view, "fabsuite_admin_required", False)
+            and not _est_admin_connecte()
+        ):
+            return jsonify(ok=True, requires_password=False)
+        action_ids = [mapped] if isinstance(mapped, str) else mapped
+        for candidate in action_ids:
+            if not candidate:
+                continue
+            level = niveau(str(candidate))
+            if level and level != LEVEL_FREE:
+                action_id = str(candidate)
+                entry = ACTIONS_BY_ID.get(action_id) or {}
+                label = entry.get("label") or action_id
+                return jsonify(
+                    ok=True,
+                    requires_password=True,
+                    action_id=action_id,
+                    action_label=label,
+                    app=entry.get("app")
+                    or current_app.config.get("FABSUITE_ACCESS_APP")
+                    or "",
+                    level=level,
+                    error=(
+                        "Mot de passe administrateur demandé pour : "
+                        f"{label}."
+                    ),
+                    confirm_url=url_for("fabsuite_acces.api_confirmer"),
+                )
+        return jsonify(ok=True, requires_password=False)
 
     @bp.route("/acces-admin/api/policy", methods=["GET"])
     @admin_required

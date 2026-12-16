@@ -140,6 +140,40 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         self.assertEqual(changement.status_code, 200, changement.data)
         self.assertEqual(self.client.get("/acces-admin").status_code, 200)
 
+    def test_preflight_des_formulaires(self):
+        libre = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={"path": "/api/profiles/switch", "method": "POST"},
+        )
+        self.assertEqual(libre.status_code, 200)
+        self.assertFalse(libre.get_json()["requires_password"])
+
+        coche = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={"path": "/api/profiles", "method": "POST"},
+        )
+        corps = coche.get_json()
+        self.assertTrue(corps["requires_password"])
+        self.assertEqual(corps["action_id"], "fabhome.profiles.manage")
+        self.assertEqual(corps["level"], "checked")
+        self.assertEqual(corps["action_label"], "Créer ou supprimer un profil")
+        self.assertEqual(corps["confirm_url"], "/acces-admin/api/confirmer")
+
+        verrouille = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={"path": "/acces-securise", "method": "POST"},
+        )
+        corps = verrouille.get_json()
+        self.assertTrue(corps["requires_password"])
+        self.assertEqual(corps["action_id"], "fabhome.secure_access")
+        self.assertEqual(corps["level"], "locked")
+
+        exempte = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={"path": "/api/suite/apps/refresh", "method": "POST"},
+        )
+        self.assertFalse(exempte.get_json()["requires_password"])
+
     def test_verrouille_refuse_desactivation_et_demande_toujours(self):
         refus = self.client.post(
             "/acces-securise",

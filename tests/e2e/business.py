@@ -442,6 +442,13 @@ def fabhome(run: "SmokeRun") -> None:
             finally:
                 modal.locator(".btn-close").first.click()
                 page.wait_for_selector("#" + modal_id, state="hidden")
+                # Bootstrap finit de retirer le voile et `modal-open` après
+                # l'événement hidden : sans cette attente, la grille se replace
+                # sous le curseur et le survol suivant est perdu.
+                page.wait_for_function(
+                    "() => !document.body.classList.contains('modal-open')"
+                    " && !document.querySelector('.modal-backdrop')"
+                )
 
         try:
             check_bento_modal(
@@ -914,12 +921,11 @@ def fabinventory(run: "SmokeRun") -> None:
             '#modalAjout select[name="categorie_inventaire"]', "plugin"
         )
         page.click('#modalAjout button[type="submit"]')
-        page.wait_for_function(
-            "() => window.location.pathname === '/admin/logiciels'"
-        )
-        page.wait_for_load_state("domcontentloaded")
-        assert "Mozilla Firefox E2E" in page.content(), (
-            "le logiciel du catalogue n'apparait pas apres l'ajout"
+        run.confirmer_acces()
+        page.wait_for_load_state("load")
+        page.get_by_text("Mozilla Firefox E2E").first.wait_for(state="visible")
+        assert page.url.endswith("/admin/logiciels"), (
+            f"apres l'ajout, URL inattendue : {page.url}"
         )
 
         item = page.locator(".accordion-item").filter(
@@ -935,6 +941,7 @@ def fabinventory(run: "SmokeRun") -> None:
         item.locator(
             'form[action$="/aliases/add"] button[type="submit"]'
         ).click()
+        run.confirmer_acces()
         page.wait_for_function(
             "text => document.body.innerText.includes(text)",
             arg="Alias « Firefox E2E » ajouté.",

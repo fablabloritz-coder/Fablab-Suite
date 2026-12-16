@@ -249,10 +249,12 @@
   }
 
   /* ── Formulaires HTML natifs (POST) ─────────────────────────────────────
-   * Les pages existantes gardent leurs <form method="post"> : on les envoie
-   * par fetch pour que la fenêtre de confirmation puisse s'ouvrir avant
-   * l'action, sans quitter la page ni perdre la saisie. Si le formulaire est
-   * déjà géré par un script de la page (preventDefault), on ne touche à rien.
+   * Les pages existantes gardent leurs <form method="post">. Un préflight
+   * serveur dit si l'action demande un mot de passe : une action libre ou
+   * exemptée garde l'envoi natif du navigateur. Si elle est protégée, la
+   * fenêtre de confirmation s'ouvre sans quitter la page ni perdre la saisie,
+   * puis le jeton court est joint au formulaire et l'envoi redevient natif
+   * (redirection, message flash et scripts de la page sont préservés).
    */
   function installerFormulaires() {
     if (window.__fabsuiteAccesFormulaires) return;
@@ -265,81 +267,85 @@
       if (method !== "post") return;
       if (form.hasAttribute("data-no-access-intercept")) return;
       if (form.target && form.target !== "_self") return;
+      // Les formulaires de changement de mot de passe sont des gestes
+      // d'authentification : ils gardent leur envoi natif.
+      if (form.querySelector('input[name="old_password"], input[name="new_password"]')) {
+        return;
+      }
+      if (form.dataset.fsAccesEnvoi === "1") {
+        delete form.dataset.fsAccesEnvoi;
+        return;
+      }
       event.preventDefault();
-      envoyerFormulaire(form, event.submitter || null);
+      verifierEtEnvoyer(form, event.submitter || null);
     });
   }
 
-  function afficherDocument(html, url) {
-    // Reproduit la page HTML renvoyée par le serveur (erreur de validation,
-    // formulaire d'authentification, etc.) comme le ferait le navigateur pour
-    // un envoi natif, au lieu de recharger et de perdre le message.
-    if (url && url !== window.location.href) {
-      try { window.history.replaceState(null, "", url); } catch (e) {}
+  async function actionProtegee(form) {
+    var action = form.getAttribute("action") || window.location.href;
+    var url;
+    try {
+      url = new URL(action, window.location.href);
+    } catch (e) {
+      return null;
     }
-    document.open();
-    document.write(html);
-    document.close();
+    if (url.origin !== window.location.origin) return null;
+    try {
+      var origine = window.__fabsuiteFetchOrigine || window.fetch.bind(window);
+      var reponse = await origine(
+        "/acces-admin/api/verifier?path=" + encodeURIComponent(url.pathname) +
+          "&method=" + encodeURIComponent("POST"),
+        { credentials: "same-origin", headers: { "Accept": "application/json" } }
+      );
+      if (!reponse.ok) return null;
+      var data = await reponse.json();
+      return data && data.requires_password ? data : null;
+    } catch (e) {
+      return null;
+    }
   }
 
-  async function envoyerFormulaire(form, submitter) {
-    var action = form.getAttribute("action") || window.location.href;
-    var body = new FormData(form);
+  async function verifierEtEnvoyer(form, submitter) {
+    var payload = await actionProtegee(form);
+    if (!payload) {
+      // Action libre ou exemptée : envoi natif, la page reste inchangée.
+      form.dataset.fsAccesEnvoi = "1";
+      try {
+        if (typeof form.requestSubmit === "function") {
+          form.requestSubmit(submitter || undefined);
+        } else {
+          HTMLFormElement.prototype.submit.call(form);
+        }
+      } finally {
+        delete form.dataset.fsAccesEnvoi;
+      }
+      return;
+    }
+    var token = await demanderMotDePasse(payload);
+    if (!token) return; // Fenêtre annulée : la saisie reste sur la page.
+    soumettreAvecJeton(form, submitter, token);
+  }
+
+  function soumettreAvecJeton(form, submitter, token) {
+    form.querySelectorAll('input[data-fs-acces-jeton="1"]').forEach(function (el) {
+      el.remove();
+    });
+    function ajouter(nom, valeur) {
+      var champ = document.createElement("input");
+      champ.type = "hidden";
+      champ.name = nom;
+      champ.value = valeur;
+      champ.dataset.fsAccesJeton = "1";
+      form.appendChild(champ);
+    }
+    ajouter("_fabsuite_access_token", token);
     if (submitter && submitter.name) {
-      body.append(submitter.name, submitter.value || "");
+      ajouter(submitter.name, submitter.value || "");
     }
-    try {
-      var reponse = await window.fetch(action, {
-        method: "POST",
-        credentials: "same-origin",
-        body: body,
-        headers: {
-          "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-          "X-Requested-With": "XMLHttpRequest"
-        },
-      });
-      var type = reponse.headers.get("content-type") || "";
-      if (reponse.ok) {
-        if (reponse.redirected) {
-          window.location.assign(reponse.url);
-          return;
-        }
-        if (type.indexOf("application/json") !== -1) {
-          var data = await reponse.json();
-          if (data && data.success === false) {
-            window.alert(data.error || "Enregistrement impossible.");
-            return;
-          }
-        }
-        if (type.indexOf("text/html") !== -1) {
-          afficherDocument(await reponse.text(), reponse.url);
-          return;
-        }
-        window.location.reload();
-        return;
-      }
-      var erreur = null;
-      if (type.indexOf("application/json") !== -1) {
-        try { erreur = await reponse.json(); } catch (e) { erreur = null; }
-      }
-      if (erreur && erreur.code === "access_password_required") {
-        // Fenêtre annulée par l'utilisateur : la saisie reste sur la page.
-        return;
-      }
-      if (reponse.status === 401) {
-        window.location.href = "/admin/login?next=" + encodeURIComponent(
-          window.location.pathname + window.location.search
-        );
-        return;
-      }
-      if (type.indexOf("text/html") !== -1) {
-        afficherDocument(await reponse.text(), reponse.url);
-        return;
-      }
-      window.alert((erreur && erreur.error) || "Enregistrement impossible.");
-    } catch (e) {
-      window.alert("Le formulaire n'a pas pu être envoyé. Réessayez.");
+    if (submitter && submitter.hasAttribute("formaction")) {
+      form.setAttribute("action", submitter.getAttribute("formaction"));
     }
+    HTMLFormElement.prototype.submit.call(form);
   }
 
   /* ── Page de réglages ─────────────────────────────────────────────────── */
