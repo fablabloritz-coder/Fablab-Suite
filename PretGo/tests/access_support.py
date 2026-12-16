@@ -90,8 +90,21 @@ def enable_auto_access(app, overrides=None):
         app.config["FABSUITE_TEST_ACCESS_OVERRIDE"] = dict(overrides)
     app._fabsuite_test_auto_access = True
     original_factory = app.test_client
+    app._fabsuite_original_test_client = original_factory
 
     def factory(*args, **kwargs):
         return _envelopper(app, original_factory(*args, **kwargs))
 
     app.test_client = factory
+
+
+def client_sans_jeton(app, *args, **kwargs):
+    """Client de test sans jeton d'accès automatique.
+
+    Les tests de refus doivent partir sans jeton même si un autre module a
+    activé ``enable_auto_access`` plus tôt dans la même suite.
+    """
+    original = getattr(app, "_fabsuite_original_test_client", None)
+    if original is not None:
+        return original(*args, **kwargs)
+    return app.test_client(*args, **kwargs)
