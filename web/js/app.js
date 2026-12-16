@@ -225,8 +225,9 @@ function set_connection_status(text, connected) {
     // Le mode simple lit les reparations et les alertes des la connexion :
     // sans cela, la section restait sur « Connecte-toi » jusqu'a un clic.
     if (document.body.classList.contains("mode-simple")) {
+      // refreshSimpleRepairs relit aussi les alertes apres son scan : un seul
+      // appel, pas deux lectures du meme etat.
       refreshSimpleRepairs();
-      refreshSimpleBackupAlerts();
     }
   }
   if (!connected) resetBetaCard();
@@ -1493,8 +1494,8 @@ function setInterfaceMode(advanced, persist) {
     showView(currentView || "sante");
   } else {
     renderSimpleMode(lastHealthReport);
+    // Un seul scan relit aussi les alertes de sauvegarde.
     refreshSimpleRepairs();
-    refreshSimpleBackupAlerts();
   }
 }
 
@@ -2562,7 +2563,7 @@ async function simpleSaveBackupSettings() {
       "text-warning"
     );
     await refreshSimpleBackupAlerts();
-    refreshSimpleRepairs();
+    refreshSimpleRepairs(false);
     return;
   }
   if (!reponse || reponse.error) {
@@ -2579,7 +2580,7 @@ async function simpleSaveBackupSettings() {
     "text-success"
   );
   await refreshSimpleBackupAlerts();
-  refreshSimpleRepairs();
+  refreshSimpleRepairs(false);
 }
 
 function simpleNotifyInit() {
@@ -2613,7 +2614,7 @@ function simpleNotifyInit() {
   simpleNotifyApplyVisibility();
 }
 
-async function refreshSimpleRepairs() {
+async function refreshSimpleRepairs(refreshAlerts = true) {
   const zone = document.getElementById("simpleRepair");
   if (!zone) return;
   if (
@@ -2634,6 +2635,9 @@ async function refreshSimpleRepairs() {
     rapport = { error: "La vérification n'a pas pu être faite : " + e };
   }
   if (request !== repairRequest) return;
+  // Les alertes suivent le scan meme si celui-ci ne rend pas de rapport
+  // (ancien cache ou reponse vide) : un seul appel par bascule.
+  if (refreshAlerts) refreshSimpleBackupAlerts();
   // Une reponse vide (ancien cache, test sans backend) ne doit pas effacer
   // l'ancien bandeau : seul un vrai rapport prend la main.
   if (!rapport || (!rapport.problems && !rapport.error && !rapport.repaired)) {
@@ -2642,7 +2646,6 @@ async function refreshSimpleRepairs() {
   lastRepairReport = rapport;
   renderSimpleRepair(rapport);
   renderSimpleStatus(analyseSimple(lastHealthReport));
-  refreshSimpleBackupAlerts();
   if (
     Array.isArray(rapport.repaired) &&
     rapport.repaired.some(item => item.kind === "port")

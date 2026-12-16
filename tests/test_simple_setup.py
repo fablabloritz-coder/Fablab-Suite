@@ -273,7 +273,9 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._action_running = False
         backend._is_local_mode = lambda: False
         backend._require_connection = lambda: None
-        backend._resolve_remote_dir = lambda: "/home/fablab/fablab-suite"
+        # Dossier des scripts d'installation (env + uploads), distinct du
+        # dossier installe (~/fablab-suite) lu dans beta_status().
+        backend._resolve_remote_dir = lambda: "/home/fablab/fabsuite-installer"
         backend._read_remote_text = lambda chemin: env
         backend._exec_remote_capture = lambda commande, timeout_sec=20, log_output=False: (
             0,
@@ -287,6 +289,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             "beta_installed": True,
             "beta_containers": 0,
             "beta_dir": "/home/fablab/fablab-suite-beta",
+            "stable_dir": "/home/fablab/fablab-suite",
             "stable_commit": "0f0fa3d",
             "beta_commit": "0f0fa3d",
             "stable_local_seulement": 0,
@@ -381,6 +384,40 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertTrue(plan["sso_available"])
         self.assertEqual(plan["connexion"], "sso")
         self.assertEqual(plan["exposition"], "domaine")
+
+    def test_plan_compare_la_version_dans_le_dossier_installe(self):
+        backend = self._backend()
+        commandes = []
+        backend.beta_status = lambda: self._etat(stable_commit="abc1234")
+
+        def capturer(commande, timeout_sec=20, log_output=False):
+            commandes.append(commande)
+            return 0, "abc1234"
+
+        backend._exec_remote_capture = capturer
+        plan = backend.simple_plan()
+        self.assertFalse(plan["update_available"])
+        self.assertTrue(
+            any("cd /home/fablab/fablab-suite " in cmd for cmd in commandes),
+            commandes,
+        )
+        for cmd in commandes:
+            self.assertNotIn("fabsuite-installer", cmd)
+
+    def test_plan_dossier_installe_vide_ne_lance_pas_commande(self):
+        backend = self._backend()
+        commandes = []
+        backend.beta_status = lambda: self._etat(stable_dir="")
+
+        def capturer(commande, timeout_sec=20, log_output=False):
+            commandes.append(commande)
+            return 0, "abc1234"
+
+        backend._exec_remote_capture = capturer
+        plan = backend.simple_plan()
+        self.assertFalse(plan["update_available"])
+        self.assertIn("dossier", plan["remote_error"].lower())
+        self.assertEqual(commandes, [])
 
     def test_plan_refuse_le_mode_local(self):
         backend = self._backend()
@@ -510,7 +547,24 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._simple_install_update_worker("local", "local")
         # Sans GIT_BRANCH dans l'environnement, la branche stable est main.
         self.assertEqual(backend.verifications[0][1], "main")
-        self.assertTrue(backend.verifications[0][0].endswith("fablab-suite"))
+        self.assertEqual(
+            backend.verifications[0][0], "/home/fablab/fablab-suite"
+        )
+        self.assertNotEqual(
+            backend.verifications[0][0], backend._resolve_remote_dir()
+        )
+
+    def test_dossier_installe_vide_journalise_une_erreur_lisible(self):
+        backend, ordre, _progres, _fins, _enregistre = self._worker(
+            self._etat(stable_dir="")
+        )
+        backend._simple_install_update_worker("local", "local")
+        self.assertEqual(backend.verifications, [])
+        self.assertIn("update", ordre)
+        self.assertTrue(
+            any("dossier" in ligne.lower() for ligne in backend.journaux),
+            backend.journaux,
+        )
 
     def test_a_jour_montre_les_deux_reperes(self):
         backend, ordre, _progres, fins, _enregistre = self._worker(
@@ -702,6 +756,22 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertIn("sauvegarde", classer(RuntimeError("snapshot invalide"))[0])
         self.assertIn("données", classer(RuntimeError("chemin data invalide"))[0])
         self.assertIn("Une étape", classer(RuntimeError("code 7"))[0])
+
+    def test_fichier_local_manquant_dit_quoi_faire(self):
+        classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure
+        message, action = classer(
+            RuntimeError(
+                "Fichier local manquant: C:\\\\Users\\\\x\\\\suite_entretien.py. "
+                "Le paquet du GUI est incomplet : relance run_fabsuite_ssh.ps1 -Update"
+            )
+        )
+        self.assertIn("fichier", message.lower())
+        self.assertIn("manque", message.lower())
+        self.assertEqual(
+            action,
+            "Relance run_fabsuite_ssh.ps1 -Update sur le poste, puis réessaie.",
+        )
+        self.assertNotIn("Une étape", message)
 
 
 GIT = shutil.which("git")

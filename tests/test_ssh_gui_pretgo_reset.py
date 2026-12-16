@@ -344,7 +344,8 @@ class PretgoGuiResetTest(unittest.TestCase):
         self.assertEqual(canal.envoye, (secret + "\n").encode("utf-8"))
         self.assertTrue(canal.ferme_ecriture)
         self.assertNotIn(secret, "\n".join(self.logs))
-        self.assertEqual(self.logs, ["Exit code: 0"])
+        # log_output=False n'ecrit rien du tout, pas meme le code de sortie.
+        self.assertEqual(self.logs, [])
 
 
 @unittest.skipIf(os.name == "nt", "le helper est teste sur un shell POSIX")
