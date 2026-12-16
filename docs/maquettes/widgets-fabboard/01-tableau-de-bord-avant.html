@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="sombre">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Maquette — Tableau de bord FabBoard (avant)</title>
+<title>Maquette — Tableau de bord FabBoard (avant, thèmes clair et sombre)</title>
 <link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
 <link rel="stylesheet" href="avant.css">
 </head>
@@ -40,34 +40,34 @@
             <div class="widget widget-activites">
                 <h3><i class="bi bi-list-check"></i> Activites recentes <small>— Année scolaire 2026-2027</small></h3>
                 <div class="activites-list">
-                    <div class="activite-item" style="--activite-color:#fea087">
-                        <div class="activite-titre"><span class="activite-type-dot" style="background:#fea087"></span>Découpe laser <span class="projet">Signalétique accueil</span></div>
+                    <div class="activite-item" style="--activite-color:var(--tone-coral)">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:var(--tone-coral)"></span>Découpe laser <span class="projet">Signalétique accueil</span></div>
                         <div class="activite-meta">
-                            <span class="badge" style="background:#fea08722;color:#fea087">Trotec Speedy 400</span>
+                            <span class="badge" style="background:color-mix(in srgb, var(--tone-coral) 16%, transparent);color:var(--tone-coral)">Trotec Speedy 400</span>
                             <span>Camille D.</span>
                             <span class="date">12/12 09:42</span>
                         </div>
                     </div>
-                    <div class="activite-item" style="--activite-color:#75c4ed">
-                        <div class="activite-titre"><span class="activite-type-dot" style="background:#75c4ed"></span>Impression 3D <span class="projet">Support téléphone</span></div>
+                    <div class="activite-item" style="--activite-color:var(--tone-blue)">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:var(--tone-blue)"></span>Impression 3D <span class="projet">Support téléphone</span></div>
                         <div class="activite-meta">
-                            <span class="badge" style="background:#75c4ed22;color:#75c4ed">Prusa MK4</span>
+                            <span class="badge" style="background:color-mix(in srgb, var(--tone-blue) 16%, transparent);color:var(--tone-blue)">Prusa MK4</span>
                             <span>Nabil R.</span>
                             <span class="date">12/12 09:15</span>
                         </div>
                     </div>
-                    <div class="activite-item" style="--activite-color:#f9dd70">
-                        <div class="activite-titre"><span class="activite-type-dot" style="background:#f9dd70"></span>Impression papier <span class="projet">Affiches atelier</span></div>
+                    <div class="activite-item" style="--activite-color:var(--tone-yellow)">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:var(--tone-yellow)"></span>Impression papier <span class="projet">Affiches atelier</span></div>
                         <div class="activite-meta">
-                            <span class="badge" style="background:#f9dd7022;color:#f9dd70">Canon IR</span>
+                            <span class="badge" style="background:color-mix(in srgb, var(--tone-yellow) 16%, transparent);color:var(--tone-yellow)">Canon IR</span>
                             <span>Sophie M.</span>
                             <span class="date">11/12 16:28</span>
                         </div>
                     </div>
-                    <div class="activite-item" style="--activite-color:#caade5">
-                        <div class="activite-titre"><span class="activite-type-dot" style="background:#caade5"></span>Atelier bois <span class="projet">Établi mobile</span></div>
+                    <div class="activite-item" style="--activite-color:var(--tone-violet)">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:var(--tone-violet)"></span>Atelier bois <span class="projet">Établi mobile</span></div>
                         <div class="activite-meta">
-                            <span class="badge" style="background:#caade522;color:#caade5">CNC ShopBot</span>
+                            <span class="badge" style="background:color-mix(in srgb, var(--tone-violet) 16%, transparent);color:var(--tone-violet)">CNC ShopBot</span>
                             <span>Yanis B.</span>
                             <span class="date">11/12 14:05</span>
                         </div>
@@ -80,37 +80,37 @@
             <div class="widget widget-fabtrack-stats">
                 <h3><i class="bi bi-graph-up"></i> Répartition activités <small>— Année scolaire 2026-2027</small></h3>
                 <div class="fabtrack-repartition">
-                    <div class="type-row" style="border-left-color:#75c4ed">
+                    <div class="type-row" style="border-left-color:var(--tone-blue)">
                         <div class="type-icon">🖨️</div>
                         <div class="type-info">
                             <div class="type-name">Impression 3D</div>
-                            <div class="type-bar"><div class="type-bar-fill" style="width:100%;background:#75c4ed"></div></div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:100%;background:var(--tone-blue)"></div></div>
                         </div>
-                        <div class="type-count" style="color:#75c4ed">48</div>
+                        <div class="type-count" style="color:var(--tone-blue)">48</div>
                     </div>
-                    <div class="type-row" style="border-left-color:#fea087">
+                    <div class="type-row" style="border-left-color:var(--tone-coral)">
                         <div class="type-icon">✂️</div>
                         <div class="type-info">
                             <div class="type-name">Découpe laser</div>
-                            <div class="type-bar"><div class="type-bar-fill" style="width:85%;background:#fea087"></div></div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:85%;background:var(--tone-coral)"></div></div>
                         </div>
-                        <div class="type-count" style="color:#fea087">41</div>
+                        <div class="type-count" style="color:var(--tone-coral)">41</div>
                     </div>
-                    <div class="type-row" style="border-left-color:#f9dd70">
+                    <div class="type-row" style="border-left-color:var(--tone-yellow)">
                         <div class="type-icon">📄</div>
                         <div class="type-info">
                             <div class="type-name">Impression papier</div>
-                            <div class="type-bar"><div class="type-bar-fill" style="width:54%;background:#f9dd70"></div></div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:54%;background:var(--tone-yellow)"></div></div>
                         </div>
-                        <div class="type-count" style="color:#f9dd70">26</div>
+                        <div class="type-count" style="color:var(--tone-yellow)">26</div>
                     </div>
-                    <div class="type-row" style="border-left-color:#caade5">
+                    <div class="type-row" style="border-left-color:var(--tone-violet)">
                         <div class="type-icon">🔨</div>
                         <div class="type-info">
                             <div class="type-name">Atelier bois</div>
-                            <div class="type-bar"><div class="type-bar-fill" style="width:27%;background:#caade5"></div></div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:27%;background:var(--tone-violet)"></div></div>
                         </div>
-                        <div class="type-count" style="color:#caade5">13</div>
+                        <div class="type-count" style="color:var(--tone-violet)">13</div>
                     </div>
                     <div class="total-row">
                         <span>Total interventions</span>
@@ -138,28 +138,28 @@
                     <div class="missions-col col-todo">
                         <div class="missions-col-header"><i class="bi bi-circle"></i> À faire <span class="missions-count">7</span></div>
                         <div class="missions-col-body">
-                            <div class="mission-card" style="--mission-card-bg:rgba(249,221,112,0.10)">
-                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#f9dd70"></span>Maintenance</span></div>
+                            <div class="mission-card" style="--mission-card-bg:color-mix(in srgb, var(--tone-yellow) 12%, transparent)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:var(--tone-yellow)"></span>Maintenance</span></div>
                                 <div class="mission-titre">Réparer imprimante Ender 3</div>
                                 <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
                                 <div class="mission-step"><span class="mission-avatar" style="--avatar-color:#60a5fa">PA</span><div class="mission-desc mission-step-body"><strong>Étape :</strong> 16/12 20:49 · nouvelle étape <span class="mission-step-author">— Préparateur A</span></div></div>
                                 <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (276j)</span></div>
                             </div>
-                            <div class="mission-card" style="--mission-card-bg:rgba(117,196,237,0.10)">
-                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#75c4ed"></span>Approvisionnement</span></div>
+                            <div class="mission-card" style="--mission-card-bg:color-mix(in srgb, var(--tone-blue) 12%, transparent)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:var(--tone-blue)"></span>Approvisionnement</span></div>
                                 <div class="mission-titre">Réparer imprimante Ender 3</div>
                                 <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
                                 <div class="mission-step"><span class="mission-avatar" style="--avatar-color:#a78bfa">PB</span><div class="mission-desc mission-step-body"><strong>Étape :</strong> 16/12 20:56 · nouvelle étape 2 <span class="mission-step-author">— Préparateur B</span></div></div>
                                 <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (276j)</span></div>
                             </div>
-                            <div class="mission-card" style="--mission-card-bg:rgba(254,160,135,0.10)">
-                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#fea087"></span>Formation</span></div>
+                            <div class="mission-card" style="--mission-card-bg:color-mix(in srgb, var(--tone-coral) 12%, transparent)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:var(--tone-coral)"></span>Formation</span></div>
                                 <div class="mission-titre">Maintenance préventive CNC grande strato</div>
                                 <div class="mission-desc">Graissage, vérification alignements, calibrage axes.</div>
                                 <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (273j)</span></div>
                             </div>
-                            <div class="mission-card" style="--mission-card-bg:rgba(202,173,229,0.10)">
-                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#caade5"></span>Organisation</span></div>
+                            <div class="mission-card" style="--mission-card-bg:color-mix(in srgb, var(--tone-violet) 12%, transparent)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:var(--tone-violet)"></span>Organisation</span></div>
                                 <div class="mission-titre">Commander filament PLA</div>
                                 <div class="mission-desc">Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.</div>
                                 <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (277j)</span></div>
@@ -208,5 +208,6 @@
     </div>
     <div class="avant-points"><span class="actif"></span><span></span><span></span></div>
 </div>
+<script src="theme.js" defer></script>
 </body>
 </html>

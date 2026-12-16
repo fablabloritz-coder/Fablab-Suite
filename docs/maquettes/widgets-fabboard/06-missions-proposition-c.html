@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="clair">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Missions, proposition C : tableau compact</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="charte.css">
+</head>
+<body class="doc-page app-board">
+<div class="doc-feuille">
+    <div class="doc-entete">
+        <div>
+            <p class="doc-sur">Proposition C · FabBoard · Widget Missions</p>
+            <h1 class="doc-titre">Proposition C — Tableau de bord compact en colonnes</h1>
+            <p class="doc-sous-titre">Les 10 missions passent en lignes de tableau : Mission, Catégorie, État, Dernière étape, Retard. Tout tient sur une seule vue, trié par urgence décroissante. Mêmes données que la capture de Steven, doublon compris. Autres dispositions : <a href="03-missions-avant-apres.html">A</a>, <a href="05-missions-proposition-b.html">B</a> et <a href="07-missions-proposition-d.html">D</a>.</p>
+        </div>
+        <a class="doc-retour" href="index.html">← Planche</a>
+    </div>
+
+    <div class="choix" style="grid-template-columns:1fr 1fr; margin-bottom:14px">
+        <div class="choix-item"><h3><i class="bi bi-check2-circle"></i> Ce qu'elle apporte</h3><p>La densité maximale : les 10 missions tiennent d'un coup d'œil, colonnes alignées, comparaison des retards immédiate. Aucun espace vide, chaque information a sa colonne et son symbole.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-dash-circle"></i> Ce qu'elle coûte</h3><p>Moins chaleureux qu'une carte, descriptions tronquées à une ligne. Sur une TV vue de loin, les lignes fines et nombreuses demandent plus d'attention qu'un kanban.</p></div>
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-avant">Avant</span> Capture réelle de Steven — widget Missions actuel (données d'essai)</div>
+    <div class="cadre-avant" style="margin-bottom:22px">
+        <img src="assets/missions-avant-capture-steven.png" alt="Widget Missions actuel : capture de Steven">
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-apres">Après</span> Proposition C — tableau compact, une seule vue pour les 10 missions</div>
+    <div class="board-shot">
+        <section class="fs-widget missions-widget" style="border-radius:0;border:0">
+            <div class="fs-widget-entete">
+                <i class="bi bi-check2-square"></i>
+                <span class="fs-widget-titre">Missions</span>
+                <div class="missions-resume">
+                    <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire 7</span>
+                    <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours 3</span>
+                    <span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill"></i> En retard 10</span>
+                </div>
+            </div>
+            <div class="missions-table-corps">
+                <table class="missions-table">
+                    <thead>
+                        <tr>
+                            <th>Mission</th>
+                            <th>Catégorie</th>
+                            <th>État</th>
+                            <th>Dernière étape</th>
+                            <th style="text-align:right">Retard</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><div class="titre">Commander filament PLA</div><div class="desc">Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.</div></td>
+                            <td><span class="fs-pill pill-cat cat-organisation"><i class="bi bi-people"></i> Organisation</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (277 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Réparer imprimante Ender 3</div><div class="desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div></td>
+                            <td><span class="fs-pill pill-cat cat-maintenance"><i class="bi bi-wrench-adjustable"></i> Maintenance</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape"><span class="mission-avatar" style="--avatar-color:#0369a1">PA</span> 16/12 20:49 · nouvelle étape <span class="etape-auteur">— Préparateur A</span></span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (276 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Réparer imprimante Ender 3</div><div class="desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div></td>
+                            <td><span class="fs-pill pill-cat cat-approvisionnement"><i class="bi bi-box-seam"></i> Approvisionnement</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape"><span class="mission-avatar" style="--avatar-color:#6b21a8">PB</span> 16/12 20:56 · nouvelle étape 2 <span class="etape-auteur">— Préparateur B</span></span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (276 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Inventaire stock papier</div><div class="desc">Compter les ramettes A4/A3 et cartouches d'encre.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (275 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Maintenance préventive CNC grande strato</div><div class="desc">Graissage, vérification alignements, calibrage axes.</div></td>
+                            <td><span class="fs-pill pill-cat cat-formation"><i class="bi bi-mortarboard"></i> Formation</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (273 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Formation découpe laser nouveaux élèves</div><div class="desc">Planifier session formation sécurité laser pour classe 2A.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (271 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Calibrer thermofourmeuse</div><div class="desc">Vérifier températures et réglages vide.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (269 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Installer nouveau logiciel CAO</div><div class="desc">Déployer Fusion 360 sur les postes étudiants.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (266 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Mettre à jour documentation sécurité</div><div class="desc">Réviser consignes machines et affichage obligatoire.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (261 j)</span></td>
+                        </tr>
+                        <tr>
+                            <td><div class="titre">Organiser portes ouvertes FabLab</div><div class="desc">Préparer démonstrations et projets d'exposition.</div></td>
+                            <td><span class="fs-pill pill-cat cat-neutre"><i class="bi bi-tag"></i> Sans catégorie</span></td>
+                            <td><span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span></td>
+                            <td><span class="etape" style="color:var(--fs-text-muted)">—</span></td>
+                            <td class="retard"><span class="fs-pill pill-red"><i class="bi bi-calendar-x"></i> En retard (255 j)</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <p class="doc-legende" style="margin:14px 0 0">Le doublon « Réparer imprimante Ender 3 » reste lisible : les deux lignes diffèrent par la catégorie, l'heure et l'auteur. Bouton <strong>Clair / Sombre</strong> en bas à droite.</p>
+</div>
+<script src="theme.js" defer></script>
+</body>
+</html>

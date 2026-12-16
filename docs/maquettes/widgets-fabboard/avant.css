@@ -2,6 +2,10 @@
    Valeurs reprises de FabBoard/static/css/dashboard.css et des styles des
    widgets (templates/widgets/*.html). Sert uniquement à la comparaison. */
 
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
 body.avant-tv {
     background: #0b1120;
     color: #e2e8f0;
@@ -11,7 +15,7 @@ body.avant-tv {
 }
 
 .avant-board {
-    width: 100vw;
+    width: 100%;
     height: 100vh;
     padding: 16px 16px 30px;
     display: flex;
@@ -494,3 +498,61 @@ body.avant-tv {
     border-radius: 999px;
     background: #caade5;
 }
+
+
+/* ========== THÈMES DE LA MAQUETTE AVANT ========== */
+body.avant-tv {
+    --tone-blue: #75c4ed;
+    --tone-violet: #caade5;
+    --tone-coral: #fea087;
+    --tone-yellow: #f9dd70;
+}
+
+html[data-theme="clair"] body.avant-tv {
+    background: #f6f7f9;
+    color: #292d30;
+    --tone-blue: #0369a1;
+    --tone-violet: #6b21a8;
+    --tone-coral: #9a3412;
+    --tone-yellow: #a16207;
+}
+
+html[data-theme="clair"] .dashboard-widget { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .dashboard-widget > .widget { color: #292d30; }
+html[data-theme="clair"] .dashboard-widget h3 { color: #292d30; border-color: #e3e5ea; }
+html[data-theme="clair"] .dashboard-widget h3 i { color: #6b21a8; }
+html[data-theme="clair"] .compteur-item { background: #f6f7f9; border-color: #e3e5ea; }
+html[data-theme="clair"] .compteur-item--interventions { --compteur-color: var(--tone-blue); }
+html[data-theme="clair"] .compteur-item--filament { --compteur-color: var(--tone-violet); }
+html[data-theme="clair"] .compteur-item--surface { --compteur-color: var(--tone-coral); }
+html[data-theme="clair"] .compteur-item--feuilles { --compteur-color: var(--tone-yellow); }
+html[data-theme="clair"] .compteur-label,
+html[data-theme="clair"] .compteur-sub { color: #565d6b; }
+html[data-theme="clair"] .activite-item { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .activite-titre { color: #292d30; }
+html[data-theme="clair"] .activite-titre .projet,
+html[data-theme="clair"] .activite-meta,
+html[data-theme="clair"] .activite-meta .date { color: #565d6b; }
+html[data-theme="clair"] .fabtrack-repartition .type-row { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .fabtrack-repartition .type-name { color: #292d30; }
+html[data-theme="clair"] .fabtrack-repartition .type-bar { background: #eef0f3; }
+html[data-theme="clair"] .fabtrack-repartition .total-row { border-color: #e3e5ea; color: #565d6b; }
+html[data-theme="clair"] .fabtrack-repartition .total-value { color: #292d30; }
+html[data-theme="clair"] .imprimantes-vide,
+html[data-theme="clair"] .imprimantes-vide small { color: #565d6b; }
+html[data-theme="clair"] .widget-fabtrack-missions .col-todo .missions-col-header { background: #dff1fb; color: #0b3d55; }
+html[data-theme="clair"] .widget-fabtrack-missions .col-doing .missions-col-header { background: #fde7dd; color: #7a2a0e; }
+html[data-theme="clair"] .widget-fabtrack-missions .missions-count { background: rgba(41, 45, 48, 0.08); }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-card { border: 1px solid #e3e5ea; border-radius: 6px; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-category { color: #565d6b; border-color: #e3e5ea; background: #ffffff; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-titre { color: #292d30; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-desc { color: #565d6b; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-step-author { color: #292d30; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-avatar { background: #ffffff; }
+html[data-theme="clair"] .widget-fabtrack-missions .ech-late {
+    background: #fef3f2;
+    color: #b42318;
+    box-shadow: inset 0 0 0 1px #fecdca;
+}
+html[data-theme="clair"] .avant-points span { background: rgba(41, 45, 48, 0.25); box-shadow: none; }
+html[data-theme="clair"] .avant-points span.actif { background: #6b21a8; }

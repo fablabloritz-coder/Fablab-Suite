@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="clair">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,47 +13,19 @@
         <div>
             <p class="doc-sur">Proposition design · 16/12/2026 · à valider avant tout code</p>
             <h1 class="doc-titre">Widgets du tableau de bord FabBoard à la charte FabLab Suite</h1>
-            <p class="doc-sous-titre">L'existant est redessiné à l'identique, avec les mêmes données, puis passé à la charte de la coquille refondue : barre encre #292d30, cartes blanches bordées, accent violet FabBoard, quatre couleurs d'information toujours accompagnées d'un symbole, mouvements de 120 à 160 ms. Aucun template ni fichier JS de l'application n'est modifié.</p>
+            <p class="doc-sous-titre">L'existant est redessiné à l'identique, avec les mêmes données, puis passé à la charte de la coquille refondue : barre encre #292d30, cartes blanches bordées, accent violet FabBoard, quatre couleurs d'information toujours accompagnées d'un symbole, mouvements de 120 à 160 ms. Le bouton <strong>Clair / Sombre</strong> en bas à droite change le thème de tous les widgets d'un coup sur chaque page. Aucun template ni fichier JS de l'application n'est modifié.</p>
         </div>
-        <a class="doc-retour" href="03-missions-avant-apres.html">Zoom Missions →</a>
+        <a class="doc-retour" href="03-missions-avant-apres.html">Missions : 4 dispositions →</a>
     </div>
 
-    <div class="planche-liens">
-        <a class="planche-lien" href="01-tableau-de-bord-avant.html">
-            <img src="01-tableau-de-bord-avant.png" alt="Tableau de bord FabBoard avant">
-            <strong><i class="bi bi-image"></i> 01 · Tableau de bord — avant</strong>
-            <span>Le tableau de bord TV actuel, sombre, avec les mêmes données que la capture de Steven.</span>
-        </a>
-        <a class="planche-lien" href="02-tableau-de-bord-apres.html">
-            <img src="02-tableau-de-bord-apres.png" alt="Tableau de bord FabBoard après">
-            <strong><i class="bi bi-stars"></i> 02 · Tableau de bord — après</strong>
-            <span>Les cinq widgets à la charte Suite (thème clair de la coquille), données identiques.</span>
-        </a>
-        <a class="planche-lien" href="03-missions-avant-apres.html">
-            <img src="03-missions-avant-apres.png" alt="Missions avant et après">
-            <strong><i class="bi bi-check2-square"></i> 03 · Missions — avant / après</strong>
-            <span>La capture réelle de Steven, puis le widget réorganisé : badge de retard en haut à droite, cartes compactes, colonnes équilibrées.</span>
-        </a>
-        <a class="planche-lien" href="02b-tableau-de-bord-apres-tv.html">
-            <img src="03-tableau-de-bord-apres-tv.png" alt="Variante TV sombre">
-            <strong><i class="bi bi-moon-stars"></i> 02b · Variante TV sombre</strong>
-            <span>Le même tableau de bord avec les jetons sombres de la Suite, pour l'écran TV du couloir.</span>
-        </a>
-        <a class="planche-lien" href="04-autres-apps.html">
-            <img src="04-autres-apps.png" alt="Déclinaison sur les autres applications">
-            <strong><i class="bi bi-grid-3x3-gap"></i> 04 · Déclinaison sur les cinq apps</strong>
-            <span>FabHome, FabTrack, PretGo et FabInventory avec la même règle et leur propre couleur d'identité.</span>
-        </a>
-    </div>
-
-    <div class="choix" style="margin-bottom:18px">
+    <div class="choix" style="margin-bottom:10px">
         <div class="choix-item">
             <h3><i class="bi bi-layers"></i> Ce que fait la refonte</h3>
-            <p>Elle change la <strong>peau</strong> des widgets, pas leur logique ni leurs données : mêmes gabarits, mêmes emplacements, mêmes textes. Les quatre couleurs d'information validées (bleu, violet, corail, jaune) restent, avec un ton foncé lisible sur blanc et leur symbole.</p>
+            <p>Elle change la <strong>peau</strong> des widgets, pas leur logique ni leurs données : mêmes gabarits, mêmes emplacements, mêmes textes. Les quatre couleurs d'information validées (bleu, violet, corail, jaune) restent, avec un ton lisible sur fond clair ou sombre et leur symbole.</p>
         </div>
         <div class="choix-item">
-            <h3><i class="bi bi-layout-three-columns"></i> Widget Missions</h3>
-            <p>Deux colonnes de cartes compactes calées en haut, fond doux et compteur par colonne. Le badge « En retard » passe en haut à droite de la carte, sur la ligne de la catégorie, au lieu de prendre une ligne à part. Un total « En retard 10 » s'ajoute dans l'en-tête, et une synthèse remplit le bas de la colonne droite.</p>
+            <h3><i class="bi bi-circle-half"></i> Thème clair / sombre</h3>
+            <p>Chaque page propose un sélecteur <strong>Clair / Sombre</strong> : les mêmes widgets, la même structure et les mêmes données passent de la coquille claire aux jetons sombres de la Suite. Le choix est gardé dans le navigateur pour comparer les pages.</p>
         </div>
         <div class="choix-item">
             <h3><i class="bi bi-check2-circle"></i> Uniformité</h3>
@@ -61,17 +33,65 @@
         </div>
     </div>
 
+    <h2 class="planche-titre"><i class="bi bi-tv"></i> Tableau de bord FabBoard — avant / après</h2>
+    <div class="planche-liens">
+        <a class="planche-lien" href="01-tableau-de-bord-avant.html">
+            <img src="01-tableau-de-bord-avant-sombre.png" data-shot-clair="01-tableau-de-bord-avant-clair.png" data-shot-sombre="01-tableau-de-bord-avant-sombre.png" alt="Tableau de bord FabBoard avant">
+            <strong><i class="bi bi-image"></i> 01 · Tableau de bord — avant</strong>
+            <span>Le tableau de bord TV actuel, sombre par défaut, avec les mêmes données que la capture de Steven. Le sélecteur montre la même ancienne disposition en clair.</span>
+        </a>
+        <a class="planche-lien" href="02-tableau-de-bord-apres.html">
+            <img src="02-tableau-de-bord-apres-clair.png" data-shot-clair="02-tableau-de-bord-apres-clair.png" data-shot-sombre="02-tableau-de-bord-apres-sombre.png" alt="Tableau de bord FabBoard après">
+            <strong><i class="bi bi-stars"></i> 02 · Tableau de bord — après</strong>
+            <span>Les cinq widgets à la charte Suite, données identiques. Bouton Clair / Sombre sur la page pour comparer les deux thèmes.</span>
+        </a>
+        <a class="planche-lien" href="04-autres-apps.html">
+            <img src="04-autres-apps-clair.png" data-shot-clair="04-autres-apps-clair.png" data-shot-sombre="04-autres-apps-sombre.png" alt="Déclinaison sur les autres applications">
+            <strong><i class="bi bi-grid-3x3-gap"></i> 04 · Déclinaison sur les cinq apps</strong>
+            <span>FabHome, FabTrack, PretGo et FabInventory avec la même règle et leur propre couleur d'identité, en clair comme en sombre.</span>
+        </a>
+    </div>
+
+    <h2 class="planche-titre"><i class="bi bi-check2-square"></i> Widget Missions — 4 dispositions, mêmes 10 missions d'essai</h2>
+    <div class="planche-liens">
+        <a class="planche-lien" href="03-missions-avant-apres.html">
+            <img src="03-missions-avant-apres-clair.png" data-shot-clair="03-missions-avant-apres-clair.png" data-shot-sombre="03-missions-avant-apres-sombre.png" alt="Missions proposition A">
+            <strong><i class="bi bi-1-circle"></i> Proposition A — Deux colonnes compactes</strong>
+            <span><strong>Apporte :</strong> lecture kanban gardée, badge de retard sur la ligne de la catégorie, totaux dans l'en-tête, synthèse en bas de « En cours ».</span>
+            <span><strong>Coûte :</strong> deux colonnes à hauteurs inégales ; « À faire » défile pour 7 cartes.</span>
+        </a>
+        <a class="planche-lien" href="05-missions-proposition-b.html">
+            <img src="05-missions-proposition-b-clair.png" data-shot-clair="05-missions-proposition-b-clair.png" data-shot-sombre="05-missions-proposition-b-sombre.png" alt="Missions proposition B">
+            <strong><i class="bi bi-2-circle"></i> Proposition B — Liste unique triée par urgence</strong>
+            <span><strong>Apporte :</strong> plus de colonne vide, la mission la plus en retard en premier, filtres Toutes / À faire / En cours / En retard.</span>
+            <span><strong>Coûte :</strong> on perd le coup d'œil « deux colonnes » ; les filtres demandent un clic et restent décoratifs sur une TV sans souris.</span>
+        </a>
+        <a class="planche-lien" href="06-missions-proposition-c.html">
+            <img src="06-missions-proposition-c-clair.png" data-shot-clair="06-missions-proposition-c-clair.png" data-shot-sombre="06-missions-proposition-c-sombre.png" alt="Missions proposition C">
+            <strong><i class="bi bi-3-circle"></i> Proposition C — Tableau compact en colonnes</strong>
+            <span><strong>Apporte :</strong> les 10 missions tiennent sur une seule vue, colonnes alignées, comparaison des retards immédiate, aucun espace vide.</span>
+            <span><strong>Coûte :</strong> moins chaleureux qu'une carte, descriptions tronquées à une ligne, lecture plus fine sur une TV vue de loin.</span>
+        </a>
+        <a class="planche-lien" href="07-missions-proposition-d.html">
+            <img src="07-missions-proposition-d-clair.png" data-shot-clair="07-missions-proposition-d-clair.png" data-shot-sombre="07-missions-proposition-d-sombre.png" alt="Missions proposition D">
+            <strong><i class="bi bi-4-circle"></i> Proposition D — Sections empilées</strong>
+            <span><strong>Apporte :</strong> aucune colonne vide, « En cours » en bandeau de 3 cartes puis « À faire » en grille sur toute la largeur, mêmes cartes que A.</span>
+            <span><strong>Coûte :</strong> sur un widget étroit la grille retombe à deux colonnes et la hauteur augmente ; un peu plus de défilement vertical.</span>
+        </a>
+    </div>
+
     <div class="board-shot">
         <div class="cadre-avant" style="border-radius:0;border:0">
-            <div style="padding:16px 18px 0;color:#e2e8f0;font-size:13px;font-weight:600;background:#0b1120">Aperçu comparatif — avant (haut) / après (bas), mêmes données</div>
+            <div style="padding:16px 18px 0;color:#e2e8f0;font-size:13px;font-weight:600;background:#0b1120">Aperçu comparatif — avant (gauche) / après (droite), mêmes données, thème clair</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#1e293b">
-                <img src="01-tableau-de-bord-avant.png" alt="Avant" style="width:100%;display:block">
-                <img src="02-tableau-de-bord-apres.png" alt="Après" style="width:100%;display:block">
+                <img src="01-tableau-de-bord-avant-sombre.png" alt="Avant" style="width:100%;display:block">
+                <img src="02-tableau-de-bord-apres-clair.png" alt="Après" style="width:100%;display:block">
             </div>
         </div>
     </div>
 
     <p class="doc-legende" style="margin:14px 0 0">Fichiers de la proposition : dossier <code>docs/maquettes/widgets-fabboard/</code>. Aucun changement d'application, de version ni de release ; le serveur bêta et le serveur du lycée ne sont pas touchés.</p>
 </div>
+<script src="theme.js" defer></script>
 </body>
 </html>

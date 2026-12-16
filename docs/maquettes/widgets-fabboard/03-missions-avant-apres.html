@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="clair">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Maquette — Widget Missions avant / après</title>
+<title>Maquette — Missions, proposition A : deux colonnes compactes</title>
 <link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
 <link rel="stylesheet" href="charte.css">
 </head>
@@ -11,11 +11,16 @@
 <div class="doc-feuille">
     <div class="doc-entete">
         <div>
-            <p class="doc-sur">Proposition design · FabBoard · Charte FabLab Suite</p>
-            <h1 class="doc-titre">Widget « Missions » : avant / après</h1>
-            <p class="doc-sous-titre">Même jeu de données que la capture de Steven (16/12 au soir). Les doublons de données d'essai restent affichés tels quels : la proposition ne touche pas à la logique, elle rend seulement les cartes lisibles et compactes.</p>
+            <p class="doc-sur">Proposition A · FabBoard · Widget Missions</p>
+            <h1 class="doc-titre">Proposition A — Deux colonnes compactes</h1>
+            <p class="doc-sous-titre">Même jeu de données que la capture de Steven (16/12 au soir). Les doublons de données d'essai restent affichés tels quels : la proposition ne touche pas à la logique, elle rend seulement les cartes lisibles et compactes. Les autres dispositions sont en <a href="05-missions-proposition-b.html">B</a>, <a href="06-missions-proposition-c.html">C</a> et <a href="07-missions-proposition-d.html">D</a>.</p>
         </div>
         <a class="doc-retour" href="index.html">← Planche</a>
+    </div>
+
+    <div class="choix" style="grid-template-columns:1fr 1fr; margin-bottom:14px">
+        <div class="choix-item"><h3><i class="bi bi-check2-circle"></i> Ce qu'elle apporte</h3><p>La lecture kanban est conservée, les cartes sont plus courtes (badge de retard sur la ligne de la catégorie), l'en-tête donne les totaux et la synthèse remplit le bas de « En cours ».</p></div>
+        <div class="choix-item"><h3><i class="bi bi-dash-circle"></i> Ce qu'elle coûte</h3><p>Deux colonnes à hauteurs inégales : la colonne « À faire » défile pour 7 cartes. Sur un widget étroit, les cartes perdent une partie de leur description.</p></div>
     </div>
 
     <div class="choix" style="margin-bottom:18px">
@@ -38,7 +43,7 @@
         <img src="assets/missions-avant-capture-steven.png" alt="Widget Missions actuel : capture de Steven">
     </div>
 
-    <div class="compare-titre"><span class="doc-tag doc-tag-apres">Après</span> Même contenu, même widget, à la charte FabLab Suite (thème clair de la coquille)</div>
+    <div class="compare-titre"><span class="doc-tag doc-tag-apres">Après</span> Même contenu, même widget, à la charte FabLab Suite (clair ou sombre au choix)</div>
     <div class="board-shot">
         <section class="fs-widget missions-widget" style="border-radius:0;border:0">
             <div class="fs-widget-entete">
@@ -169,7 +174,8 @@
         </section>
     </div>
 
-    <p class="doc-legende" style="margin:14px 0 0">Note sur les doublons : les deux « Réparer imprimante Ender 3 » restent visibles. Chacune garde sa catégorie, son heure et son auteur sur la carte, donc on distingue tout de suite qu'il s'agit de deux saisies différentes. Variante TV sombre : <a href="02b-tableau-de-bord-apres-tv.html">02b-tableau-de-bord-apres-tv.html</a>.</p>
+    <p class="doc-legende" style="margin:14px 0 0">Note sur les doublons : les deux « Réparer imprimante Ender 3 » restent visibles. Chacune garde sa catégorie, son heure et son auteur sur la carte, donc on distingue tout de suite qu'il s'agit de deux saisies différentes. Bouton <strong>Clair / Sombre</strong> en bas à droite pour comparer les deux thèmes.</p>
 </div>
+<script src="theme.js" defer></script>
 </body>
 </html>
