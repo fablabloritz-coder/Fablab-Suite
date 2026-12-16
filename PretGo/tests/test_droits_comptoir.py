@@ -41,7 +41,9 @@ class DroitsComptoirTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
-        self.client = self.app.test_client()
+        from access_support import client_sans_jeton
+
+        self.client = client_sans_jeton(self.app)
 
     def _assert_connexion_requise(self, method, path):
         reponse = getattr(self.client, method)(path)
