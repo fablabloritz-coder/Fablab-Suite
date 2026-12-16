@@ -435,7 +435,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def capturer(commande, timeout_sec=60):
+        def capturer(commande, timeout_sec=60, **options):
             commandes.append(commande)
             return 0, sortie
 
@@ -465,7 +465,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
         )
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (0, sortie)
+        self.backend._exec_remote_capture = (
+            lambda commande, timeout_sec=60, **options: (0, sortie)
+        )
 
         etat = self.backend.backup_timer_status()
 
@@ -485,7 +487,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
         )
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (0, sortie)
+        self.backend._exec_remote_capture = (
+            lambda commande, timeout_sec=60, **options: (0, sortie)
+        )
 
         etat = self.backend.backup_timer_status()
 
@@ -496,7 +500,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def echouer(commande, timeout_sec=60):
+        def echouer(commande, timeout_sec=60, **options):
             raise RuntimeError("connexion perdue")
 
         self.backend._exec_remote_capture = echouer
@@ -539,7 +543,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def capturer(commande, timeout_sec=60):
+        def capturer(commande, timeout_sec=60, **options):
             commandes.append(commande)
             return 0, sortie
 
@@ -573,7 +577,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
         )
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (0, sortie)
+        self.backend._exec_remote_capture = (
+            lambda commande, timeout_sec=60, **options: (0, sortie)
+        )
 
         etat = self.backend.verify_timer_status()
 
@@ -585,7 +591,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def echouer(commande, timeout_sec=60):
+        def echouer(commande, timeout_sec=60, **options):
             raise RuntimeError("connexion perdue")
 
         self.backend._exec_remote_capture = echouer
@@ -1500,7 +1506,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def capturer(commande, timeout_sec=60):
+        def capturer(commande, timeout_sec=60, **options):
             commandes.append(commande)
             return 0, sortie
 
@@ -1533,7 +1539,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
         )
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (0, sortie)
+        self.backend._exec_remote_capture = (
+            lambda commande, timeout_sec=60, **options: (0, sortie)
+        )
 
         etat = self.backend.notify_status()
 
@@ -1545,7 +1553,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_notify_status_invite_a_mettre_a_jour_un_helper_ancien(self):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=60, **options: (
             0,
             "FabLab Suite - Ubuntu helper\nUsage:\n  ./fabsuite-ubuntu.sh backup\n",
         )
@@ -1559,7 +1567,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
 
-        def echouer(commande, timeout_sec=60):
+        def echouer(commande, timeout_sec=60, **options):
             raise RuntimeError("connexion perdue")
 
         self.backend._exec_remote_capture = echouer
@@ -1572,7 +1580,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
     def test_notify_status_code_non_nul(self):
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (
+        self.backend._exec_remote_capture = lambda commande, timeout_sec=60, **options: (
             2,
             "[notify-status] backup_dir=/home/fablab/backup-fabsuite\n"
             "[notify-status] webhook=absent\n"
@@ -1594,7 +1602,9 @@ class GuiBackupRestoreTest(unittest.TestCase):
         )
         self.backend._require_connection = lambda: None
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
-        self.backend._exec_remote_capture = lambda commande, timeout_sec=60: (0, sortie)
+        self.backend._exec_remote_capture = (
+            lambda commande, timeout_sec=60, **options: (0, sortie)
+        )
 
         etat = self.backend.verify_timer_status()
 
@@ -1825,8 +1835,8 @@ class GuiTimerActionsTest(unittest.TestCase):
         self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
         self.backend._helper_command = lambda action, **kwargs: f"commande {action}"
         self.backend._exec_remote_capture = (
-            lambda commande, timeout_sec=180: appels.append(
-                (commande, timeout_sec)
+            lambda commande, timeout_sec=180, log_output=True: appels.append(
+                (commande, timeout_sec, log_output)
             )
             or (0, "ok")
         )
@@ -1836,7 +1846,7 @@ class GuiTimerActionsTest(unittest.TestCase):
         )
 
         self.assertEqual(resultat, (0, "ok"))
-        self.assertEqual(appels, [("commande install-verify-timer", 42)])
+        self.assertEqual(appels, [("commande install-verify-timer", 42, True)])
 
     def test_desactive_les_deux_timers_et_rafraichit_la_bonne_ligne(self):
         appels = []
@@ -4937,6 +4947,7 @@ class GuiBetaStatusTest(unittest.TestCase):
         self.backend._exec_remote_capture = lambda commande, **options: (
             0,
             "beta_dir=/home/steven/fablab-suite-beta\n"
+            "stable_dir=/home/steven/fablab-suite\n"
             "beta_commit=4f2a9c1\n"
             "beta_branch=beta\n"
             "beta_date=2026-12-12\n"
@@ -4951,6 +4962,8 @@ class GuiBetaStatusTest(unittest.TestCase):
 
         etat = self.backend.beta_status()
 
+        self.assertEqual(etat["beta_dir"], "/home/steven/fablab-suite-beta")
+        self.assertEqual(etat["stable_dir"], "/home/steven/fablab-suite")
         self.assertEqual(etat["beta_commit"], "4f2a9c1")
         self.assertEqual(etat["beta_branch"], "beta")
         self.assertEqual(etat["stable_commit"], "0f0fa3d")
@@ -4971,6 +4984,7 @@ class GuiBetaStatusTest(unittest.TestCase):
 
         etat = self.backend.beta_status()
 
+        self.assertEqual(etat["stable_dir"], "")
         self.assertEqual(etat["stable_date"], "")
         self.assertEqual(etat["beta_date"], "")
         self.assertFalse(etat["stable_installed"])
@@ -5012,6 +5026,94 @@ class GuiBetaStatusTest(unittest.TestCase):
         etat = self.backend.beta_status()
 
         self.assertIn("connexion perdue", etat["error"])
+
+
+class JournalLecturesPassivesTest(unittest.TestCase):
+    """Les lectures d'etat ne recopient pas leur sortie brute dans le journal."""
+
+    def setUp(self):
+        self.backend = fabsuite_ssh_gui.FabSuiteBackend()
+        self.backend._is_local_mode = lambda: False
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: "/opt/fabsuite"
+        self.backend._require_helper_files = lambda dossier: None
+        self.backend._helper_command = lambda action, **kwargs: action
+        self.appels = []
+        self.backend._exec_remote_capture = self._capturer
+
+    def _capturer(self, commande, timeout_sec=60, **options):
+        self.appels.append((commande, options.get("log_output", True)))
+        if commande == "backup-timer-status":
+            return 0, "[backup-timer] installed=1\n[backup-timer] active=active\n"
+        if commande == "verify-timer-status":
+            return 0, "[verify-timer] installed=1\n[verify-timer] active=active\n"
+        if commande == "notify-status":
+            return 0, (
+                "[notify-status] backup_dir=/backup\n"
+                "[notify-status] webhook=absent\n"
+                "[notify-status] email=absent\n"
+            )
+        if "fabsuite-ubuntu.sh report" in commande:
+            return 0, (
+                "[report] racine: /backup\n"
+                "[report] snapshots: 1 (1 valide(s), 0 invalide(s))\n"
+                "[report] dernier valide: /backup/suite-2026-12-12-033000\n"
+                "[report] age: 0.5 jour(s)\n"
+                "[report] statut: ok\n"
+            )
+        if commande.startswith("du -sh"):
+            return 0, "1.0G\t/backup/suite-2026-12-12-033000\n"
+        if "docker system df --format" in commande:
+            return 0, (
+                '{"Type": "Images", "TotalCount": "1", "Active": "1", '
+                '"Size": "1GB", "Reclaimable": "0B"}\n'
+            )
+        if "journalctl --disk-usage" in commande:
+            return 0, "Archived and active journals take up 10.0M in the file system.\n"
+        return 0, ""
+
+    def test_timers_et_notifications_lus_sans_journaliser(self):
+        self.assertNotIn("error", self.backend.verify_timer_status())
+        self.assertNotIn("error", self.backend.backup_timer_status())
+        self.assertNotIn("error", self.backend.notify_status())
+        self.assertEqual(
+            self.backend._health_timer("backup-timer-status", "[backup-timer] ").get(
+                "error"
+            ),
+            None,
+        )
+        self.assertNotIn("error", self.backend._health_notify())
+        self.assertEqual(len(self.appels), 5)
+        self.assertTrue(
+            all(log_output is False for _, log_output in self.appels),
+            self.appels,
+        )
+
+    def test_rapport_de_sauvegarde_et_maintenance_lus_sans_journaliser(self):
+        etat = self.backend._maintenance_backup("/opt/fabsuite")
+        self.assertNotIn("error", etat)
+        self.backend._health_containers()
+        self.backend._maintenance_docker_df()
+        self.backend._maintenance_stopped_containers()
+        self.backend._maintenance_journal()
+        self.assertTrue(self.appels)
+        self.assertTrue(
+            all(log_output is False for _, log_output in self.appels),
+            self.appels,
+        )
+
+    def test_actions_du_helper_journalisent_encore(self):
+        self.backend._run_helper_action_capture("maintenance-timer-status")
+        self.backend._run_helper_action_capture("https-local-status")
+        self.backend._run_helper_action_capture("backup", timeout_sec=5)
+        self.assertEqual(
+            [(commande, log_output) for commande, log_output in self.appels],
+            [
+                ("maintenance-timer-status", False),
+                ("https-local-status", False),
+                ("backup", True),
+            ],
+        )
 
 
 if __name__ == "__main__":

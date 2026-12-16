@@ -2296,7 +2296,11 @@ class FabSuiteBackend:
                 pass
 
         sortie = "".join(morceaux)
-        self._log(f"Exit code: {code}")
+        # Une lecture silencieuse (log_output=False) n'ecrit rien dans le
+        # journal, pas meme la ligne « Exit code » : seules les actions et les
+        # commandes journalisees laissent une trace.
+        if log_output:
+            self._log(f"Exit code: {code}")
         self._verifier_refus_sudo(command, code, sortie)
         return code, sortie
 
@@ -3379,9 +3383,14 @@ fi
             self._require_helper_files(remote_dir)
         if timeout_sec is None:
             timeout_sec = HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT)
+        # Les commandes de lecture d'etat ne doivent pas recopier leur sortie
+        # brute dans le journal a chaque rafraichissement (timers, entretien,
+        # HTTPS local) : seules les actions journalisent leur sortie.
+        log_output = action not in ("maintenance-timer-status", "https-local-status")
         return self._exec_remote_capture(
             self._helper_command(action, app_name=app_name, extra_args=extra_args),
             timeout_sec=timeout_sec,
+            log_output=log_output,
         )
 
     def _run_helper_action(
@@ -4110,6 +4119,11 @@ exit 0
                 "La connexion au serveur a été coupée.",
                 "Vérifie le réseau, reconnecte-toi, puis réessaie.",
             )
+        if "fichier local manquant" in texte:
+            return (
+                "Un fichier d'installation manque sur ce poste.",
+                "Relance run_fabsuite_ssh.ps1 -Update sur le poste, puis réessaie.",
+            )
         if (
             "verrou" in texte
             or "autre installation" in texte
@@ -4509,10 +4523,12 @@ exit 0
         remote_error = ""
         try:
             dossier = (
-                self._resolve_remote_dir()
+                str(etat.get("stable_dir") or "").strip()
                 if canal_lu == "stable"
                 else str(etat.get("beta_dir") or "").strip()
             )
+            if not dossier:
+                raise RuntimeError("Le dossier de la suite n'a pas pu être lu.")
             code, sortie = self._exec_remote_capture(
                 "cd %s && b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && "
                 'git ls-remote origin "refs/heads/$b" 2>/dev/null | cut -c1-7'
@@ -4908,7 +4924,7 @@ exit 0
                 dossier = (
                     (etat.get("beta_dir") or "").strip()
                     if actif == "beta"
-                    else self._resolve_remote_dir()
+                    else str(etat.get("stable_dir") or "").strip()
                 )
                 branche = (
                     "beta"
@@ -4918,8 +4934,20 @@ exit 0
                 self._simple_progress(
                     40, "On vérifie la version disponible…", "version"
                 )
-                verif = self._ecart_avec_origine(dossier, branche)
-                if verif.get("erreur"):
+                if dossier:
+                    verif = self._ecart_avec_origine(dossier, branche)
+                    if verif.get("erreur"):
+                        self._log("Vérification de version : " + verif["erreur"])
+                else:
+                    verif = {
+                        "branche": branche,
+                        "ecart": None,
+                        "installe_commit": "",
+                        "installe_date": "",
+                        "disponible_commit": "",
+                        "disponible_date": "",
+                        "erreur": "Le dossier de la suite n'a pas pu être lu.",
+                    }
                     self._log("Vérification de version : " + verif["erreur"])
             ecart = verif.get("ecart")
             reperes = marqueurs_version(verif)
@@ -5264,6 +5292,7 @@ exit 0
             'beta="$HOME/fablab-suite-beta"; '
             'stable="$HOME/fablab-suite"; '
             'printf "beta_dir=%s\\n" "$beta"; '
+            'printf "stable_dir=%s\\n" "$stable"; '
             'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
@@ -5302,6 +5331,7 @@ exit 0
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
         return {
             "beta_dir": valeurs.get("beta_dir", ""),
+            "stable_dir": valeurs.get("stable_dir", ""),
             "beta_commit": valeurs.get("beta_commit", ""),
             "beta_branch": valeurs.get("beta_branch", ""),
             "beta_date": valeurs.get("beta_date", ""),
@@ -6780,7 +6810,9 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("verify-timer-status"), timeout_sec=60
+                self._helper_command("verify-timer-status"),
+                timeout_sec=60,
+                log_output=False,
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
@@ -6804,7 +6836,9 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("backup-timer-status"), timeout_sec=60
+                self._helper_command("backup-timer-status"),
+                timeout_sec=60,
+                log_output=False,
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
@@ -7102,7 +7136,9 @@ exit 0
             self._require_connection()
             self._ensure_remote_helper_ready()
             code, sortie = self._exec_remote_capture(
-                self._helper_command("notify-status"), timeout_sec=60
+                self._helper_command("notify-status"),
+                timeout_sec=60,
+                log_output=False,
             )
         except NonConnecte as exc:
             return {"error": str(exc)}
@@ -7977,6 +8013,7 @@ exit 0
         code, sortie = self._exec_remote_capture(
             self._docker_distant("docker system df --format '{{json .}}'"),
             timeout_sec=MAINTENANCE_TIMEOUT,
+            log_output=False,
         )
         rows = []
         mode = ""
@@ -8007,6 +8044,7 @@ exit 0
             code_plain, sortie_plain = self._exec_remote_capture(
                 self._docker_distant("docker system df"),
                 timeout_sec=MAINTENANCE_TIMEOUT,
+                log_output=False,
             )
             if code_plain == 0:
                 rows = self._parse_docker_system_df_plain(sortie_plain)
@@ -8039,7 +8077,7 @@ exit 0
             "--filter status=created --size --format '{{json .}}'"
         )
         code, sortie = self._exec_remote_capture(
-            commande, timeout_sec=MAINTENANCE_TIMEOUT
+            commande, timeout_sec=MAINTENANCE_TIMEOUT, log_output=False
         )
         if code != 0:
             return erreur((sortie or "docker ps a echoue").strip())
@@ -8180,7 +8218,9 @@ exit 0
             f"if ! grep -q 'Commandes de lecture : aucun env cree' {shlex.quote(helper)}; then "
             "echo __ERR__helper_ancien; exit 4; fi"
         )
-        code, sortie = self._exec_remote_capture(controle, timeout_sec=15)
+        code, sortie = self._exec_remote_capture(
+            controle, timeout_sec=15, log_output=False
+        )
         if code != 0:
             if "__ERR__helper_absent" in sortie:
                 return {"error": "Helper absent sur le serveur : lance Installer/Mettre a jour."}
@@ -8195,7 +8235,7 @@ exit 0
             "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
         )
         code, sortie = self._exec_remote_capture(
-            commande, timeout_sec=60
+            commande, timeout_sec=60, log_output=False
         )
         etat = self._parse_backup_report(sortie)
         if etat is None:
@@ -8207,7 +8247,9 @@ exit 0
 
         if etat.get("last"):
             code_du, sortie_du = self._exec_remote_capture(
-                f"du -sh -- {shlex.quote(etat['last'])}", timeout_sec=15
+                f"du -sh -- {shlex.quote(etat['last'])}",
+                timeout_sec=15,
+                log_output=False,
             )
             if code_du == 0 and sortie_du.strip():
                 etat["last_size"] = sortie_du.split()[0]
@@ -8260,7 +8302,7 @@ exit 0
 
     def _maintenance_journal(self):
         code, sortie = self._exec_remote_capture(
-            "journalctl --disk-usage", timeout_sec=20
+            "journalctl --disk-usage", timeout_sec=20, log_output=False
         )
         if code != 0:
             return {"error": (sortie or "journalctl --disk-usage a echoue").strip()}
@@ -9671,7 +9713,9 @@ exit 0
     def _health_containers(self):
         """Tous les conteneurs, pour distinguer arreter, unhealthy et absent."""
         code, sortie = self._exec_remote_capture(
-            self._docker_distant("docker ps -a --format '{{json .}}'"), timeout_sec=30
+            self._docker_distant("docker ps -a --format '{{json .}}'"),
+            timeout_sec=30,
+            log_output=False,
         )
         if code != 0:
             return [], (sortie or "docker ps a echoue").strip()[:300]
@@ -9699,7 +9743,7 @@ exit 0
     def _health_timer(self, action, prefixe):
         """Lit un timer sans `_ensure_remote_helper_ready` (aucun upload)."""
         code, sortie = self._exec_remote_capture(
-            self._helper_command(action), timeout_sec=45
+            self._helper_command(action), timeout_sec=45, log_output=False
         )
         etat = self._parse_timer_status(sortie, prefixe)
         if code != 0 and not etat.get("installed"):
@@ -9710,7 +9754,7 @@ exit 0
 
     def _health_notify(self):
         code, sortie = self._exec_remote_capture(
-            self._helper_command("notify-status"), timeout_sec=45
+            self._helper_command("notify-status"), timeout_sec=45, log_output=False
         )
         etat = self._parse_notify_status(sortie)
         if etat is None:

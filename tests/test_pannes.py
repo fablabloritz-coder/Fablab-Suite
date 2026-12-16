@@ -115,6 +115,7 @@ class SimpleWorkerTest(unittest.TestCase):
             "beta_containers": 0,
             "stable_installed": True,
             "beta_installed": False,
+            "stable_dir": "/srv/fablab-suite",
             "stable_local_seulement": 0,
             "beta_local_seulement": 0,
         }
@@ -149,6 +150,7 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
+            "stable_dir": "/srv/fablab-suite",
             "stable_local_seulement": 0,
             "beta_local_seulement": 0,
         }
@@ -172,6 +174,7 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
+            "stable_dir": "/srv/fablab-suite",
             "stable_local_seulement": 0,
             "beta_local_seulement": 0,
         }
@@ -184,6 +187,7 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": True,
             "beta_installed": False,
+            "stable_dir": "/srv/fablab-suite",
             "stable_local_seulement": 0,
             "beta_local_seulement": 0,
         }
@@ -232,6 +236,7 @@ class SimpleWorkerTest(unittest.TestCase):
                     self.backend.beta_status = lambda: {
                         "stable_installed": False,
                         "beta_installed": False,
+                        "stable_dir": "/srv/fablab-suite",
                         "stable_local_seulement": 0,
                         "beta_local_seulement": 0,
                     }
@@ -260,6 +265,7 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend.beta_status = lambda: {
             "stable_installed": False,
             "beta_installed": False,
+            "stable_dir": "/srv/fablab-suite",
             "stable_local_seulement": 0,
             "beta_local_seulement": 0,
         }
