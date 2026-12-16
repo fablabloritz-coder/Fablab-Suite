@@ -61,8 +61,13 @@ par défaut :
 - en niveau **libre**, le téléchargement reste direct comme avant ;
 - en niveau **coché** ou **verrouillé**, la fenêtre de confirmation demande le
   mot de passe administrateur, nomme l'action et rappelle que la session du
-  poste reste ouverte ; le fichier n'est ensuite délivré qu'avec un jeton court
-  signé lié à l'action (`X-FabSuite-Access-Token`), sans quitter la page ;
+  poste reste ouverte ; une confirmation réussie déverrouille l'accès admin
+  pour `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 minutes par défaut), comme la
+  connexion : la garde, les exports et le préflight le reconnaissent sans
+  nouvelle demande à chaque navigation ou requête de fond. Le fichier est
+  ensuite délivré avec un jeton court signé lié à l'action
+  (`X-FabSuite-Access-Token`), ou directement pendant cette fenêtre de
+  déverrouillage valide, sans quitter la page ;
 - sans jeton, même en GET direct avec l'URL à la main, la route d'export refuse
   `403`, pour un administrateur connecté comme pour un visiteur anonyme. Un
   poste de comptoir n'ouvre aucun export.

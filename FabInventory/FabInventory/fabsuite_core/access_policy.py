@@ -6,8 +6,8 @@ application, niveau par défaut). Les niveaux sont :
 - ``free`` : aucun mot de passe pour cette action ;
 - ``checked`` : mot de passe demandé avant l'action, l'administrateur peut
   décocher l'action ;
-- ``locked`` : mot de passe toujours demandé, l'action ne peut pas être
-  décochée et l'API refuse de la désactiver.
+- ``locked`` : action non décochable, l'API refuse de la désactiver ; elle
+  reste protégée par le déverrouillage admin comme les actions cochées.
 
 Les choix de l'administrateur sont stockés dans un petit fichier JSON partagé
 par les cinq applications (``/suite-admin/run/access_policy.json`` en
@@ -15,11 +15,13 @@ déploiement, déduit de ``FABSUITE_ADMIN_SOCKET``). Le fichier ne contient que
 les écarts par rapport aux défauts du catalogue ; sans fichier, le comportement
 est celui des défauts documentés.
 
-Demander le mot de passe pour une action est une confirmation ponctuelle :
-l'API de confirmation vérifie le mot de passe sans ouvrir ni fermer la session
-et délivre un jeton court lié à cette action. La garde refuse l'action sans ce
-jeton. Les copies de ``fabsuite_core`` doivent rester identiques octet pour
-octet dans les cinq applications.
+Une confirmation réussie déverrouille l'accès admin pour
+``FABSUITE_ADMIN_UNLOCK_MINUTES`` (30 minutes par défaut, 0 désactive le
+verrou) : la garde, les exports et le préflight reconnaissent cet horodatage
+``admin_unlocked_at`` sans redemander le mot de passe à chaque navigation ou
+requête de fond. L'API délivre aussi un jeton court lié à l'action. Les copies
+de ``fabsuite_core`` doivent rester identiques octet pour octet dans les cinq
+applications.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,6 +43,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -71,6 +75,7 @@ ACTION_TOKEN_HEADER = "X-FabSuite-Access-Token"
 ACTION_FORM_FIELD = "_fabsuite_access_token"
 ACTION_TOKEN_SALT = "fabsuite-access-action"
 ACTION_TOKEN_MAX_AGE = 180
+SESSION_UNLOCK_KEY = "admin_unlocked_at"
 CONFIRM_PATH = "/acces-admin/api/confirmer"
 PAGE_PATH = "/acces-admin"
 
@@ -917,6 +922,22 @@ def _requete_authentifiee():
     return _est_admin_connecte() or _est_poste_valide()
 
 
+def _deverrouillage_admin_encore_valide():
+    """Vrai si le déverrouillage admin de la session n'a pas expiré.
+
+    La connexion locale, OIDC, la session partagée et une confirmation
+    réussie posent ``admin_unlocked_at``. La règle d'expiration est celle de
+    ``fabsuite_core.auth`` (``FABSUITE_ADMIN_UNLOCK_MINUTES``, 30 minutes par
+    défaut ; 0 désactive le verrou) : un seul endroit la définit.
+    """
+    try:
+        from .auth import deverrouillage_admin_valide
+
+        return bool(deverrouillage_admin_valide())
+    except Exception:
+        return False
+
+
 def _accepte_json():
     if request.path == "/api" or "/api/" in request.path:
         return True
@@ -1052,7 +1073,16 @@ def init_access_policy(
             # contrôle d'authentification existant répondre (401 ou redirection)
             # au lieu de demander un mot de passe qui ne l'ouvrirait pas.
             return None
-        if verifier_jeton(action_id, jeton_requete()):
+        token = jeton_requete()
+        if token:
+            # Un jeton explicite doit être valide : un jeton étranger ou
+            # expiré ne doit pas servir de prétexte pour contourner la garde.
+            if verifier_jeton(action_id, token):
+                return None
+        elif _deverrouillage_admin_encore_valide():
+            # Le déverrouillage admin (30 min par défaut) couvre toutes les
+            # actions protégées, sans nouvelle fenêtre à chaque page ou
+            # requête de fond.
             return None
         entry = ACTIONS_BY_ID.get(action_id) or {}
         message = (
@@ -1162,6 +1192,8 @@ def create_access_blueprint():
             level = niveau(action_direct)
             if level == LEVEL_FREE:
                 return jsonify(ok=True, requires_password=False)
+            if _deverrouillage_admin_encore_valide():
+                return jsonify(ok=True, requires_password=False)
             label = entry.get("label") or action_direct
             return jsonify(
                 ok=True,
@@ -1219,6 +1251,8 @@ def create_access_blueprint():
             return jsonify(ok=True, requires_password=False)
         action_id, level = _action_et_niveau(action_ids)
         if not action_id or not level:
+            return jsonify(ok=True, requires_password=False)
+        if _deverrouillage_admin_encore_valide():
             return jsonify(ok=True, requires_password=False)
         entry = ACTIONS_BY_ID.get(action_id) or {}
         label = entry.get("label") or action_id
@@ -1336,6 +1370,8 @@ def create_access_blueprint():
                 code="access_password_invalid",
                 error=message,
             ), 403
+        session[SESSION_UNLOCK_KEY] = time.time()
+        session["last_activity"] = time.time()
         return jsonify(
             ok=True,
             token=signer_jeton(action_id),

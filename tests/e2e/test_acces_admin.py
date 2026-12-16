@@ -154,6 +154,7 @@ class AccesAdminTests(unittest.TestCase):
                 page.locator('[data-fs-acces-onglet="fabtrack"]').click()
 
             with run.step("demande-mot-de-passe-fabtrack"):
+                self._expirer_deverrouillage(run)
                 # Action cochée : l'écriture est refusée puis la fenêtre
                 # commune demande le mot de passe sans quitter la page.
                 page.evaluate(
@@ -232,6 +233,7 @@ class AccesAdminTests(unittest.TestCase):
                 )
 
             with run.step("formulaire-natif-stock"):
+                self._expirer_deverrouillage(run)
                 # Le formulaire HTML natif d'ajout d'article passe par fetch :
                 # la fenêtre s'ouvre, la saisie reste sur la page et l'article
                 # est créé après confirmation.
@@ -273,6 +275,7 @@ class AccesAdminTests(unittest.TestCase):
             run.context.set_extra_http_headers({})
 
             with run.step("export-direct-refuse"):
+                self._expirer_deverrouillage(run)
                 # URL d'export à la main, sans jeton : le serveur refuse.
                 refus = run.context.request.get(
                     run.base + "/api/export/csv",
@@ -291,7 +294,18 @@ class AccesAdminTests(unittest.TestCase):
                 self.assertEqual(navigation.status, 403)
 
             with run.step("export-confirme-fabtrack"):
-                page.goto(run.base + "/export", wait_until="load")
+                # Le verrou perimé redirige les pages /admin vers /admin/unlock :
+                # on rouvre /export par l'ecran de déverrouillage, puis on
+                # expire de nouveau avant de cliquer la carte d'export.
+                page.goto(run.base + "/admin/unlock?next=/export", wait_until="domcontentloaded")
+                if page.locator('input[name="password"]').count():
+                    page.fill('input[name="password"]', NEW_PASSWORD)
+                    page.locator(
+                        'form:has(input[name="password"]) button[type="submit"]'
+                    ).click(no_wait_after=True)
+                    page.wait_for_url("**/export", timeout=15000)
+                    page.wait_for_load_state("domcontentloaded")
+                self._expirer_deverrouillage(run)
                 run.dismiss_updates()
                 page.locator(
                     "a.action-card", has_text="Export CSV complet"
@@ -347,6 +361,7 @@ class AccesAdminTests(unittest.TestCase):
             with run.step("export-client-statistiques-fabtrack"):
                 page.goto(run.base + "/statistiques", wait_until="load")
                 run.dismiss_updates()
+                self._expirer_deverrouillage(run)
                 page.locator(
                     'button[title="Exporter les données en CSV"]'
                 ).click()
@@ -378,6 +393,7 @@ class AccesAdminTests(unittest.TestCase):
 
                 # Export HTML généré dans le navigateur : confirmation puis
                 # téléchargement réel du fichier HTML.
+                self._expirer_deverrouillage(run)
                 with page.expect_download() as download_info:
                     page.locator('button[title="Exporter en HTML"]').click()
                     dialogue = page.locator("dialog.fs-acces-demande[open]")
@@ -485,6 +501,19 @@ class AccesAdminTests(unittest.TestCase):
                 full_page=True,
             )
 
+    def _expirer_deverrouillage(self, run):
+        # Flask rafraîchit le cookie de session à chaque requête : attendre la
+        # fin des chargements en cours évite qu'une réponse partie avant
+        # l'expiration ne réécrive l'ancien horodatage dans le navigateur.
+        try:
+            run.page.wait_for_load_state("networkidle", timeout=3000)
+        except Exception:
+            pass
+        reponse = run.context.request.get(
+            run.base + "/__e2e__/expirer-deverrouillage"
+        )
+        self.assertEqual(reponse.status, 200)
+
     def _dialogue(self, run, libelle, capture):
         page = run.page
         dialogue = page.locator("dialog.fs-acces-demande[open]")
@@ -528,6 +557,7 @@ class AccesAdminTests(unittest.TestCase):
             )
 
             with run.step("demande-mot-de-passe-pretgo"):
+                self._expirer_deverrouillage(run)
                 page.goto(run.base + "/categories-personnes", wait_until="load")
                 run.dismiss_updates()
                 nom = "E2E Catégorie Acces Admin"
@@ -557,6 +587,7 @@ class AccesAdminTests(unittest.TestCase):
                 self.assertEqual(reponse.status, 200)
 
             with run.step("export-csv-confirme-pretgo"):
+                self._expirer_deverrouillage(run)
                 page.goto(run.base + "/statistiques", wait_until="load")
                 run.dismiss_updates()
                 page.locator('a[href*="/statistiques/export"]').click()
@@ -598,6 +629,7 @@ class AccesAdminTests(unittest.TestCase):
             )
 
             with run.step("demande-mot-de-passe-fabinventory"):
+                self._expirer_deverrouillage(run)
                 page.goto(run.base + "/admin/logiciels", wait_until="load")
                 run.dismiss_updates()
                 page.locator(
@@ -625,6 +657,32 @@ class AccesAdminTests(unittest.TestCase):
                 reponse = page.goto(run.base + "/acces-admin", wait_until="load")
                 self.assertEqual(reponse.status, 200)
 
+            with run.step("deverrouillage-conserve-fabinventory"):
+                # Après une confirmation réussie, la navigation /admin ->
+                # dashboard puis un export ne redemandent pas le mot de passe.
+                for chemin in ("/admin/", "/"):
+                    reponse = page.goto(run.base + chemin, wait_until="load")
+                    self.assertEqual(reponse.status, 200)
+                    run.dismiss_updates()
+                    self.assertEqual(
+                        page.locator("dialog.fs-acces-demande[open]").count(), 0
+                    )
+                page.goto(
+                    run.base + "/rapports/export/importants/checklist",
+                    wait_until="load",
+                )
+                run.dismiss_updates()
+                with page.expect_download() as download_info:
+                    page.locator(
+                        'a[href$="/rapports/export/importants/pdf"]'
+                    ).first.click()
+                self.assertTrue(
+                    download_info.value.suggested_filename.lower().endswith(".pdf")
+                )
+                self.assertEqual(
+                    page.locator("dialog.fs-acces-demande[open]").count(), 0
+                )
+
             with run.step("formulaire-auth-fabinventory"):
                 # Un formulaire d'authentification exempté doit rendre son HTML
                 # d'erreur (200) comme le navigateur, sans perdre le message.
@@ -648,6 +706,7 @@ class AccesAdminTests(unittest.TestCase):
                 ).wait_for(state="visible")
 
             with run.step("export-pdf-confirme-fabinventory"):
+                self._expirer_deverrouillage(run)
                 page.goto(
                     run.base + "/rapports/export/importants/checklist",
                     wait_until="load",
@@ -695,6 +754,7 @@ class AccesAdminTests(unittest.TestCase):
             )
 
             with run.step("demande-mot-de-passe-fabboard"):
+                self._expirer_deverrouillage(run)
                 page.goto(run.base + "/slides", wait_until="load")
                 page.wait_for_load_state("load")
                 run.dismiss_updates()
@@ -745,6 +805,7 @@ class AccesAdminTests(unittest.TestCase):
             )
 
             with run.step("demande-mot-de-passe-fabhome"):
+                self._expirer_deverrouillage(run)
                 page.goto(run.base + "/raccourcis", wait_until="load")
                 run.dismiss_updates()
                 nom = "E2E Groupe Acces Admin"

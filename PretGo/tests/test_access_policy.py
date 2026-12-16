@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -136,8 +137,9 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         with self.client.session_transaction() as apres:
             self.assertTrue(apres.get("admin_logged_in"))
             self.assertEqual(apres.get("must_change_password"), False)
-            self.assertEqual(
-                apres.get("admin_unlocked_at"), etat_avant.get("admin_unlocked_at")
+            self.assertGreater(
+                apres.get("admin_unlocked_at") or 0,
+                etat_avant.get("admin_unlocked_at") or 0,
             )
 
         rejoue = self.client.post(
@@ -156,6 +158,31 @@ class PretGoAccessPolicyTests(unittest.TestCase):
             self.assertIsNotNone(ligne)
         finally:
             conn.close()
+
+    def test_deverrouillage_admin_couvre_les_actions_puis_expire(self):
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time()
+        preflight = self.client.get(
+            "/acces-admin/api/verifier?action_id=suite.screen_export"
+        ).get_json()
+        self.assertFalse(preflight["requires_password"])
+        libelle = f"Catégorie déverrouillée {time.time_ns()}"
+        accepte = self.client.post(
+            "/categories-personnes",
+            data={"libelle": libelle},
+            headers={"Accept": "application/json"},
+        )
+        self.assertNotEqual(accepte.status_code, 403, accepte.data)
+
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        refuse = self.client.post(
+            "/categories-personnes",
+            data={"libelle": f"Catégorie verrouillée {time.time_ns()}"},
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+        self.assertTrue(refuse.get_json()["password_required"])
 
     def test_exports_csv_proteges_par_confirmation_admin(self):
         routes = self.app.config["FABSUITE_ACCESS_EXPORT_ROUTES"]

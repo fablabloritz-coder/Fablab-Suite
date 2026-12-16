@@ -134,6 +134,15 @@ class ComposeAgent(unittest.TestCase):
         # Le controle herite de l'image FabHome visait un port sans reseau.
         self.assertNotIn("localhost:3000", controle)
 
+    def test_nom_de_conteneur_surchargeable_pour_la_beta(self):
+        compose = (RACINE / "docker-compose.yml").read_text(encoding="utf-8")
+        debut = compose.index("  suite-admin:")
+        bloc = compose[debut : compose.index("\nnetworks:", debut)]
+        self.assertIn(
+            "container_name: ${FABSUITE_ADMIN_AGENT_CONTAINER_NAME:-fabsuite-admin-agent}",
+            bloc,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

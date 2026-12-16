@@ -127,6 +127,20 @@ class EnvironnementBetaTest(unittest.TestCase):
         )
         self.assertEqual(self.texte.count("FABSUITE_SESSION_SECRET="), 1)
 
+    def test_agent_des_mots_de_passe_propre_a_la_beta(self):
+        self.assertEqual(
+            self.valeurs["FABSUITE_ADMIN_AGENT_CONTAINER_NAME"],
+            "fabsuite-admin-agent-beta",
+        )
+        # Le stable ne doit pas fournir cette valeur a la beta.
+        stable = ENV_STABLE + "FABSUITE_ADMIN_AGENT_CONTAINER_NAME=fabsuite-admin-agent\n"
+        texte = beta.beta_env(stable, BETA_DIR)
+        self.assertEqual(
+            beta.parse_env(texte)["FABSUITE_ADMIN_AGENT_CONTAINER_NAME"],
+            "fabsuite-admin-agent-beta",
+        )
+        self.assertEqual(texte.count("FABSUITE_ADMIN_AGENT_CONTAINER_NAME="), 1)
+
     def test_aucune_valeur_sso_reprise(self):
         self.assertNotIn("FABSUITE_OIDC_", self.texte)
         self.assertNotIn("FABHOME_OIDC_", self.texte)

@@ -892,11 +892,15 @@ désactiver). Les pages courantes ne demandent rien. Chemins verrouillés par ap
 | Fabtrack | pages `/parametres`, `/setup`, `/export` ; écritures : `/api/settings/`, `/api/admin/`, `/api/backup/` |
 | PretGo | `/admin/reglages`, `/admin/champs-personnalises`, sauvegarde, restauration, remise à zéro, démonstration |
 | FabBoard | page `/parametres` ; écritures de `/api/parametres` |
-| FabInventory | page `/admin/settings` ; écran de déverrouillage `/admin/unlock` (même règle, compte propre) |
+| FabInventory | page `/admin/settings` (ouverte après connexion) ; actions admin protégées et exports CSV/PDF (même règle de déverrouillage, compte propre) |
 
 Les lectures d'API qui alimentent un écran normal restent ouvertes (par exemple `/api/parametres`
 lue par le dashboard FabBoard) ; seules leurs écritures demandent le déverrouillage.
-Une session ouverte avant la mise à jour garde l'accès aux réglages jusqu'à sa prochaine
+Dans les cinq applications, la confirmation du mot de passe administrateur demandée avant une
+action protégée (écriture, API JSON, export CSV/PDF, préflight `/acces-admin/api/verifier`)
+renouvelle ce même déverrouillage : elle n'est pas redemandée avant `FABSUITE_ADMIN_UNLOCK_MINUTES`
+(30 minutes par défaut, `0` désactive le verrou), y compris après une navigation ou une requête de
+fond. Une session ouverte avant la mise à jour garde l'accès aux réglages jusqu'à sa prochaine
 connexion : personne n'est bloqué au déploiement.
 
 **Saisie jamais perdue** : les formulaires des cinq applications gardent leurs valeurs dans le

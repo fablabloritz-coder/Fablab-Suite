@@ -266,6 +266,42 @@ class SessionIdleTests(unittest.TestCase):
             with client.session_transaction() as session:
                 self.assertGreater(session["last_activity"], time.time() - 60)
 
+    def test_requete_de_fond_ne_reecrit_pas_le_cookie(self):
+        """Un poll parti avant une confirmation ne peut plus écraser le cookie."""
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            nom = self.app.config["SESSION_COOKIE_NAME"]
+            ancien = client.get_cookie(nom).value
+            self._age_session(client, 10 * 60)
+
+            reponse = client.get(
+                "/api/secret",
+                headers={
+                    "Sec-Fetch-Dest": "empty",
+                    "Sec-Fetch-Mode": "cors",
+                },
+            )
+            self.assertEqual(reponse.status_code, 200)
+            self.assertNotIn("Set-Cookie", reponse.headers)
+            # La requête de fond n'a pas rajeuni last_activity.
+            with client.session_transaction() as session:
+                self.assertLess(session["last_activity"], time.time() - 9 * 60)
+
+            # Une requête encore porteuse de l'ancien cookie (partie avant la
+            # confirmation) ne renvoie pas non plus de Set-Cookie.
+            retardataire = self.app.test_client()
+            retardataire.set_cookie(nom, ancien)
+            reponse = retardataire.get(
+                "/api/secret",
+                headers={
+                    "Sec-Fetch-Dest": "empty",
+                    "Sec-Fetch-Mode": "cors",
+                },
+            )
+            self.assertEqual(reponse.status_code, 200)
+            self.assertNotIn("Set-Cookie", reponse.headers)
+
     def test_defaut_de_24_heures_sans_variable(self):
         """Sans réglage, 2 h puis 23 h d'inactivité gardent la session ouverte."""
         with patch.dict(os.environ, {self.ENV: ""}):
