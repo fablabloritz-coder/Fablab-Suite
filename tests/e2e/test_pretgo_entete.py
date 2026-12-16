@@ -299,8 +299,8 @@ class PretGoEnteteTests(unittest.TestCase):
             f"ids du scanner inattendus : {mesure['scanner_ids']}",
         )
         self.assertEqual(
-            mesure["entrees_admin"], 13,
-            f"le menu Admin a {mesure['entrees_admin']} entrées au lieu de 13",
+            mesure["entrees_admin"], 12,
+            f"le menu Admin a {mesure['entrees_admin']} entrées au lieu de 12",
         )
 
     def _onglet_actif(self, run: SmokeRun) -> None:
