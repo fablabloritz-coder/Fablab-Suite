@@ -267,16 +267,23 @@ def ensure_db():
 
 # ── Error handlers ──
 
+API_PATH_PREFIXES = ('/api/', '/stock/api/', '/missions/api/', '/acces-admin/api/')
+
+
+def _is_api_path():
+    return request.path.startswith(API_PATH_PREFIXES)
+
+
 @app.errorhandler(404)
 def page_not_found(e):
-    if request.path.startswith('/api/'):
-        return jsonify({'error': 'Ressource introuvable'}), 404
+    if _is_api_path():
+        return jsonify({'success': False, 'error': 'Ressource introuvable'}), 404
     return render_template('base.html', page='erreur'), 404
 
 @app.errorhandler(500)
 def internal_error(e):
-    if request.path.startswith('/api/'):
-        return jsonify({'error': 'Erreur interne du serveur'}), 500
+    if _is_api_path():
+        return jsonify({'success': False, 'error': 'Erreur interne du serveur'}), 500
     return render_template('erreur.html'), 500
 
 @app.errorhandler(413)

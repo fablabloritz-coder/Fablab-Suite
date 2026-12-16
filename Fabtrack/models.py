@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026121201
+FABTRACK_SCHEMA_VERSION = 2026121601
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -548,6 +548,81 @@ def get_base_material_pack_dir():
     return ''
 
 
+def _base_pack_url(filename):
+    return '/api/image-library/base-pack/' + quote(filename)
+
+
+def _canonical_material_image_path(path):
+    """Chemin canonique d'une icône du pack matériaux (évite les doublons)."""
+    clean = (path or '').strip().replace('\\', '/')
+    prefix = '/static/img/'
+    if not clean.startswith(prefix):
+        return clean
+    filename = unquote(clean[len(prefix):])
+    if not filename or os.path.basename(filename) != filename:
+        return clean
+    pack_dir = get_base_material_pack_dir()
+    if pack_dir and os.path.isfile(os.path.join(pack_dir, filename)):
+        return _base_pack_url(filename)
+    return clean
+
+
+def _migrate_material_icons(c):
+    """Harmonise les icônes des matériaux sur le pack de base unique.
+
+    Réécrit les références /static/img/<fichier du pack> vers
+    /api/image-library/base-pack/<fichier>, puis désactive les entrées en
+    double de la bibliothèque d'images. Les images personnalisées restent
+    intactes et les matériaux déjà utilisés gardent leur icône.
+    """
+    pack_dir = get_base_material_pack_dir()
+    if not pack_dir:
+        return
+    pack_files = set()
+    for filename in os.listdir(pack_dir):
+        file_path = os.path.join(pack_dir, filename)
+        if os.path.isfile(file_path):
+            pack_files.add(unquote(filename))
+    if not pack_files:
+        return
+
+    tables = []
+    for row in c.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+    ).fetchall():
+        table = row[0]
+        if table.startswith('sqlite_'):
+            continue
+        cols = [r[1] for r in c.execute(f'PRAGMA table_info("{table}")').fetchall()]
+        if 'id' in cols and 'image_path' in cols:
+            tables.append(table)
+
+    for table in tables:
+        rows = c.execute(
+            f"SELECT id, image_path FROM \"{table}\" "
+            "WHERE image_path IS NOT NULL AND TRIM(image_path)<>''"
+        ).fetchall()
+        for row in rows:
+            new_path = _canonical_material_image_path(row[1])
+            if new_path != row[1]:
+                c.execute(
+                    f'UPDATE "{table}" SET image_path=? WHERE id=?',
+                    (new_path, row[0]),
+                )
+
+    rows = c.execute(
+        'SELECT id, path FROM image_library WHERE actif=1'
+    ).fetchall()
+    for row in rows:
+        path = (row[1] or '').replace('\\', '/')
+        prefix = '/static/img/'
+        if not path.startswith(prefix):
+            continue
+        filename = unquote(path[len(prefix):])
+        if filename in pack_files:
+            c.execute('UPDATE image_library SET actif=0 WHERE id=?', (row[0],))
+
+
 def _upsert_image_library_path(c, path, entity_hint='general'):
     clean_path = (path or '').strip()
     if not clean_path:
@@ -674,8 +749,9 @@ def apply_starter_pack(pack_name):
         elif normalized_pack == SETUP_PACK_LORITZ:
             _insert_reference_data(c)
 
-        _sync_image_library_from_references(c)
         _sync_base_material_pack_into_image_library(c)
+        _migrate_material_icons(c)
+        _sync_image_library_from_references(c)
 
         _set_param(db, SETUP_STATE_KEY, SETUP_STATE_COMPLETED)
         _set_param(db, SETUP_PACK_KEY, normalized_pack)
@@ -919,6 +995,7 @@ def init_db():
         unite TEXT NOT NULL DEFAULT 'pièce',
         longueur_cm REAL,
         largeur_cm REAL,
+        poids_bobine_g REAL,
         quantite_actuelle REAL NOT NULL DEFAULT 0,
         quantite_minimum REAL,
         quantite_maximum REAL,
@@ -1034,6 +1111,7 @@ def init_db():
     _migrate_db(c)
     _insert_mission_categories_seed(c)
     _insert_stock_reference_data(c)
+    _migrate_stock_module(c)
 
     stamp_schema_version(
         conn,
@@ -1192,8 +1270,9 @@ def _migrate_db(c):
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
     _backfill_mission_events(c)
-    _sync_image_library_from_references(c)
     _sync_base_material_pack_into_image_library(c)
+    _migrate_material_icons(c)
+    _sync_image_library_from_references(c)
 
 
 def _ensure_mission_categories_schema(c):
@@ -1601,6 +1680,7 @@ def _insert_reference_data(c):
         ('Feuille transparente','feuilles','',['Formech 300XQ']),
     ]
     for nom, unite, img, linked_machines in materiaux_seed:
+        img = _canonical_material_image_path(img)
         c.execute('INSERT OR IGNORE INTO materiaux (nom, unite, image_path) VALUES (?,?,?)',
                   (nom, unite, img))
         mat_id = c.execute('SELECT id FROM materiaux WHERE nom=?', (nom,)).fetchone()[0]
@@ -1637,25 +1717,238 @@ def _insert_generic_reference_data(c):
 def _insert_stock_reference_data(c):
     """Insère les catégories et unités par défaut du module stock (idempotent)."""
     # Catégories stock
-    # Unités stock
-    unites_stock = [
-        ('gramme', 'g', 'poids', 10), ('kilogramme', 'kg', 'poids', 11),
-        ('milligramme', 'mg', 'poids', 12),
-        ('mètre', 'm', 'longueur', 20), ('centimètre', 'cm', 'longueur', 21),
-        ('millimètre', 'mm', 'longueur', 22),
-        ('m²', 'm²', 'surface', 23),
-        ('litre', 'L', 'volume', 30), ('millilitre', 'ml', 'volume', 31),
-        ('centilitre', 'cl', 'volume', 32),
-        ('pièce', 'pce', 'piece', 40), ('unité', 'u', 'piece', 41),
-        ('feuille', 'feuille', 'feuille', 50), ('planche', 'planche', 'feuille', 51),
-        ('panneau', 'panneau', 'feuille', 52),
-        ('bobine', 'bobine', 'bobine', 60), ('rouleau', 'rouleau', 'bobine', 61),
-        ('sac', 'sac', 'piece', 70), ('tube', 'tube', 'piece', 71),
-        ('lot', 'lot', 'piece', 72),
-    ]
-    for nom, symbole, famille, ordre in unites_stock:
+    # Unités stock harmonisées avec les saisies d'activités (g, m², feuilles, pièces).
+    from stock_logic import CANONICAL_UNITS
+    for nom, symbole, famille, ordre in CANONICAL_UNITS:
         c.execute('INSERT OR IGNORE INTO stock_unites (nom, symbole, famille, ordre) VALUES (?,?,?,?)',
                   (nom, symbole, famille, ordre))
+
+
+def _append_description_note(description, note):
+    base = (description or '').strip()
+    if not base:
+        return note
+    return f"{base} — {note}"
+
+
+def _migrate_stock_module(c):
+    """Fiabilise les données stock existantes sans perte.
+
+    - ajoute le poids de bobine ;
+    - harmonise les unités d'articles et de matériaux sur g, m², feuilles,
+      pièces (kg -> g, cm² -> m², planches avec dimensions -> m², etc.) ;
+    - fusionne les doublons d'articles reliés au même matériau (somme des
+      quantités et seuils, mouvements déplacés, doublon archivé avec note) ;
+    - pose un index unique partiel : un seul article actif par matériau.
+    Idempotente, exécutée à chaque initialisation.
+    """
+    from stock_logic import (CANONICAL_UNIT_NAMES, board_surface_m2,
+                             is_board_unit, unit_alias)
+
+    art_cols = [r[1] for r in c.execute(
+        'PRAGMA table_info(stock_articles)'
+    ).fetchall()]
+    if not art_cols:
+        return
+    if 'poids_bobine_g' not in art_cols:
+        c.execute('ALTER TABLE stock_articles ADD COLUMN poids_bobine_g REAL')
+
+    # Matériaux : alias d'unités -> référentiel canonique.
+    for mat in c.execute('SELECT id, unite FROM materiaux').fetchall():
+        raw = (mat[1] or '').strip()
+        if raw in CANONICAL_UNIT_NAMES:
+            continue
+        alias = unit_alias(raw)
+        if alias:
+            c.execute('UPDATE materiaux SET unite=? WHERE id=?',
+                      (alias[0], mat[0]))
+
+    # Unités de stock : uniquement le référentiel des consommations.
+    c.execute("DELETE FROM stock_unites WHERE nom NOT IN ('g','m²','feuilles','pièces')")
+
+    materials = {
+        r['id']: (r['unite'] or '').strip()
+        for r in c.execute('SELECT id, unite FROM materiaux').fetchall()
+    }
+
+    # Articles : conversion des unités avec facteur réel, jamais d'hypothèse.
+    for row in c.execute('SELECT * FROM stock_articles').fetchall():
+        a = dict(row)
+        raw_unit = (a.get('unite') or '').strip()
+        target = materials.get(a.get('materiau_id'))
+        if target and target not in CANONICAL_UNIT_NAMES:
+            target = None
+
+        new_unit = raw_unit
+        factor = 1.0
+        if is_board_unit(raw_unit):
+            surface = board_surface_m2(a.get('longueur_cm'), a.get('largeur_cm'))
+            if surface is not None and target in (None, 'm²'):
+                new_unit, factor = 'm²', surface
+            else:
+                # Planche sans dimensions exploitables : compté en pièces,
+                # la quantité n'est pas réinterprétée en surface.
+                new_unit, factor = 'pièces', 1.0
+        else:
+            alias = unit_alias(raw_unit) if raw_unit else None
+            if alias:
+                canonical, conv_factor = alias
+                new_unit, factor = canonical, conv_factor
+                if target is not None and canonical != target:
+                    # Familles différentes : on garde la valeur dans son unité
+                    # canonique plutôt que de la convertir à tort.
+                    new_unit, factor = canonical, conv_factor
+            else:
+                new_unit, factor = raw_unit, 1.0
+
+        if new_unit == raw_unit and abs(factor - 1.0) < 1e-12:
+            continue
+
+        def _scaled(value):
+            if value is None:
+                return None
+            return round(float(value) * factor, 6)
+
+        price = a.get('prix_unitaire')
+        new_price = (round(float(price) / factor, 6)
+                     if price is not None and factor else price)
+        c.execute('''
+            UPDATE stock_articles
+            SET unite=?, quantite_actuelle=?, quantite_minimum=?,
+                quantite_maximum=?, prix_unitaire=?, date_modification=?
+            WHERE id=?
+        ''', (
+            new_unit,
+            _scaled(a.get('quantite_actuelle') or 0) or 0,
+            _scaled(a.get('quantite_minimum')),
+            _scaled(a.get('quantite_maximum')),
+            new_price,
+            datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            a['id'],
+        ))
+
+    # Un article actif doit suivre l'unité canonique de son matériau.
+    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    for row in c.execute('''
+        SELECT * FROM stock_articles
+        WHERE actif=1 AND materiau_id IS NOT NULL
+    ''').fetchall():
+        article = dict(row)
+        target = materials.get(article['materiau_id'])
+        if target in CANONICAL_UNIT_NAMES and article['unite'] != target:
+            note = (
+                f"Unité incompatible avec le matériau ({article['unite']} ≠ {target}) "
+                f"— archivé le {now}"
+            )
+            c.execute('''
+                UPDATE stock_articles
+                SET actif=0, description=?, date_modification=?
+                WHERE id=?
+            ''', (
+                _append_description_note(article.get('description'), note),
+                now, article['id'],
+            ))
+
+    # Doublons actifs reliés au même matériau : fusion sans perte.
+    active_rows = [dict(r) for r in c.execute('''
+        SELECT * FROM stock_articles
+        WHERE actif=1 AND materiau_id IS NOT NULL
+        ORDER BY materiau_id, id
+    ''').fetchall()]
+    groups = {}
+    for article in active_rows:
+        groups.setdefault(article['materiau_id'], []).append(article)
+
+    for materiau_id, group in groups.items():
+        if len(group) < 2:
+            continue
+        target = materials.get(materiau_id)
+        primary = next(
+            (a for a in group if a['unite'] == target), group[0]
+        )
+        qty = float(primary.get('quantite_actuelle') or 0)
+        minimum = primary.get('quantite_minimum')
+        maximum = primary.get('quantite_maximum')
+        price = primary.get('prix_unitaire')
+        longueur = primary.get('longueur_cm')
+        largeur = primary.get('largeur_cm')
+        poids_bobine = primary.get('poids_bobine_g')
+        primary_notes = []
+
+        for dup in group:
+            if dup['id'] == primary['id']:
+                continue
+            if dup['unite'] == primary['unite']:
+                qty += float(dup.get('quantite_actuelle') or 0)
+                if dup.get('quantite_minimum') is not None:
+                    minimum = (float(minimum) if minimum is not None else 0.0) \
+                        + float(dup['quantite_minimum'])
+                if dup.get('quantite_maximum') is not None:
+                    maximum = (float(maximum) if maximum is not None else 0.0) \
+                        + float(dup['quantite_maximum'])
+                if price is None and dup.get('prix_unitaire') is not None:
+                    price = dup['prix_unitaire']
+                if longueur is None and dup.get('longueur_cm') is not None:
+                    longueur = dup['longueur_cm']
+                if largeur is None and dup.get('largeur_cm') is not None:
+                    largeur = dup['largeur_cm']
+                if not poids_bobine and dup.get('poids_bobine_g'):
+                    poids_bobine = dup['poids_bobine_g']
+
+                # L'historique suit l'article conservé.
+                c.execute(
+                    'UPDATE stock_mouvements SET article_id=? WHERE article_id=?',
+                    (primary['id'], dup['id']),
+                )
+                note_dup = (
+                    f"Doublon fusionné dans l'article #{primary['id']} le {now}"
+                )
+                c.execute('''
+                    UPDATE stock_articles
+                    SET actif=0, description=?, date_modification=?
+                    WHERE id=?
+                ''', (
+                    _append_description_note(dup.get('description'), note_dup),
+                    now, dup['id'],
+                ))
+                primary_notes.append(
+                    f"Fusion de l'article #{dup['id']} (doublon même matériau) le {now}"
+                )
+            else:
+                # Unités incompatibles : conservé archivé, aucune somme fausse.
+                note_dup = (
+                    f"Doublon du matériau fusionné dans l'article #{primary['id']} "
+                    f"— unité incompatible ({dup['unite']}), conservé archivé le {now}"
+                )
+                c.execute('''
+                    UPDATE stock_articles
+                    SET actif=0, description=?, date_modification=?
+                    WHERE id=?
+                ''', (
+                    _append_description_note(dup.get('description'), note_dup),
+                    now, dup['id'],
+                ))
+
+        description = primary.get('description')
+        for note in primary_notes:
+            description = _append_description_note(description, note)
+        c.execute('''
+            UPDATE stock_articles
+            SET quantite_actuelle=?, quantite_minimum=?, quantite_maximum=?,
+                prix_unitaire=?, longueur_cm=?, largeur_cm=?, poids_bobine_g=?,
+                description=?, date_modification=?
+            WHERE id=?
+        ''', (
+            round(qty, 6), minimum, maximum, price, longueur, largeur,
+            poids_bobine, description, now, primary['id'],
+        ))
+
+    # Un seul article actif par matériau (garanti par la base elle-même).
+    c.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_articles_materiau_unique
+        ON stock_articles(materiau_id)
+        WHERE actif=1 AND materiau_id IS NOT NULL
+    ''')
 
 
 # ============================================================

@@ -1,16 +1,87 @@
 """Routes du module Stock — CRUD articles, mouvements, catégories, fournisseurs, inventaire."""
 
-from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
-from fabsuite_core.auth import admin_required
-from fabsuite_core.poste import require_poste_ou_admin
-from models import get_db, init_db
+import logging
+import math
+import sqlite3
 from datetime import datetime
 
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
+from fabsuite_core.auth import admin_required
+from fabsuite_core.poste import require_poste_ou_admin, auteur_trace
+from models import get_db
+from stock_logic import (
+    CANONICAL_UNITS,
+    CANONICAL_UNIT_NAMES,
+    classify_stock_status,
+    entry_quantity_in_unit,
+    estimated_boards,
+    estimated_spools,
+    is_stock_alert,
+    normalize_unit,
+)
+
+logger = logging.getLogger(__name__)
 bp = Blueprint('stock', __name__, url_prefix='/stock')
 
 
 def _rows_to_list(rows):
     return [dict(r) for r in rows]
+
+
+def _now_local():
+    return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _auteur_nom(fallback=''):
+    """Nom de l'auteur connecté (session admin ou personne du poste)."""
+    try:
+        trace = auteur_trace() or {}
+        nom = (trace.get('nom') or '').strip()
+        if nom:
+            return nom
+    except Exception:
+        logger.exception("Lecture de l'auteur impossible")
+    return (fallback or '').strip()
+
+
+def _json_error(message, status=400):
+    return jsonify({'success': False, 'error': message}), status
+
+
+def _canonical_units_payload():
+    return [
+        {'id': index, 'nom': nom, 'symbole': symbole,
+         'famille': famille, 'ordre': ordre}
+        for index, (nom, symbole, famille, ordre) in enumerate(CANONICAL_UNITS, start=1)
+    ]
+
+
+def _parse_id(raw, label='Identifiant'):
+    if raw is None or (isinstance(raw, str) and raw.strip() == ''):
+        return None, None
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None, f'{label} invalide'
+    if value <= 0:
+        return None, f'{label} invalide'
+    return value, None
+
+
+def _parse_number(raw, label, *, non_negative=False, positive=False):
+    if raw is None or (isinstance(raw, str) and raw.strip() == ''):
+        return None, None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None, f'{label} : valeur numérique invalide'
+    if not math.isfinite(value):
+        return None, f'{label} : valeur numérique invalide'
+    if positive and value <= 0:
+        return None, f'{label} doit être supérieure à 0'
+    if non_negative and value < 0:
+        return None, f'{label} ne peut pas être négative'
+    return value, None
 
 
 def _parse_materiau_ids(data, is_json):
@@ -65,43 +136,240 @@ def _sync_fournisseur_materiaux(db, fourn_id, materiau_ids):
         )
 
 
-def _prepare_article_stock_values(data):
-    """Normalise les valeurs stock article et convertit planche/panneau vers m² si possible."""
-    unite = (data.get('unite') or 'pièce').strip()
-    longueur_cm = _to_float(data.get('longueur_cm'))
-    largeur_cm = _to_float(data.get('largeur_cm'))
-    quantite_actuelle = _to_float(data.get('quantite_actuelle')) or 0
-    quantite_minimum = _to_float(data.get('quantite_minimum'))
-    quantite_maximum = _to_float(data.get('quantite_maximum'))
-    threshold_unit_mode = (data.get('threshold_unit_mode') or '').strip().lower()
+def _field_value(data, key, existing, default=None):
+    if key in data:
+        return data.get(key)
+    if existing is not None and key in existing.keys():
+        return existing[key]
+    return default
 
-    # Cas demandé: saisie en nombre de planches/panneaux + dimensions unitaire,
-    # puis conversion automatique en surface totale m² pour garder des tableaux cohérents.
-    unite_key = unite.lower()
-    if unite_key in ('planche', 'panneau') and longueur_cm and largeur_cm and longueur_cm > 0 and largeur_cm > 0:
-        surface_unitaire_m2 = (longueur_cm * largeur_cm) / 10000.0
-        quantite_actuelle = quantite_actuelle * surface_unitaire_m2
-        if quantite_minimum is not None:
-            quantite_minimum *= surface_unitaire_m2
-        if quantite_maximum is not None:
-            quantite_maximum *= surface_unitaire_m2
-        unite = 'm²'
-    elif threshold_unit_mode == 'planches' and longueur_cm and largeur_cm and longueur_cm > 0 and largeur_cm > 0:
-        # Permet de piloter les seuils en nb planches même si l'unité stockée reste en m².
-        surface_unitaire_m2 = (longueur_cm * largeur_cm) / 10000.0
-        if quantite_minimum is not None:
-            quantite_minimum *= surface_unitaire_m2
-        if quantite_maximum is not None:
-            quantite_maximum *= surface_unitaire_m2
+
+def _prepare_article_stock_values(data, db, existing=None, article_id=None, is_create=False):
+    """Valide et normalise un article ; aucune conversion implicite.
+
+    Les quantités et seuils sont toujours dans l'unité canonique de l'article
+    (celle du matériau quand il est relié). La saisie en planches/panneaux ou
+    en bobines n'est acceptée qu'avec un ``saisie_mode`` explicite.
+    Retourne (valeurs, (message, code)) — valeurs vaut None en cas d'erreur.
+    """
+    def err(message, code=400):
+        return None, (message, code)
+
+    if str(data.get('threshold_unit_mode') or '').strip():
+        return err(
+            "La conversion implicite des seuils (threshold_unit_mode) n'est plus "
+            "acceptée : saisissez chaque seuil dans l'unité de l'article."
+        )
+
+    nom_raw = _field_value(data, 'nom', existing, '')
+    nom = (str(nom_raw) if nom_raw is not None else '').strip()
+    if not nom:
+        return err('Nom requis')
+
+    def _id(key, label, default=None):
+        raw = _field_value(data, key, existing, default)
+        return _parse_id(raw, label)
+
+    materiau_id, error = _id('materiau_id', 'Matériau')
+    if error:
+        return err(error, 400)
+    categorie_id, error = _id('categorie_id', 'Catégorie')
+    if error:
+        return err(error, 400)
+    fournisseur_id, error = _id('fournisseur_id', 'Fournisseur')
+    if error:
+        return err(error, 400)
+
+    material_row = None
+    if materiau_id:
+        material_row = db.execute(
+            'SELECT id, nom, unite FROM materiaux WHERE id=?', (materiau_id,)
+        ).fetchone()
+        if not material_row:
+            return err('Matériau introuvable', 400)
+    if categorie_id:
+        if not db.execute(
+            'SELECT id FROM types_activite WHERE id=?', (categorie_id,)
+        ).fetchone():
+            return err('Catégorie introuvable', 400)
+    if fournisseur_id:
+        if not db.execute(
+            'SELECT id FROM stock_fournisseurs WHERE id=?', (fournisseur_id,)
+        ).fetchone():
+            return err('Fournisseur introuvable', 400)
+
+    unite_raw = _field_value(data, 'unite', existing, None)
+    if material_row is not None:
+        target = normalize_unit(material_row['unite'])
+        if target not in CANONICAL_UNIT_NAMES:
+            return err(
+                f"L'unité du matériau « {material_row['nom']} » ({material_row['unite']}) "
+                "n'est pas prise en charge. Utilisez g, m², feuilles ou pièces."
+            )
+        if unite_raw not in (None, ''):
+            provided = normalize_unit(unite_raw)
+            if provided not in CANONICAL_UNIT_NAMES:
+                return err(
+                    "Unité invalide : utilisez g, m², feuilles ou pièces."
+                )
+            if provided != target:
+                return err(
+                    f"Un article relié au matériau « {material_row['nom']} » doit "
+                    f"être suivi en {target} (unité du matériau)."
+                )
+        unite = target
+    else:
+        if unite_raw in (None, ''):
+            unite = normalize_unit(existing['unite']) if existing is not None else 'pièces'
+        else:
+            unite = normalize_unit(unite_raw)
+        if unite not in CANONICAL_UNIT_NAMES:
+            return err(
+                "Unité invalide : utilisez g, m², feuilles ou pièces."
+            )
+
+    if existing is not None:
+        old_unit = normalize_unit(existing.get('unite'))
+        old_material = existing.get('materiau_id')
+        has_movements = bool(db.execute(
+            'SELECT 1 FROM stock_mouvements WHERE article_id=? LIMIT 1',
+            (article_id,),
+        ).fetchone())
+        has_values = has_movements or any(
+            existing.get(key) not in (None, '', 0)
+            for key in ('quantite_actuelle', 'quantite_minimum',
+                        'quantite_maximum', 'prix_unitaire')
+        )
+        if unite != old_unit and has_values:
+            return err(
+                "Changer l'unité d'un article qui a déjà un stock, des seuils, "
+                "un prix ou des mouvements réinterpréterait les valeurs. "
+                "Créez un nouvel article pour cette unité."
+            )
+        if materiau_id != old_material and has_values:
+            return err(
+                "Changer le matériau d'un article qui a déjà un stock, des seuils, "
+                "un prix ou des mouvements est interdit. Créez un nouvel article "
+                "pour ce matériau."
+            )
+
+    if materiau_id:
+        duplicate = db.execute(
+            '''SELECT id, nom FROM stock_articles
+               WHERE actif=1 AND materiau_id=? AND id<>?''',
+            (materiau_id, article_id or 0),
+        ).fetchone()
+        if duplicate:
+            return err(
+                "Un article de stock existe déjà pour ce matériau "
+                f"(« {duplicate['nom']} »). Un seul suivi par matériau est autorisé.",
+                409,
+            )
+
+    longueur_raw = _field_value(data, 'longueur_cm', existing, None)
+    largeur_raw = _field_value(data, 'largeur_cm', existing, None)
+    poids_bobine_raw = _field_value(data, 'poids_bobine_g', existing, None)
+    minimum_raw = _field_value(data, 'quantite_minimum', existing, None)
+    maximum_raw = _field_value(data, 'quantite_maximum', existing, None)
+    prix_raw = _field_value(data, 'prix_unitaire', existing, None)
+
+    longueur_cm, error = _parse_number(longueur_raw, 'Longueur (cm)', positive=True)
+    if error:
+        return err(error)
+    largeur_cm, error = _parse_number(largeur_raw, 'Largeur (cm)', positive=True)
+    if error:
+        return err(error)
+    poids_bobine_g, error = _parse_number(
+        poids_bobine_raw, "Poids d'une bobine (g)", positive=True
+    )
+    if error:
+        return err(error)
+    quantite_minimum, error = _parse_number(
+        minimum_raw, 'Seuil minimum', non_negative=True
+    )
+    if error:
+        return err(error)
+    quantite_maximum, error = _parse_number(
+        maximum_raw, 'Maximum', non_negative=True
+    )
+    if error:
+        return err(error)
+    if (quantite_minimum is not None and quantite_maximum is not None
+            and quantite_maximum < quantite_minimum):
+        return err('Le maximum doit être supérieur ou égal au seuil minimum')
+    prix_unitaire, error = _parse_number(
+        prix_raw, 'Prix unitaire', non_negative=True
+    )
+    if error:
+        return err(error)
+
+    mode = str(data.get('saisie_mode') or 'quantite').strip().lower()
+    if is_create:
+        if mode in ('planche', 'planches', 'panneau', 'panneaux',
+                    'surface_planches', 'bobine', 'bobines', 'bobine_g'):
+            quantite_actuelle, mode_error = entry_quantity_in_unit(
+                data, unite,
+                longueur_cm=longueur_cm,
+                largeur_cm=largeur_cm,
+                poids_bobine_g=poids_bobine_g,
+            )
+            if mode_error:
+                return err(mode_error)
+            quantite_actuelle = round(quantite_actuelle, 6)
+        elif mode in ('', 'quantite', 'quantité', 'unite', 'unité', 'unité_de_calcul'):
+            raw_q = _field_value(data, 'quantite_actuelle', existing, 0)
+            if raw_q is None or raw_q == '':
+                raw_q = 0
+            quantite_actuelle, error = _parse_number(
+                raw_q, 'Quantité initiale', non_negative=True
+            )
+            if error:
+                return err(error)
+            quantite_actuelle = quantite_actuelle or 0.0
+        else:
+            return err(f'Mode de saisie inconnu : {mode}')
+    else:
+        if mode not in ('', 'quantite', 'quantité', 'unite', 'unité', 'unité_de_calcul'):
+            return err(
+                'La saisie en planches ou en bobines se fait sur un mouvement de stock.'
+            )
+        quantite_actuelle = (float(existing['quantite_actuelle'])
+                             if existing is not None else 0.0)
+
+    emplacement = _field_value(data, 'emplacement', existing, '')
+    description = _field_value(data, 'description', existing, '')
 
     return {
+        'nom': nom,
+        'materiau_id': materiau_id,
+        'categorie_id': categorie_id,
+        'fournisseur_id': fournisseur_id,
         'unite': unite,
         'longueur_cm': longueur_cm,
         'largeur_cm': largeur_cm,
+        'poids_bobine_g': poids_bobine_g,
         'quantite_actuelle': quantite_actuelle,
         'quantite_minimum': quantite_minimum,
         'quantite_maximum': quantite_maximum,
-    }
+        'prix_unitaire': prix_unitaire,
+        'emplacement': (str(emplacement) if emplacement is not None else '').strip(),
+        'description': (str(description) if description is not None else '').strip(),
+    }, None
+
+
+def _enrich_article(row):
+    item = dict(row)
+    item['statut'] = classify_stock_status(
+        item.get('quantite_actuelle'), item.get('quantite_minimum')
+    )
+    item['alerte'] = item['statut'] != 'ok'
+    item['equivalent_planches'] = estimated_boards(
+        item.get('quantite_actuelle'), item.get('longueur_cm'), item.get('largeur_cm')
+    )
+    item['equivalent_bobines'] = estimated_spools(
+        item.get('quantite_actuelle'), item.get('poids_bobine_g')
+    )
+    return item
 
 
 def _ensure_stock_categories_seed(db):
@@ -140,10 +408,8 @@ def stock_index():
     try:
         _ensure_stock_categories_seed(db)
         categories = db.execute(
-            'SELECT * FROM types_activite WHERE actif = 1 ORDER BY nom'
+            'SELECT * FROM types_activite ORDER BY actif DESC, nom'
         ).fetchall()
-        if not categories:
-            categories = db.execute('SELECT * FROM types_activite ORDER BY actif DESC, nom').fetchall()
 
         articles = db.execute('''
             SELECT a.*, c.nom AS cat_nom, c.couleur AS cat_couleur, c.icone AS cat_icone,
@@ -164,21 +430,37 @@ def stock_index():
         ''').fetchall()
 
         nb_articles = len(articles)
-        nb_alertes = sum(1 for a in articles
-                         if a['quantite_minimum'] is not None
-                         and a['quantite_actuelle'] < a['quantite_minimum'])
+        nb_alertes = sum(
+            1 for a in articles
+            if is_stock_alert(a['quantite_actuelle'], a['quantite_minimum'])
+        )
 
-        # Grouper articles par catégorie
+        # Grouper articles par catégorie, y compris sans catégorie ou catégorie désactivée.
         cat_articles = {}
         for a in articles:
             cid = a['categorie_id'] or 0
             cat_articles.setdefault(cid, []).append(a)
 
+        categories_display = [dict(c) for c in categories]
+        if cat_articles.get(0):
+            categories_display.append({
+                'id': 0,
+                'nom': 'Sans catégorie',
+                'couleur': '#6c757d',
+                'icone': '❔',
+                'actif': 1,
+                'is_uncategorized': True,
+            })
+
+        nb_categories = sum(1 for c in categories if c['actif'] == 1)
         return render_template('stock/index.html', page='stock',
-                               categories=categories, articles=articles,
+                               categories=categories_display,
                                cat_articles=cat_articles,
+                               articles=articles,
                                mouvements=mouvements,
-                               nb_articles=nb_articles, nb_alertes=nb_alertes)
+                               nb_articles=nb_articles,
+                               nb_alertes=nb_alertes,
+                               nb_categories=nb_categories)
     finally:
         db.close()
 
@@ -189,21 +471,29 @@ def stock_articles():
     db = get_db()
     try:
         _ensure_stock_categories_seed(db)
-        categories = db.execute('SELECT * FROM types_activite WHERE actif = 1 ORDER BY nom').fetchall()
+        categories = db.execute(
+            'SELECT * FROM types_activite ORDER BY actif DESC, nom'
+        ).fetchall()
         if not categories:
-            categories = db.execute('SELECT * FROM types_activite ORDER BY actif DESC, nom').fetchall()
-        fournisseurs = db.execute('SELECT * FROM stock_fournisseurs WHERE actif=1 ORDER BY nom').fetchall()
-        materiaux = db.execute('SELECT id, nom FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()
-        unites = db.execute('SELECT * FROM stock_unites ORDER BY ordre, nom').fetchall()
+            categories = db.execute(
+                'SELECT * FROM types_activite ORDER BY actif DESC, nom'
+            ).fetchall()
+        fournisseurs = db.execute(
+            'SELECT * FROM stock_fournisseurs WHERE actif=1 ORDER BY nom'
+        ).fetchall()
+        materiaux = db.execute(
+            'SELECT id, nom, unite FROM materiaux WHERE actif=1 ORDER BY nom'
+        ).fetchall()
+        unites = _canonical_units_payload()
 
-        # Filtres
         cat_id = request.args.get('categorie', type=int)
-        statut = request.args.get('statut', '')
+        statut = request.args.get('statut', '').strip().lower()
         fourn_id = request.args.get('fournisseur', type=int)
         recherche = request.args.get('q', '').strip()
 
         query = '''
             SELECT a.*, c.nom AS cat_nom, c.couleur AS cat_couleur,
+                   c.actif AS cat_actif,
                    f.nom AS fourn_nom, m.nom AS materiau_nom
             FROM stock_articles a
             LEFT JOIN types_activite c ON a.categorie_id = c.id
@@ -223,12 +513,16 @@ def stock_articles():
             query += ' AND (a.nom LIKE ? OR m.nom LIKE ? OR a.emplacement LIKE ?)'
             like = f'%{recherche}%'
             params.extend([like, like, like])
-        if statut == 'faible':
-            query += ' AND a.quantite_minimum IS NOT NULL AND a.quantite_actuelle > 0 AND a.quantite_actuelle < a.quantite_minimum'
+        if statut == 'deficit':
+            query += ' AND a.quantite_actuelle < 0'
         elif statut == 'vide':
-            query += ' AND a.quantite_actuelle <= 0'
+            query += ' AND a.quantite_actuelle = 0'
+        elif statut == 'faible':
+            query += (' AND a.quantite_actuelle > 0 AND a.quantite_minimum IS NOT NULL'
+                      ' AND a.quantite_actuelle <= a.quantite_minimum')
         elif statut == 'ok':
-            query += ' AND (a.quantite_minimum IS NULL OR a.quantite_actuelle >= a.quantite_minimum)'
+            query += (' AND a.quantite_actuelle > 0 AND (a.quantite_minimum IS NULL'
+                      ' OR a.quantite_actuelle > a.quantite_minimum)')
 
         query += ' ORDER BY c.nom, a.nom'
         articles = db.execute(query, params).fetchall()
@@ -248,6 +542,8 @@ def stock_mouvements():
     db = get_db()
     try:
         page_num = request.args.get('page', 1, type=int)
+        if page_num < 1:
+            page_num = 1
         per_page = 50
         offset = (page_num - 1) * per_page
 
@@ -358,9 +654,9 @@ def stock_inventaire():
     db = get_db()
     try:
         _ensure_stock_categories_seed(db)
-        categories = db.execute('SELECT * FROM types_activite WHERE actif = 1 ORDER BY nom').fetchall()
-        if not categories:
-            categories = db.execute('SELECT * FROM types_activite ORDER BY actif DESC, nom').fetchall()
+        categories = db.execute(
+            'SELECT * FROM types_activite ORDER BY actif DESC, nom'
+        ).fetchall()
         articles = db.execute('''
             SELECT a.*, c.nom AS cat_nom, c.couleur AS cat_couleur
             FROM stock_articles a
@@ -387,19 +683,6 @@ def stock_categories():
             GROUP BY t.id
             ORDER BY t.actif DESC, t.nom
         ''').fetchall()
-
-        # Auto-répare les installations où les catégories seraient vides après reset.
-        if not categories:
-            db.close()
-            init_db()
-            db = get_db()
-            categories = db.execute('''
-                SELECT t.*, COUNT(a.id) AS nb_articles
-                FROM types_activite t
-                LEFT JOIN stock_articles a ON a.categorie_id = t.id AND a.actif = 1
-                GROUP BY t.id
-                ORDER BY t.actif DESC, t.nom
-            ''').fetchall()
 
         active_count = sum(1 for c in categories if c['actif'] == 1)
 
@@ -429,7 +712,7 @@ def api_stock_articles():
             WHERE a.actif = 1
             ORDER BY a.nom
         ''').fetchall()
-        return jsonify(_rows_to_list(articles))
+        return jsonify([_enrich_article(a) for a in articles])
     finally:
         db.close()
 
@@ -449,7 +732,7 @@ def api_stock_article(article_id):
         ''', (article_id,)).fetchone()
         if not a:
             return jsonify({'error': 'Article introuvable'}), 404
-        return jsonify(dict(a))
+        return jsonify(_enrich_article(a))
     finally:
         db.close()
 
@@ -460,51 +743,56 @@ def api_stock_add_article():
     """Crée un article (JSON ou formulaire)."""
     db = get_db()
     try:
-        data = request.get_json() if request.is_json else request.form
-        nom = (data.get('nom') or '').strip()
-        if not nom:
-            return jsonify({'success': False, 'error': 'Nom requis'}), 400
-
-        stock_vals = _prepare_article_stock_values(data)
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if data is None:
+            return _json_error('Données invalides')
+        values, error = _prepare_article_stock_values(
+            data, db, existing=None, article_id=None, is_create=True
+        )
+        if error:
+            return _json_error(error[0], error[1])
 
         cur = db.execute('''
             INSERT INTO stock_articles
             (nom, materiau_id, categorie_id, fournisseur_id, unite,
-             longueur_cm, largeur_cm, quantite_actuelle,
+             longueur_cm, largeur_cm, poids_bobine_g, quantite_actuelle,
              quantite_minimum, quantite_maximum, prix_unitaire,
-             emplacement, description)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+             emplacement, description, date_creation)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ''', (
-            nom,
-            data.get('materiau_id') or None,
-            data.get('categorie_id') or None,
-            data.get('fournisseur_id') or None,
-            stock_vals['unite'],
-            stock_vals['longueur_cm'],
-            stock_vals['largeur_cm'],
-            stock_vals['quantite_actuelle'],
-            stock_vals['quantite_minimum'],
-            stock_vals['quantite_maximum'],
-            _to_float(data.get('prix_unitaire')),
-            (data.get('emplacement') or '').strip(),
-            (data.get('description') or '').strip(),
+            values['nom'], values['materiau_id'], values['categorie_id'],
+            values['fournisseur_id'], values['unite'],
+            values['longueur_cm'], values['largeur_cm'], values['poids_bobine_g'],
+            values['quantite_actuelle'], values['quantite_minimum'],
+            values['quantite_maximum'], values['prix_unitaire'],
+            values['emplacement'], values['description'], _now_local(),
         ))
         article_id = cur.lastrowid
 
-        # Mouvement initial si quantité > 0
-        qte_init = stock_vals['quantite_actuelle']
+        qte_init = values['quantite_actuelle']
         if qte_init > 0:
             db.execute('''
                 INSERT INTO stock_mouvements
-                (article_id, type, quantite, quantite_avant, quantite_apres, source, notes)
-                VALUES (?, 'entree', ?, 0, ?, 'manuel', 'Stock initial')
-            ''', (article_id, qte_init, qte_init))
+                (article_id, type, quantite, quantite_avant, quantite_apres,
+                 source, utilisateur, notes, date)
+                VALUES (?, 'entree', ?, 0, ?, 'manuel', ?, 'Stock initial', ?)
+            ''', (article_id, qte_init, qte_init, _auteur_nom(), _now_local()))
 
         db.commit()
         if request.is_json:
-            return jsonify({'success': True, 'id': article_id})
+            return jsonify({'success': True, 'id': article_id,
+                            'unite': values['unite'],
+                            'quantite_actuelle': values['quantite_actuelle']})
         flash('Article ajouté avec succès', 'success')
         return redirect(url_for('stock.stock_articles'))
+    except sqlite3.IntegrityError:
+        db.rollback()
+        logger.exception("Ajout d'article stock en conflit")
+        return _json_error("Un article actif existe déjà pour ce matériau", 409)
+    except Exception:
+        db.rollback()
+        logger.exception("Ajout d'article stock impossible")
+        raise
     finally:
         db.close()
 
@@ -512,43 +800,53 @@ def api_stock_add_article():
 @bp.route('/api/articles/<int:article_id>', methods=['PUT', 'POST'])
 @admin_required
 def api_stock_update_article(article_id):
-    """Met à jour un article."""
+    """Met à jour un article (partiel en JSON)."""
     db = get_db()
     try:
-        existing = db.execute('SELECT id FROM stock_articles WHERE id=?', (article_id,)).fetchone()
-        if not existing:
-            return jsonify({'success': False, 'error': 'Article introuvable'}), 404
+        existing_row = db.execute(
+            'SELECT * FROM stock_articles WHERE id=?', (article_id,)
+        ).fetchone()
+        if not existing_row:
+            return _json_error('Article introuvable', 404)
+        existing = dict(existing_row)
 
-        data = request.get_json() if request.is_json else request.form
-        stock_vals = _prepare_article_stock_values(data)
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if data is None:
+            return _json_error('Données invalides')
+        values, error = _prepare_article_stock_values(
+            data, db, existing=existing, article_id=article_id, is_create=False
+        )
+        if error:
+            return _json_error(error[0], error[1])
+
         db.execute('''
             UPDATE stock_articles SET
                 nom=?, materiau_id=?, categorie_id=?, fournisseur_id=?,
-                unite=?, longueur_cm=?, largeur_cm=?,
+                unite=?, longueur_cm=?, largeur_cm=?, poids_bobine_g=?,
                 quantite_minimum=?, quantite_maximum=?, prix_unitaire=?,
                 emplacement=?, description=?, date_modification=?
             WHERE id=?
         ''', (
-            (data.get('nom') or '').strip(),
-            data.get('materiau_id') or None,
-            data.get('categorie_id') or None,
-            data.get('fournisseur_id') or None,
-            stock_vals['unite'],
-            stock_vals['longueur_cm'],
-            stock_vals['largeur_cm'],
-            stock_vals['quantite_minimum'],
-            stock_vals['quantite_maximum'],
-            _to_float(data.get('prix_unitaire')),
-            (data.get('emplacement') or '').strip(),
-            (data.get('description') or '').strip(),
-            datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            article_id,
+            values['nom'], values['materiau_id'], values['categorie_id'],
+            values['fournisseur_id'], values['unite'],
+            values['longueur_cm'], values['largeur_cm'], values['poids_bobine_g'],
+            values['quantite_minimum'], values['quantite_maximum'],
+            values['prix_unitaire'], values['emplacement'], values['description'],
+            _now_local(), article_id,
         ))
         db.commit()
         if request.is_json:
             return jsonify({'success': True})
         flash('Article mis à jour', 'success')
         return redirect(url_for('stock.stock_articles'))
+    except sqlite3.IntegrityError:
+        db.rollback()
+        logger.exception("Mise à jour d'article stock en conflit")
+        return _json_error("Un article actif existe déjà pour ce matériau", 409)
+    except Exception:
+        db.rollback()
+        logger.exception("Mise à jour d'article stock impossible")
+        raise
     finally:
         db.close()
 
@@ -559,7 +857,15 @@ def api_stock_archive_article(article_id):
     """Archive (soft delete) un article."""
     db = get_db()
     try:
-        db.execute('UPDATE stock_articles SET actif=0 WHERE id=?', (article_id,))
+        existing = db.execute(
+            'SELECT id FROM stock_articles WHERE id=?', (article_id,)
+        ).fetchone()
+        if not existing:
+            return _json_error('Article introuvable', 404)
+        db.execute(
+            'UPDATE stock_articles SET actif=0, date_modification=? WHERE id=?',
+            (_now_local(), article_id),
+        )
         db.commit()
         if request.is_json:
             return jsonify({'success': True})
@@ -579,49 +885,87 @@ def api_stock_add_mouvement():
     """Crée un mouvement de stock (entrée ou sortie)."""
     db = get_db()
     try:
-        data = request.get_json() if request.is_json else request.form
-        article_id = int(data['article_id'])
-        type_mvt = data['type']
-        quantite = float(data['quantite'])
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if data is None:
+            return _json_error('Données invalides')
 
+        article_id, error = _parse_id(data.get('article_id'), 'Article')
+        if error:
+            return _json_error(error)
+        if article_id is None:
+            return _json_error('Article requis')
+        type_mvt = str(data.get('type') or '').strip()
         if type_mvt not in ('entree', 'sortie'):
-            return jsonify({'success': False, 'error': 'Type invalide'}), 400
-        if quantite <= 0:
-            return jsonify({'success': False, 'error': 'Quantité invalide'}), 400
+            return _json_error('Type invalide')
+        source = str(data.get('source') or 'manuel').strip() or 'manuel'
+        if source not in ('manuel', 'inventaire', 'consommation'):
+            return _json_error('Source invalide')
 
         article = db.execute(
-            'SELECT quantite_actuelle FROM stock_articles WHERE id=? AND actif=1',
+            'SELECT * FROM stock_articles WHERE id=? AND actif=1',
             (article_id,)
         ).fetchone()
         if not article:
-            return jsonify({'success': False, 'error': 'Article introuvable'}), 404
+            return _json_error('Article introuvable', 404)
 
-        avant = article['quantite_actuelle']
+        quantite, qty_error = entry_quantity_in_unit(
+            data, article['unite'],
+            longueur_cm=article['longueur_cm'],
+            largeur_cm=article['largeur_cm'],
+            poids_bobine_g=article['poids_bobine_g'],
+        )
+        if qty_error:
+            return _json_error(qty_error)
+        quantite = round(float(quantite), 6)
+
+        avant = float(article['quantite_actuelle'] or 0)
         if type_mvt == 'sortie':
             apres = avant - quantite
         else:
             apres = avant + quantite
+        apres = round(apres, 6)
 
+        auteur = _auteur_nom(data.get('utilisateur'))
+        notes = str(data.get('notes') or '').strip()
+        now = _now_local()
         db.execute('''
             INSERT INTO stock_mouvements
-            (article_id, type, quantite, quantite_avant, quantite_apres, source, utilisateur, notes)
-            VALUES (?,?,?,?,?,?,?,?)
+            (article_id, type, quantite, quantite_avant, quantite_apres,
+             source, utilisateur, notes, date)
+            VALUES (?,?,?,?,?,?,?,?,?)
         ''', (
             article_id, type_mvt, quantite, avant, apres,
-            data.get('source', 'manuel'),
-            (data.get('utilisateur') or '').strip(),
-            (data.get('notes') or '').strip(),
+            source, auteur, notes, now,
         ))
         db.execute(
             'UPDATE stock_articles SET quantite_actuelle=?, date_modification=? WHERE id=?',
-            (apres, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), article_id)
+            (apres, now, article_id)
         )
         db.commit()
 
+        statut = classify_stock_status(apres, article['quantite_minimum'])
         if request.is_json:
-            return jsonify({'success': True, 'quantite_avant': avant, 'quantite_apres': apres})
+            return jsonify({
+                'success': True,
+                'quantite': quantite,
+                'quantite_avant': avant,
+                'quantite_apres': apres,
+                'statut': statut,
+                'avertissement': (
+                    'Stock négatif : déficit enregistré (non bloquant).'
+                    if apres < 0 else None
+                ),
+            })
         flash(f"{'Entrée' if type_mvt == 'entree' else 'Sortie'} enregistrée", 'success')
         return redirect(url_for('stock.stock_mouvements'))
+    except sqlite3.IntegrityError:
+        db.rollback()
+        logger.exception("Mouvement de stock en conflit")
+        return _json_error("Mouvement de stock en conflit", 409)
+    except Exception:
+        db.rollback()
+        logger.exception("Mouvement de stock impossible")
+        raise
     finally:
         db.close()
 
@@ -630,10 +974,9 @@ def api_stock_add_mouvement():
 @require_poste_ou_admin
 def api_stock_mouvement_rapide():
     """Mouvement rapide en JSON (depuis modal stock)."""
-    data = request.get_json()
+    data = request.get_json(silent=True)
     if not data:
-        return jsonify({'success': False, 'error': 'Données manquantes'}), 400
-    # Délègue au handler principal
+        return _json_error('Données manquantes')
     return api_stock_add_mouvement()
 
 
@@ -647,41 +990,60 @@ def api_stock_validate_inventaire():
     """Valide un inventaire physique — crée des ajustements pour les écarts."""
     db = get_db()
     try:
-        data = request.get_json() if request.is_json else request.form
+        data = request.get_json(silent=True) if request.is_json else request.form
+        if data is None:
+            data = {}
         articles = db.execute(
             'SELECT id, nom, quantite_actuelle FROM stock_articles WHERE actif=1'
         ).fetchall()
 
-        ajustements = 0
+        pending = []
         for a in articles:
             key = f"compte_{a['id']}"
-            val = data.get(key)
-            if val is None or val == '':
+            if key not in data:
                 continue
-            compte = float(val)
-            ecart = compte - a['quantite_actuelle']
+            raw = data.get(key)
+            if raw is None or (isinstance(raw, str) and raw.strip() == ''):
+                continue
+            compte, error = _parse_number(
+                raw, f"Comptage de « {a['nom']} »", non_negative=True
+            )
+            if error:
+                return _json_error(error)
+            ecart = compte - float(a['quantite_actuelle'] or 0)
             if abs(ecart) < 0.001:
                 continue
+            pending.append((a, compte, ecart))
 
+        now = _now_local()
+        auteur = _auteur_nom()
+        for a, compte, ecart in pending:
             db.execute('''
                 INSERT INTO stock_mouvements
-                (article_id, type, quantite, quantite_avant, quantite_apres, source, notes)
-                VALUES (?, 'ajustement', ?, ?, ?, 'inventaire', ?)
+                (article_id, type, quantite, quantite_avant, quantite_apres,
+                 source, utilisateur, notes, date)
+                VALUES (?, 'ajustement', ?, ?, ?, 'inventaire', ?, ?, ?)
             ''', (
                 a['id'], abs(ecart), a['quantite_actuelle'], compte,
-                f"Inventaire physique — écart : {'+'if ecart>0 else ''}{ecart:.2f}"
+                auteur,
+                f"Inventaire physique — écart : {'+' if ecart > 0 else ''}{ecart:.2f}",
+                now,
             ))
             db.execute(
                 'UPDATE stock_articles SET quantite_actuelle=?, date_modification=? WHERE id=?',
-                (compte, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), a['id'])
+                (compte, now, a['id'])
             )
-            ajustements += 1
 
         db.commit()
+        ajustements = len(pending)
         if request.is_json:
             return jsonify({'success': True, 'ajustements': ajustements})
         flash(f'Inventaire validé — {ajustements} ajustement(s)', 'success')
         return redirect(url_for('stock.stock_index'))
+    except Exception:
+        db.rollback()
+        logger.exception("Validation d'inventaire impossible")
+        return _json_error("Validation d'inventaire impossible", 400)
     finally:
         db.close()
 
@@ -696,15 +1058,9 @@ def api_stock_categories():
     db = get_db()
     try:
         _ensure_stock_categories_seed(db)
-        rows = db.execute('SELECT * FROM types_activite WHERE actif = 1 ORDER BY nom').fetchall()
-        if not rows:
-            db.close()
-            init_db()
-            db = get_db()
-            rows = db.execute('SELECT * FROM types_activite WHERE actif = 1 ORDER BY nom').fetchall()
-        # Si aucune catégorie active, renvoyer aussi les inactives pour éviter une UI vide.
-        if not rows:
-            rows = db.execute('SELECT * FROM types_activite ORDER BY actif DESC, nom').fetchall()
+        rows = db.execute(
+            'SELECT * FROM types_activite ORDER BY actif DESC, nom'
+        ).fetchall()
         return jsonify(_rows_to_list(rows))
     finally:
         db.close()
@@ -713,6 +1069,16 @@ def api_stock_categories():
 # ============================================================
 #  API JSON — Fournisseurs
 # ============================================================
+
+FOURNISSEUR_OPTIONAL_FIELDS = (
+    'contact', 'email', 'telephone', 'telephone2',
+    'adresse_postale', 'image_path', 'notes',
+)
+
+
+def _clean_optional(value):
+    return (str(value) if value is not None else '').strip()
+
 
 @bp.route('/api/fournisseurs', methods=['GET'])
 def api_stock_fournisseurs():
@@ -761,27 +1127,21 @@ def api_stock_add_fournisseur():
     db = get_db()
     try:
         is_json = request.is_json
-        data = request.get_json() if is_json else request.form
-        nom = (data.get('nom') or '').strip()
+        data = request.get_json(silent=True) if is_json else request.form
+        if data is None:
+            return _json_error('Données invalides')
+        nom = _clean_optional(data.get('nom'))
         if not nom:
-            return jsonify({'success': False, 'error': 'Nom requis'}), 400
+            return _json_error('Nom requis')
 
         materiau_ids = _parse_materiau_ids(data, is_json)
+        values = [_clean_optional(data.get(field)) for field in FOURNISSEUR_OPTIONAL_FIELDS]
 
         cur = db.execute('''
             INSERT INTO stock_fournisseurs
             (nom, contact, email, telephone, telephone2, adresse_postale, image_path, notes)
             VALUES (?,?,?,?,?,?,?,?)
-        ''', (
-            nom,
-            (data.get('contact') or '').strip(),
-            (data.get('email') or '').strip(),
-            (data.get('telephone') or '').strip(),
-            (data.get('telephone2') or '').strip(),
-            (data.get('adresse_postale') or '').strip(),
-            (data.get('image_path') or '').strip(),
-            (data.get('notes') or '').strip(),
-        ))
+        ''', [nom, *values])
 
         fournisseur_id = int(cur.lastrowid)
         _sync_fournisseur_materiaux(db, fournisseur_id, materiau_ids)
@@ -790,6 +1150,10 @@ def api_stock_add_fournisseur():
             return jsonify({'success': True, 'id': fournisseur_id})
         flash('Fournisseur ajouté', 'success')
         return redirect(url_for('stock.stock_fournisseurs'))
+    except Exception:
+        db.rollback()
+        logger.exception("Ajout de fournisseur impossible")
+        return _json_error("Ajout du fournisseur impossible", 400)
     finally:
         db.close()
 
@@ -800,8 +1164,38 @@ def api_stock_update_fournisseur(fourn_id):
     db = get_db()
     try:
         is_json = request.is_json
-        data = request.get_json() if is_json else request.form
-        materiau_ids = _parse_materiau_ids(data, is_json)
+        data = request.get_json(silent=True) if is_json else request.form
+        if data is None:
+            return _json_error('Données invalides')
+
+        existing_row = db.execute(
+            'SELECT * FROM stock_fournisseurs WHERE id=?', (fourn_id,)
+        ).fetchone()
+        if not existing_row:
+            return _json_error('Fournisseur introuvable', 404)
+        existing = dict(existing_row)
+
+        if is_json and 'nom' in data:
+            nom = _clean_optional(data.get('nom'))
+            if not nom:
+                return _json_error('Nom requis')
+        elif is_json:
+            nom = _clean_optional(existing.get('nom'))
+            if not nom:
+                return _json_error('Nom requis')
+        else:
+            nom = _clean_optional(data.get('nom'))
+            if not nom:
+                return _json_error('Nom requis')
+
+        values = {}
+        for field in FOURNISSEUR_OPTIONAL_FIELDS:
+            if is_json:
+                values[field] = (_clean_optional(data.get(field))
+                                 if field in data
+                                 else (existing.get(field) or ''))
+            else:
+                values[field] = _clean_optional(data.get(field))
 
         db.execute('''
             UPDATE stock_fournisseurs SET
@@ -809,23 +1203,23 @@ def api_stock_update_fournisseur(fourn_id):
                 adresse_postale=?, image_path=?, notes=?
             WHERE id=?
         ''', (
-            (data.get('nom') or '').strip(),
-            (data.get('contact') or '').strip(),
-            (data.get('email') or '').strip(),
-            (data.get('telephone') or '').strip(),
-            (data.get('telephone2') or '').strip(),
-            (data.get('adresse_postale') or '').strip(),
-            (data.get('image_path') or '').strip(),
-            (data.get('notes') or '').strip(),
-            fourn_id,
+            nom, values['contact'], values['email'], values['telephone'],
+            values['telephone2'], values['adresse_postale'],
+            values['image_path'], values['notes'], fourn_id,
         ))
 
-        _sync_fournisseur_materiaux(db, fourn_id, materiau_ids)
+        if not is_json or 'materiau_ids' in data:
+            materiau_ids = _parse_materiau_ids(data, is_json)
+            _sync_fournisseur_materiaux(db, fourn_id, materiau_ids)
         db.commit()
         if is_json:
             return jsonify({'success': True})
         flash('Fournisseur mis à jour', 'success')
         return redirect(url_for('stock.stock_fournisseurs'))
+    except Exception:
+        db.rollback()
+        logger.exception("Mise à jour de fournisseur impossible")
+        return _json_error("Mise à jour du fournisseur impossible", 400)
     finally:
         db.close()
 
@@ -835,13 +1229,18 @@ def api_stock_update_fournisseur(fourn_id):
 def api_stock_archive_fournisseur(fourn_id):
     db = get_db()
     try:
+        existing = db.execute(
+            'SELECT id FROM stock_fournisseurs WHERE id=?', (fourn_id,)
+        ).fetchone()
+        if not existing:
+            return _json_error('Fournisseur introuvable', 404)
         linked = db.execute(
             'SELECT COUNT(*) AS cnt FROM stock_articles WHERE fournisseur_id=? AND actif=1',
             (fourn_id,)
         ).fetchone()['cnt']
         if linked > 0:
             if request.is_json:
-                return jsonify({'success': False, 'error': f'{linked} article(s) liés'}), 400
+                return _json_error(f'{linked} article(s) liés', 400)
             flash(f'Impossible : {linked} article(s) liés à ce fournisseur', 'danger')
             return redirect(url_for('stock.stock_fournisseurs'))
         db.execute('UPDATE stock_fournisseurs SET actif=0 WHERE id=?', (fourn_id,))
@@ -860,23 +1259,4 @@ def api_stock_archive_fournisseur(fourn_id):
 
 @bp.route('/api/unites', methods=['GET'])
 def api_stock_unites():
-    db = get_db()
-    try:
-        rows = db.execute('SELECT * FROM stock_unites ORDER BY ordre, nom').fetchall()
-        return jsonify(_rows_to_list(rows))
-    finally:
-        db.close()
-
-
-# ============================================================
-#  UTILITAIRES
-# ============================================================
-
-def _to_float(val):
-    """Convertit une valeur en float ou retourne None."""
-    if val is None or val == '':
-        return None
-    try:
-        return float(val)
-    except (ValueError, TypeError):
-        return None
+    return jsonify(_canonical_units_payload())

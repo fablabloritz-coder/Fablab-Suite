@@ -6,6 +6,7 @@
     <h1 class="page-title mb-0">
         <i class="bi bi-file-earmark-arrow-up-fill text-primary"></i> Importer des personnes
     </h1>
+    {% if pronote_enabled %}
     <div class="d-flex flex-wrap gap-2">
         <a href="{{ config_url }}" class="btn btn-outline-secondary">
             <i class="bi bi-gear"></i> Réglages Pronote
@@ -16,6 +17,7 @@
             </button>
         </form>
     </div>
+    {% endif %}
 </div>
 
 {% if rapport %}
@@ -28,7 +30,7 @@
     </div>
     <div class="card-body">
         <p class="mb-2">
-            Source : <strong>{{ rapport.ligne.source }}</strong> —
+            Source : <strong>{{ rapport.ligne.source if pronote_enabled or rapport.ligne.source != 'Pronote' else 'Import fichier' }}</strong> —
             {{ rapport.ligne.ajouts }} ajout(s),
             {{ rapport.ligne.modifications }} modification(s),
             {{ rapport.ligne.desactivations }} désactivation(s),

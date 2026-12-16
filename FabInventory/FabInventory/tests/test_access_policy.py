@@ -9,7 +9,9 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-access-policy-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -295,6 +297,82 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
         )
         self.assertEqual(bon.status_code, 200, bon.data)
         self.assertTrue(bon.get_json().get("token"))
+
+    def test_confirmation_checklist_importants_acceptee_et_pdf_telecharge(self):
+        master_id = self._creer_master("MASTER-CHECKLIST")
+        page = self.client.get(
+            f"/master/{master_id}/export/importants/checklist"
+        )
+        self.assertEqual(page.status_code, 200, page.data[:200])
+        html = page.get_data(as_text=True)
+        self.assertIn("acces.js", html)
+        pdf_url = f"/master/{master_id}/export/importants/pdf"
+        refuse = self.client.get(pdf_url, headers={"Accept": "application/json"})
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+        bon = self._confirmer("suite.screen_export", "1234")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        with self.client.session_transaction() as session:
+            self.assertGreater(session.get("admin_unlocked_at") or 0, 0)
+        # Le déverrouillage admin suffit : pas de nouvelle demande à la
+        # navigation ni au téléchargement suivant.
+        pdf = self.client.get(pdf_url)
+        self.assertEqual(pdf.status_code, 200, pdf.data[:200])
+        self.assertIn("application/pdf", pdf.content_type)
+        self.assertTrue(pdf.data.startswith(b"%PDF-"))
+
+    def test_confirmation_en_session_oidc_acceptee(self):
+        with self.client.session_transaction() as session:
+            session["admin_username"] = "Alice Fablab"
+            session.pop("admin_user_id", None)
+            session["oidc_sub"] = "utilisateur-1"
+            session["oidc_email"] = "alice@example.org"
+        bon = self._confirmer("suite.screen_export", "1234")
+        self.assertEqual(bon.status_code, 200, bon.data)
+        self.assertTrue(bon.get_json().get("token"))
+        with self.client.session_transaction() as session:
+            self.assertGreater(session.get("admin_unlocked_at") or 0, 0)
+
+    def test_deverrouillage_admin_couvre_actions_exports_et_preflight_puis_expire(self):
+        master_id = self._creer_master("MASTER-DEVERROUILLE")
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time()
+        preflight_action = self.client.get(
+            "/acces-admin/api/verifier?action_id=suite.screen_export"
+        ).get_json()
+        self.assertFalse(preflight_action["requires_password"])
+        preflight_route = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={
+                "path": f"/master/{master_id}/delete",
+                "method": "POST",
+            },
+        ).get_json()
+        self.assertFalse(preflight_route["requires_password"])
+        pdf = self.client.get(
+            f"/master/{master_id}/export/importants/pdf"
+        )
+        self.assertEqual(pdf.status_code, 200, pdf.data[:200])
+        supprime = self.client.post(f"/master/{master_id}/delete")
+        self.assertEqual(supprime.status_code, 302, supprime.data[:200])
+
+        autre = self._creer_master("MASTER-EXPIRE")
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        refuse = self.client.get(
+            f"/master/{autre}/export/importants/pdf",
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+        self.assertTrue(refuse.get_json()["password_required"])
+        # Le délai est bien lu dans FABSUITE_ADMIN_UNLOCK_MINUTES.
+        with mock.patch.dict(os.environ, {"FABSUITE_ADMIN_UNLOCK_MINUTES": "1"}):
+            with self.client.session_transaction() as session:
+                session["admin_unlocked_at"] = time.time() - 2 * 60
+            court = self.client.get(
+                f"/master/{autre}/export/importants/pdf",
+                headers={"Accept": "application/json"},
+            )
+            self.assertEqual(court.status_code, 403, court.data)
 
     def test_verrouille_refuse_desactivation_et_demande_toujours(self):
         refus = self.client.post(

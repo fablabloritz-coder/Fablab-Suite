@@ -47,6 +47,8 @@ services:
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
+      # Intégration Pronote : coupée par défaut (réactiver avec 1).
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
       # Connexion unique FabDesk : commun + client/URL propres à FabHome.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}

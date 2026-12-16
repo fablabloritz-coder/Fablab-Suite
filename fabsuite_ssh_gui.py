@@ -9653,7 +9653,7 @@ exit 0
     # Ports et pages des applications ouvertes depuis un bouton du journal.
     HEALTH_APP_PORTS = {
         "fabhome": (3001, "/"),
-        "pretgo": (5000, "/admin/reglages#section-pronote"),
+        "pretgo": (5000, "/admin/reglages"),
     }
 
     @staticmethod
@@ -10703,8 +10703,11 @@ exit 0
                     pass
         return {"synchronized": synchronise, "offset_seconds": offset}
 
-    def _repair_pronote(self, conteneurs):
+    def _repair_pronote(self, conteneurs, env=None):
         """Dernier etat Pronote, sans jamais recopier les journaux bruts."""
+        from fabsuite_health import pronote_enabled
+        if not pronote_enabled(env):
+            return {"unreachable": False}
         logs = self._health_pretgo_logs(conteneurs)
         if not logs:
             return {"unreachable": False}
@@ -10778,7 +10781,7 @@ exit 0
         exposition, _ = deduce_exposition(env)
         certificate = self._repair_certificate(env, domain)
         temps = self._repair_time_offset()
-        pronote = self._repair_pronote(conteneurs)
+        pronote = self._repair_pronote(conteneurs, env)
         try:
             disk = self._maintenance_disk(remote_dir)
         except Exception as exc:  # une lecture ponctuelle, pas une coupure
@@ -10793,6 +10796,7 @@ exit 0
             signature and signature == self.state.get("backup_alert_seen")
         )
         return {
+            "env": env,
             "docker": docker,
             "containers": details,
             "apps": apps,

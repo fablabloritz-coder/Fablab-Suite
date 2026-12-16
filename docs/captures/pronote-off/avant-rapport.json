@@ -1,0 +1,170 @@
+{
+  "repo": "E:\\Fablab-suite\\base-pronote",
+  "prefix": "avant",
+  "pretgo": {
+    "accueil": {
+      "path": "/",
+      "status": 200,
+      "final_url": "/",
+      "title": "Tableau de bord · PretGo",
+      "contient_pronote_visible": false,
+      "contient_pronote_source": true
+    },
+    "personnes": {
+      "path": "/personnes",
+      "status": 200,
+      "final_url": "/personnes",
+      "title": "Personnes · PretGo",
+      "contient_pronote_visible": true,
+      "contient_pronote_source": true
+    },
+    "import": {
+      "path": "/personnes/importer",
+      "status": 200,
+      "final_url": "/personnes/importer",
+      "title": "Importer un CSV · PretGo",
+      "contient_pronote_visible": true,
+      "contient_pronote_source": true
+    },
+    "reglages": {
+      "path": "/admin/reglages",
+      "status": 200,
+      "final_url": "/admin/reglages",
+      "title": "Réglages · PretGo",
+      "contient_pronote_visible": true,
+      "contient_pronote_source": true
+    },
+    "api_tournee": {
+      "status": 503,
+      "body": "{\"code\":\"api_not_configured\",\"error\":\"API inter-apps non configur\\u00e9e sur PretGo : d\\u00e9finir PRETGO_API_TOKEN.\"}\n"
+    },
+    "api_menus": {
+      "status": 503,
+      "body": "{\"code\":\"api_not_configured\",\"error\":\"API inter-apps non configur\\u00e9e sur PretGo : d\\u00e9finir PRETGO_API_TOKEN.\"}\n"
+    },
+    "page_tournee": {
+      "path": "/tournee",
+      "status": 200,
+      "final_url": "/tournee?date=2026-12-16&time=13:28&duree=45&tri=heure_salle",
+      "contient_pronote_visible": true,
+      "erreur": false
+    },
+    "requetes_pronote": [],
+    "requetes_externes_total": 37
+  },
+  "fabboard": {
+    "slides": {
+      "path": "/slides",
+      "status": 200,
+      "final_url": "/slides",
+      "title": "Configuration des Slides · FabBoard",
+      "contient_pronote_visible": false,
+      "contient_pronote_source": true
+    },
+    "widgets_selecteur": {
+      "nombre": 19,
+      "noms": [
+        "Activités Fabtrack",
+        "Compteurs Fabtrack",
+        "Consommations Fabtrack",
+        "Dépassements de seuil",
+        "Dépendances externes",
+        "Missions Fabtrack",
+        "Stats Fabtrack",
+        "État machines",
+        "GIF",
+        "Horloge",
+        "Image",
+        "Météo",
+        "Page web",
+        "Texte libre",
+        "Timer",
+        "Vidéo",
+        "Imprimantes 3D",
+        "Menu de la semaine",
+        "Tournée du jour"
+      ],
+      "contient_pronote": true
+    },
+    "parametres": {
+      "path": "/parametres",
+      "status": 200,
+      "final_url": "/parametres",
+      "title": "Paramètres · FabBoard",
+      "contient_pronote_visible": false,
+      "contient_pronote_source": false
+    },
+    "api_widgets": {
+      "status": 200,
+      "body": "{\"data\":[{\"categorie\":\"fabtrack\",\"code\":\"activites\",\"description\":\"Liste des activit\\u00e9s depuis Fabtrack (lecture seule)\",\"icone\":\"\\ud83d\\udccb\",\"id\":2,\"nom\":\"Activit\\u00e9s Fabtrack\"},{\"categorie\":\"fabtrack\",\"code\":\"compteurs\",\"description\":\"Compteurs d'activit\\u00e9s depuis Fabtrack (lecture seule)\",\"icone\":\"\\ud83d\\udcca\",\"id\":1,\"nom\":\"Compteurs Fabtrack\"},{\"categorie\":\"fabtrack\",\"code\":\"fabt",
+      "noms": [
+        "Activités Fabtrack",
+        "Compteurs Fabtrack",
+        "Consommations Fabtrack",
+        "Dépassements de seuil",
+        "Dépendances externes",
+        "Missions Fabtrack",
+        "Stats Fabtrack",
+        "État machines",
+        "GIF",
+        "Horloge",
+        "Image",
+        "Météo",
+        "Page web",
+        "Texte libre",
+        "Timer",
+        "Vidéo",
+        "Imprimantes 3D",
+        "Menu de la semaine",
+        "Tournée du jour"
+      ],
+      "codes": [
+        "activites",
+        "compteurs",
+        "fabtrack_conso",
+        "fabtrack_depassements",
+        "fabtrack_dependances",
+        "fabtrack_missions",
+        "fabtrack_stats",
+        "fabtrack_machines",
+        "gif",
+        "horloge",
+        "image",
+        "meteo",
+        "webpage",
+        "texte_libre",
+        "timer",
+        "video",
+        "imprimantes",
+        "pretgo_menus",
+        "pretgo_tournee"
+      ]
+    },
+    "api_pretgo_menus": {
+      "status": 200,
+      "body": "{\"age_seconds\":0,\"code\":\"not_configured\",\"data\":null,\"error\":\"PretGo n'est pas configur\\u00e9 (URL ou jeton manquant).\",\"fetched_at\":\"\",\"from_cache\":false,\"state\":\"unavailable\",\"status\":null,\"success\":false,\"warning\":\"\"}\n"
+    },
+    "requetes_pronote": [],
+    "requetes_externes_total": 8
+  },
+  "fabhome": {
+    "accueil": {
+      "path": "/",
+      "status": 200,
+      "final_url": "/",
+      "title": "Accueil · FabHome",
+      "contient_pronote_visible": true,
+      "contient_pronote_source": true
+    },
+    "raccourcis": {
+      "path": "/raccourcis",
+      "status": 200,
+      "final_url": "/raccourcis",
+      "title": "Raccourcis et groupes · FabHome",
+      "contient_pronote_visible": true,
+      "contient_pronote_source": true
+    },
+    "requetes_pronote": [],
+    "requetes_externes_total": 25
+  }
+}

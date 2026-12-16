@@ -1513,9 +1513,9 @@ def _build_blueprint(
                     session["admin_logged_in"] = True
                     session.permanent = True
                     session[_LAST_ACTIVITY_KEY] = time.time()
-                    # Les réglages d'administration redemandent le mot de passe
-                    # à la première entrée (0 = verrouillé, voir unlock).
-                    session[_UNLOCK_KEY] = 0
+                    # La connexion vaut identification : la zone des réglages
+                    # s'ouvre immédiatement (verrou à nouveau après 30 min).
+                    session[_UNLOCK_KEY] = time.time()
                     session["session_version"] = _store().session_version()
                     session["must_change_password"] = (
                         _store().must_change_password()
@@ -1826,6 +1826,57 @@ def _is_static_request():
     return request.endpoint == "static" or request.path.startswith("/static/")
 
 
+def _is_background_request():
+    """Vrai pour un GET de fond (poll, fetch) qui ne doit pas réécrire la session.
+
+    Sa réponse ne renvoie pas le cookie de session : cela évite qu'une requête
+    de fond partie avant une confirmation admin ne réécrive le cookie avec
+    l'ancien horodatage et n'efface le déverrouillage.
+    """
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        return False
+    dest = (request.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+    mode = (request.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+    if dest == "empty" or (mode and mode != "navigate"):
+        return True
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return True
+    accept = request.headers.get("Accept", "")
+    return "/api/" in request.path and "text/html" not in accept
+
+
+def _installer_cookie_fond(app):
+    """Retire le cookie de session des réponses de fond inchangées.
+
+    Flask réémet le cookie de session permanent à chaque requête. Une requête
+    de fond (poll, lecture API) partie avant une confirmation admin pourrait
+    donc revenir après et réécrire l'ancien horodatage dans le navigateur.
+    Ses réponses ne portent plus le cookie de session : seul l'utilisateur
+    (navigation, écriture) ou une session fermée le mettent à jour.
+    """
+    if app.extensions.get("fabsuite_cookie_fond_installe"):
+        return
+    app.extensions["fabsuite_cookie_fond_installe"] = True
+    base = app.session_interface
+
+    class _SessionSansCookieDeFond(type(base)):
+        _fabsuite_cookie_fond = True
+
+        def save_session(self, app, session, response):
+            try:
+                if (
+                    session
+                    and session.get("admin_logged_in")
+                    and _is_background_request()
+                ):
+                    return None
+            except Exception:
+                pass
+            return super().save_session(app, session, response)
+
+    app.session_interface = _SessionSansCookieDeFond()
+
+
 def _session_cookie_lifetime():
     """Durée du cookie de session persistant, alignée sur l'inactivité.
 
@@ -1866,7 +1917,8 @@ def _expire_idle_session(
         )
     if not _is_logged_in() or _is_static_request():
         return None
-    session.permanent = True
+    if not session.permanent:
+        session.permanent = True
     limit = _idle_limit_seconds()
     if not limit:
         return None
@@ -1883,7 +1935,10 @@ def _expire_idle_session(
         return None
 
     if now - last <= limit:
-        session[_LAST_ACTIVITY_KEY] = now
+        # Rafraîchit l'heure par paliers, et jamais pour une requête de fond :
+        # la session n'est réécrite que par les actions réelles de l'utilisateur.
+        if not _is_background_request() and now - last >= 30:
+            session[_LAST_ACTIVITY_KEY] = now
         return None
 
     # Ne renvoyer ni vers la connexion ni vers la déconnexion : cela boucle.
@@ -1909,6 +1964,30 @@ def _unlock_limit_seconds():
         except (TypeError, ValueError):
             minutes = ADMIN_UNLOCK_DEFAULT_MINUTES
     return max(0, minutes) * 60
+
+
+def admin_unlock_limit_seconds():
+    """Durée du déverrouillage admin en secondes ; 0 désactive le verrou."""
+    return _unlock_limit_seconds()
+
+
+def deverrouillage_admin_valide():
+    """Vrai si le déverrouillage admin de la session est encore valide.
+
+    Règle unique partagée par la garde des pages de réglages et par la
+    politique d'accès des actions protégées. Sans horodatage, une session
+    antérieure garde son comportement existant.
+    """
+    limit = _unlock_limit_seconds()
+    if not limit:
+        return True
+    if _UNLOCK_KEY not in session:
+        return False
+    try:
+        unlocked = float(session.get(_UNLOCK_KEY) or 0)
+    except (TypeError, ValueError):
+        return False
+    return bool(unlocked and time.time() - unlocked <= limit)
 
 
 def admin_unlock_minutes():
@@ -1966,11 +2045,7 @@ def _make_admin_unlock_guard(
         limit = _unlock_limit_seconds()
         if not limit or _UNLOCK_KEY not in session:
             return None
-        try:
-            unlocked = float(session.get(_UNLOCK_KEY) or 0)
-        except (TypeError, ValueError):
-            unlocked = 0.0
-        if unlocked and time.time() - unlocked <= limit:
+        if deverrouillage_admin_valide():
             return None
 
         target = _safe_next(_requested_next()) or ""
@@ -2012,6 +2087,7 @@ def init_session_policy(
     )
     app.config["SESSION_PERMANENT"] = True
     app.config["PERMANENT_SESSION_LIFETIME"] = _session_cookie_lifetime()
+    _installer_cookie_fond(app)
     app.before_request(
         partial(
             _expire_idle_session,
@@ -2413,24 +2489,36 @@ def init_shared_admin_session(
             _drop("session_revoked")
             return None
         versions[app_name] = version
-        session["admin_logged_in"] = True
-        session.permanent = True
-        session["admin_username"] = str(data.get("u") or DEFAULT_ADMIN_USERNAME)
-        session[_SHARED_MARK] = True
-        session[_SHARED_VERSIONS] = versions
-        session[_SHARED_ISSUED] = issued or now
-        session["session_version"] = version
+        # N'écrire une clé que si sa valeur change : Flask marque la session
+        # modifiée à chaque affectation et renverrait sinon un cookie à chaque
+        # requête, avec le risque d'écraser un déverrouillage concurrent.
+        def _maj(cle, valeur):
+            if session.get(cle) != valeur:
+                session[cle] = valeur
+
+        _maj("admin_logged_in", True)
+        if not session.permanent:
+            session.permanent = True
+        _maj("admin_username", str(data.get("u") or DEFAULT_ADMIN_USERNAME))
+        _maj(_SHARED_MARK, True)
+        _maj(_SHARED_VERSIONS, versions)
+        _maj(_SHARED_ISSUED, issued or now)
+        _maj("session_version", version)
         # Le changement obligatoire vient du fichier local de l'application :
         # une application dont le mot de passe est déjà choisi ne le redemande
         # pas parce qu'une autre application est encore sur le mot de passe
         # temporaire. Chaque application reste seule juge de son propre état.
-        session["must_change_password"] = (
-            bool(store.must_change_password()) if store else False
+        _maj(
+            "must_change_password",
+            bool(store.must_change_password()) if store else False,
         )
-        # Le verrou court des réglages s'applique aussi à une session venue
-        # d'une autre application : sans cette clé, la garde laisse passer.
-        session.setdefault(_UNLOCK_KEY, 0)
-        session[_LAST_ACTIVITY_KEY] = now
+        # La session partagée vient d'une identification réussie : la zone
+        # des réglages s'ouvre pour la fenêtre de 30 min à partir de cette
+        # identification, puis se reverrouille.
+        if not session.get(_UNLOCK_KEY):
+            session[_UNLOCK_KEY] = issued or now
+        if not session.get(_LAST_ACTIVITY_KEY):
+            session[_LAST_ACTIVITY_KEY] = now
         return None
 
     def _write_shared_admin_cookie(response):
@@ -2514,6 +2602,7 @@ def init_admin_auth(
     app.config["SESSION_COOKIE_PATH"] = "/"
     app.config["SESSION_PERMANENT"] = True
     app.config["PERMANENT_SESSION_LIFETIME"] = _session_cookie_lifetime()
+    _installer_cookie_fond(app)
     app.config.setdefault(
         "FABSUITE_ADMIN_ZONE_PATHS", tuple(admin_zone_paths or ())
     )

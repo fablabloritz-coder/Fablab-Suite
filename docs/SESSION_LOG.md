@@ -6,6 +6,34 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Intégration Pronote coupée par défaut dans toute la suite
+
+**Objectif** : après la réponse d'Index Education sur l'API Pronote non documentée, couper tous les canaux sortants et l'affichage lié à Pronote dans PretGo, FabBoard, FabHome et le centre de contrôle/GUI, sans supprimer le code, les routes, les tables ni les données, et en gardant une réactivation simple.
+
+**Fait**
+- Socle `fabsuite_core/pronote.py` (cinq copies identiques) : drapeau partagé `FABSUITE_PRONOTE_ENABLED` désactivé par défaut, valeurs vraies `1/true/yes/on/oui`, lu à chaque appel depuis l'environnement ou la config Flask ; message neutre `Cette fonctionnalité est désactivée.` et code JSON `feature_disabled`.
+- PretGo : `pronote_config.py` et `pronote_gate.py` (`pronote_html_required` redirige avec flash, `pronote_api_required` répond `503`) ; gardes basses dans `pronote_tournee`, `pronote_connection_test`, `pronote_annuaire`, `menus_service`, `tournee_service` ; routes `annuaire`, `personnes` (import Pronote), `tournee.*`, `admin` (enregistrement et test Pronote refusés) et `api_pronote` (503, pas d'avertissement de jeton) gardées ; onglet Tournée, boutons d'import Pronote, bouton et section `#section-pronote` masqués ; sources d'import Pronote neutralisées.
+- FabBoard : widgets `pretgo_tournee` et `pretgo_menus` retirés de la liste disponible, des slides servies/rendues, de la création et de la génération de démo ; une slide devenue vide après filtrage quitte la rotation sans être supprimée ; les associations existantes restent en base et sont préservées à la mise à jour même si un widget visible réutilise leur position (pas de collision `UNIQUE`) ; proxies `/api/pretgo/*` en `503` sans appel à PretGo ni Pronote.
+- FabHome : raccourci Pronote exclu des raccourcis par défaut, filtré des vues, de l'édition et des compteurs, sans suppression en base ; bandeau PretGo de l'accueil coupé sans appel.
+- Centre de contrôle/GUI : contrôle « Droits d'accès Pronote » et problèmes `pronote-unreachable` omis quand désactivé ; le drapeau est lu dans le fichier d'environnement du serveur (transmis par le GUI) et non plus seulement dans l'environnement local ; `_repair_pronote` ne lit plus les logs ; lien PretGo vers `/admin/reglages` ; actions Pronote masquées de la page `/acces-admin` ; libellé partagé `access_policy.py` « Réglages (Zebra, rappels par mail) » dans les cinq copies.
+- Configuration : `FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}` dans `docker-compose.yml` et dans les compose autonomes `FabHome/docker-compose.yml`, `PretGo/docker-compose.yml`, `FabBoard/docker-compose.yml` ; `.env.example`, `PretGo/.env.example`, `FabBoard/.env.example`, `fabsuite-ubuntu.env.example` documentent le drapeau et la réactivation par `FABSUITE_PRONOTE_ENABLED=1` puis redémarrage ; README et notes `ANNUAIRE_SYNC_PRETGO.md` / `MENUS_SOURCES_PRETGO.md` / `APPLICATIONS.md` annotés.
+- Tests : nouveau `PretGo/tests/test_pronote_desactive.py` (8 tests, dont page `/personnes` et actions `/acces-admin`) ; tests de masquage, mise à jour avec collision et démo FabBoard ; tests de masquage FabHome ; tests racine centre de contrôle/réparations adaptés et complétés (drapeau lu depuis `env_text` / fichier serveur) ; anciens tests Pronote activent explicitement le drapeau.
+- Playwright avant/après (worktree `e2c4905` contre arbre courant) : `docs/captures/pronote-off/` (PretGo accueil/personnes/import/réglages, FabBoard slides/sélecteur de widgets/paramètres, FabHome accueil/raccourcis) ; `avant` montre les éléments Pronote, `après` ne les montre plus, aucune requête externe vers Pronote.
+- Versions : FabHome 1.45.4, Fabtrack 2.29.1, PretGo 1.38.4, FabBoard 3.24.4, FabInventory 2.23.4 ; notes et changelogs README synchronisés.
+
+**Limites**
+- La réactivation n'est pas testée sur un compte Pronote réel ; les tests existants la couvrent avec des passerelles simulées.
+- Captures limitées aux interfaces web PretGo, FabBoard et FabHome : le centre de contrôle/GUI (Tkinter) n'est pas capturé par Playwright.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 tests, copies `fabsuite_core` identiques), `git diff --check`.
+- PretGo : `test_pronote_desactive` (8 tests), `test_access_policy` (5 tests), suite ciblée Pronote/tournée (264 tests) OK ; suite complète 525 tests avec les 9 échecs connus sous Windows (`test_page_500_en_francais_sans_base` et 8 sous-tests `test_droits_comptoir` qui passent seuls).
+- FabBoard : suite complète 297 tests OK ; FabHome : `test_launcher` + `test_access_policy` (90 tests) OK (suite complète 7 échecs d'environnement : agent de mots de passe, port/TLS, santé) ; Fabtrack : `test_access_policy` (22 tests) OK ; FabInventory : `run_all.py` 55 modules OK.
+- Racine : tests ciblés santé/réparations/SSH/notifications 397 tests, nouveaux tests Pronote OK ; seuls les échecs d'environnement Windows connus subsistent (helper bash/WSL, chemins et nettoyage temporaire).
+- Playwright avant/après : rapports `docs/captures/pronote-off/` (aucune requête vers un domaine Pronote, éléments Pronote absents du texte visible après, 17 widgets FabBoard au lieu de 19).
+- PR #402 fusionnée dans `beta` (commit `d76773b`) après tous les checks verts, y compris les cinq scénarios Playwright : le scénario d'en-tête PretGo attend désormais cinq onglets (sans Tournée) et 12 entrées dans le menu Admin.
+- Bêta `servlefchr` installée sur `d76773b` : `FABSUITE_PRONOTE_ENABLED` absent du `.env` bêta et résolu à `0` dans les conteneurs FabHome, PretGo et FabBoard ; `/api/fabsuite/tournee`, `/api/fabsuite/menus` et `/api/pretgo/menus` répondent `503 feature_disabled`, `/tournee` redirige, FabBoard expose 17 widgets sans `pretgo_tournee` ni `pretgo_menus` ; journaux des conteneurs bêta sans aucune occurrence Pronote et sans erreur, 0 redémarrage ; 5 conteneurs stables restés intacts ; bêta arrêtée ensuite, données conservées.
+
 ## 2026-12-16 — Exports CSV/PDF branchés sur la confirmation admin
 
 **Objectif** : appliquer aux téléchargements CSV/PDF la politique d'accès admin existante (action « Exporter les données depuis un écran (CSV, PDF) »), avec fenêtre de confirmation, mot de passe admin et jeton court signé lié à l'action, sur les cinq applications.
@@ -12001,3 +12029,102 @@ inventer de salle.
 - Le déploiement Docker réel avec écriture dans `/suite-admin/run/` ; le
   fichier partagé sera créé au premier changement de case.
 - Les quatre autres applications n'ont pas encore de garde branchée.
+
+## 2026-12-16 — Fiabilisation du stock FabTrack, identification unique et icônes
+
+**Fait**
+- `Fabtrack/stock_logic.py` : référentiel d'unités harmonisé avec les
+  consommations (`g`, `m²`, `feuilles`, `pièces`), statuts centralisés
+  (`Déficit`, `Vide`, `Faible`, `OK`) avec la règle `quantité <= seuil` et
+  alerte systématique à 0 ou moins, conversions explicites planches/bobines,
+  estimations en planches/bobines.
+- Stock négatif accepté et conservé négatif, affiché en « Déficit » (badge,
+  filtre, tableau de bord, widget « Stock faible », notifications).
+- Un seul article actif par matériau : contrôle à la création/édition (409),
+  index unique partiel et migration au démarrage qui fusionne les doublons
+  existants sans perte (somme des quantités/seuils, mouvements déplacés,
+  doublon archivé avec note) et archive les articles d'unité incompatible.
+- Saisie d'article/mouvement en quantité de l'unité OU en surface
+  `(L × l) × nombre de planches` (m²) ou en bobines (g), avec aperçu exact ;
+  formulaire d'édition sans conversion cachée des seuils ni du prix, unité
+  verrouillée et changement d'unité/matériau refusé dès qu'il y a du stock.
+- Déductions de stock strictes et non silencieuses : surface calculée depuis
+  les dimensions injectée pour la déduction, avertissements visibles dans la
+  saisie, l'historique (modification/suppression), les statistiques
+  (correction de surface) et la suppression récente ; erreurs journalisées et
+  remontées, dates en heure locale, auteur enregistré.
+- Validations des saisies et erreurs JSON sur `/stock/api/...` (404/500),
+  fournisseur en PUT partiel avec nom vide refusé et id inexistant en 404,
+  unités des matériaux limitées au référentiel, catégories désactivées et
+  articles sans catégorie visibles au tableau de bord, en-têtes de colonnes
+  lisibles.
+- Double identification : la connexion locale, la session partagée et OIDC
+  posent l'horodatage de déverrouillage ; une seule identification ouvre les
+  Paramètres (verrou de 30 minutes conservé) dans les cinq applications.
+- Icônes en double : chemin canonique unique `/api/image-library/base-pack/`,
+  migration qui réécrit les références et désactive les anciennes entrées
+  `/static/img/...`, y compris sur une nouvelle installation Loritz.
+- Versions : FabTrack 2.29.0, FabBoard 3.24.3, PretGo 1.38.3, FabHome 1.45.3,
+  FabInventory 2.23.3, avec notes et changelogs.
+
+**Vérifié**
+- FabTrack : 248 tests, 1 échec connu sous Windows (`test_page_500`, `chmod 000`
+  non bloquant), 4 ignorés ; racine auth/session/versions/contrat OK ; OIDC des
+  cinq apps OK ; `ruff` et `git diff --check` propres.
+- Captures Playwright avant/après sur base temporaire : identification unique
+  (`/parametres` en 200 sans second écran), bibliothèque d'images 46 → 23
+  entrées sans doublon, tableau de bord avec Déficit/Vide/Faible et catégories
+  désactivée/sans catégorie, formulaire d'édition en m² sans conversion
+  (12,5 m² / seuil 5 conservés). Captures dans `docs/captures/stock-fiab/`.
+
+**Non vérifié**
+- Le test `test_page_500` sous Windows (chmod non bloquant) ; la validation
+  visuelle sur le serveur bêta `servlefchr` après fusion.
+- Les parcours de suppression/modification avec avertissement stock n'ont pas
+  été cliqués dans le navigateur (vérifiés par tests API et lecture du code).
+
+## 2026-12-16 — Déverrouillage admin unifié et checklist FabInventory
+
+**Fait**
+- `fabsuite_core/access_policy.py` et `fabsuite_core/auth.py` (cinq copies identiques) :
+  la garde des actions protégées, les exports CSV/PDF et le préflight
+  `/acces-admin/api/verifier` reconnaissent `admin_unlocked_at` posé par la
+  connexion locale, OIDC, la session partagée ou une confirmation réussie,
+  pendant `FABSUITE_ADMIN_UNLOCK_MINUTES` (30 min par défaut, `0` désactive le
+  verrou). Une confirmation réussie pose ce déverrouillage ; les réponses de
+  fond (GET de poll/fetch) ne renvoient plus le cookie de session et ne peuvent
+  plus écraser un déverrouillage concurrent ; l'inactivité n'est rafraîchie
+  que par paliers sur les actions réelles.
+- FabInventory : `_admin_du_changement` accepte les sessions OIDC ; la page
+  `master/<id>/export/importants/checklist` (PDF, CSV, enregistrement) accepte
+  la confirmation admin comme les autres actions.
+- Agent des mots de passe bêta : `container_name` surchargeable
+  (`FABSUITE_ADMIN_AGENT_CONTAINER_NAME`, `fabsuite-admin-agent-beta` pour la
+  bêta) pour ne plus entrer en conflit avec le conteneur du stable. Les cinq
+  hashes admin de la bêta ont été resynchronisés sur ceux du stable (sauvegardes
+  `*.bak-20261216-sync-admin`).
+- PR #404 fusionnée dans `beta` (commit 7117310), puis bêta redéployée sur
+  `servlefchr`.
+
+**Vérifié**
+- FabInventory `tests/run_all.py` : 55 modules OK ; racine auth/session 62 OK,
+  contrat FabSuite 25 OK, tests agent/bêta ciblés OK ; FabHome 26 OK, FabBoard
+  5 OK, PretGo 12 OK, Fabtrack 28 OK.
+- Playwright `tests/e2e/test_acces_admin.py` : 6 scénarios OK (dont navigation
+  `/admin` → dashboard puis export sans nouvelle demande) ; smoke FabInventory
+  OK ; captures `docs/captures/acces-admin` mises à jour.
+- Navigateur local FabInventory : PDF/CSV checklist téléchargés sans modale
+  après connexion ; après expiration simulée, modale, mauvais mot de passe
+  refusé, bon mot de passe accepté puis CSV et PDF suivants sans nouvelle
+  demande après navigation.
+- Bêta `servlefchr` : FabInventory 2.23.4, `fabsuite-admin-agent-beta` healthy,
+  page `/master/11/export/importants/checklist` en 200, PDF et CSV en 200 avec
+  déverrouillage valide, préflight `requires_password=false`, puis `true` et
+  PDF en 403 après expiration simulée ; les cinq hashes admin bêta sont
+  identiques à ceux du stable.
+
+**Non vérifié**
+- La saisie du vrai mot de passe administrateur sur la bêta (mot de passe non
+  connu côté agent) : les hashes sont identiques au stable, la confirmation
+  réelle reste à faire par Steven. La bêta contient les masters 7, 11 et 13
+  (pas de master 5) ; la page testée est celle du master 11.

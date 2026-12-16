@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Stock — Dashboard{% endblock %}
 
 {% block content %}
@@ -37,15 +37,15 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body text-center">
                 <h3 class="{% if nb_alertes > 0 %}text-warning{% else %}text-success{% endif %} mb-0">{{ nb_alertes }}</h3>
-                <small class="text-muted">Alertes stock faible</small>
+                <small class="text-muted">Alertes stock (seuil atteint, vide ou déficit)</small>
             </div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body text-center">
-                <h3 class="text-primary mb-0">{{ categories|length }}</h3>
-                <small class="text-muted">Catégories</small>
+                <h3 class="text-primary mb-0">{{ nb_categories }}</h3>
+                <small class="text-muted">Catégories actives</small>
             </div>
         </div>
     </div>
@@ -59,11 +59,16 @@
     <div class="card-header d-flex align-items-center gap-2" style="border-left: 4px solid {{ cat.couleur }};">
         <span>{{ cat.icone }}</span>
         <strong>{{ cat.nom }}</strong>
+        {% if cat.is_uncategorized %}
+            <span class="badge bg-secondary">Non classé</span>
+        {% elif not cat.actif %}
+            <span class="badge bg-dark">Désactivée</span>
+        {% endif %}
         <span class="badge bg-secondary ms-auto">{{ arts|length }}</span>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-sm table-hover mb-0">
+            <table class="table table-sm table-hover stock-table mb-0">
                 <thead class="table-light">
                     <tr>
                         <th>Article</th>
@@ -75,42 +80,38 @@
                 </thead>
                 <tbody>
                     {% for a in arts %}
+                    {% set statut = stock_status(a.quantite_actuelle, a.quantite_minimum) %}
+                    {% set meta = stock_status_meta[statut] %}
+                    {% set unite = unit_label(a.unite) %}
                     <tr>
                         <td>
                             <strong>{{ a.nom }}</strong>
                             {% if a.materiau_nom %}<br><small class="text-muted">{{ a.materiau_nom }}</small>{% endif %}
                         </td>
                         <td class="text-end">
-                            {{ a.quantite_actuelle|fmt_qte }} {{ a.unite }}
-                            {% set unite_lower = (a.unite or '')|lower %}
-                            {% if a.longueur_cm and a.largeur_cm and a.longueur_cm > 0 and a.largeur_cm > 0 and unite_lower in ['m²', 'm2', 'mètre carré', 'metre carre'] %}
-                                {% set surface_unitaire_m2 = (a.longueur_cm * a.largeur_cm) / 10000 %}
-                                {% if surface_unitaire_m2 > 0 %}
-                                    <br><small class="text-muted">~ {{ (a.quantite_actuelle / surface_unitaire_m2)|fmt_qte }} planches</small>
+                            <span class="{% if statut == 'deficit' %}text-danger fw-bold{% endif %}">{{ a.quantite_actuelle|fmt_qte }} {{ unite }}</span>
+                            {% if a.unite == 'm²' and a.longueur_cm and a.largeur_cm and a.longueur_cm > 0 and a.largeur_cm > 0 %}
+                                {% set eq = estimated_boards(a.quantite_actuelle, a.longueur_cm, a.largeur_cm) %}
+                                {% if eq is not none %}
+                                    <br><small class="text-muted">≈ {{ eq|fmt_qte }} planche(s) ({{ a.longueur_cm|fmt_qte }} × {{ a.largeur_cm|fmt_qte }} cm)</small>
+                                {% endif %}
+                            {% elif a.unite == 'g' and a.poids_bobine_g and a.poids_bobine_g > 0 %}
+                                {% set eqb = estimated_spools(a.quantite_actuelle, a.poids_bobine_g) %}
+                                {% if eqb is not none %}
+                                    <br><small class="text-muted">≈ {{ eqb|fmt_qte }} bobine(s) ({{ a.poids_bobine_g|fmt_qte }} g)</small>
                                 {% endif %}
                             {% endif %}
                         </td>
                         <td class="text-end text-muted">
-                            {% if a.quantite_minimum is not none %}{{ a.quantite_minimum|fmt_qte }}{% else %}—{% endif %}
-                            {% set unite_lower = (a.unite or '')|lower %}
-                            {% if a.longueur_cm and a.largeur_cm and a.longueur_cm > 0 and a.largeur_cm > 0 and a.quantite_minimum is not none and unite_lower in ['m²', 'm2', 'mètre carré', 'metre carre'] %}
-                                {% set surface_unitaire_m2 = (a.longueur_cm * a.largeur_cm) / 10000 %}
-                                {% if surface_unitaire_m2 > 0 %}
-                                    <br><small>~ {{ (a.quantite_minimum / surface_unitaire_m2)|fmt_qte }} planches</small>
-                                {% endif %}
+                            {% if a.quantite_minimum is not none %}{{ a.quantite_minimum|fmt_qte }} {{ unite }}{% else %}—{% endif %}
+                            {% if a.unite == 'm²' and a.longueur_cm and a.largeur_cm and a.longueur_cm > 0 and a.largeur_cm > 0 and a.quantite_minimum is not none %}
+                                {% set eqmin = estimated_boards(a.quantite_minimum, a.longueur_cm, a.largeur_cm) %}
+                                {% if eqmin is not none %}<br><small>≈ {{ eqmin|fmt_qte }} planche(s)</small>{% endif %}
                             {% endif %}
                         </td>
                         <td class="text-muted">{{ a.emplacement or '—' }}</td>
                         <td>
-                            {% if a.quantite_minimum is not none and a.quantite_actuelle < a.quantite_minimum %}
-                                {% if a.quantite_actuelle <= 0 %}
-                                    <span class="badge bg-danger">Vide</span>
-                                {% else %}
-                                    <span class="badge bg-warning text-dark">Faible</span>
-                                {% endif %}
-                            {% else %}
-                                <span class="badge bg-success">OK</span>
-                            {% endif %}
+                            <span class="badge {{ meta.badge }}">{{ meta.symbol }} {{ meta.label }}</span>
                         </td>
                     </tr>
                     {% endfor %}
@@ -130,7 +131,7 @@
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-sm table-hover mb-0">
+            <table class="table table-sm table-hover stock-table mb-0">
                 <thead class="table-light">
                     <tr>
                         <th>Type</th>
@@ -141,6 +142,7 @@
                 </thead>
                 <tbody>
                     {% for m in mouvements %}
+                    {% set unite = unit_label(m.unite) %}
                     <tr>
                         <td>
                             {% if m.type == 'entree' %}
@@ -153,13 +155,10 @@
                         </td>
                         <td>{{ m.article_nom }}</td>
                         <td class="text-end">
-                            {{ m.quantite|fmt_qte }} {{ m.unite }}
-                            {% set unite_lower = (m.unite or '')|lower %}
-                            {% if m.longueur_cm and m.largeur_cm and m.longueur_cm > 0 and m.largeur_cm > 0 and unite_lower in ['m²', 'm2', 'mètre carré', 'metre carre'] %}
-                                {% set surface_unitaire_m2 = (m.longueur_cm * m.largeur_cm) / 10000 %}
-                                {% if surface_unitaire_m2 > 0 %}
-                                    <br><small class="text-muted">~ {{ (m.quantite / surface_unitaire_m2)|fmt_qte }} planches</small>
-                                {% endif %}
+                            {{ m.quantite|fmt_qte }} {{ unite }}
+                            {% if m.unite == 'm²' and m.longueur_cm and m.largeur_cm and m.longueur_cm > 0 and m.largeur_cm > 0 %}
+                                {% set eq = estimated_boards(m.quantite, m.longueur_cm, m.largeur_cm) %}
+                                {% if eq is not none %}<br><small class="text-muted">≈ {{ eq|fmt_qte }} planche(s)</small>{% endif %}
                             {% endif %}
                         </td>
                         <td class="text-muted small">{{ m.date[:16] if m.date else '—' }}</td>

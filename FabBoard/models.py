@@ -9,7 +9,15 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
+from fabsuite_core.pronote import enabled as pronote_enabled
 from planning import lire_planning
+
+PRONOTE_WIDGET_CODES = frozenset({"pretgo_tournee", "pretgo_menus"})
+
+
+def pretgo_widget_hidden(code):
+    """Un widget PretGo/Pronote est masqué tant que l'intégration est coupée."""
+    return code in PRONOTE_WIDGET_CODES and not pronote_enabled()
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fabboard.db')
 FABBOARD_SCHEMA_VERSION = 2026120701
@@ -702,12 +710,24 @@ def get_all_slides(include_inactive=False):
     all_widgets = conn.execute(widgets_query, slide_ids).fetchall()
     conn.close()
 
-    # Grouper par slide_id
+    # Grouper par slide_id ; une slide qui ne contenait que des widgets masqués
+    # est retirée de la rotation (mais reste en base pour la réactivation).
     widgets_by_slide = {}
+    hidden_slide_ids = set()
     for w in all_widgets:
         wd = dict(w)
+        if pretgo_widget_hidden(wd.get('widget_code')):
+            hidden_slide_ids.add(wd['slide_id'])
+            continue
         widgets_by_slide.setdefault(wd['slide_id'], []).append(wd)
 
+    slides = [
+        slide for slide in slides
+        if not (
+            slide['id'] in hidden_slide_ids
+            and not widgets_by_slide.get(slide['id'])
+        )
+    ]
     for slide in slides:
         slide['widgets'] = widgets_by_slide.get(slide['id'], [])
     
@@ -746,7 +766,12 @@ def get_slide_by_id(slide_id):
         ORDER BY sw.position
     '''
     
-    slide['widgets'] = [dict(w) for w in conn.execute(widgets_query, (slide_id,)).fetchall()]
+    slide['widgets'] = [
+        item for item in (
+            dict(w) for w in conn.execute(widgets_query, (slide_id,)).fetchall()
+        )
+        if not pretgo_widget_hidden(item.get('widget_code'))
+    ]
     
     conn.close()
     return slide
@@ -765,7 +790,7 @@ def get_all_widgets_disponibles():
     conn = get_db()
     widgets = [dict(row) for row in conn.execute('SELECT * FROM widgets_disponibles ORDER BY categorie, nom').fetchall()]
     conn.close()
-    return widgets
+    return [w for w in widgets if not pretgo_widget_hidden(w.get('code'))]
 
 
 def get_theme():
@@ -839,8 +864,13 @@ def generate_demo_slides():
     
     layout_id = layout_result[0]
     
-    # Récupérer tous les widgets disponibles
-    widgets = c.execute('SELECT id, code, nom FROM widgets_disponibles ORDER BY categorie, nom').fetchall()
+    # Récupérer tous les widgets disponibles, sans ceux masqués (Pronote)
+    widgets = [
+        w for w in c.execute(
+            'SELECT id, code, nom FROM widgets_disponibles ORDER BY categorie, nom'
+        ).fetchall()
+        if not pretgo_widget_hidden(w[1])
+    ]
     
     # Créer une slide par widget avec intervalle de 5 secondes
     ordre = 1

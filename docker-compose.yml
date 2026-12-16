@@ -102,6 +102,9 @@ services:
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
+      # Intégration Pronote (tournée, menus, annuaire) : coupée par défaut.
+      # Réactiver avec FABSUITE_PRONOTE_ENABLED=1 dans le .env partagé.
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
       # Connexion unique FabDesk : commun + client/URL propres à FabHome.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
@@ -276,6 +279,8 @@ services:
       PRONOTE_SPACE: ${PRONOTE_SPACE:-viescolaire}
       PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
       PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      # Intégration Pronote : coupée par défaut (réactiver avec 1).
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
       # Jeton partagé avec FabBoard ; généré par fabsuite-ubuntu.sh ou
       # scripts/ensure_pretgo_token.py, jamais à saisir à la main.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
@@ -369,6 +374,8 @@ services:
       FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
       FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
       FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
+      # Intégration Pronote : coupée par défaut (réactiver avec 1).
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
       # Connexion unique FabDesk : commun + client/URL propres à FabBoard.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
@@ -546,7 +553,7 @@ services:
       context: ./FabHome
       additional_contexts:
         fabsuite: .
-    container_name: fabsuite-admin-agent
+    container_name: ${FABSUITE_ADMIN_AGENT_CONTAINER_NAME:-fabsuite-admin-agent}
     # root est nécessaire pour chown la socket vers l'utilisateur des apps
     # et pour écrire les fichiers appartenant à root (cas réel du serveur).
     user: "0"

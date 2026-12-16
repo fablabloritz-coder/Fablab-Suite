@@ -24,6 +24,7 @@ uniquement pour l'endpoint de connexion.
 import hmac
 import logging
 import secrets
+import time
 from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, current_app, redirect, request, session, url_for
@@ -113,8 +114,9 @@ def _ouvrir_session(identite):
     session.clear()
     session["admin_logged_in"] = True
     session.permanent = True
-    # Les réglages d'administration redemandent le mot de passe.
-    session["admin_unlocked_at"] = 0
+    # La connexion SSO vaut identification : les réglages s'ouvrent pour la
+    # fenêtre de 30 minutes, puis se reverrouillent.
+    session["admin_unlocked_at"] = time.time()
     session["admin_role"] = "admin"
     session["admin_username"] = identite["nom"] or identite["sub"]
     session["session_version"] = version

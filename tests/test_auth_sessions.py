@@ -266,6 +266,42 @@ class SessionIdleTests(unittest.TestCase):
             with client.session_transaction() as session:
                 self.assertGreater(session["last_activity"], time.time() - 60)
 
+    def test_requete_de_fond_ne_reecrit_pas_le_cookie(self):
+        """Un poll parti avant une confirmation ne peut plus écraser le cookie."""
+        with patch.dict(os.environ, {self.ENV: "30"}):
+            client = self.app.test_client()
+            self._login(client)
+            nom = self.app.config["SESSION_COOKIE_NAME"]
+            ancien = client.get_cookie(nom).value
+            self._age_session(client, 10 * 60)
+
+            reponse = client.get(
+                "/api/secret",
+                headers={
+                    "Sec-Fetch-Dest": "empty",
+                    "Sec-Fetch-Mode": "cors",
+                },
+            )
+            self.assertEqual(reponse.status_code, 200)
+            self.assertNotIn("Set-Cookie", reponse.headers)
+            # La requête de fond n'a pas rajeuni last_activity.
+            with client.session_transaction() as session:
+                self.assertLess(session["last_activity"], time.time() - 9 * 60)
+
+            # Une requête encore porteuse de l'ancien cookie (partie avant la
+            # confirmation) ne renvoie pas non plus de Set-Cookie.
+            retardataire = self.app.test_client()
+            retardataire.set_cookie(nom, ancien)
+            reponse = retardataire.get(
+                "/api/secret",
+                headers={
+                    "Sec-Fetch-Dest": "empty",
+                    "Sec-Fetch-Mode": "cors",
+                },
+            )
+            self.assertEqual(reponse.status_code, 200)
+            self.assertNotIn("Set-Cookie", reponse.headers)
+
     def test_defaut_de_24_heures_sans_variable(self):
         """Sans réglage, 2 h puis 23 h d'inactivité gardent la session ouverte."""
         with patch.dict(os.environ, {self.ENV: ""}):
@@ -447,9 +483,21 @@ class AdminUnlockTests(unittest.TestCase):
             data={"password": password, "next": next_url},
         )
 
-    def test_entree_dans_les_reglages_redemande_le_mot_de_passe(self):
+    def test_connexion_ouvre_les_reglages_sans_seconde_identification(self):
         client = self.app.test_client()
         self._login(client)
+
+        response = client.get("/parametres")
+
+        # Une seule identification : la connexion ouvre la zone des réglages.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "reglages")
+
+    def test_reglages_reverrouilles_redemandent_le_mot_de_passe(self):
+        client = self.app.test_client()
+        self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = client.get("/parametres")
 
@@ -465,6 +513,8 @@ class AdminUnlockTests(unittest.TestCase):
     def test_mot_de_passe_incorrect_laisse_la_zone_fermee(self):
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = self._unlock(client, password="faux")
 
@@ -498,6 +548,8 @@ class AdminUnlockTests(unittest.TestCase):
     def test_api_de_reglages_repond_403_avec_le_lien(self):
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         response = client.put("/api/settings/school-year")
 
@@ -509,6 +561,8 @@ class AdminUnlockTests(unittest.TestCase):
         """Un écran qui lit son API à chaque chargement reste utilisable."""
         client = self.app.test_client()
         self._login(client)
+        with client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
 
         self.assertEqual(client.get("/api/lecture").status_code, 200)
         response = client.put("/api/lecture")

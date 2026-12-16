@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 from flask import Flask, Response, jsonify, request
@@ -321,11 +322,13 @@ class AccessApiTests(unittest.TestCase):
         token = bon.get_json()["token"]
         self.assertTrue(token)
         with self.client.session_transaction() as apres:
-            # La confirmation ne coupe ni n'ouvre la session du poste.
+            # La confirmation ne coupe pas la session du poste et renouvelle
+            # le déverrouillage admin pour la durée commune.
             self.assertTrue(apres.get("admin_logged_in"))
             self.assertNotIn("must_change_password", apres)
-            self.assertEqual(
-                apres.get("admin_unlocked_at"), etat_avant.get("admin_unlocked_at")
+            self.assertGreater(
+                apres.get("admin_unlocked_at") or 0,
+                etat_avant.get("admin_unlocked_at") or 0,
             )
 
         # Un jeton d'une autre action ne convient pas.
@@ -419,6 +422,25 @@ class AccessApiTests(unittest.TestCase):
         self.assertIn("text/csv", livre.content_type)
         self.assertIn("ecran.csv", livre.headers["Content-Disposition"])
         self.assertIn("Alpha;1", livre.get_data(as_text=True))
+
+    def test_deverrouillage_admin_couvre_export_et_preflight_puis_expire(self):
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time()
+        preflight = self.client.get(
+            "/acces-admin/api/verifier?path=/api/ecran/export.csv&method=GET"
+        ).get_json()
+        self.assertFalse(preflight["requires_password"])
+        accepte = self.client.get("/api/ecran/export.csv")
+        self.assertEqual(accepte.status_code, 200, accepte.data)
+        self.assertIn("Alpha;1", accepte.get_data(as_text=True))
+
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        refuse = self.client.get(
+            "/api/ecran/export.csv", headers={"Accept": "application/json"}
+        )
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+        self.assertTrue(refuse.get_json()["password_required"])
 
     def test_export_libre_telecharge_sans_mot_de_passe(self):
         changement = self.client.put(

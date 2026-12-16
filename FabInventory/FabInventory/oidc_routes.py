@@ -92,9 +92,10 @@ def _ouvrir_session(identite):
     # session juste après la connexion.
     session["auth_epoch"] = _auth_epoch(get_db())
     # Meme politique de session que la connexion locale : l'inactivite se
-    # compte a partir de maintenant et les reglages redemandent le mot de passe.
+    # La connexion SSO vaut identification : les reglages s'ouvrent pour la
+    # fenetre de 30 minutes, puis se reverrouillent.
     session["last_activity"] = time.time()
-    session["admin_unlocked_at"] = 0
+    session["admin_unlocked_at"] = time.time()
     session["oidc_sub"] = identite["sub"]
     session["oidc_email"] = identite["email"]
     _auditer("login_sso", "Connexion SSO FabDesk")

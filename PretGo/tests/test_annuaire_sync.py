@@ -23,6 +23,7 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 os.environ["TESTING"] = "1"
+os.environ["FABSUITE_PRONOTE_ENABLED"] = "1"
 
 import annuaire_sync  # noqa: E402
 import database  # noqa: E402

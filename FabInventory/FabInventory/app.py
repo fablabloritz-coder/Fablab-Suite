@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.2"
+APP_VERSION = "2.23.4"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -262,13 +262,21 @@ def _complete_shared_admin_session():
     if not session.get("fabsuite_shared_admin"):
         return None
     if session.get("admin_logged_in"):
-        session["admin_role"] = ROLE_ADMIN
+        # Comparer avant d'écrire : une affectation identique marque la
+        # session modifiée et renverrait un cookie à chaque requête, ce qui
+        # pourrait écraser un déverrouillage admin posé en parallèle.
+        if session.get("admin_role") != ROLE_ADMIN:
+            session["admin_role"] = ROLE_ADMIN
         session.setdefault("admin_user_id", None)
-        session["auth_epoch"] = _auth_epoch(get_db())
+        epoch = _auth_epoch(get_db())
+        if session.get("auth_epoch") != epoch:
+            session["auth_epoch"] = epoch
         # Le compte admin FabInventory encore sur le mot de passe par défaut
         # impose le changement, même quand la session vient d'une autre
         # application : changer d'application ne contourne pas la règle.
-        if _admin_password_is_default(get_db()):
+        if _admin_password_is_default(get_db()) and not session.get(
+            "force_password_change"
+        ):
             session["force_password_change"] = True
     return None
 
@@ -2221,11 +2229,10 @@ def admin_login():
             session['admin_user_id'] = user['id']
             session['admin_role'] = role
             session['auth_epoch'] = _auth_epoch(db)
-            # Meme politique que les quatre autres applications : l'inactivite
-            # se compte a partir de maintenant et les reglages redemandent le
-            # mot de passe a la premiere entree.
+            # Meme politique que les quatre autres applications : la connexion
+            # vaut identification, la zone des reglages s'ouvre pour 30 min.
             session['last_activity'] = time.time()
-            session['admin_unlocked_at'] = 0
+            session['admin_unlocked_at'] = time.time()
             # Le compte administrateur historique ouvre aussi les quatre
             # autres applications : c'est le compte admin commun de la suite.
             # Un autre administrateur FabInventory reste local.
@@ -3107,6 +3114,7 @@ def _admin_du_changement(db):
     user_id = session.get("admin_user_id")
     if user_id is None and (
         session.get("fabsuite_shared_admin")
+        or session.get("oidc_sub")
         or session.get("admin_username") == DEFAULT_ADMIN_USERNAME
     ):
         seeded = db.execute(

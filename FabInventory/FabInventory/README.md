@@ -288,8 +288,12 @@ Au cinquième échec depuis la même adresse IP en 15 minutes, la réponse est
 15 minutes. Un succès remet le compteur à zéro.
 
 Une seule connexion administrateur ouvre toutes les pages `/admin`, y compris
-`/admin/settings`. Aucun mot de passe n'est redemandé en cours de session ;
-`FABSUITE_ADMIN_UNLOCK_MINUTES` n'a plus d'effet dans FabInventory.
+`/admin/settings`. Les actions admin protégées et les exports CSV/PDF
+reconnaissent le déverrouillage posé par la connexion, OIDC, la session
+partagée ou une confirmation réussie, pendant `FABSUITE_ADMIN_UNLOCK_MINUTES`
+(30 minutes par défaut, `0` désactive le verrou) : aucune nouvelle demande à
+chaque navigation ni à chaque requête de fond pendant ce délai. Le préflight
+`/acces-admin/api/verifier` applique la même règle.
 
 Par défaut, l'adresse utilisée est celle du pair TCP et `X-Forwarded-For` est
 ignoré. Derrière un reverse proxy, renseigner `TRUSTED_PROXIES` avec l'IP ou le
@@ -303,6 +307,23 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.23.4 — 2026-12-16
+
+#### Socle partagé : drapeau Pronote désactivé par défaut
+
+- Nouveau module fabsuite_core/pronote.py partagé (FABSUITE_PRONOTE_ENABLED=0 par défaut) et libellé des réglages sans mention Pronote.
+- Aucun changement fonctionnel pour les écrans FabInventory ; copies fabsuite_core alignées.
+
+---
+
+### v2.23.3 — 2026-12-16
+
+#### Identification admin unique
+
+- Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle.
+
+---
 
 ### v2.23.2 — 2026-12-16
 

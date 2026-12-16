@@ -401,6 +401,7 @@ async function deleteEntry(id) {
         const res = await fetch(`/api/consommations/${id}`, {method: 'DELETE'});
         const result = await res.json();
         if (result.success) {
+            showStockWarnings(result.avertissements_stock);
             showToast('Saisie supprimée');
             loadHistorique();
         } else {
@@ -507,6 +508,7 @@ async function submitEditEntry() {
 
     const modal = bootstrap.Modal.getInstance(document.getElementById('editEntryModal'));
     if (modal) modal.hide();
+    showStockWarnings(result.avertissements_stock);
     showToast('Saisie mise à jour');
     loadHistorique(currentPage);
 }

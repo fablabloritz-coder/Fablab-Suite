@@ -9,7 +9,8 @@ from jinja2 import TemplateNotFound
 from fabsuite_core.auth import admin_required
 from models import (
     get_db, get_all_slides, get_slide_by_id, get_all_layouts,
-    get_all_widgets_disponibles, normaliser_layout_config
+    get_all_widgets_disponibles, normaliser_layout_config,
+    pretgo_widget_hidden,
 )
 from datetime import datetime
 import json
@@ -167,6 +168,12 @@ def create_slide():
 
         if 'widgets' in data and isinstance(data['widgets'], list):
             for widget_data in data['widgets']:
+                widget_row = db.execute(
+                    'SELECT code FROM widgets_disponibles WHERE id = ?',
+                    (widget_data['widget_id'],),
+                ).fetchone()
+                if widget_row and pretgo_widget_hidden(widget_row['code']):
+                    continue
                 db.execute('''
                     INSERT INTO slide_widgets (slide_id, widget_id, position, config_json)
                     VALUES (?, ?, ?, ?)
@@ -285,18 +292,58 @@ def update_slide(id):
                 if pos < max_positions:
                     seen_positions[pos] = widget_data
 
+            # Conserver les widgets masqués (intégration coupée) pour ne pas
+            # perdre leur configuration : ils restent en base, invisibles.
+            rows = db.execute('''
+                SELECT sw.widget_id, sw.position, sw.config_json, w.code
+                FROM slide_widgets sw
+                JOIN widgets_disponibles w ON sw.widget_id = w.id
+                WHERE sw.slide_id = ?
+            ''', (id,)).fetchall()
+            hidden_widgets = [
+                dict(row) for row in rows
+                if pretgo_widget_hidden(row['code'])
+            ]
+
             db.execute('DELETE FROM slide_widgets WHERE slide_id = ?', (id,))
 
+            occupied = set()
             for widget_data in seen_positions.values():
+                widget_row = db.execute(
+                    'SELECT code FROM widgets_disponibles WHERE id = ?',
+                    (widget_data['widget_id'],),
+                ).fetchone()
+                if widget_row and pretgo_widget_hidden(widget_row['code']):
+                    continue
+                position = widget_data['position']
                 db.execute('''
                     INSERT INTO slide_widgets (slide_id, widget_id, position, config_json)
                     VALUES (?, ?, ?, ?)
                 ''', (
                     id,
                     widget_data['widget_id'],
-                    widget_data['position'],
+                    position,
                     json.dumps(widget_data.get('config', {}))
                 ))
+                occupied.add(position)
+            for hidden in hidden_widgets:
+                # Conserver le widget masqué sans violer UNIQUE(slide_id, position)
+                # si l'admin a placé un widget visible sur sa position.
+                position = hidden['position']
+                if position in occupied:
+                    position = 0
+                    while position in occupied:
+                        position += 1
+                db.execute('''
+                    INSERT INTO slide_widgets (slide_id, widget_id, position, config_json)
+                    VALUES (?, ?, ?, ?)
+                ''', (
+                    id,
+                    hidden['widget_id'],
+                    position,
+                    hidden['config_json'],
+                ))
+                occupied.add(position)
 
         db.commit()
         slide = get_slide_by_id(id)
@@ -431,7 +478,7 @@ def generate_demo_slides():
         # Compter les slides créées
         db = get_db()
         nb_slides = db.execute('SELECT COUNT(*) as count FROM slides WHERE actif = 1').fetchone()['count']
-        nb_widgets = db.execute('SELECT COUNT(*) as count FROM widgets_disponibles').fetchone()['count']
+        nb_widgets = len(get_all_widgets_disponibles())
         db.close()
         
         return jsonify({
@@ -517,6 +564,8 @@ def render_widget(code):
 
             if not widget:
                 return jsonify({'error': f'Widget {canonical_code} non trouvé'}), 404
+            if pretgo_widget_hidden(canonical_code):
+                return jsonify({'error': 'Cette fonctionnalité est désactivée.'}), 404
 
             html = render_template(
                 f'widgets/{canonical_code}.html',

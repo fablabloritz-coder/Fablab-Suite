@@ -4,6 +4,13 @@
 passerelles injectées ; **aucune vérification sur le compte Pronote réel n'a pu
 être faite depuis ce poste** (voir §5).
 
+> **Intégration Pronote désactivée par défaut (16/12/2026).** Aucun appel
+> vers Pronote n'est émis et les écrans liés sont masqués (widget FabBoard
+> compris). Le code et les données restent en place ; réactiver avec
+> `FABSUITE_PRONOTE_ENABLED=1` dans le fichier d'environnement de la suite
+> (`fabsuite-ubuntu.env` en stable, `.env` du dossier bêta pour `servlefchr`)
+> puis redémarrer la suite.
+
 Cette note répond à la crainte de verrouillage : si un lycée utilise Mon Bureau
 Numérique, un CSV ou une saisie manuelle, tout ne repose pas sur Pronote. Le
 point de branchement existe déjà ; il ne faut pas ajouter de couche.

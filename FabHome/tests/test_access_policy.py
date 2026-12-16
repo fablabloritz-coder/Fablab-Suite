@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -123,8 +124,10 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         token = bon.get_json()["token"]
         with self.client.session_transaction() as apres:
             self.assertTrue(apres.get("admin_logged_in"))
-            self.assertEqual(apres.get("admin_unlocked_at"),
-                             etat_avant.get("admin_unlocked_at"))
+            self.assertGreater(
+                apres.get("admin_unlocked_at") or 0,
+                etat_avant.get("admin_unlocked_at") or 0,
+            )
         accepte = self.client.post(
             "/api/profiles",
             json={"name": nom},
@@ -132,6 +135,27 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         )
         self.assertEqual(accepte.status_code, 201, accepte.data)
         self.assertEqual(self.client.get("/acces-admin").status_code, 200)
+
+    def test_deverrouillage_admin_couvre_les_actions_puis_expire(self):
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time()
+        preflight = self.client.get(
+            "/acces-admin/api/verifier",
+            query_string={"path": "/api/profiles", "method": "POST"},
+        ).get_json()
+        self.assertFalse(preflight["requires_password"])
+        accepte = self.client.post(
+            "/api/profiles", json={"name": "Profil déverrouillé"}
+        )
+        self.assertEqual(accepte.status_code, 201, accepte.data)
+
+        with self.client.session_transaction() as session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        refuse = self.client.post(
+            "/api/profiles", json={"name": "Profil verrouillé"}
+        )
+        self.assertEqual(refuse.status_code, 403, refuse.data)
+        self.assertTrue(refuse.get_json()["password_required"])
 
     def test_actions_libres_ne_demandent_rien(self):
         changement = self.client.post(

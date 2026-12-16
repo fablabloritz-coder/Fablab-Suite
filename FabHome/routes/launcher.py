@@ -17,6 +17,10 @@ from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 
 from fabsuite_core import adresses
+from fabsuite_core.pronote import (
+    DISABLED_MESSAGE as PRONOTE_DISABLED_MESSAGE,
+    enabled as pronote_enabled,
+)
 
 from flask import (
     Blueprint,
@@ -274,6 +278,8 @@ def _pretgo_browser_url(apps):
 
 def _late_loans_banner(apps):
     """Une seule ligne utile, ou ``None`` : jamais d'erreur visible."""
+    if not pronote_enabled():
+        return None
     try:
         result = get_pretgo_client().get_tournee()
         if not result.ok or not result.data:
@@ -667,8 +673,13 @@ def _shortcut_tint_style(color):
             f"--sc-icon-dark: {spec['icon_dark']}")
 
 
+def _shortcut_hidden(shortcut):
+    return not pronote_enabled() and models.is_pronote_shortcut(shortcut)
+
+
 def _shortcut_views(shortcuts=None):
     shortcuts = models.get_shortcuts() if shortcuts is None else shortcuts
+    shortcuts = [s for s in shortcuts if not _shortcut_hidden(s)]
     for shortcut in shortcuts:
         shortcut['tint_style'] = _shortcut_tint_style(shortcut.get('color'))
         # Une icône de la bibliothèque dont le fichier a disparu ne doit pas
@@ -696,6 +707,7 @@ def _shortcut_group_tree(visible_only=False, include_empty=True,
         if not include_empty and not shortcuts:
             continue
         group['shortcuts'] = shortcuts
+        group['shortcut_count'] = len(shortcuts)
         groups.append(group)
     return groups
 
@@ -754,6 +766,8 @@ def _back_to_shortcuts(**params):
 def shortcuts_page():
     edit_id = request.args.get('edit', type=int)
     editing = models.get_shortcut(edit_id) if edit_id else None
+    if editing and _shortcut_hidden(editing):
+        return _back_to_shortcuts(erreur=PRONOTE_DISABLED_MESSAGE)
     selected_color = (editing.get('color') or '') if editing else ''
     groups = _shortcut_group_tree()
     default_group = next(
@@ -834,6 +848,8 @@ def shortcut_create():
     values, error = _clean_shortcut_form(request.form)
     if error:
         return _back_to_shortcuts(erreur=error)
+    if _shortcut_hidden(values):
+        return _back_to_shortcuts(erreur=PRONOTE_DISABLED_MESSAGE)
     models.create_shortcut(
         values['name'], values['url'], values['icon'], values['color'],
         values['group_id'])
@@ -843,8 +859,11 @@ def shortcut_create():
 @bp.route('/raccourcis/<int:shortcut_id>/modifier', methods=['POST'])
 @admin_required
 def shortcut_update(shortcut_id):
-    if models.get_shortcut(shortcut_id) is None:
+    existing = models.get_shortcut(shortcut_id)
+    if existing is None:
         return _back_to_shortcuts(erreur='Raccourci introuvable.')
+    if _shortcut_hidden(existing):
+        return _back_to_shortcuts(erreur=PRONOTE_DISABLED_MESSAGE)
     values, error = _clean_shortcut_form(request.form)
     if error:
         return _back_to_shortcuts(erreur=error)
@@ -857,8 +876,11 @@ def shortcut_update(shortcut_id):
 @bp.route('/raccourcis/<int:shortcut_id>/supprimer', methods=['POST'])
 @admin_required
 def shortcut_delete(shortcut_id):
-    if models.get_shortcut(shortcut_id) is None:
+    existing = models.get_shortcut(shortcut_id)
+    if existing is None:
         return _back_to_shortcuts(erreur='Raccourci introuvable.')
+    if _shortcut_hidden(existing):
+        return _back_to_shortcuts(erreur=PRONOTE_DISABLED_MESSAGE)
     models.delete_shortcut(shortcut_id)
     return _back_to_shortcuts(ok='Raccourci supprimé.')
 
@@ -866,6 +888,9 @@ def shortcut_delete(shortcut_id):
 @bp.route('/raccourcis/<int:shortcut_id>/deplacer', methods=['POST'])
 @admin_required
 def shortcut_move(shortcut_id):
+    existing = models.get_shortcut(shortcut_id)
+    if existing is not None and _shortcut_hidden(existing):
+        return _back_to_shortcuts(erreur=PRONOTE_DISABLED_MESSAGE)
     direction = 'up' if request.form.get('direction') == 'up' else 'down'
     if not models.move_shortcut(shortcut_id, direction):
         return _back_to_shortcuts(erreur='Déplacement impossible.')

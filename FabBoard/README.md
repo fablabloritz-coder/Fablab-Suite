@@ -53,7 +53,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Statistiques Fabtrack** | Répartition par type d'activité avec barres colorées |
 | **Activités récentes** | Dernières consommations Fabtrack avec couleur par type d'activité |
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
-| **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle |
+| **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle (masqué par défaut) |
 | **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
@@ -138,6 +138,7 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `FLASK_SECRET_KEY` | Clé secrète Flask (recommandé en production) | Générée automatiquement |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
+| `FABSUITE_PRONOTE_ENABLED` | Active l'intégration Pronote et les widgets Tournée / Menu (`0` par défaut ; mettre `1` puis redémarrer pour réactiver) | `0` |
 | `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
 | `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo ; généré automatiquement dans le `.env` racine en déploiement suite (vide = widgets indisponibles) | vide / généré |
 | `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
@@ -483,6 +484,13 @@ Chaque source affiche son statut (OK / Erreur / Jamais testé) avec auto-refresh
 
 ### Widgets PretGo et indisponibilité
 
+Les widgets « Tournée du jour » et « Menu de la semaine » sont **masqués par
+défaut** (`FABSUITE_PRONOTE_ENABLED=0`) : ils n'apparaissent plus dans la liste
+des widgets, ne sont plus rendus dans les slides et les proxies `/api/pretgo/*`
+répondent `503` sans appel à PretGo ni à Pronote. Les associations existantes
+restent en base et reviennent en réactivant l'intégration avec
+`FABSUITE_PRONOTE_ENABLED=1` puis redémarrage.
+
 FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
 
 - `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
@@ -627,6 +635,24 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.24.4 — 2026-12-16
+
+#### Widgets Pronote masqués par défaut
+
+- Widgets Tournée du jour et Menu de la semaine retirés de la liste et des slides quand l'intégration est coupée ; données existantes conservées.
+- Proxys /api/pretgo/* en 503 sans appel à PretGo ni Pronote ; avertissement de jeton supprimé.
+- Réactivation par FABSUITE_PRONOTE_ENABLED=1 puis redémarrage.
+
+---
+
+### v3.24.3 — 2026-12-16
+
+#### Identification admin unique
+
+- Connexion admin : les réglages s'ouvrent directement après l'identification, sans second écran de mot de passe (verrou de 30 minutes conservé) ; la connexion OIDC et la session partagée suivent la même règle.
+
+---
 
 ### v3.24.2 — 2026-12-16
 

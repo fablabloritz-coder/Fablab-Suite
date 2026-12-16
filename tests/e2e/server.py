@@ -40,8 +40,27 @@ BASE_SECRET = (
 os.environ["FLASK_SECRET_KEY"] = BASE_SECRET
 
 
+def _expirer_deverrouillage(app_module):
+    """Route de test : périme le déverrouillage admin de la session.
+
+    Les applications réelles gardent l'accès admin 30 minutes après une
+    identification ou une confirmation. Les scénarios de la fenêtre de
+    confirmation périment donc explicitement la session de test avant de
+    déclencher l'action protégée.
+    """
+    from flask import jsonify, session
+    import time
+
+    @app_module.app.route("/__e2e__/expirer-deverrouillage")
+    def _e2e_expirer_deverrouillage():
+        if "admin_unlocked_at" in session:
+            session["admin_unlocked_at"] = time.time() - 31 * 60
+        return jsonify(ok=True)
+
+
 def _run(app_module):
     print(f"[e2e] {APP} prêt sur http://127.0.0.1:{PORT}", flush=True)
+    _expirer_deverrouillage(app_module)
     app_module.app.run(
         host="127.0.0.1",
         port=PORT,
