@@ -39,7 +39,7 @@
           "Mot de passe administrateur demandé" +
         "</h2>" +
         '<p class="fs-acces-demande-sous-titre">' +
-          "Confirmation ponctuelle avant cette action." +
+          "Déverrouillage administrateur demandé avant cette action." +
         "</p>" +
         '<div class="fs-acces-demande-action">' +
           "<small>Action demandée</small>" +
@@ -47,7 +47,8 @@
           '<span class="fs-acces-demande-niveau" data-fs-acces-niveau></span>' +
         "</div>" +
         '<p class="fs-acces-demande-aide">' +
-          "Cette confirmation protège uniquement cette action. " +
+          "Après confirmation, l'accès administrateur reste ouvert selon la " +
+          "durée configurée (30 minutes par défaut). " +
           "La session du poste reste ouverte." +
         "</p>" +
         '<div class="fs-acces-demande-champ">' +
@@ -95,9 +96,9 @@
       etat.occupe = false;
       libelle.textContent = payload.action_label || payload.action_id || "Action";
       if (payload.level === "locked") {
-        niveau.textContent = "Toujours protégé — mot de passe toujours demandé";
+        niveau.textContent = "Toujours protégé — non décochable, même règle de déverrouillage";
       } else {
-        niveau.textContent = "Protégé — confirmation demandée avant l'action";
+        niveau.textContent = "Protégé — déverrouillage administrateur demandé avant l'action";
       }
       afficherErreur("");
       input.value = "";

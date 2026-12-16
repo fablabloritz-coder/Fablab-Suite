@@ -326,9 +326,16 @@ class SmokeRun:
         """Renseigne et valide la fenêtre ponctuelle d'un formulaire protégé.
 
         L'envoi natif qui suit recharge la page : on attend la navigation.
+        Si le déverrouillage admin est encore valide (30 min après la
+        connexion ou une confirmation), le formulaire part directement sans
+        fenêtre : on attend simplement la fin de la navigation native.
         """
         dialogue = self.page.locator("dialog.fs-acces-demande[open]")
-        dialogue.wait_for(state="visible")
+        try:
+            dialogue.wait_for(state="visible", timeout=2000)
+        except PlaywrightTimeoutError:
+            self.page.wait_for_load_state("domcontentloaded")
+            return
         dialogue.locator('input[type="password"]').fill(password or self.password)
         with self.page.expect_navigation(wait_until="domcontentloaded"):
             dialogue.locator("[data-fs-acces-confirmer]").click()

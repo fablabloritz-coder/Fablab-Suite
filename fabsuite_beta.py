@@ -73,6 +73,7 @@ CLEFS_REMPLACEES = (
         "FABSUITE_BACKUP_DIR",
         "FABSUITE_RESTORE_DIR",
         "FABSUITE_BACKUP_COPY_DIR",
+        "FABSUITE_ADMIN_AGENT_CONTAINER_NAME",
     }
     | set(STABLE_PORTS)
     | set(DATA_PATHS)
@@ -183,6 +184,9 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
         # La session admin partagee de la beta a son propre secret : le cookie
         # commun du stable ne doit jamais ouvrir la beta, et inversement.
         f"FABSUITE_SESSION_SECRET={secrets.token_hex(24)}",
+        # L'agent des mots de passe de la beta ne doit pas entrer en conflit
+        # avec le conteneur fabsuite-admin-agent du stable.
+        "FABSUITE_ADMIN_AGENT_CONTAINER_NAME=fabsuite-admin-agent-beta",
     ]
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.

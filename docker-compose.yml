@@ -553,7 +553,7 @@ services:
       context: ./FabHome
       additional_contexts:
         fabsuite: .
-    container_name: fabsuite-admin-agent
+    container_name: ${FABSUITE_ADMIN_AGENT_CONTAINER_NAME:-fabsuite-admin-agent}
     # root est nécessaire pour chown la socket vers l'utilisateur des apps
     # et pour écrire les fichiers appartenant à root (cas réel du serveur).
     user: "0"

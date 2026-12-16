@@ -830,7 +830,9 @@ demarrer_agent_beta() {
       return 0
     fi
   fi
-  if ( cd "$BETA_DIR" && docker compose --project-name fabsuite-beta-agent \
+  if ( cd "$BETA_DIR" && \
+      FABSUITE_ADMIN_AGENT_CONTAINER_NAME=fabsuite-admin-agent-beta \
+      docker compose --project-name fabsuite-beta-agent \
       --env-file "$BETA_ENV" -f docker-compose.yml up -d suite-admin ) \
       >"$journal" 2>&1; then
     log "agent: demarre (socket $BETA_DIR/suite-admin/run/admin.sock, un changement pour les cinq applications)"
