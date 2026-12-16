@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Tableau de bord FabBoard (avant)</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="avant.css">
+</head>
+<body class="avant-tv">
+<div class="avant-board">
+    <div class="avant-grille">
+
+        <div class="dashboard-widget w-compteurs">
+            <div class="widget widget-compteurs">
+                <h3><i class="bi bi-bar-chart"></i> Compteurs Fabtrack <small>— Année scolaire 2026-2027</small></h3>
+                <div class="compteurs-grid">
+                    <div class="compteur-item compteur-item--interventions">
+                        <div class="compteur-value">128</div>
+                        <div class="compteur-label"><i class="bi bi-clipboard-check"></i> Interventions</div>
+                    </div>
+                    <div class="compteur-item compteur-item--filament">
+                        <div class="compteur-value">2,46 kg</div>
+                        <div class="compteur-label"><i class="bi bi-filetype-stl"></i> Filament 3D</div>
+                    </div>
+                    <div class="compteur-item compteur-item--surface">
+                        <div class="compteur-value">3,184 m²</div>
+                        <div class="compteur-label"><i class="bi bi-scissors"></i> Surface découpe</div>
+                    </div>
+                    <div class="compteur-item compteur-item--feuilles">
+                        <div class="compteur-value">412</div>
+                        <div class="compteur-label"><i class="bi bi-file-earmark"></i> Feuilles imprimées</div>
+                        <div class="compteur-sub">36 couleur · 376 N&amp;B</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-widget w-activites">
+            <div class="widget widget-activites">
+                <h3><i class="bi bi-list-check"></i> Activites recentes <small>— Année scolaire 2026-2027</small></h3>
+                <div class="activites-list">
+                    <div class="activite-item" style="--activite-color:#fea087">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:#fea087"></span>Découpe laser <span class="projet">Signalétique accueil</span></div>
+                        <div class="activite-meta">
+                            <span class="badge" style="background:#fea08722;color:#fea087">Trotec Speedy 400</span>
+                            <span>Camille D.</span>
+                            <span class="date">12/12 09:42</span>
+                        </div>
+                    </div>
+                    <div class="activite-item" style="--activite-color:#75c4ed">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:#75c4ed"></span>Impression 3D <span class="projet">Support téléphone</span></div>
+                        <div class="activite-meta">
+                            <span class="badge" style="background:#75c4ed22;color:#75c4ed">Prusa MK4</span>
+                            <span>Nabil R.</span>
+                            <span class="date">12/12 09:15</span>
+                        </div>
+                    </div>
+                    <div class="activite-item" style="--activite-color:#f9dd70">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:#f9dd70"></span>Impression papier <span class="projet">Affiches atelier</span></div>
+                        <div class="activite-meta">
+                            <span class="badge" style="background:#f9dd7022;color:#f9dd70">Canon IR</span>
+                            <span>Sophie M.</span>
+                            <span class="date">11/12 16:28</span>
+                        </div>
+                    </div>
+                    <div class="activite-item" style="--activite-color:#caade5">
+                        <div class="activite-titre"><span class="activite-type-dot" style="background:#caade5"></span>Atelier bois <span class="projet">Établi mobile</span></div>
+                        <div class="activite-meta">
+                            <span class="badge" style="background:#caade522;color:#caade5">CNC ShopBot</span>
+                            <span>Yanis B.</span>
+                            <span class="date">11/12 14:05</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-widget w-stats">
+            <div class="widget widget-fabtrack-stats">
+                <h3><i class="bi bi-graph-up"></i> Répartition activités <small>— Année scolaire 2026-2027</small></h3>
+                <div class="fabtrack-repartition">
+                    <div class="type-row" style="border-left-color:#75c4ed">
+                        <div class="type-icon">🖨️</div>
+                        <div class="type-info">
+                            <div class="type-name">Impression 3D</div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:100%;background:#75c4ed"></div></div>
+                        </div>
+                        <div class="type-count" style="color:#75c4ed">48</div>
+                    </div>
+                    <div class="type-row" style="border-left-color:#fea087">
+                        <div class="type-icon">✂️</div>
+                        <div class="type-info">
+                            <div class="type-name">Découpe laser</div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:85%;background:#fea087"></div></div>
+                        </div>
+                        <div class="type-count" style="color:#fea087">41</div>
+                    </div>
+                    <div class="type-row" style="border-left-color:#f9dd70">
+                        <div class="type-icon">📄</div>
+                        <div class="type-info">
+                            <div class="type-name">Impression papier</div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:54%;background:#f9dd70"></div></div>
+                        </div>
+                        <div class="type-count" style="color:#f9dd70">26</div>
+                    </div>
+                    <div class="type-row" style="border-left-color:#caade5">
+                        <div class="type-icon">🔨</div>
+                        <div class="type-info">
+                            <div class="type-name">Atelier bois</div>
+                            <div class="type-bar"><div class="type-bar-fill" style="width:27%;background:#caade5"></div></div>
+                        </div>
+                        <div class="type-count" style="color:#caade5">13</div>
+                    </div>
+                    <div class="total-row">
+                        <span>Total interventions</span>
+                        <span class="total-value">128</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-widget w-imprimantes">
+            <div class="widget widget-imprimantes">
+                <h3><i class="bi bi-printer"></i> Imprimantes 3D</h3>
+                <div class="imprimantes-vide">
+                    <div class="emoji">🖨️</div>
+                    <div>Aucune imprimante configurée</div>
+                    <small>Ajoutez une source Repetier/PrusaLink dans Paramètres.</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-widget w-missions">
+            <div class="widget widget-fabtrack-missions">
+                <h3><i class="bi bi-check2-square"></i> Missions</h3>
+                <div class="missions-kanban">
+                    <div class="missions-col col-todo">
+                        <div class="missions-col-header"><i class="bi bi-circle"></i> À faire <span class="missions-count">7</span></div>
+                        <div class="missions-col-body">
+                            <div class="mission-card" style="--mission-card-bg:rgba(249,221,112,0.10)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#f9dd70"></span>Maintenance</span></div>
+                                <div class="mission-titre">Réparer imprimante Ender 3</div>
+                                <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                                <div class="mission-step"><span class="mission-avatar" style="--avatar-color:#60a5fa">PA</span><div class="mission-desc mission-step-body"><strong>Étape :</strong> 16/12 20:49 · nouvelle étape <span class="mission-step-author">— Préparateur A</span></div></div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (276j)</span></div>
+                            </div>
+                            <div class="mission-card" style="--mission-card-bg:rgba(117,196,237,0.10)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#75c4ed"></span>Approvisionnement</span></div>
+                                <div class="mission-titre">Réparer imprimante Ender 3</div>
+                                <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                                <div class="mission-step"><span class="mission-avatar" style="--avatar-color:#a78bfa">PB</span><div class="mission-desc mission-step-body"><strong>Étape :</strong> 16/12 20:56 · nouvelle étape 2 <span class="mission-step-author">— Préparateur B</span></div></div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (276j)</span></div>
+                            </div>
+                            <div class="mission-card" style="--mission-card-bg:rgba(254,160,135,0.10)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#fea087"></span>Formation</span></div>
+                                <div class="mission-titre">Maintenance préventive CNC grande strato</div>
+                                <div class="mission-desc">Graissage, vérification alignements, calibrage axes.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (273j)</span></div>
+                            </div>
+                            <div class="mission-card" style="--mission-card-bg:rgba(202,173,229,0.10)">
+                                <div class="mission-meta"><span class="mission-category"><span class="mission-category-dot" style="background:#caade5"></span>Organisation</span></div>
+                                <div class="mission-titre">Commander filament PLA</div>
+                                <div class="mission-desc">Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (277j)</span></div>
+                            </div>
+                            <div class="mission-card">
+                                <div class="mission-titre">Calibrer thermofourmeuse</div>
+                                <div class="mission-desc">Vérifier températures et réglages vide.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (269j)</span></div>
+                            </div>
+                            <div class="mission-card">
+                                <div class="mission-titre">Mettre à jour documentation sécurité</div>
+                                <div class="mission-desc">Réviser consignes machines et affichage obligatoire.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (261j)</span></div>
+                            </div>
+                            <div class="mission-card">
+                                <div class="mission-titre">Inventaire stock papier</div>
+                                <div class="mission-desc">Compter les ramettes A4/A3 et cartouches d'encre.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (275j)</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="missions-col col-doing">
+                        <div class="missions-col-header"><i class="bi bi-play-circle"></i> En cours <span class="missions-count">3</span></div>
+                        <div class="missions-col-body">
+                            <div class="mission-card">
+                                <div class="mission-titre">Organiser portes ouvertes FabLab</div>
+                                <div class="mission-desc">Préparer démonstrations et projets d'exposition.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (255j)</span></div>
+                            </div>
+                            <div class="mission-card">
+                                <div class="mission-titre">Formation découpe laser nouveaux élèves</div>
+                                <div class="mission-desc">Planifier session formation sécurité laser pour classe 2A.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (271j)</span></div>
+                            </div>
+                            <div class="mission-card">
+                                <div class="mission-titre">Installer nouveau logiciel CAO</div>
+                                <div class="mission-desc">Déployer Fusion 360 sur les postes étudiants.</div>
+                                <div class="mission-footer"><span class="mission-echeance ech-late">📅 En retard (266j)</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    <div class="avant-points"><span class="actif"></span><span></span><span></span></div>
+</div>
+</body>
+</html>

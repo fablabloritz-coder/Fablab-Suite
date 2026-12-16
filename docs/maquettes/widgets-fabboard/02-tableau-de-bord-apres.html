@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Tableau de bord FabBoard (après, charte Suite)</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="charte.css">
+</head>
+<body class="app-board demo-page-tv">
+<header class="demo-barre">
+    <img src="../../../FabBoard/static/img/combo_fabboard.png" alt="FabBoard">
+    <span class="demo-onglet-actif"><i class="bi bi-tv"></i> Dashboard</span>
+    <span class="demo-barre-titre">Tableau de bord TV · Écran 1</span>
+    <div class="demo-barre-droite">
+        <span class="fs-pill pill-neutre"><i class="bi bi-broadcast"></i> En ligne</span>
+        <span>16/12/2026 · 22:48</span>
+    </div>
+</header>
+
+<main class="demo-contenu">
+    <div class="grille-tv">
+
+        <!-- COMPTEURS -->
+        <section class="fs-widget w-compteurs">
+            <div class="fs-widget-entete">
+                <i class="bi bi-bar-chart"></i>
+                <span class="fs-widget-titre">Compteurs Fabtrack</span>
+                <span class="fs-widget-periode">— 2026-2027</span>
+            </div>
+            <div class="fs-widget-corps">
+                <div class="fs-tuiles">
+                    <div class="fs-tuile tile-blue">
+                        <span class="fs-tuile-icone"><i class="bi bi-clipboard-check"></i></span>
+                        <span class="fs-tuile-valeur">128</span>
+                        <span class="fs-tuile-libelle">Interventions</span>
+                    </div>
+                    <div class="fs-tuile tile-violet">
+                        <span class="fs-tuile-icone"><i class="bi bi-layers-half"></i></span>
+                        <span class="fs-tuile-valeur">2,46 kg</span>
+                        <span class="fs-tuile-libelle">Filament 3D</span>
+                    </div>
+                    <div class="fs-tuile tile-coral">
+                        <span class="fs-tuile-icone"><i class="bi bi-scissors"></i></span>
+                        <span class="fs-tuile-valeur">3,184 m²</span>
+                        <span class="fs-tuile-libelle">Surface découpe</span>
+                    </div>
+                    <div class="fs-tuile tile-yellow">
+                        <span class="fs-tuile-icone"><i class="bi bi-file-earmark"></i></span>
+                        <span class="fs-tuile-valeur">412</span>
+                        <span class="fs-tuile-libelle">Feuilles imprimées</span>
+                        <span class="fs-tuile-sous">36 couleur · 376 N&amp;B</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ACTIVITÉS RÉCENTES -->
+        <section class="fs-widget w-activites">
+            <div class="fs-widget-entete">
+                <i class="bi bi-list-check"></i>
+                <span class="fs-widget-titre">Activités récentes</span>
+                <span class="fs-widget-periode">— 2026-2027</span>
+            </div>
+            <div class="fs-widget-corps">
+                <div class="fs-liste">
+                    <div class="fs-ligne" style="--ligne-couleur: var(--info-coral-strong)">
+                        <div class="fs-ligne-titre"><i class="bi bi-scissors"></i> Découpe laser <span class="fs-ligne-projet">Signalétique accueil</span></div>
+                        <div class="fs-ligne-meta">
+                            <span class="fs-pill pill-coral">Trotec Speedy 400</span>
+                            <span>Camille D.</span>
+                            <span class="date">12/12 09:42</span>
+                        </div>
+                    </div>
+                    <div class="fs-ligne" style="--ligne-couleur: var(--info-blue-strong)">
+                        <div class="fs-ligne-titre"><i class="bi bi-box"></i> Impression 3D <span class="fs-ligne-projet">Support téléphone</span></div>
+                        <div class="fs-ligne-meta">
+                            <span class="fs-pill pill-blue">Prusa MK4</span>
+                            <span>Nabil R.</span>
+                            <span class="date">12/12 09:15</span>
+                        </div>
+                    </div>
+                    <div class="fs-ligne" style="--ligne-couleur: var(--info-yellow-strong)">
+                        <div class="fs-ligne-titre"><i class="bi bi-file-earmark-text"></i> Impression papier <span class="fs-ligne-projet">Affiches atelier</span></div>
+                        <div class="fs-ligne-meta">
+                            <span class="fs-pill pill-yellow">Canon IR</span>
+                            <span>Sophie M.</span>
+                            <span class="date">11/12 16:28</span>
+                        </div>
+                    </div>
+                    <div class="fs-ligne" style="--ligne-couleur: var(--info-violet-strong)">
+                        <div class="fs-ligne-titre"><i class="bi bi-hammer"></i> Atelier bois <span class="fs-ligne-projet">Établi mobile</span></div>
+                        <div class="fs-ligne-meta">
+                            <span class="fs-pill pill-violet">CNC ShopBot</span>
+                            <span>Yanis B.</span>
+                            <span class="date">11/12 14:05</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RÉPARTITION -->
+        <section class="fs-widget w-stats">
+            <div class="fs-widget-entete">
+                <i class="bi bi-graph-up"></i>
+                <span class="fs-widget-titre">Répartition activités</span>
+                <span class="fs-widget-periode">— 2026-2027</span>
+            </div>
+            <div class="fs-widget-corps">
+                <div class="fs-repartition">
+                    <div class="fs-type tile-blue">
+                        <span class="fs-type-icone"><i class="bi bi-box"></i></span>
+                        <div class="fs-type-info">
+                            <div class="fs-type-nom">Impression 3D</div>
+                            <div class="fs-barre"><div class="fs-barre-remplie" style="width:100%"></div></div>
+                        </div>
+                        <div class="fs-type-valeur">48</div>
+                    </div>
+                    <div class="fs-type tile-coral">
+                        <span class="fs-type-icone"><i class="bi bi-scissors"></i></span>
+                        <div class="fs-type-info">
+                            <div class="fs-type-nom">Découpe laser</div>
+                            <div class="fs-barre"><div class="fs-barre-remplie" style="width:85%"></div></div>
+                        </div>
+                        <div class="fs-type-valeur">41</div>
+                    </div>
+                    <div class="fs-type tile-yellow">
+                        <span class="fs-type-icone"><i class="bi bi-file-earmark-text"></i></span>
+                        <div class="fs-type-info">
+                            <div class="fs-type-nom">Impression papier</div>
+                            <div class="fs-barre"><div class="fs-barre-remplie" style="width:54%"></div></div>
+                        </div>
+                        <div class="fs-type-valeur">26</div>
+                    </div>
+                    <div class="fs-type tile-violet">
+                        <span class="fs-type-icone"><i class="bi bi-hammer"></i></span>
+                        <div class="fs-type-info">
+                            <div class="fs-type-nom">Atelier bois</div>
+                            <div class="fs-barre"><div class="fs-barre-remplie" style="width:27%"></div></div>
+                        </div>
+                        <div class="fs-type-valeur">13</div>
+                    </div>
+                    <div class="fs-total"><span>Total interventions</span><strong>128</strong></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- IMPRIMANTES -->
+        <section class="fs-widget w-imprimantes">
+            <div class="fs-widget-entete">
+                <i class="bi bi-printer"></i>
+                <span class="fs-widget-titre">Imprimantes 3D</span>
+            </div>
+            <div class="fs-widget-corps">
+                <div class="fs-vide">
+                    <span class="fs-vide-icone"><i class="bi bi-printer"></i></span>
+                    <span class="fs-vide-titre">Aucune imprimante configurée</span>
+                    <span class="fs-vide-texte">Ajoutez une source Repetier ou PrusaLink dans Paramètres → Sources.</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- MISSIONS (proposition) -->
+        <section class="fs-widget w-missions missions-widget">
+            <div class="fs-widget-entete">
+                <i class="bi bi-check2-square"></i>
+                <span class="fs-widget-titre">Missions</span>
+                <div class="missions-resume">
+                    <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire 7</span>
+                    <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours 3</span>
+                    <span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill"></i> En retard 10</span>
+                </div>
+            </div>
+            <div class="missions-board">
+
+                <div class="missions-colonne col-todo">
+                    <div class="missions-colonne-entete"><i class="bi bi-circle"></i> À faire <span class="missions-colonne-compte">7</span></div>
+
+                    <article class="mission cat-maintenance">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-wrench-adjustable"></i> Maintenance</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (276 j)</span>
+                        </div>
+                        <div class="mission-titre">Réparer imprimante Ender 3</div>
+                        <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                        <div class="mission-etape">
+                            <span class="mission-avatar" style="--avatar-color:#0369a1">PA</span>
+                            <i class="bi bi-clock-history"></i>
+                            <span class="etape-texte">16/12 20:49 · nouvelle étape</span>
+                            <span class="etape-auteur">— Préparateur A</span>
+                        </div>
+                    </article>
+
+                    <article class="mission cat-approvisionnement">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-box-seam"></i> Approvisionnement</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (276 j)</span>
+                        </div>
+                        <div class="mission-titre">Réparer imprimante Ender 3</div>
+                        <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                        <div class="mission-etape">
+                            <span class="mission-avatar" style="--avatar-color:#6b21a8">PB</span>
+                            <i class="bi bi-clock-history"></i>
+                            <span class="etape-texte">16/12 20:56 · nouvelle étape 2</span>
+                            <span class="etape-auteur">— Préparateur B</span>
+                        </div>
+                    </article>
+
+                    <article class="mission cat-formation">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-mortarboard"></i> Formation</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (273 j)</span>
+                        </div>
+                        <div class="mission-titre">Maintenance préventive CNC grande strato</div>
+                        <div class="mission-desc">Graissage, vérification alignements, calibrage axes.</div>
+                    </article>
+
+                    <article class="mission cat-organisation">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-people"></i> Organisation</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (277 j)</span>
+                        </div>
+                        <div class="mission-titre">Commander filament PLA</div>
+                        <div class="mission-desc">Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.</div>
+                    </article>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (269 j)</span>
+                        </div>
+                        <div class="mission-titre">Calibrer thermofourmeuse</div>
+                        <div class="mission-desc">Vérifier températures et réglages vide.</div>
+                    </article>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (261 j)</span>
+                        </div>
+                        <div class="mission-titre">Mettre à jour documentation sécurité</div>
+                        <div class="mission-desc">Réviser consignes machines et affichage obligatoire.</div>
+                    </article>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (275 j)</span>
+                        </div>
+                        <div class="mission-titre">Inventaire stock papier</div>
+                        <div class="mission-desc">Compter les ramettes A4/A3 et cartouches d'encre.</div>
+                    </article>
+                </div>
+
+                <div class="missions-colonne col-doing">
+                    <div class="missions-colonne-entete"><i class="bi bi-play-circle"></i> En cours <span class="missions-colonne-compte">3</span></div>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (255 j)</span>
+                        </div>
+                        <div class="mission-titre">Organiser portes ouvertes FabLab</div>
+                        <div class="mission-desc">Préparer démonstrations et projets d'exposition.</div>
+                    </article>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (271 j)</span>
+                        </div>
+                        <div class="mission-titre">Formation découpe laser nouveaux élèves</div>
+                        <div class="mission-desc">Planifier session formation sécurité laser pour classe 2A.</div>
+                    </article>
+
+                    <article class="mission cat-neutre">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-cat"><i class="bi bi-tag"></i> Sans catégorie</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (266 j)</span>
+                        </div>
+                        <div class="mission-titre">Installer nouveau logiciel CAO</div>
+                        <div class="mission-desc">Déployer Fusion 360 sur les postes étudiants.</div>
+                    </article>
+
+                    <div class="missions-synthese">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <span><strong>10 missions affichées, toutes en retard.</strong> Retard le plus long : 277 j. Les compteurs sont calculés à partir des cartes visibles.</span>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </div>
+</main>
+
+<footer class="demo-pied">
+    <span>FabLab Suite · L'INCUBATEUR Loritz'Labs</span>
+    <span class="muted">Proposition de maquette · FabBoard 3.24.4</span>
+</footer>
+</body>
+</html>

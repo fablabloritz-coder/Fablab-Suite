@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Déclinaison sur les cinq applications</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="charte.css">
+</head>
+<body class="doc-page app-board">
+<div class="doc-feuille">
+    <div class="doc-entete">
+        <div>
+            <p class="doc-sur">Proposition design · Charte FabLab Suite</p>
+            <h1 class="doc-titre">La même règle dans les cinq applications</h1>
+            <p class="doc-sous-titre">Même anatomie de carte, mêmes tuiles, mêmes pastilles, même barre encre de 64 px avec un filet de 5 px dans la couleur d'identité de l'app. La couleur d'identité habille la coquille et les titres ; les quatre couleurs d'information (bleu, violet, corail, jaune) habillent les données, toujours avec un symbole.</p>
+        </div>
+        <a class="doc-retour" href="index.html">← Planche</a>
+    </div>
+
+    <div class="choix" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 18px">
+        <div class="choix-item"><h3><i class="bi bi-square"></i> Carte</h3><p>Fond blanc, bord 1 px #e3e5ea, rayon 12 px, sans ombre au repos. Survol : monte de 2 px en 140 ms.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-palette"></i> Couleurs</h3><p>Accent d'identité de l'app pour le filet et les titres. Quatre couleurs d'info pour les données, en ton foncé sur fond clair teinté.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-emoji-smile"></i> Symboles</h3><p>Aucune information ne repose sur la couleur seule : chaque tuile, ligne ou pastille porte une icône ou un emoji.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-lightning"></i> Mouvement</h3><p>120 à 160 ms au survol et à l'appui. Rien ne bouge en boucle, tout se coupe avec prefers-reduced-motion.</p></div>
+    </div>
+
+    <div class="apps-grille">
+
+        <!-- FABBOARD -->
+        <div class="app-cadre app-board">
+            <div class="demo-barre">
+                <img src="../../../FabBoard/static/img/combo_fabboard.png" alt="FabBoard">
+                <span class="demo-onglet-actif"><i class="bi bi-tv"></i> Dashboard</span>
+                <div class="demo-barre-droite"><span class="fs-pill pill-neutre"><i class="bi bi-broadcast"></i> En ligne</span><span>22:48</span></div>
+            </div>
+            <div class="app-nom"><strong>FabBoard</strong><span>Violet · #caade5 / #6b21a8</span></div>
+            <div class="demo-zone">
+                <section class="fs-widget">
+                    <div class="fs-widget-entete"><i class="bi bi-bar-chart"></i><span class="fs-widget-titre">Compteurs Fabtrack</span><span class="fs-widget-periode">— 2026-2027</span></div>
+                    <div class="fs-widget-corps">
+                        <div class="fs-tuiles">
+                            <div class="fs-tuile tile-blue"><span class="fs-tuile-icone"><i class="bi bi-clipboard-check"></i></span><span class="fs-tuile-valeur">128</span><span class="fs-tuile-libelle">Interventions</span></div>
+                            <div class="fs-tuile tile-violet"><span class="fs-tuile-icone"><i class="bi bi-layers-half"></i></span><span class="fs-tuile-valeur">2,46 kg</span><span class="fs-tuile-libelle">Filament 3D</span></div>
+                            <div class="fs-tuile tile-coral"><span class="fs-tuile-icone"><i class="bi bi-scissors"></i></span><span class="fs-tuile-valeur">3,184 m²</span><span class="fs-tuile-libelle">Surface découpe</span></div>
+                            <div class="fs-tuile tile-yellow"><span class="fs-tuile-icone"><i class="bi bi-file-earmark"></i></span><span class="fs-tuile-valeur">412</span><span class="fs-tuile-libelle">Feuilles</span></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- FABHOME -->
+        <div class="app-cadre app-home">
+            <div class="demo-barre">
+                <img src="../../../FabHome/static/img/logo-home.png" alt="FabHome">
+                <span class="demo-onglet-actif"><i class="bi bi-grid"></i> Accueil</span>
+                <div class="demo-barre-droite"><span class="fs-pill pill-neutre" style="--pill-fg:#0a5f45;--pill-bg:#d9f2e8"><i class="bi bi-circle-fill" style="font-size:8px"></i> En ligne</span><span>A</span></div>
+            </div>
+            <div class="app-nom"><strong>FabHome</strong><span>Jaune · #f9dd70 / #a16207</span></div>
+            <div class="demo-zone">
+                <div class="fs-widget">
+                    <div class="fs-widget-entete"><i class="bi bi-grid"></i><span class="fs-widget-titre">Tes outils</span><span class="fs-widget-periode">— 4 applications</span></div>
+                    <div class="fs-widget-corps">
+                        <div class="fs-tuiles">
+                            <div class="fs-tuile" style="align-items:flex-start;text-align:left;gap:3px">
+                                <span class="fs-tuile-icone tile-blue"><i class="bi bi-clock-history"></i></span>
+                                <span class="fs-tuile-valeur" style="font-size:.92rem">PretGo</span>
+                                <span class="fs-tuile-sous">Prêts de matériel</span>
+                                <span class="fs-pill pill-blue" style="margin-top:3px"><i class="bi bi-arrow-right"></i> Ouvrir</span>
+                            </div>
+                            <div class="fs-tuile" style="align-items:flex-start;text-align:left;gap:3px">
+                                <span class="fs-tuile-icone tile-violet"><i class="bi bi-easel"></i></span>
+                                <span class="fs-tuile-valeur" style="font-size:.92rem">FabBoard</span>
+                                <span class="fs-tuile-sous">Dashboard TV</span>
+                                <span class="fs-pill pill-violet" style="margin-top:3px"><i class="bi bi-arrow-right"></i> Ouvrir</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FABTRACK -->
+        <div class="app-cadre app-track">
+            <div class="demo-barre">
+                <img src="../../../Fabtrack/static/img/combo_track.png" alt="Fabtrack">
+                <span class="demo-onglet-actif"><i class="bi bi-pencil-square"></i> Saisie</span>
+                <div class="demo-barre-droite"><span class="fs-pill pill-neutre"><i class="bi bi-broadcast"></i> En ligne</span><span>22:48</span></div>
+            </div>
+            <div class="app-nom"><strong>Fabtrack</strong><span>Vert · #8FD9B6 / #0E7C5A</span></div>
+            <div class="demo-zone">
+                <section class="fs-widget">
+                    <div class="fs-widget-entete"><i class="bi bi-clock-history"></i><span class="fs-widget-titre">Dernières saisies</span></div>
+                    <div class="fs-widget-corps">
+                        <div class="fs-liste">
+                            <div class="fs-ligne" style="--ligne-couleur: var(--info-coral-strong)">
+                                <div class="fs-ligne-titre"><i class="bi bi-scissors"></i> Découpe laser <span class="fs-ligne-projet">Signalétique accueil</span></div>
+                                <div class="fs-ligne-meta"><span class="fs-pill pill-coral">Trotec Speedy 400</span><span>Camille D.</span><span class="date">12/12 09:42</span></div>
+                            </div>
+                            <div class="fs-ligne" style="--ligne-couleur: var(--info-blue-strong)">
+                                <div class="fs-ligne-titre"><i class="bi bi-box"></i> Impression 3D <span class="fs-ligne-projet">Support téléphone</span></div>
+                                <div class="fs-ligne-meta"><span class="fs-pill pill-blue">Prusa MK4</span><span>Nabil R.</span><span class="date">12/12 09:15</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- PRETGO -->
+        <div class="app-cadre app-pretgo">
+            <div class="demo-barre">
+                <img src="../../../PretGo/static/img/combo_pretgo.png" alt="PretGo">
+                <span class="demo-onglet-actif"><i class="bi bi-speedometer2"></i> Tableau de bord</span>
+                <div class="demo-barre-droite"><span class="fs-pill pill-neutre"><i class="bi bi-broadcast"></i> En ligne</span><span>22:48</span></div>
+            </div>
+            <div class="app-nom"><strong>PretGo</strong><span>Bleu · #75c4ed / #0369a1</span></div>
+            <div class="demo-zone">
+                <section class="fs-widget">
+                    <div class="fs-widget-entete"><i class="bi bi-bar-chart-line"></i><span class="fs-widget-titre">Statistiques</span><span class="fs-widget-periode">— Aujourd'hui</span></div>
+                    <div class="fs-widget-corps">
+                        <div class="fs-tuiles">
+                            <div class="fs-tuile tile-yellow"><span class="fs-tuile-icone"><i class="bi bi-arrow-left-right"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Prêts en cours</span></div>
+                            <div class="fs-tuile tile-blue"><span class="fs-tuile-icone"><i class="bi bi-box-arrow-in-left"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Retours effectués</span></div>
+                            <div class="fs-tuile tile-violet"><span class="fs-tuile-icone"><i class="bi bi-calendar-check"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Réservations</span></div>
+                            <div class="fs-tuile tile-coral"><span class="fs-tuile-icone"><i class="bi bi-people"></i></span><span class="fs-tuile-valeur">1</span><span class="fs-tuile-libelle">Personnes</span></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- FABINVENTORY -->
+        <div class="app-cadre app-inventory">
+            <div class="demo-barre">
+                <img src="../../../FabInventory/FabInventory/static/img/logo-inventory.png" alt="FabInventory">
+                <span class="demo-onglet-actif"><i class="bi bi-speedometer2"></i> Tableau de bord</span>
+                <div class="demo-barre-droite"><span class="fs-pill pill-neutre"><i class="bi bi-broadcast"></i> En ligne</span><span>22:48</span></div>
+            </div>
+            <div class="app-nom"><strong>FabInventory</strong><span>Corail · #fea087 / #9a3412</span></div>
+            <div class="demo-zone">
+                <section class="fs-widget">
+                    <div class="fs-widget-entete"><i class="bi bi-boxes"></i><span class="fs-widget-titre">Inventaire</span><span class="fs-widget-periode">— Résumé</span></div>
+                    <div class="fs-widget-corps">
+                        <div class="fs-tuiles">
+                            <div class="fs-tuile tile-coral"><span class="fs-tuile-icone"><i class="bi bi-pc-display-horizontal"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Masters</span></div>
+                            <div class="fs-tuile tile-blue"><span class="fs-tuile-icone"><i class="bi bi-camera"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Total scans</span></div>
+                            <div class="fs-tuile tile-violet"><span class="fs-tuile-icone"><i class="bi bi-star"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Principaux</span></div>
+                            <div class="fs-tuile tile-yellow"><span class="fs-tuile-icone"><i class="bi bi-arrow-repeat"></i></span><span class="fs-tuile-valeur">0</span><span class="fs-tuile-libelle">Updates</span></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- RÈGLE RÉSUMÉE -->
+        <div class="app-cadre app-board" style="display:flex;flex-direction:column">
+            <div class="app-nom" style="padding-bottom:12px"><strong>Règle commune</strong><span>Ce qui ne change pas d'une app à l'autre</span></div>
+            <div class="demo-zone" style="flex:1">
+                <section class="fs-widget" style="flex:1">
+                    <div class="fs-widget-entete"><i class="bi bi-check2-square"></i><span class="fs-widget-titre">À retenir</span></div>
+                    <div class="fs-widget-corps" style="gap:9px">
+                        <div class="fs-pill pill-blue" style="height:auto;padding:5px 10px;white-space:normal;line-height:1.35;border-radius:10px"><i class="bi bi-1-circle"></i> Coquille : barre encre #292d30 de 64 px, filet de 5 px dans l'accent de l'app.</div>
+                        <div class="fs-pill pill-violet" style="height:auto;padding:5px 10px;white-space:normal;line-height:1.35;border-radius:10px"><i class="bi bi-2-circle"></i> Données : même carte blanche, même tuile 2 × 2, même ligne de liste, mêmes pastilles.</div>
+                        <div class="fs-pill pill-coral" style="height:auto;padding:5px 10px;white-space:normal;line-height:1.35;border-radius:10px"><i class="bi bi-3-circle"></i> Info : couleur + symbole (icône ou emoji), jamais la couleur seule. Texte foncé sur fond teinté.</div>
+                        <div class="fs-pill pill-yellow" style="height:auto;padding:5px 10px;white-space:normal;line-height:1.35;border-radius:10px"><i class="bi bi-4-circle"></i> Mouvement : 120 à 160 ms, sans boucle, coupé si le système demande moins d'animations.</div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+    </div>
+</div>
+</body>
+</html>
