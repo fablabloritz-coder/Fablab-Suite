@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Agent des mots de passe : mise à jour applique le helper frais (v43, interface 2.55)
+
+**Objectif** : après la mise à jour du matin sur `servlefchr`, les cinq applications affichaient de nouveau « L'agent des mots de passe n'est pas installé sur le serveur ».
+
+**Cause** : le centre de contrôle du poste gardait en cache le helper v41 (`$cacheSchemaVersion` non incrémenté lors de la livraison v42). « Mettre à jour la suite » a envoyé ce helper v41 dans `~/fabsuite-installer`, puis l'a lancé : le `git pull` a bien amené le dépôt en v42 (versions 1.45.0 / 2.28.0 / 1.38.0 / 3.24.0 / 2.23.0 confirmées), mais le script déjà lancé a appelé son propre `ensure_admin_agent` sans résolution des chemins. `suite-admin` a monté `~/fablab-suite/data` (vide, root:root) au lieu de `~/fablab-suite/FabHome/data`, et a créé socket et jeton en root:root. L'ordre « réinitialiser avant première connexion » n'est pas en cause : la réinitialisation de 06:23 a bien écrit les cinq comptes ; l'erreur est apparue sur le changement de mot de passe, qui passe par l'agent.
+
+**Fait**
+- `run_fabsuite_ssh.ps1` : `$cacheSchemaVersion` 55 -> 56 pour que le lanceur télécharge le helper v43 après une mise à jour du helper.
+- `fabsuite_ssh_gui.py` : l'upload des fichiers d'installation n'écrase plus un helper serveur plus récent que la copie locale (cache ancien), avec journal explicite.
+- `fabsuite-ubuntu.sh` : après le `git pull` de `update`, si le helper du dépôt a une autre version que celui qui tourne, l'agent est relancé par le helper du dépôt (nouvelle action `admin-agent`) ; sinon `ensure_admin_agent` reste inchangé. `HELPER_VERSION` -> `2026-12-16-agent-chemins-v43`.
+- `web/index.html` : interface v2.55 (16/12/2026).
+- Tests : nouveau test d'upload qui ne rétrograde pas le helper serveur, test de l'action `admin-agent` et de la délégation de `update`, cache 56, interface 2.55.
+
+**Vérifié sur `servlefchr`**
+- Conteneur `suite-admin` recréé avec les cinq vrais dossiers (`FabHome/data`, `Fabtrack/docker-data/data`, `PretGo/docker-data/data`, `FabBoard/docker-data/data`, `FabInventory/docker-data/data`) ; socket et dossier `run` en `100:101` ; `agent_status()` répond `available: True` dans les cinq applications.
+- Changement de mot de passe par l'agent : `ok=true` sur les cinq applications. Connexion admin en HTTP acceptée sur les cinq (302 vers l'administration). Réinitialisation `reset-suite-admin --confirm --generate` : cinq résultats, aucune erreur.
+- Versions serveur confirmées : FabHome 1.45.0, Fabtrack 2.28.0, PretGo 1.38.0, FabBoard 3.24.0, FabInventory 2.23.0. Le compose et le helper v42 du serveur ont été réappliqués ; le helper v42 a été recopié dans `~/fabsuite-installer`.
+
+**Non vérifié**
+- Le lanceur PowerShell et l'upload GUI ne sont pas exécutés sur le poste Windows de Steven ; la CI Linux les couvre.
+
 ## 2026-12-16 — Accès admin réglable : PretGo, FabInventory, FabBoard et FabHome branchés
 
 **Objectif** : `/acces-admin` agit dans les quatre autres applications comme dans FabTrack (libre, coché avec confirmation ponctuelle décochable, verrouillé non décochable avec cadenas et refus serveur), avec les défauts du document validé par Steven, sans toucher aux formulaires ni aux pages et sans brancher les exports CSV/PDF.

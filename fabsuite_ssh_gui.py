@@ -2804,6 +2804,28 @@ class FabSuiteBackend:
             if not f.exists():
                 raise RuntimeError(self._local_file_manquant_message(f))
 
+        # Un cache Windows non rafraichi peut contenir un helper plus ancien
+        # que celui du serveur. Ne jamais le retrograder : le serveur garde
+        # sa version recente, les autres fichiers sont envoyes normalement.
+        version_locale = self._local_helper_version()
+        version_distante = ""
+        try:
+            etat_serveur = self._remote_helper_state(remote_dir)
+            version_distante = etat_serveur.get("helper_version", "")
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            version_distante = ""
+        if self._helper_version_obsolete(version_locale, version_distante):
+            self._log(
+                "Helper serveur plus recent "
+                f"({version_distante} > {version_locale}) : "
+                "copie locale non envoyee."
+            )
+            files = [f for f in files if f.name != "fabsuite-ubuntu.sh"]
+            if not files:
+                return
+
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
 
         sftp = self._open_sftp()

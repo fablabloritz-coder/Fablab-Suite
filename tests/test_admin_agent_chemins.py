@@ -108,7 +108,7 @@ class AgentCheminsDonneesTest(unittest.TestCase):
         lignes.extend(lignes_sup)
         self.env_file.write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
-    def _lancer(self):
+    def _lancer(self, action="start"):
         env = os.environ.copy()
         env["HOME"] = str(self.home)
         env["PATH"] = f"{self.bin}:{env.get('PATH', '')}"
@@ -124,7 +124,7 @@ class AgentCheminsDonneesTest(unittest.TestCase):
         ):
             env.pop(cle, None)
         return subprocess.run(
-            [BASH, str(self.work / "fabsuite-ubuntu.sh"), "start"],
+            [BASH, str(self.work / "fabsuite-ubuntu.sh"), action],
             capture_output=True,
             text=True,
             timeout=120,
@@ -198,6 +198,39 @@ class AgentCheminsDonneesTest(unittest.TestCase):
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
         appel = self._appel_agent()
         self.assertEqual(appel["env"]["FABHOME_DATA_PATH"], str(legacy))
+
+    def test_action_admin_agent_resout_les_memes_chemins(self):
+        self._ecrire_env(
+            [
+                "FABHOME_DATA_PATH=./data",
+                "FABINVENTORY_DATA_PATH=./docker-data/data",
+            ]
+        )
+
+        resultat = self._lancer("admin-agent")
+
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        appel = self._appel_agent()
+        self.assertEqual(
+            appel["env"]["FABHOME_DATA_PATH"],
+            str(self.install / "FabHome" / "data"),
+        )
+        self.assertEqual(
+            appel["env"]["FABINVENTORY_DATA_PATH"],
+            str(self.install / "FabInventory" / "docker-data" / "data"),
+        )
+
+    def test_update_relance_l_agent_avec_le_helper_du_depot(self):
+        # Le helper qui tourne vient du dossier des scripts (avant git pull).
+        # Si le depot livre une version plus recente, c'est elle qui relance
+        # l'agent, sinon un ancien helper remettrait le mauvais montage.
+        script = SCRIPT.read_text(encoding="utf-8")
+        debut = script.index("run_update() {")
+        bloc = script[debut : script.index("\nrun_logs() {", debut)]
+        self.assertIn('helper_repo="${INSTALL_DIR}/fabsuite-ubuntu.sh"', bloc)
+        self.assertIn("admin-agent --env-file", bloc)
+        self.assertIn("admin-agent)", script)
+        self.assertIn("run_admin_agent()", script)
 
 
 class ComposeRacineFabInventoryTest(unittest.TestCase):

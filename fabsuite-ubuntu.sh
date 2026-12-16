@@ -39,7 +39,7 @@ NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-15-agent-chemins-v42"
+HELPER_VERSION="2026-12-16-agent-chemins-v43"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -118,6 +118,7 @@ Examples:
   ./fabsuite-ubuntu.sh reset-password --confirm
   ./fabsuite-ubuntu.sh reset-password --confirm --generate
   ./fabsuite-ubuntu.sh reset-suite-admin --confirm
+  ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
   ./fabsuite-ubuntu.sh logs Fabtrack
@@ -139,7 +140,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -4856,6 +4857,11 @@ ensure_admin_agent() {
   return 0
 }
 
+run_admin_agent() {
+  require_docker_compose
+  ensure_admin_agent
+}
+
 run_start() {
   require_docker_compose
   local failed=""
@@ -5031,7 +5037,23 @@ run_update() {
   for app in "${app_list[@]}"; do
     update_app "$app" || { echo "WARNING: [$app] update failed"; failed="$failed $app"; }
   done
-  ensure_admin_agent
+  # Le helper qui tourne vient du dossier des scripts, cree avant le git pull.
+  # Si le depot vient de livrer une version plus recente (par exemple v43 pour
+  # les chemins de l'agent), c'est elle qui relance l'agent : l'ancienne
+  # version ne doit pas remettre le mauvais montage.
+  local helper_repo="${INSTALL_DIR}/fabsuite-ubuntu.sh"
+  local version_repo=""
+  if [[ -f "$helper_repo" ]]; then
+    version_repo="$(grep -m1 '^HELPER_VERSION=' "$helper_repo" 2>/dev/null | cut -d'"' -f2 || true)"
+  fi
+  if [[ -n "$version_repo" && "$version_repo" != "$HELPER_VERSION" ]]; then
+    echo "[update] Helper du depot ${version_repo} (lance: ${HELPER_VERSION}) : relance de l'agent par cette version."
+    if ! bash "$helper_repo" admin-agent --env-file "$ENV_FILE"; then
+      echo "WARNING: [suite-admin] l'agent n'a pas pu etre relance par le helper ${version_repo}."
+    fi
+  else
+    ensure_admin_agent
+  fi
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -5216,6 +5238,9 @@ case "$ACTION" in
     ;;
   reset-suite-admin)
     run_reset_suite_admin
+    ;;
+  admin-agent)
+    run_admin_agent
     ;;
   install)
     run_install

@@ -4345,6 +4345,21 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.assertTrue(os.access(self.helper, os.X_OK))
         self.assertEqual(self.module_script.stat().st_mode & 0o777, 0o644)
 
+    def test_helper_local_plus_ancien_ne_retrograde_pas_le_serveur(self):
+        # Cache Windows non rafraichi : le helper local est v41, le serveur v43.
+        # L'upload des fichiers d'installation ne doit pas ecraser le serveur.
+        self.backend._local_helper_version = (
+            lambda: "2026-12-15-entretien-actions-v41"
+        )
+        avant = self.helper.read_text(encoding="utf-8")
+        self.sftp.puts.clear()
+
+        self.backend._upload_installer_files(str(self.scripts))
+
+        self.assertNotIn("fabsuite-ubuntu.sh", self._noms_envoyes())
+        self.assertEqual(self.helper.read_text(encoding="utf-8"), avant)
+        self.assertIn("suite_backup.py", self._noms_envoyes())
+
 
 class _SftpLocal:
     """SFTP minimal : copie locale, pour verifier les fichiers reellement envoyes."""
