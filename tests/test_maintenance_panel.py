@@ -55,7 +55,7 @@ class MaintenanceBackendTest(unittest.TestCase):
             "/dev/sda1 1000000 400000 600000 40% /\n"
         )
 
-    def _exec_capture(self, command, timeout_sec=180):
+    def _exec_capture(self, command, timeout_sec=180, **options):
         command = _sans_moteur(command)
         self.commands.append(command)
         if "docker system df --format" in command:
@@ -142,7 +142,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         self.assertIn("bash ./fabsuite-ubuntu.sh report", commandes)
 
     def test_etats_vides_et_erreurs_partielles_ne_bloquent_pas_le_statut(self):
-        def capture(command, timeout_sec=180):
+        def capture(command, timeout_sec=180, **options):
             command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
@@ -185,7 +185,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         self.assertIn("disk", data)
 
     def test_conteneurs_sortie_non_json_est_une_erreur_pas_un_etat_vide(self):
-        self.backend._exec_remote_capture = lambda command, timeout_sec=180: (
+        self.backend._exec_remote_capture = lambda command, timeout_sec=180, **options: (
             0,
             "CONTAINER ID   IMAGE   STATUS   NAMES\n",
         )
@@ -197,7 +197,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         self.assertEqual(data["count"], 0)
 
     def test_journal_vide_est_une_erreur(self):
-        self.backend._exec_remote_capture = lambda command, timeout_sec=180: (0, "")
+        self.backend._exec_remote_capture = lambda command, timeout_sec=180, **options: (0, "")
 
         data = self.backend._maintenance_journal()
 
@@ -206,7 +206,7 @@ class MaintenanceBackendTest(unittest.TestCase):
     def test_docker_df_json_est_lu_sans_fallback(self):
         appels = []
 
-        def capture(command, timeout_sec=180):
+        def capture(command, timeout_sec=180, **options):
             command = _sans_moteur(command)
             appels.append(command)
             if "docker system df --format" in command:
@@ -232,7 +232,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         self.assertFalse(any(cmd == "docker system df" for cmd in appels))
 
     def test_docker_df_tabulaire_utilise_le_fallback_compatibilite(self):
-        def capture(command, timeout_sec=180):
+        def capture(command, timeout_sec=180, **options):
             command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:
@@ -258,7 +258,7 @@ class MaintenanceBackendTest(unittest.TestCase):
         self.assertGreater(data["total_bytes"], 0)
 
     def test_docker_df_sortie_illisible_reste_affichable(self):
-        def capture(command, timeout_sec=180):
+        def capture(command, timeout_sec=180, **options):
             command = _sans_moteur(command)
             self.commands.append(command)
             if "docker system df --format" in command:

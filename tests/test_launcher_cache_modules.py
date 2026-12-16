@@ -46,6 +46,16 @@ def imports_premier_niveau(chemin):
     return modules
 
 
+def fichiers_installateur(source_gui):
+    """Fichiers envoyes par `_installer_local_files()` dans fabsuite_ssh_gui.py."""
+    bloc = re.search(
+        r"def _installer_local_files\(self\):(.*?)(?=\n    def )", source_gui, re.S
+    )
+    if bloc is None:
+        raise AssertionError("methode _installer_local_files introuvable")
+    return re.findall(r'_resolve_local_installer_file\(\s*"([^"]+)"', bloc.group(1))
+
+
 def besoin_de_rafraichir(manifeste, base, attendu, schema):
     """Reproduit la comparaison du manifeste de cache du script."""
     return (
@@ -112,7 +122,28 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 56)
+        self.assertEqual(int(schema.group(1)), 57)
+
+    def test_chaque_fichier_installateur_est_dans_le_cache(self):
+        # Le mode simple envoie ces fichiers au serveur : un fichier absent du
+        # cache Windows (requis ou optionnel) fait echouer l'etape « Envoyer
+        # les fichiers » avec « Fichier local manquant ».
+        fichiers = fichiers_installateur(self.source_gui)
+        self.assertIn("suite_entretien.py", fichiers)
+        cache = self.obligatoires + self.optionnels
+        oublies = [nom for nom in fichiers if nom not in cache]
+        self.assertEqual(
+            oublies,
+            [],
+            "Fichier(s) de _installer_local_files() absent(s) de "
+            "$requiredFiles / $optionalFiles de run_fabsuite_ssh.ps1 : "
+            + ", ".join(oublies),
+        )
+
+    def test_suite_entretien_est_un_fichier_obligatoire(self):
+        # envoye au serveur avec le helper : il doit etre dans le cache.
+        self.assertIn("suite_entretien.py", self.obligatoires)
+        self.assertNotIn("suite_entretien.py", self.optionnels)
 
     def test_suite_admin_est_un_fichier_obligatoire(self):
         # Le GUI l'envoie au serveur avant reset-suite-admin : sans lui dans
