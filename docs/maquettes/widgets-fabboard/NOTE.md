@@ -10,13 +10,15 @@ touché.
 
 | Fichier | Contenu |
 |---|---|
-| `index.html` / `00-planche-clair.png`, `00-planche-sombre.png` | Planche d'accueil : liens, choix, comparatif avant / après, 4 dispositions Missions |
+| `index.html` / `00-planche-clair.png`, `00-planche-sombre.png` | Planche d'accueil : liens, choix, comparatif avant / après, 6 dispositions Missions |
 | `01-tableau-de-bord-avant.html` / `-clair.png`, `-sombre.png` | Tableau de bord TV actuel reproduit (sombre par défaut), mêmes données que la capture |
 | `02-tableau-de-bord-apres.html` / `-clair.png`, `-sombre.png` | Mêmes widgets à la charte Suite, thème clair ou sombre au choix |
 | `03-missions-avant-apres.html` / `-clair.png`, `-sombre.png` | **Proposition A** — deux colonnes compactes (capture réelle de Steven puis proposition) |
 | `05-missions-proposition-b.html` / `-clair.png`, `-sombre.png` | **Proposition B** — liste unique triée par urgence avec filtres |
 | `06-missions-proposition-c.html` / `-clair.png`, `-sombre.png` | **Proposition C** — tableau compact en colonnes |
 | `07-missions-proposition-d.html` / `-clair.png`, `-sombre.png` | **Proposition D** — sections empilées (En cours en bandeau, À faire en grille) |
+| `08-missions-proposition-e.html` / `-clair.png`, `-sombre.png` | **Proposition E** — la mission chaude en grand (3 cartes prioritaires puis liste compacte) |
+| `09-missions-proposition-f.html` / `-clair.png`, `-sombre.png` | **Proposition F** — une colonne par catégorie (version par catégorie, faute d'auteurs dans les données) |
 | `04-autres-apps.html` / `-clair.png`, `-sombre.png` | Déclinaison sur FabHome, FabTrack, PretGo et FabInventory |
 | `assets/missions-avant-capture-steven.png` | Capture d'origine de Steven (16/12) |
 | `theme.js` | Sélecteur de thème Clair / Sombre (bouton en bas à droite, choix gardé dans le navigateur) |
@@ -44,7 +46,7 @@ dépôt par chemins relatifs.
 - Chaque app garde son accent d'identité dans les deux thèmes : violet
   FabBoard, jaune FabHome, vert FabTrack, bleu PretGo, corail FabInventory.
 
-## Widget Missions : quatre dispositions, mêmes données d'essai
+## Widget Missions : six dispositions, mêmes données d'essai
 
 Les 10 missions d'essai sont identiques partout (7 « À faire », 3 « En cours »,
 doublon « Réparer imprimante Ender 3 », badge de retard en jours). Aucune
@@ -72,6 +74,24 @@ logique de dédoublonnage n'est proposée.
   *Apporte* : aucune colonne vide, largeur utilisée de bout en bout.
   *Coûte* : sur un widget étroit la grille retombe à deux colonnes et la
   hauteur augmente ; un peu plus de défilement vertical.
+- **Proposition E — La mission chaude en grand.** En haut, les 3 missions les
+  plus en retard en grosses cartes (titre 19 px, badge rouge, catégorie,
+  auteur) ; en dessous, les 7 autres en liste compacte. Les 3 missions du haut
+  sont retirées de la liste du bas (3 + 7 = 10, aucune répétition).
+  *Apporte* : l'urgence saute aux yeux sur la TV ; le doublon apparaît en grand
+  avec deux catégories et deux auteurs.
+  *Coûte* : il faut comprendre que la liste du bas est « le reste » ; widget
+  plus haut et classement qui bouge avec les données.
+- **Proposition F — Une colonne par catégorie.** Cinq colonnes : Maintenance,
+  Approvisionnement, Formation, Organisation, Sans catégorie ; chaque carte
+  garde son état, son badge de retard et son auteur. Version par catégorie et
+  non par personne : les données d'essai ne donnent un auteur que pour 2
+  missions sur 10 (Préparateur A et B), donc des colonnes par personne
+  donneraient 1 / 1 / 8.
+  *Apporte* : on voit ce qui pèse sur chaque domaine ; le doublon tombe dans
+  deux colonnes différentes.
+  *Coûte* : colonnes très inégales (4 catégories à 1 carte, « Sans catégorie »
+  à 6) ; l'état n'est plus lisible par colonne, il faut lire chaque carte.
 
 ## Choix de design communs
 
