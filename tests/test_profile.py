@@ -169,8 +169,16 @@ class SelecteurRenduTests(unittest.TestCase):
         self.assertIn(b".fs-profil", css.data)
         self.assertIn(b"data-fs-profil", js.data)
         self.assertIn(b".fs-verrou", css.data)
+        self.assertIn(b".fs-sortie", css.data)
         self.assertIn("Le poste sera verrouillé.".encode("utf-8"), js.data)
+        self.assertIn(
+            "Le poste est verrouillé. La session est fermée.".encode("utf-8"),
+            js.data,
+        )
         self.assertIn(b"data-fs-quitter-poste", js.data)
+        self.assertIn(b"data-fs-sortie", js.data)
+        self.assertIn(b"sso_logout_url", js.data)
+        self.assertIn(b"login_url", js.data)
         self.assertIn(b"fabsuite:brouillon:", js.data)
         css.close()
         js.close()

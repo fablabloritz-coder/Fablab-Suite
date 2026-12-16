@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-16 — « Quitter le poste » reste sur la page avec un message
+
+**Objectif** : après confirmation de « Quitter le poste », ne plus renvoyer vers `/admin/login` ; rester sur la page en cours avec un message qui dit que le poste est verrouillé et la session fermée, sur les cinq applications.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : `/admin/logout` répond en JSON quand la requête le demande (`Accept: application/json` ou `X-Requested-With`). La session d'administration est vidée et le cookie commun supprimé comme avant ; le jeton CSRF de la page est conservé, sans aucun marqueur admin, pour que les écritures protégées redemandent la connexion au lieu d'un formulaire expiré. La réponse porte `login_url` (avec `next` interne validé), `sso_url` et `sso_logout_url` si le SSO est réellement actif. Le GET classique garde son 302 vers `/admin/login?deconnexion=1`.
+- `FabInventory/FabInventory/app.py` : `/admin/logout` applique la même réponse JSON (session vidée, cookie commun supprimé, `next` validé par `_safe_internal_next`).
+- `fabsuite_core/static/profil.js` et `profil.css` (cinq copies) : la confirmation envoie la déconnexion en arrière-plan, vide les brouillons, laisse la page affichée et montre un bandeau « Le poste est verrouillé. La session est fermée. » avec boutons Connexion et Fermer. Le menu repasse en non connecté (« Se connecter » avec retour sur la page courante, FabDesk si configuré) ; sur un poste de comptoir, le formulaire de déclaration reste en place et le lien devient « Connexion administrateur » ; sur le lanceur FabHome, le compte devient le bouton « Connexion ». En SSO actif, la fin de session fournisseur est conservée.
+- Gabarits FabInventory `base.html` et `admin/base_admin.html` : le menu admin et « Quitter le poste » basculent vers le bouton « Connexion » déjà prévu par le gabarit.
+- Tests : `tests/test_auth_sessions.py` et `tests/test_session_partagee.py` (réponse JSON, session fermée, jeton CSRF gardé, cookie partagé supprimé, page protégée qui redemande la connexion), `tests/test_profile.py`, `FabInventory/FabInventory/tests/test_profile_selector.py`, et `Fabtrack/tests/test_brouillon_navigateur.py` (Chromium : reste sur `/missions/`, bandeau, menu non connecté, brouillons vides, écriture refusée 401, bouton Connexion avec `next` qui ramène sur la page).
+- Captures Playwright Fabtrack : `docs/captures/session-poste/8-fabtrack-avant-quitter-poste.png` (avant, écran de connexion) et `9-fabtrack-apres-quitter-poste.png` (après, page Missions et bandeau).
+- Versions : FabHome 1.45.1, Fabtrack 2.28.1, PretGo 1.38.1, FabBoard 3.24.1, FabInventory 2.23.1 ; notes et changelogs README synchronisés.
+
+**Vérifié**
+- Contrat `contract_fabsuite`, tests ciblés racine (`test_profile`, `test_auth_sessions`, `test_session_partagee`), FabInventory (`test_profile_selector`, `test_session_policy`, `test_oidc_sso`), sélecteurs et OIDC des cinq apps : OK.
+- Preuve Chromium Fabtrack (`FABSUITE_E2E=1`) : rester sur `/missions/`, bandeau visible, menu non connecté, brouillons effacés, écriture anonyme refusée en 401, bouton Connexion avec `next=/missions/` qui ramène sur la page après reconnexion.
+- Captures relues à l'œil : avant (écran de connexion) et après (page Missions avec bandeau « Le poste est verrouillé. La session est fermée. » et bouton Connexion).
+
+**Non vérifié**
+- Les quatre autres applications ne sont pas capturées à l'œil ; leurs gabarits et sélecteurs sont couverts par les tests unitaires.
+- Session FabDesk active (SSO) : la fin de session fournisseur reste une redirection vers le fournisseur, non rejouée ici en navigateur ; en mode secours (fournisseur injoignable), la page reste affichée et aucune redirection fournisseur n'est proposée.
+- Parcours manuel sur `servlefchr` : non touché.
+
 ## 2026-12-16 — Agent des mots de passe : mise à jour applique le helper frais (v43, interface 2.55)
 
 **Objectif** : après la mise à jour du matin sur `servlefchr`, les cinq applications affichaient de nouveau « L'agent des mots de passe n'est pas installé sur le serveur ».

@@ -38,8 +38,9 @@
   <div class="d-flex align-items-center gap-3">
     <a href="/" class="text-light text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Retour inventaire</a>
     <span class="text-secondary small">|</span>
-    <span class="text-light small d-inline-flex align-items-center gap-2"><span class="fi-avatar" aria-hidden="true">{{ admin_initials }}</span>{{ admin_user }}</span>
+    <span class="text-light small d-inline-flex align-items-center gap-2" data-fs-compte-connecte><span class="fi-avatar" aria-hidden="true">{{ admin_initials }}</span>{{ admin_user }}</span>
     <a href="/admin/logout" class="btn btn-sm btn-outline-light" data-fs-quitter-poste>Quitter le poste</a>
+    <a href="{{ url_for('admin_login') }}" class="btn btn-sm btn-outline-light" data-fs-connexion hidden>Connexion</a>
   </div>
 </nav>
 

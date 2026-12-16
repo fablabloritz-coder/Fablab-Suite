@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.0"
+APP_VERSION = "2.23.1"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -2256,6 +2256,31 @@ def admin_login():
 
 @app.route("/admin/logout")
 def admin_logout():
+    accept = request.headers.get("Accept") or ""
+    wants_json = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or ("application/json" in accept and "text/html" not in accept)
+    )
+    if wants_json:
+        # Page laissee ouverte apres « Quitter le poste » : la session admin
+        # est fermee, mais le jeton CSRF reste valable pour que les ecritures
+        # protegees redemandent la connexion au lieu d'un formulaire expire.
+        token = session.get("_csrf_token")
+        from fabsuite_core.auth import _sso_logout_url
+
+        sso_logout_url = _sso_logout_url()
+        session.clear()
+        if token:
+            session["_csrf_token"] = token
+        target = _safe_internal_next(request.args.get("next")) or "/"
+        payload = {
+            "ok": True,
+            "message": "Le poste est verrouillé. La session est fermée.",
+            "login_url": url_for('admin_login', next=target),
+            "sso_url": None,
+            "sso_logout_url": sso_logout_url,
+        }
+        return delete_shared_session_cookie(jsonify(payload))
     session.clear()
     # Le marqueur demande au navigateur de vider les brouillons de saisie :
     # sur un poste partage, le suivant ne doit rien retrouver.

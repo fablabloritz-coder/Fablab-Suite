@@ -556,6 +556,42 @@ def _admin_login_url(next_url):
         return f"/admin/login?next={target}"
 
 
+def _sso_login_url(next_url):
+    """URL FabDesk si le SSO est configure, sinon ``None`` (sans reseau)."""
+    try:
+        from . import oidc
+
+        if oidc.configuration_depuis_env() is None:
+            return None
+        try:
+            return url_for("oidc_sso.login", next=next_url)
+        except Exception:
+            target = quote(next_url or "", safe="/")
+            return f"/oidc/login?next={target}"
+    except Exception:
+        return None
+
+
+def _sso_logout_url():
+    """Fin de session fournisseur, seulement si le SSO est reellement actif."""
+    try:
+        from . import oidc
+
+        config = oidc.configuration_depuis_env()
+        if config is None:
+            return None
+        try:
+            from . import sso_mode
+
+            if sso_mode.etat_actuel() != sso_mode.STATE_SSO:
+                return None
+        except Exception:
+            return None
+        return oidc.url_deconnexion(config)
+    except Exception:
+        return None
+
+
 def admin_required(view):
     """Protège une page ou une API d'administration.
 
@@ -1511,6 +1547,25 @@ def _build_blueprint(
     @bp.route("/logout")
     def logout():
         _audit("logout")
+        if _wants_json():
+            # Page laissée ouverte après « Quitter le poste » : la session
+            # d'administration est bien fermée (aucun marqueur conservé), mais
+            # le jeton CSRF reste valable pour que les écritures protégées
+            # redemandent la connexion au lieu d'un formulaire expiré.
+            token = session.get("_csrf_token")
+            sso_logout_url = _sso_logout_url()
+            session.clear()
+            if token:
+                session["_csrf_token"] = token
+            target = _safe_next(request.args.get("next")) or login_redirect
+            payload = {
+                "ok": True,
+                "message": "Le poste est verrouillé. La session est fermée.",
+                "login_url": url_for("fabsuite_admin.login", next=target),
+                "sso_url": _sso_login_url(target),
+                "sso_logout_url": sso_logout_url,
+            }
+            return delete_shared_session_cookie(jsonify(payload))
         session.clear()
         # Retour direct à l'écran de connexion ; le marqueur demande au
         # navigateur de vider les brouillons de saisie : sur un poste partagé,

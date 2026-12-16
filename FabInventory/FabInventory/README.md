@@ -304,6 +304,16 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.1 — 2026-12-16
+
+#### Quitter le poste sans redirection
+
+- « Quitter le poste » ferme toujours la session côté serveur, mais la page en cours reste affichée : un bandeau confirme « Le poste est verrouillé. La session est fermée. » avec un bouton Connexion qui ramène sur la même page après reconnexion.
+- L'en-tête remplace le menu compte admin et « Quitter le poste » par le bouton Connexion sans quitter la page ; les actions d'administration redemandent la connexion.
+- Les écritures protégées redemandent la connexion comme avant, y compris depuis la page laissée ouverte ; le jeton CSRF de la page est conservé sans marqueur d'administration.
+
+---
+
 ### v2.23.0 — 2026-12-16
 
 #### Accès admin réglable par action
