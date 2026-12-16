@@ -28,6 +28,7 @@ action imperative.
 - `tests/contract_fabsuite.py` (25 OK), `tests/test_session_partagee.py` (30 OK), `tests/test_security_common.py`, `tests/test_auth_sessions.py`, `tests/test_admin_agent.py`, `tests/test_admin_agent_chemins.py` OK ; `tests/test_suite_admin.py` OK sauf 3 tests `os.chown` (Windows).
 - FabTrack : suite complète 251/252 OK (seul `test_page_500_en_francais_sans_base` échoue sous Windows, `chmod 0o000` sans effet) ; `test_brouillon_saisie` OK ; Playwright `FABSUITE_E2E=1` : 401 → connexion → brouillon restauré → cookie commun supprimé → 401 → reconnexion → 201, captures 01–03 relues.
 - FabInventory : `test_schema_migrations`, `test_admin_roles`, `test_catalog_inventory_category`, `test_csrf_protection`, `test_session_isolation` (14 OK), `test_admin_accounts`, `test_admin_password_page`, `test_login_rate_limit`, `test_oidc_sso` OK. FabHome `test_auth_common` OK (`test_password_suite` : socket Unix absente sous Windows) ; FabBoard `test_contract_fabsuite`, `test_sso_mode`, `test_oidc_sso` OK ; PretGo `test_sso_mode`, `test_oidc_sso`, `contract_fabsuite.py` OK.
+- PR #411 vers `beta` (commit 7678033).
 
 ## 2026-12-16 — Intégration Pronote coupée par défaut dans toute la suite
 
