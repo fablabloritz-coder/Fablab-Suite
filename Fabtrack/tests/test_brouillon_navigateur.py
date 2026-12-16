@@ -24,7 +24,13 @@ from unittest.mock import patch
 
 import app as app_module
 import models
-from fabsuite_core.auth import AdminAuth, AuditLog
+from fabsuite_core.auth import (
+    AdminAuth,
+    AuditLog,
+    init_shared_admin_session,
+    shared_session_cookie_name,
+    shared_session_enabled,
+)
 
 try:
     from playwright.sync_api import sync_playwright
@@ -42,6 +48,38 @@ CAPTURES = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "docs", "captures", "beta-2026-12-12",
 )
+SECRET_PARTAGE = "secret-e2e-session-partagee-0123456789"
+
+
+def _enregistrer_session_partagee():
+    """Enregistre la garde commune avant la première requête du serveur E2E.
+
+    Flask refuse before_request une fois l'application lancée ; le module est
+    importé avant le démarrage du serveur. La garde ne fait rien sans secret :
+    le secret n'est posé que le temps de l'enregistrement, puis pendant le test
+    qui vérifie la suppression du cookie commun par une autre application.
+    """
+    deja = any(
+        getattr(fonction, "__name__", "") == "_sync_shared_admin"
+        for fonction in app_module.app.before_request_funcs.get(None, [])
+    )
+    if not deja and not shared_session_enabled():
+        os.environ["FABSUITE_SESSION_SECRET"] = SECRET_PARTAGE
+        try:
+            init_shared_admin_session(app_module.app, app_name="fabtrack")
+        finally:
+            os.environ.pop("FABSUITE_SESSION_SECRET", None)
+    # En production, init_admin_auth enregistre la session partagée avant la
+    # garde CSRF ; on replace la garde au même endroit.
+    fonctions = app_module.app.before_request_funcs.get(None, [])
+    noms = [getattr(fonction, "__name__", "") for fonction in fonctions]
+    if "_sync_shared_admin" in noms and "_protect_csrf" in noms:
+        synchro = fonctions.pop(noms.index("_sync_shared_admin"))
+        noms = [getattr(fonction, "__name__", "") for fonction in fonctions]
+        fonctions.insert(noms.index("_protect_csrf"), synchro)
+
+
+_enregistrer_session_partagee()
 
 
 def _chromium_du_cache():
@@ -161,10 +199,16 @@ class BrouillonNavigateurTests(unittest.TestCase):
         page.click("button[type=submit]")
         page.wait_for_load_state("networkidle")
 
-    def _missions(self):
+    def _missions(self, titre=None):
         db = models.get_db()
         try:
-            return db.execute("SELECT COUNT(*) AS n FROM missions").fetchone()["n"]
+            if titre is None:
+                return db.execute(
+                    "SELECT COUNT(*) AS n FROM missions"
+                ).fetchone()["n"]
+            return db.execute(
+                "SELECT COUNT(*) AS n FROM missions WHERE titre = ?", (titre,)
+            ).fetchone()["n"]
         finally:
             db.close()
 
@@ -497,6 +541,117 @@ class BrouillonNavigateurTests(unittest.TestCase):
             finally:
                 db.close()
 
+
+    def test_visiteur_connexion_puis_validation_avec_csrf_actif(self):
+        """Signalé par Steven : visiteur, connexion, brouillon restauré, validation.
+
+        Le contrôle CSRF reste actif (`TESTING=False`) et la session partagée
+        de la suite aussi : après la première reconnexion, le cookie commun est
+        supprimé comme le ferait une autre application ouverte dans le
+        navigateur. La validation redemande alors la connexion au lieu de
+        répondre « Jeton CSRF manquant ou invalide », restaure la saisie, puis
+        aboutit avec le jeton de la nouvelle session.
+        """
+        titre = TITRE + " (visiteur)"
+        capture_dir = os.environ.get("FABSUITE_CAPTURE_DIR")
+        if capture_dir:
+            os.makedirs(capture_dir, exist_ok=True)
+        ancien_testing = app_module.app.config.get("TESTING", False)
+        page = self.browser.new_page(viewport={"width": 1440, "height": 900})
+        try:
+            app_module.app.config["TESTING"] = False
+            with patch.dict(
+                os.environ, {"FABSUITE_SESSION_SECRET": SECRET_PARTAGE}
+            ):
+                page.goto(self.base + "/missions/")
+                page.wait_for_load_state("networkidle")
+                _fermer_fenetres(page)
+                page.click("button:has-text('Nouvelle mission')")
+                page.wait_for_selector("#modalMission.show")
+                page.fill("#missionTitre", titre)
+                page.fill("#missionDesc", DESC)
+                page.wait_for_timeout(700)
+
+                # Visiteur : la validation demande la connexion admin.
+                page.evaluate(
+                    """() => {
+                      document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                      document.querySelector('#missionSaveBtn').click();
+                    }"""
+                )
+                page.wait_for_url("**/admin/login**", timeout=20000)
+                self._connexion(page)
+                page.wait_for_url("**/missions/**", timeout=20000)
+                page.wait_for_selector("#modalMission.show", timeout=10000)
+                self.assertEqual(page.input_value("#missionTitre"), titre)
+                self.assertEqual(page.input_value("#missionDesc"), DESC)
+                self.assertEqual(self._missions(titre), 0)
+                if capture_dir:
+                    page.screenshot(
+                        path=os.path.join(capture_dir, "01-brouillon-restaure.png"),
+                        full_page=True,
+                    )
+
+                # Une autre application de la suite supprime le cookie commun.
+                nom_cookie = shared_session_cookie_name()
+                self.assertTrue(
+                    any(c["name"] == nom_cookie for c in page.context.cookies())
+                )
+                page.context.clear_cookies(name=nom_cookie)
+
+                # La validation redemande la connexion, sans refus CSRF.
+                page.evaluate(
+                    """() => {
+                      document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                      document.querySelector('#missionSaveBtn').click();
+                    }"""
+                )
+                page.wait_for_url("**/admin/login**", timeout=20000)
+                self._connexion(page)
+                page.wait_for_url("**/missions/**", timeout=20000)
+                page.wait_for_selector("#modalMission.show", timeout=10000)
+                self.assertEqual(page.input_value("#missionTitre"), titre)
+                self.assertEqual(self._missions(titre), 0)
+                if capture_dir:
+                    page.screenshot(
+                        path=os.path.join(
+                            capture_dir,
+                            "02-brouillon-restaure-cookie-commun-supprime.png",
+                        ),
+                        full_page=True,
+                    )
+
+                # Validation : la mission part avec le jeton de la nouvelle
+                # session.
+                with page.expect_response(
+                    lambda r: "/missions/api/create" in r.url
+                    and r.request.method == "POST",
+                    timeout=15000,
+                ) as reponse:
+                    page.evaluate(
+                        """() => {
+                          document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                          document.querySelector('#missionSaveBtn').click();
+                        }"""
+                    )
+                self.assertEqual(reponse.value.status, 201)
+                page.wait_for_timeout(1200)
+                self.assertFalse(page.locator("#modalMission.show").count())
+                self.assertEqual(self._missions(titre), 1)
+                if capture_dir:
+                    page.screenshot(
+                        path=os.path.join(capture_dir, "03-mission-creee.png"),
+                        full_page=True,
+                    )
+        finally:
+            app_module.app.config["TESTING"] = ancien_testing
+            page.close()
+            db = models.get_db()
+            try:
+                db.execute("DELETE FROM missions WHERE titre = ?", (titre,))
+                db.commit()
+            finally:
+                db.close()
 
     def test_quitter_le_poste_confirme_coupe_la_session_et_vide_les_brouillons(self):
         """« Quitter le poste » : Annuler garde tout ; confirmer reste sur la page."""

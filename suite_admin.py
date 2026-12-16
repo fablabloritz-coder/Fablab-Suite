@@ -31,6 +31,7 @@ import sqlite3
 import stat
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -564,7 +565,7 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
         except (TypeError, ValueError):
             previous_version = 0
     new_version = previous_version + 1
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
     result = {
         "app": app,
@@ -728,6 +729,11 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         connection.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('auth_epoch', ?)",
             (str(new_epoch),),
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO app_meta (key, value) "
+            "VALUES ('auth_epoch_changed_at', ?)",
+            (str(time.time()),),
         )
         try:
             connection.commit()

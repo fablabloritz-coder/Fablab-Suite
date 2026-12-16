@@ -439,6 +439,9 @@ class CinqBasesTest(unittest.TestCase):
                 check_password_hash(contenu["password_hash"], "nouveau-pass"), app
             )
             self.assertEqual(contenu["session_version"], 2, app)
+            self.assertRegex(
+                contenu["password_changed_at"], r"\.\d{6}\+00:00$", app
+            )
             self.assertEqual(
                 len(list(dossier.glob("admin_auth.json.bak-*"))), 1, app
             )
@@ -457,6 +460,7 @@ class CinqBasesTest(unittest.TestCase):
                 for ligne in connexion.execute("SELECT key, value FROM app_meta")
             }
             self.assertEqual(meta["auth_epoch"], "2")
+            self.assertGreater(float(meta["auth_epoch_changed_at"]), 0)
             self.assertEqual(
                 connexion.execute("SELECT COUNT(*) FROM materiels").fetchone()[0],
                 1,
@@ -669,6 +673,7 @@ class FabInventoryResetTest(unittest.TestCase):
                 for ligne in connexion.execute("SELECT key, value FROM app_meta")
             }
             self.assertEqual(meta["auth_epoch"], "1")
+            self.assertGreater(float(meta["auth_epoch_changed_at"]), 0)
             self.assertEqual(meta["admin_password_is_default"], "1")
             audit = connexion.execute(
                 "SELECT action, username, ip FROM audit_log"
