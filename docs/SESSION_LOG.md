@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Brouillon FabTrack restauré : validation CSRF après connexion
+
+**Objectif** : corriger le refus « Jeton CSRF manquant ou invalide » après connexion admin sur une mission saisie en visiteur, sans désactiver ni affaiblir la protection CSRF, dans les cinq applications.
+
+**Cause**
+- Socle `fabsuite_core/auth.py` commun aux cinq apps : avec `FABSUITE_SESSION_SECRET`, une application ouverte dont la version n'était pas dans le cookie commun (`v`) supprimait ce cookie et vidait la session locale (`_drop`), y compris `_csrf_token`. La requête d'enregistrement suivante était alors refusée en 403 CSRF au lieu de demander la connexion (401 / redirection). Depuis le reset `reset-suite-admin`, les cinq apps ont `session_version > 0` : une simple visite sur une autre app du même canal (FabHome, notifications, `/api/status`…) déclenchait le défaut.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : `_drop` conserve `_csrf_token` dans la session vidée (401 / redirection vers `/admin/login?next=...`, mauvais jeton toujours refusé 403) ; `AdminAuth.credential_changed_at()` lit `password_changed_at` (microsecondes, UTC) ; `init_shared_admin_session(..., changed_at_getter=...)` ; une app absente de `v` et déjà réinitialisée est liée si le cookie a été émis après son dernier changement de mot de passe, sinon refus comme avant ; les gardes ne font rien sans secret et lisent le magasin de l'app à chaque requête.
+- FabInventory : `auth_epoch_changed_at` dans `app_meta` (écrit par `_bump_auth_epoch`, `suite_admin._reset_fabinventory`), migration 19, `SCHEMA_VERSION` 19.
+- `suite_admin.py` : `password_changed_at` des resets JSON en microsecondes ; `auth_epoch_changed_at` écrit au reset FabInventory.
+- Tests : `tests/test_session_partagee.py` (liaison avant/après reset, date inconnue, jeton CSRF conservé avec CSRF actif, lecture des dates), `tests/test_suite_admin.py` (microsecondes, `auth_epoch_changed_at`), `FabInventory/tests/test_session_isolation.py` (liaison/refus par date, migration 19), `Fabtrack/tests/test_mission_csrf_reconnexion.py` (visiteur → 401 → connexion → 201 ; cookie commun supprimé → 401 → reconnexion → 201, `TESTING=False`), scénario Playwright `test_visiteur_connexion_puis_validation_avec_csrf_actif` (`Fabtrack/tests/test_brouillon_navigateur.py`) et captures `Fabtrack/docs/captures/csrf-reconnexion/`.
+
+**Limites**
+- Le défaut venait du socle partagé : les cinq apps étaient concernées et sont corrigées par le même changement.
+- Les fichiers `admin_auth.json` antérieurs gardent `password_changed_at` à la seconde près jusqu'à leur prochain reset (fenêtre < 1 s).
+- Serveur bêta (`servlefchr`) et serveur du lycée non touchés ; tests Linux (docker, `os.chown`, `fcntl`, socket de l'agent) non exécutés sous Windows.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 OK), `tests/test_session_partagee.py` (30 OK), `tests/test_security_common.py`, `tests/test_auth_sessions.py`, `tests/test_admin_agent.py`, `tests/test_admin_agent_chemins.py` OK ; `tests/test_suite_admin.py` OK sauf 3 tests `os.chown` (Windows).
+- FabTrack : suite complète 251/252 OK (seul `test_page_500_en_francais_sans_base` échoue sous Windows, `chmod 0o000` sans effet) ; `test_brouillon_saisie` OK ; Playwright `FABSUITE_E2E=1` : 401 → connexion → brouillon restauré → cookie commun supprimé → 401 → reconnexion → 201, captures 01–03 relues.
+- FabInventory : `test_schema_migrations`, `test_admin_roles`, `test_catalog_inventory_category`, `test_csrf_protection`, `test_session_isolation` (14 OK), `test_admin_accounts`, `test_admin_password_page`, `test_login_rate_limit`, `test_oidc_sso` OK. FabHome `test_auth_common` OK (`test_password_suite` : socket Unix absente sous Windows) ; FabBoard `test_contract_fabsuite`, `test_sso_mode`, `test_oidc_sso` OK ; PretGo `test_sso_mode`, `test_oidc_sso`, `contract_fabsuite.py` OK.
+
 ## 2026-12-16 — Intégration Pronote coupée par défaut dans toute la suite
 
 **Objectif** : après la réponse d'Index Education sur l'API Pronote non documentée, couper tous les canaux sortants et l'affichage lié à Pronote dans PretGo, FabBoard, FabHome et le centre de contrôle/GUI, sans supprimer le code, les routes, les tables ni les données, et en gardant une réactivation simple.
