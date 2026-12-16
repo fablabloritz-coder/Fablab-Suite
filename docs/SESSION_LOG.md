@@ -6,6 +6,29 @@ action imperative.
 
 ---
 
+## 2026-12-16 — Slides FabBoard : plus de redemande du mot de passe admin à chaque modification
+
+**Objectif** : une fois l'admin déverrouillé pour les réglages, enchaîner ajout, édition, réordonnancement et suppression de slides sans redemander le mot de passe à chaque changement, jusqu'à la fin de la fenêtre de 30 min ; les autres actions protégées et l'accès non déverrouillé restent inchangés.
+
+**Cause**
+- Le déverrouillage admin (`admin_unlocked_at`) ne vivait que dans la session locale de chaque app. Avec `FABSUITE_SESSION_SECRET`, la session locale est reconstruite depuis le cookie commun signé quand elle est perdue ou sur une autre app ; `_sync_shared_admin` y remettait l'heure de connexion comme heure de déverrouillage. Passé 30 min depuis le login, chaque écriture redemandait donc le mot de passe, et une confirmation sur une app n'ouvrait pas la fenêtre sur les autres.
+- Côté navigateur, `acces.js` ne répondait qu'à la requête rejetée en cours : les autres requêtes parallèles déjà parties en 403 (par ex. les PUT en série de `saveParametres()`) rouvraient le dialogue en file après une confirmation pourtant réussie.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : le cookie commun signé porte le champ `a` (heure du dernier déverrouillage admin) ; `_sync_shared_admin` reprend la plus récente entre la session locale et le cookie ; borne toujours `deverrouillage_admin_valide()` (30 min, non rallongée).
+- `fabsuite_core/static/acces.js` (cinq copies identiques) : après une confirmation réussie, la file de requêtes en attente rejoue sans redemander le mot de passe et les requêtes rejetées dans les 5 s qui suivent (403 sans jeton) sont retentées une fois sans jeton ; le jeton de préflight n'est ajouté que s'il existe ; téléchargements rejoués dans la même fenêtre.
+- Restent protégés comme avant : accès anonyme/non déverrouillé, actions sensibles (suppression de toutes les slides, démo), exports, saisie du mot de passe PretGo pour la liste rouge (`nouveau_pret.html`) et confirmation volontaire ; le dialogue revient dès que la fenêtre de 30 min est expirée.
+- Tests : `tests/test_session_partagee.py` (cookie `a`, session locale reconstruite, expiration 31 min), `FabBoard/tests/test_access_policy.py` (`test_admin_deverrouille_enchaine_les_modifications_de_slides`), scénario Playwright `test_reglages_et_demande_de_mot_de_passe_fabboard` étendu (édition, création, suppression enchaînées sans dialogue ; 2 PUT simultanés après expiration → 1 seule confirmation, `[200, 200]`) et captures `docs/captures/acces-admin/14-...` et `15-...`.
+
+**Limites**
+- Serveur bêta (`servlefchr`) et serveur du lycée non touchés ; la bêta doit être reconstruite depuis le GUI pour prendre le correctif. Si la demande venait de la bêta non reconstruite après PR #404, la mise à jour reste nécessaire.
+- Tests exécutés sous Windows uniquement ; les autres apps ne sont couvertes que par le socle commun et le scénario Playwright `test_acces_admin`.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 OK), `tests/test_session_partagee.py` (31 OK), `tests/test_auth_sessions.py` (36 OK), FabBoard `test_access_policy` (6 OK), `node --check` sur les cinq `acces.js`, `git diff --check`.
+- Playwright `tests/e2e/test_acces_admin.py` : 6 tests OK, captures 14 et 15 relues.
+- PR #412 vers `beta` (commit 1ef81ba).
+
 ## 2026-12-16 — Brouillon FabTrack restauré : validation CSRF après connexion
 
 **Objectif** : corriger le refus « Jeton CSRF manquant ou invalide » après connexion admin sur une mission saisie en visiteur, sans désactiver ni affaiblir la protection CSRF, dans les cinq applications.

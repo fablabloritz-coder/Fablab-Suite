@@ -2570,8 +2570,21 @@ def init_shared_admin_session(
         )
         # La session partagée vient d'une identification réussie : la zone
         # des réglages s'ouvre pour la fenêtre de 30 min à partir de cette
-        # identification, puis se reverrouille.
-        if not session.get(_UNLOCK_KEY):
+        # identification, puis se reverrouille. Une confirmation admin
+        # publiée dans le cookie commun (champ ``a``) est reprise : elle
+        # reste bornée par la même fenêtre, même si la session locale de
+        # l'application a été reconstruite à partir du cookie commun.
+        def _horodatage(valeur):
+            try:
+                return float(valeur or 0)
+            except (TypeError, ValueError):
+                return 0.0
+
+        partage = _horodatage(data.get("a"))
+        courant = _horodatage(session.get(_UNLOCK_KEY))
+        if partage > courant:
+            session[_UNLOCK_KEY] = partage
+        elif not courant:
             session[_UNLOCK_KEY] = issued or now
         if not session.get(_LAST_ACTIVITY_KEY):
             session[_LAST_ACTIVITY_KEY] = now
@@ -2594,6 +2607,15 @@ def init_shared_admin_session(
             "l": time.time(),
             "n": secrets.token_hex(8),
         }
+        # Horodatage du dernier déverrouillage admin (connexion, déverrouillage
+        # des réglages ou confirmation de mot de passe). Il ne rallonge rien :
+        # chaque application le compare à la même fenêtre de 30 minutes.
+        try:
+            debloque = float(session.get(_UNLOCK_KEY) or 0)
+        except (TypeError, ValueError):
+            debloque = 0.0
+        if debloque > 0:
+            payload["a"] = debloque
         response.set_cookie(
             nom,
             encode_shared_session(payload),
