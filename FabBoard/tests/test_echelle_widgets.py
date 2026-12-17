@@ -57,6 +57,8 @@ class EchelleServeurTest(unittest.TestCase):
         self.assertEqual(self.api.normaliser_echelle('0x10'), '1')
         self.assertEqual(self.api.normaliser_echelle('-1'), '0.5')
         self.assertEqual(self.api.normaliser_echelle('0.505'), '0.51')
+        # Suffixe précédé de nombreux espaces : retrait linéaire, pas de regex.
+        self.assertEqual(self.api.normaliser_echelle(' ' * 10000 + '×'), '1')
 
     def test_valeurs_invalides_retombent_sur_1(self):
         for valeur in ('abc', '', None, True, False, float('nan'), float('inf')):

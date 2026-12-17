@@ -42,7 +42,10 @@ def normaliser_echelle(valeur):
         nombre = float(valeur)
     else:
         texte = str(valeur).strip().lower().replace(',', '.')
-        texte = re.sub(r'\s*[x×]$', '', texte).strip()
+        # Retrait linéaire d'un éventuel suffixe « x » ou « × » : pas de regex
+        # sur une chaîne utilisateur (risque de ralentissement sur les espaces).
+        if texte.endswith(('x', '×')):
+            texte = texte[:-1].rstrip()
         if not _ECHELLE_TEXTE.fullmatch(texte):
             return '1'
         nombre = float(texte)

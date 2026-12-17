@@ -109,7 +109,9 @@ function normaliserEchelle(valeur) {
     }
     let texte = String(valeur).trim().toLowerCase().replace(',', '.');
     // Retire un éventuel suffixe « x » ou « × » (ex. « 1.25x »).
-    texte = texte.replace(/\s*[x×]$/, '').trim();
+    if (texte.endsWith('x') || texte.endsWith('×')) {
+        texte = texte.slice(0, -1).trimEnd();
+    }
     if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(texte)) return 1;
     const nombre = Number(texte);
     if (!Number.isFinite(nombre)) return 1;
