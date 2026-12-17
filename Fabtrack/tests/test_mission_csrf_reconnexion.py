@@ -181,6 +181,44 @@ class MissionCsrfReconnexionTests(unittest.TestCase):
         self.assertEqual(valide.status_code, 201)
         self.assertEqual(self._missions_titrees("Mission parcours CSRF"), 1)
 
+    def test_epingle_exige_le_jeton_csrf(self):
+        """L'épinglage est une écriture POST : jeton CSRF strict, comme le reste."""
+        self._connexion(self.client)
+        page = self.client.get("/missions/")
+        jeton = _meta(page.get_data(as_text=True))
+        self.assertTrue(jeton)
+
+        creation = self.client.post(
+            "/missions/api/create",
+            json={"titre": "Mission épingle CSRF"},
+            headers={"X-CSRF-Token": jeton},
+        )
+        self.assertEqual(creation.status_code, 201, creation.data)
+        mission_id = creation.get_json()["data"]["id"]
+
+        sans_jeton = self.client.post(
+            f"/missions/api/{mission_id}/epingle", json={"epingle": 1}
+        )
+        self.assertEqual(sans_jeton.status_code, 403)
+        self.assertEqual(
+            sans_jeton.get_json()["error"], "Jeton CSRF manquant ou invalide"
+        )
+
+        mauvais = self.client.post(
+            f"/missions/api/{mission_id}/epingle",
+            json={"epingle": 1},
+            headers={"X-CSRF-Token": "jeton-invalide"},
+        )
+        self.assertEqual(mauvais.status_code, 403)
+
+        valide = self.client.post(
+            f"/missions/api/{mission_id}/epingle",
+            json={"epingle": 1},
+            headers={"X-CSRF-Token": jeton},
+        )
+        self.assertEqual(valide.status_code, 200, valide.data)
+        self.assertEqual(valide.get_json()["data"]["epingle"], 1)
+
     def test_cookie_partage_supprime_puis_reconnexion_et_validation(self):
         """Cookie commun supprimé par une autre app : 401, reconnexion, 201."""
         self._connexion(self.client)

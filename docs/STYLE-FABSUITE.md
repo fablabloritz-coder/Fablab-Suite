@@ -162,3 +162,75 @@ Une application les charge avec une seule ligne :
 
 Le fichier existe dans les cinq copies de `fabsuite_core` (FabHome, Fabtrack, PretGo, FabBoard, FabInventory).
 Charger ce fichier ne change aucun rendu tant que l'application n'utilise pas les variables `--fs-*`.
+
+## 11. Widget Missions de FabBoard (disposition G)
+
+11.1. Le widget « Missions Fabtrack » de FabBoard s'appelle widget Missions. Il
+affiche en haut un bandeau **« Missions chaudes »** de **1 à 3 cartes**
+grandes, puis le reste des missions en tableau compact. Référence :
+`docs/maquettes/widgets-fabboard/10-missions-proposition-g.html` (branche de
+maquette, PR #413). Écarts assumés du code réel par rapport à la maquette :
+la grille est adaptative (1, 2 ou 3 colonnes au lieu de 3 fixes), l'icône est
+une épingle `bi-pin-angle` (et non une étoile de démo), et la lecture reste en
+seul sens sur FabBoard (l'épingle se pose dans FabTrack).
+
+11.2. **Nombre adaptatif** : le bandeau montre le nombre exact de missions
+chaudes retenues (1, 2 ou 3), jamais de carte vide. Avec une seule carte, elle
+occupe toute la largeur du bandeau ; avec deux ou trois, la grille passe à 2
+ou 3 colonnes égales (`missions-chaudes--1`, `--2`, `--3`). Sans aucune mission
+chaude, un message remplace le bandeau.
+
+11.3. **Critère par défaut : Épinglées + Mix.** Les missions actives épinglées
+passent en tête, classées par le mix, jusqu'à 3. Le mix complète ensuite le
+bandeau avec les missions actives de score strictement positif, jusqu'à 3 au
+total. Sans aucune mission épinglée, le mix décide seul. Les missions
+terminées sont toujours exclues du bandeau. Une mission **non épinglée** sans
+échéance ni urgence a un score 0 : elle reste dans le tableau et ne complète
+jamais un bandeau incomplet (une mission épinglée reste en tête, même avec un
+score 0).
+
+11.4. **Formule du mix**, par mission active :
+- +3 si elle est en retard ou si son échéance est dans 7 jours ou moins ;
+- +2 si son échéance est entre 8 et 30 jours ;
+- +2 si sa priorité est « Urgente » ;
+- +1 si sa priorité est « Haute ».
+
+11.5. **Égalités** : à score égal, la mission la plus en retard passe devant,
+puis la plus urgente, puis l'ordre de la liste reçue de FabTrack.
+
+11.6. **Bandeau** : chaque carte chaude montre la catégorie (pastille et point
+de couleur), le titre en **19 px** (base TV), l'urgence si elle est renseignée
+(Urgente ou Haute), l'échéance (rouge en retard, jaune aujourd'hui ou dans
+7 jours, neutre au-delà), la description sur 2 lignes au plus, la dernière
+étape avec son auteur (pastille d'initiales et nom), et l'icône épingle si la
+mission est épinglée.
+
+11.7. **Tableau compact** : colonnes **Mission, Catégorie, État, Dernière
+étape, Retard**. La colonne État porte le statut (À faire, En cours, Terminé)
+et l'urgence. La colonne Retard porte le retard, l'échéance proche ou la date
+neutre, et « — » sans échéance. Les missions du bandeau ne sont jamais
+répétées dans le tableau. Le réglage `nombre_max` limite le nombre de lignes
+du tableau.
+
+11.8. **Icône épingle** : icône `bi-pin-angle` (vide) ou `bi-pin-angle-fill`
+(épinglée), sur pastille douce jaune. Côté FabTrack, la colonne `epingle`
+(entier 0/1, défaut 0) est modifiable depuis la carte par un bouton cliquable
+(`aria-pressed`, focus clavier visible, toast de confirmation) et depuis la
+fenêtre de détail ; l'accès suit la règle poste ou admin et le motif CSRF
+habituel. Côté FabBoard, l'icône est en lecture seule, sur les cartes chaudes
+et sur la ligne du tableau quand la mission est épinglée.
+
+11.9. **Thème du widget (Clair / Sombre)** : chaque widget peut choisir son
+affichage avec la clé de configuration `theme` (`clair` ou `sombre`). Le widget
+Missions est le seul à l'appliquer pour l'instant ; son défaut est `sombre`,
+comme le tableau de bord TV actuel. Le thème clair reprend la charte Suite
+(fond `#ffffff`, sections `#f6f7f9`, texte `#292d30`) ; le thème sombre reprend
+les contrastes de la maquette G (fond `#191d24`, sections `#101318`, cartes
+`#262c37`, texte `#f2f3f5`, texte secondaire `#a3aab8`, bordures `#2b313b`).
+
+11.10. **Convention réutilisable** : la racine d'un widget pose
+`fs-widget-theme-clair` ou `fs-widget-theme-sombre` et n'utilise que les jetons
+`--fs-w-*` définis dans `FabBoard/static/css/widgets-theme.css`. Un widget
+n'écrit aucune couleur de fond en dur ; il suffit de poser la classe pour
+hériter des deux thèmes. La feuille est chargée par le tableau de bord et la
+page Slides.

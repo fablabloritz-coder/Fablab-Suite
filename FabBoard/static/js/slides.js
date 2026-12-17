@@ -1505,11 +1505,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
         titre: 'Missions Fabtrack',
         fields: [
             { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'nombre_max', label: 'Nombre max par colonne', type: 'number', default: 10, min: 1, max: 50 },
+            { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
             { key: 'afficher_dependances', label: "Afficher les missions dépendantes d'un service", type: 'checkbox', default: true },
+            { key: 'theme', label: 'Affichage', type: 'select', options: [
+                { value: 'sombre', label: 'Sombre (par défaut)' },
+                { value: 'clair', label: 'Clair' }
+            ], default: 'sombre' },
             ECHELLE_FIELD
         ]
     },
@@ -1644,11 +1648,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
         titre: 'Missions Fabtrack',
         fields: [
             { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'nombre_max', label: 'Nombre max par colonne', type: 'number', default: 10, min: 1, max: 50 },
+            { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
             { key: 'afficher_dependances', label: "Afficher les missions dépendantes d'un service", type: 'checkbox', default: true },
+            { key: 'theme', label: 'Affichage', type: 'select', options: [
+                { value: 'sombre', label: 'Sombre (par défaut)' },
+                { value: 'clair', label: 'Clair' }
+            ], default: 'sombre' },
             ECHELLE_FIELD
         ]
     }

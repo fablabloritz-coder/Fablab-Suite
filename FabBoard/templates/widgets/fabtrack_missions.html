@@ -1,165 +1,476 @@
-<div class="widget widget-fabtrack-missions" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions">
-    <h3><i class="bi bi-check2-square"></i> Missions</h3>
-    <div class="missions-kanban js-missions-kanban">
-        <div style="color: #475569;">Chargement...</div>
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}">
+    <h3 class="missions-widget-entete">
+        <i class="bi bi-check2-square" aria-hidden="true"></i>
+        <span class="missions-widget-titre">Missions</span>
+        <span class="missions-resume js-missions-resume"></span>
+    </h3>
+    <div class="missions-corps js-missions-corps">
+        <div class="missions-chargement">Chargement...</div>
     </div>
 </div>
 
 <style>
-.widget-fabtrack-missions {
+/* Widget Missions — disposition G : bandeau de 1 à 3 missions chaudes puis
+   tableau compact. Toutes les couleurs viennent des jetons --fs-w-* posés par
+   `widgets-theme.css` (fs-widget-theme-clair / fs-widget-theme-sombre). */
+.widget.widget-fabtrack-missions {
     height: 100%;
+    width: 100%;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 0.4rem;
+    padding: 0;
+    background: var(--fs-w-surface);
+    color: var(--fs-w-text);
+    border-radius: inherit;
 }
-.widget-fabtrack-missions h3 {
-    flex-shrink: 0;
-}
-.widget-fabtrack-missions .missions-kanban {
-    display: grid;
-    gap: 0.4rem;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-}
-.widget-fabtrack-missions .missions-col {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    border-radius: 8px;
-    overflow: hidden;
-}
-.widget-fabtrack-missions .missions-col-header {
-    font-size: calc(0.7rem * var(--ws, 1));
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 0.4em 0.6em;
-    display: flex;
-    align-items: center;
-    gap: 0.4em;
-}
-.widget-fabtrack-missions .missions-count {
-    margin-left: auto;
-    background: rgba(255,255,255,0.1);
-    padding: 0 0.45em;
-    border-radius: 9999px;
-    font-size: 0.85em;
-}
-.widget-fabtrack-missions .col-todo .missions-col-header { background: rgba(99,102,241,0.15); color: #a5b4fc; }
-.widget-fabtrack-missions .col-doing .missions-col-header { background: rgba(249,115,22,0.15); color: #fdba74; }
-.widget-fabtrack-missions .col-done .missions-col-header { background: rgba(34,197,94,0.15); color: #86efac; }
 
-.widget-fabtrack-missions .missions-col-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0.3rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-.widget-fabtrack-missions .mission-card {
-    background: var(--mission-card-bg, rgba(255,255,255,0.05));
-    border-radius: 6px;
-    padding: 0.4em 0.5em;
-    border-left: 4px solid transparent;
-}
-.widget-fabtrack-missions .mission-card.prio-haute {
-    border-left-color: #f59e0b;
-}
-.widget-fabtrack-missions .mission-card.prio-urgente {
-    border-left-color: #ef4444;
-}
-.widget-fabtrack-missions .mission-meta {
+.widget.widget-fabtrack-missions h3.missions-widget-entete {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: 0.35em;
-    margin-bottom: 0.15em;
+    gap: calc(0.45rem * var(--ws, 1));
+    margin: 0;
+    padding: calc(0.55rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
+    border-bottom: 1px solid var(--fs-w-border);
+    background: transparent;
+    color: var(--fs-w-text);
+    font-size: calc(0.8rem * var(--ws, 1));
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
-.widget-fabtrack-missions .mission-category {
+
+.widget.widget-fabtrack-missions h3.missions-widget-entete > .bi {
+    color: var(--fs-w-accent);
+    font-size: calc(0.95rem * var(--ws, 1));
+}
+
+.widget.widget-fabtrack-missions .missions-widget-titre {
+    white-space: nowrap;
+}
+
+.widget.widget-fabtrack-missions .missions-resume {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: calc(0.3rem * var(--ws, 1));
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.widget.widget-fabtrack-missions .missions-corps {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.5rem * var(--ws, 1));
+    padding: calc(0.55rem * var(--ws, 1));
+    scrollbar-width: thin;
+    scrollbar-color: var(--fs-w-border-strong) transparent;
+}
+
+.widget-fabtrack-missions .missions-chargement {
+    color: var(--fs-w-muted);
+    font-size: calc(0.78rem * var(--ws, 1));
+    padding: 0.8rem;
+    text-align: center;
+}
+
+.widget-fabtrack-missions .missions-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 1.2rem;
+    color: var(--fs-w-muted);
+    font-size: calc(0.8rem * var(--ws, 1));
+    text-align: center;
+}
+
+.widget-fabtrack-missions .missions-empty .bi {
+    font-size: calc(1.4rem * var(--ws, 1));
+    color: var(--fs-w-accent);
+}
+
+/* ── Pastilles ── */
+.widget-fabtrack-missions .fs-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.3em;
-    font-size: calc(0.56rem * var(--ws, 1));
+    height: calc(23px * var(--ws, 1));
+    padding: 0 calc(9px * var(--ws, 1));
+    border-radius: 999px;
+    font-size: calc(11.5px * var(--ws, 1));
     font-weight: 700;
-    border: 1px solid rgba(148,163,184,0.4);
-    border-radius: 9999px;
-    padding: 0.08em 0.45em;
-    color: #cbd5e1;
-    background: rgba(15, 23, 42, 0.25);
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--pill-fg, var(--fs-w-text));
+    background: var(--pill-bg, var(--fs-w-pill-neutre-bg));
 }
+
+.widget-fabtrack-missions .fs-pill .bi {
+    font-size: calc(12px * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .pill-blue { --pill-bg: var(--fs-w-pill-blue-bg); --pill-fg: var(--fs-w-pill-blue-fg); }
+.widget-fabtrack-missions .pill-violet { --pill-bg: var(--fs-w-pill-violet-bg); --pill-fg: var(--fs-w-pill-violet-fg); }
+.widget-fabtrack-missions .pill-coral { --pill-bg: var(--fs-w-pill-coral-bg); --pill-fg: var(--fs-w-pill-coral-fg); }
+.widget-fabtrack-missions .pill-yellow { --pill-bg: var(--fs-w-pill-yellow-bg); --pill-fg: var(--fs-w-pill-yellow-fg); }
+.widget-fabtrack-missions .pill-neutre { --pill-bg: var(--fs-w-pill-neutre-bg); --pill-fg: var(--fs-w-pill-neutre-fg); }
+.widget-fabtrack-missions .pill-red {
+    --pill-bg: var(--fs-w-pill-red-bg);
+    --pill-fg: var(--fs-w-pill-red-fg);
+    box-shadow: inset 0 0 0 1px var(--fs-w-pill-red-ring);
+}
+.widget-fabtrack-missions .fs-pill.pill-cat {
+    background: var(--cat-bg, var(--fs-w-pill-neutre-bg));
+    color: var(--cat-strong, var(--fs-w-muted));
+}
+
+.widget-fabtrack-missions .cat-maintenance { --cat-strong: var(--fs-w-yellow-strong); --cat-bg: var(--fs-w-yellow-bg); }
+.widget-fabtrack-missions .cat-approvisionnement { --cat-strong: var(--fs-w-blue-strong); --cat-bg: var(--fs-w-blue-bg); }
+.widget-fabtrack-missions .cat-formation { --cat-strong: var(--fs-w-coral-strong); --cat-bg: var(--fs-w-coral-bg); }
+.widget-fabtrack-missions .cat-organisation { --cat-strong: var(--fs-w-violet-strong); --cat-bg: var(--fs-w-violet-bg); }
+.widget-fabtrack-missions .cat-neutre { --cat-strong: var(--fs-w-muted); --cat-bg: var(--fs-w-pill-neutre-bg); }
+
 .widget-fabtrack-missions .mission-category-dot {
-    width: 0.52em;
-    height: 0.52em;
+    width: 0.55em;
+    height: 0.55em;
+    flex: 0 0 0.55em;
     border-radius: 50%;
-    flex: 0 0 0.52em;
+    display: inline-block;
 }
-.widget-fabtrack-missions .mission-titre {
-    font-size: calc(0.72rem * var(--ws, 1));
-    font-weight: 600;
-    color: #e2e8f0;
-}
-.widget-fabtrack-missions .mission-desc {
-    font-size: calc(0.63rem * var(--ws, 1));
-    color: #94a3b8;
-    margin-top: 0.15em;
-    line-height: 1.3;
-}
-.widget-fabtrack-missions .mission-step {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.3em;
-    margin-top: 0.15em;
-}
-.widget-fabtrack-missions .mission-step-body {
-    min-width: 0;
-}
-.widget-fabtrack-missions .mission-step-author {
-    color: #cbd5e1;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
-/* Pastille d'auteur : initiales et anneau de couleur, sans photo distante
-   (FabBoard n'a pas d'accès garanti aux images statiques de Fabtrack). */
-.widget-fabtrack-missions .mission-avatar {
-    width: calc(1.2rem * var(--ws, 1));
-    height: calc(1.2rem * var(--ws, 1));
-    flex: 0 0 calc(1.2rem * var(--ws, 1));
-    border-radius: 50%;
-    border: 2px solid var(--avatar-color, #64748b);
-    background: rgba(148, 163, 184, 0.12);
-    color: var(--avatar-color, #cbd5e1);
+
+/* ── Icône épingle (affichage TV en lecture seule) ── */
+.widget-fabtrack-missions .mission-epingle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: calc(0.48rem * var(--ws, 1));
-    font-weight: 700;
+    width: calc(26px * var(--ws, 1));
+    height: calc(26px * var(--ws, 1));
+    flex: 0 0 calc(26px * var(--ws, 1));
+    border-radius: 999px;
+    border: 1px solid var(--fs-w-pin-border);
+    background: var(--fs-w-pin-bg);
+    color: var(--fs-w-pin-fg);
+    font-size: calc(13px * var(--ws, 1));
     line-height: 1;
-    letter-spacing: 0.02em;
-    user-select: none;
 }
-.widget-fabtrack-missions .mission-footer {
-    margin-top: 0.2em;
+.widget-fabtrack-missions .mission-epingle--ligne {
+    width: calc(22px * var(--ws, 1));
+    height: calc(22px * var(--ws, 1));
+    flex-basis: calc(22px * var(--ws, 1));
+    font-size: calc(11px * var(--ws, 1));
+}
+
+/* ── Sections ── */
+.widget-fabtrack-missions .missions-section {
+    background: var(--fs-w-bg);
+    border: 1px solid var(--fs-w-border);
+    border-radius: 10px;
+    padding: calc(0.45rem * var(--ws, 1));
+    min-width: 0;
+}
+
+.widget-fabtrack-missions .missions-section-entete {
     display: flex;
+    align-items: center;
     gap: 0.4em;
+    padding: 0 calc(0.1rem * var(--ws, 1));
+    font-size: calc(0.68rem * var(--ws, 1));
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--fs-w-danger-strong);
+}
+
+.widget-fabtrack-missions .missions-section-entete .bi {
+    font-size: calc(0.8rem * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .missions-section-entete--neutre {
+    color: var(--fs-w-muted);
+}
+
+.widget-fabtrack-missions .missions-compte {
+    margin-left: auto;
+    height: calc(21px * var(--ws, 1));
+    min-width: calc(24px * var(--ws, 1));
+    padding: 0 calc(7px * var(--ws, 1));
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(0.68rem * var(--ws, 1));
+    font-weight: 700;
+    background: var(--fs-w-surface);
+    border: 1px solid var(--fs-w-border);
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Bandeau des missions chaudes (1 à 3 cartes, grille adaptative) ── */
+.widget-fabtrack-missions .missions-chaudes {
+    display: grid;
+    gap: calc(0.45rem * var(--ws, 1));
+    margin-top: calc(0.45rem * var(--ws, 1));
+    align-items: stretch;
+}
+.widget-fabtrack-missions .missions-chaudes--1 { grid-template-columns: minmax(0, 1fr); }
+.widget-fabtrack-missions .missions-chaudes--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.widget-fabtrack-missions .missions-chaudes--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.widget-fabtrack-missions .missions-chaud-vide {
+    margin-top: calc(0.45rem * var(--ws, 1));
+    border: 1px dashed var(--fs-w-border-strong);
+    border-radius: 9px;
+    padding: calc(0.65rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--fs-w-muted);
+    font-size: calc(12px * var(--ws, 1));
+    line-height: 1.4;
+}
+.widget-fabtrack-missions .missions-chaud-vide .bi {
+    color: var(--fs-w-accent);
+    font-size: calc(0.9rem * var(--ws, 1));
+    flex-shrink: 0;
+}
+
+/* ── Cartes missions chaudes ── */
+.widget-fabtrack-missions .mission {
+    background: var(--fs-w-card);
+    border: 1px solid var(--fs-w-border);
+    border-left: 3px solid var(--cat-strong, var(--fs-w-accent));
+    border-radius: 9px;
+    padding: calc(0.45rem * var(--ws, 1)) calc(0.55rem * var(--ws, 1));
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.2rem * var(--ws, 1));
+    min-width: 0;
+}
+
+.widget-fabtrack-missions .mission--grande {
+    padding: calc(0.7rem * var(--ws, 1)) calc(0.8rem * var(--ws, 1));
+    gap: calc(0.3rem * var(--ws, 1));
+    border-radius: 11px;
+    border-left-width: 4px;
+}
+
+.widget-fabtrack-missions .mission-haut {
+    display: flex;
+    align-items: center;
+    gap: calc(0.4rem * var(--ws, 1));
     flex-wrap: wrap;
 }
-.widget-fabtrack-missions .mission-echeance {
-    font-size: calc(0.55rem * var(--ws, 1));
-    padding: 0.1em 0.4em;
-    border-radius: 4px;
-    font-weight: 600;
+
+.widget-fabtrack-missions .mission--grande .mission-haut .fs-pill {
+    height: calc(24px * var(--ws, 1));
+    padding: 0 calc(10px * var(--ws, 1));
+    font-size: calc(11.5px * var(--ws, 1));
 }
-.widget-fabtrack-missions .ech-late  { background: rgba(239,68,68,0.2); color: #f87171; }
-.widget-fabtrack-missions .ech-today { background: rgba(245,158,11,0.2); color: #fbbf24; }
-.widget-fabtrack-missions .ech-soon  { background: rgba(251,191,36,0.15); color: #fcd34d; }
-.widget-fabtrack-missions .ech-ok    { background: rgba(148,163,184,0.1); color: #94a3b8; }
-.widget-fabtrack-missions .missions-empty {
-    text-align: center;
-    color: #475569;
-    font-size: calc(0.7rem * var(--ws, 1));
-    padding: 0.5em;
+
+.widget-fabtrack-missions .mission-retard {
+    margin-left: auto;
+}
+.widget-fabtrack-missions .mission-haut > .mission-epingle:last-child {
+    margin-left: auto;
+}
+
+.widget-fabtrack-missions .mission-titre {
+    font-size: calc(13px * var(--ws, 1));
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--fs-w-text);
+    overflow-wrap: anywhere;
+}
+
+.widget-fabtrack-missions .mission--grande .mission-titre {
+    font-size: calc(19px * var(--ws, 1));
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+}
+
+.widget-fabtrack-missions .mission-desc {
+    font-size: calc(11.5px * var(--ws, 1));
+    line-height: 1.35;
+    color: var(--fs-w-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.widget-fabtrack-missions .mission--grande .mission-desc {
+    font-size: calc(12.5px * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .mission-etape {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    min-width: 0;
+    margin-top: calc(0.1rem * var(--ws, 1));
+    font-size: calc(11px * var(--ws, 1));
+    line-height: 1.3;
+    color: var(--fs-w-muted);
+}
+
+.widget-fabtrack-missions .mission--grande .mission-etape {
+    font-size: calc(12px * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .mission-etape .bi {
+    flex-shrink: 0;
+    font-size: 1em;
+}
+
+.widget-fabtrack-missions .etape-texte {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.widget-fabtrack-missions .etape-auteur {
+    color: var(--fs-w-text);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.widget-fabtrack-missions .mission-avatar {
+    width: calc(20px * var(--ws, 1));
+    height: calc(20px * var(--ws, 1));
+    flex: 0 0 calc(20px * var(--ws, 1));
+    border-radius: 50%;
+    border: 2px solid var(--avatar-color, #64748b);
+    background: var(--fs-w-avatar-bg);
+    color: var(--avatar-color, var(--fs-w-avatar-fg));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(8.5px * var(--ws, 1));
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    user-select: none;
+}
+
+.widget-fabtrack-missions .mission--grande .mission-avatar {
+    width: calc(24px * var(--ws, 1));
+    height: calc(24px * var(--ws, 1));
+    flex-basis: calc(24px * var(--ws, 1));
+    font-size: calc(9.5px * var(--ws, 1));
+}
+
+/* ── Tableau compact du reste des missions ── */
+.widget-fabtrack-missions .missions-table-corps {
+    padding-top: calc(0.35rem * var(--ws, 1));
+    overflow-x: auto;
+}
+
+.widget-fabtrack-missions .missions-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: calc(12px * var(--ws, 1));
+    color: var(--fs-w-text);
+}
+
+.widget-fabtrack-missions .missions-table th {
+    text-align: left;
+    font-size: calc(10px * var(--ws, 1));
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--fs-w-muted);
+    padding: calc(0.4rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
+    border-bottom: 1px solid var(--fs-w-border);
+    white-space: nowrap;
+}
+
+.widget-fabtrack-missions .missions-table td {
+    padding: calc(0.35rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
+    border-bottom: 1px solid var(--fs-w-border);
+    vertical-align: middle;
+}
+
+.widget-fabtrack-missions .missions-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.widget-fabtrack-missions .missions-table tbody tr:hover {
+    background: var(--fs-w-hover);
+}
+
+.widget-fabtrack-missions .missions-table .titre-ligne {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.widget-fabtrack-missions .missions-table .titre {
+    font-size: calc(12.5px * var(--ws, 1));
+    font-weight: 700;
+    color: var(--fs-w-text);
+    line-height: 1.25;
+}
+
+.widget-fabtrack-missions .missions-table .desc {
+    font-size: calc(11px * var(--ws, 1));
+    color: var(--fs-w-muted);
+    margin-top: 1px;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.widget-fabtrack-missions .missions-table .fs-pill {
+    height: calc(21px * var(--ws, 1));
+    padding: 0 calc(8px * var(--ws, 1));
+    font-size: calc(10.5px * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .missions-table .etat-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+
+.widget-fabtrack-missions .missions-table .etape {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 360px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: calc(11px * var(--ws, 1));
+    color: var(--fs-w-muted);
+}
+
+.widget-fabtrack-missions .missions-table .etape .mission-avatar {
+    width: calc(19px * var(--ws, 1));
+    height: calc(19px * var(--ws, 1));
+    flex-basis: calc(19px * var(--ws, 1));
+    font-size: calc(8px * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .missions-table .retard {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.widget-fabtrack-missions .missions-vide {
+    color: var(--fs-w-muted);
 }
 </style>
 
@@ -168,9 +479,12 @@
     const root = document.getElementById('widget-fabtrack-missions-{{ widget_id }}');
     if (!root) return;
 
-    const kanban = root.querySelector('.js-missions-kanban');
+    const corps = root.querySelector('.js-missions-corps');
+    const resumeEl = root.querySelector('.js-missions-resume');
+    if (!corps) return;
+
     const config = {{ config | tojson | safe }};
-    const maxItems = config.nombre_max || 10;
+    const maxItems = Math.max(1, parseInt(config.nombre_max, 10) || 10);
     const showTodo = config.afficher_a_faire !== false;
     const showDoing = config.afficher_en_cours !== false;
     const showDone = config.afficher_termine === true;
@@ -186,16 +500,9 @@
         || config.afficher_dependances === 'false'
     );
 
-    const cols = [];
-    if (showTodo) cols.push({ key: 'a_faire', label: 'À faire', icon: 'bi-circle', cls: 'col-todo' });
-    if (showDoing) cols.push({ key: 'en_cours', label: 'En cours', icon: 'bi-play-circle', cls: 'col-doing' });
-    if (showDone) cols.push({ key: 'termine', label: 'Terminé', icon: 'bi-check-circle', cls: 'col-done' });
-
-    kanban.style.gridTemplateColumns = 'repeat(' + (cols.length || 1) + ', 1fr)';
-
     function esc(v) {
         const d = document.createElement('div');
-        d.textContent = v || '';
+        d.textContent = v == null ? '' : v;
         return d.innerHTML;
     }
 
@@ -209,8 +516,17 @@
         'maintenance': '#f9dd70',
         'pedagogie': '#caade5',
         'communication': '#75c4ed',
+        'approvisionnement': '#75c4ed',
+        'formation': '#fea087',
+        'organisation': '#caade5',
     };
     const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+    const CATEGORY_CLASSES = {
+        'maintenance': 'cat-maintenance',
+        'approvisionnement': 'cat-approvisionnement',
+        'formation': 'cat-formation',
+        'organisation': 'cat-organisation',
+    };
 
     function normaliserNom(value) {
         return String(value || '').trim().toLocaleLowerCase('fr-FR')
@@ -227,24 +543,139 @@
         return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
     }
 
-    function echeanceHtml(dateStr) {
-        if (!dateStr) return '';
-        try {
-            const d = new Date(dateStr);
-            const now = new Date();
-            now.setHours(0, 0, 0, 0);
-            const diff = Math.round((d - now) / 86400000);
-            let cls = 'ech-ok', txt = '';
-            if (diff < 0) { cls = 'ech-late'; txt = 'En retard (' + Math.abs(diff) + 'j)'; }
-            else if (diff === 0) { cls = 'ech-today'; txt = "Aujourd'hui"; }
-            else if (diff <= 3) { cls = 'ech-soon'; txt = 'Dans ' + diff + 'j'; }
-            else { txt = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); }
-            return '<span class="mission-echeance ' + cls + '">\u{1F4C5} ' + txt + '</span>';
-        } catch (e) { return ''; }
+    function categoryClass(name) {
+        const cle = normaliserNom(name);
+        return CATEGORY_CLASSES[cle] || 'cat-neutre';
     }
 
-    // Auteur de la dernière étape : initiales + anneau de couleur. Le nom
-    // complet reste affiché à côté pour rester lisible sans survol sur une TV.
+    // ── Échéance et score Mix (mêmes règles que la maquette G) ──
+    const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+                  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+    function parserDate(dateStr) {
+        const raw = String(dateStr || '').slice(0, 10);
+        const p = raw.split('-');
+        if (p.length !== 3) return null;
+        const annee = parseInt(p[0], 10);
+        const mois = parseInt(p[1], 10);
+        const jour = parseInt(p[2], 10);
+        if (!annee || !mois || !jour) return null;
+        const d = new Date(annee, mois - 1, jour);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    function joursEcheance(m) {
+        const d = parserDate(m && m.date_echeance);
+        if (!d) return null;
+        const maintenant = new Date();
+        const aujourdhui = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+        return Math.round((d - aujourdhui) / 86400000);
+    }
+
+    function retardJours(m) {
+        const j = joursEcheance(m);
+        return j !== null && j < 0 ? -j : 0;
+    }
+
+    function scoreMix(m) {
+        let score = 0;
+        const j = joursEcheance(m);
+        if (j !== null) {
+            if (j <= 7) score += 3;          // en retard ou échéance dans 7 jours
+            else if (j <= 30) score += 2;    // échéance dans 30 jours
+        }
+        const priorite = Number(m.priorite) || 0;
+        if (priorite === 2) score += 2;      // Urgente
+        else if (priorite === 1) score += 1; // Haute
+        return score;
+    }
+
+    function estTerminee(m) {
+        return m.statut === 'termine';
+    }
+
+    // Ordre de la liste d'origine : dernier départage du Mix.
+    let ordreListe = {};
+
+    function cmpMix(a, b) {
+        const sa = scoreMix(a);
+        const sb = scoreMix(b);
+        if (sa !== sb) return sb - sa;
+        const ra = retardJours(a);
+        const rb = retardJours(b);
+        if (ra !== rb) return rb - ra;
+        const pa = Number(a.priorite) || 0;
+        const pb = Number(b.priorite) || 0;
+        if (pa !== pb) return pb - pa;
+        const ia = Object.prototype.hasOwnProperty.call(ordreListe, a.id)
+            ? ordreListe[a.id] : Number.MAX_SAFE_INTEGER;
+        const ib = Object.prototype.hasOwnProperty.call(ordreListe, b.id)
+            ? ordreListe[b.id] : Number.MAX_SAFE_INTEGER;
+        if (ia !== ib) return ia - ib;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
+    }
+
+    function cmpReste(a, b) {
+        const ta = estTerminee(a) ? 1 : 0;
+        const tb = estTerminee(b) ? 1 : 0;
+        if (ta !== tb) return ta - tb;
+        return cmpMix(a, b);
+    }
+
+    // ── Pastilles et contenus ──
+    function pillUrgence(m) {
+        if (Number(m.priorite) === 2) {
+            return '<span class="fs-pill pill-red"><i class="bi bi-fire" aria-hidden="true"></i> Urgente</span>';
+        }
+        if (Number(m.priorite) === 1) {
+            return '<span class="fs-pill pill-yellow"><i class="bi bi-arrow-up-circle" aria-hidden="true"></i> Haute</span>';
+        }
+        return '';
+    }
+
+    function dateCourte(dateStr) {
+        const p = String(dateStr || '').slice(0, 10).split('-');
+        const mois = parseInt(p[1], 10);
+        if (p.length !== 3 || !mois || mois < 1 || mois > 12) return String(dateStr || '');
+        return parseInt(p[2], 10) + ' ' + MOIS[mois - 1];
+    }
+
+    function badgeEcheance(m, classeSup) {
+        const j = joursEcheance(m);
+        if (j === null) return '';
+        const cls = 'fs-pill ' + (classeSup || '');
+        if (estTerminee(m)) {
+            return '<span class="' + cls + ' pill-neutre"><i class="bi bi-calendar-check" aria-hidden="true"></i> '
+                + esc(dateCourte(m.date_echeance)) + '</span>';
+        }
+        if (j < 0) {
+            return '<span class="' + cls + ' pill-red"><i class="bi bi-calendar-x" aria-hidden="true"></i> En retard (' + (-j) + ' j)</span>';
+        }
+        if (j === 0) {
+            return '<span class="' + cls + ' pill-yellow"><i class="bi bi-calendar-event" aria-hidden="true"></i> Aujourd\'hui</span>';
+        }
+        if (j <= 7) {
+            return '<span class="' + cls + ' pill-yellow"><i class="bi bi-calendar-event" aria-hidden="true"></i> Dans ' + j + ' j</span>';
+        }
+        return '<span class="' + cls + ' pill-neutre"><i class="bi bi-calendar-event" aria-hidden="true"></i> '
+            + esc(dateCourte(m.date_echeance)) + '</span>';
+    }
+
+    function pillCategorie(m) {
+        if (!m.categorie_nom) return '';
+        const couleur = categoryColor(m.categorie_nom);
+        return '<span class="fs-pill pill-cat ' + categoryClass(m.categorie_nom) + '">'
+            + '<span class="mission-category-dot" style="background:' + couleur + ';" aria-hidden="true"></span>'
+            + esc(m.categorie_nom) + '</span>';
+    }
+
+    function epingleHtml(m, grande) {
+        if (Number(m.epingle) !== 1) return '';
+        return '<span class="mission-epingle ' + (grande ? 'mission-epingle--grande' : 'mission-epingle--ligne')
+            + '" title="Mission épinglée" aria-label="Mission épinglée">'
+            + '<i class="bi bi-pin-angle-fill" aria-hidden="true"></i></span>';
+    }
+
     const AVATAR_COLORS = ['#60a5fa', '#a78bfa', '#f472b6', '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
 
     function avatarInitials(nom) {
@@ -269,6 +700,18 @@
             + '" title="Ajoutée par ' + escAttr(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
     }
 
+    function etapeContenu(m) {
+        const texte = m.derniere_etape_texte || '';
+        const auteur = m.derniere_etape_auteur_nom || '';
+        if (!texte && !auteur) return '';
+        let html = '';
+        if (auteur) html += avatarHtml(auteur);
+        html += '<i class="bi bi-clock-history" aria-hidden="true"></i>';
+        if (texte) html += '<span class="etape-texte">' + esc(texte) + '</span>';
+        if (auteur) html += '<span class="etape-auteur">— ' + esc(auteur) + '</span>';
+        return html;
+    }
+
     // Meme marqueur que le widget « Dependances externes » : `service_id` cote
     // Fabtrack, avec repli sur `depend_service_externe` puis `service_nom`
     // pour les payloads anciens ou un service supprime.
@@ -280,65 +723,158 @@
         return String(mission.service_nom || '').trim() !== '';
     }
 
-    function hexToRgba(hex, alpha) {
-        const h = (hex || '').replace('#', '');
-        if (h.length !== 6) return 'rgba(148,163,184,' + alpha + ')';
-        const r = parseInt(h.slice(0, 2), 16);
-        const g = parseInt(h.slice(2, 4), 16);
-        const b = parseInt(h.slice(4, 6), 16);
-        return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+    function carteChaude(m) {
+        const contenuEtape = etapeContenu(m);
+        const etape = contenuEtape
+            ? '<div class="mission-etape">' + contenuEtape + '</div>'
+            : '<div class="mission-etape"><i class="bi bi-clock-history" aria-hidden="true"></i>'
+              + '<span class="etape-texte">Aucune étape enregistrée</span></div>';
+        return '<article class="mission mission--grande mission-chaude ' + categoryClass(m.categorie_nom)
+            + '" data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '">'
+            + '<div class="mission-haut">'
+            + pillCategorie(m)
+            + pillUrgence(m)
+            + epingleHtml(m, true)
+            + badgeEcheance(m, 'mission-retard')
+            + '</div>'
+            + '<div class="mission-titre">' + esc(m.titre) + '</div>'
+            + (m.description ? '<div class="mission-desc">' + esc(m.description) + '</div>' : '')
+            + etape
+            + '</article>';
+    }
+
+    function ligneTable(m) {
+        let etatCls = 'pill-blue';
+        let etatIcon = 'bi-circle';
+        let etatLabel = 'À faire';
+        if (estTerminee(m)) {
+            etatCls = 'pill-neutre';
+            etatIcon = 'bi-check-circle';
+            etatLabel = 'Terminé';
+        } else if (m.statut === 'en_cours') {
+            etatCls = 'pill-coral';
+            etatIcon = 'bi-play-circle';
+            etatLabel = 'En cours';
+        }
+        const etat = '<span class="fs-pill ' + etatCls + '"><i class="bi ' + etatIcon + '" aria-hidden="true"></i> '
+            + etatLabel + '</span>';
+        const catCell = pillCategorie(m) || '<span class="missions-vide">—</span>';
+        const echeanceCell = badgeEcheance(m, '') || '<span class="missions-vide">—</span>';
+        const contenuEtape = etapeContenu(m);
+        const etapeCell = contenuEtape
+            ? '<span class="etape">' + contenuEtape + '</span>'
+            : '<span class="missions-vide">—</span>';
+        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '">'
+            + '<td><div class="titre-ligne"><span class="titre">' + esc(m.titre) + '</span>'
+            + epingleHtml(m, false) + '</div>'
+            + (m.description ? '<div class="desc">' + esc(m.description) + '</div>' : '') + '</td>'
+            + '<td>' + catCell + '</td>'
+            + '<td><div class="etat-cell">' + etat + pillUrgence(m) + '</div></td>'
+            + '<td>' + etapeCell + '</td>'
+            + '<td class="retard">' + echeanceCell + '</td>'
+            + '</tr>';
+    }
+
+    function missionVisible(m) {
+        if (!m) return false;
+        if (m.statut === 'termine') return showDone;
+        if (m.statut === 'en_cours') return showDoing;
+        if (m.statut === 'a_faire' || !m.statut) return showTodo;
+        return false;
+    }
+
+    function resumeHtml(retenues) {
+        let aFaire = 0;
+        let enCours = 0;
+        let enRetard = 0;
+        retenues.forEach(function (m) {
+            if (m.statut === 'en_cours') enCours += 1;
+            else if (!estTerminee(m)) aFaire += 1;
+            if (!estTerminee(m) && retardJours(m) > 0) enRetard += 1;
+        });
+        let html = '';
+        if (showTodo) {
+            html += '<span class="fs-pill pill-blue"><i class="bi bi-circle" aria-hidden="true"></i> À faire ' + aFaire + '</span>';
+        }
+        if (showDoing) {
+            html += '<span class="fs-pill pill-coral"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours ' + enCours + '</span>';
+        }
+        html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + enRetard + '</span>';
+        return html;
     }
 
     function render(missions) {
-        const retenues = (missions || []).filter(function (m) {
-            return afficherDependances || !dependDeService(m);
-        });
-        const grouped = { a_faire: [], en_cours: [], termine: [] };
-        retenues.forEach(function (m) {
-            if (grouped[m.statut]) grouped[m.statut].push(m);
+        const liste = Array.isArray(missions) ? missions : [];
+        ordreListe = {};
+        liste.forEach(function (m, index) {
+            if (m && m.id !== undefined && m.id !== null) ordreListe[m.id] = index;
         });
 
-        kanban.innerHTML = cols.map(function (col) {
-            const items = grouped[col.key] || [];
-            const display = items.slice(0, maxItems);
-            const cardsHtml = display.length
-                ? display.map(function (m) {
-                      const pCls = m.priorite === 2 ? 'prio-urgente' : m.priorite === 1 ? 'prio-haute' : '';
-                      const desc = m.description ? '<div class="mission-desc">' + esc(m.description) + '</div>' : '';
-                      let step = '';
-                      if (m.derniere_etape_texte) {
-                          const sd = m.derniere_etape_at ? new Date(String(m.derniere_etape_at).replace(' ', 'T')) : null;
-                          const sdTxt = sd && !isNaN(sd.getTime())
-                              ? sd.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · '
-                              : '';
-                          const auteur = m.derniere_etape_auteur_nom || '';
-                          step = '<div class="mission-step">' + avatarHtml(auteur)
-                              + '<div class="mission-desc mission-step-body"><strong>Étape :</strong> '
-                              + esc(sdTxt + m.derniere_etape_texte)
-                              + (auteur ? ' <span class="mission-step-author">— ' + esc(auteur) + '</span>' : '')
-                              + '</div></div>';
-                      }
-                      const ech = echeanceHtml(m.date_echeance);
-                      const footer = ech ? '<div class="mission-footer">' + ech + '</div>' : '';
-                      const couleurCategorie = m.categorie_nom ? categoryColor(m.categorie_nom) : '';
-                      const cat = m.categorie_nom
-                          ? '<span class="mission-category" style="--category-color:' + couleurCategorie + '; border-color:' + couleurCategorie + '55;"><span class="mission-category-dot" style="background:' + couleurCategorie + ';"></span>' + esc(m.categorie_nom) + '</span>'
-                          : '';
-                      const cardStyle = couleurCategorie
-                          ? ' style="--mission-card-bg:' + hexToRgba(couleurCategorie, 0.10) + ';"'
-                          : '';
-                      return '<div class="mission-card ' + pCls + '"' + cardStyle + '>'
-                          + (cat ? '<div class="mission-meta">' + cat + '</div>' : '')
-                          + '<div class="mission-titre">' + esc(m.titre) + '</div>'
-                          + desc + step + footer + '</div>';
-                  }).join('')
-                : '<div class="missions-empty">\u2014</div>';
+        const retenues = liste.filter(function (m) {
+            return missionVisible(m) && (afficherDependances || !dependDeService(m));
+        });
 
-            return '<div class="missions-col ' + col.cls + '">'
-                + '<div class="missions-col-header"><i class="bi ' + col.icon + '"></i> ' + col.label
-                + ' <span class="missions-count">' + items.length + '</span></div>'
-                + '<div class="missions-col-body">' + cardsHtml + '</div></div>';
-        }).join('') || '<div style="color:#475569; text-align:center; padding:1.5rem;">Aucune colonne visible</div>';
+        if (resumeEl) resumeEl.innerHTML = resumeHtml(retenues);
+
+        if (!retenues.length) {
+            corps.innerHTML = '<div class="missions-empty"><i class="bi bi-inbox" aria-hidden="true"></i>'
+                + '<span>Aucune mission à afficher</span></div>';
+            return;
+        }
+
+        // Critère par défaut « Épinglées + Mix » : les épinglées actives
+        // passent en tête (triées par le mix, 3 max), puis le mix complète
+        // avec les missions actives de score > 0. Une mission sans échéance ni
+        // urgence a un score 0 et reste dans le tableau. Les missions
+        // terminées ne sont jamais dans le bandeau.
+        const actives = retenues.filter(function (m) { return !estTerminee(m); });
+        const triees = actives.slice().sort(cmpMix);
+        const chaud = triees.filter(function (m) { return Number(m.epingle) === 1; }).slice(0, 3);
+        if (chaud.length < 3) {
+            const dejaChaud = {};
+            chaud.forEach(function (m) { dejaChaud[m.id] = true; });
+            for (let i = 0; i < triees.length && chaud.length < 3; i += 1) {
+                const m = triees[i];
+                if (dejaChaud[m.id]) continue;
+                if (scoreMix(m) > 0) {
+                    chaud.push(m);
+                    dejaChaud[m.id] = true;
+                }
+            }
+        }
+        const pris = {};
+        chaud.forEach(function (m) { pris[m.id] = true; });
+        const resteTrie = retenues
+            .filter(function (m) { return !pris[m.id]; })
+            .sort(cmpReste);
+        const resteAffiche = resteTrie.slice(0, maxItems);
+
+        let html = '';
+        html += '<section class="missions-section missions-section--chaudes" aria-label="Missions chaudes">'
+            + '<div class="missions-section-entete"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>'
+            + ' Missions chaudes <span class="missions-compte">' + chaud.length + '</span></div>';
+        if (chaud.length) {
+            html += '<div class="missions-chaudes missions-chaudes--' + chaud.length + '">'
+                + chaud.map(carteChaude).join('') + '</div>';
+        } else {
+            html += '<div class="missions-chaud-vide"><i class="bi bi-pin-angle" aria-hidden="true"></i>'
+                + ' Aucune mission chaude pour l\'instant.</div>';
+        }
+        html += '</section>';
+
+        if (resteAffiche.length) {
+            html += '<section class="missions-section missions-section--reste" aria-label="Autres missions">'
+                + '<div class="missions-section-entete missions-section-entete--neutre">'
+                + '<i class="bi bi-list-ul" aria-hidden="true"></i> Le reste des missions'
+                + ' <span class="missions-compte">' + resteAffiche.length + '</span></div>'
+                + '<div class="missions-table-corps"><table class="missions-table"><thead><tr>'
+                + '<th scope="col">Mission</th><th scope="col">Catégorie</th><th scope="col">État</th>'
+                + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
+                + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
+                + '</section>';
+        }
+
+        corps.innerHTML = html;
     }
 
     function refresh() {

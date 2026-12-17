@@ -1060,6 +1060,7 @@ def init_db():
         service_id INTEGER,
         statut TEXT NOT NULL DEFAULT 'a_faire' CHECK(statut IN ('a_faire','en_cours','termine')),
         priorite INTEGER DEFAULT 0 CHECK(priorite IN (0,1,2)),
+        epingle INTEGER NOT NULL DEFAULT 0 CHECK(epingle IN (0,1)),
         ordre INTEGER DEFAULT 0,
         date_echeance TEXT DEFAULT NULL,
         date_creation TEXT DEFAULT NULL,
@@ -1266,6 +1267,7 @@ def _migrate_db(c):
 
     _ensure_mission_categories_schema(c)
     _ensure_mission_services_schema(c)
+    _ensure_missions_epingle_schema(c)
     _ensure_missions_idempotence_schema(c)
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
@@ -1360,6 +1362,17 @@ def _ensure_mission_services_schema(c):
     if 'service_id' not in mcols:
         c.execute("ALTER TABLE missions ADD COLUMN service_id INTEGER")
     c.execute('CREATE INDEX IF NOT EXISTS idx_missions_service ON missions(service_id)')
+
+
+def _ensure_missions_epingle_schema(c):
+    """Ajoute la colonne `epingle` (0/1) aux missions, de facon idempotente.
+
+    Une mission epinglee remonte dans le bandeau « Missions chaudes » du
+    widget Missions de FabBoard. Les missions existantes restent non epinglees.
+    """
+    mcols = [r[1] for r in c.execute("PRAGMA table_info(missions)").fetchall()]
+    if 'epingle' not in mcols:
+        c.execute("ALTER TABLE missions ADD COLUMN epingle INTEGER NOT NULL DEFAULT 0")
 
 
 def _ensure_missions_idempotence_schema(c):
