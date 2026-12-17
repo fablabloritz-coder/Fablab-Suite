@@ -108,13 +108,19 @@
       window.setTimeout(function () { input.focus(); }, 20);
     }
 
-    function terminer(valeur) {
+    function terminer(valeur, deverrouille) {
       var resolve = etat.resolve;
       etat.resolve = null;
       etat.payload = null;
       etat.occupe = false;
       if (dialog.open) dialog.close();
       if (resolve) resolve(valeur);
+      if (deverrouille) {
+        // Les requêtes déjà refusées pendant la saisie sont rejouées sans
+        // nouvelle demande : le déverrouillage admin vient d'être posé.
+        var restants = file.splice(0);
+        restants.forEach(function (item) { item.resolve(DEVERROUILLE); });
+      }
       // Deux requêtes protégées simultanées sont présentées l'une après
       // l'autre : aucune promesse ne reste suspendue.
       window.setTimeout(presenterSuivant, 0);
@@ -156,7 +162,8 @@
           etat.occupe = false;
           btnAnnuler.disabled = false;
           btnConfirmer.disabled = false;
-          terminer(data.token);
+          dernierDeverrouillage = Date.now();
+          terminer(data.token, true);
           return;
         }
         afficherErreur(
@@ -200,7 +207,13 @@
     };
   }
 
+  /* Valeur rendue par la fenêtre quand une autre requête a déjà obtenu le
+   * déverrouillage admin : la requête en attente est rejouée sans mot de
+   * passe et sans nouveau jeton. */
+  var DEVERROUILLE = { deverrouille: true };
+  var RETRY_DEVERROUILLE_MS = 5000;
   var fenetre = null;
+  var dernierDeverrouillage = 0;
 
   function demanderMotDePasse(payload) {
     if (!fenetre) fenetre = creerFenetre();
@@ -222,8 +235,9 @@
       );
       var token = null;
       var reponse = null;
+      var rejoue = false;
 
-      for (var essai = 0; essai < 3; essai++) {
+      for (var essai = 0; essai < 4; essai++) {
         var headers = new Headers(baseHeaders);
         if (token) headers.set(HEADER, token);
         var options = Object.assign({}, baseInit, { headers: headers });
@@ -240,7 +254,21 @@
         if (!data || data.code !== "access_password_required") {
           return reponse;
         }
+        // Une confirmation vient d'être acceptée (souvent pour une requête
+        // voisine du même écran) : on rejoue une fois sans redemander.
+        if (!token && !rejoue &&
+            Date.now() - dernierDeverrouillage < RETRY_DEVERROUILLE_MS) {
+          rejoue = true;
+          continue;
+        }
         token = await demanderMotDePasse(data);
+        if (token === DEVERROUILLE) {
+          // Le déverrouillage admin vient d'être posé : le serveur acceptera
+          // la requête rejouée sans jeton.
+          token = null;
+          rejoue = true;
+          continue;
+        }
         if (!token) return reponse;
       }
       return reponse;
@@ -324,7 +352,9 @@
     }
     var token = await demanderMotDePasse(payload);
     if (!token) return; // Fenêtre annulée : la saisie reste sur la page.
-    soumettreAvecJeton(form, submitter, token);
+    soumettreAvecJeton(
+      form, submitter, token === DEVERROUILLE ? null : token
+    );
   }
 
   function soumettreAvecJeton(form, submitter, token) {
@@ -339,7 +369,7 @@
       champ.dataset.fsAccesJeton = "1";
       form.appendChild(champ);
     }
-    ajouter("_fabsuite_access_token", token);
+    if (token) ajouter("_fabsuite_access_token", token);
     if (submitter && submitter.name) {
       ajouter(submitter.name, submitter.value || "");
     }
@@ -421,26 +451,25 @@
       return true;
     }
     var origine = window.__fabsuiteFetchOrigine || window.fetch.bind(window);
-    var entetes = { "Accept": "application/json" };
-    var reponse = await origine(cible.href, {
-      method: "GET",
-      credentials: "same-origin",
-      headers: entetes,
-    });
-    if (reponse.status === 403) {
+    var jeton = null;
+    var reponse = null;
+    for (var essai = 0; essai < 3; essai++) {
+      var entetes = { "Accept": "application/json" };
+      if (jeton) entetes[HEADER] = jeton;
+      reponse = await origine(cible.href, {
+        method: "GET",
+        credentials: "same-origin",
+        headers: entetes,
+      });
+      if (reponse.status !== 403) break;
       var data = null;
       try { data = await reponse.clone().json(); } catch (e) { data = null; }
-      if (data && data.code === "access_password_required") {
-        var jeton = await demanderMotDePasse(data);
-        if (!jeton) return false; // Fenêtre annulée : aucun téléchargement.
-        var entetesJeton = { "Accept": "application/json" };
-        entetesJeton[HEADER] = jeton;
-        reponse = await origine(cible.href, {
-          method: "GET",
-          credentials: "same-origin",
-          headers: entetesJeton,
-        });
-      }
+      if (!data || data.code !== "access_password_required") break;
+      var resultat = await demanderMotDePasse(data);
+      if (!resultat) return false; // Fenêtre annulée : aucun téléchargement.
+      // Déverrouillage déjà posé par une requête voisine : le fichier est
+      // rejoué sans jeton ; sinon le jeton court de l'action est joint.
+      jeton = resultat === DEVERROUILLE ? null : resultat;
     }
     if (reponse.redirected && /(?:\/admin)?\/login(?:\?|$)/.test(reponse.url || "")) {
       signalerErreurExport("Authentification administrateur requise pour cet export.");

@@ -9,7 +9,7 @@ from fabsuite_core.sso_mode import init_sso_mode
 from fabsuite_core.widgets import counter
 
 # Source unique de la version : manifeste FabSuite et pages (À propos).
-APP_VERSION = "3.24.4"
+APP_VERSION = "3.25.0"
 
 
 def _health_check():

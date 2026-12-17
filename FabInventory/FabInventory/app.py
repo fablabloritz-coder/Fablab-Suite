@@ -38,7 +38,7 @@ from pdf_export import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.4"
+APP_VERSION = "2.23.5"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -241,6 +241,7 @@ init_shared_admin_session(
     app,
     app_name="fabinventory",
     version_getter=lambda: _auth_epoch(get_db()),
+    changed_at_getter=lambda: _auth_epoch_changed_at(get_db()),
 )
 
 init_session_policy(
@@ -508,7 +509,7 @@ def _admin_initial_credentials():
 # `_SCHEMA_MIGRATIONS` est idempotente et s'execute dans l'ordre : une base
 # ancienne (v2.1.4) les rejoue toutes une fois, une base a jour n'en rejoue
 # aucune. Les tests `test_schema_migrations.py` verifient les deux cas.
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 def _migrate_1_core_schema(db):
@@ -1227,6 +1228,32 @@ def _migrate_18_roles_admin_only(db):
     )
 
 
+def _migrate_19_auth_epoch_changed_at(db):
+    """Horodatage du dernier changement de mot de passe admin.
+
+    Les bases antérieures n'ont pas la date du dernier reset : elle est posée
+    à la migration. Un cookie partagé émis avant est refusé, un cookie émis
+    après est accepté sur les cinq applications.
+    """
+    changed = db.execute(
+        "SELECT value FROM app_meta WHERE key = 'auth_epoch_changed_at'"
+    ).fetchone()
+    if changed is not None:
+        return
+    row = db.execute(
+        "SELECT value FROM app_meta WHERE key = 'auth_epoch'"
+    ).fetchone()
+    try:
+        epoch = max(0, int(row["value"])) if row else 0
+    except (TypeError, ValueError):
+        epoch = 0
+    db.execute(
+        "INSERT OR REPLACE INTO app_meta (key, value) "
+        "VALUES ('auth_epoch_changed_at', ?)",
+        (str(time.time()) if epoch > 0 else "0",),
+    )
+
+
 def _migrate_13_software_catalog(db):
     """Catalogue technique des logiciels decouverts, une ligne par nom."""
     db.executescript(
@@ -1299,6 +1326,7 @@ _SCHEMA_MIGRATIONS = [
     (16, "index des demandes", _migrate_16_demande_indexes),
     (17, "traces d'auteur", _migrate_17_traces_auteur),
     (18, "role administrateur unique", _migrate_18_roles_admin_only),
+    (19, "horodatage du mot de passe admin", _migrate_19_auth_epoch_changed_at),
 ]
 
 assert SCHEMA_VERSION == _SCHEMA_MIGRATIONS[-1][0]
@@ -1552,12 +1580,30 @@ def _auth_epoch(db):
         return 0
 
 
+def _auth_epoch_changed_at(db):
+    """Horodatage POSIX du dernier changement de mot de passe admin (0 si inconnu)."""
+    row = db.execute(
+        "SELECT value FROM app_meta WHERE key = 'auth_epoch_changed_at'"
+    ).fetchone()
+    if not row:
+        return 0.0
+    try:
+        return max(0.0, float(row["value"]))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _bump_auth_epoch(db):
     """Invalide toutes les sessions existantes et retourne la nouvelle version."""
     db.execute(
         "INSERT INTO app_meta (key, value) VALUES ('auth_epoch', '1') "
         "ON CONFLICT(key) DO UPDATE SET value = "
         "CAST(CAST(COALESCE(NULLIF(value, ''), '0') AS INTEGER) + 1 AS TEXT)"
+    )
+    db.execute(
+        "INSERT OR REPLACE INTO app_meta (key, value) "
+        "VALUES ('auth_epoch_changed_at', ?)",
+        (str(time.time()),),
     )
     return _auth_epoch(db)
 

@@ -217,6 +217,75 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertTrue(entetes)
         self.assertTrue("=;" in entetes[0] or "Max-Age=0" in entetes[0])
 
+    def _cookie_commun_sans_entree(self, issued):
+        return encode_shared_session(
+            {
+                "u": "admin",
+                "v": {"fabtrack": 1},
+                "iat": issued,
+                "l": time.time(),
+                "n": "test",
+            }
+        )
+
+    def _bump_et_date(self):
+        with app.app_context():
+            db = get_db()
+            app_module._bump_auth_epoch(db)
+            db.commit()
+            return app_module._auth_epoch_changed_at(db)
+
+    def test_cookie_commun_sans_entree_accepte_si_emis_apres_le_reset(self):
+        """Un reset des cinq apps suivi d'une connexion en ouvre une autre."""
+        self._mot_de_passe_choisi()
+        change = self._bump_et_date()
+        self.assertGreater(change, 0)
+        client = app.test_client()
+        client.set_cookie(
+            shared_session_cookie_name(), self._cookie_commun_sans_entree(change + 1)
+        )
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 200)
+        payload = decode_shared_session(
+            client.get_cookie(shared_session_cookie_name()).value
+        )
+        with app.app_context():
+            self.assertEqual(payload["v"]["fabinventory"], _auth_epoch(get_db()))
+
+    def test_cookie_commun_sans_entree_refuse_si_emis_avant_le_reset(self):
+        self._mot_de_passe_choisi()
+        change = self._bump_et_date()
+        client = app.test_client()
+        client.set_cookie(
+            shared_session_cookie_name(),
+            self._cookie_commun_sans_entree(change - 5),
+        )
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", response.headers["Location"])
+        with client.session_transaction() as session:
+            self.assertNotIn("admin_logged_in", session)
+
+    def test_migration_19_pose_l_horodatage_du_reset(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('auth_epoch', '1')"
+            )
+            db.execute(
+                "DELETE FROM app_meta WHERE key = 'auth_epoch_changed_at'"
+            )
+            db.execute("DELETE FROM schema_version WHERE version = 19")
+            db.commit()
+            init_db()
+            self.assertGreater(app_module._auth_epoch_changed_at(db), 0)
+            versions = {
+                row["version"]
+                for row in db.execute("SELECT version FROM schema_version")
+            }
+            self.assertEqual(versions, set(range(1, app_module.SCHEMA_VERSION + 1)))
+
     def test_cookie_pretgo_ne_laisse_aucune_session(self):
         pretgo_secret = _derive_session_secret(BASE_SECRET, "pretgo")
         client = app.test_client()

@@ -6,6 +6,71 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Livraison stable : missions chaudes épinglées, widget Missions et socle d'accès
+
+**Objectif** : livrer en stable la bêta validée (PR #411, #412, #414) : missions épinglées, widget Missions en disposition G avec thème Clair/Sombre, correctifs CSRF et déverrouillage admin.
+
+**Fait**
+- Fabtrack 2.30.0 : colonne `epingle` (migration idempotente), API et bascule accessible dans la vue Missions et la fenêtre de détail.
+- FabBoard 3.25.0 : widget Missions en disposition G (bandeau de 1 à 3 missions chaudes et tableau compact) et réglage Clair/Sombre par widget (défaut Sombre), jetons dans `static/css/widgets-theme.css`, guideline `docs/STYLE-FABSUITE.md` §11.
+- Socle d'accès commun (FabHome 1.45.5, PretGo 1.38.5, FabInventory 2.23.5) : plus de faux refus CSRF après connexion sur un brouillon restauré ; déverrouillage admin de 30 minutes porté par le cookie commun et rejeu des requêtes sans nouveau dialogue ; migration 19 `auth_epoch_changed_at` côté FabInventory.
+- Notes de version, changelogs README et tableau des versions du README racine synchronisés.
+
+**Vérifié**
+- Contrôles locaux (notes en attente, changelogs, tests racine ciblés) et CI de la PR `beta` → `main` ; tags `<app>-vX.Y.Z` et releases GitHub publiés par `Auto release`, sans tag rétroactif.
+
+**Limites**
+- Aucun déploiement serveur : la stable du lycée se met à jour depuis le GUI.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler les cinq versions affichées.
+
+## 2026-12-16 — Slides FabBoard : plus de redemande du mot de passe admin à chaque modification
+
+**Objectif** : une fois l'admin déverrouillé pour les réglages, enchaîner ajout, édition, réordonnancement et suppression de slides sans redemander le mot de passe à chaque changement, jusqu'à la fin de la fenêtre de 30 min ; les autres actions protégées et l'accès non déverrouillé restent inchangés.
+
+**Cause**
+- Le déverrouillage admin (`admin_unlocked_at`) ne vivait que dans la session locale de chaque app. Avec `FABSUITE_SESSION_SECRET`, la session locale est reconstruite depuis le cookie commun signé quand elle est perdue ou sur une autre app ; `_sync_shared_admin` y remettait l'heure de connexion comme heure de déverrouillage. Passé 30 min depuis le login, chaque écriture redemandait donc le mot de passe, et une confirmation sur une app n'ouvrait pas la fenêtre sur les autres.
+- Côté navigateur, `acces.js` ne répondait qu'à la requête rejetée en cours : les autres requêtes parallèles déjà parties en 403 (par ex. les PUT en série de `saveParametres()`) rouvraient le dialogue en file après une confirmation pourtant réussie.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : le cookie commun signé porte le champ `a` (heure du dernier déverrouillage admin) ; `_sync_shared_admin` reprend la plus récente entre la session locale et le cookie ; borne toujours `deverrouillage_admin_valide()` (30 min, non rallongée).
+- `fabsuite_core/static/acces.js` (cinq copies identiques) : après une confirmation réussie, la file de requêtes en attente rejoue sans redemander le mot de passe et les requêtes rejetées dans les 5 s qui suivent (403 sans jeton) sont retentées une fois sans jeton ; le jeton de préflight n'est ajouté que s'il existe ; téléchargements rejoués dans la même fenêtre.
+- Restent protégés comme avant : accès anonyme/non déverrouillé, actions sensibles (suppression de toutes les slides, démo), exports, saisie du mot de passe PretGo pour la liste rouge (`nouveau_pret.html`) et confirmation volontaire ; le dialogue revient dès que la fenêtre de 30 min est expirée.
+- Tests : `tests/test_session_partagee.py` (cookie `a`, session locale reconstruite, expiration 31 min), `FabBoard/tests/test_access_policy.py` (`test_admin_deverrouille_enchaine_les_modifications_de_slides`), scénario Playwright `test_reglages_et_demande_de_mot_de_passe_fabboard` étendu (édition, création, suppression enchaînées sans dialogue ; 2 PUT simultanés après expiration → 1 seule confirmation, `[200, 200]`) et captures `docs/captures/acces-admin/14-...` et `15-...`.
+
+**Limites**
+- Serveur bêta (`servlefchr`) et serveur du lycée non touchés ; la bêta doit être reconstruite depuis le GUI pour prendre le correctif. Si la demande venait de la bêta non reconstruite après PR #404, la mise à jour reste nécessaire.
+- Tests exécutés sous Windows uniquement ; les autres apps ne sont couvertes que par le socle commun et le scénario Playwright `test_acces_admin`.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 OK), `tests/test_session_partagee.py` (31 OK), `tests/test_auth_sessions.py` (36 OK), FabBoard `test_access_policy` (6 OK), `node --check` sur les cinq `acces.js`, `git diff --check`.
+- Playwright `tests/e2e/test_acces_admin.py` : 6 tests OK, captures 14 et 15 relues.
+- PR #412 vers `beta` (commit 1ef81ba).
+
+## 2026-12-16 — Brouillon FabTrack restauré : validation CSRF après connexion
+
+**Objectif** : corriger le refus « Jeton CSRF manquant ou invalide » après connexion admin sur une mission saisie en visiteur, sans désactiver ni affaiblir la protection CSRF, dans les cinq applications.
+
+**Cause**
+- Socle `fabsuite_core/auth.py` commun aux cinq apps : avec `FABSUITE_SESSION_SECRET`, une application ouverte dont la version n'était pas dans le cookie commun (`v`) supprimait ce cookie et vidait la session locale (`_drop`), y compris `_csrf_token`. La requête d'enregistrement suivante était alors refusée en 403 CSRF au lieu de demander la connexion (401 / redirection). Depuis le reset `reset-suite-admin`, les cinq apps ont `session_version > 0` : une simple visite sur une autre app du même canal (FabHome, notifications, `/api/status`…) déclenchait le défaut.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : `_drop` conserve `_csrf_token` dans la session vidée (401 / redirection vers `/admin/login?next=...`, mauvais jeton toujours refusé 403) ; `AdminAuth.credential_changed_at()` lit `password_changed_at` (microsecondes, UTC) ; `init_shared_admin_session(..., changed_at_getter=...)` ; une app absente de `v` et déjà réinitialisée est liée si le cookie a été émis après son dernier changement de mot de passe, sinon refus comme avant ; les gardes ne font rien sans secret et lisent le magasin de l'app à chaque requête.
+- FabInventory : `auth_epoch_changed_at` dans `app_meta` (écrit par `_bump_auth_epoch`, `suite_admin._reset_fabinventory`), migration 19, `SCHEMA_VERSION` 19.
+- `suite_admin.py` : `password_changed_at` des resets JSON en microsecondes ; `auth_epoch_changed_at` écrit au reset FabInventory.
+- Tests : `tests/test_session_partagee.py` (liaison avant/après reset, date inconnue, jeton CSRF conservé avec CSRF actif, lecture des dates), `tests/test_suite_admin.py` (microsecondes, `auth_epoch_changed_at`), `FabInventory/tests/test_session_isolation.py` (liaison/refus par date, migration 19), `Fabtrack/tests/test_mission_csrf_reconnexion.py` (visiteur → 401 → connexion → 201 ; cookie commun supprimé → 401 → reconnexion → 201, `TESTING=False`), scénario Playwright `test_visiteur_connexion_puis_validation_avec_csrf_actif` (`Fabtrack/tests/test_brouillon_navigateur.py`) et captures `Fabtrack/docs/captures/csrf-reconnexion/`.
+
+**Limites**
+- Le défaut venait du socle partagé : les cinq apps étaient concernées et sont corrigées par le même changement.
+- Les fichiers `admin_auth.json` antérieurs gardent `password_changed_at` à la seconde près jusqu'à leur prochain reset (fenêtre < 1 s).
+- Serveur bêta (`servlefchr`) et serveur du lycée non touchés ; tests Linux (docker, `os.chown`, `fcntl`, socket de l'agent) non exécutés sous Windows.
+
+**Vérifié**
+- `tests/contract_fabsuite.py` (25 OK), `tests/test_session_partagee.py` (30 OK), `tests/test_security_common.py`, `tests/test_auth_sessions.py`, `tests/test_admin_agent.py`, `tests/test_admin_agent_chemins.py` OK ; `tests/test_suite_admin.py` OK sauf 3 tests `os.chown` (Windows).
+- FabTrack : suite complète 251/252 OK (seul `test_page_500_en_francais_sans_base` échoue sous Windows, `chmod 0o000` sans effet) ; `test_brouillon_saisie` OK ; Playwright `FABSUITE_E2E=1` : 401 → connexion → brouillon restauré → cookie commun supprimé → 401 → reconnexion → 201, captures 01–03 relues.
+- FabInventory : `test_schema_migrations`, `test_admin_roles`, `test_catalog_inventory_category`, `test_csrf_protection`, `test_session_isolation` (14 OK), `test_admin_accounts`, `test_admin_password_page`, `test_login_rate_limit`, `test_oidc_sso` OK. FabHome `test_auth_common` OK (`test_password_suite` : socket Unix absente sous Windows) ; FabBoard `test_contract_fabsuite`, `test_sso_mode`, `test_oidc_sso` OK ; PretGo `test_sso_mode`, `test_oidc_sso`, `contract_fabsuite.py` OK.
+- PR #411 vers `beta` (commit 7678033).
+
 ## 2026-12-16 — Intégration Pronote coupée par défaut dans toute la suite
 
 **Objectif** : après la réponse d'Index Education sur l'API Pronote non documentée, couper tous les canaux sortants et l'affichage lié à Pronote dans PretGo, FabBoard, FabHome et le centre de contrôle/GUI, sans supprimer le code, les routes, les tables ni les données, et en gardant une réactivation simple.

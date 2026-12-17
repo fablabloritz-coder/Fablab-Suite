@@ -279,7 +279,7 @@ class AdminAuth:
             must_change = True
             if initial_hash and legacy_must_change is not None:
                 must_change = bool(legacy_must_change)
-            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
             self._write(
                 {
                     "username": DEFAULT_ADMIN_USERNAME,
@@ -304,6 +304,25 @@ class AdminAuth:
             return max(0, int(data.get("session_version", 0)))
         except (TypeError, ValueError):
             return 0
+
+    def credential_changed_at(self):
+        """Horodatage POSIX du dernier changement de mot de passe (0 si inconnu).
+
+        Sert à la session partagée : un cookie émis avant ce changement ne doit
+        pas rouvrir cette application. Les valeurs anciennes (sans fuseau) sont
+        lues en UTC.
+        """
+        data = self._load()
+        raw = str(data.get("password_changed_at") or "").strip()
+        if not raw:
+            return 0.0
+        try:
+            stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return 0.0
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.timestamp()
 
     def verify(self, username, password):
         """Vérifie un couple identifiant / mot de passe.
@@ -362,7 +381,7 @@ class AdminAuth:
             problem = password_policy_error(new_password, current_password)
             if problem:
                 return False, problem
-            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
             data["password_hash"] = generate_password_hash(new_password)
             data["must_change_password"] = False
             data["session_version"] = self.session_version() + 1
@@ -383,7 +402,7 @@ class AdminAuth:
             return False, problem
         with _STORE_LOCK:
             data = self._load()
-            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
             data["password_hash"] = generate_password_hash(new_password)
             data["must_change_password"] = False
             data["session_version"] = self.session_version() + 1
@@ -2411,13 +2430,16 @@ def init_shared_admin_session(
     app_name,
     data_dir=None,
     version_getter=None,
+    changed_at_getter=None,
 ):
     """Active la session admin partagée sur une application locale.
 
     Sans ``FABSUITE_SESSION_SECRET``, la fonction ne fait rien : le
     comportement d'origine reste intact. ``version_getter`` sert à
     FabInventory, dont la version est ``auth_epoch`` en base et non un
-    fichier ``admin_auth.json``.
+    fichier ``admin_auth.json``. ``changed_at_getter`` donne l'horodatage
+    POSIX du dernier changement de mot de passe local (FabInventory) ; sans
+    lui, le fichier ``admin_auth.json`` fait foi.
     """
     if not shared_session_enabled():
         return False
@@ -2425,18 +2447,45 @@ def init_shared_admin_session(
     if store is None and data_dir:
         store = AdminAuth(data_dir)
 
+    def _store_courant():
+        return app.extensions.get("fabsuite_auth") or store
+
     def _version():
         if callable(version_getter):
             return max(0, int(version_getter() or 0))
-        return store.session_version() if store else 0
+        courant = _store_courant()
+        return courant.session_version() if courant else 0
+
+    def _changed_at():
+        getter = changed_at_getter
+        if not callable(getter):
+            getter = getattr(_store_courant(), "credential_changed_at", None)
+        if not callable(getter):
+            return 0.0
+        try:
+            return max(0.0, float(getter() or 0))
+        except Exception:
+            # Date illisible ou base momentanément verrouillée : on refuse le
+            # cookie comme avant (fail-closed).
+            return 0.0
 
     def _drop(reason):
+        # Le jeton de la page reste valable pour la session vidée : une
+        # écriture en cours reçoit la demande de connexion (401 / redirection)
+        # au lieu d'un faux « formulaire expiré », et le formulaire restauré
+        # repart avec le jeton frais de la page de connexion. Rien n'est
+        # authentifié tant que la session n'est pas rouverte.
+        token = session.get("_csrf_token")
         session.clear()
+        if token:
+            session["_csrf_token"] = token
         g.fabsuite_shared_drop = True
         _audit(reason)
 
     def _sync_shared_admin():
-        if _shared_sso_active() or _is_static_request():
+        # Sans secret, la garde enregistrée par init_shared_admin_session ne
+        # fait rien : le comportement d'origine reste intact.
+        if not shared_session_enabled() or _shared_sso_active() or _is_static_request():
             return None
         marque = bool(session.get(_SHARED_MARK))
         raw = request.cookies.get(shared_session_cookie_name())
@@ -2480,11 +2529,17 @@ def init_shared_admin_session(
             entree = None
         if entree is None:
             # Application jamais visitée depuis la connexion. La version 0
-            # signifie « jamais réinitialisée » : on la lie maintenant. Une
-            # version supérieure prouve un reset depuis la connexion.
+            # signifie « jamais réinitialisée » : on la lie maintenant. Pour
+            # une application déjà réinitialisée, le cookie est accepté quand
+            # son émission est postérieure au dernier changement de mot de
+            # passe local : une connexion faite sur une autre application de
+            # la suite ouvre alors les cinq, tandis qu'un cookie antérieur à
+            # un reset local reste refusé.
             if version != 0:
-                _drop("session_revoked")
-                return None
+                changed = _changed_at()
+                if not changed or issued < changed:
+                    _drop("session_revoked")
+                    return None
         elif entree != version:
             _drop("session_revoked")
             return None
@@ -2508,21 +2563,35 @@ def init_shared_admin_session(
         # une application dont le mot de passe est déjà choisi ne le redemande
         # pas parce qu'une autre application est encore sur le mot de passe
         # temporaire. Chaque application reste seule juge de son propre état.
+        courant = _store_courant()
         _maj(
             "must_change_password",
-            bool(store.must_change_password()) if store else False,
+            bool(courant.must_change_password()) if courant else False,
         )
         # La session partagée vient d'une identification réussie : la zone
         # des réglages s'ouvre pour la fenêtre de 30 min à partir de cette
-        # identification, puis se reverrouille.
-        if not session.get(_UNLOCK_KEY):
+        # identification, puis se reverrouille. Une confirmation admin
+        # publiée dans le cookie commun (champ ``a``) est reprise : elle
+        # reste bornée par la même fenêtre, même si la session locale de
+        # l'application a été reconstruite à partir du cookie commun.
+        def _horodatage(valeur):
+            try:
+                return float(valeur or 0)
+            except (TypeError, ValueError):
+                return 0.0
+
+        partage = _horodatage(data.get("a"))
+        courant = _horodatage(session.get(_UNLOCK_KEY))
+        if partage > courant:
+            session[_UNLOCK_KEY] = partage
+        elif not courant:
             session[_UNLOCK_KEY] = issued or now
         if not session.get(_LAST_ACTIVITY_KEY):
             session[_LAST_ACTIVITY_KEY] = now
         return None
 
     def _write_shared_admin_cookie(response):
-        if _shared_sso_active() or _is_static_request():
+        if not shared_session_enabled() or _shared_sso_active() or _is_static_request():
             return response
         nom = shared_session_cookie_name()
         if g.get("fabsuite_shared_drop"):
@@ -2538,6 +2607,15 @@ def init_shared_admin_session(
             "l": time.time(),
             "n": secrets.token_hex(8),
         }
+        # Horodatage du dernier déverrouillage admin (connexion, déverrouillage
+        # des réglages ou confirmation de mot de passe). Il ne rallonge rien :
+        # chaque application le compare à la même fenêtre de 30 minutes.
+        try:
+            debloque = float(session.get(_UNLOCK_KEY) or 0)
+        except (TypeError, ValueError):
+            debloque = 0.0
+        if debloque > 0:
+            payload["a"] = debloque
         response.set_cookie(
             nom,
             encode_shared_session(payload),

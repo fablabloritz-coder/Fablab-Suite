@@ -75,7 +75,7 @@ class CatalogInventoryCategoryTests(unittest.TestCase):
                 "SELECT MAX(version) AS v FROM schema_version"
             ).fetchone()["v"]
             self.assertEqual(version, SCHEMA_VERSION)
-            self.assertEqual(SCHEMA_VERSION, 18)
+            self.assertEqual(SCHEMA_VERSION, 19)
 
     def test_catalogue_prime_sur_les_mots_cles_et_la_categorie_explicite(self):
         self._catalog_entry(

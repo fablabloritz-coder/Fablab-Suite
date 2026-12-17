@@ -215,6 +215,25 @@ def _normalize_step_datetime(value):
     return None
 
 
+def _parse_epingle(value, default=0):
+    """Normalise l'etat epingle (0/1) ; renvoie None si la valeur est invalide."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, (int, float)):
+        if value in (0, 1):
+            return int(value)
+        return None
+    if isinstance(value, str):
+        texte = value.strip().lower()
+        if texte in ('1', 'true', 'on', 'oui'):
+            return 1
+        if texte in ('0', 'false', 'off', 'non', ''):
+            return 0
+    return None
+
+
 def _mission_dict(row):
     """Mission publique : le jeton interne d'idempotence ne sort jamais."""
     data = dict(row)
@@ -1049,6 +1068,7 @@ def api_create():
     statut = data.get('statut', 'a_faire')
     priorite = int(data.get('priorite', 0))
     ordre = int(data.get('ordre', 0))
+    epingle = _parse_epingle(data.get('epingle'), 0)
     category_id = _normalize_category_id(data.get('category_id'))
     service_id, service_invalide = _parse_service_id(data.get('service_id'))
     date_echeance = data.get('date_echeance') or None
@@ -1058,6 +1078,8 @@ def api_create():
         return jsonify({'success': False, 'error': "Statut invalide"}), 400
     if priorite not in (0, 1, 2):
         return jsonify({'success': False, 'error': "Priorité invalide"}), 400
+    if epingle is None:
+        return jsonify({'success': False, 'error': "Valeur épingle invalide"}), 400
     if service_invalide:
         return jsonify({'success': False, 'error': 'Service invalide'}), 400
 
@@ -1086,10 +1108,10 @@ def api_create():
 
         try:
             c = db.execute(
-                '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, ordre, date_echeance, date_creation, request_token)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance, date_creation, request_token)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                 (
-                    titre, description, category_id, service_id, statut, priorite, ordre, date_echeance,
+                    titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance,
                     datetime.now().strftime('%Y-%m-%d %H:%M:%S'), request_token,
                 )
             )
@@ -1145,6 +1167,7 @@ def api_update(mission_id):
         description = description.strip() if isinstance(description, str) else ''
         statut = data.get('statut', existing['statut'])
         priorite = int(data.get('priorite', existing['priorite']))
+        epingle = _parse_epingle(data.get('epingle', existing['epingle']), 0)
         ordre = int(data.get('ordre', existing['ordre']))
         category_id = _normalize_category_id(data.get('category_id', existing['category_id']))
         service_id, service_invalide = _parse_service_id(
@@ -1158,6 +1181,8 @@ def api_update(mission_id):
             return jsonify({'success': False, 'error': "Statut invalide"}), 400
         if priorite not in (0, 1, 2):
             return jsonify({'success': False, 'error': "Priorité invalide"}), 400
+        if epingle is None:
+            return jsonify({'success': False, 'error': "Valeur épingle invalide"}), 400
         if service_invalide:
             return jsonify({'success': False, 'error': 'Service invalide'}), 400
 
@@ -1176,15 +1201,50 @@ def api_update(mission_id):
 
         db.execute(
             '''UPDATE missions
-               SET titre = ?, description = ?, category_id = ?, service_id = ?, statut = ?, priorite = ?, ordre = ?,
+               SET titre = ?, description = ?, category_id = ?, service_id = ?, statut = ?, priorite = ?, epingle = ?, ordre = ?,
                    date_echeance = ?, updated_at = datetime('now','localtime')
                WHERE id = ?''',
-            (titre, description, category_id, service_id, statut, priorite, ordre, date_echeance, mission_id)
+            (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance, mission_id)
         )
 
         if old_statut != statut:
             _log_mission_event(db, mission_id, 'status_changed', old_statut, statut)
 
+        db.commit()
+        mission = _fetch_mission_with_timeline(db, mission_id)
+        return jsonify({'success': True, 'data': _mission_dict(mission)})
+    finally:
+        db.close()
+
+
+@bp.route('/api/<int:mission_id>/epingle', methods=['POST'])
+@require_poste_ou_admin
+def api_epingle(mission_id):
+    """Epingle ou desepingle une mission (ecriture reversible).
+
+    Sans champ `epingle` dans le corps, l'etat courant est inverse ; avec
+    `epingle` (0/1, booleen), l'etat est fixe a la valeur demandee.
+    """
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    try:
+        existing = db.execute(
+            'SELECT id, epingle FROM missions WHERE id = ?', (mission_id,)
+        ).fetchone()
+        if not existing:
+            return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
+
+        if 'epingle' in data:
+            epingle = _parse_epingle(data.get('epingle'), 0)
+            if epingle is None:
+                return jsonify({'success': False, 'error': "Valeur épingle invalide"}), 400
+        else:
+            epingle = 0 if int(existing['epingle'] or 0) else 1
+
+        db.execute(
+            "UPDATE missions SET epingle = ?, updated_at = datetime('now','localtime') WHERE id = ?",
+            (epingle, mission_id),
+        )
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
         return jsonify({'success': True, 'data': _mission_dict(mission)})

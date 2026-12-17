@@ -241,6 +241,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/dashboard.css',
             'css/slides.css',
             'css/style.css',
+            'css/widgets-theme.css',
             'js/bootstrap.bundle.min.js',
             'js/dashboard.js',
             'js/parametres.js',

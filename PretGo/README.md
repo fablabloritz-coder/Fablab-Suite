@@ -1016,6 +1016,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.38.5 — 2026-12-17
+
+#### Socle d'accès : CSRF et déverrouillage admin fiabilisés
+
+- Socle partagé fabsuite_core : un brouillon restauré puis validé après connexion admin ne renvoie plus de faux refus CSRF (jeton CSRF conservé dans la session vidée ; une application déjà réinitialisée est reliée si le cookie commun a été émis après son dernier changement de mot de passe).
+- Déverrouillage admin : l'heure est portée par le cookie commun signé, toujours bornée à 30 minutes ; le navigateur rejoue les requêtes en attente après une confirmation sans rouvrir le dialogue.
+- Copies fabsuite_core alignées ; aucun changement d'écran pour PretGo.
+
+---
+
 ### v1.38.4 — 2026-12-16
 
 #### Intégration Pronote coupée par défaut

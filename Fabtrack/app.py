@@ -117,6 +117,7 @@ FABTRACK_ACCESS_ROUTES = {
         'fabtrack.mission.edit',
         'fabtrack.draft.referent_class',
     ),
+    'missions.api_epingle': 'fabtrack.mission.edit',
     'missions.api_steps_create': 'fabtrack.mission.steps',
     'missions.api_steps_update': 'fabtrack.mission.steps',
     'missions.api_steps_delete': 'fabtrack.mission.delete',

@@ -655,6 +655,17 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.30.0 — 2026-12-17
+
+#### Missions épinglées et socle d'accès fiabilisé
+
+- Missions : nouvelle colonne epingle (0/1, migration automatique et idempotente qui conserve les données) ; GET /missions/api/list l'expose, la création et la modification l'acceptent, et la bascule se fait par POST /missions/api/<id>/epingle avec les droits de modification des missions et le jeton CSRF existant.
+- Vue Missions : bouton d'épingle sur chaque carte (état visible, clic, clavier Entrée/Espace, focus conservé après reclassement, confirmation par message) et interrupteur d'épingle dans la fenêtre de détail.
+- Socle partagé : un brouillon saisi en visiteur puis validé après connexion admin ne renvoie plus de faux refus CSRF, et le déverrouillage admin de 30 minutes n'est plus redemandé à chaque enregistrement.
+- Tests ajoutés : migration, API et droits de l'épingle, CSRF, parcours navigateur.
+
+---
+
 ### v2.29.1 — 2026-12-16
 
 #### Socle partagé : drapeau Pronote désactivé par défaut
