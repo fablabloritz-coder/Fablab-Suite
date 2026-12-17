@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="clair">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Missions, proposition G : missions chaudes + tableau compact</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="charte.css">
+</head>
+<body class="doc-page app-board">
+<div class="doc-feuille">
+    <div class="doc-entete">
+        <div>
+            <p class="doc-sur">Proposition G · FabBoard · Widget Missions</p>
+            <h1 class="doc-titre">Proposition G — missions chaudes + tableau compact</h1>
+            <p class="doc-sous-titre">La proposition C (tableau compact en colonnes) et la proposition E (missions chaudes en grand) réunies : en haut, un bandeau de 3 missions chaudes très lisibles de loin ; en dessous, le reste en tableau compact, sans répétition. Le sélecteur de critère ci-dessous recalcule le bandeau et le tableau avec les mêmes 10 missions d'essai, qui portent maintenant des échéances et des urgences variées (3 missions sans échéance, 5 sans urgence, 2 sans échéance ni urgence). Autres dispositions : <a href="03-missions-avant-apres.html">A</a>, <a href="05-missions-proposition-b.html">B</a>, <a href="06-missions-proposition-c.html">C</a>, <a href="07-missions-proposition-d.html">D</a>, <a href="08-missions-proposition-e.html">E</a> et <a href="09-missions-proposition-f.html">F</a>.</p>
+        </div>
+        <a class="doc-retour" href="index.html">← Planche</a>
+    </div>
+
+    <div class="choix" style="grid-template-columns:1fr 1fr; margin-bottom:14px">
+        <div class="choix-item"><h3><i class="bi bi-check2-circle"></i> Ce qu'elle apporte</h3><p>Le bandeau de missions chaudes façon E donne l'urgence lisible de loin sur la TV (titre 19 px, badge rouge, catégorie, auteur, échéance et urgence), et le tableau façon C garde toutes les missions comparables en colonnes alignées. Le critère des chaudes se change sans code, et une mission peut être épinglée à la main par une étoile.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-dash-circle"></i> Ce qu'elle coûte</h3><p>Deux traitements dans un même widget (grosses cartes + lignes fines) ; il faut que Steven choisisse le critère par défaut et que quelqu'un épingle s'il veut piloter le bandeau. Les lignes du tableau restent chargées sur une TV vue de loin, et le champ « épinglé » n'existe pas encore dans les données.</p></div>
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-avant">Avant</span> Capture réelle de Steven — widget Missions actuel (données d'essai)</div>
+    <div class="cadre-avant" style="margin-bottom:22px">
+        <img src="assets/missions-avant-capture-steven.png" alt="Widget Missions actuel : capture de Steven">
+    </div>
+
+    <div class="crit-bar">
+        <p class="crit-bar-titre"><i class="bi bi-sliders"></i> Critère de sélection des missions chaudes — démo interactive</p>
+        <div class="crit-switch" role="group" aria-label="Critère des missions chaudes">
+            <button type="button" data-crit="epinglees" aria-pressed="false"><i class="bi bi-star"></i> Épinglées</button>
+            <button type="button" data-crit="echeance" aria-pressed="false"><i class="bi bi-calendar-event"></i> Échéance</button>
+            <button type="button" data-crit="urgence" aria-pressed="false"><i class="bi bi-fire"></i> Urgence</button>
+            <button type="button" data-crit="mix" aria-pressed="false"><i class="bi bi-diagram-2"></i> Mix</button>
+            <button type="button" data-crit="epinglees-mix" aria-pressed="false"><i class="bi bi-star-fill"></i> Épinglées + Mix</button>
+        </div>
+        <p class="crit-regle" id="g-regle"></p>
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-apres">Après</span> Proposition G — 3 missions chaudes façon E, le reste en tableau compact façon C</div>
+    <div class="board-shot">
+        <section class="fs-widget missions-widget" id="g-widget" style="border-radius:0;border:0">
+            <div class="fs-widget-entete">
+                <i class="bi bi-check2-square"></i>
+                <span class="fs-widget-titre">Missions</span>
+                <div class="missions-resume" id="g-resume"></div>
+            </div>
+            <div class="missions-sections">
+
+                <div class="missions-section missions-section--priorite">
+                    <div class="missions-section-entete"><i class="bi bi-exclamation-triangle-fill"></i> Missions chaudes <span class="missions-colonne-compte" id="g-compte-chaud">0</span></div>
+                    <div class="missions-grille missions-grille--3" id="g-chaud"></div>
+                    <div class="missions-chaud-vide" id="g-chaud-vide" style="display:none"><i class="bi bi-star"></i> Aucune mission épinglée pour l'instant. Cliquez sur une étoile dans le tableau pour en épingler une, ou choisissez « Épinglées + Mix » ou « Mix ».</div>
+                </div>
+
+                <div class="missions-section">
+                    <div class="missions-section-entete" style="--col-fg: var(--fs-text-muted)"><i class="bi bi-list-ul"></i> Le reste des missions <span class="missions-colonne-compte" id="g-compte-reste">0</span></div>
+                    <div class="missions-table-corps" id="g-reste"></div>
+                </div>
+
+            </div>
+        </section>
+    </div>
+
+    <p class="doc-legende" style="margin:14px 0 0">Colonnes du tableau identiques à la proposition C (Mission, Catégorie, État, Dernière étape, Retard). La colonne « Retard » affiche le retard, l'échéance proche ou « — » quand l'échéance manque ; l'urgence s'ajoute dans la colonne « État ». Les missions chaudes ne sont pas répétées dans le tableau. Cliquez sur une étoile pour épingler ou retirer l'épingle, et sur les boutons de critère pour recalculer le bandeau et le tableau. Bouton <strong>Clair / Sombre</strong> en bas à droite.</p>
+
+    <div class="doc-carte" style="margin-top:16px">
+        <h2 class="planche-titre" style="margin:0 0 4px"><i class="bi bi-sliders"></i> Comment sont choisies les missions chaudes</h2>
+        <div class="crit-notes-grille">
+            <div class="crit-note">
+                <h3><i class="bi bi-star"></i> Épinglées</h3>
+                <p>Seules les missions épinglées par l'utilisateur montent en grand, 3 au maximum, classées par le mix. Sans aucune épinglée, le bandeau affiche un message et le tableau reprend les 10 missions.</p>
+            </div>
+            <div class="crit-note">
+                <h3><i class="bi bi-calendar-event"></i> Échéance</h3>
+                <p>Les missions en retard d'abord (la plus en retard en tête), puis les échéances les plus proches (aujourd'hui, dans X jours, date). Une mission sans échéance ne monte jamais et reste dans le tableau.</p>
+            </div>
+            <div class="crit-note">
+                <h3><i class="bi bi-fire"></i> Urgence</h3>
+                <p>Les missions Urgente d'abord, puis Haute, puis Normale. À urgence égale, la plus en retard d'abord, puis la plus proche de son échéance, puis l'ordre de la liste.</p>
+            </div>
+            <div class="crit-note">
+                <h3><i class="bi bi-diagram-2"></i> Mix</h3>
+                <p>Score simple pour chaque mission : +3 si en retard ou échéance dans 7 jours, +2 si échéance dans 30 jours, +2 si Urgente, +1 si Haute. Les 3 meilleurs scores passent en grand ; une mission sans échéance ni urgence a 0 et reste dans le tableau.</p>
+            </div>
+            <div class="crit-note">
+                <h3><i class="bi bi-star-fill"></i> Épinglées + Mix</h3>
+                <p>Les épinglées passent toujours en tête (classées par le mix), puis le mix complète le bandeau jusqu'à 3 missions. Sans épinglée, le mix seul décide. C'est le mode par défaut et celui des captures.</p>
+            </div>
+            <div class="crit-note">
+                <h3><i class="bi bi-list-ul"></i> Le reste du tableau</h3>
+                <p>Il suit le critère actif (ou le mix pour le mode Épinglées), pour que l'ordre du tableau reste cohérent avec le bandeau. Une mission chaude n'est jamais répétée dans le tableau.</p>
+            </div>
+        </div>
+        <div class="crit-limites">
+            <p class="doc-legende" style="margin:0 0 4px"><strong>Cas limites et champs réels</strong></p>
+            <ul>
+                <li><strong>Mission sans échéance ni urgence</strong> (Calibrer thermofourmeuse) : score 0 en Mix, elle n'entre dans le bandeau que si elle est épinglée ; elle reste toujours dans le tableau.</li>
+                <li><strong>Égalités</strong> : la plus en retard passe devant, puis la plus urgente (Urgente &gt; Haute &gt; Normale), puis l'ordre de la liste (id). Exemple : les deux « Réparer imprimante Ender 3 » à 276 jours en mode Échéance, l'Urgente (Approvisionnement) passe devant.</li>
+                <li><strong>Doublon « Réparer imprimante Ender 3 »</strong> : deux missions distinctes (deux id, deux catégories, deux auteurs) ; chacune peut être chaude ou dans le tableau, jamais fusionnées.</li>
+                <li><strong>Rien d'épinglé</strong> : en mode Épinglées, bandeau vide avec message et tableau complet ; en mode Épinglées + Mix, le mix décide seul. Cliquez sur une étoile pour essayer.</li>
+                <li><strong>Champs réels</strong> : FabTrack fournit <code>date_echeance</code> (texte YYYY-MM-DD, vide possible) et <code>priorite</code> (0 Normale, 1 Haute, 2 Urgente) ; l'auteur est celui de la dernière étape. Aucun champ « épinglé » n'existe aujourd'hui : l'ajout proposé est détaillé dans <code>NOTE.md</code>.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    // Date de référence des données d'essai : 17/12/2026 (comme les autres pages).
+    var AUJOURDHUI = new Date(2026, 11, 17);
+
+    // Mêmes 10 missions d'essai que les pages A à F, avec échéance, urgence et épingle variées.
+    var MISSIONS = [
+        { id: 1, titre: 'Commander filament PLA', desc: 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.', cat: 'Organisation', catCls: 'cat-organisation', catIcon: 'bi-people', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 2, echeance: '2026-03-15', etape: null, epingle: false },
+        { id: 2, titre: 'Réparer imprimante Ender 3', desc: "Problème d'extrusion, vérifier le hotend et nettoyer la buse.", cat: 'Maintenance', catCls: 'cat-maintenance', catIcon: 'bi-wrench-adjustable', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 0, echeance: '2026-03-16', etape: { avatar: 'PA', avatarColor: '#0369a1', texte: '16/12 20:49 · nouvelle étape', auteur: 'Préparateur A' }, epingle: false },
+        { id: 3, titre: 'Réparer imprimante Ender 3', desc: "Problème d'extrusion, vérifier le hotend et nettoyer la buse.", cat: 'Approvisionnement', catCls: 'cat-approvisionnement', catIcon: 'bi-box-seam', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 2, echeance: '2026-03-16', etape: { avatar: 'PB', avatarColor: '#6b21a8', texte: '16/12 20:56 · nouvelle étape 2', auteur: 'Préparateur B' }, epingle: false },
+        { id: 4, titre: 'Inventaire stock papier', desc: "Compter les ramettes A4/A3 et cartouches d'encre.", cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 0, echeance: '2026-03-17', etape: null, epingle: false },
+        { id: 5, titre: 'Maintenance préventive CNC grande strato', desc: 'Graissage, vérification alignements, calibrage axes.', cat: 'Formation', catCls: 'cat-formation', catIcon: 'bi-mortarboard', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 1, echeance: '2026-03-19', etape: null, epingle: false },
+        { id: 6, titre: 'Formation découpe laser nouveaux élèves', desc: 'Planifier session formation sécurité laser pour classe 2A.', cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'en_cours', etatLabel: 'En cours', etatCls: 'pill-coral', etatIcon: 'bi-play-circle', priorite: 0, echeance: '2026-03-21', etape: null, epingle: false },
+        { id: 7, titre: 'Calibrer thermofourmeuse', desc: 'Vérifier températures et réglages vide.', cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 0, echeance: null, etape: null, epingle: false },
+        { id: 8, titre: 'Installer nouveau logiciel CAO', desc: 'Déployer Fusion 360 sur les postes étudiants.', cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'en_cours', etatLabel: 'En cours', etatCls: 'pill-coral', etatIcon: 'bi-play-circle', priorite: 0, echeance: null, etape: null, epingle: true },
+        { id: 9, titre: 'Mettre à jour documentation sécurité', desc: 'Réviser consignes machines et affichage obligatoire.', cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'a_faire', etatLabel: 'À faire', etatCls: 'pill-blue', etatIcon: 'bi-circle', priorite: 2, echeance: null, etape: null, epingle: false },
+        { id: 10, titre: 'Organiser portes ouvertes FabLab', desc: "Préparer démonstrations et projets d'exposition.", cat: 'Sans catégorie', catCls: 'cat-neutre', catIcon: 'bi-tag', etat: 'en_cours', etatLabel: 'En cours', etatCls: 'pill-coral', etatIcon: 'bi-play-circle', priorite: 1, echeance: '2026-12-19', etape: null, epingle: true }
+    ];
+
+    var REGLES = {
+        'epinglees': "<strong>Épinglées</strong> : seules les missions épinglées montent en grand (3 au maximum, classées par le mix). Ici 2 missions épinglées ; s'il n'y en a aucune, le bandeau affiche un message et le tableau reprend les 10 missions.",
+        'echeance': "<strong>Échéance</strong> : les missions en retard d'abord (la plus en retard en tête), puis les échéances les plus proches ; une mission sans échéance reste dans le tableau.",
+        'urgence': "<strong>Urgence</strong> : les missions marquées Urgente d'abord, puis Haute, puis Normale ; à urgence égale, la plus en retard d'abord.",
+        'mix': "<strong>Mix</strong> : +3 si en retard ou échéance dans 7 jours, +2 si échéance dans 30 jours, +2 si Urgente, +1 si Haute ; les 3 meilleurs scores passent en grand, une mission sans échéance ni urgence a 0 et reste dans le tableau.",
+        'epinglees-mix': "<strong>Épinglées + Mix</strong> : les épinglées passent toujours en tête (classées par le mix), puis le mix complète le bandeau jusqu'à 3 missions ; sans épinglée, le mix seul décide."
+    };
+
+    var critere = 'epinglees-mix';
+
+    var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+    function esc(v) {
+        var d = document.createElement('div');
+        d.textContent = v == null ? '' : String(v);
+        return d.innerHTML;
+    }
+
+    function escAttr(v) {
+        return esc(v).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function joursEcheance(m) {
+        if (!m.echeance) return null;
+        var p = m.echeance.split('-');
+        var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+        return Math.round((d - AUJOURDHUI) / 86400000);
+    }
+
+    function retardJours(m) {
+        var j = joursEcheance(m);
+        return j !== null && j < 0 ? -j : 0;
+    }
+
+    function groupeEcheance(m) {
+        var j = joursEcheance(m);
+        if (j === null) return 2;
+        return j < 0 ? 0 : 1;
+    }
+
+    function scoreMix(m) {
+        var s = 0;
+        var j = joursEcheance(m);
+        if (j !== null) {
+            if (j <= 7) s += 3;          // en retard ou échéance dans 7 jours
+            else if (j <= 30) s += 2;    // échéance dans 30 jours
+        }
+        if (m.priorite === 2) s += 2;
+        else if (m.priorite === 1) s += 1;
+        return s;
+    }
+
+    function cmpEcheance(a, b) {
+        var ga = groupeEcheance(a), gb = groupeEcheance(b);
+        if (ga !== gb) return ga - gb;
+        var ja = joursEcheance(a), jb = joursEcheance(b);
+        if (ja !== null && jb !== null && ja !== jb) return ja - jb;
+        if (a.priorite !== b.priorite) return b.priorite - a.priorite;
+        return a.id - b.id;
+    }
+
+    function cmpUrgence(a, b) {
+        if (a.priorite !== b.priorite) return b.priorite - a.priorite;
+        var ga = groupeEcheance(a), gb = groupeEcheance(b);
+        if (ga !== gb) return ga - gb;
+        var ja = joursEcheance(a), jb = joursEcheance(b);
+        if (ja !== null && jb !== null && ja !== jb) return ja - jb;
+        return a.id - b.id;
+    }
+
+    function cmpMix(a, b) {
+        var sa = scoreMix(a), sb = scoreMix(b);
+        if (sa !== sb) return sb - sa;
+        var ra = retardJours(a), rb = retardJours(b);
+        if (ra !== rb) return rb - ra;
+        if (a.priorite !== b.priorite) return b.priorite - a.priorite;
+        return a.id - b.id;
+    }
+
+    function trier(liste, cmp) {
+        return liste.slice().sort(cmp);
+    }
+
+    function selection(mode) {
+        var tous = MISSIONS.slice();
+        var chaud = [];
+        var reste = [];
+
+        if (mode === 'epinglees') {
+            var epingles = trier(tous.filter(function (m) { return m.epingle; }), cmpMix);
+            var nonEpingles = trier(tous.filter(function (m) { return !m.epingle; }), cmpMix);
+            chaud = epingles.slice(0, 3);
+            reste = epingles.slice(3).concat(nonEpingles);
+            return { chaud: chaud, reste: reste };
+        }
+
+        if (mode === 'echeance') {
+            var avecDate = trier(tous.filter(function (m) { return m.echeance; }), cmpEcheance);
+            var sansDate = trier(tous.filter(function (m) { return !m.echeance; }), cmpEcheance);
+            return { chaud: avecDate.slice(0, 3), reste: avecDate.slice(3).concat(sansDate) };
+        }
+
+        if (mode === 'urgence') {
+            var ordreUrgence = trier(tous, cmpUrgence);
+            chaud = ordreUrgence.filter(function (m) { return m.priorite > 0; }).slice(0, 3);
+        } else if (mode === 'mix') {
+            var ordreMix = trier(tous, cmpMix);
+            chaud = ordreMix.filter(function (m) { return scoreMix(m) > 0; }).slice(0, 3);
+        } else {
+            var ordre = trier(tous, cmpMix);
+            chaud = ordre.filter(function (m) { return m.epingle; }).slice(0, 3);
+        }
+
+        var pris = {};
+        chaud.forEach(function (m) { pris[m.id] = true; });
+        if (mode === 'epinglees-mix' && chaud.length < 3) {
+            trier(tous, cmpMix).forEach(function (m) {
+                if (chaud.length < 3 && !pris[m.id] && scoreMix(m) > 0) {
+                    chaud.push(m);
+                    pris[m.id] = true;
+                }
+            });
+        }
+        var base = mode === 'urgence' ? trier(tous, cmpUrgence) : trier(tous, cmpMix);
+        reste = base.filter(function (m) { return !pris[m.id]; });
+        return { chaud: chaud, reste: reste };
+    }
+
+    function pillUrgence(m) {
+        if (m.priorite === 2) return '<span class="fs-pill pill-red"><i class="bi bi-fire"></i> Urgente</span>';
+        if (m.priorite === 1) return '<span class="fs-pill pill-yellow"><i class="bi bi-arrow-up-circle"></i> Haute</span>';
+        return '';
+    }
+
+    function badgeEcheance(m, classeSup) {
+        var j = joursEcheance(m);
+        if (j === null) return '';
+        var cls = 'fs-pill ' + (classeSup || '');
+        if (j < 0) return '<span class="' + cls + ' pill-red"><i class="bi bi-calendar-x"></i> En retard (' + (-j) + ' j)</span>';
+        if (j === 0) return '<span class="' + cls + ' pill-yellow"><i class="bi bi-calendar-event"></i> Aujourd\'hui</span>';
+        if (j <= 7) return '<span class="' + cls + ' pill-yellow"><i class="bi bi-calendar-event"></i> Dans ' + j + ' j</span>';
+        var p = m.echeance.split('-');
+        return '<span class="' + cls + ' pill-neutre"><i class="bi bi-calendar-event"></i> ' + parseInt(p[2], 10) + ' ' + MOIS[parseInt(p[1], 10) - 1] + '</span>';
+    }
+
+    function boutonEpingler(m) {
+        var label = m.epingle ? "Retirer l'épingle de cette mission" : 'Épingler cette mission';
+        return '<button type="button" class="m-epingle" data-epingler="' + m.id + '" aria-pressed="' + (m.epingle ? 'true' : 'false') + '" aria-label="' + escAttr(label) + ' : ' + escAttr(m.titre) + '" title="' + escAttr(label) + '"><i class="bi ' + (m.epingle ? 'bi-star-fill' : 'bi-star') + '"></i></button>';
+    }
+
+    function etapeGrande(m) {
+        if (!m.etape) return '<div class="mission-etape"><i class="bi bi-clock-history"></i><span class="etape-texte">Aucune étape enregistrée</span></div>';
+        return '<div class="mission-etape"><span class="mission-avatar" style="--avatar-color:' + m.etape.avatarColor + '">' + esc(m.etape.avatar) + '</span><i class="bi bi-clock-history"></i><span class="etape-texte">' + esc(m.etape.texte) + '</span><span class="etape-auteur">— ' + esc(m.etape.auteur) + '</span></div>';
+    }
+
+    function carteChaude(m) {
+        var echeance = badgeEcheance(m, 'mission-retard');
+        return '<article class="mission mission--grande ' + m.catCls + '">' +
+            '<div class="mission-haut">' +
+                '<span class="fs-pill pill-cat"><i class="bi ' + m.catIcon + '"></i> ' + esc(m.cat) + '</span>' +
+                pillUrgence(m) +
+                boutonEpingler(m) +
+                echeance +
+            '</div>' +
+            '<div class="mission-titre">' + esc(m.titre) + '</div>' +
+            '<div class="mission-desc">' + esc(m.desc) + '</div>' +
+            etapeGrande(m) +
+        '</article>';
+    }
+
+    function etapeTable(m) {
+        if (!m.etape) return '<span class="etape" style="color:var(--fs-text-muted)">—</span>';
+        return '<span class="etape"><span class="mission-avatar" style="--avatar-color:' + m.etape.avatarColor + '">' + esc(m.etape.avatar) + '</span> ' + esc(m.etape.texte) + ' <span class="etape-auteur">— ' + esc(m.etape.auteur) + '</span></span>';
+    }
+
+    function ligneTable(m) {
+        var etat = '<span class="fs-pill ' + m.etatCls + '"><i class="bi ' + m.etatIcon + '"></i> ' + m.etatLabel + '</span>';
+        var urgence = pillUrgence(m);
+        var echeance = m.echeance ? badgeEcheance(m, '') : '<span style="color:var(--fs-text-muted)">—</span>';
+        return '<tr>' +
+            '<td><div class="titre-ligne"><div class="titre">' + esc(m.titre) + '</div>' + boutonEpingler(m) + '</div><div class="desc">' + esc(m.desc) + '</div></td>' +
+            '<td><span class="fs-pill pill-cat ' + m.catCls + '"><i class="bi ' + m.catIcon + '"></i> ' + esc(m.cat) + '</span></td>' +
+            '<td><div class="etat-cell">' + etat + urgence + '</div></td>' +
+            '<td>' + etapeTable(m) + '</td>' +
+            '<td class="retard">' + echeance + '</td>' +
+        '</tr>';
+    }
+
+    function rendreResume() {
+        var aFaire = 0, enCours = 0, enRetard = 0;
+        MISSIONS.forEach(function (m) {
+            if (m.etat === 'a_faire') aFaire += 1;
+            if (m.etat === 'en_cours') enCours += 1;
+            if (retardJours(m) > 0) enRetard += 1;
+        });
+        document.getElementById('g-resume').innerHTML =
+            '<span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire ' + aFaire + '</span>' +
+            '<span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours ' + enCours + '</span>' +
+            '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill"></i> En retard ' + enRetard + '</span>';
+    }
+
+    function rendre() {
+        var res = selection(critere);
+        var grille = document.getElementById('g-chaud');
+        var vide = document.getElementById('g-chaud-vide');
+        document.getElementById('g-compte-chaud').textContent = res.chaud.length;
+        if (res.chaud.length) {
+            grille.innerHTML = res.chaud.map(carteChaude).join('');
+            grille.style.display = '';
+            vide.style.display = 'none';
+        } else {
+            grille.innerHTML = '';
+            grille.style.display = 'none';
+            vide.style.display = '';
+        }
+        document.getElementById('g-compte-reste').textContent = res.reste.length;
+        document.getElementById('g-reste').innerHTML =
+            '<table class="missions-table"><thead><tr>' +
+            '<th>Mission</th><th>Catégorie</th><th>État</th><th>Dernière étape</th><th style="text-align:right">Retard</th>' +
+            '</tr></thead><tbody>' + res.reste.map(ligneTable).join('') + '</tbody></table>';
+        document.getElementById('g-regle').innerHTML = REGLES[critere];
+        var boutons = document.querySelectorAll('.crit-switch [data-crit]');
+        Array.prototype.forEach.call(boutons, function (b) {
+            b.setAttribute('aria-pressed', b.getAttribute('data-crit') === critere ? 'true' : 'false');
+        });
+    }
+
+    document.querySelector('.crit-switch').addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-crit]');
+        if (!b) return;
+        critere = b.getAttribute('data-crit');
+        rendre();
+    });
+
+    document.getElementById('g-widget').addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-epingler]');
+        if (!b) return;
+        var id = parseInt(b.getAttribute('data-epingler'), 10);
+        MISSIONS.forEach(function (m) {
+            if (m.id === id) m.epingle = !m.epingle;
+        });
+        rendre();
+    });
+
+    rendreResume();
+    rendre();
+})();
+</script>
+<script src="theme.js" defer></script>
+</body>
+</html>

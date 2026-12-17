@@ -968,6 +968,146 @@ html[data-theme="sombre"] .missions-table tbody tr:hover { background: #20252e; 
 .missions-colonnes-cat .mission-etape .etape-texte { white-space: normal; overflow: visible; }
 .missions-colonnes-cat .mission-avatar { width: 18px; height: 18px; flex-basis: 18px; font-size: 8px; }
 
+/* ========== MISSIONS — PROPOSITION G : CHAUDES + TABLEAU COMPACT ========== */
+.crit-bar {
+    background: #ffffff;
+    border: 1px solid var(--fs-border);
+    border-radius: var(--fs-radius-card);
+    padding: 12px 14px;
+    margin-bottom: 14px;
+}
+.crit-bar-titre {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--fs-text);
+    margin: 0 0 9px;
+}
+.crit-bar-titre .bi { color: var(--app-strong); font-size: 15px; }
+.crit-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.crit-switch button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    background: var(--fs-bg);
+    color: var(--fs-text-muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color var(--fs-motion) ease, color var(--fs-motion) ease, border-color var(--fs-motion) ease;
+}
+.crit-switch button .bi { font-size: 13px; }
+.crit-switch button:hover { color: var(--fs-text); border-color: var(--fs-border-strong); }
+.crit-switch button[aria-pressed="true"] { background: var(--app-light); border-color: transparent; color: var(--app-pastille); }
+.crit-switch button:focus-visible { outline: 2px solid var(--app-strong); outline-offset: 2px; }
+.crit-regle {
+    margin: 9px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--fs-text-muted);
+}
+.crit-regle strong { color: var(--fs-text); }
+
+/* Étoile « épinglée » (bouton interactif de la maquette) */
+.m-epingle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    flex: 0 0 25px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    background: #ffffff;
+    color: var(--fs-text-muted);
+    cursor: pointer;
+    transition: background-color var(--fs-motion) ease, color var(--fs-motion) ease, border-color var(--fs-motion) ease;
+}
+.m-epingle .bi { font-size: 13px; }
+.m-epingle:hover { color: var(--info-yellow-strong); border-color: var(--info-yellow-strong); }
+.m-epingle[aria-pressed="true"] { background: #fdf3c9; border-color: #e7c84f; color: var(--info-yellow-pastille); }
+.m-epingle:focus-visible { outline: 2px solid var(--app-strong); outline-offset: 2px; }
+
+.mission--grande .mission-haut .m-epingle { margin-left: auto; width: 28px; height: 28px; flex-basis: 28px; }
+.mission--grande .mission-haut .m-epingle .bi { font-size: 15px; }
+.mission--grande .mission-haut .mission-retard { margin-left: 0; }
+
+.missions-table .titre-ligne { display: flex; align-items: center; gap: 6px; }
+.missions-table .titre-ligne .titre { min-width: 0; }
+.missions-table .titre-ligne .m-epingle { width: 22px; height: 22px; flex-basis: 22px; }
+.missions-table .titre-ligne .m-epingle .bi { font-size: 12px; }
+.missions-table .etat-cell { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+
+.missions-section .missions-table-corps { padding: 7px 0 0; }
+.missions-section .missions-table tbody tr:hover { background: #ffffff; }
+
+.missions-chaud-vide {
+    margin-top: 7px;
+    border: 1px dashed var(--fs-border-strong);
+    border-radius: 9px;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--fs-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.missions-chaud-vide .bi { color: var(--app-strong); font-size: 15px; flex-shrink: 0; }
+
+.crit-notes-grille {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+}
+.crit-note h3 {
+    margin: 0 0 4px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--fs-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.crit-note h3 .bi { color: var(--app-strong); font-size: 14px; }
+.crit-note p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--fs-text-muted); }
+.crit-limites { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--fs-border); }
+.crit-limites ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--fs-text-muted);
+}
+.crit-limites li strong { color: var(--fs-text); }
+.crit-limites code { font-size: 11.5px; }
+
+html[data-theme="sombre"] .crit-bar { background: #191d24; border-color: var(--fs-border-dark); }
+html[data-theme="sombre"] .crit-bar-titre,
+html[data-theme="sombre"] .crit-regle strong,
+html[data-theme="sombre"] .crit-note h3,
+html[data-theme="sombre"] .crit-limites li strong { color: var(--fs-text-dark); }
+html[data-theme="sombre"] .crit-regle,
+html[data-theme="sombre"] .crit-note p,
+html[data-theme="sombre"] .crit-limites ul { color: var(--fs-text-muted-dark); }
+html[data-theme="sombre"] .crit-switch button { background: #20252e; border-color: var(--fs-border-dark); color: var(--fs-text-muted-dark); }
+html[data-theme="sombre"] .crit-switch button:hover { color: var(--fs-text-dark); }
+html[data-theme="sombre"] .crit-switch button[aria-pressed="true"] { background: var(--app-light); border-color: transparent; color: var(--app-pastille); }
+html[data-theme="sombre"] .crit-limites { border-top-color: var(--fs-border-dark); }
+html[data-theme="sombre"] .m-epingle { background: #20252e; border-color: var(--fs-border-dark); color: var(--fs-text-muted-dark); }
+html[data-theme="sombre"] .m-epingle:hover { color: #f9dd70; border-color: rgba(249, 221, 112, 0.5); }
+html[data-theme="sombre"] .m-epingle[aria-pressed="true"] { background: rgba(249, 221, 112, 0.16); border-color: rgba(249, 221, 112, 0.45); color: #f9dd70; }
+html[data-theme="sombre"] .missions-section .missions-table tbody tr:hover { background: #20252e; }
+
 /* ========== PAGES DOCUMENT (planche, missions, autres apps) ========== */
 .planche-titre {
     margin: 20px 0 10px;

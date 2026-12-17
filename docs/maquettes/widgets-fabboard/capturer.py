@@ -37,6 +37,7 @@ PAGES = [
     ("07-missions-proposition-d.html", "07-missions-proposition-d", 1440, 900, True),
     ("08-missions-proposition-e.html", "08-missions-proposition-e", 1440, 900, True),
     ("09-missions-proposition-f.html", "09-missions-proposition-f", 1440, 900, True),
+    ("10-missions-proposition-g.html", "10-missions-proposition-g", 1440, 900, True),
     ("04-autres-apps.html", "04-autres-apps", 1440, 900, True),
 ]
 
