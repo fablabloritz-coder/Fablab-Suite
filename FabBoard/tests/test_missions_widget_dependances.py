@@ -1,17 +1,20 @@
-"""Tests : option « missions dépendantes d'un service » du widget Missions Fabtrack.
+"""Tests du widget « Missions Fabtrack » (disposition G) et de ses réglages.
 
-Le widget « Missions Fabtrack » affiche par défaut toutes les missions. Une
-nouvelle option, cochée par défaut, permet de masquer celles qui sont rattachées
-à un service Fabtrack — les mêmes que le widget « Dépendances externes » — pour
-éviter un doublon sur une installation à un seul écran.
+Le widget affiche en haut un bandeau « Missions chaudes » de 1 à 3 grosses
+cartes, puis le reste en tableau compact (Mission, Catégorie, État, Dernière
+étape, Retard). Le critère par défaut est « Épinglées + Mix » : les missions
+épinglées passent en tête (triées par le mix), puis le mix complète ; les
+missions terminées sont exclues du bandeau et une mission sans échéance ni
+urgence a un score 0 (elle reste au tableau).
 
-Le filtrage se fait dans le script du template : les tests exécutent ce script
-sous Node avec un DOM minimal (pilote
-`FabBoard/tests/js/missions_widget_check.js`) et vérifient le HTML produit.
-Un second contrôle lit les définitions du formulaire dans `static/js/slides.js`.
+Le rendu se fait dans le script du template : les tests exécutent ce script
+sous Node avec un DOM minimal (`FabBoard/tests/js/missions_widget_check.js`)
+et vérifient le HTML produit. Un second contrôle lit les définitions du
+formulaire dans `static/js/slides.js`, le template et `widgets-theme.css`.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -19,6 +22,9 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 TEMPLATE = APP / 'templates' / 'widgets' / 'fabtrack_missions.html'
+THEME_CSS = APP / 'static' / 'css' / 'widgets-theme.css'
+DASHBOARD_HTML = APP / 'templates' / 'dashboard.html'
+SLIDES_HTML = APP / 'templates' / 'slides.html'
 SLIDES_JS = APP / 'static' / 'js' / 'slides.js'
 DRIVER = Path(__file__).resolve().parent / 'js' / 'missions_widget_check.js'
 NODE = shutil.which('node')
@@ -62,8 +68,24 @@ def bloc_definition(source, code):
     return source[debut:min(fins)]
 
 
+def titre_chauds(html):
+    return re.findall(r'<div class="mission-titre">([^<]*)</div>', html)
+
+
+def titres_table(html):
+    return re.findall(r'<span class="titre">([^<]*)</span>', html)
+
+
+def lignes_table(html):
+    return re.findall(r'<tr data-id="([^"]+)"[^>]*>(.*?)</tr>', html, re.S)
+
+
+def resume(html):
+    return html.split('<!--CORPS-->')[0]
+
+
 @unittest.skipUnless(NODE, 'node introuvable : rendu JS du widget ignore')
-class MissionsWidgetDependancesTest(unittest.TestCase):
+class MissionsWidgetDispositionGTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -72,28 +94,32 @@ class MissionsWidgetDependancesTest(unittest.TestCase):
     def _html(self, nom):
         return self.scenarios[nom]
 
-    # ── Comportement historique ───────────────────────────────
+    # ── Comportement historique : filtre des dépendances ──────
     def test_par_defaut_toutes_les_missions_sont_affichees(self):
         html = self._html('defaut')
         self.assertIn('Rapport CMIL', html)
         self.assertIn('Atelier interne', html)
         self.assertIn('Brochure Rectorat', html)
-        # Deux missions « À faire », une « En cours ».
-        self.assertIn('missions-count">2<', html)
-        self.assertIn('missions-count">1<', html)
+        # Aucune échéance ni urgence : aucune mission chaude, tout au tableau.
+        self.assertEqual(titre_chauds(html), [])
+        self.assertEqual(
+            titres_table(html),
+            ['Rapport CMIL', 'Atelier interne', 'Brochure Rectorat'],
+        )
+        self.assertIn('À faire 2', resume(html))
+        self.assertIn('En cours 1', resume(html))
 
     def test_option_activee_inchangee(self):
         self.assertEqual(self._html('option_activee'), self._html('defaut'))
 
-    # ── Filtre des missions rattachees a un service ───────────
     def test_option_desactivee_masque_les_missions_de_service(self):
         html = self._html('option_desactivee')
         self.assertIn('Atelier interne', html)
         self.assertNotIn('Rapport CMIL', html)
         self.assertNotIn('Brochure Rectorat', html)
-        # Le compteur de chaque colonne ne compte que les missions affichees.
-        self.assertIn('missions-count">1<', html)
-        self.assertIn('missions-count">0<', html)
+        self.assertEqual(titres_table(html), ['Atelier interne'])
+        self.assertIn('À faire 1', resume(html))
+        self.assertIn('En cours 0', resume(html))
 
     def test_option_en_chaine_zero_desactive_aussi(self):
         self.assertEqual(self._html('option_chaine_zero'), self._html('option_desactivee'))
@@ -102,29 +128,177 @@ class MissionsWidgetDependancesTest(unittest.TestCase):
         self.assertEqual(self._html('option_false_chaine'), self._html('option_desactivee'))
 
     def test_service_supprime_detecte_par_service_id(self):
-        # Un payload sans service_nom (service supprime) reste une dependance.
         html = self._html('service_id_sans_nom')
         self.assertNotIn('Service supprimé', html)
         self.assertIn('Sans service', html)
 
-    def test_filtre_applique_a_la_colonne_terminee(self):
+    def test_filtre_applique_aux_missions_terminees(self):
         html = self._html('termine')
         self.assertIn('Archive interne', html)
         self.assertNotIn('Archive CMIL', html)
-        self.assertIn('missions-count">1<', html)
         self.assertIn('Terminé', html)
+        self.assertEqual(titre_chauds(html), [])
 
-    # ── Auteur de la derniere etape ───────────────────────────
+    # ── Bandeau des missions chaudes (Épinglées + Mix) ────────
+    def test_epinglees_en_tete_puis_mix_complete(self):
+        html = self._html('epinglees_prioritaires_mix')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Épinglée forte', 'Épinglée faible', 'Mix premier non épinglée'],
+        )
+        self.assertEqual(
+            titres_table(html),
+            ['Mix deuxième non épinglée', 'Sans échéance ni urgence'],
+        )
+        # Jamais de doublon entre le bandeau et le tableau.
+        self.assertFalse(set(titre_chauds(html)) & set(titres_table(html)))
+        self.assertEqual(html.count('mission--grande'), 3)
+        self.assertIn('missions-chaudes--3', html)
+        # L'icône épingle est visible sur les cartes épinglées.
+        self.assertIn('mission-epingle mission-epingle--grande', html)
+        self.assertIn('bi-pin-angle-fill', html)
+        # Une seule mission active en retard dans ce jeu.
+        self.assertIn('En retard 1', resume(html))
+
+    def test_mix_seul_sans_epingle(self):
+        html = self._html('mix_sans_epingle_3')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Mix A retard urgent', 'Mix B haute', 'Mix C dans 7 jours'],
+        )
+        self.assertEqual(titres_table(html), ['Mix D score zéro'])
+        self.assertEqual(html.count('mission--grande'), 3)
+        # Aucune épingle dans ce jeu : aucune icône épingle.
+        self.assertNotIn('mission-epingle', html)
+
+    def test_quatre_epinglees_trois_cartes_et_la_quatrieme_au_tableau(self):
+        html = self._html('quatre_epinglees')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Épingle proche', 'Épingle urgence', 'Épingle haute'],
+        )
+        self.assertEqual(titres_table(html), ['Épingle neutre'])
+        self.assertEqual(html.count('mission--grande'), 3)
+        # L'épingle restée au tableau garde son icône en ligne.
+        lignes = dict(lignes_table(html))
+        self.assertIn('mission-epingle--ligne', lignes['3'])
+
+    def test_une_seule_carte_chaude_pleine_largeur(self):
+        html = self._html('une_carte_chaude')
+        self.assertEqual(titre_chauds(html), ['Seule chaude'])
+        self.assertEqual(titres_table(html), ['Reste neutre'])
+        self.assertEqual(html.count('mission--grande'), 1)
+        self.assertIn('missions-chaudes--1', html)
+        self.assertNotIn('missions-chaudes--3', html)
+        self.assertNotIn('missions-chaud-vide', html)
+
+    def test_score_zero_ne_complete_pas_le_bandeau(self):
+        html = self._html('score_zero_ne_complete_pas')
+        self.assertEqual(titre_chauds(html), ['Unique chaude'])
+        self.assertEqual(titres_table(html), ['Neutre sans échéance'])
+        self.assertEqual(html.count('mission--grande'), 1)
+
+    def test_aucune_mission_chaude_possible(self):
+        html = self._html('aucune_mission_chaude')
+        self.assertEqual(titre_chauds(html), [])
+        self.assertEqual(html.count('mission--grande'), 0)
+        self.assertEqual(html.count('<article'), 0)
+        self.assertIn('missions-chaud-vide', html)
+        self.assertIn("Aucune mission chaude pour l&#39;instant.", html.replace("'", '&#39;'))
+        self.assertEqual(titres_table(html), ['Neutre un', 'Neutre deux'])
+
+    def test_aucune_mission_a_afficher(self):
+        html = self._html('aucune_mission')
+        self.assertIn('missions-empty', html)
+        self.assertIn('Aucune mission à afficher', html)
+        self.assertNotIn('<table', html)
+        self.assertNotIn('mission--grande', html)
+
+    def test_missions_terminees_exclues_du_bandeau(self):
+        html = self._html('terminees_exclues')
+        self.assertEqual(titre_chauds(html), ['Active chaude'])
+        self.assertEqual(
+            sorted(titres_table(html)),
+            sorted(['Terminée épinglée', 'Active neutre']),
+        )
+        lignes = dict(lignes_table(html))
+        self.assertIn('Terminé', lignes['1'])
+        self.assertNotIn('En retard (', lignes['1'])
+        self.assertIn('bi-calendar-check', lignes['1'])
+        # La mission terminée en retard ne compte pas dans le résumé.
+        self.assertIn('En retard 0', resume(html))
+
+    def test_egalite_departagee_par_ordre_de_liste(self):
+        html = self._html('egalites_ordre_liste')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Tie liste première', 'Tie liste seconde'],
+        )
+
+    def test_egalite_departagee_par_plus_en_retard(self):
+        html = self._html('egalites_retard')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Plus en retard', 'Moins en retard', 'Échéance proche'],
+        )
+
+    def test_egalite_departagee_par_plus_urgent(self):
+        html = self._html('egalites_urgence')
+        self.assertEqual(
+            titre_chauds(html),
+            ['Haute moins proche', 'Normale plus proche'],
+        )
+        self.assertEqual(html.count('mission--grande'), 2)
+        self.assertIn('missions-chaudes--2', html)
+        self.assertNotIn('missions-chaudes--3', html)
+
+    def test_urgence_et_badges_echeance_sur_les_cartes_et_le_tableau(self):
+        html = self._html('epinglees_prioritaires_mix')
+        # Urgence dans la carte chaude et dans la colonne État du tableau.
+        self.assertIn('Urgente', html)
+        self.assertIn('Haute', html)
+        # Échéances : retard, dans 7 jours et date neutre au-delà.
+        self.assertIn('En retard (2 j)', html)
+        self.assertIn('Dans 1 j', html)
+        self.assertIn('Dans 5 j', html)
+
+    # ── Colonnes, statuts et limites ───────────────────────────
+    def test_colonnes_du_tableau_compact(self):
+        html = self._html('defaut')
+        for entete in ('Mission', 'Catégorie', 'État', 'Dernière étape', 'Retard'):
+            self.assertIn(f'<th scope="col"', html)
+            self.assertRegex(html, r'<th[^>]*>\s*' + re.escape(entete) + r'\s*</th>')
+
+    def test_filtre_des_statuts(self):
+        html = self._html('filtre_statuts')
+        self.assertIn('Visible à faire', html)
+        self.assertNotIn('Masquée en cours', html)
+        self.assertEqual(titre_chauds(html), ['Visible à faire'])
+        self.assertNotIn('En cours', resume(html))
+
+    def test_nombre_max_limite_le_tableau(self):
+        html = self._html('nombre_max_table')
+        self.assertEqual(titres_table(html), ['Table un', 'Table deux'])
+
+    def test_categories_en_pastille_et_point(self):
+        html = self._html('categories')
+        self.assertIn('cat-maintenance', html)
+        self.assertIn('mission-category-dot', html)
+        self.assertIn('#f9dd70', html)
+        self.assertIn('Maintenance', html)
+        self.assertIn('cat-neutre', html)
+
+    # ── Auteur de la dernière étape ───────────────────────────
     def test_auteur_etape_affiche_initiale_et_nom(self):
         html = self._html('auteur_etape')
+        self.assertIn('mission--grande', html)
         self.assertIn('mission-avatar', html)
         self.assertIn('>AL<', html)
         self.assertIn('Ada Lovelace', html)
-        self.assertIn('mission-step-author', html)
+        self.assertIn('etape-auteur', html)
         self.assertIn('Relancé le service', html)
 
     def test_etape_sans_auteur_garde_l_affichage_historique(self):
-        # Les fixtures sans auteur ne doivent pas produire de pastille vide.
         self.assertNotIn('mission-avatar', self._html('defaut'))
 
     def test_auteur_avec_guillemets_ne_casse_pas_l_attribut(self):
@@ -134,35 +308,80 @@ class MissionsWidgetDependancesTest(unittest.TestCase):
 
 
 class MissionsWidgetConfigurationTest(unittest.TestCase):
-    """L'option doit etre proposee par le formulaire de configuration."""
+    """Options du formulaire, thème clair/sombre et feuille dédiée."""
 
     @classmethod
     def setUpClass(cls):
         cls.source = SLIDES_JS.read_text(encoding='utf-8')
+        cls.template = TEMPLATE.read_text(encoding='utf-8')
+        cls.theme_css = THEME_CSS.read_text(encoding='utf-8')
+        cls.dashboard = DASHBOARD_HTML.read_text(encoding='utf-8')
+        cls.slides = SLIDES_HTML.read_text(encoding='utf-8')
 
-    def _lignes_option(self, code):
+    def _lignes_option(self, code, cle):
         bloc = bloc_definition(self.source, code)
         return [
             ligne.strip()
             for ligne in bloc.splitlines()
-            if 'afficher_dependances' in ligne
+            if f"key: '{cle}'" in ligne
         ]
 
-    def test_option_presente_pour_le_widget_canonique(self):
-        lignes = self._lignes_option('fabtrack_missions')
-        self.assertTrue(lignes, 'option afficher_dependances absente de fabtrack_missions')
-        self.assertIn("type: 'checkbox'", lignes[0])
-        self.assertIn('default: true', lignes[0])
+    def test_option_dependances_presente_pour_les_deux_codes(self):
+        for code in ('fabtrack_missions', 'missions'):
+            lignes = self._lignes_option(code, 'afficher_dependances')
+            self.assertTrue(lignes, f'option afficher_dependances absente de {code}')
+            self.assertIn("type: 'checkbox'", lignes[0])
+            self.assertIn('default: true', lignes[0])
 
-    def test_option_presente_pour_l_alias_legacy(self):
-        lignes = self._lignes_option('missions')
-        self.assertTrue(lignes, 'option afficher_dependances absente de missions')
-        self.assertIn("type: 'checkbox'", lignes[0])
-        self.assertIn('default: true', lignes[0])
+    def test_option_theme_presente_pour_les_deux_codes(self):
+        for code in ('fabtrack_missions', 'missions'):
+            bloc = bloc_definition(self.source, code)
+            self.assertIn("key: 'theme'", bloc)
+            self.assertIn("type: 'select'", bloc)
+            self.assertIn("value: 'clair'", bloc)
+            self.assertIn("value: 'sombre'", bloc)
+            self.assertIn("default: 'sombre'", bloc)
+            self.assertIn('label: \'Affichage\'', bloc)
 
-    def test_template_lit_l_option(self):
-        template = TEMPLATE.read_text(encoding='utf-8')
-        self.assertIn('config.afficher_dependances', template)
+    def test_template_lit_le_theme_et_pose_la_classe_attendue(self):
+        self.assertIn('config.afficher_dependances', self.template)
+        self.assertIn("config.get('theme') in ('clair', 'light') else 'sombre'", self.template)
+        self.assertIn('fs-widget-theme-{{ theme }}', self.template)
+        self.assertIn('data-widget-theme="{{ theme }}"', self.template)
+
+    def test_theme_par_defaut_sombre_et_tokens_de_contraste(self):
+        # Défaut : sombre (thème actuel du tableau de bord TV).
+        self.assertIn("else 'sombre'", self.template)
+        self.assertIn('.fs-widget-theme-clair {', self.theme_css)
+        self.assertIn('.fs-widget-theme-sombre {', self.theme_css)
+        # Contrastes du thème sombre de la maquette G.
+        for couleur in ('#101318', '#191d24', '#262c37', '#f2f3f5', '#a3aab8', '#2b313b'):
+            self.assertIn(couleur, self.theme_css)
+        # Le thème clair garde la charte Suite.
+        for couleur in ('#ffffff', '#f6f7f9', '#292d30', '#565d6b', '#e3e5ea'):
+            self.assertIn(couleur, self.theme_css)
+
+    def test_feuille_de_theme_chargee_sur_le_dashboard_et_les_slides(self):
+        for page in (self.dashboard, self.slides):
+            self.assertIn("css/widgets-theme.css", page)
+
+    def test_aucun_autre_widget_ne_pose_la_classe_de_theme(self):
+        widgets = TEMPLATE.parent
+        porteurs = [
+            chemin.name
+            for chemin in widgets.glob('*.html')
+            if 'fs-widget-theme-' in chemin.read_text(encoding='utf-8')
+        ]
+        self.assertEqual(porteurs, ['fabtrack_missions.html'])
+
+    def test_template_utilise_les_jetons_du_theme(self):
+        self.assertIn('var(--fs-w-surface)', self.template)
+        self.assertIn('var(--fs-w-text)', self.template)
+        self.assertIn('--fs-w-pill-red-fg:', self.theme_css)
+        self.assertIn('var(--fs-w-pill-red-fg)', self.template)
+        # Aucune couleur de fond codée en dur dans le CSS du widget Missions.
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        self.assertNotRegex(style, r'background(?:-color)?:\s*#[0-9a-fA-F]{3,6}')
 
 
 if __name__ == '__main__':

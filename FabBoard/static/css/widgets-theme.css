@@ -1,0 +1,93 @@
+/* Apparence des widgets du tableau de bord FabBoard : convention réutilisable.
+   Poser `fs-widget-theme-clair` ou `fs-widget-theme-sombre` sur la racine du
+   widget, selon la clé de configuration `theme` (`clair` | `sombre`). Les
+   jetons `--fs-w-*` fournissent fond, surface, texte, bordures, accents et
+   pastilles ; un widget n'a pas besoin de règles propres au thème.
+   Seul le widget Missions applique ce choix pour l'instant ; les autres
+   widgets gardent leur apparence actuelle. */
+
+.fs-widget-theme-clair {
+    --fs-w-surface: #ffffff;
+    --fs-w-bg: #f6f7f9;
+    --fs-w-card: #ffffff;
+    --fs-w-hover: #ffffff;
+    --fs-w-text: #292d30;
+    --fs-w-muted: #565d6b;
+    --fs-w-border: #e3e5ea;
+    --fs-w-border-strong: #d6dae1;
+
+    --fs-w-accent: #6b21a8;
+
+    --fs-w-blue-strong: #0369a1;
+    --fs-w-blue-bg: #dff1fb;
+    --fs-w-violet-strong: #6b21a8;
+    --fs-w-violet-bg: #f0e6fa;
+    --fs-w-coral-strong: #9a3412;
+    --fs-w-coral-bg: #fde7dd;
+    --fs-w-yellow-strong: #a16207;
+    --fs-w-yellow-bg: #fdf3c9;
+
+    --fs-w-danger-strong: #b42318;
+    --fs-w-pill-blue-bg: #dff1fb;
+    --fs-w-pill-blue-fg: #0b3d55;
+    --fs-w-pill-violet-bg: #f0e6fa;
+    --fs-w-pill-violet-fg: #5b1a8f;
+    --fs-w-pill-coral-bg: #fde7dd;
+    --fs-w-pill-coral-fg: #7a2a0e;
+    --fs-w-pill-yellow-bg: #fdf3c9;
+    --fs-w-pill-yellow-fg: #8a5205;
+    --fs-w-pill-neutre-bg: #eef0f3;
+    --fs-w-pill-neutre-fg: #565d6b;
+    --fs-w-pill-red-bg: #fef3f2;
+    --fs-w-pill-red-fg: #b42318;
+    --fs-w-pill-red-ring: #fecdca;
+
+    --fs-w-pin-bg: #fdf3c9;
+    --fs-w-pin-fg: #8a5205;
+    --fs-w-pin-border: #e7c84f;
+    --fs-w-avatar-bg: #ffffff;
+    --fs-w-avatar-fg: #334155;
+}
+
+.fs-widget-theme-sombre {
+    --fs-w-surface: #191d24;
+    --fs-w-bg: #101318;
+    --fs-w-card: #262c37;
+    --fs-w-hover: #20252e;
+    --fs-w-text: #f2f3f5;
+    --fs-w-muted: #a3aab8;
+    --fs-w-border: #2b313b;
+    --fs-w-border-strong: #3a4250;
+
+    --fs-w-accent: #caade5;
+
+    --fs-w-blue-strong: #a9ddf6;
+    --fs-w-blue-bg: rgba(117, 196, 237, 0.15);
+    --fs-w-violet-strong: #e2cdf5;
+    --fs-w-violet-bg: rgba(202, 173, 229, 0.15);
+    --fs-w-coral-strong: #ffc3b0;
+    --fs-w-coral-bg: rgba(254, 160, 135, 0.15);
+    --fs-w-yellow-strong: #f9dd70;
+    --fs-w-yellow-bg: rgba(249, 221, 112, 0.14);
+
+    --fs-w-danger-strong: #fda29b;
+    --fs-w-pill-blue-bg: rgba(117, 196, 237, 0.15);
+    --fs-w-pill-blue-fg: #a9ddf6;
+    --fs-w-pill-violet-bg: rgba(202, 173, 229, 0.15);
+    --fs-w-pill-violet-fg: #e2cdf5;
+    --fs-w-pill-coral-bg: rgba(254, 160, 135, 0.15);
+    --fs-w-pill-coral-fg: #ffc3b0;
+    --fs-w-pill-yellow-bg: rgba(249, 221, 112, 0.15);
+    --fs-w-pill-yellow-fg: #fde9a6;
+    --fs-w-pill-neutre-bg: #2b313b;
+    --fs-w-pill-neutre-fg: #a3aab8;
+    --fs-w-pill-red-bg: rgba(253, 162, 155, 0.12);
+    --fs-w-pill-red-fg: #fda29b;
+    --fs-w-pill-red-ring: rgba(253, 162, 155, 0.35);
+
+    --fs-w-pin-bg: rgba(249, 221, 112, 0.16);
+    --fs-w-pin-fg: #fde9a6;
+    --fs-w-pin-border: rgba(249, 221, 112, 0.42);
+    --fs-w-avatar-bg: #191d24;
+    --fs-w-avatar-fg: #cbd5e1;
+}

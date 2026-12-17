@@ -86,6 +86,18 @@
 .mission-card.overdue {
     box-shadow: 0 0 0 1px rgba(239,68,68,0.5);
 }
+.mission-card.pinned {
+    box-shadow: inset 0 0 0 1px rgba(217,119,6,0.45);
+}
+.mission-card.pinned:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12), inset 0 0 0 1px rgba(217,119,6,0.45);
+}
+.mission-card.overdue.pinned {
+    box-shadow: 0 0 0 1px rgba(239,68,68,0.5), inset 0 0 0 1px rgba(217,119,6,0.45);
+}
+.mission-card.overdue.pinned:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12), 0 0 0 1px rgba(239,68,68,0.5), inset 0 0 0 1px rgba(217,119,6,0.45);
+}
 .mission-titre {
     font-weight: 600;
     font-size: 0.9rem;
@@ -239,6 +251,42 @@
 [data-bs-theme="dark"] .badge-echeance.late  { color: #f87171; }
 [data-bs-theme="dark"] .badge-echeance.today { color: #fbbf24; }
 [data-bs-theme="dark"] .badge-echeance.soon  { color: #fcd34d; }
+
+/* ── Épingle ── */
+.mission-pin-btn {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    flex: 0 0 1.65rem;
+    padding: 0;
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 999px;
+    background: var(--bs-body-bg);
+    color: var(--bs-secondary-color);
+    font-size: 0.78rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+.mission-pin-btn:hover {
+    color: #a16207;
+    border-color: #e7c84f;
+}
+.mission-pin-btn:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 2px;
+}
+.mission-pin-btn.pinned {
+    background: #fdf3c9;
+    border-color: #e7c84f;
+    color: #8a5205;
+}
+.mission-pin-btn:disabled { opacity: 0.6; cursor: wait; }
+[data-bs-theme="dark"] .mission-pin-btn:hover { color: #fde9a6; border-color: rgba(249,221,112,0.5); }
+[data-bs-theme="dark"] .mission-pin-btn.pinned { background: rgba(249,221,112,0.16); border-color: rgba(249,221,112,0.45); color: #fde9a6; }
 
 /* ── Actions ── */
 .mission-actions {
@@ -646,6 +694,15 @@
                         <label class="form-label" for="missionService">Service concerné</label>
                         <select class="form-select" id="missionService"></select>
                         <div class="form-text">Liste gérée dans « Services ». Le FabBoard pourra afficher ces missions à part.</div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="missionEpingle">
+                        <label class="form-check-label fw-semibold" for="missionEpingle">
+                            <i class="bi bi-pin-angle me-1"></i>Épingler cette mission
+                        </label>
+                        <div class="form-text">Les missions épinglées passent en tête du bandeau « Missions chaudes » du widget Missions sur FabBoard.</div>
                     </div>
                 </div>
                 <div class="row g-3 mt-1" id="missionCreationRow" style="display:none;">
@@ -1246,6 +1303,9 @@ function cardHtml(m) {
     const prioClass = m.priorite === 2 ? 'prio-urgente' : m.priorite === 1 ? 'prio-haute' : '';
     const isOverdue = m.date_echeance && m.statut !== 'termine' && m.date_echeance < todayStr();
     const overdueClass = isOverdue ? 'overdue' : '';
+    const pinned = Number(m.epingle) === 1;
+    const pinLabel = pinned ? 'Désépingler la mission' : 'Épingler la mission';
+    const pinBtn = `<button type="button" class="mission-pin-btn${pinned ? ' pinned' : ''}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${pinLabel} : ${escapeAttr(m.titre)}" title="${pinLabel}" onclick="event.stopPropagation();togglePin(${m.id}, this)"><i class="bi ${pinned ? 'bi-pin-angle-fill' : 'bi-pin-angle'}" aria-hidden="true"></i></button>`;
 
     let footerBadges = '';
     // Badge priorité
@@ -1285,8 +1345,8 @@ function cardHtml(m) {
         ? ` style="--mission-card-bg:${hexToRgba(m.categorie_couleur, 0.10)};"`
         : '';
 
-    return `<div class="mission-card ${prioClass} ${overdueClass}" onclick="openEditModal(${m.id})" data-id="${m.id}"${cardStyle}>
-        <div class="mission-meta">${category}${service}</div>
+    return `<div class="mission-card ${prioClass} ${overdueClass}${pinned ? ' pinned' : ''}" onclick="openEditModal(${m.id})" data-id="${m.id}" data-epingle="${pinned ? '1' : '0'}"${cardStyle}>
+        <div class="mission-meta">${category}${service}${pinBtn}</div>
         <div class="mission-titre">${escapeHtml(m.titre)}</div>
         ${desc}
         ${lastStep}
@@ -1376,6 +1436,7 @@ function openCreateModal() {
     document.getElementById('missionCreationDate').value = '';
     document.getElementById('missionCreationRow').style.display = 'none';
     document.getElementById('missionDependService').checked = false;
+    document.getElementById('missionEpingle').checked = false;
     renderServiceSelect(null);
     toggleMissionService();
     renderCategorySelect(null);
@@ -1407,6 +1468,7 @@ function openEditModal(id) {
     renderCategorySelect(m.category_id || null);
     const dependService = Number(m.depend_service_externe) === 1;
     document.getElementById('missionDependService').checked = dependService;
+    document.getElementById('missionEpingle').checked = Number(m.epingle) === 1;
     renderServiceSelect(dependService ? m.service_id : null, m.service_nom);
     toggleMissionService();
     document.getElementById('modalMissionTitle').textContent = 'Modifier la mission';
@@ -1557,6 +1619,7 @@ async function saveMission() {
         service_id: dependService ? serviceId : null,
         statut: document.getElementById('missionStatut').value,
         priorite: parseInt(document.getElementById('missionPriorite').value),
+        epingle: document.getElementById('missionEpingle').checked,
         date_echeance: document.getElementById('missionEcheance').value || null,
     };
     if (requestToken) payload.request_token = requestToken;
@@ -1595,6 +1658,36 @@ document.addEventListener('fabsuite:brouillon-restaure', function (ev) {
     setStepsLayout(true);
     loadSteps(id);
 });
+
+async function togglePin(id, btn) {
+    const m = missions.find(x => x.id === id);
+    if (!m) return;
+    const cible = Number(m.epingle) === 1 ? 0 : 1;
+    if (btn) btn.disabled = true;
+    try {
+        const r = await fetch(`${API}/${id}/epingle`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ epingle: cible })
+        });
+        const j = await r.json();
+        if (j.success) {
+            m.epingle = j.data && typeof j.data.epingle !== 'undefined' ? Number(j.data.epingle) : cible;
+            showToast(cible ? 'Mission épinglée' : 'Mission désépinglée', 'success');
+            renderKanban();
+            // Le rendu remplace la carte : on garde le focus clavier sur la
+            // même épingle pour enchaîner les bascules sans repartir du début.
+            const bouton = document.querySelector(`.mission-card[data-id="${id}"] .mission-pin-btn`);
+            if (bouton) bouton.focus({ preventScroll: true });
+        } else {
+            showToast(j.error || 'Erreur', 'danger');
+            if (btn) btn.disabled = false;
+        }
+    } catch(e) {
+        showToast('Erreur réseau', 'danger');
+        if (btn) btn.disabled = false;
+    }
+}
 
 async function moveStatus(id, newStatut) {
     try {
