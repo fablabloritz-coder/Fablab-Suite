@@ -6,6 +6,28 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Widget Missions : mission de service épinglée dans le filtre « externes »
+
+**Objectif** : corriger le signalement de Steven : une mission rattachée à un service et épinglée n'apparaissait pas dans le widget Missions réglé sur « Uniquement avec service externe » (`filtre_dependances: externes`), alors qu'elle apparaissait en « Toutes les missions ».
+
+**Cause**
+- La rotation des bandeaux chauds introduite en 3.28.0 était globale à tout le widget : en mode `externes`, chaque groupe de service a son propre bandeau `.missions-chaudes`, mais le minuteur ne laissait qu'un seul `.mission-chaud-banniere.est-active` tous les 9 s. Les bandeaux des autres services passaient en `display: none` ; leurs missions chaudes, absentes du tableau par conception, disparaissaient totalement (et le compteur affichait `2 / 3` au lieu de `2 / 2`).
+
+**Fait**
+- FabBoard 3.28.1 : `configurerBanniere()` fait tourner chaque conteneur `.missions-chaudes` indépendamment et met à jour son propre compteur ; une mission épinglée d'un service reste visible quand un autre service tourne, et la pause sur slide fixe est conservée.
+- Détection de service rendue tolérante (`service_id`, `depend_service_externe` booléen/chaîne, `service_nom`, objet `service` imbriqué) sans changer les filtres ni les réglages existants.
+- Tests de régression dans `tests/js/missions_widget_check.js` (DOM minimal + minuteur simulé) et `tests/test_missions_widget_dependances.py` : mission de service épinglée visible dans la bannière chaude avec son épingle en `externes`, absente en `sans_externe`, mission sans service à l'inverse, rotation par groupe et pause sur slide fixe.
+- Captures Playwright avant/après des trois modes avec une mission de service épinglée et mesures dans `tools/bug_hunter/captures/2026-12-17-missions-filtre-service/`.
+
+**Vérifié**
+- Suite FabBoard complète (395 tests OK), `node --check`, `git diff --check`, contrôles notes/changelog ; le test de rotation échoue bien sur l'ancien template (Rectorat masqué, compteur `2 / 3`).
+- Captures avant/après relues : avant, le groupe Rectorat est vide après 9 s ; après, « Courrier Rectorat épinglé » reste visible avec son épingle et le compteur CMIL passe à `2 / 2`.
+
+**Limites**
+- Pas de serveur FabTrack réel ni d'écran TV physique : données fixture et rendu du template réel dans Chromium ; modale `/slides` non cliquée ; thème clair non recapturé (CSS inchangé) ; aucun déploiement.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler le widget Missions en mode « Uniquement avec service externe » avec une mission épinglée.
+
 ## 2026-12-17 — Widgets FabBoard : Horloge, Timer, Missions et défilement TV
 
 **Objectif** : appliquer les propositions d'amélioration restantes de l'audit des widgets FabBoard 3.27.0 (Horloge, Timer, Missions, listes TV) sans toucher aux autres apps ni réactiver PrêtGo.

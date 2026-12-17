@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.28.1",
+      "date": "2026-12-17",
+      "title": "Widgets FabBoard : mission de service épinglée dans le filtre Missions",
+      "notes": [
+        "Missions : correction de la rotation des bandeaux chauds en mode « Uniquement avec service externe » — la rotation est faite par groupe de service ; une mission de service épinglée reste visible dans son groupe au lieu de disparaître quand un autre service tourne.",
+        "Détection de service renforcée (service_id, depend_service_externe, service_nom, service imbriqué) sans changer les filtres ni les réglages existants.",
+        "Tests de régression et captures Playwright avant/après dans tools/bug_hunter/captures/2026-12-17-missions-filtre-service/."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.28.1"
+    },
+    {
       "version": "3.28.0",
       "date": "2026-12-17",
       "title": "Widgets FabBoard : Horloge, Timer, Missions et défilement TV",
@@ -309,17 +320,6 @@
         "Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.0"
-    },
-    {
-      "version": "3.16.4",
-      "date": "2026-12-07",
-      "title": "Menu de la semaine : lisibilité TV et états propres",
-      "notes": [
-        "Menu de la semaine : le cache est indexé par lundi ; au passage de semaine, FabBoard redemande la nouvelle semaine au lieu de servir l'ancienne ou d'afficher une erreur",
-        "Le texte suit la largeur réelle du widget (plus grand plein écran 1920, compact en demi-largeur) ; à l'échelle 2×, la colonne du jour défile",
-        "Les états vide et refus de droit des deux widgets PretGo utilisent Bootstrap Icons et ont été relus à 1920×1080, sans débordement de page"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.16.4"
     }
   ],
   "_source": "manuel"

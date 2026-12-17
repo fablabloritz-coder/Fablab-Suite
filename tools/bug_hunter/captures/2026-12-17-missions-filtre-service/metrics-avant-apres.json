@@ -1,0 +1,291 @@
+{
+  "date": "2026-12-17",
+  "avant_base": "25b7197",
+  "apres": "arbre de travail",
+  "modes": {
+    "avant": {
+      "initial": [
+        {
+          "mode": "toutes",
+          "label": "Toutes les missions",
+          "bannieresActives": [
+            "Courrier Rectorat épinglé"
+          ],
+          "bannieresVisibles": [
+            "Courrier Rectorat épinglé"
+          ],
+          "titresTable": [
+            "Affiches exposition atelier",
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "TOUTES LES MISSIONS\nMISSIONS\nÀ FAIRE 4\nEN COURS 1\nEN RETARD 1\nTous\n5\nCMIL\n2\nRectorat\n1\nSans service\n2\nMISSIONS CHAUDES\n3\n1 / 3\nRECTORAT\nOrganisation\nEn retard 4 j\nCourrier Rectorat épinglé\nAda Lovelace\nLE RESTE DES MISSIONS\n2\nAffiches exposition atelier\nPréparer les visuels et les plans d’impression.\nCommunication\nEn cours\nUrgente\nGH\nBon à tirer validé\nDans 1 j\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": true,
+          "epinglesVisibles": 1
+        },
+        {
+          "mode": "externes",
+          "label": "Uniquement service externe",
+          "bannieresActives": [
+            "Convention CMIL",
+            "Courrier Rectorat épinglé"
+          ],
+          "bannieresVisibles": [
+            "Convention CMIL",
+            "Courrier Rectorat épinglé"
+          ],
+          "titresTable": [],
+          "groupes": [
+            {
+              "service": "CMIL",
+              "total": 2,
+              "visibles": [
+                "Convention CMIL"
+              ],
+              "compteur": "1 / 2"
+            },
+            {
+              "service": "Rectorat",
+              "total": 1,
+              "visibles": [
+                "Courrier Rectorat épinglé"
+              ],
+              "compteur": ""
+            }
+          ],
+          "texteVisible": "UNIQUEMENT SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 1\nEN RETARD 1\nTous\n3\nCMIL\n2\nRectorat\n1\nCMIL\n2\nMISSIONS CHAUDES\n2\n1 / 2\nCMIL\nCommunication\n30 déc.\nConvention CMIL\nAda Lovelace\nRectorat\n1\nMISSIONS CHAUDES\n1\nRECTORAT\nOrganisation\nEn retard 4 j\nCourrier Rectorat épinglé\nAda Lovelace",
+          "missionRectoratVisible": true,
+          "epinglesVisibles": 2
+        },
+        {
+          "mode": "sans_externe",
+          "label": "Masquer service externe",
+          "bannieresActives": [
+            "Inventaire interne épinglé"
+          ],
+          "bannieresVisibles": [
+            "Inventaire interne épinglé"
+          ],
+          "titresTable": [
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "MASQUER SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 0\nEN RETARD 0\nMISSIONS CHAUDES\n1\nSERVICE EXTERNE\nOrganisation\n31 déc.\nInventaire interne épinglé\nLinus Torvalds\nLE RESTE DES MISSIONS\n1\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        }
+      ],
+      "apres_9_6s": [
+        {
+          "mode": "toutes",
+          "label": "Toutes les missions",
+          "bannieresActives": [
+            "Convention CMIL"
+          ],
+          "bannieresVisibles": [
+            "Convention CMIL"
+          ],
+          "titresTable": [
+            "Affiches exposition atelier",
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "TOUTES LES MISSIONS\nMISSIONS\nÀ FAIRE 4\nEN COURS 1\nEN RETARD 1\nTous\n5\nCMIL\n2\nRectorat\n1\nSans service\n2\nMISSIONS CHAUDES\n3\n2 / 3\nCMIL\nCommunication\n30 déc.\nConvention CMIL\nAda Lovelace\nLE RESTE DES MISSIONS\n2\nAffiches exposition atelier\nPréparer les visuels et les plans d’impression.\nCommunication\nEn cours\nUrgente\nGH\nBon à tirer validé\nDans 1 j\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        },
+        {
+          "mode": "externes",
+          "label": "Uniquement service externe",
+          "bannieresActives": [
+            "Affiches exposition atelier"
+          ],
+          "bannieresVisibles": [
+            "Affiches exposition atelier"
+          ],
+          "titresTable": [],
+          "groupes": [
+            {
+              "service": "CMIL",
+              "total": 2,
+              "visibles": [
+                "Affiches exposition atelier"
+              ],
+              "compteur": "2 / 3"
+            },
+            {
+              "service": "Rectorat",
+              "total": 1,
+              "visibles": [],
+              "compteur": ""
+            }
+          ],
+          "texteVisible": "UNIQUEMENT SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 1\nEN RETARD 1\nTous\n3\nCMIL\n2\nRectorat\n1\nCMIL\n2\nMISSIONS CHAUDES\n2\n2 / 3\nCMIL\nCommunication\nUrgente\nDans 1 j\nAffiches exposition atelier\nGrace Hopper\nRectorat\n1\nMISSIONS CHAUDES\n1",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 0
+        },
+        {
+          "mode": "sans_externe",
+          "label": "Masquer service externe",
+          "bannieresActives": [
+            "Inventaire interne épinglé"
+          ],
+          "bannieresVisibles": [
+            "Inventaire interne épinglé"
+          ],
+          "titresTable": [
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "MASQUER SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 0\nEN RETARD 0\nMISSIONS CHAUDES\n1\nSERVICE EXTERNE\nOrganisation\n31 déc.\nInventaire interne épinglé\nLinus Torvalds\nLE RESTE DES MISSIONS\n1\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        }
+      ]
+    },
+    "apres": {
+      "initial": [
+        {
+          "mode": "toutes",
+          "label": "Toutes les missions",
+          "bannieresActives": [
+            "Courrier Rectorat épinglé"
+          ],
+          "bannieresVisibles": [
+            "Courrier Rectorat épinglé"
+          ],
+          "titresTable": [
+            "Affiches exposition atelier",
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "TOUTES LES MISSIONS\nMISSIONS\nÀ FAIRE 4\nEN COURS 1\nEN RETARD 1\nTous\n5\nCMIL\n2\nRectorat\n1\nSans service\n2\nMISSIONS CHAUDES\n3\n1 / 3\nRECTORAT\nOrganisation\nEn retard 4 j\nCourrier Rectorat épinglé\nAda Lovelace\nLE RESTE DES MISSIONS\n2\nAffiches exposition atelier\nPréparer les visuels et les plans d’impression.\nCommunication\nEn cours\nUrgente\nGH\nBon à tirer validé\nDans 1 j\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": true,
+          "epinglesVisibles": 1
+        },
+        {
+          "mode": "externes",
+          "label": "Uniquement service externe",
+          "bannieresActives": [
+            "Convention CMIL",
+            "Courrier Rectorat épinglé"
+          ],
+          "bannieresVisibles": [
+            "Convention CMIL",
+            "Courrier Rectorat épinglé"
+          ],
+          "titresTable": [],
+          "groupes": [
+            {
+              "service": "CMIL",
+              "total": 2,
+              "visibles": [
+                "Convention CMIL"
+              ],
+              "compteur": "1 / 2"
+            },
+            {
+              "service": "Rectorat",
+              "total": 1,
+              "visibles": [
+                "Courrier Rectorat épinglé"
+              ],
+              "compteur": ""
+            }
+          ],
+          "texteVisible": "UNIQUEMENT SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 1\nEN RETARD 1\nTous\n3\nCMIL\n2\nRectorat\n1\nCMIL\n2\nMISSIONS CHAUDES\n2\n1 / 2\nCMIL\nCommunication\n30 déc.\nConvention CMIL\nAda Lovelace\nRectorat\n1\nMISSIONS CHAUDES\n1\nRECTORAT\nOrganisation\nEn retard 4 j\nCourrier Rectorat épinglé\nAda Lovelace",
+          "missionRectoratVisible": true,
+          "epinglesVisibles": 2
+        },
+        {
+          "mode": "sans_externe",
+          "label": "Masquer service externe",
+          "bannieresActives": [
+            "Inventaire interne épinglé"
+          ],
+          "bannieresVisibles": [
+            "Inventaire interne épinglé"
+          ],
+          "titresTable": [
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "MASQUER SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 0\nEN RETARD 0\nMISSIONS CHAUDES\n1\nSERVICE EXTERNE\nOrganisation\n31 déc.\nInventaire interne épinglé\nLinus Torvalds\nLE RESTE DES MISSIONS\n1\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        }
+      ],
+      "apres_9_6s": [
+        {
+          "mode": "toutes",
+          "label": "Toutes les missions",
+          "bannieresActives": [
+            "Convention CMIL"
+          ],
+          "bannieresVisibles": [
+            "Convention CMIL"
+          ],
+          "titresTable": [
+            "Affiches exposition atelier",
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "TOUTES LES MISSIONS\nMISSIONS\nÀ FAIRE 4\nEN COURS 1\nEN RETARD 1\nTous\n5\nCMIL\n2\nRectorat\n1\nSans service\n2\nMISSIONS CHAUDES\n3\n2 / 3\nCMIL\nCommunication\n30 déc.\nConvention CMIL\nAda Lovelace\nLE RESTE DES MISSIONS\n2\nAffiches exposition atelier\nPréparer les visuels et les plans d’impression.\nCommunication\nEn cours\nUrgente\nGH\nBon à tirer validé\nDans 1 j\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        },
+        {
+          "mode": "externes",
+          "label": "Uniquement service externe",
+          "bannieresActives": [
+            "Affiches exposition atelier",
+            "Courrier Rectorat épinglé"
+          ],
+          "bannieresVisibles": [
+            "Affiches exposition atelier",
+            "Courrier Rectorat épinglé"
+          ],
+          "titresTable": [],
+          "groupes": [
+            {
+              "service": "CMIL",
+              "total": 2,
+              "visibles": [
+                "Affiches exposition atelier"
+              ],
+              "compteur": "2 / 2"
+            },
+            {
+              "service": "Rectorat",
+              "total": 1,
+              "visibles": [
+                "Courrier Rectorat épinglé"
+              ],
+              "compteur": ""
+            }
+          ],
+          "texteVisible": "UNIQUEMENT SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 1\nEN RETARD 1\nTous\n3\nCMIL\n2\nRectorat\n1\nCMIL\n2\nMISSIONS CHAUDES\n2\n2 / 2\nCMIL\nCommunication\nUrgente\nDans 1 j\nAffiches exposition atelier\nGrace Hopper\nRectorat\n1\nMISSIONS CHAUDES\n1\nRECTORAT\nOrganisation\nEn retard 4 j\nCourrier Rectorat épinglé\nAda Lovelace",
+          "missionRectoratVisible": true,
+          "epinglesVisibles": 1
+        },
+        {
+          "mode": "sans_externe",
+          "label": "Masquer service externe",
+          "bannieresActives": [
+            "Inventaire interne épinglé"
+          ],
+          "bannieresVisibles": [
+            "Inventaire interne épinglé"
+          ],
+          "titresTable": [
+            "Réserve papier"
+          ],
+          "groupes": [],
+          "texteVisible": "MASQUER SERVICE EXTERNE\nMISSIONS\nÀ FAIRE 2\nEN COURS 0\nEN RETARD 0\nMISSIONS CHAUDES\n1\nSERVICE EXTERNE\nOrganisation\n31 déc.\nInventaire interne épinglé\nLinus Torvalds\nLE RESTE DES MISSIONS\n1\nRéserve papier\nCommander deux ramettes A4.\nMaintenance\nÀ faire\nLT\nDemande créée\n—",
+          "missionRectoratVisible": false,
+          "epinglesVisibles": 1
+        }
+      ]
+    }
+  }
+}
