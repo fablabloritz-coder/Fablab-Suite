@@ -469,6 +469,12 @@
 .widget.fs-widget-theme-clair.widget-timer .timer-expired .timer-value {
     color: var(--fs-w-danger-strong);
 }
+.widget.fs-widget-theme-clair.widget-timer .timer-termine {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-termine .bi {
+    color: var(--fs-w-danger-strong);
+}
 
 /* ========== TEXTE LIBRE ========== */
 .widget.fs-widget-theme-clair.widget-texte-libre {
@@ -635,6 +641,17 @@
 }
 .widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-foot .is-error {
     color: var(--fs-w-danger-strong);
+}
+
+/* ========== MISSIONS ========== */
+.widget.fs-widget-theme-clair.widget-fabtrack-missions .mission-chaud-banniere {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--mission-couleur, var(--fs-w-accent)) 13%, #ffffff), #ffffff);
+    border-color: color-mix(in srgb, var(--mission-couleur, var(--fs-w-accent)) 40%, var(--fs-w-border));
+    border-left-color: var(--mission-couleur, var(--fs-w-accent));
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-missions .mission-chaud-service,
+.widget.fs-widget-theme-clair.widget-fabtrack-missions .mission-chaud-auteur-nom {
+    color: var(--fs-w-text);
 }
 
 /* ========== MISSIONS (ancien kanban) ========== */

@@ -1,10 +1,12 @@
 {% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-timer fs-widget-theme-{{ theme }}" id="widget-timer-{{ widget_id }}" data-widget-code="timer" data-widget-theme="{{ theme }}">
+<div class="widget widget-timer fs-widget-theme-{{ theme }}" id="widget-timer-{{ widget_id }}" data-widget-code="timer" data-widget-theme="{{ theme }}" data-affichage-compact="{{ '1' if affichage_compact else '0' }}">
     {% set titre = config.get('titre', 'Compte à rebours') %}
     {% set date_cible = config.get('date_cible', '') %}
     {% set heure_cible = config.get('heure_cible', '00:00') %}
     {% set datetime_cible = date_cible ~ 'T' ~ heure_cible if date_cible else '' %}
     {% set afficher_secondes = config.get('afficher_secondes', true) %}
+    {% set affichage_compact = config.get('affichage_compact', true) %}
+    {% set message_fin = config.get('message_fin', '') %}
     {% set fond_type = config.get('fond_type', 'countdown') %}
     {% set fond_image = config.get('fond_image', '') %}
 
@@ -38,6 +40,10 @@
             </div>
             {% endif %}
         </div>
+        <div class="timer-termine" hidden>
+            <i class="bi bi-flag-fill" aria-hidden="true"></i>
+            <span class="timer-termine-texte"></span>
+        </div>
         <div class="timer-target-date">
             {% if date_cible %}{{ date_cible[8:10] ~ '/' ~ date_cible[5:7] ~ '/' ~ date_cible[:4] ~ ' à ' ~ heure_cible }}{% endif %}
         </div>
@@ -57,7 +63,11 @@
         if (!el) return;
         const display = el.querySelector('.timer-display');
         if (!display) return;
+        const termineEl = el.querySelector('.timer-termine');
+        const termineTexte = el.querySelector('.timer-termine-texte');
         const showSec = {{ 'true' if afficher_secondes else 'false' }};
+        const compact = {{ 'true' if affichage_compact else 'false' }};
+        const messageFin = {{ message_fin | tojson }};
 
         function parseCible(value) {
             const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value || '').trim());
@@ -89,8 +99,51 @@
         }
 
         let timerId = null;
+        const LABELS = { jours: 'jours', heures: 'heures', minutes: 'min', secondes: 'sec' };
 
         function pad(n) { return String(n).padStart(2, '0'); }
+
+        // Mode compact automatique : deux unités seulement selon le temps
+        // restant (jours + heures au-delà de 24 h, heures + minutes entre 1 h
+        // et 24 h, minutes + secondes sous 1 h). Débrayable dans la config.
+        function unitesPour(diff) {
+            if (!compact) {
+                return showSec ? ['jours', 'heures', 'minutes', 'secondes'] : ['jours', 'heures', 'minutes'];
+            }
+            if (diff >= 86400000) return ['jours', 'heures'];
+            if (diff >= 3600000) return ['heures', 'minutes'];
+            return showSec ? ['minutes', 'secondes'] : ['minutes'];
+        }
+
+        let unitesAffichees = null;
+
+        function construireDisplay(unites) {
+            if (unitesAffichees && unitesAffichees.join('|') === unites.join('|')) return;
+            unitesAffichees = unites;
+            display.innerHTML = unites.map(function (unite, index) {
+                return (index ? '<div class="timer-sep">:</div>' : '')
+                    + '<div class="timer-unit" data-unit="' + unite + '">'
+                    + '<span class="timer-value timer-' + unite + '">--</span>'
+                    + '<span class="timer-label">' + LABELS[unite] + '</span>'
+                    + '</div>';
+            }).join('');
+            display.classList.toggle('timer-display--compact', compact && unites.length <= 2);
+        }
+
+        function formatEcoule(ms) {
+            const sec = Math.max(0, Math.floor(ms / 1000));
+            if (sec < 60) return sec + ' s';
+            const min = Math.floor(sec / 60);
+            if (min < 60) return min + ' min';
+            const h = Math.floor(min / 60);
+            if (h < 24) {
+                const resteMin = min % 60;
+                return h + ' h' + (resteMin ? ' ' + pad(resteMin) + ' min' : '');
+            }
+            const j = Math.floor(h / 24);
+            const resteH = h % 24;
+            return j + ' j' + (resteH ? ' ' + pad(resteH) + ' h' : '');
+        }
 
         function update() {
             if (!el.isConnected) {
@@ -98,31 +151,44 @@
                 timerId = null;
                 return;
             }
-            const now = new Date();
-            let diff = target - now;
+            // Même heure serveur unique que l'Horloge : getServerNow() est
+            // synchronisé par dashboard.js avant le premier rendu des widgets.
+            const now = (typeof getServerNow === 'function') ? getServerNow() : new Date();
+            let diff = target.getTime() - now.getTime();
 
             if (diff <= 0) {
-                el.querySelector('.timer-jours').textContent = '00';
-                el.querySelector('.timer-heures').textContent = '00';
-                el.querySelector('.timer-minutes').textContent = '00';
-                if (showSec) el.querySelector('.timer-secondes').textContent = '00';
                 display.classList.add('timer-expired');
+                el.classList.add('timer-expired');
+                display.hidden = true;
+                if (termineEl) {
+                    termineEl.hidden = false;
+                    const texte = String(messageFin || '').trim();
+                    if (termineTexte) {
+                        termineTexte.textContent = texte || ('Terminé depuis ' + formatEcoule(-diff));
+                    }
+                }
                 return;
             }
 
             display.classList.remove('timer-expired');
-            const jours = Math.floor(diff / 86400000);
-            diff %= 86400000;
-            const heures = Math.floor(diff / 3600000);
-            diff %= 3600000;
-            const minutes = Math.floor(diff / 60000);
-            diff %= 60000;
-            const secondes = Math.floor(diff / 1000);
+            el.classList.remove('timer-expired');
+            display.hidden = false;
+            if (termineEl) termineEl.hidden = true;
 
-            el.querySelector('.timer-jours').textContent = pad(jours);
-            el.querySelector('.timer-heures').textContent = pad(heures);
-            el.querySelector('.timer-minutes').textContent = pad(minutes);
-            if (showSec) el.querySelector('.timer-secondes').textContent = pad(secondes);
+            const unites = unitesPour(diff);
+            construireDisplay(unites);
+
+            let reste = diff;
+            const valeurs = {};
+            valeurs.jours = Math.floor(reste / 86400000); reste %= 86400000;
+            valeurs.heures = Math.floor(reste / 3600000); reste %= 3600000;
+            valeurs.minutes = Math.floor(reste / 60000); reste %= 60000;
+            valeurs.secondes = Math.floor(reste / 1000);
+
+            unites.forEach(function (unite) {
+                const span = display.querySelector('.timer-' + unite);
+                if (span) span.textContent = pad(valeurs[unite]);
+            });
         }
 
         update();
@@ -248,6 +314,49 @@
     min-width: 0;
 }
 
+.widget-timer .timer-display[hidden],
+.widget-timer .timer-termine[hidden] {
+    display: none;
+}
+
+/* Mode compact : deux grandes cellules au lieu de quatre ; les chiffres
+   profitent de toute la largeur et restent lisibles de loin. */
+.timer-display.timer-display--compact .timer-unit {
+    max-width: 12rem;
+}
+.timer-display.timer-display--compact .timer-value {
+    font-size: clamp(22px, min(24cqw, 42cqh, calc(96px * var(--ws, 1))), calc(120px * var(--ws, 1)));
+}
+.timer-display.timer-display--compact .timer-sep {
+    font-size: clamp(18px, min(12cqw, 24cqh, calc(64px * var(--ws, 1))), calc(84px * var(--ws, 1)));
+}
+
+.timer-termine {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0.2rem, 1.4cqh, 0.6rem);
+    width: 100%;
+    min-width: 0;
+    padding: clamp(0.15rem, 1.5cqw, 0.6rem);
+    box-sizing: border-box;
+    color: #f1f5f9;
+}
+.timer-termine .bi {
+    font-size: clamp(18px, min(7cqw, 14cqh, calc(36px * var(--ws, 1))), calc(48px * var(--ws, 1)));
+    color: #fca5a5;
+}
+.timer-termine-texte {
+    font-size: clamp(16px, min(7.2cqw, 12cqh, calc(34px * var(--ws, 1))), calc(46px * var(--ws, 1)));
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    text-align: center;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
 .timer-unit {
     flex: 1 1 0;
     min-width: 0;
@@ -330,6 +439,14 @@
 
     .widget-timer .timer-value {
         font-size: clamp(14px, min(17cqw, 20cqh, calc(64px * var(--ws, 1))), calc(80px * var(--ws, 1)));
+    }
+
+    .widget-timer .timer-display.timer-display--compact .timer-value {
+        font-size: clamp(20px, min(25cqw, 30cqh, calc(84px * var(--ws, 1))), calc(104px * var(--ws, 1)));
+    }
+
+    .widget-timer .timer-termine-texte {
+        font-size: clamp(15px, min(9cqw, 15cqh, calc(32px * var(--ws, 1))), calc(40px * var(--ws, 1)));
     }
 }
 

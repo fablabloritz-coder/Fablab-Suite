@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Widgets FabBoard : Horloge, Timer, Missions et défilement TV
+
+**Objectif** : appliquer les propositions d'amélioration restantes de l'audit des widgets FabBoard 3.27.0 (Horloge, Timer, Missions, listes TV) sans toucher aux autres apps ni réactiver PrêtGo.
+
+**Fait**
+- FabBoard 3.28.0 — Horloge : date sobre « jeudi 17 décembre » en minuscules sans année, option date masquée sans trou (`.horloge-top` retiré), heure serveur unique `getServerNow()` attendue avant le premier affichage (`startClockTimer()` asynchrone), format 12 h avec période AM/PM discrète et casse identique.
+- Timer : affichage compact automatique débrayable (`affichage_compact`) — jours + heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes + secondes sous 1 h — chiffres agrandis, échéance « Terminé depuis … » ou message `message_fin` à la place des zéros, même heure serveur que l'Horloge.
+- Missions : bannière chaude unique colorée par service avec « En retard X j » et auteur (rotation des missions chaudes toutes les 9 s, pause hors rotation auto), réglage `nombre_chaudes` 1 à 3 conservé, filtre par service en pastilles défilantes avec compteurs, filtre externe/groupement et thème clair/sombre conservés.
+- Listes TV : helper partagé `static/js/auto_scroll.js` (pagination douce toutes les 9 s, pause sur slide fixe/écran de pause, page conservée au rafraîchissement sans changement) intégré à Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; zones qui débordaient déjà en 3.27.0 vérifiées.
+- PrêtGo toujours masqué par défaut (17 widgets sans le drapeau) ; tests adaptés/ajoutés (`test_propositions_widgets.py`, pilotes Node Timer/auto-scroll/Missions) ; captures Playwright avant/après et mesures dans `tools/bug_hunter/captures/2026-12-17-propositions-widgets/`.
+
+**Vérifié**
+- Suite FabBoard complète (389 tests OK), `node --check` sur les JS, contrôles de notes/changelog et captures avant/après (Horloge, Timer, Missions, listes, PrêtGo) : dates/casses, unités compactes, expiration, bannière unique et rotation, pastilles, défilement/pause, thèmes clair/sombre.
+
+**Limites**
+- Données réelles et vrais serveurs non testés (fixtures, faux FabTrack et API PrêtGo simulée) ; modale `/slides` non cliquée ; aucun déploiement. PrêtGo n'est vérifié visuellement qu'avec le drapeau de test et une route simulée, jamais exposé par défaut.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler FabBoard 3.28.0 (Horloge, Timer, Missions et défilement des listes).
+
 ## 2026-12-17 — Widgets FabBoard : thème clair/sombre pour tous, correctifs de l'audit
 
 **Objectif** : corriger les problèmes relevés par l'audit des widgets FabBoard 3.26.0 (décisions de Steven du 17/12 : thème Clair/Sombre pour tous les widgets, PrêtGo toujours masqué par défaut).

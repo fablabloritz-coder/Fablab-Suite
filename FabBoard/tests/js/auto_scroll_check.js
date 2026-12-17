@@ -1,0 +1,115 @@
+/**
+ * Pilote Node du défilement automatique partagé FabBoard (auto_scroll.js).
+ *
+ * Vérifie le calcul des pages, la pause hors rotation automatique et
+ * l'avancement d'une page à chaque intervalle avec des minuteurs factices.
+ *
+ * Usage : node auto_scroll_check.js <chemin auto_scroll.js>
+ */
+'use strict';
+
+const fs = require('fs');
+const chemin = process.argv[2];
+if (!chemin) {
+    console.error('usage : node auto_scroll_check.js <auto_scroll.js>');
+    process.exit(2);
+}
+
+const ecouteurs = {};
+global.document = {
+    hidden: false,
+    addEventListener: function (type, fn) {
+        if (!ecouteurs[type]) ecouteurs[type] = [];
+        ecouteurs[type].push(fn);
+    },
+    removeEventListener: function (type, fn) {
+        ecouteurs[type] = (ecouteurs[type] || []).filter(function (f) { return f !== fn; });
+    },
+};
+function dispatcher(type) {
+    (ecouteurs[type] || []).slice().forEach(function (fn) { fn({ type: type }); });
+}
+
+const minuteurs = new Map();
+let prochainId = 0;
+global.setInterval = function (fn) {
+    const id = ++prochainId;
+    minuteurs.set(id, fn);
+    return id;
+};
+global.clearInterval = function (id) {
+    minuteurs.delete(id);
+};
+function tic() {
+    Array.from(minuteurs.values()).forEach(function (fn) { fn(); });
+}
+
+require(chemin.startsWith('/') || /^[A-Za-z]:/.test(chemin)
+    ? chemin
+    : require('path').resolve(process.cwd(), chemin));
+const api = globalThis.FabBoardAutoScroll;
+
+function element(top, hauteur) {
+    return {
+        getBoundingClientRect: function () { return { top: top, left: 0, width: 100, height: hauteur || 100 }; },
+    };
+}
+
+function conteneur(pages) {
+    const elements = pages.map(function (top) { return element(top); });
+    const conteneurObjet = {
+        scrollTop: 0,
+        scrollHeight: pages[pages.length - 1] + 200,
+        clientHeight: 300,
+        isConnected: true,
+        dataset: {},
+        querySelectorAll: function () { return elements; },
+        getBoundingClientRect: function () { return { top: 0, left: 0, width: 300, height: 300 }; },
+        scrollTo: function (options) { conteneurObjet.scrollTop = options.top; },
+    };
+    return conteneurObjet;
+}
+
+const resultat = {
+    pages: api.pagesDeDefilement(1000, 300, [0, 280, 560, 800]),
+    pages_courtes: api.pagesDeDefilement(250, 300, [0, 100]),
+    rotation_auto_defaut: api.estRotationAuto(),
+};
+
+let c = conteneur([0, 300, 600]);
+globalThis.FabBoardRotationAuto = false;
+const attache = api.attacher(c, { elements: '.element', intervalleMs: 1000 });
+resultat.fixe_pages = attache.pages();
+resultat.fixe_minuteurs = minuteurs.size;
+resultat.fixe_scroll_apres_tic = (tic(), c.scrollTop);
+resultat.etat_auto_false = api.estRotationAuto();
+
+globalThis.FabBoardRotationAuto = true;
+dispatcher('fabboard:rotation');
+resultat.auto_minuteurs = minuteurs.size;
+tic();
+resultat.auto_page_1 = c.scrollTop;
+tic();
+resultat.auto_page_suivante = c.scrollTop;
+tic();
+resultat.auto_retour = c.scrollTop;
+
+// Pause demandée en cours de route : le minuteur ne doit plus avancer.
+globalThis.FabBoardRotationAuto = false;
+dispatcher('fabboard:rotation');
+const avantPause = c.scrollTop;
+tic();
+resultat.pause_avant = avantPause;
+resultat.pause_apres = c.scrollTop;
+resultat.pause_minuteurs = minuteurs.size;
+
+globalThis.document.hidden = true;
+globalThis.FabBoardRotationAuto = true;
+resultat.onglet_masque = api.estRotationAuto();
+globalThis.document.hidden = false;
+resultat.onglet_visible = api.estRotationAuto();
+
+attache.detruire();
+resultat.detruit_minuteurs = minuteurs.size;
+
+process.stdout.write(JSON.stringify(resultat));

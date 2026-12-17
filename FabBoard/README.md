@@ -636,6 +636,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.28.0 — 2026-12-17
+
+#### Widgets FabBoard : Horloge, Timer, Missions et défilement TV
+
+- Horloge : date sobre « jeudi 17 décembre » en minuscules sans année, option date masquée sans trou, heure serveur unique getServerNow() dès le premier affichage, 12 h avec AM/PM discret.
+- Timer : affichage compact automatique débrayable (jours + heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes + secondes sous 1 h), chiffres agrandis, échéance « Terminé depuis … » ou message personnalisé au lieu des zéros.
+- Missions : bannière chaude unique colorée par service avec « En retard X j » et auteur, rotation des missions chaudes (nombre 1 à 3 conservé), filtre par service en pastilles défilantes, filtre externe et thème clair/sombre conservés.
+- Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; page conservée au rafraîchissement, zones débordantes vérifiées.
+- PrêtGo reste masqué par défaut ; tests et captures Playwright avant/après.
+
+---
+
 ### v3.27.0 — 2026-12-17
 
 #### Widgets FabBoard : thème clair/sombre, correctifs de l'audit et données dépassements

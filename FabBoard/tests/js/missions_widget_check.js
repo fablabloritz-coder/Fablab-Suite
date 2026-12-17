@@ -45,6 +45,8 @@ function executer(config, missions, options) {
 
     let htmlCorps = '';
     let htmlResume = '';
+    let htmlFiltres = '';
+    let filtresHidden = true;
     const corps = {
         get innerHTML() { return htmlCorps; },
         set innerHTML(valeur) { htmlCorps = String(valeur); },
@@ -53,11 +55,20 @@ function executer(config, missions, options) {
         get innerHTML() { return htmlResume; },
         set innerHTML(valeur) { htmlResume = String(valeur); },
     };
+    const filtres = {
+        get innerHTML() { return htmlFiltres; },
+        set innerHTML(valeur) { htmlFiltres = String(valeur); },
+        get hidden() { return filtresHidden; },
+        set hidden(valeur) { filtresHidden = Boolean(valeur); },
+        addEventListener: function () {},
+        removeEventListener: function () {},
+    };
     const root = {
         isConnected: true,
         querySelector: function (selecteur) {
             if (selecteur === '.js-missions-corps') return corps;
             if (selecteur === '.js-missions-resume') return resume;
+            if (selecteur === '.js-missions-filtres') return filtres;
             return null;
         },
     };
@@ -99,7 +110,8 @@ function executer(config, missions, options) {
 
     // eslint-disable-next-line no-new-func
     new Function('document', 'window', 'console', script)(fauxDocument, fauxWindow, console);
-    return '<!--RESUME-->' + htmlResume + '<!--CORPS-->' + htmlCorps;
+    return '<!--RESUME-->' + htmlResume + '<!--CORPS-->' + htmlCorps
+        + '<!--FILTRES-->' + (filtresHidden ? '' : htmlFiltres);
 }
 
 function isoDans(jours) {
@@ -428,6 +440,44 @@ const scenarios = {
         missions: [
             mission({ id: 1, titre: 'Cat maintenance', priorite: 2, categorie_nom: 'Maintenance' }),
             mission({ id: 2, titre: 'Cat inconnue', categorie_nom: 'Autre' }),
+        ],
+    },
+    // Nombre de missions chaudes réglable (1 à 3) : le reste passe au tableau.
+    nombre_chaudes_1: {
+        config: { nombre_chaudes: 1 },
+        missions: [
+            mission({ id: 1, titre: 'Épingle un', epingle: 1 }),
+            mission({ id: 2, titre: 'Épingle deux', epingle: 1, priorite: 2 }),
+            mission({ id: 3, titre: 'Épingle trois', epingle: 1, priorite: 1 }),
+            mission({ id: 4, titre: 'Épingle quatre', epingle: 1, date_echeance: isoDans(2) }),
+        ],
+    },
+    nombre_chaudes_2: {
+        config: { nombre_chaudes: 2 },
+        missions: [
+            mission({ id: 1, titre: 'Épingle un', epingle: 1 }),
+            mission({ id: 2, titre: 'Épingle deux', epingle: 1, priorite: 2 }),
+            mission({ id: 3, titre: 'Épingle trois', epingle: 1, priorite: 1 }),
+            mission({ id: 4, titre: 'Épingle quatre', epingle: 1, date_echeance: isoDans(2) }),
+        ],
+    },
+    nombre_chaudes_borne: {
+        config: { nombre_chaudes: 9 },
+        missions: [
+            mission({ id: 1, titre: 'Épingle un', epingle: 1 }),
+            mission({ id: 2, titre: 'Épingle deux', epingle: 1 }),
+            mission({ id: 3, titre: 'Épingle trois', epingle: 1 }),
+            mission({ id: 4, titre: 'Épingle quatre', epingle: 1 }),
+        ],
+    },
+    // Filtre par service : pastilles défilantes avec compteurs.
+    pastilles_services: {
+        config: {},
+        missions: [
+            mission({ id: 1, titre: 'CMIL un', service_id: 7, service_nom: 'CMIL', service_couleur: '#75c4ed' }),
+            mission({ id: 2, titre: 'CMIL deux', service_id: 7, service_nom: 'CMIL', service_couleur: '#75c4ed' }),
+            mission({ id: 3, titre: 'Rectorat un', service_id: 8, service_nom: 'Rectorat', service_couleur: '#fea087' }),
+            mission({ id: 4, titre: 'Interne', service_id: 0, service_nom: '' }),
         ],
     },
 };

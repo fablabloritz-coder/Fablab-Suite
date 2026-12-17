@@ -8,7 +8,7 @@
 {% set fond_image = config.get('fond_image', '') %}
 
 <div
-    class="widget widget-horloge horloge-style-{{ style_horloge }} fs-widget-theme-{{ theme }}"
+    class="widget widget-horloge horloge-style-{{ style_horloge }} fs-widget-theme-{{ theme }}{% if not afficher_date %} horloge-sans-date{% endif %}"
     data-widget-code="horloge"
     data-widget-theme="{{ theme }}"
     data-time-format="{{ format_horaire }}"
@@ -121,10 +121,25 @@
     font-size: clamp(11px, min(3.4cqw, 8.5cqh), 20px);
     font-weight: 500;
     color: #94a3b8;
-    text-transform: capitalize;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     line-height: 1.2;
     overflow-wrap: anywhere;
+}
+
+/* Date masquée : on retire aussi son conteneur pour ne laisser aucun trou
+   dans l'empilement vertical (l'espace de la tuile reste au repos). */
+.widget-horloge.horloge-sans-date .horloge-top {
+    display: none;
+}
+
+.horloge-period {
+    font-size: 0.36em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    margin-left: 0.35em;
+    opacity: 0.72;
+    vertical-align: 0.35em;
+    font-variant-numeric: normal;
 }
 
 .horloge-heure {
@@ -227,23 +242,38 @@
     const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
     const showDate = (root?.dataset.showDate || '1') !== '0';
 
-    heureEl.textContent = now.toLocaleTimeString('fr-FR', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: showSeconds ? '2-digit' : undefined,
-        hour12: formatHoraire === '12h'
-    });
-    
-    if (showDate) {
-        dateEl.classList.remove('d-none');
-        dateEl.textContent = now.toLocaleDateString('fr-FR', {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
+    if (window.FabBoardClock && typeof window.FabBoardClock.appliquerHeure === 'function') {
+        window.FabBoardClock.appliquerHeure(heureEl, now);
+        window.FabBoardClock.appliquerDate(dateEl, now);
     } else {
-        dateEl.classList.add('d-none');
+        // Repli identique hors tableau de bord (test isolé du template).
+        const h24 = now.getHours();
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const secondes = String(now.getSeconds()).padStart(2, '0');
+        if (formatHoraire === '12h') {
+            const h12 = h24 % 12 || 12;
+            heureEl.textContent = String(h12).padStart(2, '0') + ':' + minutes
+                + (showSeconds ? ':' + secondes : '');
+            const periode = document.createElement('span');
+            periode.className = 'horloge-period';
+            periode.textContent = h24 < 12 ? 'AM' : 'PM';
+            heureEl.appendChild(periode);
+        } else {
+            heureEl.textContent = String(h24).padStart(2, '0') + ':' + minutes
+                + (showSeconds ? ':' + secondes : '');
+        }
+        if (showDate) {
+            dateEl.classList.remove('d-none');
+            root?.classList.remove('horloge-sans-date');
+            dateEl.textContent = now.toLocaleDateString('fr-FR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long'
+            }).toLocaleLowerCase('fr-FR');
+        } else {
+            dateEl.classList.add('d-none');
+            root?.classList.add('horloge-sans-date');
+        }
     }
 })();
 </script>

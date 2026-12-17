@@ -302,6 +302,8 @@
     const root = document.getElementById('widget-pretgo-menus-{{ widget_id }}');
     if (!root) return;
 
+    let autoScroll = [];
+
     const config = {{ config | tojson | safe }};
     const gridEl = root.querySelector('.js-grid');
     const weekEl = root.querySelector('.js-week');
@@ -655,6 +657,24 @@
         }
     }
 
+    function detruireAutoScrollMenus() {
+        autoScroll.forEach(function (api) { api.detruire(); });
+        autoScroll = [];
+    }
+
+    function configurerAutoScrollMenus() {
+        detruireAutoScrollMenus();
+        if (typeof root.querySelectorAll !== 'function') return;
+        if (!window.FabBoardAutoScroll || typeof window.FabBoardAutoScroll.attacher !== 'function') return;
+        Array.prototype.forEach.call(root.querySelectorAll('.pm-meals'), function (cell) {
+            const api = window.FabBoardAutoScroll.attacher(cell, {
+                elements: '.pm-service, .pm-row',
+                intervalleMs: 9000,
+            });
+            if (api) autoScroll.push(api);
+        });
+    }
+
     let fitTimer = null;
 
     function scheduleFit() {
@@ -663,6 +683,7 @@
         fitTimer = setTimeout(function () {
             fitTimer = null;
             fitContent();
+            configurerAutoScrollMenus();
         }, 0);
     }
 
@@ -676,6 +697,7 @@
         compactEl.hidden = true;
         compactEl.textContent = '';
         gridEl.style.removeProperty('--pm-days');
+        detruireAutoScrollMenus();
         gridEl.innerHTML = '';
 
         if (!data) {
@@ -814,6 +836,7 @@
             if (timer) clearInterval(timer);
             timer = null;
             if (inFlight) inFlight.abort();
+            detruireAutoScrollMenus();
             return;
         }
         load();

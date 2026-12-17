@@ -65,5 +65,6 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{{ url_for('static', filename='js/auto_scroll.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v={{ app_version }}"></script>
 {% endblock %}

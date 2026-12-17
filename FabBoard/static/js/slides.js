@@ -1540,6 +1540,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
         fields: [
             { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
+            { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
@@ -1652,6 +1653,8 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'date_cible', label: 'Date cible', type: 'date', default: '' },
             { key: 'heure_cible', label: 'Heure cible', type: 'time', default: '00:00' },
             { key: 'afficher_secondes', label: 'Afficher les secondes', type: 'checkbox', default: true },
+            { key: 'affichage_compact', label: 'Affichage compact automatique (jours + heures au-delà de 24 h, secondes seulement sous 1 h)', type: 'checkbox', default: true },
+            { key: 'message_fin', label: 'Message à l\'échéance (vide = « Terminé depuis … »)', type: 'text', default: '', placeholder: 'Ex: C\'est l\'heure !' },
             { key: 'fond_type', label: 'Fond du widget', type: 'select', options: [
                 { value: 'countdown', label: 'Compte à rebours (chaud)' },
                 { value: 'alert', label: 'Alerte événement' },
@@ -1739,6 +1742,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
         fields: [
             { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
+            { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
