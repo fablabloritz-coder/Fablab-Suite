@@ -175,6 +175,71 @@ class FabtrackWidgetApiTests(unittest.TestCase):
             data = self._get('/api/fabtrack/consommations?periode=jour', expected=502)
         self.assertFalse(data['success'])
 
+    # ── Photo d'étape et URL source ───────────────────────────
+    def test_dashboard_data_conserve_la_photo_d_etape(self):
+        mission = {
+            'id': 12,
+            'titre': 'Relance CMIL',
+            'statut': 'en_cours',
+            'derniere_etape_texte': 'Relancé le service',
+            'derniere_etape_auteur_nom': 'Ada Lovelace',
+            'derniere_etape_auteur_image': '/static/uploads/ada.png',
+            'service_id': 7,
+            'service_nom': 'CMIL',
+            'service_couleur': '#75c4ed',
+        }
+
+        def fake(base_url, path, timeout=4):
+            self.calls.append(path)
+            if path.startswith('/api/consommations'):
+                return True, {'data': []}, ''
+            if path.startswith('/missions/api/list'):
+                return True, {'data': [mission]}, ''
+            if path.startswith('/api/reference'):
+                return True, {'machines': []}, ''
+            return True, {'total_interventions': 0}, ''
+
+        with mock.patch.object(self.api_sources, '_request_json', side_effect=fake):
+            data = self._get('/api/dashboard/data')
+        self.assertIn('/missions/api/list', self.calls)
+        recue = data['missions'][0]
+        self.assertEqual(recue['derniere_etape_auteur_image'], '/static/uploads/ada.png')
+        self.assertEqual(recue['service_nom'], 'CMIL')
+        self.assertEqual(recue['service_couleur'], '#75c4ed')
+
+    def test_sync_worker_expose_l_url_de_la_source(self):
+        from sync_worker import SyncWorker
+
+        class FauxReponse:
+            status_code = 200
+
+            def __init__(self, data):
+                self._data = data
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return self._data
+
+        def fake_get(url, timeout=4):
+            if '/api/stats/depassements' in url:
+                return FauxReponse({'rows': []})
+            if '/api/stats/' in url:
+                return FauxReponse({'total_interventions': 0})
+            if '/api/consommations' in url:
+                return FauxReponse({'data': []})
+            if '/api/reference' in url:
+                return FauxReponse({'machines': []})
+            if '/missions/api/list' in url:
+                return FauxReponse({'data': []})
+            raise AssertionError(url)
+
+        with mock.patch('sync_worker.requests.get', side_effect=fake_get):
+            data, erreur = SyncWorker()._fetch_fabtrack('http://fabtrack.local:5555', {})
+        self.assertEqual(erreur, '')
+        self.assertEqual(data['source_url'], 'http://fabtrack.local:5555')
+
     # ── Cache court ───────────────────────────────────────────
     def test_cache_mutualise_les_appels_identiques(self):
         with self._patch_upstream():

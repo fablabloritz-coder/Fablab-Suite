@@ -246,6 +246,9 @@ class SyncWorker:
                     'machines': machines,
                     'missions': missions,
                     'depassements': depassements,
+                    # URL de la source : FabBoard résout les chemins d'images
+                    # relatifs renvoyés par Fabtrack (photos d'étape).
+                    'source_url': candidate,
                     'fetched_at': datetime.now().isoformat(),
                 }, ''
             except requests.RequestException as e:

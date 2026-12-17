@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Widget Missions (avatar, retour à la ligne, filtre externe) et Horloge/Timer adaptatifs
+
+**Objectif** : adapter le widget Missions et les widgets Horloge/Timer de FabBoard à partir du retour de Steven sur la stable 3.25.0.
+
+**Fait**
+- FabBoard 3.26.0 : colonne Dernière étape avec photo ronde du préparateur (repli initiales + couleur, nom complet retiré, infobulle), retour à la ligne automatique dans le tableau et carte chaude sur 3 lignes au plus ; `sync_worker.py` expose `source_url` pour résoudre les chemins d'images FabTrack.
+- Widget Missions : réglage `filtre_dependances` (Toutes / Uniquement avec service externe / Masquer celles avec service externe), groupement par service en mode « uniquement » avec pastille de service, missions chaudes et tableau conservés ; ancienne clé `afficher_dependances` lue en repli.
+- Horloge et Timer : conteneurs de requête (`container-type: size`, unités `cqw`/`cqh`), grille 2 × 2 du Timer sous 330 px, masquage progressif du badge, de la puce et de la date dans les tuiles basses ; plus de débordement à la taille minimale x1.
+- Tests JS/Python, guideline `docs/STYLE-FABSUITE.md` §11, captures Playwright avant/après et note de captures `tools/bug_hunter/captures/2026-12-17-widgets-missions-horloge-timer/`.
+
+**Vérifié**
+- Tests FabBoard ciblés puis suite complète, tests racine, `ruff`, contrôles locaux des notes/changelogs et CI de la PR vers `main`.
+- Captures Playwright : photos chargées, 0 nom d'auteur, textes sur plusieurs lignes, 3 groupes de services, aucun débordement Horloge/Timer après (5 avant à 1920 × 1080).
+
+**Limites**
+- Aucun déploiement serveur ; Horloge et Timer gardent leur fond sombre d'origine, sans réglage Clair/Sombre.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler FabBoard 3.26.0 et le widget Missions.
+
 ## 2026-12-17 — Livraison stable : missions chaudes épinglées, widget Missions et socle d'accès
 
 **Objectif** : livrer en stable la bêta validée (PR #411, #412, #414) : missions épinglées, widget Missions en disposition G avec thème Clair/Sombre, correctifs CSRF et déverrouillage admin.

@@ -11,7 +11,7 @@
 </div>
 
 <style>
-/* Widget Missions — disposition G : bandeau de 1 à 3 missions chaudes puis
+/* Widget Missions — disposition G : bandeau de 1 à 3 missions chaudes puis (adaptatif)
    tableau compact. Toutes les couleurs viennent des jetons --fs-w-* posés par
    `widgets-theme.css` (fs-widget-theme-clair / fs-widget-theme-sombre). */
 .widget.widget-fabtrack-missions {
@@ -199,6 +199,39 @@
     color: var(--fs-w-muted);
 }
 
+/* ── Regroupement par service (mode « uniquement externes ») ── */
+.widget-fabtrack-missions .missions-groupe {
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.45rem * var(--ws, 1));
+    min-width: 0;
+}
+
+.widget-fabtrack-missions .missions-groupe-entete {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    padding: 0 calc(0.1rem * var(--ws, 1));
+}
+
+.widget-fabtrack-missions .missions-groupe-entete .fs-pill.pill-service {
+    height: calc(23px * var(--ws, 1));
+    padding: 0 calc(9px * var(--ws, 1));
+    font-size: calc(11.5px * var(--ws, 1));
+    background: var(--fs-w-surface);
+    border: 1px solid var(--fs-w-border);
+    color: var(--fs-w-text);
+}
+
+.widget-fabtrack-missions .mission-service-dot {
+    width: 0.55em;
+    height: 0.55em;
+    flex: 0 0 0.55em;
+    border-radius: 50%;
+    display: inline-block;
+    background: var(--service-color, var(--fs-w-accent));
+}
+
 .widget-fabtrack-missions .missions-compte {
     margin-left: auto;
     height: calc(21px * var(--ws, 1));
@@ -315,12 +348,12 @@
 
 .widget-fabtrack-missions .mission-etape {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.3em;
     min-width: 0;
     margin-top: calc(0.1rem * var(--ws, 1));
     font-size: calc(11px * var(--ws, 1));
-    line-height: 1.3;
+    line-height: 1.35;
     color: var(--fs-w-muted);
 }
 
@@ -331,25 +364,27 @@
 .widget-fabtrack-missions .mission-etape .bi {
     flex-shrink: 0;
     font-size: 1em;
+    margin-top: 0.15em;
 }
 
+/* Texte de la dernière étape : retour à la ligne automatique. Sur une carte
+   chaude, trois lignes au plus ; dans le tableau, le texte complet s'affiche. */
 .widget-fabtrack-missions .etape-texte {
+    flex: 1 1 auto;
     min-width: 0;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.widget-fabtrack-missions .etape-auteur {
-    color: var(--fs-w-text);
-    font-weight: 700;
-    white-space: nowrap;
 }
 
 .widget-fabtrack-missions .mission-avatar {
     width: calc(20px * var(--ws, 1));
     height: calc(20px * var(--ws, 1));
     flex: 0 0 calc(20px * var(--ws, 1));
+    position: relative;
+    overflow: hidden;
     border-radius: 50%;
     border: 2px solid var(--avatar-color, #64748b);
     background: var(--fs-w-avatar-bg);
@@ -362,6 +397,31 @@
     letter-spacing: 0.02em;
     line-height: 1;
     user-select: none;
+}
+
+.widget-fabtrack-missions .mission-avatar-initiales {
+    line-height: 1;
+}
+
+/* Photo du préparateur : chargée par-dessus les initiales ; si l'image manque
+   ou ne charge pas, l'image est retirée et les initiales colorées restent. */
+.widget-fabtrack-missions .mission-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+    opacity: 0;
+}
+
+.widget-fabtrack-missions .mission-avatar.has-image img {
+    opacity: 1;
+}
+
+.widget-fabtrack-missions .mission-avatar.has-image .mission-avatar-initiales {
+    visibility: hidden;
 }
 
 .widget-fabtrack-missions .mission--grande .mission-avatar {
@@ -448,13 +508,27 @@
 
 .widget-fabtrack-missions .missions-table .etape {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.3rem;
-    max-width: 360px;
-    overflow: hidden;
-    white-space: nowrap;
+    max-width: 420px;
+    white-space: normal;
     font-size: calc(11px * var(--ws, 1));
+    line-height: 1.35;
     color: var(--fs-w-muted);
+}
+
+.widget-fabtrack-missions .missions-table .etape .etape-texte {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+}
+
+.widget-fabtrack-missions .missions-table .etape .bi {
+    margin-top: 0.15em;
+}
+
+.widget-fabtrack-missions .missions-table .etape .mission-avatar {
+    margin-top: 0.05em;
 }
 
 .widget-fabtrack-missions .missions-table .etape .mission-avatar {
@@ -489,16 +563,26 @@
     const showDoing = config.afficher_en_cours !== false;
     const showDone = config.afficher_termine === true;
     const sourceId = config.source_id || null;
-    // Option « missions dependantes d'un service » : sans la cle, on garde
-    // exactement l'affichage historique (toutes les missions). Decochee, les
-    // missions rattachees a un service Fabtrack sont exclues, pour ne pas les
-    // doubler avec le widget « Dependances externes » sur un ecran unique.
-    const afficherDependances = !(
-        config.afficher_dependances === false
-        || config.afficher_dependances === 0
-        || config.afficher_dependances === '0'
-        || config.afficher_dependances === 'false'
-    );
+    // Filtre des dépendances externes : `filtre_dependances` vaut `toutes`,
+    // `externes` (uniquement les missions rattachées à un service Fabtrack,
+    // regroupées par service) ou `sans_externe`. Sans cette clé, l'ancienne
+    // option `afficher_dependances` reste lue pour les configurations déjà
+    // enregistrées : décochée = masquer les missions de service.
+    const filtreDependances = String(config.filtre_dependances || '').trim().toLowerCase();
+    let modeDependances = 'toutes';
+    if (filtreDependances === 'externes' || filtreDependances === 'uniquement') {
+        modeDependances = 'externes';
+    } else if (filtreDependances === 'sans_externe' || filtreDependances === 'masquer') {
+        modeDependances = 'sans_externe';
+    } else if (!filtreDependances) {
+        const afficherDependances = !(
+            config.afficher_dependances === false
+            || config.afficher_dependances === 0
+            || config.afficher_dependances === '0'
+            || config.afficher_dependances === 'false'
+        );
+        modeDependances = afficherDependances ? 'toutes' : 'sans_externe';
+    }
 
     function esc(v) {
         const d = document.createElement('div');
@@ -694,21 +778,51 @@
         return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
     }
 
-    function avatarHtml(nom) {
-        if (!nom) return '';
-        return '<span class="mission-avatar" style="--avatar-color:' + avatarColor(nom)
-            + '" title="Ajoutée par ' + escAttr(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
+    // Résout la photo du préparateur : URL absolue gardée telle quelle, chemin
+    // relatif Fabtrack préfixé par l'URL de la source (ou de Fabtrack).
+    function imageUrl(chemin) {
+        const brut = String(chemin || '').trim();
+        if (!brut) return '';
+        if (/^(https?:)?\/\//i.test(brut) || /^data:/i.test(brut)) return brut;
+        const store = window.FabBoardStore;
+        let base = '';
+        if (sourceId && store && store.getSource(sourceId)) {
+            base = store.getSource(sourceId).source_url || '';
+        }
+        if (!base && store && store.data) base = store.data.fabtrack_url || '';
+        base = String(base || '').replace(/\/+$/, '');
+        if (!base) return brut;
+        return base + (brut.charAt(0) === '/' ? brut : '/' + brut);
+    }
+
+    function avatarHtml(nom, image) {
+        const nomAffiche = String(nom || '').trim();
+        const url = imageUrl(image);
+        if (!nomAffiche && !url) return '';
+        const label = nomAffiche ? ('Ajoutée par ' + nomAffiche) : 'Étape ajoutée';
+        const couleur = avatarColor(nomAffiche || 'Auteur');
+        let photo = '';
+        if (url) {
+            photo = '<img src="' + escAttr(url) + '" alt="" '
+                + 'onload="this.parentNode.classList.add(\'has-image\')" '
+                + 'onerror="this.remove()">';
+        }
+        return '<span class="mission-avatar" style="--avatar-color:' + couleur
+            + '" title="' + escAttr(label) + '">'
+            + '<span class="mission-avatar-initiales">' + esc(avatarInitials(nomAffiche)) + '</span>'
+            + photo + '</span>';
     }
 
     function etapeContenu(m) {
         const texte = m.derniere_etape_texte || '';
         const auteur = m.derniere_etape_auteur_nom || '';
-        if (!texte && !auteur) return '';
-        let html = '';
-        if (auteur) html += avatarHtml(auteur);
+        const image = m.derniere_etape_auteur_image || '';
+        if (!texte && !auteur && !image) return '';
+        let html = avatarHtml(auteur, image);
         html += '<i class="bi bi-clock-history" aria-hidden="true"></i>';
-        if (texte) html += '<span class="etape-texte">' + esc(texte) + '</span>';
-        if (auteur) html += '<span class="etape-auteur">— ' + esc(auteur) + '</span>';
+        if (texte) {
+            html += '<span class="etape-texte" title="' + escAttr(texte) + '">' + esc(texte) + '</span>';
+        }
         return html;
     }
 
@@ -803,25 +917,7 @@
         return html;
     }
 
-    function render(missions) {
-        const liste = Array.isArray(missions) ? missions : [];
-        ordreListe = {};
-        liste.forEach(function (m, index) {
-            if (m && m.id !== undefined && m.id !== null) ordreListe[m.id] = index;
-        });
-
-        const retenues = liste.filter(function (m) {
-            return missionVisible(m) && (afficherDependances || !dependDeService(m));
-        });
-
-        if (resumeEl) resumeEl.innerHTML = resumeHtml(retenues);
-
-        if (!retenues.length) {
-            corps.innerHTML = '<div class="missions-empty"><i class="bi bi-inbox" aria-hidden="true"></i>'
-                + '<span>Aucune mission à afficher</span></div>';
-            return;
-        }
-
+    function separerChaud(retenues) {
         // Critère par défaut « Épinglées + Mix » : les épinglées actives
         // passent en tête (triées par le mix, 3 max), puis le mix complète
         // avec les missions actives de score > 0. Une mission sans échéance ni
@@ -847,10 +943,11 @@
         const resteTrie = retenues
             .filter(function (m) { return !pris[m.id]; })
             .sort(cmpReste);
-        const resteAffiche = resteTrie.slice(0, maxItems);
+        return { chaud: chaud, resteTrie: resteTrie };
+    }
 
-        let html = '';
-        html += '<section class="missions-section missions-section--chaudes" aria-label="Missions chaudes">'
+    function htmlChaudes(chaud) {
+        let html = '<section class="missions-section missions-section--chaudes" aria-label="Missions chaudes">'
             + '<div class="missions-section-entete"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>'
             + ' Missions chaudes <span class="missions-compte">' + chaud.length + '</span></div>';
         if (chaud.length) {
@@ -860,18 +957,105 @@
             html += '<div class="missions-chaud-vide"><i class="bi bi-pin-angle" aria-hidden="true"></i>'
                 + ' Aucune mission chaude pour l\'instant.</div>';
         }
-        html += '</section>';
+        return html + '</section>';
+    }
 
-        if (resteAffiche.length) {
-            html += '<section class="missions-section missions-section--reste" aria-label="Autres missions">'
-                + '<div class="missions-section-entete missions-section-entete--neutre">'
-                + '<i class="bi bi-list-ul" aria-hidden="true"></i> Le reste des missions'
-                + ' <span class="missions-compte">' + resteAffiche.length + '</span></div>'
-                + '<div class="missions-table-corps"><table class="missions-table"><thead><tr>'
-                + '<th scope="col">Mission</th><th scope="col">Catégorie</th><th scope="col">État</th>'
-                + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
-                + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
-                + '</section>';
+    function htmlReste(resteAffiche) {
+        if (!resteAffiche.length) return '';
+        return '<section class="missions-section missions-section--reste" aria-label="Autres missions">'
+            + '<div class="missions-section-entete missions-section-entete--neutre">'
+            + '<i class="bi bi-list-ul" aria-hidden="true"></i> Le reste des missions'
+            + ' <span class="missions-compte">' + resteAffiche.length + '</span></div>'
+            + '<div class="missions-table-corps"><table class="missions-table"><thead><tr>'
+            + '<th scope="col">Mission</th><th scope="col">Catégorie</th><th scope="col">État</th>'
+            + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
+            + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
+            + '</section>';
+    }
+
+    function nomService(m) {
+        return String((m && m.service_nom) || '').trim() || 'Service externe';
+    }
+
+    function cleService(m) {
+        const sid = Number(m && m.service_id);
+        if (Number.isFinite(sid) && sid > 0) return 'id:' + sid;
+        return 'nom:' + normaliserNom(nomService(m));
+    }
+
+    function serviceCouleur(m) {
+        const couleur = String((m && m.service_couleur) || '').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(couleur) ? couleur : 'var(--fs-w-accent)';
+    }
+
+    function groupesServices(missions) {
+        // Ordre des services : ordre de la liste Fabtrack, premier service vu.
+        const groupes = [];
+        const index = {};
+        missions.forEach(function (m) {
+            const cle = cleService(m);
+            if (!Object.prototype.hasOwnProperty.call(index, cle)) {
+                index[cle] = groupes.length;
+                groupes.push({
+                    cle: cle,
+                    nom: nomService(m),
+                    couleur: serviceCouleur(m),
+                    missions: [],
+                });
+            }
+            groupes[index[cle]].missions.push(m);
+        });
+        return groupes;
+    }
+
+    function render(missions) {
+        const liste = Array.isArray(missions) ? missions : [];
+        ordreListe = {};
+        liste.forEach(function (m, index) {
+            if (m && m.id !== undefined && m.id !== null) ordreListe[m.id] = index;
+        });
+
+        const retenues = liste.filter(function (m) {
+            if (!missionVisible(m)) return false;
+            if (modeDependances === 'externes') return dependDeService(m);
+            if (modeDependances === 'sans_externe') return !dependDeService(m);
+            return true;
+        });
+
+        if (resumeEl) resumeEl.innerHTML = resumeHtml(retenues);
+
+        if (!retenues.length) {
+            const message = modeDependances === 'externes'
+                ? 'Aucune mission dépendante d\'un service externe'
+                : 'Aucune mission à afficher';
+            corps.innerHTML = '<div class="missions-empty"><i class="bi bi-inbox" aria-hidden="true"></i>'
+                + '<span>' + message + '</span></div>';
+            return;
+        }
+
+        let html = '';
+        if (modeDependances === 'externes') {
+            // Un groupe par service ; chaque groupe garde la logique complète
+            // du widget (missions chaudes puis tableau) et le quota global de
+            // lignes du tableau (`nombre_max`).
+            let restant = maxItems;
+            groupesServices(retenues).forEach(function (groupe) {
+                const sep = separerChaud(groupe.missions);
+                const resteAffiche = sep.resteTrie.slice(0, restant);
+                restant -= resteAffiche.length;
+                html += '<section class="missions-groupe" data-service="' + escAttr(groupe.nom) + '">'
+                    + '<div class="missions-groupe-entete">'
+                    + '<span class="fs-pill pill-service" style="--service-color:' + escAttr(groupe.couleur) + '">'
+                    + '<span class="mission-service-dot" aria-hidden="true"></span>'
+                    + esc(groupe.nom) + '</span>'
+                    + '<span class="missions-compte">' + groupe.missions.length + '</span></div>'
+                    + htmlChaudes(sep.chaud)
+                    + htmlReste(resteAffiche)
+                    + '</section>';
+            });
+        } else {
+            const sep = separerChaud(retenues);
+            html += htmlChaudes(sep.chaud) + htmlReste(sep.resteTrie.slice(0, maxItems));
         }
 
         corps.innerHTML = html;
