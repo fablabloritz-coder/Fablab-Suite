@@ -12,6 +12,7 @@
     if (!root) return;
 
     const list = root.querySelector('.js-activites-list');
+    let autoScroll = null;
     const maxItems = Number(root.dataset.maxItems || 5) || 5;
 
     function esc(value) {
@@ -63,26 +64,42 @@
         return fallback[Math.abs(hash) % fallback.length];
     }
 
+    function appliquerListe(html) {
+        if (list.innerHTML === html) {
+            if (autoScroll) autoScroll.rafraichir();
+            return;
+        }
+        list.innerHTML = html;
+        if (autoScroll) autoScroll.detruire();
+        autoScroll = null;
+        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
+            autoScroll = window.FabBoardAutoScroll.attacher(list, {
+                elements: '.activite-item',
+                intervalleMs: 9000,
+            });
+        }
+    }
+
     function render(items, fabtrackError, indisponibleSource) {
         if (fabtrackError && !items.length) {
             const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
             const detail = indisponibleSource
                 ? 'La source sélectionnée ne répond pas.'
                 : 'Configurez l’URL dans Paramètres → Sources';
-            list.innerHTML = `<div class="widget-empty widget-empty--inline">
+            appliquerListe(`<div class="widget-empty widget-empty--inline">
                 <i class="bi bi-clipboard-x" aria-hidden="true"></i>
                 <p>${esc(titre)}</p>
                 <small>${esc(detail)}</small>
-            </div>`;
+            </div>`);
             return;
         }
 
         if (!items.length) {
-            list.innerHTML = '<div class="widget-empty widget-empty--inline"><p>Aucune activité récente.</p></div>';
+            appliquerListe('<div class="widget-empty widget-empty--inline"><p>Aucune activité récente.</p></div>');
             return;
         }
 
-        list.innerHTML = items.slice(0, maxItems).map((item) => {
+        appliquerListe(items.slice(0, maxItems).map((item) => {
             const typeName = item.type_activite_nom || item.nom_type_activite || 'Activité';
             const couleur = typeColor(typeName);
             const projet = item.projet_nom || item.nom_projet || '';
@@ -95,7 +112,7 @@
                     <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
             </div>`;
-        }).join('');
+        }).join(''));
     }
 
     const config = {{ config | tojson | safe }};

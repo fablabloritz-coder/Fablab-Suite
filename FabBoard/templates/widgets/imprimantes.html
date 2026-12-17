@@ -88,6 +88,8 @@
     const root = document.getElementById('widget-imprimantes-{{ widget_id }}');
     if (!root) return;
 
+    let autoScroll = null;
+
     const grid = root.querySelector('.js-printers-grid');
 
     function esc(value) {
@@ -156,12 +158,28 @@
     const sourceId = config.source_id || null;
     const showInactive = config.afficher_inactives === true;
 
+    function appliquerGrille(html) {
+        if (grid.innerHTML === html) {
+            if (autoScroll) autoScroll.rafraichir();
+            return;
+        }
+        grid.innerHTML = html;
+        if (autoScroll) autoScroll.detruire();
+        autoScroll = null;
+        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
+            autoScroll = window.FabBoardAutoScroll.attacher(grid, {
+                elements: '.printer-card',
+                intervalleMs: 9000,
+            });
+        }
+    }
+
     function afficherErreur(titre, detail) {
-        grid.innerHTML = `<div class="widget-empty widget-empty--inline">
+        appliquerGrille(`<div class="widget-empty widget-empty--inline">
             <i class="bi bi-printer" aria-hidden="true"></i>
             <p>${esc(titre)}</p>
             <small>${esc(detail)}</small>
-        </div>`;
+        </div>`);
     }
 
     function render(printers) {
@@ -172,15 +190,15 @@
         const normalisees = printers.map(normaliser);
         const visibles = showInactive ? normalisees : normalisees.filter(p => !p.inactif);
         if (!visibles.length) {
-            grid.innerHTML = `<div class="widget-empty widget-empty--inline">
+            appliquerGrille(`<div class="widget-empty widget-empty--inline">
                 <i class="bi bi-printer" aria-hidden="true"></i>
                 <p>Aucune imprimante en ligne</p>
                 <small>Activez « Afficher les imprimantes hors-ligne » pour les voir.</small>
-            </div>`;
+            </div>`);
             return;
         }
 
-        grid.innerHTML = visibles.map((p) => {
+        appliquerGrille(visibles.map((p) => {
             const montreProgression = p.progress !== null && p.progress > 0
                 && (p.statut === 'En cours' || p.statut === 'En pause');
             return `
@@ -192,7 +210,7 @@
                     <span class="printer-progress-text">${esc(String(p.progress))}%</span>
                 </div>` : ''}
             </div>`;
-        }).join('');
+        }).join(''));
     }
 
     async function refresh() {

@@ -80,6 +80,8 @@
     const root = document.getElementById('widget-fabtrack-stats-{{ widget_id }}');
     if (!root) return;
 
+    let autoScroll = null;
+
     const grid = root.querySelector('.js-stats-grid');
     const maxItems = Number(root.dataset.maxItems || 0) || 0;
 
@@ -130,30 +132,46 @@
         return fallback[Math.abs(hash) % fallback.length];
     }
 
+    function appliquerGrille(html) {
+        if (grid.innerHTML === html) {
+            if (autoScroll) autoScroll.rafraichir();
+            return;
+        }
+        grid.innerHTML = html;
+        if (autoScroll) autoScroll.detruire();
+        autoScroll = null;
+        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
+            autoScroll = window.FabBoardAutoScroll.attacher(grid, {
+                elements: '.type-row, .total-row',
+                intervalleMs: 9000,
+            });
+        }
+    }
+
     function render(stats, fabtrackError, indisponibleSource) {
         if (fabtrackError) {
             const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
             const detail = indisponibleSource
                 ? 'La source sélectionnée ne répond pas.'
                 : 'Configurez l’URL dans Paramètres → Sources';
-            grid.innerHTML = `
+            appliquerGrille(`
                 <div class="widget-empty widget-empty--inline">
                     <i class="bi bi-graph-up" aria-hidden="true"></i>
                     <p>${titre}</p>
                     <small>${detail}</small>
                 </div>
-            `;
+            `);
             return;
         }
 
         if (!stats.total_interventions) {
-            grid.innerHTML = `
+            appliquerGrille(`
                 <div class="widget-empty widget-empty--inline">
                     <i class="bi bi-graph-up" aria-hidden="true"></i>
                     <p>Aucune activité enregistrée</p>
                     <small>Les stats apparaîtront dès la première intervention</small>
                 </div>
-            `;
+            `);
             return;
         }
 
@@ -184,7 +202,7 @@
             </div>
         `;
 
-        grid.innerHTML = html;
+        appliquerGrille(html);
     }
 
     const config = {{ config | tojson | safe }};

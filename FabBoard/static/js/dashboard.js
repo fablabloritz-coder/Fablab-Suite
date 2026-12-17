@@ -141,8 +141,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const containerEl = document.getElementById('dashboard-container');
     currentEcran = ecranDe(containerEl?.dataset.ecran);
 
-    // Démarrer l'horloge globale
-    startClockTimer();
+    // Démarrer l'horloge globale : attendre la synchronisation serveur pour
+    // que le premier affichage des widgets utilise déjà l'heure du serveur.
+    await startClockTimer();
 
     // Charger le thème
     await loadThemeSettings();
@@ -171,9 +172,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     startDisplayOverridePolling();
 });
 
-function startClockTimer() {
+async function startClockTimer() {
     if (clockTimer) clearInterval(clockTimer);
-    syncServerTime();
+    await syncServerTime();
+    updateClock();
     clockTimer = setInterval(updateClock, 1000);
     // Re-synchroniser avec le serveur toutes les 5 minutes
     setInterval(syncServerTime, 5 * 60 * 1000);
@@ -196,6 +198,83 @@ async function syncServerTime() {
 function getServerNow() {
     return new Date(Date.now() + serverTimeOffset);
 }
+
+// État de rotation partagé avec les widgets : « fixe » quand une seule slide
+// est affectée à l'écran ou quand l'écran de pause/override est actif, afin de
+// suspendre le défilement automatique des listes.
+window.FabBoardRotationAuto = false;
+
+function appliquerEtatRotationAuto(force) {
+    const auto = typeof force === 'boolean' ? force : (slides.length > 1 && !isOverrideActive);
+    const change = window.FabBoardRotationAuto !== auto;
+    window.FabBoardRotationAuto = auto;
+    if (document.body) {
+        document.body.dataset.slideRotation = auto ? 'auto' : 'fixe';
+    }
+    if (change && typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('fabboard:rotation', { detail: { auto: auto } }));
+    }
+}
+
+// ── Horloge : formatage unique pour tous les widgets (premier affichage et tick)
+function formatHorlogeParts(now, formatHoraire, showSeconds) {
+    const heures24 = now.getHours();
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const secondes = String(now.getSeconds()).padStart(2, '0');
+    if (formatHoraire === '12h') {
+        const heures12 = heures24 % 12 || 12;
+        return {
+            heure: String(heures12).padStart(2, '0') + ':' + minutes + (showSeconds ? ':' + secondes : ''),
+            periode: heures24 < 12 ? 'AM' : 'PM'
+        };
+    }
+    return {
+        heure: String(heures24).padStart(2, '0') + ':' + minutes + (showSeconds ? ':' + secondes : ''),
+        periode: ''
+    };
+}
+
+function formatHorlogeDate(now) {
+    return now.toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long'
+    }).toLocaleLowerCase('fr-FR');
+}
+
+function appliquerHeureHorloge(el, now) {
+    const root = el.closest ? el.closest('.widget-horloge') : null;
+    const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
+    const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
+    const parts = formatHorlogeParts(now, formatHoraire, showSeconds);
+    el.textContent = parts.heure;
+    if (parts.periode) {
+        const periode = document.createElement('span');
+        periode.className = 'horloge-period';
+        periode.textContent = parts.periode;
+        el.appendChild(periode);
+    }
+}
+
+function appliquerDateHorloge(el, now) {
+    const root = el.closest ? el.closest('.widget-horloge') : null;
+    const showDate = (root?.dataset.showDate || '1') !== '0';
+    if (!showDate) {
+        el.classList.add('d-none');
+        if (root) root.classList.add('horloge-sans-date');
+        return;
+    }
+    el.classList.remove('d-none');
+    if (root) root.classList.remove('horloge-sans-date');
+    el.textContent = formatHorlogeDate(now);
+}
+
+window.FabBoardClock = {
+    formatHeure: formatHorlogeParts,
+    formatDate: formatHorlogeDate,
+    appliquerHeure: appliquerHeureHorloge,
+    appliquerDate: appliquerDateHorloge
+};
 
 // ========== THÈME ==========
 async function loadThemeSettings() {
@@ -312,6 +391,7 @@ async function retryDataUnavailable() {
 }
 
 function showEmptyState() {
+    appliquerEtatRotationAuto(false);
     const container = document.getElementById('dashboard-container');
     const autreEcran = currentEcran === 1 ? 2 : 1;
     const autreUrl = autreEcran === 1 ? '/' : '/ecran/' + autreEcran;
@@ -413,6 +493,7 @@ async function displayCurrentSlide() {
     if (isOverrideActive) {
         return;
     }
+    appliquerEtatRotationAuto();
     const slide = slides[currentSlideIndex];
     const container = document.getElementById('dashboard-container');
     
@@ -786,6 +867,7 @@ async function refreshDisplayOverride() {
                 slideTimer = null;
             }
             isOverrideActive = true;
+            appliquerEtatRotationAuto(false);
             showOverrideOverlay(data);
             return;
         }
@@ -793,6 +875,7 @@ async function refreshDisplayOverride() {
         if (isOverrideActive) {
             isOverrideActive = false;
             hideOverrideOverlay();
+            appliquerEtatRotationAuto();
             if (slides.length > 0) {
                 await startSlideCycle();
             } else {
@@ -945,40 +1028,13 @@ function renderWidgetError(widgetData, errorMsg) {
 function updateClock() {
     const now = getServerNow();
 
-    // Mettre à jour tous les widgets horloge présents sur la slide.
-    const horloges = document.querySelectorAll('.widget-horloge-time, .horloge-heure');
-    
-    horloges.forEach(el => {
-        const root = el.closest('.widget-horloge');
-        const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
-        const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
-        const timeStr = now.toLocaleTimeString('fr-FR', { 
-            hour: '2-digit', 
-            minute: '2-digit', 
-            second: showSeconds ? '2-digit' : undefined,
-            hour12: formatHoraire === '12h'
-        });
-        el.textContent = timeStr;
+    // Mettre à jour tous les widgets horloge présents sur la slide avec le
+    // même formatage que le script d'affichage initial du template.
+    document.querySelectorAll('.widget-horloge-time, .horloge-heure').forEach(el => {
+        appliquerHeureHorloge(el, now);
     });
-    
-    // Mettre à jour les dates
-    const dates = document.querySelectorAll('.widget-horloge-date, .horloge-date');
-    
-    dates.forEach(el => {
-        const root = el.closest('.widget-horloge');
-        const showDate = (root?.dataset.showDate || '1') !== '0';
-        if (!showDate) {
-            el.classList.add('d-none');
-            return;
-        }
-        el.classList.remove('d-none');
-        const dateStr = now.toLocaleDateString('fr-FR', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric'
-        });
-        el.textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+    document.querySelectorAll('.widget-horloge-date, .horloge-date').forEach(el => {
+        appliquerDateHorloge(el, now);
     });
 }
 

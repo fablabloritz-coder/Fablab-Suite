@@ -502,6 +502,15 @@
     let minuteurDefilement = null;
     let indexDefilement = 0;
 
+    function rotationAutoActive() {
+        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.estRotationAuto === 'function') {
+            return window.FabBoardAutoScroll.estRotationAuto();
+        }
+        if (window.FabBoardRotationAuto === false) return false;
+        if (typeof document !== 'undefined' && document.hidden) return false;
+        return true;
+    }
+
     function arreterDefilement() {
         if (minuteurDefilement !== null) {
             clearInterval(minuteurDefilement);
@@ -523,6 +532,8 @@
                 arreterDefilement();
                 return;
             }
+            // Pause sur une slide fixe / hors rotation automatique.
+            if (!rotationAutoActive()) return;
             const pages = pagesCourantes();
             if (pages.length < 2) {
                 arreterDefilement();

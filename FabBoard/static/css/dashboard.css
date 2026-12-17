@@ -519,6 +519,13 @@ html {
     border-left: 3px solid var(--activite-color, var(--fb-info-blue));
     border-radius: 6px;
     padding: 0.7rem 0.9rem;
+    flex-shrink: 0;
+}
+
+.fabtrack-repartition .type-row,
+.fabtrack-repartition .total-row,
+.imprimantes-grid .printer-card {
+    flex-shrink: 0;
 }
 
 .activite-titre {

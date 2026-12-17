@@ -166,19 +166,22 @@ Charger ce fichier ne change aucun rendu tant que l'application n'utilise pas le
 ## 11. Widget Missions de FabBoard (disposition G)
 
 11.1. Le widget « Missions Fabtrack » de FabBoard s'appelle widget Missions. Il
-affiche en haut un bandeau **« Missions chaudes »** de **1 à 3 cartes**
-grandes, puis le reste des missions en tableau compact. Référence :
-`docs/maquettes/widgets-fabboard/10-missions-proposition-g.html` (branche de
-maquette, PR #413). Écarts assumés du code réel par rapport à la maquette :
-la grille est adaptative (1, 2 ou 3 colonnes au lieu de 3 fixes), l'icône est
-une épingle `bi-pin-angle` (et non une étoile de démo), et la lecture reste en
-seul sens sur FabBoard (l'épingle se pose dans FabTrack).
+affiche en haut un bandeau **« Missions chaudes »** montrant **une seule
+mission critique à la fois** dans un bandeau coloré pleine largeur (1 à 3
+missions chaudes en rotation), puis le reste des missions en tableau compact.
+Référence : `docs/maquettes/widgets-fabboard/10-missions-proposition-g.html`
+(branche de maquette, PR #413). Écarts assumés du code réel par rapport à la
+maquette : le bandeau est unique (les missions chaudes tournent toutes les 9 s
+au lieu d'une grille de 3 cartes), l'icône est une épingle `bi-pin-angle` (et
+non une étoile de démo), et la lecture reste en seul sens sur FabBoard
+(l'épingle se pose dans FabTrack).
 
-11.2. **Nombre adaptatif** : le bandeau montre le nombre exact de missions
-chaudes retenues (1, 2 ou 3), jamais de carte vide. Avec une seule carte, elle
-occupe toute la largeur du bandeau ; avec deux ou trois, la grille passe à 2
-ou 3 colonnes égales (`missions-chaudes--1`, `--2`, `--3`). Sans aucune mission
-chaude, un message remplace le bandeau.
+11.2. **Nombre réglable (1 à 3)** : le réglage `nombre_chaudes` (défaut 3,
+borné de 1 à 3) fixe le nombre de missions chaudes retenues ; les missions
+chaudes tournent dans le bandeau unique (une seule `.est-active` visible à la
+fois, compteur « 1 / N »). Les classes `missions-chaudes--1`, `--2`, `--3` et
+`mission--grande` sont conservées sur le conteneur et chaque bannière. Sans
+aucune mission chaude, un message remplace le bandeau.
 
 11.3. **Critère par défaut : Épinglées + Mix.** Les missions actives épinglées
 passent en tête, classées par le mix, jusqu'à 3. Le mix complète ensuite le
@@ -198,12 +201,17 @@ score 0).
 11.5. **Égalités** : à score égal, la mission la plus en retard passe devant,
 puis la plus urgente, puis l'ordre de la liste reçue de FabTrack.
 
-11.6. **Bandeau** : chaque carte chaude montre la catégorie (pastille et point
-de couleur), le titre en **19 px** (base TV), l'urgence si elle est renseignée
-(Urgente ou Haute), l'échéance (rouge en retard, jaune aujourd'hui ou dans
-7 jours, neutre au-delà), la description sur 2 lignes au plus, la dernière
-étape avec l'avatar de son auteur (photo ronde ou initiales en repli, sans nom
-affiché) sur 3 lignes au plus, et l'icône épingle si la mission est épinglée.
+11.6. **Bandeau chaud** : chaque bannière chaude montre le service (point et
+nom, couleur du service en liseré et fond dégradé), la catégorie (pastille et
+point de couleur), le titre en **19 px** (base TV), l'urgence si elle est
+renseignée (Urgente ou Haute), l'échéance (rouge « En retard X j » sans
+parenthèses en bannière, jaune aujourd'hui ou dans 7 jours, neutre au-delà),
+l'auteur de la dernière étape (icône + nom), la description sur 2 lignes au
+plus et la dernière étape avec l'avatar de son auteur (photo ronde ou
+initiales en repli), et l'icône épingle si la mission est épinglée. En tuile
+étroite (< 760 px), la description et la dernière étape du bandeau sont
+masquées pour garder service, retard, titre et auteur visibles. En mode
+`externes`, chaque groupe de service conserve son propre bandeau chaud.
 
 11.7. **Tableau compact** : colonnes **Mission, Catégorie, État, Dernière
 étape, Retard**. La colonne État porte le statut (À faire, En cours, Terminé)
@@ -249,18 +257,23 @@ les initiales sur code de couleur restent affichées. Le nom complet du
 préparateur n'est plus écrit dans la ligne : il reste seulement dans
 l'infobulle `title` de l'avatar.
 
-11.12. **Filtre des dépendances externes** : la configuration du widget
-propose `filtre_dependances` avec trois valeurs : `toutes` (défaut), `externes`
-(uniquement les missions dont `depend_service_externe` vaut vrai) et
-`sans_externe` (masquer ces missions). L'ancienne clé `afficher_dependances`
-reste lue en repli pour les slides existantes (`false` équivaut à
-`sans_externe`, sinon `toutes`) ; `filtre_dependances` est prioritaire. En mode
-`externes`, les missions sont regroupées par service dans l'ordre de la liste
-FabTrack : chaque groupe porte une pastille de service (point et nom, couleur
-du service) et conserve la logique complète du widget (bandeau des missions
-chaudes et tableau compact). Le quota `nombre_max` s'applique au total des
-lignes du tableau, tous groupes confondus. Sans mission externe, le message
-« Aucune mission dépendante d'un service externe » remplace le contenu.
+11.12. **Filtre des dépendances externes et filtre par service** : la
+configuration du widget propose `filtre_dependances` avec trois valeurs :
+`toutes` (défaut), `externes` (uniquement les missions dont
+`depend_service_externe` vaut vrai) et `sans_externe` (masquer ces missions).
+L'ancienne clé `afficher_dependances` reste lue en repli pour les slides
+existantes (`false` équivaut à `sans_externe`, sinon `toutes`) ;
+`filtre_dependances` est prioritaire. En mode `externes`, les missions sont
+regroupées par service dans l'ordre de la liste FabTrack : chaque groupe porte
+une pastille de service (point et nom, couleur du service) et conserve la
+logique complète du widget (bandeau des missions chaudes et tableau compact).
+Le quota `nombre_max` s'applique au total des lignes du tableau, tous groupes
+confondus. Sans mission externe, le message « Aucune mission dépendante d'un
+service externe » remplace le contenu. En plus, une barre de **pastilles de
+filtre par service** (Tous, chaque service avec compteur, Sans service) est
+calculée côté client dès qu'au moins deux services sont présents ; elle
+defile horizontalement et filtre le bandeau et le tableau sans toucher au
+réglage `filtre_dependances`.
 
 11.13. **Widgets Horloge et Timer adaptatifs** : les deux widgets sont des
 conteneurs de requête (`container-type: size`) et dimensionnent leurs textes et
@@ -271,3 +284,29 @@ grille 2 × 2 sans séparateurs sous 330 px de large, masque la puce « compte �
 rebours » sous 220 px de haut et la date cible sous 170 px de haut. Les deux
 widgets restent lisibles à la taille minimale x1 comme dans les grandes
 tuiles, sans débordement ni texte tronqué.
+
+11.14. **Horloge et Timer (propositions du 17/12)** :
+- Horloge : date sobre « jeudi 17 décembre » en minuscules, sans année ni
+`text-transform: capitalize` ; l'option `afficher_date=false` masque aussi
+`.horloge-top` (aucun espace vide) ; format 12 h avec période AM/PM discrète
+(`.horloge-period`) et casse identique 24 h/12 h ; l'heure vient de
+`getServerNow()` et `startClockTimer()` attend `syncServerTime()` avant le
+premier rendu.
+- Timer : option `affichage_compact` (défaut vrai, débrayable) -> jours +
+heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes +
+secondes sous 1 h (secondes selon `afficher_secondes`) ; chiffres agrandis en
+mode compact ; à l'échéance, le compteur est masqué et remplacé par
+« Terminé depuis … » (temps écoulé formaté) ou le message `message_fin`.
+Le Timer utilise la même heure serveur `getServerNow()` que l'Horloge.
+
+11.15. **Défilement des listes sur TV** : un helper partagé
+`static/js/auto_scroll.js` (`window.FabBoardAutoScroll`) attache un défilement
+doux par pages toutes les 9 s aux listes qui débordent : Activités,
+Consommations, Stats, Imprimantes, Missions (tableau), Menus PrêtGo
+(`.pm-meals`) et Dépendances (défilement local aligné sur le même état). Une
+page démarre sur un élément entier quand c'est possible ; le rafraîchissement
+sans changement de contenu ne remet pas la liste en page 1. Le défilement est
+mis en pause sur une slide fixe, sur l'écran de pause et onglet masqué via
+`window.FabBoardRotationAuto` / `document.body.dataset.slideRotation` et
+l'événement `fabboard:rotation` ; les pastilles de filtre par service des
+Missions défilent aussi horizontalement.

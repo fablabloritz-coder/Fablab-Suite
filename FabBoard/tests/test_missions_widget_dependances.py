@@ -84,6 +84,10 @@ def resume(html):
     return html.split('<!--CORPS-->')[0]
 
 
+def filtres(html):
+    return html.split('<!--FILTRES-->')[1]
+
+
 @unittest.skipUnless(NODE, 'node introuvable : rendu JS du widget ignore')
 class MissionsWidgetDispositionGTest(unittest.TestCase):
 
@@ -397,6 +401,56 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('title="Ajoutée par Ada &quot;AL&quot; Lovelace"', html)
         self.assertNotIn('title="Ajoutée par Ada "AL" Lovelace"', html)
 
+    # ── Propositions du 17/12 : bannière unique, nombre chaud, filtre service ──
+    def test_une_seule_banniere_chaude_active_a_la_fois(self):
+        html = self._html('quatre_epinglees')
+        self.assertEqual(html.count('mission-chaud-banniere est-active'), 1)
+        self.assertEqual(html.count('mission-chaud-banniere'), 3)
+        self.assertIn('js-missions-chaud-compteur', html)
+        self.assertIn('1 / 3', html)
+
+    def test_banniere_chaude_affiche_service_auteur_et_retard(self):
+        html = self._html('epinglees_prioritaires_mix')
+        self.assertIn('mission-chaud-service', html)
+        self.assertIn('En retard 2 j', html)
+        # Ancien format conservé en infobulle pour compatibilité d'affichage.
+        self.assertIn('title="En retard (2 j)"', html)
+        auteur = self._html('auteur_etape')
+        self.assertIn('mission-chaud-auteur', auteur)
+        self.assertIn('Ada Lovelace', auteur)
+
+    def test_nombre_chaudes_reglable_de_1_a_3(self):
+        un = self._html('nombre_chaudes_1')
+        self.assertEqual(un.count('mission--grande'), 1)
+        self.assertEqual(len(titres_table(un)), 3)
+        self.assertIn('missions-chaudes--1', un)
+
+        deux = self._html('nombre_chaudes_2')
+        self.assertEqual(deux.count('mission--grande'), 2)
+        self.assertEqual(len(titres_table(deux)), 2)
+        self.assertIn('missions-chaudes--2', deux)
+
+        borne = self._html('nombre_chaudes_borne')
+        self.assertEqual(borne.count('mission--grande'), 3)
+        self.assertEqual(len(titres_table(borne)), 1)
+
+    def test_pastilles_filtre_service_avec_compteurs(self):
+        html = self._html('pastilles_services')
+        bloc = filtres(html)
+        self.assertIn('missions-filtre-pastille', bloc)
+        self.assertIn('data-service-filtre="all"', bloc)
+        self.assertIn('data-service-filtre="id:7"', bloc)
+        self.assertIn('data-service-filtre="id:8"', bloc)
+        self.assertIn('data-service-filtre="sans_service"', bloc)
+        self.assertIn('aria-pressed="true"', bloc)
+        self.assertIn('class="missions-filtre-count">2</span>', bloc)
+        self.assertIn('>CMIL<', bloc)
+        self.assertIn('>Rectorat<', bloc)
+        self.assertIn('>Sans service<', bloc)
+        self.assertLess(bloc.index('>CMIL<'), bloc.index('>Rectorat<'))
+        # Un seul choix effectif : le filtre est masqué (pas de pastilles inutiles).
+        self.assertEqual(filtres(self._html('option_desactivee')), '')
+
 
 class MissionsWidgetConfigurationTest(unittest.TestCase):
     """Options du formulaire, thème clair/sombre et feuille dédiée."""
@@ -514,6 +568,27 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         ):
             self.assertIn(selecteur, self.template)
         self.assertIn('pill-service', self.template)
+
+    def test_option_nombre_chaudes_presente_pour_les_deux_codes(self):
+        for code in ('fabtrack_missions', 'missions'):
+            bloc = bloc_definition(self.source, code)
+            self.assertRegex(
+                bloc,
+                r"key: 'nombre_chaudes'[^\n]*type: 'number'[^\n]*default: 3[^\n]*min: 1[^\n]*max: 3",
+            )
+
+    def test_styles_banniere_unique_et_pastilles(self):
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        self.assertIn('.mission-chaud-banniere {', style)
+        self.assertIn('.mission-chaud-banniere.est-active {', style)
+        bloc = style.split('.mission-chaud-banniere {')[1].split('}')[0]
+        self.assertIn('display: none;', bloc)
+        bloc_actif = style.split('.mission-chaud-banniere.est-active {')[1].split('}')[0]
+        self.assertIn('display: flex;', bloc_actif)
+        self.assertIn('.missions-filtres-services {', style)
+        self.assertIn('overflow-x: auto;', style)
+        self.assertIn('.missions-filtre-pastille {', style)
+        self.assertIn('.widget.fs-widget-theme-clair.widget-fabtrack-missions .mission-chaud-banniere', self.theme_css)
 
 
 if __name__ == '__main__':
