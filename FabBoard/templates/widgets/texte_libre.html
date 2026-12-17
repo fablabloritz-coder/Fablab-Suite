@@ -1,5 +1,6 @@
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
 <!-- Widget Texte Libre : Affiche du texte personnalisé -->
-<div class="widget widget-texte-libre" data-widget-code="texte_libre" id="widget-texte-{{ widget_id }}">
+<div class="widget widget-texte-libre fs-widget-theme-{{ theme }}" data-widget-code="texte_libre" data-widget-theme="{{ theme }}" id="widget-texte-{{ widget_id }}">
     <div class="texte-container">
         <h2 class="texte-titre">{{ config.titre | default('Titre', true) }}</h2>
         <div class="texte-contenu">{{ config.contenu | default('Contenu du widget texte libre. Configurez-le dans les paramètres de la slide.', true) }}</div>
@@ -9,13 +10,16 @@
 <style>
 .widget-texte-libre {
     --text-scale: 1;
+    --fit-scale: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     height: 100%;
+    width: 100%;
     background: #111827;
     border-radius: 0;
-    padding: 24px;
+    padding: 0;
+    box-sizing: border-box;
     overflow: hidden;
     position: relative;
 }
@@ -24,31 +28,42 @@
     text-align: left;
     color: #e2e8f0;
     z-index: 1;
-    max-width: 90%;
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    box-sizing: border-box;
+    padding: clamp(10px, 3cqw, 24px);
+    overflow: hidden;
+    container-type: inline-size;
 }
 
 .texte-titre {
     font-size: clamp(
-        calc(20px * var(--ws, 1) * var(--text-scale, 1)),
-        calc(3.5 * var(--lw, 1vw) * var(--ws, 1) * var(--text-scale, 1)),
-        calc(48px * var(--ws, 1) * var(--text-scale, 1))
+        calc(18px * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1)),
+        calc(3.5 * var(--lw, 1vw) * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1)),
+        calc(48px * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1))
     );
     font-weight: 700;
-    margin: 0 0 16px 0;
+    margin: 0 0 clamp(6px, 1.4cqh, 16px) 0;
     line-height: 1.2;
     color: #e2e8f0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: pre-wrap;
 }
 
 .texte-contenu {
     font-size: clamp(
-        calc(14px * var(--ws, 1) * var(--text-scale, 1)),
-        calc(2 * var(--lw, 1vw) * var(--ws, 1) * var(--text-scale, 1)),
-        calc(28px * var(--ws, 1) * var(--text-scale, 1))
+        calc(13px * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1)),
+        calc(2 * var(--lw, 1vw) * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1)),
+        calc(28px * var(--ws, 1) * var(--text-scale, 1) * var(--fit-scale, 1))
     );
     font-weight: 400;
     line-height: 1.5;
     color: #94a3b8;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .widget-texte-libre.text-size-small { --text-scale: 0.82; }
@@ -95,6 +110,46 @@
             html = html.replace(/\n/g, '<br>');
             contenuEl.innerHTML = html;
         }
+    }
+
+    // Ajuste automatiquement l'échelle du texte pour que tout le contenu reste
+    // dans la tuile (y compris un long mot ou une URL sans espace).
+    if (root) {
+        const container = root.querySelector('.texte-container');
+        let observer = null;
+
+        function ajusterTexte() {
+            if (!container) return;
+            if (!root.isConnected) {
+                if (observer) observer.disconnect();
+                return;
+            }
+            let scale = 1;
+            root.style.setProperty('--fit-scale', '1');
+            for (let i = 0; i < 14; i += 1) {
+                if (container.scrollHeight <= container.clientHeight + 1) return;
+                scale = Math.round((scale - 0.05) * 100) / 100;
+                if (scale < 0.4) scale = 0.4;
+                root.style.setProperty('--fit-scale', String(scale));
+                if (scale === 0.4) return;
+            }
+        }
+
+        requestAnimationFrame(ajusterTexte);
+        if (typeof ResizeObserver === 'function') {
+            observer = new ResizeObserver(function() {
+                requestAnimationFrame(ajusterTexte);
+            });
+            observer.observe(root);
+        }
+        window.addEventListener('resize', ajusterTexte);
+        document.addEventListener('fabboard:refresh', function onRefresh() {
+            if (!root.isConnected) {
+                document.removeEventListener('fabboard:refresh', onRefresh);
+                return;
+            }
+            requestAnimationFrame(ajusterTexte);
+        });
     }
 })();
 </script>

@@ -157,6 +157,7 @@ def dashboard_data():
         _normalize_base_url, _resolve_fabtrack_base_url,
         _extract_fabtrack_payload, get_cached_source_data,
     )
+    from sync_worker import normaliser_imprimante
 
     db = get_db()
     try:
@@ -183,6 +184,7 @@ def dashboard_data():
                         'consommations': payload.get('activites', []),
                         'machines': payload.get('machines', []),
                         'missions': payload.get('missions', []),
+                        'depassements': payload.get('depassements', []),
                     }
                 else:
                     fabtrack_error = err
@@ -196,6 +198,7 @@ def dashboard_data():
                     'consommations': payload.get('activites', []),
                     'machines': payload.get('machines', []),
                     'missions': payload.get('missions', []),
+                    'depassements': payload.get('depassements', []),
                 }
             else:
                 fabtrack_error = err
@@ -204,6 +207,7 @@ def dashboard_data():
         activites = (fabtrack_data or {}).get('consommations', [])
         machines = (fabtrack_data or {}).get('machines', [])
         missions = (fabtrack_data or {}).get('missions', [])
+        depassements = (fabtrack_data or {}).get('depassements', []) or []
         compteurs = {
             'interventions_total': summary.get('total_interventions', 0),
             'impression_3d_grammes': summary.get('total_3d_grammes', 0),
@@ -221,7 +225,8 @@ def dashboard_data():
             if printer_source:
                 pr_cached = get_cached_source_data(printer_source['id'])
                 if pr_cached and isinstance(pr_cached, dict):
-                    imprimantes.extend(pr_cached.get('printers', []))
+                    for imprimante in (pr_cached.get('printers') or []):
+                        imprimantes.append(normaliser_imprimante(imprimante, ptype))
 
         return jsonify({
             'activites': activites,
@@ -230,6 +235,7 @@ def dashboard_data():
             'imprimantes': imprimantes,
             'machines': machines,
             'missions': missions,
+            'depassements': depassements,
             'fabtrack_url': fabtrack_url,
             'fabtrack_error': fabtrack_error,
             'timestamp': datetime.now().isoformat(),
@@ -538,12 +544,119 @@ def update_theme_config():
 # MÉTÉO (Open-Meteo, sans clé API)
 # ============================================================
 
+def _phrase_case(text):
+    """Casse de phrase française : première lettre en majuscule, reste en minuscules."""
+    valeur = str(text or '').strip()
+    if not valeur:
+        return ''
+    return valeur[0].upper() + valeur[1:].lower()
+
+
+def _owm_to_meteo_data(weather):
+    """Convertit le payload OpenWeatherMap (unités métriques) au format widget."""
+    weather = weather if isinstance(weather, dict) else {}
+    main = weather.get('main') if isinstance(weather.get('main'), dict) else {}
+    wind = weather.get('wind') if isinstance(weather.get('wind'), dict) else {}
+    sys_data = weather.get('sys') if isinstance(weather.get('sys'), dict) else {}
+    conditions = weather.get('weather') if isinstance(weather.get('weather'), list) else []
+    condition = conditions[0] if conditions and isinstance(conditions[0], dict) else {}
+    try:
+        cond_id = int(condition.get('id') or 0)
+    except (TypeError, ValueError):
+        cond_id = 0
+    if cond_id >= 200 and cond_id < 300:
+        code, icone = 95, '⛈️'
+    elif cond_id >= 300 and cond_id <= 321:
+        code, icone = 51, '🌦️'
+    elif cond_id >= 500 and cond_id < 600:
+        code, icone = (61, '🌦️') if cond_id == 500 else (63, '🌧️')
+    elif cond_id >= 600 and cond_id < 700:
+        code, icone = 71, '🌨️'
+    elif cond_id >= 700 and cond_id < 800:
+        code, icone = 45, '🌫️'
+    elif cond_id == 800:
+        code, icone = 0, '☀️'
+    elif cond_id == 801:
+        code, icone = 1, '🌤️'
+    elif cond_id == 802:
+        code, icone = 2, '⛅'
+    elif cond_id in (803, 804):
+        code, icone = 3, '☁️'
+    else:
+        code, icone = 0, '🌤️'
+    description = _phrase_case(condition.get('description') or condition.get('main') or '')
+    if not description:
+        description = _wmo_to_description(code)[0]
+    try:
+        temperature = round(float(main.get('temp', 0) or 0))
+    except (TypeError, ValueError):
+        temperature = 0
+    try:
+        wind_kmh = round(float(wind.get('speed', 0) or 0) * 3.6)
+    except (TypeError, ValueError):
+        wind_kmh = 0
+    return {
+        'temperature': temperature,
+        'humidity': main.get('humidity', 0),
+        'wind_speed': wind_kmh,
+        'description': description,
+        'icon': icone,
+        'ville': weather.get('name') or 'Position',
+        'pays': sys_data.get('country', ''),
+        'weather_code': code,
+    }
+
+
+def _appliquer_unite_meteo(data, unite):
+    """Retourne une copie des données dans l'unité demandée (°C par défaut)."""
+    resultat = dict(data or {})
+    if unite == 'fahrenheit':
+        try:
+            celsius = float(resultat.get('temperature', 0) or 0)
+        except (TypeError, ValueError):
+            celsius = 0.0
+        resultat['temperature'] = round(celsius * 9 / 5 + 32)
+        resultat['unite'] = 'fahrenheit'
+    else:
+        resultat['unite'] = 'celsius'
+    return resultat
+
+
 @bp.route('/api/meteo')
 def meteo():
-    """Retourne la météo pour une ville via Open-Meteo."""
+    """Retourne la météo (Open-Meteo, ou source OpenWeatherMap si source_id)."""
     ville = request.args.get('ville', '').strip()
     lat = request.args.get('lat', '').strip()
     lon = request.args.get('lon', '').strip()
+    source_id = request.args.get('source_id', '').strip()
+    unite = request.args.get('unite', 'celsius').strip().lower()
+    if unite in ('fahrenheit', 'f', 'imperial'):
+        unite = 'fahrenheit'
+    else:
+        unite = 'celsius'
+
+    if source_id:
+        from routes.api_sources import get_cached_source_data
+
+        try:
+            source_num = int(source_id)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Source indisponible'}), 404
+        db = get_db()
+        try:
+            source = db.execute(
+                'SELECT id, type, nom, url FROM sources WHERE id = ?', (source_num,)
+            ).fetchone()
+        finally:
+            db.close()
+        if not source or source['type'] != 'openweathermap':
+            return jsonify({'error': 'Source indisponible'}), 404
+        cached = get_cached_source_data(source_num)
+        weather = cached.get('weather') if isinstance(cached, dict) else None
+        if not isinstance(weather, dict) or not weather:
+            return jsonify({'error': 'Source indisponible'}), 404
+        data = _appliquer_unite_meteo(_owm_to_meteo_data(weather), unite)
+        return jsonify({'success': True, 'data': data, 'source_id': source_num})
 
     if not ville and not (lat and lon):
         return jsonify({'error': 'Paramètre ville ou lat/lon requis'}), 400
@@ -553,7 +666,8 @@ def meteo():
 
     cached = _meteo_cache.get(cache_key)
     if cached and cached['expires_at'] > now:
-        return jsonify({'success': True, 'data': cached['data'], 'cached': True})
+        data = _appliquer_unite_meteo(cached['data'], unite)
+        return jsonify({'success': True, 'data': data, 'cached': True})
 
     try:
         if ville and not (lat and lon):
@@ -597,7 +711,7 @@ def meteo():
             'temperature': round(current.get('temperature_2m', 0)),
             'humidity': current.get('relative_humidity_2m', 0),
             'wind_speed': round(current.get('wind_speed_10m', 0)),
-            'description': desc,
+            'description': _phrase_case(desc),
             'icon': icon,
             'ville': resolved_name,
             'pays': country,
@@ -609,7 +723,7 @@ def meteo():
             'expires_at': now + timedelta(minutes=15),
         }
 
-        return jsonify({'success': True, 'data': meteo_data})
+        return jsonify({'success': True, 'data': _appliquer_unite_meteo(meteo_data, unite)})
 
     except http_requests.RequestException as e:
         return jsonify({'error': f'Erreur météo: {str(e)}'}), 502

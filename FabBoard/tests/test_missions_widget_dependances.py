@@ -466,14 +466,15 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         for page in (self.dashboard, self.slides):
             self.assertIn("css/widgets-theme.css", page)
 
-    def test_aucun_autre_widget_ne_pose_la_classe_de_theme(self):
+    def test_tous_les_widgets_posent_la_classe_de_theme(self):
+        # Décision du 17/12 : chaque widget propose Sombre (défaut) / Clair.
         widgets = TEMPLATE.parent
-        porteurs = [
+        manquants = [
             chemin.name
-            for chemin in widgets.glob('*.html')
-            if 'fs-widget-theme-' in chemin.read_text(encoding='utf-8')
+            for chemin in sorted(widgets.glob('*.html'))
+            if 'fs-widget-theme-' not in chemin.read_text(encoding='utf-8')
         ]
-        self.assertEqual(porteurs, ['fabtrack_missions.html'])
+        self.assertEqual(manquants, [])
 
     def test_template_utilise_les_jetons_du_theme(self):
         self.assertIn('var(--fs-w-surface)', self.template)

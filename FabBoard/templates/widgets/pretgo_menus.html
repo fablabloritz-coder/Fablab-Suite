@@ -1,4 +1,5 @@
-<div class="widget widget-pretgo-menus" id="widget-pretgo-menus-{{ widget_id }}" data-widget-code="pretgo_menus">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-pretgo-menus fs-widget-theme-{{ theme }}" id="widget-pretgo-menus-{{ widget_id }}" data-widget-code="pretgo_menus" data-widget-theme="{{ theme }}">
     <header class="pm-head">
         <div>
             <h3><i class="bi bi-egg-fried"></i> Menu de la semaine</h3>
@@ -98,9 +99,10 @@
 .widget-pretgo-menus .pm-day-head {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.3em;
+    gap: 0.1em 0.3em;
     padding: 0.3em 0.45em;
     border-bottom: 1px solid #263449;
     background: rgba(30, 41, 59, 0.75);
@@ -110,13 +112,14 @@
 }
 .widget-pretgo-menus .pm-weekday {
     color: #f8fafc;
-    font-size: calc(0.95rem * var(--ws, 1) * var(--pm-fit));
+    font-size: calc(0.82rem * var(--ws, 1) * var(--pm-fit));
     font-weight: 800;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.08;
+    min-width: 0;
 }
 .widget-pretgo-menus .pm-date {
     color: #94a3b8;
@@ -127,9 +130,12 @@
 .widget-pretgo-menus .pm-meals {
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     /* Filet de sécurité : si même la taille minimale ne tient pas (petite
        cellule à l'échelle 2×), la colonne défile au lieu d'être rognée. */
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     padding: 0.35em 0.45em;
     display: flex;
@@ -167,15 +173,19 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     margin-bottom: 0.1em;
+    overflow-wrap: anywhere;
+    min-width: 0;
 }
 .widget-pretgo-menus .pm-item {
     color: #f1f5f9;
     font-size: calc(0.92rem * var(--ws, 1) * var(--pm-fit));
     font-weight: 600;
     line-height: 1.18;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     hyphens: auto;
     margin-bottom: 0.18em;
+    min-width: 0;
 }
 .widget-pretgo-menus .pm-item:last-child { margin-bottom: 0; }
 .widget-pretgo-menus .pm-emoji {
@@ -628,22 +638,17 @@
         if (typeof root.querySelectorAll !== 'function') return;
         const cells = Array.prototype.slice.call(root.querySelectorAll('.pm-meals'));
         if (!cells.length) return;
-        let scale = 1;
-        if (typeof getComputedStyle === 'function') {
-            const raw = parseFloat(getComputedStyle(root).getPropertyValue('--ws'));
-            if (!Number.isNaN(raw) && raw > 1) scale = raw;
-        }
-        // Jamais plus petit que le texte de base : à 2×, le widget plafonne
-        // plutôt que de rogner ou de faire défiler une colonne.
-        const minimum = Math.max(0.5, Math.round((1 / scale) * 100) / 100);
+        // Réduit tant que nécessaire pour que chaque colonne tienne sans
+        // rogner ni défiler, même sur une petite cellule ou à l'échelle 2×.
+        const minimum = 0.34;
         let fit = 1;
         root.style.setProperty('--pm-fit', '1');
-        for (let step = 0; step < 16; step += 1) {
+        for (let step = 0; step < 26; step += 1) {
             const overflow = cells.some(function (cell) {
                 return cell.clientHeight > 0 && cell.scrollHeight > cell.clientHeight + 1;
             });
             if (!overflow) return;
-            fit = Math.round((fit - 0.04) * 100) / 100;
+            fit = Math.round((fit - 0.03) * 100) / 100;
             if (fit < minimum) fit = minimum;
             root.style.setProperty('--pm-fit', String(fit));
             if (fit === minimum) return;

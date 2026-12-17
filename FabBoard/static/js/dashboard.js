@@ -61,7 +61,7 @@ const FabBoardStore = {
             for (const w of (slide.widgets || [])) {
                 const cfg = JSON.parse(w.config_json || '{}');
                 if (cfg.source_id) this._sourceIds.add(cfg.source_id);
-                if (w.widget_code === 'meteo') {
+                if (w.widget_code === 'meteo' && !cfg.source_id) {
                     this._meteoVilles.add(cfg.ville || 'Nancy, FR');
                 }
             }
@@ -88,9 +88,14 @@ const FabBoardStore = {
                     .then(result => {
                         if (result.success && result.data) {
                             this.sourceData[sid] = result.data;
+                        } else {
+                            delete this.sourceData[sid];
                         }
                     })
-                    .catch(e => console.error('Store: erreur source', sid, e))
+                    .catch(e => {
+                        delete this.sourceData[sid];
+                        console.error('Store: erreur source', sid, e);
+                    })
             );
         }
 
@@ -586,11 +591,16 @@ function showWebpageFrame(slideId, position, cfg, cell) {
     const refresh = Math.max(0, parseInt(cfg.rafraichir_secondes, 10) || 0);
     const refreshSec = refresh > 0 ? Math.max(5, refresh) : 0;
 
+    const theme = (cfg.theme === 'clair' || cfg.theme === 'light') ? 'clair' : 'sombre';
+    cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
+    cell.classList.add('fs-widget-theme-' + theme);
+    cell.dataset.widgetTheme = theme;
+
     if (!/^https?:\/\//i.test(url)) {
         destroyWebpageFrame(key);
         cell.innerHTML = `
             <div class="widget-empty">
-                <i class="bi bi-globe" style="font-size: 2.5rem; color: #818cf8;"></i>
+                <i class="bi bi-globe"></i>
                 <p>Aucune page web configurée</p>
                 <small>Saisissez une URL http(s) dans les options du widget</small>
             </div>`;
@@ -814,6 +824,7 @@ function renderStatusBanner(data) {
         banner.hidden = true;
         document.body.classList.remove('status-banner-active');
         document.documentElement.style.removeProperty('--status-banner-height');
+        requestAnimationFrame(placeVisibleWebpageFrames);
         return;
     }
 
@@ -829,6 +840,7 @@ function renderStatusBanner(data) {
         document.documentElement.style.setProperty(
             '--status-banner-height', `${banner.offsetHeight}px`
         );
+        requestAnimationFrame(placeVisibleWebpageFrames);
     });
 }
 
@@ -853,6 +865,7 @@ window.addEventListener('resize', () => {
             '--status-banner-height', `${banner.offsetHeight}px`
         );
     }
+    requestAnimationFrame(placeVisibleWebpageFrames);
 });
 
 function renderEmptyWidget(position) {

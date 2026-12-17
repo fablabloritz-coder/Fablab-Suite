@@ -2,9 +2,9 @@
    Poser `fs-widget-theme-clair` ou `fs-widget-theme-sombre` sur la racine du
    widget, selon la clé de configuration `theme` (`clair` | `sombre`). Les
    jetons `--fs-w-*` fournissent fond, surface, texte, bordures, accents et
-   pastilles ; un widget n'a pas besoin de règles propres au thème.
-   Seul le widget Missions applique ce choix pour l'instant ; les autres
-   widgets gardent leur apparence actuelle. */
+   pastilles. Tous les widgets exposent le réglage `theme` (sombre par défaut)
+   et consomment ces jetons ; les règles claires ci-dessous adaptent les
+   widgets qui portent encore des couleurs d'origine dans leur feuille. */
 
 .fs-widget-theme-clair {
     --fs-w-surface: #ffffff;
@@ -90,4 +90,563 @@
     --fs-w-pin-border: rgba(249, 221, 112, 0.42);
     --fs-w-avatar-bg: #191d24;
     --fs-w-avatar-fg: #cbd5e1;
+}
+
+/* ========== SOCLE COMMUN DES WIDGETS ========== */
+.widget .widget-empty--inline {
+    height: auto;
+    min-height: 2.5rem;
+    padding: 0.9rem 0.5rem;
+    gap: 0.35rem;
+}
+.widget .activite-projet {
+    color: var(--fs-w-muted);
+    font-weight: 400;
+}
+.widget .activite-date {
+    color: var(--fs-w-muted);
+    opacity: 0.85;
+}
+.widget-fabtrack-conso .activite-badge {
+    background: var(--fs-w-pill-neutre-bg);
+    color: var(--fs-w-pill-neutre-fg);
+}
+.widget-fabtrack-conso .conso-qty {
+    color: var(--fs-w-blue-strong);
+}
+
+.widget.fs-widget-theme-clair {
+    background: var(--fs-w-surface);
+    color: var(--fs-w-text);
+    border-radius: inherit;
+}
+.dashboard-widget.fs-widget-theme-clair {
+    background: var(--fs-w-surface);
+}
+.widget.fs-widget-theme-clair h3 {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair h3 i {
+    color: var(--fs-w-accent);
+}
+.widget.fs-widget-theme-clair .widget-empty,
+.widget.fs-widget-theme-clair .widget-error,
+.dashboard-widget.fs-widget-theme-clair .widget-empty,
+.dashboard-widget.fs-widget-theme-clair .widget-error {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair .widget-empty i,
+.widget.fs-widget-theme-clair .widget-error i,
+.dashboard-widget.fs-widget-theme-clair .widget-empty i,
+.dashboard-widget.fs-widget-theme-clair .widget-error i {
+    color: var(--fs-w-accent);
+    opacity: 0.7;
+}
+.widget.fs-widget-theme-clair .widget-empty p,
+.widget.fs-widget-theme-clair .widget-error p,
+.dashboard-widget.fs-widget-theme-clair .widget-empty p,
+.dashboard-widget.fs-widget-theme-clair .widget-error p {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair .widget-empty small,
+.widget.fs-widget-theme-clair .widget-error small,
+.dashboard-widget.fs-widget-theme-clair .widget-empty small,
+.dashboard-widget.fs-widget-theme-clair .widget-error small {
+    color: var(--fs-w-muted);
+}
+
+/* Badges Bootstrap des widgets en thème clair. */
+.dashboard-widget .fs-widget-theme-clair .badge.bg-secondary,
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-secondary {
+    background: var(--fs-w-pill-neutre-bg) !important;
+    color: var(--fs-w-pill-neutre-fg) !important;
+}
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-success {
+    background: #d9f5e6 !important;
+    color: #0b5a35 !important;
+}
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-warning {
+    background: var(--fs-w-pill-yellow-bg) !important;
+    color: var(--fs-w-pill-yellow-fg) !important;
+}
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-danger {
+    background: var(--fs-w-pill-red-bg) !important;
+    color: var(--fs-w-danger-strong) !important;
+}
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-info {
+    background: var(--fs-w-pill-blue-bg) !important;
+    color: var(--fs-w-pill-blue-fg) !important;
+}
+.dashboard-widget .fs-widget-theme-clair .badge.text-bg-dark {
+    background: var(--fs-w-pill-neutre-bg) !important;
+    color: var(--fs-w-pill-neutre-fg) !important;
+}
+.dashboard-widget .fs-widget-theme-clair ::-webkit-scrollbar-thumb {
+    background: var(--fs-w-border-strong);
+}
+.dashboard-widget .fs-widget-theme-clair ::-webkit-scrollbar-thumb:hover {
+    background: var(--fs-w-muted);
+}
+.dashboard-widget .fs-widget-theme-clair.missions-etroit .missions-table tr,
+.dashboard-widget .fs-widget-theme-clair .missions-table tr {
+    border-color: var(--fs-w-border);
+}
+
+/* ========== COMPTEURS ========== */
+.widget.fs-widget-theme-clair .compteur-item {
+    background: var(--fs-w-card);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair .compteur-item--interventions { --compteur-color: var(--fs-w-blue-strong); }
+.widget.fs-widget-theme-clair .compteur-item--filament { --compteur-color: var(--fs-w-violet-strong); }
+.widget.fs-widget-theme-clair .compteur-item--surface { --compteur-color: var(--fs-w-coral-strong); }
+.widget.fs-widget-theme-clair .compteur-item--feuilles { --compteur-color: var(--fs-w-yellow-strong); }
+.widget.fs-widget-theme-clair .compteur-label,
+.widget.fs-widget-theme-clair .compteur-sub {
+    color: var(--fs-w-muted);
+}
+
+/* ========== STATS FABTRACK ========== */
+.widget.fs-widget-theme-clair .fabtrack-repartition .type-row {
+    background: var(--fs-w-card);
+}
+.widget.fs-widget-theme-clair .fabtrack-repartition .type-name,
+.widget.fs-widget-theme-clair .fabtrack-repartition .total-value {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair .fabtrack-repartition .type-bar {
+    background: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair .fabtrack-repartition .total-row {
+    color: var(--fs-w-muted);
+    border-top-color: var(--fs-w-border);
+}
+
+/* ========== ACTIVITÉS / CONSOMMATIONS ========== */
+.widget.fs-widget-theme-clair .activite-item {
+    background: var(--fs-w-card);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair .activite-titre {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair .activite-meta {
+    color: var(--fs-w-muted);
+}
+
+/* ========== MACHINES / IMPRIMANTES ========== */
+.widget.fs-widget-theme-clair.widget-fabtrack-machines .machine-card,
+.widget.fs-widget-theme-clair .machine-card,
+.widget.fs-widget-theme-clair.widget-imprimantes .printer-card,
+.widget.fs-widget-theme-clair .printer-card {
+    background: var(--fs-w-card);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair .machine-name,
+.widget.fs-widget-theme-clair .printer-name {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-imprimantes .printer-progress-bar {
+    background: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-imprimantes .printer-progress-fill {
+    background: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-imprimantes .printer-progress-text {
+    color: var(--fs-w-muted);
+}
+
+/* ========== DÉPASSEMENTS ========== */
+.widget.fs-widget-theme-clair.widget-fabtrack-depassements .dep-item {
+    background: var(--fs-w-pill-red-bg);
+    border-left-color: var(--fs-w-danger-strong);
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-depassements .dep-valeur {
+    color: var(--fs-w-danger-strong);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-depassements .dep-meta {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-depassements .dep-vide {
+    color: #0b5a35;
+}
+
+/* ========== DÉPENDANCES EXTERNES ========== */
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-count {
+    background: var(--fs-w-blue-bg);
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-groupe {
+    background: var(--fs-w-bg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-groupe-titre {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-groupe-count {
+    background: var(--fs-w-pill-neutre-bg);
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-mission {
+    border-top-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-titre {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-etape {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-auteur {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-avatar {
+    background: var(--fs-w-pill-neutre-bg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.statut-a_faire {
+    background: var(--fs-w-pill-blue-bg);
+    color: var(--fs-w-pill-blue-fg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.statut-en_cours {
+    background: var(--fs-w-pill-coral-bg);
+    color: var(--fs-w-pill-coral-fg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.statut-termine {
+    background: #d9f5e6;
+    color: #0b5a35;
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.ech-late {
+    background: var(--fs-w-pill-red-bg);
+    color: var(--fs-w-danger-strong);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.ech-today,
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.ech-soon {
+    background: var(--fs-w-pill-yellow-bg);
+    color: var(--fs-w-pill-yellow-fg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-badge.ech-ok {
+    background: var(--fs-w-pill-neutre-bg);
+    color: var(--fs-w-pill-neutre-fg);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-vide {
+    color: #0b5a35;
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-vide--erreur {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-vide--erreur strong {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-vide--erreur small,
+.widget.fs-widget-theme-clair.widget-fabtrack-dependances .dep-plus {
+    color: var(--fs-w-muted);
+}
+
+/* ========== MÉTÉO ========== */
+.widget.fs-widget-theme-clair.widget-meteo {
+    background: linear-gradient(135deg, #ffffff 0%, #eef2f7 100%);
+    color: var(--fs-w-text);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-sunny {
+    background: linear-gradient(135deg, #fffdf2 0%, #f5ecd2 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-cloudy {
+    background: linear-gradient(135deg, #ffffff 0%, #e6ebf2 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-rain {
+    background: linear-gradient(135deg, #f4f8fd 0%, #dfe8f5 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-snow {
+    background: linear-gradient(135deg, #ffffff 0%, #e9f1f8 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-storm {
+    background: linear-gradient(135deg, #eef1f7 0%, #d9dfea 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo.meteo-fog {
+    background: linear-gradient(135deg, #f8f9fb 0%, #e4e8ee 100%);
+    animation: none;
+}
+.widget.fs-widget-theme-clair.widget-meteo .meteo-container,
+.widget.fs-widget-theme-clair.widget-meteo .meteo-temp {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-meteo .meteo-description,
+.widget.fs-widget-theme-clair.widget-meteo .meteo-ville,
+.widget.fs-widget-theme-clair.widget-meteo .meteo-details,
+.widget.fs-widget-theme-clair.widget-meteo .meteo-loading,
+.widget.fs-widget-theme-clair.widget-meteo .meteo-error,
+.widget.fs-widget-theme-clair.widget-meteo .error-text {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-meteo .spinner {
+    border-color: var(--fs-w-border);
+    border-top-color: var(--fs-w-accent);
+}
+
+/* ========== HORLOGE ========== */
+.widget.fs-widget-theme-clair.widget-horloge {
+    background: #f6f7f9;
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-bg-gradient_night,
+.widget.fs-widget-theme-clair.widget-horloge .horloge-bg-gradient_day,
+.widget.fs-widget-theme-clair.widget-horloge .horloge-bg-tech,
+.widget.fs-widget-theme-clair.widget-horloge .horloge-bg {
+    background: linear-gradient(135deg, #ffffff 0%, #f1f4f8 55%, #e6ebf2 100%);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-bg-image::after {
+    background: linear-gradient(140deg, rgba(246, 247, 249, 0.9), rgba(246, 247, 249, 0.72));
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-container {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-badge {
+    border-color: var(--fs-w-border-strong);
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-date {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-heure {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-horloge.horloge-style-focus .horloge-heure {
+    text-shadow: 0 0 18px rgba(107, 33, 168, 0.12);
+}
+.widget.fs-widget-theme-clair.widget-horloge.horloge-style-focus .horloge-badge {
+    border-color: var(--fs-w-border-strong);
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-separator {
+    background: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-horloge .horloge-info {
+    color: var(--fs-w-muted);
+}
+
+/* ========== TIMER ========== */
+.widget.fs-widget-theme-clair.widget-timer .timer-bg-countdown {
+    background:
+        radial-gradient(circle at 18% 25%, rgba(251, 191, 36, 0.18), transparent 25%),
+        radial-gradient(circle at 78% 80%, rgba(249, 115, 22, 0.12), transparent 28%),
+        linear-gradient(155deg, #ffffff 0%, #f6f7f9 55%, #eef1f5 100%);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-bg-alert {
+    background:
+        repeating-linear-gradient(135deg, rgba(239, 68, 68, 0.06) 0, rgba(239, 68, 68, 0.06) 12px, transparent 12px, transparent 24px),
+        linear-gradient(150deg, #fff5f3 0%, #f6f7f9 45%, #eef1f5 100%);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-bg-image::after {
+    background: linear-gradient(135deg, rgba(246, 247, 249, 0.86), rgba(246, 247, 249, 0.7));
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-chip {
+    border-color: var(--fs-w-pin-border);
+    background: var(--fs-w-pin-bg);
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-timer h3 {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-unit {
+    background: rgba(255, 255, 255, 0.86);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-value {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-label,
+.widget.fs-widget-theme-clair.widget-timer .timer-sep {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-target-date {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-timer .timer-expired .timer-value {
+    color: var(--fs-w-danger-strong);
+}
+
+/* ========== TEXTE LIBRE ========== */
+.widget.fs-widget-theme-clair.widget-texte-libre {
+    background: var(--fs-w-surface);
+}
+.widget.fs-widget-theme-clair.widget-texte-libre .texte-container {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-texte-libre .texte-titre {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-texte-libre .texte-contenu {
+    color: var(--fs-w-muted);
+}
+
+/* ========== PRETGO MENUS DE LA SEMAINE ========== */
+.widget.fs-widget-theme-clair.widget-pretgo-menus {
+    background: linear-gradient(145deg, #ffffff 0%, #f1f4f8 100%);
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus h3 {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus h3 i {
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-week,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-date,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-all-compact,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-empty,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-loading,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-foot,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-compact-note,
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-category {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-today-badge {
+    border-color: var(--fs-w-pin-border);
+    background: var(--fs-w-pin-bg);
+    color: var(--fs-w-pin-fg);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-day {
+    background: var(--fs-w-card);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-day.is-today {
+    border-color: #e7c84f;
+    background: var(--fs-w-pin-bg);
+    box-shadow: 0 0 0 2px rgba(231, 200, 79, 0.25) inset;
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-day-head {
+    border-bottom-color: var(--fs-w-border);
+    background: var(--fs-w-bg);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-day.is-today .pm-day-head {
+    background: var(--fs-w-pin-bg);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-weekday {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-service + .pm-service {
+    border-top-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-service-title {
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-service-title.soir {
+    color: var(--fs-w-violet-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-empty-meal {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-item {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-tag.allergen {
+    color: var(--fs-w-pill-coral-fg);
+    background: var(--fs-w-pill-coral-bg);
+    border-color: #f0b59b;
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-tag.quality {
+    color: #0b5a35;
+    background: #d9f5e6;
+    border-color: #9ed8ba;
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-empty-icon {
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-spinner {
+    border-color: var(--fs-w-border);
+    border-top-color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-foot {
+    border-top-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-foot .is-warning {
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-menus .pm-foot .is-error {
+    color: var(--fs-w-danger-strong);
+}
+
+/* ========== PRETGO TOURNÉE ========== */
+.widget.fs-widget-theme-clair.widget-pretgo-tournee {
+    background: linear-gradient(145deg, #ffffff 0%, #f1f4f8 100%);
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee h3 {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee h3 i {
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-date,
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-class,
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-more,
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-empty,
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-loading,
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-foot {
+    color: var(--fs-w-muted);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-count {
+    background: var(--fs-w-blue-bg);
+    border-color: #b9d9ea;
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-partial {
+    border-color: var(--fs-w-pin-border);
+    background: var(--fs-w-pin-bg);
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-stop {
+    background: var(--fs-w-card);
+    border-color: var(--fs-w-border);
+    border-left-color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-time {
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-room {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-name {
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-materiel {
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-empty-icon {
+    color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-empty-icon.success {
+    color: #0b5a35;
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-spinner {
+    border-color: var(--fs-w-border);
+    border-top-color: var(--fs-w-blue-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-foot {
+    border-top-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-foot .is-warning {
+    color: var(--fs-w-yellow-strong);
+}
+.widget.fs-widget-theme-clair.widget-pretgo-tournee .pt-foot .is-error {
+    color: var(--fs-w-danger-strong);
+}
+
+/* ========== MISSIONS (ancien kanban) ========== */
+.widget.fs-widget-theme-clair.widget-missions {
+    background: var(--fs-w-surface);
+    color: var(--fs-w-text);
+}
+.widget.fs-widget-theme-clair.widget-missions .mission-card {
+    background: var(--fs-w-card);
+    color: var(--fs-w-text);
+    border-color: var(--fs-w-border);
+}
+.widget.fs-widget-theme-clair.widget-missions .mission-desc {
+    color: var(--fs-w-muted);
 }

@@ -1,4 +1,5 @@
-<div class="widget widget-pretgo-tournee" id="widget-pretgo-tournee-{{ widget_id }}" data-widget-code="pretgo_tournee">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-pretgo-tournee fs-widget-theme-{{ theme }}" id="widget-pretgo-tournee-{{ widget_id }}" data-widget-code="pretgo_tournee" data-widget-theme="{{ theme }}">
     <header class="pt-head">
         <div>
             <h3><i class="bi bi-signpost-split"></i> Tournée du jour</h3>

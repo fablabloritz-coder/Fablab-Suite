@@ -1,7 +1,8 @@
-<div class="widget widget-fabtrack-depassements" id="widget-fabtrack-depassements-{{ widget_id }}" data-widget-code="fabtrack_depassements">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-depassements fs-widget-theme-{{ theme }}" id="widget-fabtrack-depassements-{{ widget_id }}" data-widget-code="fabtrack_depassements" data-widget-theme="{{ theme }}">
     <h3><i class="bi bi-exclamation-triangle"></i> Dépassements de seuil</h3>
     <div class="js-depassements-liste">
-        <div style="color: #94a3b8;">Chargement...</div>
+        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
 </div>
 
@@ -27,8 +28,9 @@
 }
 .widget-fabtrack-depassements .dep-item {
     display: flex;
-    align-items: center;
-    gap: 0.6em;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.25em 0.6em;
     padding: 0.45em 0.6em;
     border-radius: 8px;
     background: rgba(239, 68, 68, 0.10);
@@ -39,20 +41,22 @@
     font-weight: 700;
     color: #fca5a5;
     white-space: nowrap;
+    flex: 0 0 auto;
 }
 .widget-fabtrack-depassements .dep-type {
-    flex: 1;
+    flex: 1 1 12em;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 .widget-fabtrack-depassements .dep-meta {
+    display: block;
+    margin-top: 0.15em;
     color: #94a3b8;
     font-size: 0.85em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .widget-fabtrack-depassements .dep-vide {
     color: #4ade80;
@@ -69,7 +73,7 @@
 
     const liste = root.querySelector('.js-depassements-liste');
     const config = {{ config | tojson | safe }};
-    const maxItems = config.max_items || 8;
+    const maxItems = Math.max(1, parseInt(config.max_items, 10) || 8);
     const sourceId = config.source_id || null;
 
     function esc(v) {
@@ -82,6 +86,13 @@
         return Number(valeur || 0).toLocaleString('fr-FR', {
             maximumFractionDigits: decimales,
         });
+    }
+
+    function afficherErreur(titre, detail) {
+        liste.innerHTML = '<div class="widget-empty widget-empty--inline">'
+            + '<i class="bi bi-plug" aria-hidden="true"></i>'
+            + '<p>' + esc(titre) + '</p>'
+            + '<small>' + esc(detail) + '</small></div>';
     }
 
     function render(rows) {
@@ -105,14 +116,24 @@
 
     function refresh() {
         const store = window.FabBoardStore;
-        let rows = [];
+        if (!store) return;
 
-        if (sourceId && store && store.getSource(sourceId)) {
-            rows = store.getSource(sourceId).depassements || [];
-        } else if (store && store.data) {
-            rows = store.data.depassements || [];
+        if (sourceId) {
+            const source = store.getSource(sourceId);
+            if (!source || !Array.isArray(source.depassements)) {
+                afficherErreur('Source indisponible', 'La source sélectionnée ne répond pas.');
+                return;
+            }
+            render(source.depassements);
+            return;
         }
 
+        if (!store.data) return;
+        const rows = store.data.depassements || [];
+        if (store.data.fabtrack_error && !rows.length) {
+            afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+            return;
+        }
         render(rows);
     }
 

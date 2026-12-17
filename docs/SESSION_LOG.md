@@ -6,6 +6,27 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Widgets FabBoard : thème clair/sombre pour tous, correctifs de l'audit
+
+**Objectif** : corriger les problèmes relevés par l'audit des widgets FabBoard 3.26.0 (décisions de Steven du 17/12 : thème Clair/Sombre pour tous les widgets, PrêtGo toujours masqué par défaut).
+
+**Fait**
+- FabBoard 3.27.0 : tous les widgets proposent `Affichage` (Sombre par défaut / Clair) via `widgets-theme.css` et les jetons `--fs-w-*` ; surcharges claires pour chaque widget (fonds, textes, tableaux, jauges, puces, états), PrêtGo inclus.
+- Dépassements de seuil : `depassements` exposé dans `/api/dashboard/data`, config `source_id`/`max_items`/`theme`, ligne type/date/projet repliée.
+- Missions en tuile étroite : cartes chaudes sur une colonne et tableau en liste à deux lignes sans débordement ; mots longs (`overflow-wrap: anywhere`) dans Missions et Dépendances ; texte libre ajusté ; compteurs plafonnés en `cqw` ; machines et imprimantes en grille 2 colonnes compacte.
+- Météo : °F effectif, `source_id` OpenWeatherMap, description en casse de phrase, icône brouillard 🌫️ ; page web replacée sous le bandeau ; Timer : intervalle coupé au démontage, `timer-expired` retiré, date validée sans `NaN` ; image/GIF locaux cassés avec états propres ; accents corrigés ; `filtre_urgence` retiré.
+- Sources : plus de repli sur `store.data` ni sur une autre source quand `source_id` est défini ; états « Source indisponible » et « Fabtrack non connecté » ; imprimantes Repetier/PrusaLink normalisées, `afficher_inactives`, choix PrusaLink ; menus PrêtGo sans en-têtes tronqués ni plats coupés.
+- Tests ciblés (`tests/test_correctifs_widgets.py`, test source inconnue), guideline `docs/STYLE-FABSUITE.md` §11, captures avant/après et mesures dans `tools/bug_hunter/captures/2026-12-17-correctifs-widgets/`.
+
+**Vérifié**
+- Suite FabBoard complète (367 tests OK) et `node --check` sur `slides.js`/`dashboard.js`.
+- Captures Playwright aux 4 résolutions en sombre et clair : 236 captures après + mesures (API, thèmes, débordements, bannière/iframe, intervalle Timer, grilles machines/imprimantes, PrêtGo masqué par défaut).
+
+**Limites**
+- Données réelles et vrais serveurs FabTrack/Repetier/PrusaLink/PrêtGo/météo non testés (fixtures et faux serveurs locaux) ; modale `/slides` non cliquée ; média Vidéo réel absent (`ffmpeg` absent). Aucun déploiement serveur.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler FabBoard 3.27.0 et le thème clair des widgets.
+
 ## 2026-12-17 — Widget Missions (avatar, retour à la ligne, filtre externe) et Horloge/Timer adaptatifs
 
 **Objectif** : adapter le widget Missions et les widgets Horloge/Timer de FabBoard à partir du retour de Steven sur la stable 3.25.0.

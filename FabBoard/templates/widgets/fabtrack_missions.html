@@ -546,6 +546,82 @@
 .widget-fabtrack-missions .missions-vide {
     color: var(--fs-w-muted);
 }
+
+.widget-fabtrack-missions .missions-empty--erreur {
+    gap: 0.35rem;
+}
+.widget-fabtrack-missions .missions-empty--erreur .bi {
+    color: var(--fs-w-danger-strong);
+}
+.widget-fabtrack-missions .missions-empty strong {
+    color: var(--fs-w-text);
+}
+.widget-fabtrack-missions .missions-empty small {
+    font-size: 0.78em;
+    line-height: 1.35;
+    max-width: 30ch;
+}
+
+/* Tuile étroite : les cartes chaudes passent sur une colonne et le tableau
+   devient une liste de lignes lisibles, sans défilement horizontal. */
+.widget-fabtrack-missions.missions-etroit .missions-chaudes--2,
+.widget-fabtrack-missions.missions-etroit .missions-chaudes--3 {
+    grid-template-columns: minmax(0, 1fr);
+}
+.widget-fabtrack-missions.missions-etroit .mission-desc,
+.widget-fabtrack-missions.missions-etroit .etape-texte {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table-corps {
+    overflow-x: hidden;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table,
+.widget-fabtrack-missions.missions-etroit .missions-table tbody {
+    display: block;
+    width: 100%;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table thead {
+    display: none;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.45rem;
+    padding: calc(0.42rem * var(--ws, 1)) 0;
+    border-bottom: 1px solid var(--fs-w-border);
+}
+.widget-fabtrack-missions.missions-etroit .missions-table tr:last-child {
+    border-bottom: 0;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table td:first-child,
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(4) {
+    flex: 1 0 100%;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(5) {
+    margin-left: auto;
+    text-align: right;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table .titre,
+.widget-fabtrack-missions.missions-etroit .missions-table .desc {
+    max-width: none;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+}
+.widget-fabtrack-missions.missions-etroit .missions-table .etape {
+    max-width: none;
+}
 </style>
 
 <script>
@@ -556,6 +632,15 @@
     const corps = root.querySelector('.js-missions-corps');
     const resumeEl = root.querySelector('.js-missions-resume');
     if (!corps) return;
+
+    function appliquerLargeur() {
+        if (!root.classList) return;
+        root.classList.toggle('missions-etroit', root.clientWidth > 0 && root.clientWidth < 760);
+    }
+    appliquerLargeur();
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(appliquerLargeur).observe(root);
+    }
 
     const config = {{ config | tojson | safe }};
     const maxItems = Math.max(1, parseInt(config.nombre_max, 10) || 10);
@@ -1059,16 +1144,37 @@
         }
 
         corps.innerHTML = html;
+        appliquerLargeur();
+    }
+
+    function afficherErreur(titre, detail) {
+        if (resumeEl) resumeEl.innerHTML = '';
+        corps.innerHTML = '<div class="missions-empty missions-empty--erreur">'
+            + '<i class="bi bi-plug" aria-hidden="true"></i>'
+            + '<strong>' + esc(titre) + '</strong>'
+            + '<small>' + esc(detail) + '</small></div>';
     }
 
     function refresh() {
         const store = window.FabBoardStore;
+        if (!store) return;
         let missions = [];
 
-        if (sourceId && store && store.getSource(sourceId)) {
-            missions = store.getSource(sourceId).missions || [];
-        } else if (store && store.data) {
+        if (sourceId) {
+            const source = store.getSource(sourceId);
+            if (!source) {
+                afficherErreur('Source indisponible', 'La source sélectionnée ne répond pas.');
+                return;
+            }
+            missions = Array.isArray(source.missions) ? source.missions : [];
+        } else if (store.data) {
             missions = store.data.missions || [];
+            if (store.data.fabtrack_error && !missions.length) {
+                afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+                return;
+            }
+        } else {
+            return;
         }
 
         render(missions);

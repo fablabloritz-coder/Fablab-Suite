@@ -153,9 +153,15 @@ def _period_bounds(periode):
 
 
 def _source_base_url(source_id=''):
-    """URL de la source Fabtrack demandée, sinon source active ou URL par défaut."""
+    """URL de la source Fabtrack demandée, sinon source active ou URL par défaut.
+
+    Un source_id explicitement fourni ne retombe jamais sur une autre source :
+    s'il est inconnu ou sans URL, la chaîne vide signale « Source indisponible ».
+    """
     source_id = str(source_id or '').strip()
-    if source_id.isdigit():
+    if source_id:
+        if not source_id.isdigit():
+            return ''
         db = get_db()
         try:
             row = db.execute('SELECT url FROM sources WHERE id = ?', (int(source_id),)).fetchone()
@@ -163,6 +169,7 @@ def _source_base_url(source_id=''):
             db.close()
         if row and row['url']:
             return _normalize_base_url(row['url'])
+        return ''
     return _resolve_fabtrack_base_url()
 
 
@@ -181,6 +188,11 @@ def _extract_fabtrack_payload(base_url):
         ok_conso, conso, err_conso = _request_json(candidate, '/api/consommations?per_page=5&page=1')
         ok_ref, reference, _ = _request_json(candidate, '/api/reference')
         ok_missions, missions_payload, _ = _request_json(candidate, '/missions/api/list')
+        ok_dep, depassements_payload, _ = _request_json(
+            candidate, '/api/stats/depassements?jours=7&limit=10')
+        depassements = []
+        if ok_dep and isinstance(depassements_payload, dict):
+            depassements = depassements_payload.get('rows', []) or []
 
         if not ok_summary and not ok_conso:
             last_error = err_summary or err_conso or 'Service non disponible'
@@ -217,6 +229,7 @@ def _extract_fabtrack_payload(base_url):
             'activites': conso.get('data', []),
             'machines': machines,
             'missions': missions,
+            'depassements': depassements,
             'source_url': candidate,
         }, ''
 
@@ -763,7 +776,10 @@ def fabtrack_summary():
     if request.args.get('refresh'):
         clear_fabtrack_cache()
 
-    base_url = _source_base_url(request.args.get('source_id'))
+    source_id = request.args.get('source_id')
+    base_url = _source_base_url(source_id)
+    if str(source_id or '').strip() and not base_url:
+        return jsonify({'success': False, 'error': 'Source indisponible'}), 502
 
     if periode == 'annee_scolaire':
         # Fabtrack connaît les bornes exactes de l'année scolaire configurée.
@@ -801,7 +817,10 @@ def fabtrack_consommations():
     if request.args.get('refresh'):
         clear_fabtrack_cache()
 
-    base_url = _source_base_url(request.args.get('source_id'))
+    source_id = request.args.get('source_id')
+    base_url = _source_base_url(source_id)
+    if str(source_id or '').strip() and not base_url:
+        return jsonify({'success': False, 'error': 'Source indisponible'}), 502
 
     if periode == 'annee_scolaire':
         ok_summary, summary, err_summary = _request_fabtrack_summary(base_url)
