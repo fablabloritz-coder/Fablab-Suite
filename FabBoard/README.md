@@ -636,6 +636,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.29.0 — 2026-12-17
+
+#### Widgets FabBoard : échelle d'affichage fine des widgets
+
+- Échelle TV : le réglage « Échelle d'affichage (TV) » devient un curseur de 0,50× à 4× par pas de 0,05× avec boutons − / + et valeur en clair (« 1,10× »), pour choisir par exemple 1,05 / 1,10 / 1,15 / 1,20 entre 1× et 1,25×.
+- Rendu TV : la valeur fine est appliquée par la variable --ws en style inline, avec la classe widget-scale-* et le sélecteur existant conservés ; défaut 1× et anciennes valeurs 1, 1.25, 1.5, 2, 2.5, 3, 4 inchangés, tailles en cqw et thèmes clair/sombre préservés.
+- Éditeur /slides : l'aperçu reflète l'échelle avec un badge ; la valeur est validée côté client et serveur (0,5 à 4, nombre fini, valeur invalide retombée sur 1).
+- Tests de régression et captures Playwright avant/après à 1×, 1,10× et 1,25× dans tools/bug_hunter/captures/2026-12-17-echelle-fine-widgets/.
+
+---
+
 ### v3.28.1 — 2026-12-17
 
 #### Widgets FabBoard : mission de service épinglée dans le filtre Missions

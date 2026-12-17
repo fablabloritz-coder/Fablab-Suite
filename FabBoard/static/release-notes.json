@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.29.0",
+      "date": "2026-12-17",
+      "title": "Widgets FabBoard : échelle d'affichage fine des widgets",
+      "notes": [
+        "Échelle TV : le réglage « Échelle d'affichage (TV) » devient un curseur de 0,50× à 4× par pas de 0,05× avec boutons − / + et valeur en clair (« 1,10× »), pour choisir par exemple 1,05 / 1,10 / 1,15 / 1,20 entre 1× et 1,25×.",
+        "Rendu TV : la valeur fine est appliquée par la variable --ws en style inline, avec la classe widget-scale-* et le sélecteur existant conservés ; défaut 1× et anciennes valeurs 1, 1.25, 1.5, 2, 2.5, 3, 4 inchangés, tailles en cqw et thèmes clair/sombre préservés.",
+        "Éditeur /slides : l'aperçu reflète l'échelle avec un badge ; la valeur est validée côté client et serveur (0,5 à 4, nombre fini, valeur invalide retombée sur 1).",
+        "Tests de régression et captures Playwright avant/après à 1×, 1,10× et 1,25× dans tools/bug_hunter/captures/2026-12-17-echelle-fine-widgets/."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.29.0"
+    },
+    {
       "version": "3.28.1",
       "date": "2026-12-17",
       "title": "Widgets FabBoard : mission de service épinglée dans le filtre Missions",
@@ -310,16 +322,6 @@
         "Texte des plats porté à environ 32 px plein écran 1920 (15 px auparavant) et ajustement automatique de la hauteur, rejoué quand la place change (bandeau d'état, rotation, redimensionnement) : à l'échelle 2× en plein écran, aucune colonne ne déborde ; dans une cellule plus petite que le menu, la colonne défile au lieu d'être rognée."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.1"
-    },
-    {
-      "version": "3.17.0",
-      "date": "2026-12-07",
-      "title": "Retrait définitif de CalDAV",
-      "notes": [
-        "Le type de source Nextcloud CalDAV et le widget calendrier sont retirés ; la source « Calendrier Fablab » et son cache sont supprimés au démarrage, sans toucher aux autres sources ni aux autres widgets.",
-        "Le worker ne récupère plus ni iCal ni événements de calendrier ; la dépendance caldav, les écrans et la documentation associée disparaissent."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.0"
     }
   ],
   "_source": "manuel"

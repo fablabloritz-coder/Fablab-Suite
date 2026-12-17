@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Échelle d'affichage fine des widgets FabBoard
+
+**Objectif** : donner à Steven un contrôle plus fin que la liste fixe 1× / 1,25× / 1,5× / 2× / 2,5× / 3× / 4× pour ajuster les widgets sur sa disposition TV actuelle.
+
+**Fait**
+- FabBoard 3.29.0 : le réglage « Échelle d'affichage (TV) » devient un curseur de 0,50× à 4× par pas de 0,05× avec boutons − / + et valeur lisible en français (« 1,10× »).
+- Le rendu TV applique la valeur fine via `--ws` en style inline et garde la classe `widget-scale-*` qui déclenche les règles de tailles de `dashboard.css` (y compris `cqw`, thèmes clair/sombre et anciennes classes fixes). Défaut 1× inchangé.
+- L'aperçu de l'éditeur `/slides` reflète l'échelle et affiche un badge ; la valeur est normalisée côté client (`normaliserEchelle` dans `utils.js`) et côté serveur (`normaliser_echelle` dans `routes/api_slides.py`) : 0,5 à 4, nombre fini, valeur invalide retombée sur 1, anciennes valeurs conservées.
+- Tests de régression (`tests/test_echelle_widgets.py`, `tests/js/echelle_widget_check.js`) et captures Playwright avant/après à 1×, 1,10× et 1,25× dans `tools/bug_hunter/captures/2026-12-17-echelle-fine-widgets/`.
+
+**Vérifié**
+- Suite FabBoard complète (410 tests OK), `node --check`, `git diff --check`, contrôles notes/changelog/version.
+- Captures relues : 1× identique avant/après, 1,10× sans effet avant (ancienne liste fixe) et actif après (Timer 96 → 105,6 px, Texte libre 48 → 52,8 px), 1,25× identique avant/après ; modale avant = menu déroulant, après = curseur « 1,10× » et bouton + → « 1,15× ».
+
+**Limites**
+- Pas d'écran TV physique ni de vrais serveurs : banc local avec Horloge, Timer et Texte libre ; autres widgets non recapturés un par un ; thème clair non recapturé ; bouton « Appliquer » non cliqué dans le navigateur (enregistrement couvert par les tests API) ; aucun déploiement.
+
+**Prochaine action** : mettre à jour la stable au lycée, puis régler l'échelle d'un widget dans Slides (curseur ou − / +) et contrôler le rendu sur l'écran TV.
+
 ## 2026-12-17 — Widget Missions : mission de service épinglée dans le filtre « externes »
 
 **Objectif** : corriger le signalement de Steven : une mission rattachée à un service et épinglée n'apparaissait pas dans le widget Missions réglé sur « Uniquement avec service externe » (`filtre_dependances: externes`), alors qu'elle apparaissait en « Toutes les missions ».

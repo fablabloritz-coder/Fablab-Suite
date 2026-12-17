@@ -90,6 +90,54 @@ function layoutTracksToGrid(tracks) {
     return tracks.map(track => `${Number(track).toFixed(4)}fr`).join(' ');
 }
 
+// FabBoard — Échelle d'affichage des widgets (TV)
+
+/** Bornes et pas de l'échelle d'affichage des widgets. */
+const ECHELLE_WIDGET_MIN = 0.5;
+const ECHELLE_WIDGET_MAX = 4;
+const ECHELLE_WIDGET_PAS = 0.05;
+
+/**
+ * Normalise une échelle d'affichage : nombre fini entre 0,5 et 4, arrondi à
+ * deux décimales. Accepte les anciennes valeurs (1, 1.25, 2, 4…), les chaînes
+ * avec virgule (« 1,25 ») ou suffixe (« 1.25× »). Toute valeur invalide
+ * retombe sur 1 (échelle normale).
+ */
+function normaliserEchelle(valeur) {
+    if (valeur === null || valeur === undefined || typeof valeur === 'boolean') {
+        return 1;
+    }
+    let texte = String(valeur).trim().toLowerCase().replace(',', '.');
+    // Retire un éventuel suffixe « x » ou « × » (ex. « 1.25x »).
+    texte = texte.replace(/\s*[x×]$/, '').trim();
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(texte)) return 1;
+    const nombre = Number(texte);
+    if (!Number.isFinite(nombre)) return 1;
+    const borne = Math.min(ECHELLE_WIDGET_MAX, Math.max(ECHELLE_WIDGET_MIN, nombre));
+    return Math.floor(borne * 100 + 0.5) / 100;
+}
+
+/**
+ * Classe CSS et valeur --ws d'un widget pour une échelle donnée.
+ * Retourne une classe vide et ws vide pour l'échelle normale 1×.
+ */
+function attributsEchelleWidget(valeur) {
+    const echelle = normaliserEchelle(valeur);
+    if (echelle === 1) {
+        return { echelle: 1, classe: '', ws: '' };
+    }
+    return {
+        echelle,
+        classe: 'widget-scale-' + String(echelle).replace('.', '-'),
+        ws: String(echelle)
+    };
+}
+
+/** Formate une échelle pour l'affichage français : « 1,10× ». */
+function formaterEchelle(valeur) {
+    return normaliserEchelle(valeur).toFixed(2).replace('.', ',') + '×';
+}
+
 /**
  * Affiche une notification toast
  * @param {string} message - Le message à afficher

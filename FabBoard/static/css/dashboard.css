@@ -796,7 +796,9 @@ html {
 }
 
 /* ========== ÉCHELLE GLOBALE DES WIDGETS ========== */
-/* Chaque classe définit la variable --ws utilisée par les propriétés ci-dessous */
+/* Chaque classe définit la variable --ws utilisée par les propriétés ci-dessous.
+   Les valeurs fines (ex. 1.1) passent par --ws en style inline et la classe
+   widget-scale-<valeur> ; ces classes fixes restent pour les réglages existants. */
 .dashboard-widget.widget-scale-1-25 { --ws: 1.25; }
 .dashboard-widget.widget-scale-1-5  { --ws: 1.5; }
 .dashboard-widget.widget-scale-2    { --ws: 2; }

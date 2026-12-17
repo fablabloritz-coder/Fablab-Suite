@@ -14,6 +14,8 @@ from models import (
 )
 from datetime import datetime
 import json
+import math
+import re
 
 from planning import (
     lire_planning, normaliser_planning, planning_configure, resoudre_cycle,
@@ -22,6 +24,46 @@ from planning import (
 bp = Blueprint('api_slides', __name__)
 
 ECRANS_VALIDES = (1, 2)
+ECHELLE_MIN = 0.5
+ECHELLE_MAX = 4.0
+_ECHELLE_TEXTE = re.compile(r'[+-]?(?:\d+(?:\.\d+)?|\.\d+)')
+
+
+def normaliser_echelle(valeur):
+    """Normalise l'échelle d'affichage d'un widget en chaîne canonique.
+
+    Accepte les anciennes valeurs (1, 1.25, 1.5, 2, 2.5, 3, 4), les nombres et
+    les chaînes avec virgule ou suffixe « x ». Une valeur invalide retombe sur
+    « 1 » ; une valeur hors bornes est ramenée dans [0.5, 4].
+    """
+    if valeur is None or isinstance(valeur, bool):
+        return '1'
+    if isinstance(valeur, (int, float)):
+        nombre = float(valeur)
+    else:
+        texte = str(valeur).strip().lower().replace(',', '.')
+        texte = re.sub(r'\s*[x×]$', '', texte).strip()
+        if not _ECHELLE_TEXTE.fullmatch(texte):
+            return '1'
+        nombre = float(texte)
+    if not math.isfinite(nombre):
+        return '1'
+    borne = min(ECHELLE_MAX, max(ECHELLE_MIN, nombre))
+    # Même arrondi que le client (Math.round) : au centième, demi vers le haut.
+    nombre = math.floor(borne * 100 + 0.5) / 100
+    if nombre == int(nombre):
+        return str(int(nombre))
+    return f'{nombre:.2f}'.rstrip('0').rstrip('.')
+
+
+def nettoyer_config_widget(config):
+    """Copie la config d'un widget en normalisant l'échelle si elle est fournie."""
+    if not isinstance(config, dict):
+        return {}
+    propre = dict(config)
+    if 'echelle' in propre:
+        propre['echelle'] = normaliser_echelle(propre['echelle'])
+    return propre
 
 
 def _cle_repli(ecran):
@@ -181,7 +223,7 @@ def create_slide():
                     slide_id,
                     widget_data['widget_id'],
                     widget_data['position'],
-                    json.dumps(widget_data.get('config', {}))
+                    json.dumps(nettoyer_config_widget(widget_data.get('config')))
                 ))
 
         db.commit()
@@ -323,7 +365,7 @@ def update_slide(id):
                     id,
                     widget_data['widget_id'],
                     position,
-                    json.dumps(widget_data.get('config', {}))
+                    json.dumps(nettoyer_config_widget(widget_data.get('config')))
                 ))
                 occupied.add(position)
             for hidden in hidden_widgets:
