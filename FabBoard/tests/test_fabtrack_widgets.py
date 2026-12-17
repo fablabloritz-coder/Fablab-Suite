@@ -272,6 +272,14 @@ class FabtrackWidgetApiTests(unittest.TestCase):
             data = self._get('/api/fabtrack/summary?periode=mois')
         self.assertTrue(data['success'])
 
+    def test_source_id_inconnu_ne_retombe_pas_sur_la_source_par_defaut(self):
+        with self._patch_upstream():
+            data = self._get('/api/fabtrack/summary?source_id=999999', expected=502)
+            conso = self._get('/api/fabtrack/consommations?source_id=999999', expected=502)
+        self.assertEqual(data['error'], 'Source indisponible')
+        self.assertEqual(conso['error'], 'Source indisponible')
+        self.assertEqual(self.calls, [])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

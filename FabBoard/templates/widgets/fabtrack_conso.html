@@ -1,7 +1,8 @@
-<div class="widget widget-fabtrack-conso" id="widget-fabtrack-conso-{{ widget_id }}" data-widget-code="fabtrack_conso" data-max-items="{{ config.get('nombre_max', config.get('max_items', 6)) }}">
-    <h3><i class="bi bi-receipt"></i> Dernieres consommations <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-conso fs-widget-theme-{{ theme }}" id="widget-fabtrack-conso-{{ widget_id }}" data-widget-code="fabtrack_conso" data-widget-theme="{{ theme }}" data-max-items="{{ config.get('nombre_max', config.get('max_items', 6)) }}">
+    <h3><i class="bi bi-receipt"></i> Dernières consommations <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
     <div class="conso-list js-conso-list">
-        <div style="color: #475569;">Chargement...</div>
+        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
 </div>
 
@@ -32,7 +33,7 @@
     }
 
     function line(item) {
-        const typeNom = item.type_activite_nom || item.nom_type_activite || 'Activite';
+        const typeNom = item.type_activite_nom || item.nom_type_activite || 'Activité';
         const machine = item.machine_nom || item.nom_machine || 'Machine n/a';
         const mat = item.materiau_nom || item.nom_materiau || '';
         const projet = item.projet_nom || item.nom_projet || '';
@@ -41,29 +42,33 @@
 
         return `
             <div class="activite-item">
-                <div class="activite-titre">${esc(typeNom)}${projet ? ` <span style="color:#94a3b8; font-weight:400;">${esc(projet)}</span>` : ''}</div>
+                <div class="activite-titre">${esc(typeNom)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
-                    <span class="badge" style="background:#1e293b; color:#94a3b8;">${esc(machine)}</span>
+                    <span class="badge activite-badge">${esc(machine)}</span>
                     <span>${esc(item.preparateur_nom || item.nom_preparateur || '')}</span>
-                    ${qtyTxt ? `<span style="color:#60a5fa;">${esc(qtyTxt)}</span>` : ''}
-                    <span style="color:#475569;">${esc(fmtDate(item.date_saisie || ''))}</span>
+                    ${qtyTxt ? `<span class="conso-qty">${esc(qtyTxt)}</span>` : ''}
+                    <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
             </div>
         `;
     }
 
-    function render(items, fabtrackError) {
+    function render(items, fabtrackError, indisponibleSource) {
         if (fabtrackError && !items.length) {
-            list.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#64748b;">
-                <div style="font-size:2rem; margin-bottom:0.5rem;">💰</div>
-                <div>Fabtrack non connecté</div>
-                <small style="color:#475569;">Configurez l'URL dans Paramètres → Sources</small>
+            const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
+            const detail = indisponibleSource
+                ? 'La source sélectionnée ne répond pas.'
+                : 'Configurez l’URL dans Paramètres → Sources';
+            list.innerHTML = `<div class="widget-empty widget-empty--inline">
+                <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
+                <p>${esc(titre)}</p>
+                <small>${esc(detail)}</small>
             </div>`;
             return;
         }
 
         if (!items.length) {
-            list.innerHTML = '<div style="color: #475569;">Aucune consommation recente.</div>';
+            list.innerHTML = '<div class="widget-empty widget-empty--inline"><p>Aucune consommation récente.</p></div>';
             return;
         }
 
@@ -96,7 +101,7 @@
 
         const periodeEl = root.querySelector('.js-periode');
         if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
-        render(items, errorMsg);
+        render(items, errorMsg, Boolean(sourceId));
     }
 
     function onDashboardRefresh() {

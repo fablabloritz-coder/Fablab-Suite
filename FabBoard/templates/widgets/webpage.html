@@ -1,4 +1,5 @@
-<div class="widget widget-webpage" id="widget-webpage-{{ widget_id }}" data-widget-code="webpage">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-webpage fs-widget-theme-{{ theme }}" id="widget-webpage-{{ widget_id }}" data-widget-code="webpage" data-widget-theme="{{ theme }}">
     {% set page_url = (config.get('page_url', '') or '').strip() %}
     {% set refresh = config.get('rafraichir_secondes', 0) | int(0) %}
 
@@ -23,7 +24,7 @@
     {% endif %}
     {% else %}
     <div class="widget-empty">
-        <i class="bi bi-globe" style="font-size: 2.5rem; color: #818cf8;"></i>
+        <i class="bi bi-globe"></i>
         <p>Aucune page web configurée</p>
         <small>Saisissez une URL http(s) dans les options du widget</small>
     </div>

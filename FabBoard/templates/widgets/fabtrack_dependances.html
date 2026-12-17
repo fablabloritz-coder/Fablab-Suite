@@ -1,4 +1,5 @@
-<div class="widget widget-fabtrack-dependances" id="widget-fabtrack-dependances-{{ widget_id }}" data-widget-code="fabtrack_dependances">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-dependances fs-widget-theme-{{ theme }}" id="widget-fabtrack-dependances-{{ widget_id }}" data-widget-code="fabtrack_dependances" data-widget-theme="{{ theme }}">
     <h3>
         <i class="bi bi-diagram-3"></i> Dépendances externes
         <span class="dep-count js-dep-count"></span>
@@ -88,6 +89,8 @@
     font-weight: 600;
     color: #e2e8f0;
     line-height: 1.25;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 .widget-fabtrack-dependances .dep-etape {
     font-size: clamp(12px, calc(0.78 * var(--lw, 1vw) * var(--ws, 1)), 32px);
@@ -100,6 +103,8 @@
 }
 .widget-fabtrack-dependances .dep-etape-texte {
     min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 .widget-fabtrack-dependances .dep-auteur {
     color: #cbd5e1;
@@ -151,6 +156,21 @@
     text-align: center;
     padding: 1.5rem 0.5rem;
     font-size: clamp(14px, calc(0.95 * var(--lw, 1vw) * var(--ws, 1)), 40px);
+}
+.widget-fabtrack-dependances .dep-vide--erreur {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4em;
+    color: #94a3b8;
+    overflow-wrap: anywhere;
+}
+.widget-fabtrack-dependances .dep-vide--erreur strong {
+    color: #e2e8f0;
+}
+.widget-fabtrack-dependances .dep-vide--erreur small {
+    font-size: 0.72em;
+    color: #64748b;
 }
 .widget-fabtrack-dependances .dep-plus {
     color: #64748b;
@@ -371,6 +391,15 @@
         return true;
     }
 
+    function afficherErreur(titre, detail) {
+        if (compteur) compteur.textContent = '';
+        return appliquerListe('<div class="dep-vide dep-vide--erreur">'
+            + '<i class="bi bi-plug" aria-hidden="true"></i>'
+            + '<strong>' + esc(titre) + '</strong>'
+            + '<small>' + esc(detail) + '</small>'
+            + '</div>');
+    }
+
     function render(missions) {
         const retenues = (missions || []).filter(function (mission) {
             if (!dependDeService(mission)) return false;
@@ -515,12 +544,27 @@
 
     function refresh() {
         const store = window.FabBoardStore;
-        // Une source configuree est la seule utilisee : tant qu'elle n'a pas
-        // repondu, mieux vaut l'etat vide que les missions d'une autre source.
-        const donnees = sourceId
-            ? (store && store.getSource(sourceId))
-            : (store && store.data);
-        const contenuChange = render(donnees && Array.isArray(donnees.missions) ? donnees.missions : []);
+        if (!store) return;
+        let donnees = null;
+        let contenuChange = false;
+
+        if (sourceId) {
+            const source = store.getSource(sourceId);
+            if (!source) {
+                contenuChange = afficherErreur('Source indisponible', 'La source sélectionnée ne répond pas.');
+                if (contenuChange || minuteurDefilement === null) demarrerDefilement();
+                return;
+            }
+            donnees = source;
+        } else {
+            donnees = store.data;
+            if (donnees && donnees.fabtrack_error && !(donnees.missions || []).length) {
+                contenuChange = afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+                if (contenuChange || minuteurDefilement === null) demarrerDefilement();
+                return;
+            }
+        }
+        contenuChange = render(donnees && Array.isArray(donnees.missions) ? donnees.missions : []);
         // Un rafraichissement sans changement ne doit ni reecrire la liste, ni
         // relancer le minuteur, ni revenir en page 1 : la page courante est
         // conservee. On (re)demarre au premier rendu, apres un changement de

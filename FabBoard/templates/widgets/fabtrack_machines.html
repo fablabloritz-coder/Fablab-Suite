@@ -1,7 +1,8 @@
-<div class="widget widget-fabtrack-machines" id="widget-fabtrack-machines-{{ widget_id }}" data-widget-code="fabtrack_machines">
-    <h3><i class="bi bi-tools"></i> Etat des machines</h3>
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-machines fs-widget-theme-{{ theme }}" id="widget-fabtrack-machines-{{ widget_id }}" data-widget-code="fabtrack_machines" data-widget-theme="{{ theme }}">
+    <h3><i class="bi bi-tools"></i> État des machines</h3>
     <div class="machines-grid js-machines-grid">
-        <div style="color: #475569;">Chargement...</div>
+        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
 </div>
 
@@ -11,15 +12,19 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    container-type: size;
+    container-name: machines;
 }
 .widget-fabtrack-machines h3 {
     flex-shrink: 0;
 }
 .widget-fabtrack-machines .machines-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+    grid-auto-rows: max-content;
     gap: 0.5rem;
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     align-content: start;
 }
@@ -29,16 +34,45 @@
     border-radius: 8px;
     padding: 0.6rem 0.7rem;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
+}
+@container machines (max-height: 340px) {
+    .widget-fabtrack-machines .machines-grid {
+        gap: 0.35rem;
+        padding: 0.45rem 0.7rem;
+    }
+    .widget-fabtrack-machines .machine-card {
+        padding: 0.35rem 0.45rem;
+    }
+    .widget-fabtrack-machines .machine-name {
+        margin-bottom: 0.2rem;
+        font-size: clamp(0.62rem, 2.6cqw, 0.78rem);
+    }
+}
+@container machines (max-width: 430px) {
+    .widget-fabtrack-machines .machines-grid {
+        grid-template-columns: repeat(auto-fill, minmax(min(92px, 100%), 1fr));
+        gap: 0.35rem;
+        padding: 0.45rem 0.7rem;
+    }
+    .widget-fabtrack-machines .machine-card {
+        padding: 0.35rem 0.45rem;
+    }
+    .widget-fabtrack-machines .machine-name {
+        font-size: 0.72rem;
+        margin-bottom: 0.2rem;
+    }
 }
 .widget-fabtrack-machines .machine-name {
     font-weight: 600;
     color: #e2e8f0;
-    margin-bottom: 0.35rem;
-    font-size: 0.8rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    margin-bottom: 0.25rem;
+    font-size: 0.78rem;
+    line-height: 1.2;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
 }
 .widget-fabtrack-machines .badge {
     font-size: 0.7rem;
@@ -54,40 +88,49 @@
 
     function esc(value) {
         const div = document.createElement('div');
-        div.textContent = value || '';
+        div.textContent = value == null ? '' : String(value);
         return div.innerHTML;
     }
 
     function statusClass(statut) {
         const v = String(statut || '').toLowerCase();
         if (v.includes('maintenance')) return 'text-bg-warning';
-        if (v.includes('panne') || v.includes('hors') || v.includes('indispo')) return 'text-bg-danger';
-        if (v.includes('dispo')) return 'text-bg-success';
+        if (v.includes('panne') || v.includes('hors') || v.includes('indispo') || v.includes('erreur') || v.includes('error') || v.includes('offline')) return 'text-bg-danger';
+        if (v.includes('cours') || v.includes('print') || v.includes('busy')) return 'text-bg-info';
+        if (v.includes('dispo') || v.includes('prêt') || v.includes('pret') || v.includes('ready') || v.includes('ok')) return 'text-bg-success';
         return 'text-bg-secondary';
     }
 
-    function render(machines, fabtrackError) {
-        const visibleMachines = showInactive ? (machines || []) : (machines || []).filter(m => m.actif !== 0);
+    function afficherErreur(titre, detail) {
+        grid.innerHTML = `<div class="widget-empty widget-empty--inline">
+            <i class="bi bi-plug" aria-hidden="true"></i>
+            <p>${esc(titre)}</p>
+            <small>${esc(detail)}</small>
+        </div>`;
+    }
+
+    function render(machines, fabtrackError, indisponibleSource) {
+        const visibleMachines = showInactive ? (machines || []) : (machines || []).filter(m => m.actif !== 0 && m.actif !== false);
 
         if (fabtrackError && !visibleMachines.length) {
-            grid.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#64748b;">
-                <div style="font-size:2rem; margin-bottom:0.5rem;">🔧</div>
-                <div>Fabtrack non connecté</div>
-                <small style="color:#475569;">Configurez l'URL dans Paramètres → Sources</small>
-            </div>`;
+            if (indisponibleSource) {
+                afficherErreur('Source indisponible', 'La source sélectionnée ne répond pas.');
+            } else {
+                afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources');
+            }
             return;
         }
 
         if (!visibleMachines.length) {
-            grid.innerHTML = '<div style="color: #475569;">Aucune machine visible avec ce filtre.</div>';
+            grid.innerHTML = '<div class="widget-empty widget-empty--inline"><p>Aucune machine visible avec ce filtre.</p></div>';
             return;
         }
 
         grid.innerHTML = visibleMachines.map((m) => `
             <div class="machine-card">
                 <div class="machine-name">${esc(m.nom || 'Machine')}</div>
-                <span class="badge ${statusClass(m.statut)}">${esc(m.statut || 'inconnu')}</span>
-                ${m.actif === 0 ? '<span class="badge text-bg-dark ms-1">inactive</span>' : ''}
+                <span class="badge ${statusClass(m.statut)}">${esc(m.statut || 'Inconnu')}</span>
+                ${m.actif === 0 ? '<span class="badge text-bg-dark ms-1">Inactive</span>' : ''}
             </div>
         `).join('');
     }
@@ -101,16 +144,23 @@
         let machines = [];
         let errorMsg = '';
 
-        if (sourceId && store && store.getSource(sourceId)) {
-            machines = store.getSource(sourceId).machines || [];
-        } else if (store && store.data) {
+        if (!store) return;
+
+        if (sourceId) {
+            const source = store.getSource(sourceId);
+            if (!source) {
+                render([], 'Source indisponible', true);
+                return;
+            }
+            machines = source.machines || [];
+        } else if (store.data) {
             machines = store.data.machines || [];
             errorMsg = store.data.fabtrack_error || '';
         } else {
             return;
         }
 
-        render(machines, errorMsg);
+        render(machines, errorMsg, false);
     }
 
     function onDashboardRefresh() {

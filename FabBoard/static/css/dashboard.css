@@ -467,7 +467,7 @@ html {
 .compteur-item--feuilles { --compteur-color: var(--fb-info-yellow); }
 
 .compteur-value {
-    font-size: 1.7rem;
+    font-size: min(1.7rem, 16cqw);
     font-weight: 700;
     color: var(--compteur-color, var(--fb-info-blue));
     line-height: 1.1;
@@ -477,7 +477,7 @@ html {
 }
 
 .compteur-label {
-    font-size: 0.68rem;
+    font-size: min(0.68rem, 8cqw);
     color: #64748b;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -491,7 +491,7 @@ html {
 }
 
 .compteur-sub {
-    font-size: 0.6rem;
+    font-size: min(0.6rem, 7.5cqw);
     color: #64748b;
     margin-top: 0.2rem;
     line-height: 1.3;

@@ -1,7 +1,8 @@
-<div class="widget widget-activites" id="widget-activites-{{ widget_id }}" data-widget-code="activites" data-max-items="{{ config.get('nombre_max', config.get('max_items', 5)) }}">
-    <h3><i class="bi bi-list-check"></i> Activites recentes <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-activites fs-widget-theme-{{ theme }}" id="widget-activites-{{ widget_id }}" data-widget-code="activites" data-widget-theme="{{ theme }}" data-max-items="{{ config.get('nombre_max', config.get('max_items', 5)) }}">
+    <h3><i class="bi bi-list-check"></i> Activités récentes <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
     <div class="activites-list js-activites-list">
-        <div style="color: #475569;">Chargement...</div>
+        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
 </div>
 
@@ -35,6 +36,15 @@
         'atelier bois': '#caade5',
     };
     const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+    // En thème clair, les teintes pastel manquent de contraste sur fond blanc.
+    const LIGHT_COLORS = {
+        'impression 3d': '#0369a1',
+        'decoupe laser': '#9a3412',
+        'impression papier': '#a16207',
+        'atelier bois': '#6b21a8',
+    };
+    const LIGHT_FALLBACK = ['#0369a1', '#9a3412', '#a16207', '#6b21a8'];
+    const estClair = root.dataset.widgetTheme === 'clair';
 
     function normaliserNom(value) {
         return String(value || '').trim().toLocaleLowerCase('fr-FR')
@@ -43,40 +53,46 @@
 
     function typeColor(name) {
         const cle = normaliserNom(name);
-        if (TYPE_COLORS[cle]) return TYPE_COLORS[cle];
+        const base = estClair ? LIGHT_COLORS : TYPE_COLORS;
+        if (base[cle]) return base[cle];
         let hash = 0;
         for (let i = 0; i < cle.length; i += 1) {
             hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
         }
-        return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+        const fallback = estClair ? LIGHT_FALLBACK : FALLBACK_COLORS;
+        return fallback[Math.abs(hash) % fallback.length];
     }
 
-    function render(items, fabtrackError) {
+    function render(items, fabtrackError, indisponibleSource) {
         if (fabtrackError && !items.length) {
-            list.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#64748b;">
-                <div style="font-size:2rem; margin-bottom:0.5rem;">📋</div>
-                <div>Fabtrack non connecté</div>
-                <small style="color:#475569;">Configurez l'URL dans Paramètres → Sources</small>
+            const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
+            const detail = indisponibleSource
+                ? 'La source sélectionnée ne répond pas.'
+                : 'Configurez l’URL dans Paramètres → Sources';
+            list.innerHTML = `<div class="widget-empty widget-empty--inline">
+                <i class="bi bi-clipboard-x" aria-hidden="true"></i>
+                <p>${esc(titre)}</p>
+                <small>${esc(detail)}</small>
             </div>`;
             return;
         }
 
         if (!items.length) {
-            list.innerHTML = '<div style="color: #475569;">Aucune activite recente.</div>';
+            list.innerHTML = '<div class="widget-empty widget-empty--inline"><p>Aucune activité récente.</p></div>';
             return;
         }
 
         list.innerHTML = items.slice(0, maxItems).map((item) => {
-            const typeName = item.type_activite_nom || item.nom_type_activite || 'Activite';
+            const typeName = item.type_activite_nom || item.nom_type_activite || 'Activité';
             const couleur = typeColor(typeName);
             const projet = item.projet_nom || item.nom_projet || '';
             return `
             <div class="activite-item" style="--activite-color:${couleur};">
-                <div class="activite-titre"><span class="activite-type-dot" style="background:${couleur};" aria-hidden="true"></span>${esc(typeName)}${projet ? ` <span style="color:#94a3b8; font-weight:400;">${esc(projet)}</span>` : ''}</div>
+                <div class="activite-titre"><span class="activite-type-dot" style="background:${couleur};" aria-hidden="true"></span>${esc(typeName)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
-                    <span class="badge" style="background:${couleur}22; color:${couleur};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
-                    <span>${esc(item.preparateur_nom || item.nom_preparateur || 'Preparateur n/a')}</span>
-                    <span style="color:#475569;">${esc(fmtDate(item.date_saisie || ''))}</span>
+                    <span class="badge activite-badge" style="background:${couleur}22; color:${couleur};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
+                    <span>${esc(item.preparateur_nom || item.nom_preparateur || 'Préparateur n/a')}</span>
+                    <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
             </div>`;
         }).join('');
@@ -108,7 +124,7 @@
 
         const periodeEl = root.querySelector('.js-periode');
         if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
-        render(items, errorMsg);
+        render(items, errorMsg, Boolean(sourceId));
     }
 
     function onDashboardRefresh() {

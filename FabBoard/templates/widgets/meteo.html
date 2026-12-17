@@ -1,5 +1,6 @@
-<!-- Widget Météo : Affiche la météo via Open-Meteo (gratuit, sans clé API) -->
-<div class="widget widget-meteo" data-widget-code="meteo" id="widget-meteo-{{ widget_id }}">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<!-- Widget Météo : Open-Meteo (sans clé) ou source OpenWeatherMap sélectionnée -->
+<div class="widget widget-meteo fs-widget-theme-{{ theme }}" data-widget-code="meteo" data-widget-theme="{{ theme }}" id="widget-meteo-{{ widget_id }}">
     <div class="meteo-container">
         <div class="meteo-loading" id="meteo-loading-{{ widget_id }}">
             <div class="spinner"></div>
@@ -62,7 +63,6 @@
     font-size: clamp(14px, calc(2 * var(--lw, 1vw)), 22px);
     font-weight: 500;
     margin-bottom: 6px;
-    text-transform: capitalize;
     color: #94a3b8;
 }
 
@@ -128,36 +128,92 @@
     
     function esc(v) {
         const d = document.createElement('div');
-        d.textContent = v || '';
+        d.textContent = v == null ? '' : String(v);
         return d.innerHTML;
+    }
+
+    function phraseCase(v) {
+        const s = String(v || '').trim();
+        if (!s) return '';
+        return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+    }
+
+    function owmToMeteo(weather) {
+        const main = (weather && weather.main) || {};
+        const wind = (weather && weather.wind) || {};
+        const sys = (weather && weather.sys) || {};
+        const conditions = weather && Array.isArray(weather.weather) ? weather.weather : [];
+        const condition = conditions[0] || {};
+        const id = parseInt(condition.id, 10) || 0;
+        let code = 0;
+        let icone = '🌤️';
+        if (id >= 200 && id < 300) { code = 95; icone = '⛈️'; }
+        else if (id >= 300 && id <= 321) { code = 51; icone = '🌦️'; }
+        else if (id >= 500 && id < 600) { code = id === 500 ? 61 : 63; icone = id === 500 ? '🌦️' : '🌧️'; }
+        else if (id >= 600 && id < 700) { code = 71; icone = '🌨️'; }
+        else if (id >= 700 && id < 800) { code = 45; icone = '🌫️'; }
+        else if (id === 800) { code = 0; icone = '☀️'; }
+        else if (id === 801) { code = 1; icone = '🌤️'; }
+        else if (id === 802) { code = 2; icone = '⛅'; }
+        else if (id === 803 || id === 804) { code = 3; icone = '☁️'; }
+        const description = phraseCase(condition.description || condition.main || '');
+        return {
+            temperature: Number(main.temp) || 0,
+            humidity: main.humidity != null ? main.humidity : 0,
+            wind_speed: Math.round((Number(wind.speed) || 0) * 3.6),
+            description: description || 'Météo',
+            icon: icone,
+            ville: weather && weather.name ? weather.name : 'Position',
+            pays: sys.country || '',
+            weather_code: code
+        };
     }
     
     async function fetchMeteo() {
         try {
-            const ville = config.ville || 'Nancy, FR';
-            const store = window.FabBoardStore;
+            const sourceId = config.source_id || null;
+            const unite = config.unite === 'fahrenheit' ? 'fahrenheit' : 'celsius';
             let m = null;
 
-            if (store) {
-                m = store.getMeteo(ville);
+            if (sourceId) {
+                const store = window.FabBoardStore;
+                const source = store && store.getSource(sourceId);
+                const weather = source && source.weather;
+                if (!weather || typeof weather !== 'object') {
+                    throw new Error('Source indisponible');
+                }
+                m = owmToMeteo(weather);
+            } else {
+                const ville = config.ville || 'Nancy, FR';
+                const store = window.FabBoardStore;
+                if (store) {
+                    m = store.getMeteo(ville);
+                }
+                if (!m) {
+                    throw new Error('Données météo non disponibles');
+                }
             }
 
-            if (!m) {
-                throw new Error('Données météo non disponibles');
-            }
-            
-            iconEl.textContent = m.icon || '🌤️';
-            tempEl.textContent = m.temperature + '°C';
-            descEl.textContent = m.description || 'N/A';
-            villeEl.textContent = esc(m.ville + (m.pays ? ', ' + m.pays : ''));
+            const wc = m.weather_code || 0;
+            let icone = m.icon || '🌤️';
+            if (wc >= 45 && wc <= 48) icone = '🌫️';
+            const celsius = Number(m.temperature) || 0;
+            const temperature = unite === 'fahrenheit'
+                ? Math.round(celsius * 9 / 5 + 32)
+                : Math.round(celsius);
+            const suffixe = unite === 'fahrenheit' ? '°F' : '°C';
+
+            iconEl.textContent = icone;
+            tempEl.textContent = temperature + suffixe;
+            descEl.textContent = phraseCase(m.description || 'N/A');
+            villeEl.textContent = String(m.ville || '') + (m.pays ? ', ' + m.pays : '');
             detailsEl.innerHTML = '<span>💧 ' + esc(String(m.humidity)) + '%</span>'
                 + '<span>💨 ' + esc(String(m.wind_speed)) + ' km/h</span>';
-            
+
             // Appliquer la classe d'animation selon le code météo
             const widgetEl = document.getElementById('widget-meteo-' + widgetId);
             if (widgetEl) {
                 widgetEl.classList.remove('meteo-sunny','meteo-cloudy','meteo-rain','meteo-snow','meteo-storm','meteo-fog');
-                const wc = m.weather_code || 0;
                 if (wc === 0 || wc === 1) widgetEl.classList.add('meteo-sunny');
                 else if (wc >= 2 && wc <= 3) widgetEl.classList.add('meteo-cloudy');
                 else if (wc >= 45 && wc <= 48) widgetEl.classList.add('meteo-fog');

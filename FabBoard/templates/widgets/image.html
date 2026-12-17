@@ -1,15 +1,42 @@
-<div class="widget widget-image {{ 'with-title' if config.get('titre_image') }} fit-{{ config.get('object_fit', 'contain') }}" 
-     id="widget-image-{{ widget_id }}" data-widget-code="image">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-image fs-widget-theme-{{ theme }} {{ 'with-title' if config.get('titre_image') }} fit-{{ config.get('object_fit', 'contain') }}" 
+     id="widget-image-{{ widget_id }}" data-widget-code="image" data-widget-theme="{{ theme }}">
     {% if config.get('titre_image') %}
     <h3><i class="bi bi-image"></i> {{ config.titre_image }}</h3>
     {% endif %}
     {% if config.get('image_url') %}
-    <img src="{{ config.image_url }}" alt="{{ config.get('titre_image', 'Image') }}">
+    <img class="js-widget-image" src="{{ config.image_url }}" alt="{{ config.get('titre_image', 'Image') }}">
     {% else %}
     <div class="widget-empty">
-        <i class="bi bi-image" style="font-size: 2.5rem; color: #818cf8;"></i>
+        <i class="bi bi-image"></i>
         <p>Aucune image configurée</p>
         <small>Uploadez une image dans la configuration du widget</small>
     </div>
     {% endif %}
 </div>
+
+<script>
+(function () {
+    const root = document.getElementById('widget-image-{{ widget_id }}');
+    if (!root) return;
+    const img = root.querySelector('.js-widget-image');
+    if (!img) return;
+
+    let erreurAffichee = false;
+    function afficherImageIntrouvable() {
+        if (erreurAffichee) return;
+        erreurAffichee = true;
+        root.classList.add('image-cassee');
+        root.innerHTML = '<div class="widget-empty">'
+            + '<i class="bi bi-image" aria-hidden="true"></i>'
+            + '<p>Image introuvable</p>'
+            + '<small>Vérifiez le fichier ou téléversez-le à nouveau.</small>'
+            + '</div>';
+    }
+
+    img.addEventListener('error', afficherImageIntrouvable, { once: true });
+    if (img.complete && img.naturalWidth === 0) {
+        afficherImageIntrouvable();
+    }
+})();
+</script>

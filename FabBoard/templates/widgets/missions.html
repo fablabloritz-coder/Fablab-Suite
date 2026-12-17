@@ -1,4 +1,5 @@
-<div class="widget widget-missions" id="widget-missions-{{ widget_id }}" data-widget-code="missions">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-missions fs-widget-theme-{{ theme }}" id="widget-missions-{{ widget_id }}" data-widget-code="missions" data-widget-theme="{{ theme }}">
     {% set show_a_faire = config.get('afficher_a_faire', true) %}
     {% set show_en_cours = config.get('afficher_en_cours', true) %}
     {% set show_termine = config.get('afficher_termine', true) %}

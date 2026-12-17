@@ -222,21 +222,22 @@ fenêtre de détail ; l'accès suit la règle poste ou admin et le motif CSRF
 habituel. Côté FabBoard, l'icône est en lecture seule, sur les cartes chaudes
 et sur la ligne du tableau quand la mission est épinglée.
 
-11.9. **Thème du widget (Clair / Sombre)** : chaque widget peut choisir son
-affichage avec la clé de configuration `theme` (`clair` ou `sombre`). Le widget
-Missions est le seul à l'appliquer pour l'instant ; son défaut est `sombre`,
-comme le tableau de bord TV actuel. Le thème clair reprend la charte Suite
-(fond `#ffffff`, sections `#f6f7f9`, texte `#292d30`) ; le thème sombre reprend
-les contrastes de la maquette G (fond `#191d24`, sections `#101318`, cartes
-`#262c37`, texte `#f2f3f5`, texte secondaire `#a3aab8`, bordures `#2b313b`).
+11.9. **Thème du widget (Clair / Sombre)** : chaque widget propose le réglage
+`Affichage` (`theme` = `clair` ou `sombre`, défaut `sombre`), y compris les
+widgets PrêtGo et les alias historiques. Tous les widgets appliquent ce thème à
+toute leur surface : fonds, textes, tableaux, jauges, puces et états. Le thème
+clair reprend la charte Suite (fond `#ffffff`, sections `#f6f7f9`, texte
+`#292d30`) ; le thème sombre reprend les contrastes de la maquette G (fond
+`#191d24`, sections `#101318`, cartes `#262c37`, texte `#f2f3f5`, texte
+secondaire `#a3aab8`, bordures `#2b313b`).
 
 11.10. **Convention réutilisable** : la racine d'un widget pose
-`fs-widget-theme-clair` ou `fs-widget-theme-sombre` et n'utilise que les jetons
-`--fs-w-*` définis dans `FabBoard/static/css/widgets-theme.css`. Un widget
-n'écrit aucune couleur de fond en dur ; il suffit de poser la classe pour
-hériter des deux thèmes. La feuille est chargée par le tableau de bord et la
-page Slides. Seul le widget Missions pose cette classe pour l'instant ; les
-widgets Horloge et Timer gardent leur fond sombre d'origine.
+`fs-widget-theme-clair` ou `fs-widget-theme-sombre` (et `data-widget-theme`) et
+n'utilise que les jetons `--fs-w-*` définis dans
+`FabBoard/static/css/widgets-theme.css`. Les surcharges claires des styles
+spécifiques aux widgets vivent dans cette feuille, chargée par le tableau de
+bord et la page Slides. Un nouveau widget doit proposer le champ `theme`,
+poser la classe sur sa racine et décliner ses couleurs dans les deux thèmes.
 
 11.11. **Avatar de l'auteur de la dernière étape** : l'avatar est une pastille
 ronde de 20 px, bordure et anneau de couleur conservés. Si

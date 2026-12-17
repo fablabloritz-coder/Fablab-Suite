@@ -1,4 +1,5 @@
-<div class="widget widget-video" id="widget-video-{{ widget_id }}" data-widget-code="video">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-video fs-widget-theme-{{ theme }}" id="widget-video-{{ widget_id }}" data-widget-code="video" data-widget-theme="{{ theme }}">
     {% set video_type = config.get('video_type', 'local') %}
     {% set video_src = config.get('video_src', '') %}
     {% set autoplay = config.get('autoplay', true) %}
@@ -45,7 +46,7 @@
 
     {% else %}
     <div class="widget-empty">
-        <i class="bi bi-camera-video" style="font-size: 2.5rem; color: #818cf8;"></i>
+        <i class="bi bi-camera-video"></i>
         <p>Aucune vidéo configurée</p>
         <small>Configurez la source dans les options du widget</small>
     </div>

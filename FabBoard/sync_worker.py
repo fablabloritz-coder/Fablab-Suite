@@ -42,6 +42,84 @@ def _default_fabtrack_url():
     return 'http://localhost:5555'
 
 
+def normaliser_imprimante(item, source_type=''):
+    """Normalise une imprimante Repetier ou PrusaLink pour le widget.
+
+    Repetier expose ``name``/``online``/``active``/``job.progress`` (0-1),
+    PrusaLink expose ``printer.state`` et ``job.progress`` (0-100). Le widget
+    reçoit toujours ``nom``, ``statut`` (libellé français), ``progress`` (0-100
+    ou None) et ``online``/``actif``.
+    """
+    if not isinstance(item, dict):
+        item = {}
+    printer = item.get('printer') if isinstance(item.get('printer'), dict) else {}
+    job = item.get('job') if isinstance(item.get('job'), dict) else {}
+
+    nom = (
+        item.get('nom') or item.get('name') or printer.get('name')
+        or item.get('printer_name')
+        or ('PrusaLink' if source_type == 'prusalink' else 'Imprimante')
+    )
+    brut = (
+        item.get('statut') or item.get('status') or item.get('state')
+        or printer.get('state') or printer.get('status') or ''
+    )
+    progress_raw = None
+    for valeur in (
+        item.get('progress'), item.get('progression'),
+        job.get('progress'), job.get('completion'),
+    ):
+        if valeur is not None and valeur != '':
+            progress_raw = valeur
+            break
+    try:
+        progress_num = float(progress_raw) if progress_raw is not None else None
+    except (TypeError, ValueError):
+        progress_num = None
+    if progress_num is not None and 0 < progress_num <= 1 and source_type != 'prusalink':
+        progress_num *= 100
+    progress = None
+    if progress_num is not None and progress_num > 0:
+        progress = int(round(max(0, min(100, progress_num))))
+
+    texte = str(brut).strip().lower()
+    if texte in ('en cours', 'en pause', 'prêt', 'pret', 'hors ligne', 'erreur', 'inconnu'):
+        statut = 'Prêt' if texte == 'pret' else (texte[:1].upper() + texte[1:])
+    elif any(mot in texte for mot in ('print', 'busy', 'running', 'cours')):
+        statut = 'En cours'
+    elif 'pause' in texte:
+        statut = 'En pause'
+    elif any(mot in texte for mot in ('error', 'fail', 'fault', 'erreur')):
+        statut = 'Erreur'
+    elif any(mot in texte for mot in ('offline', 'disconnect', 'hors')):
+        statut = 'Hors ligne'
+    elif any(mot in texte for mot in ('idle', 'ready', 'ok', 'operational', 'online', 'prêt', 'pret')):
+        statut = 'Prêt'
+    elif texte:
+        statut = str(brut).strip()
+    elif item.get('online') is False or item.get('active') is False:
+        statut = 'Hors ligne'
+    elif progress is not None:
+        statut = 'En cours'
+    else:
+        statut = 'Inconnu'
+
+    hors_ligne = (
+        item.get('online') is False or item.get('active') is False
+        or item.get('actif') == 0 or item.get('inactif') is True
+        or statut in ('Hors ligne', 'Erreur')
+    )
+    if statut == 'Hors ligne':
+        progress = None
+    return {
+        'nom': str(nom).strip() or 'Imprimante',
+        'statut': statut,
+        'progress': progress,
+        'online': not hors_ligne,
+        'actif': 0 if hors_ligne else 1,
+    }
+
+
 class SyncWorker:
     """Worker qui synchronise les sources externes en continu."""
     
@@ -282,9 +360,12 @@ class SyncWorker:
             
             resp.raise_for_status()
             data = resp.json()
-            
+            brutes = data.get('printers', []) if source_type == 'repetier' else [data]
+            if not isinstance(brutes, list):
+                brutes = [brutes]
+            printers = [normaliser_imprimante(p, source_type) for p in brutes]
             return {
-                'printers': data.get('printers', []) if source_type == 'repetier' else [data],
+                'printers': printers,
                 'fetched_at': datetime.now().isoformat(),
             }, ''
         except requests.RequestException as e:

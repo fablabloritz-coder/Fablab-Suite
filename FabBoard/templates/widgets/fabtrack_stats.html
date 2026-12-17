@@ -1,7 +1,8 @@
-<div class="widget widget-fabtrack-stats" id="widget-fabtrack-stats-{{ widget_id }}" data-widget-code="fabtrack_stats" data-max-items="{{ config.get('nombre_max', config.get('max_items', 0)) }}">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-fabtrack-stats fs-widget-theme-{{ theme }}" id="widget-fabtrack-stats-{{ widget_id }}" data-widget-code="fabtrack_stats" data-widget-theme="{{ theme }}" data-max-items="{{ config.get('nombre_max', config.get('max_items', 0)) }}">
     <h3><i class="bi bi-graph-up"></i> Répartition activités <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
     <div class="fabtrack-repartition js-stats-grid">
-        <div style="color: #475569; padding: 1rem;">Chargement...</div>
+        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
 </div>
 
@@ -102,6 +103,15 @@
         'atelier bois': '#caade5',
     };
     const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+    // En thème clair, les teintes pastel manquent de contraste sur fond blanc.
+    const LIGHT_COLORS = {
+        'impression 3d': '#0369a1',
+        'decoupe laser': '#9a3412',
+        'impression papier': '#a16207',
+        'atelier bois': '#6b21a8',
+    };
+    const LIGHT_FALLBACK = ['#0369a1', '#9a3412', '#a16207', '#6b21a8'];
+    const estClair = root.dataset.widgetTheme === 'clair';
 
     function normaliserNom(value) {
         return String(value || '').trim().toLocaleLowerCase('fr-FR')
@@ -110,21 +120,27 @@
 
     function typeColor(name) {
         const cle = normaliserNom(name);
-        if (TYPE_COLORS[cle]) return TYPE_COLORS[cle];
+        const base = estClair ? LIGHT_COLORS : TYPE_COLORS;
+        if (base[cle]) return base[cle];
         let hash = 0;
         for (let i = 0; i < cle.length; i += 1) {
             hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
         }
-        return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+        const fallback = estClair ? LIGHT_FALLBACK : FALLBACK_COLORS;
+        return fallback[Math.abs(hash) % fallback.length];
     }
 
-    function render(stats, fabtrackError) {
+    function render(stats, fabtrackError, indisponibleSource) {
         if (fabtrackError) {
+            const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
+            const detail = indisponibleSource
+                ? 'La source sélectionnée ne répond pas.'
+                : 'Configurez l’URL dans Paramètres → Sources';
             grid.innerHTML = `
-                <div style="text-align:center; padding:1.5rem; color:#64748b;">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">📈</div>
-                    <div>Fabtrack non connecté</div>
-                    <small style="color:#475569;">Configurez l'URL dans Paramètres → Sources</small>
+                <div class="widget-empty widget-empty--inline">
+                    <i class="bi bi-graph-up" aria-hidden="true"></i>
+                    <p>${titre}</p>
+                    <small>${detail}</small>
                 </div>
             `;
             return;
@@ -132,10 +148,10 @@
 
         if (!stats.total_interventions) {
             grid.innerHTML = `
-                <div style="text-align:center; padding:1.5rem; color:#64748b;">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">📈</div>
-                    <div style="color:#94a3b8;">Aucune activité enregistrée</div>
-                    <small style="color:#475569;">Les stats apparaîtront dès la première intervention</small>
+                <div class="widget-empty widget-empty--inline">
+                    <i class="bi bi-graph-up" aria-hidden="true"></i>
+                    <p>Aucune activité enregistrée</p>
+                    <small>Les stats apparaîtront dès la première intervention</small>
                 </div>
             `;
             return;
@@ -197,7 +213,7 @@
 
         const periodeEl = root.querySelector('.js-periode');
         if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
-        render(stats, errorMsg);
+        render(stats, errorMsg, Boolean(sourceId));
     }
 
     function onDashboardRefresh() {

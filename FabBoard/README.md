@@ -636,6 +636,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.27.0 — 2026-12-17
+
+#### Widgets FabBoard : thème clair/sombre, correctifs de l'audit et données dépassements
+
+- Thème Clair/Sombre pour tous les widgets FabBoard (réglage Affichage, Sombre par défaut) : fonds, textes, tableaux, jauges, puces et états lisibles dans les deux thèmes, y compris PrêtGo.
+- Dépassements de seuil : données exposées dans /api/dashboard/data et configuration complète (source_id, max_items, thème) ; lignes type/date/projet repliées ; rouage fonctionnel.
+- Missions en tuile étroite : cartes chaudes pleine largeur sur une colonne et tableau en liste à deux lignes sans troncature ni débordement ; dépendances, texte libre, compteurs, machines et imprimantes adaptés aux petites tuiles.
+- Météo (°F, source_id, casse de phrase, icône brouillard), imprimantes (normalisation Repetier/PrusaLink, afficher_inactives, choix PrusaLink), page web replacée sous le bandeau, Timer nettoyé et validé, états image/GIF cassés et accents corrigés.
+- Sources : plus de repli sur une autre source avec source_id (états « Source indisponible » / « Fabtrack non connecté ») ; menus PrêtGo repliés ; filtre_urgence retiré ; widgets PrêtGo toujours masqués par défaut.
+
+---
+
 ### v3.26.0 — 2026-12-17
 
 #### Widget Missions : avatar, retour à la ligne, filtre externe ; Horloge et Timer adaptatifs
@@ -652,7 +664,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Widget Missions en disposition G et thème Clair/Sombre
 
 - Widget Missions : bandeau adaptatif de 1 à 3 missions chaudes (Épinglées + Mix : retard ou échéance à 7 jours, échéance à 30 jours, Urgente, Haute ; égalités départagées par retard, urgence puis ordre de la liste) et tableau compact Mission, Catégorie, État, Dernière étape, Retard, sans doublon, missions terminées exclues.
-- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css, appliqués au seul widget Missions. Guideline : docs/STYLE-FABSUITE.md §11.
+- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css (étendus à tous les widgets en 3.27.0). Guideline : docs/STYLE-FABSUITE.md §11.
 - Slides : le déverrouillage admin de 30 minutes n'est plus redemandé à chaque ajout, modification, réordonnancement ou suppression ; les requêtes en attente après une confirmation rejouent sans nouveau dialogue.
 - Socle partagé : plus de faux refus CSRF après connexion admin sur un brouillon restauré ; copies alignées.
 

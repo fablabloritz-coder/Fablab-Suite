@@ -1,4 +1,5 @@
-<div class="widget widget-gif" id="widget-gif-{{ widget_id }}" data-widget-code="gif">
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+<div class="widget widget-gif fs-widget-theme-{{ theme }}" id="widget-gif-{{ widget_id }}" data-widget-code="gif" data-widget-theme="{{ theme }}">
     {% set gif_type = config.get('gif_type', 'local') %}
     {% set gif_url = config.get('gif_url', '') %}
     {% set gif_direct_url = config.get('gif_direct_url', '') %}
@@ -8,7 +9,7 @@
     {% set gif_position = config.get('gif_position', 'center') %}
 
     {% if gif_type == 'local' and gif_url %}
-    <img class="gif-display" src="{{ gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
+    <img class="gif-display js-gif-local" src="{{ gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
     {% elif (gif_type == 'url' and gif_direct_url) or (gif_type == 'tenor' and legacy_tenor_url) %}
     <img class="gif-display" id="gif-display-{{ widget_id }}" src="{{ active_gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
 
@@ -19,6 +20,20 @@
 
         const originalUrl = img.getAttribute('src') || '';
         if (!originalUrl) return;
+        let fallbackAffiche = false;
+
+        function afficherErreur(detail) {
+            if (fallbackAffiche) return;
+            fallbackAffiche = true;
+            const container = img.closest('.widget-gif');
+            if (container) {
+                container.innerHTML = '<div class="widget-empty">'
+                    + '<i class="bi bi-filetype-gif" aria-hidden="true"></i>'
+                    + '<p>GIF inaccessible</p>'
+                    + '<small>' + detail + '</small>'
+                    + '</div>';
+            }
+        }
 
         img.addEventListener('error', function() {
             fetch('/api/gif/resolve?url=' + encodeURIComponent(originalUrl))
@@ -28,34 +43,58 @@
                         img.src = data.url;
                         return;
                     }
-
-                    const container = img.closest('.widget-gif');
-                    if (container) {
-                        container.innerHTML = '<div class="widget-empty">'
-                            + '<i class="bi bi-filetype-gif" style="font-size: 2.5rem; color: #818cf8;"></i>'
-                            + '<p>GIF inaccessible</p>'
-                            + '<small>Utilisez une URL GIF directe (ex: media.tenor.com/.../tenor.gif)</small>'
-                            + '</div>';
-                    }
+                    afficherErreur('Utilisez une URL GIF directe (ex: media.tenor.com/.../tenor.gif)');
                 })
                 .catch(function() {
-                    const container = img.closest('.widget-gif');
-                    if (container) {
-                        container.innerHTML = '<div class="widget-empty">'
-                            + '<i class="bi bi-filetype-gif" style="font-size: 2.5rem; color: #818cf8;"></i>'
-                            + '<p>GIF inaccessible</p>'
-                            + '<small>Vérifiez le lien GIF saisi</small>'
-                            + '</div>';
-                    }
+                    afficherErreur('Vérifiez le lien GIF saisi');
                 });
         }, { once: true });
+
+        if (img.complete && img.naturalWidth === 0) {
+            img.dispatchEvent(new Event('error'));
+        }
     })();
     </script>
-    {% else %}
+    {% elif gif_type == 'local' and gif_url == '' %}
     <div class="widget-empty">
-        <i class="bi bi-filetype-gif" style="font-size: 2.5rem; color: #818cf8;"></i>
+        <i class="bi bi-filetype-gif"></i>
         <p>Aucun GIF configuré</p>
         <small>Configurez un GIF local ou saisissez une URL</small>
     </div>
+    {% else %}
+    <div class="widget-empty">
+        <i class="bi bi-filetype-gif"></i>
+        <p>Aucun GIF configuré</p>
+        <small>Configurez un GIF local ou saisissez une URL</small>
+    </div>
+    {% endif %}
+
+    {% if gif_type == 'local' and gif_url %}
+    <script>
+    (function() {
+        const img = document.querySelector('#widget-gif-{{ widget_id }} .js-gif-local');
+        if (!img) return;
+        let fallbackAffiche = false;
+
+        function afficherErreur() {
+            if (fallbackAffiche) return;
+            fallbackAffiche = true;
+            const container = img.closest('.widget-gif');
+            if (container) {
+                container.classList.add('gif-casse');
+                container.innerHTML = '<div class="widget-empty">'
+                    + '<i class="bi bi-filetype-gif" aria-hidden="true"></i>'
+                    + '<p>GIF inaccessible</p>'
+                    + '<small>Le fichier GIF est introuvable. Téléversez-le à nouveau.</small>'
+                    + '</div>';
+            }
+        }
+
+        img.addEventListener('error', afficherErreur, { once: true });
+        if (img.complete && img.naturalWidth === 0) {
+            afficherErreur();
+        }
+    })();
+    </script>
     {% endif %}
 </div>

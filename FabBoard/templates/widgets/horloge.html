@@ -1,4 +1,5 @@
 <!-- Widget Horloge : Affiche l'heure et la date en temps réel (Pro Design) -->
+{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
 {% set format_horaire = config.get('format', '24h') %}
 {% set afficher_secondes = config.get('afficher_secondes', true) %}
 {% set afficher_date = config.get('afficher_date', true) %}
@@ -7,8 +8,9 @@
 {% set fond_image = config.get('fond_image', '') %}
 
 <div
-    class="widget widget-horloge horloge-style-{{ style_horloge }}"
+    class="widget widget-horloge horloge-style-{{ style_horloge }} fs-widget-theme-{{ theme }}"
     data-widget-code="horloge"
+    data-widget-theme="{{ theme }}"
     data-time-format="{{ format_horaire }}"
     data-show-seconds="{{ '1' if afficher_secondes else '0' }}"
     data-show-date="{{ '1' if afficher_date else '0' }}"
