@@ -49,9 +49,11 @@ dépôt par chemins relatifs.
 
 ## Widget Missions : sept dispositions, mêmes données d'essai
 
-Les 10 missions d'essai sont identiques partout (7 « À faire », 3 « En cours »,
-doublon « Réparer imprimante Ender 3 », badge de retard en jours). Aucune
-logique de dédoublonnage n'est proposée.
+Les 10 missions d'essai sont les mêmes sur toutes les pages (7 « À faire »,
+3 « En cours », doublon « Réparer imprimante Ender 3 » ; 10 en retard sur
+A à F). La proposition G reprend ces 10 missions avec en plus des échéances
+et des urgences variées (6 en retard, 3 sans échéance, 5 sans urgence,
+2 sans échéance ni urgence). Aucune logique de dédoublonnage n'est proposée.
 
 - **Proposition A — Deux colonnes compactes.** Deux colonnes de cartes
   compactes, badge « En retard » en haut à droite sur la ligne de la catégorie,
@@ -217,7 +219,7 @@ proposé si Steven retient ce critère :
    les quatre couleurs validées (bleu, violet, corail, jaune), toujours avec un
    symbole (icône Bootstrap ou emoji), jamais la couleur seule.
 4. **Doublons.** Les deux « Réparer imprimante Ender 3 » restent visibles et se
-   distinguent par catégorie, heure et auteur dans les quatre propositions.
+   distinguent par catégorie, heure et auteur dans toutes les propositions.
 
 ## Non vérifié
 

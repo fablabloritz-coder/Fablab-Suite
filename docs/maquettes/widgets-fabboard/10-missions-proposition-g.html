@@ -52,7 +52,7 @@
 
                 <div class="missions-section missions-section--priorite">
                     <div class="missions-section-entete"><i class="bi bi-exclamation-triangle-fill"></i> Missions chaudes <span class="missions-colonne-compte" id="g-compte-chaud">0</span></div>
-                    <div class="missions-grille missions-grille--3" id="g-chaud"></div>
+                    <div class="missions-grille missions-grille--3 missions-g-chaud" id="g-chaud"></div>
                     <div class="missions-chaud-vide" id="g-chaud-vide" style="display:none"><i class="bi bi-star"></i> Aucune mission épinglée pour l'instant. Cliquez sur une étoile dans le tableau pour en épingler une, ou choisissez « Épinglées + Mix » ou « Mix ».</div>
                 </div>
 
@@ -130,7 +130,7 @@
     ];
 
     var REGLES = {
-        'epinglees': "<strong>Épinglées</strong> : seules les missions épinglées montent en grand (3 au maximum, classées par le mix). Ici 2 missions épinglées ; s'il n'y en a aucune, le bandeau affiche un message et le tableau reprend les 10 missions.",
+        'epinglees': "<strong>Épinglées</strong> : seules les missions épinglées montent en grand (3 au maximum, classées par le mix). S'il n'y en a aucune, le bandeau affiche un message et le tableau reprend les 10 missions.",
         'echeance': "<strong>Échéance</strong> : les missions en retard d'abord (la plus en retard en tête), puis les échéances les plus proches ; une mission sans échéance reste dans le tableau.",
         'urgence': "<strong>Urgence</strong> : les missions marquées Urgente d'abord, puis Haute, puis Normale ; à urgence égale, la plus en retard d'abord.",
         'mix': "<strong>Mix</strong> : +3 si en retard ou échéance dans 7 jours, +2 si échéance dans 30 jours, +2 si Urgente, +1 si Haute ; les 3 meilleurs scores passent en grand, une mission sans échéance ni urgence a 0 et reste dans le tableau.",
@@ -330,7 +330,7 @@
             '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill"></i> En retard ' + enRetard + '</span>';
     }
 
-    function rendre() {
+    function rendre(focusId) {
         var res = selection(critere);
         var grille = document.getElementById('g-chaud');
         var vide = document.getElementById('g-chaud-vide');
@@ -349,11 +349,20 @@
             '<table class="missions-table"><thead><tr>' +
             '<th>Mission</th><th>Catégorie</th><th>État</th><th>Dernière étape</th><th style="text-align:right">Retard</th>' +
             '</tr></thead><tbody>' + res.reste.map(ligneTable).join('') + '</tbody></table>';
-        document.getElementById('g-regle').innerHTML = REGLES[critere];
+        var regle = REGLES[critere];
+        if (critere === 'epinglees') {
+            var nb = MISSIONS.filter(function (m) { return m.epingle; }).length;
+            regle += ' Ici : ' + (nb === 0 ? 'aucune mission épinglée' : nb + (nb === 1 ? ' mission épinglée' : ' missions épinglées')) + '.';
+        }
+        document.getElementById('g-regle').innerHTML = regle;
         var boutons = document.querySelectorAll('.crit-switch [data-crit]');
         Array.prototype.forEach.call(boutons, function (b) {
             b.setAttribute('aria-pressed', b.getAttribute('data-crit') === critere ? 'true' : 'false');
         });
+        if (focusId !== undefined && focusId !== null) {
+            var cible = document.querySelector('#g-widget [data-epingler="' + focusId + '"]');
+            if (cible) cible.focus();
+        }
     }
 
     document.querySelector('.crit-switch').addEventListener('click', function (ev) {
@@ -370,7 +379,7 @@
         MISSIONS.forEach(function (m) {
             if (m.id === id) m.epingle = !m.epingle;
         });
-        rendre();
+        rendre(id);
     });
 
     rendreResume();

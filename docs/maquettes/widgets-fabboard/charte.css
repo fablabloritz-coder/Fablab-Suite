@@ -1036,9 +1036,9 @@ html[data-theme="sombre"] .missions-table tbody tr:hover { background: #20252e; 
 .m-epingle[aria-pressed="true"] { background: #fdf3c9; border-color: #e7c84f; color: var(--info-yellow-pastille); }
 .m-epingle:focus-visible { outline: 2px solid var(--app-strong); outline-offset: 2px; }
 
-.mission--grande .mission-haut .m-epingle { margin-left: auto; width: 28px; height: 28px; flex-basis: 28px; }
-.mission--grande .mission-haut .m-epingle .bi { font-size: 15px; }
-.mission--grande .mission-haut .mission-retard { margin-left: 0; }
+.missions-g-chaud .mission-haut .m-epingle { margin-left: auto; width: 28px; height: 28px; flex-basis: 28px; }
+.missions-g-chaud .mission-haut .m-epingle .bi { font-size: 15px; }
+.missions-g-chaud .mission-haut .mission-retard { margin-left: 0; }
 
 .missions-table .titre-ligne { display: flex; align-items: center; gap: 6px; }
 .missions-table .titre-ligne .titre { min-width: 0; }
