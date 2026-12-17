@@ -1054,15 +1054,48 @@
         return html;
     }
 
+    // Lecture tolerante des champs de service : payload Fabtrack recent
+    // (`service_id`, `service_nom`, `depend_service_externe`), ancien payload
+    // ou service imbrique (`service: { id, nom, couleur }`).
+    function serviceIdDe(m) {
+        if (!m) return 0;
+        let brut = m.service_id;
+        if ((brut === undefined || brut === null || String(brut).trim() === '')
+            && m.service && typeof m.service === 'object') {
+            brut = m.service.id;
+        }
+        const sid = Number(brut);
+        return Number.isFinite(sid) && sid > 0 ? sid : 0;
+    }
+
+    function serviceNomDe(m) {
+        if (!m) return '';
+        const direct = String(m.service_nom || '').trim();
+        if (direct) return direct;
+        if (m.service && typeof m.service === 'object') return String(m.service.nom || '').trim();
+        return '';
+    }
+
+    function serviceCouleurDe(m) {
+        if (!m) return '';
+        const direct = String(m.service_couleur || '').trim();
+        if (direct) return direct;
+        if (m.service && typeof m.service === 'object') return String(m.service.couleur || '').trim();
+        return '';
+    }
+
     // Meme marqueur que le widget « Dependances externes » : `service_id` cote
     // Fabtrack, avec repli sur `depend_service_externe` puis `service_nom`
     // pour les payloads anciens ou un service supprime.
     function dependDeService(mission) {
         if (!mission) return false;
-        if (Number(mission.depend_service_externe) === 1) return true;
-        const serviceId = Number(mission.service_id);
-        if (Number.isFinite(serviceId) && serviceId > 0) return true;
-        return String(mission.service_nom || '').trim() !== '';
+        const marqueur = mission.depend_service_externe;
+        if (marqueur === true || Number(marqueur) === 1
+            || String(marqueur || '').trim().toLowerCase() === 'true') {
+            return true;
+        }
+        if (serviceIdDe(mission) > 0) return true;
+        return serviceNomDe(mission) !== '';
     }
 
     function badgeBanniere(m) {
@@ -1089,7 +1122,7 @@
     }
 
     function couleurBanniere(m) {
-        const couleurService = String((m && m.service_couleur) || '').trim();
+        const couleurService = serviceCouleurDe(m);
         if (/^#[0-9a-fA-F]{6}$/.test(couleurService)) return couleurService;
         if (m && m.categorie_nom) return categoryColor(m.categorie_nom);
         return 'var(--fs-w-accent)';
@@ -1249,17 +1282,17 @@
     }
 
     function nomService(m) {
-        return String((m && m.service_nom) || '').trim() || 'Service externe';
+        return serviceNomDe(m) || 'Service externe';
     }
 
     function cleService(m) {
-        const sid = Number(m && m.service_id);
-        if (Number.isFinite(sid) && sid > 0) return 'id:' + sid;
+        const sid = serviceIdDe(m);
+        if (sid > 0) return 'id:' + sid;
         return 'nom:' + normaliserNom(nomService(m));
     }
 
     function serviceCouleur(m) {
-        const couleur = String((m && m.service_couleur) || '').trim();
+        const couleur = serviceCouleurDe(m);
         return /^#[0-9a-fA-F]{6}$/.test(couleur) ? couleur : 'var(--fs-w-accent)';
     }
 
@@ -1340,15 +1373,32 @@
             minuteurBanniere = null;
         }
         if (typeof corps.querySelectorAll !== 'function') return;
-        const bannieres = corps.querySelectorAll('.mission-chaud-banniere');
-        if (!bannieres || bannieres.length < 2) return;
-        let index = 0;
-        function appliquer() {
-            Array.prototype.forEach.call(bannieres, function (b, i) {
-                if (b.classList) b.classList.toggle('est-active', i === index);
+        // Rotation par groupe de service : en mode « externes », chaque
+        // service a son propre bandeau. Un compteur global masquerait les
+        // bandeaux des autres groupes (mission épinglée introuvable).
+        const conteneurs = corps.querySelectorAll('.missions-chaudes');
+        const groupes = [];
+        Array.prototype.forEach.call(conteneurs || [], function (conteneur) {
+            if (!conteneur || typeof conteneur.querySelectorAll !== 'function') return;
+            const bannieres = conteneur.querySelectorAll('.mission-chaud-banniere');
+            if (!bannieres || bannieres.length < 2) return;
+            let compteur = null;
+            const section = typeof conteneur.closest === 'function'
+                ? conteneur.closest('.missions-section--chaudes')
+                : null;
+            if (section && typeof section.querySelector === 'function') {
+                compteur = section.querySelector('.js-missions-chaud-compteur');
+            }
+            groupes.push({ bannieres: bannieres, compteur: compteur, index: 0 });
+        });
+        if (!groupes.length) return;
+        function appliquer(groupe) {
+            Array.prototype.forEach.call(groupe.bannieres, function (banner, i) {
+                if (banner.classList) banner.classList.toggle('est-active', i === groupe.index);
             });
-            const compteur = corps.querySelector('.js-missions-chaud-compteur');
-            if (compteur) compteur.textContent = (index + 1) + ' / ' + bannieres.length;
+            if (groupe.compteur) {
+                groupe.compteur.textContent = (groupe.index + 1) + ' / ' + groupe.bannieres.length;
+            }
         }
         minuteurBanniere = setInterval(function () {
             if (!root.isConnected) {
@@ -1360,8 +1410,10 @@
                 && !window.FabBoardAutoScroll.estRotationAuto()) {
                 return;
             }
-            index = (index + 1) % bannieres.length;
-            appliquer();
+            groupes.forEach(function (groupe) {
+                groupe.index = (groupe.index + 1) % groupe.bannieres.length;
+                appliquer(groupe);
+            });
         }, 9000);
     }
 

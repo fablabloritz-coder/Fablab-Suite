@@ -269,7 +269,9 @@ une pastille de service (point et nom, couleur du service) et conserve la
 logique complète du widget (bandeau des missions chaudes et tableau compact).
 Le quota `nombre_max` s'applique au total des lignes du tableau, tous groupes
 confondus. Sans mission externe, le message « Aucune mission dépendante d'un
-service externe » remplace le contenu. En plus, une barre de **pastilles de
+service externe » remplace le contenu. La détection de service lit
+`service_id`, `depend_service_externe`, `service_nom` et un éventuel objet
+`service` imbriqué (`id`, `nom`, `couleur`). En plus, une barre de **pastilles de
 filtre par service** (Tous, chaque service avec compteur, Sans service) est
 calculée côté client dès qu'au moins deux services sont présents ; elle
 defile horizontalement et filtre le bandeau et le tableau sans toucher au
@@ -299,7 +301,10 @@ mode compact ; à l'échéance, le compteur est masqué et remplacé par
 « Terminé depuis … » (temps écoulé formaté) ou le message `message_fin`.
 Le Timer utilise la même heure serveur `getServerNow()` que l'Horloge.
 
-11.15. **Défilement des listes sur TV** : un helper partagé
+11.15. **Défilement des listes sur TV** : en mode `externes`, la rotation des
+bandeaux chauds est propre à chaque groupe de service : une mission épinglée
+d'un service reste visible quand le bandeau d'un autre service tourne. Un
+helper partagé
 `static/js/auto_scroll.js` (`window.FabBoardAutoScroll`) attache un défilement
 doux par pages toutes les 9 s aux listes qui débordent : Activités,
 Consommations, Stats, Imprimantes, Missions (tableau), Menus PrêtGo

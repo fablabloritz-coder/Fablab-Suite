@@ -636,6 +636,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.28.1 — 2026-12-17
+
+#### Widgets FabBoard : mission de service épinglée dans le filtre Missions
+
+- Missions : correction de la rotation des bandeaux chauds en mode « Uniquement avec service externe » — la rotation est faite par groupe de service ; une mission de service épinglée reste visible dans son groupe au lieu de disparaître quand un autre service tourne.
+- Détection de service renforcée (service_id, depend_service_externe, service_nom, service imbriqué) sans changer les filtres ni les réglages existants.
+- Tests de régression et captures Playwright avant/après dans tools/bug_hunter/captures/2026-12-17-missions-filtre-service/.
+
+---
+
 ### v3.28.0 — 2026-12-17
 
 #### Widgets FabBoard : Horloge, Timer, Missions et défilement TV

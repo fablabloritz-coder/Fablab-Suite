@@ -85,7 +85,12 @@ def resume(html):
 
 
 def filtres(html):
-    return html.split('<!--FILTRES-->')[1]
+    return html.split('<!--FILTRES-->')[1].split('<!--BANNIERES-->')[0]
+
+
+def bannieres(html):
+    """État des bandeaux chauds par groupe après les ticks simulés (pilote Node)."""
+    return json.loads(html.split('<!--BANNIERES-->')[1])
 
 
 @unittest.skipUnless(NODE, 'node introuvable : rendu JS du widget ignore')
@@ -178,6 +183,90 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('missions-empty', html)
         self.assertIn("Aucune mission dépendante d'un service externe", html)
         self.assertNotIn('missions-groupe', html)
+
+    # ── Régression 17/12 : mission de service épinglée dans les filtres ──
+    def test_regression_mission_service_epinglee_dans_banniere_externes(self):
+        html = self._html('regression_service_epinglee_externes')
+        # La mission de service épinglée reste une mission chaude, avec son
+        # épingle, et la mission interne est exclue du widget « externes ».
+        self.assertEqual(
+            titre_chauds(html),
+            ['CMIL convention épinglée', 'CMIL affiche urgente', 'Rectorat courrier épinglé'],
+        )
+        self.assertIn('mission-epingle--grande', html)
+        self.assertIn('data-service="CMIL"', html)
+        self.assertIn('data-service="Rectorat"', html)
+        self.assertNotIn('Interne épinglée', html)
+        self.assertNotIn('Interne simple', html)
+        groupes = bannieres(html)
+        self.assertEqual([g['service'] for g in groupes], ['CMIL', 'Rectorat'])
+        cmil, rectorat = groupes
+        self.assertEqual(cmil['compteur'], '1 / 2')
+        self.assertEqual(
+            [(b['titre'], b['actif'], b['epingle']) for b in cmil['bannieres']],
+            [('CMIL convention épinglée', True, True), ('CMIL affiche urgente', False, False)],
+        )
+        self.assertEqual(
+            [(b['titre'], b['actif'], b['epingle']) for b in rectorat['bannieres']],
+            [('Rectorat courrier épinglé', True, True)],
+        )
+
+    def test_regression_rotation_par_groupe_ne_masque_pas_le_service_voisin(self):
+        html = self._html('regression_service_epinglee_externes_rotation')
+        cmil, rectorat = bannieres(html)
+        # Le groupe CMIL tourne pour lui-même (2 / 2)…
+        self.assertEqual(cmil['compteur'], '2 / 2')
+        self.assertEqual(
+            [(b['titre'], b['actif']) for b in cmil['bannieres']],
+            [('CMIL convention épinglée', False), ('CMIL affiche urgente', True)],
+        )
+        # …sans masquer la mission épinglée du groupe Rectorat, qui n'a qu'une
+        # bannière et doit rester active.
+        self.assertTrue(rectorat['bannieres'][0]['actif'])
+        self.assertTrue(rectorat['bannieres'][0]['epingle'])
+        self.assertEqual(rectorat['bannieres'][0]['titre'], 'Rectorat courrier épinglé')
+
+    def test_regression_mission_service_epinglee_absente_sans_externe(self):
+        html = self._html('regression_service_epinglee_sans_externe')
+        for titre in ('CMIL convention épinglée', 'CMIL affiche urgente', 'Rectorat courrier épinglé'):
+            self.assertNotIn(titre, html)
+        self.assertEqual(titre_chauds(html), ['Interne épinglée'])
+        self.assertIn('mission-epingle--grande', html)
+        self.assertEqual(titres_table(html), ['Interne simple'])
+        groupes = bannieres(html)
+        self.assertEqual(len(groupes), 1)
+        self.assertIsNone(groupes[0]['service'])
+        self.assertEqual(
+            [(b['titre'], b['actif'], b['epingle']) for b in groupes[0]['bannieres']],
+            [('Interne épinglée', True, True)],
+        )
+
+    def test_regression_mission_service_epinglee_visible_en_toutes(self):
+        html = self._html('regression_service_epinglee_toutes')
+        self.assertEqual(
+            titre_chauds(html),
+            ['CMIL convention épinglée', 'Rectorat courrier épinglé', 'Interne épinglée'],
+        )
+        self.assertEqual(titres_table(html), ['CMIL affiche urgente', 'Interne simple'])
+        self.assertIn('mission-epingle--grande', html)
+
+    def test_regression_rotation_en_pause_sur_slide_fixe(self):
+        html = self._html('regression_banniere_pause_slide_fixe')
+        cmil, rectorat = bannieres(html)
+        self.assertEqual(cmil['compteur'], '1 / 2')
+        self.assertEqual(
+            [(b['titre'], b['actif']) for b in cmil['bannieres']],
+            [('CMIL convention épinglée', True), ('CMIL affiche urgente', False)],
+        )
+        self.assertTrue(rectorat['bannieres'][0]['actif'])
+
+    def test_regression_detection_service_imbrique(self):
+        html = self._html('regression_service_imbrique_externes')
+        self.assertEqual(titre_chauds(html), ['Collectivité imbriquée'])
+        self.assertIn('data-service="Collectivité"', html)
+        self.assertIn('mission-epingle--grande', html)
+        self.assertIn('--service-color:#fea087', html)
+        self.assertNotIn('Interne simple', html)
 
     def test_filtre_externes_prioritaire_sur_ancienne_option(self):
         html = self._html('filtre_externes_prioritaire_sur_legacy')
