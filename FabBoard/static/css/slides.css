@@ -257,6 +257,27 @@ body.layout-resizing {
     opacity: 0.8;
 }
 
+/* Aperçu de l'échelle d'affichage choisie sur le widget (--ws en style inline) */
+.preview-widget[class*="widget-scale-"] .preview-widget-icon {
+    font-size: clamp(1.2rem, calc(2rem * var(--ws, 1)), 3rem);
+}
+
+.preview-widget[class*="widget-scale-"] .preview-widget-name {
+    font-size: clamp(0.7rem, calc(0.875rem * var(--ws, 1)), 1.4rem);
+}
+
+.preview-widget-echelle {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.4rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 0.05rem 0.35rem;
+    border-radius: 999px;
+    background: rgba(255, 107, 53, 0.18);
+    color: var(--primary-color, #ff6b35);
+}
+
 .preview-widget-empty {
     opacity: 0.3;
     border-style: dashed;
@@ -515,6 +536,10 @@ body.light-mode .slide-item:hover {
 
 body.light-mode .slide-item.active {
     background: rgba(255, 107, 53, 0.05);
+}
+
+body.light-mode .preview-widget-echelle {
+    background: rgba(255, 107, 53, 0.12);
 }
 
 body.light-mode .preview-widget,

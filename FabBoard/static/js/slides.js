@@ -554,8 +554,19 @@ function renderPreview() {
         `;
         
         if (widget) {
+            let echelleInfo = attributsEchelleWidget();
+            try {
+                echelleInfo = attributsEchelleWidget(JSON.parse(widget.config_json || '{}').echelle);
+            } catch (e) {
+                // Config illisible : échelle normale.
+            }
+            const echelleClasse = echelleInfo.classe ? ` ${echelleInfo.classe}` : '';
+            const echelleStyle = echelleInfo.ws ? ` --ws: ${echelleInfo.ws};` : '';
+            const echelleBadge = echelleInfo.echelle !== 1
+                ? `<span class="preview-widget-echelle">${formaterEchelle(echelleInfo.echelle)}</span>` : '';
             return `
-                <div class="preview-widget" style="${style}">
+                <div class="preview-widget${echelleClasse}" style="${style}${echelleStyle}">
+                    ${echelleBadge}
                     <div class="preview-widget-icon">${widget.icone || '📦'}</div>
                     <div class="preview-widget-name">${widget.widget_nom || 'Widget'}</div>
                 </div>
@@ -1342,16 +1353,28 @@ async function saveWidgetConfig() {
  * Définitions des options de configuration par type de widget
  */
 const ECHELLE_FIELD = {
-    key: 'echelle', label: "Échelle d'affichage (TV)", type: 'select', options: [
-        { value: '1', label: '1× — Normal' },
-        { value: '1.25', label: '1.25× — Légèrement agrandi' },
-        { value: '1.5', label: '1.5× — Grand' },
-        { value: '2', label: '2× — Très grand' },
-        { value: '2.5', label: '2.5× — Extra grand' },
-        { value: '3', label: '3× — Très grand' },
-        { value: '4', label: '4× — Maximal' }
-    ], default: '1'
+    key: 'echelle', label: "Échelle d'affichage (TV)", type: 'echelle',
+    min: ECHELLE_WIDGET_MIN, max: ECHELLE_WIDGET_MAX,
+    step: ECHELLE_WIDGET_PAS, default: '1'
 };
+
+/** Met à jour la valeur affichée d'un champ échelle (« 1,10× »). */
+function majChampEchelle(input, valeur) {
+    if (!input) return;
+    const nombre = normaliserEchelle(valeur);
+    input.value = String(nombre);
+    const champ = input.closest('.echelle-field');
+    const sortie = champ ? champ.querySelector('.echelle-valeur') : null;
+    if (sortie) sortie.textContent = formaterEchelle(nombre);
+}
+
+/** Bouton − / + du champ échelle : avance ou recule d'un pas de 0,05. */
+function pasEchelle(bouton, delta) {
+    const champ = bouton.closest('.echelle-field');
+    const input = champ ? champ.querySelector('input[type="range"]') : null;
+    if (!input) return;
+    majChampEchelle(input, normaliserEchelle(input.value) + delta);
+}
 
 const PERIODE_FIELD = {
     key: 'periode', label: 'Période affichée', type: 'select', options: [
@@ -1900,6 +1923,30 @@ function buildFieldHtml(field, value, sourcesCache, mediaCache) {
                 (field.max !== undefined ? 'max="' + field.max + '" ' : '') + '>' +
                 '</div>';
 
+        case 'echelle': {
+            const echelle = normaliserEchelle(value);
+            const min = field.min !== undefined ? field.min : ECHELLE_WIDGET_MIN;
+            const max = field.max !== undefined ? field.max : ECHELLE_WIDGET_MAX;
+            const pas = field.step !== undefined ? field.step : ECHELLE_WIDGET_PAS;
+            const pasTexte = Number(pas).toFixed(2).replace('.', ',');
+            return '<div class="mb-3 echelle-field">' +
+                '<label class="form-label">' + escapeHtml(field.label) + '</label>' +
+                '<div class="d-flex align-items-center gap-2">' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary" ' +
+                'onclick="pasEchelle(this, -' + pas + ')" aria-label="Diminuer">&minus;</button>' +
+                '<input type="range" class="form-range flex-grow-1" data-config-key="' + field.key + '" ' +
+                'min="' + min + '" max="' + max + '" step="' + pas + '" value="' + echelle + '" ' +
+                'oninput="majChampEchelle(this, this.value)">' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary" ' +
+                'onclick="pasEchelle(this, ' + pas + ')" aria-label="Augmenter">+</button>' +
+                '<output class="echelle-valeur badge bg-secondary">' + formaterEchelle(echelle) + '</output>' +
+                '</div>' +
+                '<small class="form-text text-muted">De ' + formaterEchelle(min) +
+                ' à ' + formaterEchelle(max) + ', par pas de ' + pasTexte + '×. ' +
+                'La valeur s\'applique au widget sur l\'écran TV.</small>' +
+                '</div>';
+        }
+
         case 'textarea':
             return '<div class="mb-3">' +
                 '<label class="form-label">' + escapeHtml(field.label) + '</label>' +
@@ -2022,6 +2069,9 @@ async function saveWidgetAdvancedConfig() {
                 break;
             case 'number':
                 newConfig[field.key] = parseInt(input.value) || field.default;
+                break;
+            case 'echelle':
+                newConfig[field.key] = String(normaliserEchelle(input.value));
                 break;
             case 'source_select':
                 newConfig[field.key] = input.value ? parseInt(input.value) : null;

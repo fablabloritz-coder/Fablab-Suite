@@ -1,0 +1,282 @@
+{
+  "avant": {
+    "prefix": "avant",
+    "echelles": {
+      "1x": [
+        {
+          "code": "horloge",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 96,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": 48,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ],
+      "1-10": [
+        {
+          "code": "horloge",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 96,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": 48,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ],
+      "1-25": [
+        {
+          "code": "horloge",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 120,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": 60,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ]
+    },
+    "editeur": {
+      "controle": "select",
+      "options_select": [
+        "1",
+        "1.25",
+        "1.5",
+        "2",
+        "2.5",
+        "3",
+        "4"
+      ],
+      "range_min": null,
+      "range_max": null,
+      "range_step": null,
+      "range_valeur": null,
+      "affichage": null,
+      "apercu_badge": null,
+      "apercu_ws": null,
+      "apercu_icone_px": null
+    }
+  },
+  "apres": {
+    "prefix": "apres",
+    "echelles": {
+      "1x": [
+        {
+          "code": "horloge",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 96,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [],
+          "ws_css": "",
+          "ws_inline": "",
+          "horloge_px": null,
+          "texte_px": 48,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ],
+      "1-10": [
+        {
+          "code": "horloge",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "1.1",
+          "ws_inline": "1.1",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "1.1",
+          "ws_inline": "1.1",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 105.6,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [
+            "widget-scale-1-1"
+          ],
+          "ws_css": "1.1",
+          "ws_inline": "1.1",
+          "horloge_px": null,
+          "texte_px": 52.8,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ],
+      "1-25": [
+        {
+          "code": "horloge",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "1.25",
+          "horloge_px": 114.862,
+          "texte_px": null,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "timer",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "1.25",
+          "horloge_px": null,
+          "texte_px": null,
+          "timer_px": 120,
+          "widget_w": 623,
+          "widget_h": 1054
+        },
+        {
+          "code": "texte_libre",
+          "classes": [
+            "widget-scale-1-25"
+          ],
+          "ws_css": "1.25",
+          "ws_inline": "1.25",
+          "horloge_px": null,
+          "texte_px": 60,
+          "timer_px": null,
+          "widget_w": 623,
+          "widget_h": 1054
+        }
+      ]
+    },
+    "editeur": {
+      "controle": "range",
+      "options_select": null,
+      "range_min": "0.5",
+      "range_max": "4",
+      "range_step": "0.05",
+      "range_valeur": "1.1",
+      "affichage": "1,10×",
+      "apercu_badge": "1,10×",
+      "apercu_ws": "1.1",
+      "apercu_icone_px": 35.2,
+      "apres_plus": {
+        "range_valeur": "1.15",
+        "affichage": "1,15×"
+      }
+    }
+  }
+}

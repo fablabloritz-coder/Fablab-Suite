@@ -561,11 +561,7 @@ async function displayCurrentSlide() {
         
         if (widgetData) {
             const cfg = JSON.parse(widgetData.config_json || '{}');
-            const echelle = cfg.echelle || '1';
-            if (echelle !== '1') {
-                const scaleClass = 'widget-scale-' + echelle.replace('.', '-');
-                widgetElement.classList.add(scaleClass);
-            }
+            appliquerEchelleWidget(widgetElement, cfg);
 
             if (widgetData.widget_code === 'webpage') {
                 showWebpageFrame(slide.id, index, cfg, widgetElement);
@@ -959,6 +955,20 @@ function renderEmptyWidget(position) {
             <small>Aucun widget assigné</small>
         </div>
     `;
+}
+
+// ========== ÉCHELLE D'AFFICHAGE DES WIDGETS ==========
+/**
+ * Applique l'échelle d'affichage d'un widget (0,5 à 4 ; pas de 0,05 côté UI).
+ * La classe widget-scale-* déclenche les règles de tailles de dashboard.css ;
+ * la variable CSS --ws en style inline porte la valeur fine (ex. 1.1), qui
+ * prime sur les anciennes classes fixes et suit aussi les tailles en cqw.
+ */
+function appliquerEchelleWidget(widgetElement, cfg) {
+    const echelle = attributsEchelleWidget(cfg && cfg.echelle);
+    if (echelle.echelle === 1) return;
+    widgetElement.classList.add(echelle.classe);
+    widgetElement.style.setProperty('--ws', echelle.ws);
 }
 
 // ========== RENDU DES WIDGETS ==========

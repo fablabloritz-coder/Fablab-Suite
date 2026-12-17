@@ -315,3 +315,5 @@ mis en pause sur une slide fixe, sur l'écran de pause et onglet masqué via
 `window.FabBoardRotationAuto` / `document.body.dataset.slideRotation` et
 l'événement `fabboard:rotation` ; les pastilles de filtre par service des
 Missions défilent aussi horizontalement.
+
+11.16. **Échelle d'affichage fine des widgets** : le réglage `echelle` d'un widget n'est plus une liste fixe. La modale de configuration propose un curseur de **0,50× à 4× par pas de 0,05×** avec boutons − / + et valeur en clair (« 1,10× »). Les anciennes valeurs (`1`, `1.25`, `1.5`, `2`, `2.5`, `3`, `4`) restent valables et le défaut 1× ne change pas le rendu. Le rendu TV pose `--ws` en style inline sur `.dashboard-widget` avec une classe `widget-scale-<valeur>` ; le sélecteur `[class*="widget-scale-"]` de `dashboard.css` reste le déclencheur des tailles (y compris `cqw` et les thèmes clair/sombre). L'aperçu `/slides` applique la même échelle et affiche un badge. La valeur est normalisée côté client (`normaliserEchelle` dans `utils.js`) et côté serveur (`normaliser_echelle` dans `routes/api_slides.py`) : nombre fini borné de 0,5 à 4, valeur invalide retombée sur 1.
