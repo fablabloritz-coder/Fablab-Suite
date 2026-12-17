@@ -139,6 +139,61 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('Terminé', html)
         self.assertEqual(titre_chauds(html), [])
 
+    # ── Filtre « missions avec service externe » ───────────────
+    def test_filtre_externes_groupe_par_service(self):
+        html = self._html('filtre_externes')
+        self.assertNotIn('Atelier interne', html)
+        self.assertIn('Rapport CMIL', html)
+        self.assertIn('Relance CMIL', html)
+        self.assertIn('Brochure Rectorat', html)
+        self.assertIn('missions-groupe', html)
+        self.assertIn('data-service="CMIL"', html)
+        self.assertIn('data-service="Rectorat"', html)
+        # Ordre des services : ordre de la liste Fabtrack, service CMIL d'abord.
+        self.assertLess(
+            html.index('data-service="CMIL"'),
+            html.index('data-service="Rectorat"'),
+        )
+        self.assertIn('--service-color:#75c4ed', html)
+        self.assertIn('--service-color:#fea087', html)
+        # Chaque groupe garde missions chaudes + tableau compact.
+        self.assertEqual(titre_chauds(html), ['Rapport CMIL'])
+        self.assertEqual(
+            sorted(titres_table(html)),
+            sorted(['Relance CMIL', 'Brochure Rectorat']),
+        )
+        self.assertIn('À faire 2', resume(html))
+        self.assertIn('En cours 1', resume(html))
+
+    def test_filtre_sans_externe_masque_les_services(self):
+        html = self._html('filtre_sans_externe')
+        self.assertEqual(html, self._html('option_desactivee'))
+
+    def test_filtre_externes_vide_message_dedie(self):
+        html = self._html('filtre_externes_vide')
+        self.assertIn('missions-empty', html)
+        self.assertIn("Aucune mission dépendante d'un service externe", html)
+        self.assertNotIn('missions-groupe', html)
+
+    def test_filtre_externes_prioritaire_sur_ancienne_option(self):
+        html = self._html('filtre_externes_prioritaire_sur_legacy')
+        self.assertIn('Rapport CMIL', html)
+        self.assertIn('Brochure Rectorat', html)
+        self.assertNotIn('Atelier interne', html)
+        self.assertIn('data-service="CMIL"', html)
+        self.assertIn('data-service="Rectorat"', html)
+
+    def test_filtre_inconnu_retombe_sur_toutes(self):
+        self.assertEqual(
+            self._html('filtre_inconnu_retombe_sur_toutes'),
+            self._html('defaut'),
+        )
+
+    def test_filtre_externes_respecte_nombre_max_global(self):
+        html = self._html('filtre_externes_nombre_max')
+        self.assertEqual(titres_table(html), ['CMIL un'])
+        self.assertIn('data-service="Rectorat"', html)
+
     # ── Bandeau des missions chaudes (Épinglées + Mix) ────────
     def test_epinglees_en_tete_puis_mix_complete(self):
         html = self._html('epinglees_prioritaires_mix')
@@ -289,14 +344,50 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('cat-neutre', html)
 
     # ── Auteur de la dernière étape ───────────────────────────
-    def test_auteur_etape_affiche_initiale_et_nom(self):
+    def test_auteur_etape_affiche_initiales_sans_nom_complet(self):
         html = self._html('auteur_etape')
         self.assertIn('mission--grande', html)
         self.assertIn('mission-avatar', html)
         self.assertIn('>AL<', html)
-        self.assertIn('Ada Lovelace', html)
-        self.assertIn('etape-auteur', html)
+        self.assertNotIn('etape-auteur', html)
+        self.assertNotIn('— Ada Lovelace', html)
+        self.assertIn('title="Ajoutée par Ada Lovelace"', html)
         self.assertIn('Relancé le service', html)
+
+    def test_photo_avatar_relative_prefixee_par_fabtrack(self):
+        html = self._html('etape_photo_avatar')
+        self.assertIn(
+            'src="http://fabtrack.local:5555/static/uploads/ada.png"', html
+        )
+        self.assertIn('mission-avatar-initiales', html)
+        self.assertIn('>AL<', html)
+        self.assertIn("classList.add('has-image')", html)
+        self.assertIn('onerror="this.remove()"', html)
+        self.assertNotIn('loading="lazy"', html)
+
+    def test_photo_avatar_utilise_url_de_la_source_choisie(self):
+        html = self._html('etape_photo_source')
+        self.assertIn(
+            'src="http://10.0.0.5:5555/static/uploads/ada.png"', html
+        )
+        self.assertNotIn('autre-source.local', html)
+
+    def test_photo_absolue_inchangee(self):
+        html = self._html('etape_photo_absolue')
+        self.assertIn('src="https://cdn.example.org/ada.png"', html)
+        self.assertNotIn('fabtrack.local', html)
+
+    def test_photo_absente_repli_initiales(self):
+        html = self._html('etape_sans_photo')
+        self.assertNotIn('<img', html)
+        self.assertIn('mission-avatar', html)
+        self.assertIn('>AL<', html)
+
+    def test_texte_long_conserve_entier_avec_infobulle(self):
+        html = self._html('etape_texte_long')
+        self.assertIn('Prévoir une copie du courrier au recteur', html)
+        self.assertIn('avant la fin de la semaine prochaine', html)
+        self.assertIn('class="etape-texte" title="Prévoir une copie', html)
 
     def test_etape_sans_auteur_garde_l_affichage_historique(self):
         self.assertNotIn('mission-avatar', self._html('defaut'))
@@ -326,12 +417,21 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
             if f"key: '{cle}'" in ligne
         ]
 
-    def test_option_dependances_presente_pour_les_deux_codes(self):
+    def test_option_filtre_dependances_presente_pour_les_deux_codes(self):
         for code in ('fabtrack_missions', 'missions'):
-            lignes = self._lignes_option(code, 'afficher_dependances')
-            self.assertTrue(lignes, f'option afficher_dependances absente de {code}')
-            self.assertIn("type: 'checkbox'", lignes[0])
-            self.assertIn('default: true', lignes[0])
+            bloc = bloc_definition(self.source, code)
+            self.assertRegex(
+                bloc, r"key: 'filtre_dependances'[^\n]*type: 'select'"
+            )
+            for valeur in (
+                "value: 'toutes'",
+                "value: 'externes'",
+                "value: 'sans_externe'",
+            ):
+                self.assertIn(valeur, bloc)
+            self.assertIn("default: 'toutes'", bloc)
+            # L'ancienne case à cocher est remplacée par le filtre à 3 choix.
+            self.assertNotIn("key: 'afficher_dependances'", bloc)
 
     def test_option_theme_presente_pour_les_deux_codes(self):
         for code in ('fabtrack_missions', 'missions'):
@@ -345,6 +445,7 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
 
     def test_template_lit_le_theme_et_pose_la_classe_attendue(self):
         self.assertIn('config.afficher_dependances', self.template)
+        self.assertIn('config.filtre_dependances', self.template)
         self.assertIn("config.get('theme') in ('clair', 'light') else 'sombre'", self.template)
         self.assertIn('fs-widget-theme-{{ theme }}', self.template)
         self.assertIn('data-widget-theme="{{ theme }}"', self.template)
@@ -382,6 +483,36 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         # Aucune couleur de fond codée en dur dans le CSS du widget Missions.
         style = self.template.split('<style>')[1].split('</style>')[0]
         self.assertNotRegex(style, r'background(?:-color)?:\s*#[0-9a-fA-F]{3,6}')
+
+    def test_colonne_etape_accepte_le_retour_a_la_ligne(self):
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        bloc = style.split('.widget-fabtrack-missions .missions-table .etape {')[1]
+        bloc = bloc.split('}')[0]
+        self.assertIn('white-space: normal', bloc)
+        self.assertNotIn('white-space: nowrap', bloc)
+        self.assertIn('-webkit-line-clamp: 3', style)
+        self.assertIn('overflow-wrap: anywhere', style)
+        self.assertIn('.missions-table .etape .etape-texte', style)
+
+    def test_avatar_photo_et_repli_initiales(self):
+        self.assertIn('.mission-avatar img', self.template)
+        self.assertIn('.mission-avatar.has-image img', self.template)
+        self.assertIn(
+            '.mission-avatar.has-image .mission-avatar-initiales', self.template
+        )
+        self.assertIn("has-image", self.template)
+        self.assertIn("classList.add(", self.template)
+        self.assertIn('onerror="this.remove()"', self.template)
+        self.assertNotIn('etape-auteur', self.template)
+
+    def test_styles_regroupement_par_service(self):
+        for selecteur in (
+            '.missions-groupe {',
+            '.missions-groupe-entete {',
+            '.mission-service-dot {',
+        ):
+            self.assertIn(selecteur, self.template)
+        self.assertIn('pill-service', self.template)
 
 
 if __name__ == '__main__':

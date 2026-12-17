@@ -1,0 +1,24 @@
+{
+  "label": "apres",
+  "repo": "E:\\Fablab-suite\\repo",
+  "captures": {},
+  "config": {
+    "filtreSelect": true,
+    "filtreValue": "toutes",
+    "filtreOptions": [
+      [
+        "toutes",
+        "Toutes les missions"
+      ],
+      [
+        "externes",
+        "Uniquement avec service externe"
+      ],
+      [
+        "sans_externe",
+        "Masquer celles avec service externe"
+      ]
+    ],
+    "legacyCheckbox": false
+  }
+}

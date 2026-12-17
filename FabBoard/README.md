@@ -636,6 +636,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.26.0 — 2026-12-17
+
+#### Widget Missions : avatar, retour à la ligne, filtre externe ; Horloge et Timer adaptatifs
+
+- Widget Missions : colonne Dernière étape avec photo ronde du préparateur (repli initiales + couleur si image absente), nom complet retiré (infobulle), retour à la ligne automatique dans le tableau et carte chaude limitée à 3 lignes.
+- Widget Missions : réglage « Missions avec service externe » (Toutes / Uniquement avec service externe / Masquer celles avec service externe) ; en mode unique, missions groupées par service dans l'ordre FabTrack avec pastille de service, missions chaudes et tableau conservés.
+- Widgets Horloge et Timer adaptatifs (requêtes de conteneur) : heure, date et compte à rebours lisibles sans débordement à la taille minimale x1 comme dans les grandes tuiles ; Timer en grille 2 × 2 dans les tuiles étroites.
+- FabBoard transmet l'URL de la source FabTrack au widget pour résoudre les chemins des photos de préparateurs.
+
+---
+
 ### v3.25.0 — 2026-12-17
 
 #### Widget Missions en disposition G et thème Clair/Sombre

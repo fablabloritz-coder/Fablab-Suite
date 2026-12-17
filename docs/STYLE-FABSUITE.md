@@ -202,13 +202,15 @@ puis la plus urgente, puis l'ordre de la liste reçue de FabTrack.
 de couleur), le titre en **19 px** (base TV), l'urgence si elle est renseignée
 (Urgente ou Haute), l'échéance (rouge en retard, jaune aujourd'hui ou dans
 7 jours, neutre au-delà), la description sur 2 lignes au plus, la dernière
-étape avec son auteur (pastille d'initiales et nom), et l'icône épingle si la
-mission est épinglée.
+étape avec l'avatar de son auteur (photo ronde ou initiales en repli, sans nom
+affiché) sur 3 lignes au plus, et l'icône épingle si la mission est épinglée.
 
 11.7. **Tableau compact** : colonnes **Mission, Catégorie, État, Dernière
 étape, Retard**. La colonne État porte le statut (À faire, En cours, Terminé)
 et l'urgence. La colonne Retard porte le retard, l'échéance proche ou la date
-neutre, et « — » sans échéance. Les missions du bandeau ne sont jamais
+neutre, et « — » sans échéance. Le texte de la dernière étape revient à la
+ligne automatiquement dans sa colonne, sans troncature à une ligne ni
+débordement horizontal du tableau. Les missions du bandeau ne sont jamais
 répétées dans le tableau. Le réglage `nombre_max` limite le nombre de lignes
 du tableau.
 
@@ -233,4 +235,38 @@ les contrastes de la maquette G (fond `#191d24`, sections `#101318`, cartes
 `--fs-w-*` définis dans `FabBoard/static/css/widgets-theme.css`. Un widget
 n'écrit aucune couleur de fond en dur ; il suffit de poser la classe pour
 hériter des deux thèmes. La feuille est chargée par le tableau de bord et la
-page Slides.
+page Slides. Seul le widget Missions pose cette classe pour l'instant ; les
+widgets Horloge et Timer gardent leur fond sombre d'origine.
+
+11.11. **Avatar de l'auteur de la dernière étape** : l'avatar est une pastille
+ronde de 20 px, bordure et anneau de couleur conservés. Si
+`derniere_etape_auteur_image` est fourni par FabTrack, la photo du préparateur
+remplace les initiales ; un chemin relatif est résolu avec l'URL de la source
+FabTrack (`source_url` du cache, exposé par `sync_worker.py`), une URL absolue
+ou `data:` est gardée telle quelle. Si l'image est absente ou ne se charge pas,
+les initiales sur code de couleur restent affichées. Le nom complet du
+préparateur n'est plus écrit dans la ligne : il reste seulement dans
+l'infobulle `title` de l'avatar.
+
+11.12. **Filtre des dépendances externes** : la configuration du widget
+propose `filtre_dependances` avec trois valeurs : `toutes` (défaut), `externes`
+(uniquement les missions dont `depend_service_externe` vaut vrai) et
+`sans_externe` (masquer ces missions). L'ancienne clé `afficher_dependances`
+reste lue en repli pour les slides existantes (`false` équivaut à
+`sans_externe`, sinon `toutes`) ; `filtre_dependances` est prioritaire. En mode
+`externes`, les missions sont regroupées par service dans l'ordre de la liste
+FabTrack : chaque groupe porte une pastille de service (point et nom, couleur
+du service) et conserve la logique complète du widget (bandeau des missions
+chaudes et tableau compact). Le quota `nombre_max` s'applique au total des
+lignes du tableau, tous groupes confondus. Sans mission externe, le message
+« Aucune mission dépendante d'un service externe » remplace le contenu.
+
+11.13. **Widgets Horloge et Timer adaptatifs** : les deux widgets sont des
+conteneurs de requête (`container-type: size`) et dimensionnent leurs textes et
+espaces en `cqw` / `cqh`, sans taille minimale fixe de 48 ou 72 px. Dans une
+tuile basse (hauteur ≤ 190 px), l'Horloge masque le badge et le pied ; dans une
+tuile étroite (largeur ≤ 260 px), elle masque le badge. Le Timer passe en
+grille 2 × 2 sans séparateurs sous 330 px de large, masque la puce « compte à
+rebours » sous 220 px de haut et la date cible sous 170 px de haut. Les deux
+widgets restent lisibles à la taille minimale x1 comme dans les grandes
+tuiles, sans débordement ni texte tronqué.

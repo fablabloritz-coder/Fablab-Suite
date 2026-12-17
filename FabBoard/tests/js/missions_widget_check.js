@@ -37,7 +37,8 @@ function echapper(valeur) {
         .replace(/>/g, '&gt;');
 }
 
-function executer(config, missions) {
+function executer(config, missions, options) {
+    options = options || {};
     const script = extraireScript(source)
         .replace(/\{\{\s*widget_id\s*\}\}/g, 'check')
         .replace(/\{\{\s*config\s*\|\s*tojson\s*\|\s*safe\s*\}\}/g, JSON.stringify(config));
@@ -80,10 +81,19 @@ function executer(config, missions) {
         dispatchEvent: function () {},
     };
 
+    const donneesStore = Object.assign({ missions: missions }, options.data || {});
+    const sourceStore = options.source
+        ? Object.assign({ missions: missions }, options.source)
+        : null;
     const fauxWindow = {
         FabBoardStore: {
-            data: { missions: missions },
-            getSource: function () { return null; },
+            data: donneesStore,
+            getSource: function (id) {
+                if (sourceStore && String(id) === String(options.source_id)) {
+                    return sourceStore;
+                }
+                return null;
+            },
         },
     };
 
@@ -148,7 +158,7 @@ const scenarios = {
             mission({ id: 2, titre: 'Archive interne', statut: 'termine' }),
         ],
     },
-    // Auteur de la derniere etape : initiales, anneau et nom complet.
+    // Auteur de la derniere etape : initiales, anneau et nom en infobulle.
     auteur_etape: {
         config: {},
         missions: [
@@ -174,6 +184,125 @@ const scenarios = {
                 derniere_etape_texte: 'Relancé le service',
                 derniere_etape_auteur_nom: 'Ada "AL" Lovelace',
             }),
+        ],
+    },
+    // Photo du preparateur : chemin relatif Fabtrack prefixe par l'URL source.
+    etape_photo_avatar: {
+        config: {},
+        data: { fabtrack_url: 'http://fabtrack.local:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
+            }),
+        ],
+    },
+    // Source choisie dans le widget : son URL propre sert de base.
+    etape_photo_source: {
+        config: { source_id: 2 },
+        source_id: 2,
+        source: { source_url: 'http://10.0.0.5:5555' },
+        data: { fabtrack_url: 'http://autre-source.local:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
+            }),
+        ],
+    },
+    // URL absolue gardee telle quelle, sans prefixe.
+    etape_photo_absolue: {
+        config: {},
+        data: { fabtrack_url: 'http://fabtrack.local:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: 'https://cdn.example.org/ada.png',
+            }),
+        ],
+    },
+    // Photo absente : repli sur les initiales et le code couleur.
+    etape_sans_photo: {
+        config: {},
+        data: { fabtrack_url: 'http://fabtrack.local:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '',
+            }),
+        ],
+    },
+    etape_texte_long: {
+        config: {},
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                derniere_etape_texte: 'Prévoir une copie du courrier au recteur et relancer le secrétariat du lycée pour obtenir le retour signé avant la fin de la semaine prochaine',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+            }),
+        ],
+    },
+    // Filtre des dependances externes et regroupement par service.
+    filtre_externes: {
+        config: { filtre_dependances: 'externes' },
+        missions: [
+            mission({
+                id: 1, titre: 'Rapport CMIL', service_id: 7, service_nom: 'CMIL',
+                service_couleur: '#75c4ed', priorite: 2, depend_service_externe: 1,
+            }),
+            mission({ id: 2, titre: 'Atelier interne' }),
+            mission({
+                id: 3, titre: 'Brochure Rectorat', statut: 'en_cours', service_id: 8,
+                service_nom: 'Rectorat', service_couleur: '#fea087', depend_service_externe: 1,
+            }),
+            mission({
+                id: 4, titre: 'Relance CMIL', service_id: 7, service_nom: 'CMIL',
+                service_couleur: '#75c4ed', depend_service_externe: 1,
+            }),
+        ],
+    },
+    filtre_sans_externe: {
+        config: { filtre_dependances: 'sans_externe' },
+        missions: missionsMixte,
+    },
+    filtre_externes_vide: {
+        config: { filtre_dependances: 'externes' },
+        missions: [mission({ id: 1, titre: 'Atelier interne' })],
+    },
+    filtre_externes_prioritaire_sur_legacy: {
+        config: { filtre_dependances: 'externes', afficher_dependances: false },
+        missions: missionsMixte,
+    },
+    filtre_inconnu_retombe_sur_toutes: {
+        config: { filtre_dependances: 'inconnu' },
+        missions: missionsMixte,
+    },
+    filtre_externes_nombre_max: {
+        config: { filtre_dependances: 'externes', nombre_max: 1 },
+        missions: [
+            mission({ id: 1, titre: 'CMIL un', service_id: 7, service_nom: 'CMIL' }),
+            mission({ id: 2, titre: 'CMIL deux', service_id: 7, service_nom: 'CMIL' }),
+            mission({ id: 3, titre: 'Rectorat un', service_id: 8, service_nom: 'Rectorat' }),
         ],
     },
 
@@ -305,7 +434,12 @@ const scenarios = {
 
 const sortie = { scenarios: {} };
 for (const nom of Object.keys(scenarios)) {
-    sortie.scenarios[nom] = executer(scenarios[nom].config, scenarios[nom].missions);
+    const scenario = scenarios[nom];
+    sortie.scenarios[nom] = executer(scenario.config, scenario.missions, {
+        data: scenario.data,
+        source: scenario.source,
+        source_id: scenario.source_id,
+    });
 }
 
 process.stdout.write(JSON.stringify(sortie));

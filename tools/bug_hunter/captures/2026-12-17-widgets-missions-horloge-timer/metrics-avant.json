@@ -1,0 +1,886 @@
+{
+  "label": "avant",
+  "repo": "C:\\Users\\natah\\AppData\\Local\\Temp\\tmp.VgkJduuWhM\\before",
+  "captures": {
+    "01-missions-sombre-1440x900": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1412,
+          "h": 872,
+          "scrollW": 1412,
+          "clientW": 1412,
+          "scrollH": 872,
+          "clientH": 872,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1378,
+            "corpsLargeur": 1412
+          }
+        }
+      ]
+    },
+    "02-missions-clair-1440x900": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1412,
+          "h": 872,
+          "scrollW": 1412,
+          "clientW": 1412,
+          "scrollH": 872,
+          "clientH": 872,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1378,
+            "corpsLargeur": 1412
+          }
+        }
+      ]
+    },
+    "03-missions-externes-sombre-1440x900": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1412,
+          "h": 872,
+          "scrollW": 1412,
+          "clientW": 1412,
+          "scrollH": 872,
+          "clientH": 872,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1378,
+            "corpsLargeur": 1412
+          }
+        }
+      ]
+    },
+    "04-missions-externes-clair-1440x900": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1412,
+          "h": 872,
+          "scrollW": 1412,
+          "clientW": 1412,
+          "scrollH": 872,
+          "clientH": 872,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1378,
+            "corpsLargeur": 1412
+          }
+        }
+      ]
+    },
+    "05-horloge-timer-steven-sombre-1920x1080": {
+      "viewport": {
+        "w": 1920,
+        "h": 1080
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1484,
+          "h": 1052,
+          "scrollW": 1484,
+          "clientW": 1484,
+          "scrollH": 1052,
+          "clientH": 1052,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1451,
+            "corpsLargeur": 1484
+          }
+        },
+        {
+          "code": "horloge",
+          "w": 393,
+          "h": 173,
+          "scrollW": 453,
+          "clientW": 393,
+          "scrollH": 237,
+          "clientH": 173,
+          "outOfBounds": [
+            {
+              "cls": "horloge-container",
+              "right": 0,
+              "bottom": 65
+            },
+            {
+              "cls": "horloge-badge",
+              "right": -112,
+              "bottom": -179
+            },
+            {
+              "cls": "bi bi-clock-fill",
+              "right": -255,
+              "bottom": -184
+            },
+            {
+              "cls": "horloge-heure",
+              "right": 60,
+              "bottom": -5
+            },
+            {
+              "cls": "horloge-bottom",
+              "right": -20,
+              "bottom": 35
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:31",
+            "heureFont": "120px",
+            "dateFont": "20px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 393,
+          "h": 255,
+          "scrollW": 393,
+          "clientW": 393,
+          "scrollH": 265,
+          "clientH": 255,
+          "outOfBounds": [],
+          "timer": {
+            "display": "flex",
+            "valeurFont": "64px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "06-horloge-timer-steven-clair-1920x1080": {
+      "viewport": {
+        "w": 1920,
+        "h": 1080
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1484,
+          "h": 1052,
+          "scrollW": 1484,
+          "clientW": 1484,
+          "scrollH": 1052,
+          "clientH": 1052,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1451,
+            "corpsLargeur": 1484
+          }
+        },
+        {
+          "code": "horloge",
+          "w": 393,
+          "h": 173,
+          "scrollW": 453,
+          "clientW": 393,
+          "scrollH": 237,
+          "clientH": 173,
+          "outOfBounds": [
+            {
+              "cls": "horloge-container",
+              "right": 0,
+              "bottom": 65
+            },
+            {
+              "cls": "horloge-badge",
+              "right": -112,
+              "bottom": -179
+            },
+            {
+              "cls": "bi bi-clock-fill",
+              "right": -255,
+              "bottom": -184
+            },
+            {
+              "cls": "horloge-heure",
+              "right": 60,
+              "bottom": -5
+            },
+            {
+              "cls": "horloge-bottom",
+              "right": -20,
+              "bottom": 35
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:32",
+            "heureFont": "120px",
+            "dateFont": "20px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 393,
+          "h": 255,
+          "scrollW": 393,
+          "clientW": 393,
+          "scrollH": 265,
+          "clientH": 255,
+          "outOfBounds": [],
+          "timer": {
+            "display": "flex",
+            "valeurFont": "64px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "07-horloge-timer-steven-sombre-1440x900": {
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "widgets": [
+        {
+          "code": "fabtrack_missions",
+          "w": 1105,
+          "h": 872,
+          "scrollW": 1105,
+          "clientW": 1105,
+          "scrollH": 872,
+          "clientH": 872,
+          "missions": {
+            "imgs": [],
+            "etapes": [
+              {
+                "texte": "Attente du devis du fournisseur pou",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Script planifié ajouté sur le poste",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Modèle fait sur Fusion360, plus qu’",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Problème avec FOG n’arrive pas à dé",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Commande de la buse de rechange pas",
+                "h": 17,
+                "lh": "16.5px"
+              },
+              {
+                "texte": "Préparation du master atelier en at",
+                "h": 17,
+                "lh": "16.5px"
+              }
+            ],
+            "hotEtapes": [
+              {
+                "texte": "Relancé le secrétariat du lycée pou",
+                "h": 16
+              },
+              {
+                "texte": "Contrôle dimensionnel terminé ; piè",
+                "h": 16
+              },
+              {
+                "texte": "Prévoir une copie du courrier au re",
+                "h": 16
+              }
+            ],
+            "groupes": [],
+            "auteursAffiches": 9,
+            "tableauLargeur": 1071,
+            "corpsLargeur": 1105
+          }
+        },
+        {
+          "code": "horloge",
+          "w": 292,
+          "h": 142,
+          "scrollW": 392,
+          "clientW": 292,
+          "scrollH": 235,
+          "clientH": 142,
+          "outOfBounds": [
+            {
+              "cls": "horloge-container",
+              "right": 0,
+              "bottom": 92
+            },
+            {
+              "cls": "horloge-badge",
+              "right": -61,
+              "bottom": -177
+            },
+            {
+              "cls": "bi bi-clock-fill",
+              "right": -204,
+              "bottom": -181
+            },
+            {
+              "cls": "horloge-top",
+              "right": -20,
+              "bottom": -105
+            },
+            {
+              "cls": "horloge-date",
+              "right": -20,
+              "bottom": -105
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:33",
+            "heureFont": "115.2px",
+            "dateFont": "20px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 292,
+          "h": 210,
+          "scrollW": 292,
+          "clientW": 292,
+          "scrollH": 288,
+          "clientH": 210,
+          "outOfBounds": [
+            {
+              "cls": "timer-content",
+              "right": -16,
+              "bottom": 61
+            },
+            {
+              "cls": "timer-chip",
+              "right": -62,
+              "bottom": -245
+            },
+            {
+              "cls": "bi bi-hourglass-split",
+              "right": -206,
+              "bottom": -249
+            },
+            {
+              "cls": "H3",
+              "right": -16,
+              "bottom": -168
+            },
+            {
+              "cls": "timer-display",
+              "right": -16,
+              "bottom": 36
+            }
+          ],
+          "timer": {
+            "display": "grid",
+            "valeurFont": "57.6px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "08-horloge-timer-min-sombre-1280x720": {
+      "viewport": {
+        "w": 1280,
+        "h": 720
+      },
+      "widgets": [
+        {
+          "code": "horloge",
+          "w": 302,
+          "h": 339,
+          "scrollW": 370,
+          "clientW": 302,
+          "scrollH": 339,
+          "clientH": 339,
+          "outOfBounds": [
+            {
+              "cls": "horloge-heure",
+              "right": 68,
+              "bottom": -99
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:35",
+            "heureFont": "102.4px",
+            "dateFont": "17.92px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 302,
+          "h": 339,
+          "scrollW": 302,
+          "clientW": 302,
+          "scrollH": 345,
+          "clientH": 339,
+          "outOfBounds": [],
+          "timer": {
+            "display": "grid",
+            "valeurFont": "51.2px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "09-horloge-timer-min-clair-1280x720": {
+      "viewport": {
+        "w": 1280,
+        "h": 720
+      },
+      "widgets": [
+        {
+          "code": "horloge",
+          "w": 302,
+          "h": 339,
+          "scrollW": 370,
+          "clientW": 302,
+          "scrollH": 339,
+          "clientH": 339,
+          "outOfBounds": [
+            {
+              "cls": "horloge-heure",
+              "right": 68,
+              "bottom": -99
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:36",
+            "heureFont": "102.4px",
+            "dateFont": "17.92px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 302,
+          "h": 339,
+          "scrollW": 302,
+          "clientW": 302,
+          "scrollH": 345,
+          "clientH": 339,
+          "outOfBounds": [],
+          "timer": {
+            "display": "grid",
+            "valeurFont": "51.2px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "10-horloge-timer-min-sombre-1024x768": {
+      "viewport": {
+        "w": 1024,
+        "h": 768
+      },
+      "widgets": [
+        {
+          "code": "horloge",
+          "w": 238,
+          "h": 363,
+          "scrollW": 294,
+          "clientW": 238,
+          "scrollH": 363,
+          "clientH": 363,
+          "outOfBounds": [
+            {
+              "cls": "horloge-heure",
+              "right": 56,
+              "bottom": -123
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:37",
+            "heureFont": "81.92px",
+            "dateFont": "14.336px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 238,
+          "h": 363,
+          "scrollW": 238,
+          "clientW": 238,
+          "scrollH": 363,
+          "clientH": 363,
+          "outOfBounds": [],
+          "timer": {
+            "display": "grid",
+            "valeurFont": "40.96px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    },
+    "11-horloge-timer-min-3x2-sombre-1280x720": {
+      "viewport": {
+        "w": 1280,
+        "h": 720
+      },
+      "widgets": [
+        {
+          "code": "horloge",
+          "w": 408,
+          "h": 339,
+          "scrollW": 422,
+          "clientW": 408,
+          "scrollH": 339,
+          "clientH": 339,
+          "outOfBounds": [
+            {
+              "cls": "horloge-heure",
+              "right": 15,
+              "bottom": -99
+            }
+          ],
+          "horloge": {
+            "heure": "11:30:39",
+            "heureFont": "102.4px",
+            "dateFont": "17.92px",
+            "badgeVisible": true
+          }
+        },
+        {
+          "code": "timer",
+          "w": 408,
+          "h": 339,
+          "scrollW": 408,
+          "clientW": 408,
+          "scrollH": 339,
+          "clientH": 339,
+          "outOfBounds": [],
+          "timer": {
+            "display": "flex",
+            "valeurFont": "51.2px",
+            "chipVisible": true,
+            "jours": "50"
+          }
+        }
+      ]
+    }
+  },
+  "config": {
+    "filtreSelect": false,
+    "filtreValue": null,
+    "filtreOptions": [],
+    "legacyCheckbox": true
+  }
+}

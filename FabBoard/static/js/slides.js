@@ -1509,7 +1509,11 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
-            { key: 'afficher_dependances', label: "Afficher les missions dépendantes d'un service", type: 'checkbox', default: true },
+            { key: 'filtre_dependances', label: 'Missions avec service externe', type: 'select', options: [
+                { value: 'toutes', label: 'Toutes les missions' },
+                { value: 'externes', label: 'Uniquement avec service externe' },
+                { value: 'sans_externe', label: 'Masquer celles avec service externe' }
+            ], default: 'toutes' },
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
@@ -1652,7 +1656,11 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
-            { key: 'afficher_dependances', label: "Afficher les missions dépendantes d'un service", type: 'checkbox', default: true },
+            { key: 'filtre_dependances', label: 'Missions avec service externe', type: 'select', options: [
+                { value: 'toutes', label: 'Toutes les missions' },
+                { value: 'externes', label: 'Uniquement avec service externe' },
+                { value: 'sans_externe', label: 'Masquer celles avec service externe' }
+            ], default: 'toutes' },
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }

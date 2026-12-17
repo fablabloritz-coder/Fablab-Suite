@@ -829,15 +829,15 @@ html {
     padding: calc(0.5rem * var(--ws));
 }
 
-/* --- Horloge : multiplier les clamp() --- */
+/* --- Horloge : tailles adaptées à la tuile (cqw/cqh), plafonnées pour ne jamais déborder --- */
 .dashboard-widget[class*="widget-scale-"] .horloge-heure {
-    font-size: clamp(calc(48px * var(--ws)), calc(8 * var(--lw, 1vw) * var(--ws)), calc(120px * var(--ws))) !important;
+    font-size: clamp(16px, min(calc(18.5cqw), calc(40cqh), calc(120px * var(--ws, 1))), calc(120px * var(--ws, 1))) !important;
 }
 .dashboard-widget[class*="widget-scale-"] .horloge-date {
-    font-size: clamp(calc(13px * var(--ws)), calc(1.4 * var(--lw, 1vw) * var(--ws)), calc(20px * var(--ws))) !important;
+    font-size: clamp(11px, min(calc(3.4cqw), calc(8.5cqh), calc(20px * var(--ws, 1))), calc(20px * var(--ws, 1))) !important;
 }
 .dashboard-widget[class*="widget-scale-"] .horloge-info {
-    font-size: clamp(calc(10px * var(--ws)), calc(1 * var(--lw, 1vw) * var(--ws)), calc(14px * var(--ws))) !important;
+    font-size: clamp(9px, min(calc(2.2cqw), calc(5cqh), calc(14px * var(--ws, 1))), calc(14px * var(--ws, 1))) !important;
 }
 
 /* --- Météo : multiplier les clamp() --- */
@@ -1020,54 +1020,65 @@ html {
 
 /* ========== WIDGET TIMER ========== */
 .widget-timer {
+    position: relative;
+    overflow: hidden;
+    height: 100%;
+    width: 100%;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 100%;
     text-align: center;
-    padding: 1rem;
+    padding: clamp(0.35rem, 1.5vmin, 1rem);
+    container-type: size;
+    container-name: timer;
 }
 .widget-timer h3 {
-    font-size: calc(1.1rem * var(--ws, 1));
-    margin-bottom: 0.8em;
+    font-size: clamp(11px, min(calc(1.1rem * var(--ws, 1)), 6.5cqw, 9.5cqh), calc(1.6rem * var(--ws, 1)));
+    margin: 0;
+    padding: 0;
+    border: 0;
     color: #e2e8f0;
     font-weight: 600;
+    line-height: 1.15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4em;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
 }
 .timer-display {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.3em;
+    gap: clamp(0.1rem, 1cqw, 0.3em);
+    width: 100%;
+    min-width: 0;
 }
 .timer-unit {
     display: flex;
     flex-direction: column;
     align-items: center;
+    min-width: 0;
 }
 .timer-value {
-    font-size: clamp(calc(28px * var(--ws, 1)), calc(4 * var(--lw, 1vw) * var(--ws, 1)), calc(64px * var(--ws, 1)));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
     color: #f1f5f9;
 }
 .timer-label {
-    font-size: calc(0.65rem * var(--ws, 1));
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: #94a3b8;
     margin-top: 0.15em;
 }
 .timer-sep {
-    font-size: clamp(calc(20px * var(--ws, 1)), calc(3 * var(--lw, 1vw) * var(--ws, 1)), calc(48px * var(--ws, 1)));
     font-weight: 700;
     color: #475569;
-    padding-bottom: 1em;
+    line-height: 1;
 }
 .timer-target-date {
-    margin-top: 0.6em;
-    font-size: calc(0.75rem * var(--ws, 1));
     color: #64748b;
 }
 .timer-expired .timer-value {
