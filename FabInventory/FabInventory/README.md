@@ -308,6 +308,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.23.5 — 2026-12-17
+
+#### Socle d'accès fiabilisé et horodatage du mot de passe admin
+
+- Socle partagé fabsuite_core : un brouillon restauré puis validé après connexion admin ne renvoie plus de faux refus CSRF ; le déverrouillage admin de 30 minutes est porté par le cookie commun signé et le navigateur rejoue les requêtes en attente sans rouvrir le dialogue.
+- Migration 19 : horodatage auth_epoch_changed_at du dernier changement de mot de passe admin (écrit par la réinitialisation et suite_admin) ; un cookie commun émis avant le changement est refusé, un cookie émis après est accepté sur les cinq applications.
+
+---
+
 ### v2.23.4 — 2026-12-16
 
 #### Socle partagé : drapeau Pronote désactivé par défaut

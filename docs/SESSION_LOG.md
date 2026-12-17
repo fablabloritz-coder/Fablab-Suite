@@ -6,6 +6,24 @@ action imperative.
 
 ---
 
+## 2026-12-17 — Livraison stable : missions chaudes épinglées, widget Missions et socle d'accès
+
+**Objectif** : livrer en stable la bêta validée (PR #411, #412, #414) : missions épinglées, widget Missions en disposition G avec thème Clair/Sombre, correctifs CSRF et déverrouillage admin.
+
+**Fait**
+- Fabtrack 2.30.0 : colonne `epingle` (migration idempotente), API et bascule accessible dans la vue Missions et la fenêtre de détail.
+- FabBoard 3.25.0 : widget Missions en disposition G (bandeau de 1 à 3 missions chaudes et tableau compact) et réglage Clair/Sombre par widget (défaut Sombre), jetons dans `static/css/widgets-theme.css`, guideline `docs/STYLE-FABSUITE.md` §11.
+- Socle d'accès commun (FabHome 1.45.5, PretGo 1.38.5, FabInventory 2.23.5) : plus de faux refus CSRF après connexion sur un brouillon restauré ; déverrouillage admin de 30 minutes porté par le cookie commun et rejeu des requêtes sans nouveau dialogue ; migration 19 `auth_epoch_changed_at` côté FabInventory.
+- Notes de version, changelogs README et tableau des versions du README racine synchronisés.
+
+**Vérifié**
+- Contrôles locaux (notes en attente, changelogs, tests racine ciblés) et CI de la PR `beta` → `main` ; tags `<app>-vX.Y.Z` et releases GitHub publiés par `Auto release`, sans tag rétroactif.
+
+**Limites**
+- Aucun déploiement serveur : la stable du lycée se met à jour depuis le GUI.
+
+**Prochaine action** : mettre à jour la stable au lycée depuis le GUI, puis contrôler les cinq versions affichées.
+
 ## 2026-12-16 — Slides FabBoard : plus de redemande du mot de passe admin à chaque modification
 
 **Objectif** : une fois l'admin déverrouillé pour les réglages, enchaîner ajout, édition, réordonnancement et suppression de slides sans redemander le mot de passe à chaque changement, jusqu'à la fin de la fenêtre de 30 min ; les autres actions protégées et l'accès non déverrouillé restent inchangés.

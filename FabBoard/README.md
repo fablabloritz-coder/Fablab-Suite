@@ -636,6 +636,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.25.0 — 2026-12-17
+
+#### Widget Missions en disposition G et thème Clair/Sombre
+
+- Widget Missions : bandeau adaptatif de 1 à 3 missions chaudes (Épinglées + Mix : retard ou échéance à 7 jours, échéance à 30 jours, Urgente, Haute ; égalités départagées par retard, urgence puis ordre de la liste) et tableau compact Mission, Catégorie, État, Dernière étape, Retard, sans doublon, missions terminées exclues.
+- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css, appliqués au seul widget Missions. Guideline : docs/STYLE-FABSUITE.md §11.
+- Slides : le déverrouillage admin de 30 minutes n'est plus redemandé à chaque ajout, modification, réordonnancement ou suppression ; les requêtes en attente après une confirmation rejouent sans nouveau dialogue.
+- Socle partagé : plus de faux refus CSRF après connexion admin sur un brouillon restauré ; copies alignées.
+
+---
+
 ### v3.24.4 — 2026-12-16
 
 #### Widgets Pronote masqués par défaut

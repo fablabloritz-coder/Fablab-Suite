@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.45.4"
+APP_VERSION = "1.45.5"
 
 
 def get_current_profile_id():

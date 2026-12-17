@@ -22,13 +22,13 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.44.2 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.27.2 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.37.2 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.23.2 |
-| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.22.2 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.45.5 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.30.0 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.38.5 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.25.0 |
+| FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.23.5 |
 
-Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 15/12/2026. Les tags et les
+Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 17/12/2026. Les tags et les
 releases correspondants existent pour ces cinq versions.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
