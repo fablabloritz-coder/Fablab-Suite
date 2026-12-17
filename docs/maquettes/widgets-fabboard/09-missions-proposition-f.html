@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="clair">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maquette — Missions, proposition F : une colonne par catégorie</title>
+<link rel="stylesheet" href="../../../FabBoard/static/css/bootstrap-icons.css">
+<link rel="stylesheet" href="charte.css">
+</head>
+<body class="doc-page app-board">
+<div class="doc-feuille">
+    <div class="doc-entete">
+        <div>
+            <p class="doc-sur">Proposition F · FabBoard · Widget Missions</p>
+            <h1 class="doc-titre">Proposition F — Une colonne par catégorie</h1>
+            <p class="doc-sous-titre">Au lieu de « À faire / En cours », une colonne par catégorie : Maintenance, Approvisionnement, Formation, Organisation, Sans catégorie. Chaque carte garde son état, son badge de retard et son auteur. <strong>Version par catégorie et non par personne</strong> : les données d'essai ne donnent un auteur que pour 2 missions sur 10 (Préparateur A et B), donc des colonnes par personne donneraient 1 / 1 / 8. Mêmes données que la capture de Steven, doublon compris. Autres dispositions : <a href="03-missions-avant-apres.html">A</a>, <a href="05-missions-proposition-b.html">B</a>, <a href="06-missions-proposition-c.html">C</a>, <a href="07-missions-proposition-d.html">D</a>, <a href="08-missions-proposition-e.html">E</a> et <a href="10-missions-proposition-g.html">G</a>.</p>
+        </div>
+        <a class="doc-retour" href="index.html">← Planche</a>
+    </div>
+
+    <div class="choix" style="grid-template-columns:1fr 1fr; margin-bottom:14px">
+        <div class="choix-item"><h3><i class="bi bi-check2-circle"></i> Ce qu'elle apporte</h3><p>On voit d'un coup ce qui pèse sur chaque domaine. Le doublon « Réparer imprimante Ender 3 » devient évident : il tombe dans deux colonnes différentes (Maintenance et Approvisionnement), avec deux auteurs distincts.</p></div>
+        <div class="choix-item"><h3><i class="bi bi-dash-circle"></i> Ce qu'elle coûte</h3><p>Les colonnes sont très inégales avec ces données d'essai : 4 catégories à 1 carte et « Sans catégorie » à 6 cartes. L'état « À faire / En cours » n'est plus visible par colonne, il faut lire la pastille de chaque carte.</p></div>
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-avant">Avant</span> Capture réelle de Steven — widget Missions actuel (données d'essai)</div>
+    <div class="cadre-avant" style="margin-bottom:22px">
+        <img src="assets/missions-avant-capture-steven.png" alt="Widget Missions actuel : capture de Steven">
+    </div>
+
+    <div class="compare-titre"><span class="doc-tag doc-tag-apres">Après</span> Proposition F — une colonne par catégorie (les données ne permettent pas les colonnes par personne)</div>
+    <div class="board-shot">
+        <section class="fs-widget missions-widget" style="border-radius:0;border:0">
+            <div class="fs-widget-entete">
+                <i class="bi bi-check2-square"></i>
+                <span class="fs-widget-titre">Missions</span>
+                <div class="missions-resume">
+                    <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire 7</span>
+                    <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours 3</span>
+                    <span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill"></i> En retard 10</span>
+                </div>
+            </div>
+            <div class="missions-colonnes-cat">
+
+                <div class="missions-colonne cat-maintenance" style="--col-fg: var(--cat-strong)">
+                    <div class="missions-colonne-entete"><i class="bi bi-wrench-adjustable"></i> Maintenance <span class="missions-colonne-compte">1</span></div>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (276 j)</span>
+                        </div>
+                        <div class="mission-titre">Réparer imprimante Ender 3</div>
+                        <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                        <div class="mission-etape">
+                            <span class="mission-avatar" style="--avatar-color:#0369a1">PA</span>
+                            <i class="bi bi-clock-history"></i>
+                            <span class="etape-texte">16/12 20:49 · nouvelle étape</span>
+                            <span class="etape-auteur">— Préparateur A</span>
+                        </div>
+                    </article>
+                </div>
+
+                <div class="missions-colonne cat-approvisionnement" style="--col-fg: var(--cat-strong)">
+                    <div class="missions-colonne-entete"><i class="bi bi-box-seam"></i> Approvisionnement <span class="missions-colonne-compte">1</span></div>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (276 j)</span>
+                        </div>
+                        <div class="mission-titre">Réparer imprimante Ender 3</div>
+                        <div class="mission-desc">Problème d'extrusion, vérifier le hotend et nettoyer la buse.</div>
+                        <div class="mission-etape">
+                            <span class="mission-avatar" style="--avatar-color:#6b21a8">PB</span>
+                            <i class="bi bi-clock-history"></i>
+                            <span class="etape-texte">16/12 20:56 · nouvelle étape 2</span>
+                            <span class="etape-auteur">— Préparateur B</span>
+                        </div>
+                    </article>
+                </div>
+
+                <div class="missions-colonne cat-formation" style="--col-fg: var(--cat-strong)">
+                    <div class="missions-colonne-entete"><i class="bi bi-mortarboard"></i> Formation <span class="missions-colonne-compte">1</span></div>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (273 j)</span>
+                        </div>
+                        <div class="mission-titre">Maintenance préventive CNC grande strato</div>
+                        <div class="mission-desc">Graissage, vérification alignements, calibrage axes.</div>
+                    </article>
+                </div>
+
+                <div class="missions-colonne cat-organisation" style="--col-fg: var(--cat-strong)">
+                    <div class="missions-colonne-entete"><i class="bi bi-people"></i> Organisation <span class="missions-colonne-compte">1</span></div>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (277 j)</span>
+                        </div>
+                        <div class="mission-titre">Commander filament PLA</div>
+                        <div class="mission-desc">Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.</div>
+                    </article>
+                </div>
+
+                <div class="missions-colonne cat-neutre" style="--col-fg: var(--cat-strong)">
+                    <div class="missions-colonne-entete"><i class="bi bi-tag"></i> Sans catégorie <span class="missions-colonne-compte">6</span></div>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (275 j)</span>
+                        </div>
+                        <div class="mission-titre">Inventaire stock papier</div>
+                        <div class="mission-desc">Compter les ramettes A4/A3 et cartouches d'encre.</div>
+                    </article>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (269 j)</span>
+                        </div>
+                        <div class="mission-titre">Calibrer thermofourmeuse</div>
+                        <div class="mission-desc">Vérifier températures et réglages vide.</div>
+                    </article>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-blue"><i class="bi bi-circle"></i> À faire</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (261 j)</span>
+                        </div>
+                        <div class="mission-titre">Mettre à jour documentation sécurité</div>
+                        <div class="mission-desc">Réviser consignes machines et affichage obligatoire.</div>
+                    </article>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (271 j)</span>
+                        </div>
+                        <div class="mission-titre">Formation découpe laser nouveaux élèves</div>
+                        <div class="mission-desc">Planifier session formation sécurité laser pour classe 2A.</div>
+                    </article>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (266 j)</span>
+                        </div>
+                        <div class="mission-titre">Installer nouveau logiciel CAO</div>
+                        <div class="mission-desc">Déployer Fusion 360 sur les postes étudiants.</div>
+                    </article>
+                    <article class="mission">
+                        <div class="mission-haut">
+                            <span class="fs-pill pill-coral"><i class="bi bi-play-circle"></i> En cours</span>
+                            <span class="fs-pill pill-red mission-retard"><i class="bi bi-calendar-x"></i> En retard (255 j)</span>
+                        </div>
+                        <div class="mission-titre">Organiser portes ouvertes FabLab</div>
+                        <div class="mission-desc">Préparer démonstrations et projets d'exposition.</div>
+                    </article>
+                </div>
+
+            </div>
+        </section>
+    </div>
+
+    <p class="doc-legende" style="margin:14px 0 0">Pourquoi par catégorie : sur les 10 missions d'essai, seules 2 portent un auteur (Préparateur A et Préparateur B). Des colonnes par personne donneraient donc 1 carte pour A, 1 pour B et 8 « sans auteur ». Le principe reste le même le jour où les missions sont assignées : une colonne par personne, avec le même badge de retard. Bouton <strong>Clair / Sombre</strong> en bas à droite.</p>
+</div>
+<script src="theme.js" defer></script>
+</body>
+</html>

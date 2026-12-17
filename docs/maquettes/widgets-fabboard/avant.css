@@ -1,0 +1,558 @@
+/* Maquette « avant » — reproduction du tableau de bord TV actuel de FabBoard.
+   Valeurs reprises de FabBoard/static/css/dashboard.css et des styles des
+   widgets (templates/widgets/*.html). Sert uniquement à la comparaison. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body.avant-tv {
+    background: #0b1120;
+    color: #e2e8f0;
+    overflow: hidden;
+    height: 100vh;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.avant-board {
+    width: 100%;
+    height: 100vh;
+    padding: 16px 16px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+}
+
+.avant-grille {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.avant-grille .w-compteurs { grid-column: 1; grid-row: 1; }
+.avant-grille .w-activites { grid-column: 2; grid-row: 1; }
+.avant-grille .w-stats { grid-column: 3; grid-row: 1; }
+.avant-grille .w-imprimantes { grid-column: 1; grid-row: 2; }
+.avant-grille .w-missions { grid-column: 2 / span 2; grid-row: 2; }
+
+.dashboard-widget {
+    background: #111827;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+.dashboard-widget > .widget {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: #e2e8f0;
+}
+
+.dashboard-widget h3 {
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.85rem 1.1rem 0.6rem;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-bottom: 1px solid #1e293b;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.dashboard-widget h3 i {
+    color: #818cf8;
+    font-size: 0.9rem;
+}
+
+.dashboard-widget h3 small {
+    font-size: 0.62em;
+    opacity: 0.7;
+    font-weight: 500;
+}
+
+/* Compteurs */
+.widget-compteurs .compteurs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+    padding: 0.8rem 1rem;
+    flex: 1;
+    align-content: stretch;
+}
+
+.compteur-item {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 0.7rem 0.5rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    container-type: inline-size;
+}
+
+.compteur-item--interventions { --compteur-color: #75c4ed; }
+.compteur-item--filament { --compteur-color: #caade5; }
+.compteur-item--surface { --compteur-color: #fea087; }
+.compteur-item--feuilles { --compteur-color: #f9dd70; }
+
+.compteur-value {
+    font-size: min(calc(1.7rem * 1.15), 19cqw);
+    font-weight: 700;
+    color: var(--compteur-color, #75c4ed);
+    line-height: 1.1;
+    margin-bottom: 0.3rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.compteur-label {
+    font-size: 0.66rem;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.compteur-label i {
+    color: var(--compteur-color, #75c4ed);
+    margin-right: 0.15rem;
+}
+
+.compteur-sub {
+    font-size: 0.6rem;
+    color: #64748b;
+    margin-top: 0.2rem;
+    line-height: 1.3;
+}
+
+/* Activités */
+.activites-list {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+}
+
+.activite-item {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-left: 3px solid var(--activite-color, #75c4ed);
+    border-radius: 6px;
+    padding: 0.62rem 0.85rem;
+}
+
+.activite-titre {
+    font-weight: 600;
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    margin-bottom: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.activite-titre .projet { color: #94a3b8; font-weight: 400; }
+
+.activite-type-dot {
+    display: inline-block;
+    width: 0.46rem;
+    height: 0.46rem;
+    border-radius: 50%;
+    margin-right: 0.1rem;
+}
+
+.activite-meta {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.72rem;
+    color: #94a3b8;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.activite-meta .badge {
+    font-size: 0.66rem;
+    padding: 0.2em 0.55em;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.activite-meta .date { color: #64748b; }
+
+/* Répartition */
+.fabtrack-repartition {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+}
+
+.fabtrack-repartition .type-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.45rem 0.65rem;
+    background: #0f172a;
+    border-radius: 6px;
+    border-left: 3px solid #818cf8;
+}
+
+.fabtrack-repartition .type-icon {
+    font-size: 1.15rem;
+    min-width: 1.7rem;
+    text-align: center;
+}
+
+.fabtrack-repartition .type-info { flex: 1; min-width: 0; }
+
+.fabtrack-repartition .type-name {
+    font-weight: 600;
+    color: #e2e8f0;
+    font-size: 0.82rem;
+}
+
+.fabtrack-repartition .type-bar {
+    height: 4px;
+    border-radius: 2px;
+    background: #1e293b;
+    margin-top: 3px;
+    overflow: hidden;
+}
+
+.fabtrack-repartition .type-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+.fabtrack-repartition .type-count {
+    font-weight: 700;
+    font-size: 1.05rem;
+    min-width: 2.3rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.fabtrack-repartition .total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0.65rem;
+    border-top: 1px solid #1e293b;
+    margin-top: 0.2rem;
+    font-size: 0.78rem;
+    color: #94a3b8;
+}
+
+.fabtrack-repartition .total-value {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #e2e8f0;
+}
+
+/* Imprimantes (état vide) */
+.widget-imprimantes .imprimantes-vide {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.78rem;
+    padding: 0.8rem;
+}
+
+.widget-imprimantes .imprimantes-vide .emoji {
+    font-size: 2rem;
+    margin-bottom: 0.2rem;
+}
+
+.widget-imprimantes .imprimantes-vide small {
+    color: #64748b;
+    font-size: 0.68rem;
+    max-width: 190px;
+    line-height: 1.4;
+}
+
+/* Missions — avant (valeurs du template fabtrack_missions.html) */
+.widget-fabtrack-missions {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    --ws: 1.25;
+}
+
+.widget-fabtrack-missions h3 { flex-shrink: 0; }
+
+.widget-fabtrack-missions .missions-kanban {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 0.45rem 0.45rem;
+}
+
+.widget-fabtrack-missions .missions-col {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.widget-fabtrack-missions .missions-col-header {
+    font-size: calc(0.7rem * var(--ws, 1));
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.4em 0.6em;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.widget-fabtrack-missions .missions-count {
+    margin-left: auto;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 0 0.45em;
+    border-radius: 9999px;
+    font-size: 0.85em;
+}
+
+.widget-fabtrack-missions .col-todo .missions-col-header { background: rgba(99, 102, 241, 0.15); color: #a5b4fc; }
+.widget-fabtrack-missions .col-doing .missions-col-header { background: rgba(249, 115, 22, 0.15); color: #fdba74; }
+
+.widget-fabtrack-missions .missions-col-body {
+    flex: 1;
+    overflow: hidden;
+    padding: 0.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.widget-fabtrack-missions .mission-card {
+    background: var(--mission-card-bg, rgba(255, 255, 255, 0.05));
+    border-radius: 6px;
+    padding: 0.4em 0.5em;
+    border-left: 4px solid transparent;
+}
+
+.widget-fabtrack-missions .mission-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    margin-bottom: 0.15em;
+}
+
+.widget-fabtrack-missions .mission-category {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    font-size: calc(0.56rem * var(--ws, 1));
+    font-weight: 700;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    border-radius: 9999px;
+    padding: 0.08em 0.45em;
+    color: #cbd5e1;
+    background: rgba(15, 23, 42, 0.25);
+}
+
+.widget-fabtrack-missions .mission-category-dot {
+    width: 0.52em;
+    height: 0.52em;
+    border-radius: 50%;
+    flex: 0 0 0.52em;
+}
+
+.widget-fabtrack-missions .mission-titre {
+    font-size: calc(0.72rem * var(--ws, 1));
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
+.widget-fabtrack-missions .mission-desc {
+    font-size: calc(0.63rem * var(--ws, 1));
+    color: #94a3b8;
+    margin-top: 0.15em;
+    line-height: 1.3;
+}
+
+.widget-fabtrack-missions .mission-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.3em;
+    margin-top: 0.15em;
+}
+
+.widget-fabtrack-missions .mission-step-body { min-width: 0; }
+
+.widget-fabtrack-missions .mission-step-author {
+    color: #cbd5e1;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.widget-fabtrack-missions .mission-avatar {
+    width: calc(1.15rem * var(--ws, 1));
+    height: calc(1.15rem * var(--ws, 1));
+    flex: 0 0 calc(1.15rem * var(--ws, 1));
+    border-radius: 50%;
+    border: 2px solid var(--avatar-color, #64748b);
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--avatar-color, #cbd5e1);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(0.46rem * var(--ws, 1));
+    font-weight: 700;
+    line-height: 1;
+    user-select: none;
+}
+
+.widget-fabtrack-missions .mission-footer {
+    margin-top: 0.2em;
+    display: flex;
+    gap: 0.4em;
+    flex-wrap: wrap;
+}
+
+.widget-fabtrack-missions .mission-echeance {
+    font-size: calc(0.55rem * var(--ws, 1));
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+    font-weight: 600;
+}
+
+.widget-fabtrack-missions .ech-late { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+
+/* Messages d'état (début de capture du widget Missions seul) */
+.avant-missions-seul {
+    width: 100%;
+    min-height: 100vh;
+    padding: 18px;
+    background: #0b1120;
+}
+
+.avant-missions-seul .dashboard-widget {
+    height: calc(100vh - 36px);
+}
+
+/* Points de slide */
+.avant-points {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 8px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+}
+
+.avant-points span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(226, 232, 240, 0.4);
+    box-shadow: 0 0 0 1px rgba(11, 17, 32, 0.62);
+}
+
+.avant-points span.actif {
+    width: 18px;
+    border-radius: 999px;
+    background: #caade5;
+}
+
+
+/* ========== THÈMES DE LA MAQUETTE AVANT ========== */
+body.avant-tv {
+    --tone-blue: #75c4ed;
+    --tone-violet: #caade5;
+    --tone-coral: #fea087;
+    --tone-yellow: #f9dd70;
+}
+
+html[data-theme="clair"] body.avant-tv {
+    background: #f6f7f9;
+    color: #292d30;
+    --tone-blue: #0369a1;
+    --tone-violet: #6b21a8;
+    --tone-coral: #9a3412;
+    --tone-yellow: #a16207;
+}
+
+html[data-theme="clair"] .dashboard-widget { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .dashboard-widget > .widget { color: #292d30; }
+html[data-theme="clair"] .dashboard-widget h3 { color: #292d30; border-color: #e3e5ea; }
+html[data-theme="clair"] .dashboard-widget h3 i { color: #6b21a8; }
+html[data-theme="clair"] .compteur-item { background: #f6f7f9; border-color: #e3e5ea; }
+html[data-theme="clair"] .compteur-item--interventions { --compteur-color: var(--tone-blue); }
+html[data-theme="clair"] .compteur-item--filament { --compteur-color: var(--tone-violet); }
+html[data-theme="clair"] .compteur-item--surface { --compteur-color: var(--tone-coral); }
+html[data-theme="clair"] .compteur-item--feuilles { --compteur-color: var(--tone-yellow); }
+html[data-theme="clair"] .compteur-label,
+html[data-theme="clair"] .compteur-sub { color: #565d6b; }
+html[data-theme="clair"] .activite-item { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .activite-titre { color: #292d30; }
+html[data-theme="clair"] .activite-titre .projet,
+html[data-theme="clair"] .activite-meta,
+html[data-theme="clair"] .activite-meta .date { color: #565d6b; }
+html[data-theme="clair"] .fabtrack-repartition .type-row { background: #ffffff; border-color: #e3e5ea; }
+html[data-theme="clair"] .fabtrack-repartition .type-name { color: #292d30; }
+html[data-theme="clair"] .fabtrack-repartition .type-bar { background: #eef0f3; }
+html[data-theme="clair"] .fabtrack-repartition .total-row { border-color: #e3e5ea; color: #565d6b; }
+html[data-theme="clair"] .fabtrack-repartition .total-value { color: #292d30; }
+html[data-theme="clair"] .imprimantes-vide,
+html[data-theme="clair"] .imprimantes-vide small { color: #565d6b; }
+html[data-theme="clair"] .widget-fabtrack-missions .col-todo .missions-col-header { background: #dff1fb; color: #0b3d55; }
+html[data-theme="clair"] .widget-fabtrack-missions .col-doing .missions-col-header { background: #fde7dd; color: #7a2a0e; }
+html[data-theme="clair"] .widget-fabtrack-missions .missions-count { background: rgba(41, 45, 48, 0.08); }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-card { border: 1px solid #e3e5ea; border-radius: 6px; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-category { color: #565d6b; border-color: #e3e5ea; background: #ffffff; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-titre { color: #292d30; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-desc { color: #565d6b; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-step-author { color: #292d30; }
+html[data-theme="clair"] .widget-fabtrack-missions .mission-avatar { background: #ffffff; }
+html[data-theme="clair"] .widget-fabtrack-missions .ech-late {
+    background: #fef3f2;
+    color: #b42318;
+    box-shadow: inset 0 0 0 1px #fecdca;
+}
+html[data-theme="clair"] .avant-points span { background: rgba(41, 45, 48, 0.25); box-shadow: none; }
+html[data-theme="clair"] .avant-points span.actif { background: #6b21a8; }
