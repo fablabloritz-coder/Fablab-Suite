@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.30.0",
+      "date": "2026-12-18",
+      "title": "Jeton CSRF autonome sur une page restée ouverte",
+      "notes": [
+        "Écran TV et widgets : après un 403 « Jeton CSRF manquant ou invalide » (session expirée pendant que la page reste ouverte), la page demande un jeton frais à GET /admin/csrf-token, met à jour son jeton et rejoue la requête une seule fois, sans rechargement ni clavier ; les widgets rendus en parallèle partagent une seule demande.",
+        "Slides, paramètres et médias : même reprise pour les écritures ; avec un jeton frais, une session administrateur expirée redemande la connexion (401) au lieu d'un faux refus CSRF.",
+        "Connexion, mot de passe et déverrouillage : le formulaire demande un jeton frais avant l'envoi, sans recharger la page ; si la demande échoue, l'envoi garde le comportement précédent. Le contrôle CSRF reste actif côté serveur.",
+        "Socle partagé fabsuite_core/auth.py (cinq copies alignées), tests serveur et navigateur (Node) et vérification sur serveur réel."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.30.0"
+    },
+    {
       "version": "3.29.0",
       "date": "2026-12-17",
       "title": "Widgets FabBoard : échelle d'affichage fine des widgets",
@@ -310,18 +322,6 @@
         "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.2"
-    },
-    {
-      "version": "3.17.1",
-      "date": "2026-12-07",
-      "title": "Menu de la semaine lisible à 3 m",
-      "notes": [
-        "Le widget Menu de la semaine affiche par défaut le midi seul ; le réglage du widget permet soir seul ou midi et soir, sans modifier les données PretGo.",
-        "Mode compact actif par défaut : une ligne n'est masquée que si son texte (plat, allergènes, labels) est identique pour chacun des jours affichés. Un seul jour différent — menu de Noël — la garde visible partout ; si toutes les lignes seraient masquées, le menu reste affiché.",
-        "Emojis de plats par mots-clés français, insensibles à la casse, aux accents et au pluriel : une trentaine d'entrées, et aucune icône quand aucun mot ne correspond.",
-        "Texte des plats porté à environ 32 px plein écran 1920 (15 px auparavant) et ajustement automatique de la hauteur, rejoué quand la place change (bandeau d'état, rotation, redimensionnement) : à l'échelle 2× en plein écran, aucune colonne ne déborde ; dans une cellule plus petite que le menu, la colonne défile au lieu d'être rognée."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.1"
     }
   ],
   "_source": "manuel"

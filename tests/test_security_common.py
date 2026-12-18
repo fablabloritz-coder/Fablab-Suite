@@ -36,6 +36,10 @@ class SecurityCommonTests(unittest.TestCase):
         def form_page():
             return render_template_string("{{ csrf_token() }}")
 
+        @app.route("/script-page")
+        def script_page():
+            return render_template_string("{{ csrf_script }}")
+
         @app.route("/form", methods=["POST"])
         def form():
             return "ok"
@@ -221,6 +225,66 @@ class SecurityCommonTests(unittest.TestCase):
             self.assertNotIn(secret, raw)
         if os.name == "posix":
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_jeton_csrf_frais_apres_expiration_de_session(self):
+        # Page restee ouverte : le cookie de session expire, l'ancien jeton de
+        # page est refuse, un jeton frais permet de rejouer l'ecriture.
+        client = self._client()
+        ancien = self._token(client)
+        client.delete_cookie("fabsuite_securitytest_session")
+        refuse = client.post("/api", headers={"X-CSRF-Token": ancien})
+        self.assertEqual(refuse.status_code, 403)
+        self.assertEqual(
+            refuse.get_json(), {"error": "Jeton CSRF manquant ou invalide"}
+        )
+
+        frais = client.get("/admin/csrf-token")
+        self.assertEqual(frais.status_code, 200)
+        self.assertEqual(frais.headers.get("Cache-Control"), "no-store")
+        jeton = frais.get_json()["csrf_token"]
+        self.assertRegex(jeton, r"^[0-9a-f]{64}$")
+        self.assertNotEqual(jeton, ancien)
+        self.assertIn("Set-Cookie", frais.headers)
+
+        # L'ancien jeton reste refuse sur la nouvelle session.
+        encore = client.post("/api", headers={"X-CSRF-Token": ancien})
+        self.assertEqual(encore.status_code, 403)
+        accepte = client.post("/api", headers={"X-CSRF-Token": jeton})
+        self.assertEqual(accepte.status_code, 200)
+
+    def test_pages_de_connexion_et_script_renouvellent_le_jeton(self):
+        client = self._client()
+        script = client.get("/script-page").get_data(as_text=True)
+        self.assertIn("/admin/csrf-token", script)
+        self.assertIn("X-CSRF-Token", script)
+        page = client.get("/admin/login")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("name=\"_csrf_token\"", html)
+        self.assertIn("/admin/csrf-token", html)
+        for path, session_data in (
+            ("/admin/password", {"admin_logged_in": True, "must_change_password": True}),
+            ("/admin/unlock", {"admin_logged_in": True}),
+        ):
+            with self.subTest(path=path):
+                authed = self._client()
+                with authed.session_transaction() as session:
+                    session.update(session_data)
+                page = authed.get(path)
+                self.assertEqual(page.status_code, 200)
+                html = page.get_data(as_text=True)
+                self.assertIn("name=\"_csrf_token\"", html)
+                self.assertIn("/admin/csrf-token", html)
+
+    def test_jeton_frais_servi_meme_si_changement_de_mot_de_passe_requis(self):
+        client = self._client()
+        with client.session_transaction() as session:
+            session["must_change_password"] = True
+        response = client.get(
+            "/admin/csrf-token", headers={"Accept": "application/json"}
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertRegex(response.get_json()["csrf_token"], r"^[0-9a-f]{64}$")
 
     def test_origines_parentes_configurables(self):
         client = self._client()

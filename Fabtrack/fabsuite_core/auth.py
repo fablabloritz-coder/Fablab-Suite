@@ -769,6 +769,7 @@ _LOGIN_TEMPLATE = """<!doctype html>
   } catch (e) {}
 })();
 </script>
+{{ csrf_form_script }}
 </body></html>
 """
 
@@ -830,7 +831,9 @@ _PASSWORD_TEMPLATE = """<!doctype html>
   <a class="logout" href="{{ logout_url }}" data-fs-quitter-poste>Quitter le poste</a>
   {% endif %}
 </main>
-<script src="/fabsuite/profil/profil.js" defer></script></body></html>
+<script src="/fabsuite/profil/profil.js" defer></script>
+{{ csrf_form_script }}
+</body></html>
 """
 
 _UNLOCK_TEMPLATE = """<!doctype html>
@@ -854,7 +857,9 @@ _UNLOCK_TEMPLATE = """<!doctype html>
     <button type="submit">Ouvrir les paramètres</button>
   </form>
   <a class="back" href="{{ back_url }}">← Retour à l'application</a>
-</main></body></html>
+</main>
+{{ csrf_form_script }}
+</body></html>
 """
 
 _CSRF_ERROR_TEMPLATE = """<!doctype html>
@@ -871,6 +876,58 @@ _CSRF_ERROR_TEMPLATE = """<!doctype html>
   <a class="back" href="/">← Retour à l'application</a>
 </main></body></html>
 """
+
+# Formulaires de connexion, de mot de passe et de déverrouillage : le jeton
+# caché peut venir d'une session expirée pendant que la page restait ouverte.
+# Avant l'envoi, un jeton frais est demandé sans recharger la page ; si la
+# demande échoue, le formulaire part comme avant et le serveur reste juge.
+_CSRF_FORM_SCRIPT = Markup(r"""<script>
+(function () {
+  var forms = document.querySelectorAll('form');
+  var refreshing = null;
+  var sending = false;
+  function refreshToken() {
+    if (refreshing) return refreshing;
+    refreshing = new Promise(function (resolve) {
+      var fini = false;
+      var minuteur = setTimeout(function () { terminer(null); }, 5000);
+      function terminer(token) {
+        if (fini) return;
+        fini = true;
+        clearTimeout(minuteur);
+        resolve(token);
+      }
+      fetch('/admin/csrf-token', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: {'Accept': 'application/json'}
+      }).then(function (response) {
+        return response && response.ok ? response.json() : null;
+      }).then(function (data) {
+        terminer(data && data.csrf_token ? data.csrf_token : null);
+      }).catch(function () {
+        terminer(null);
+      });
+    });
+    refreshing.then(function () { refreshing = null; });
+    return refreshing;
+  }
+  Array.prototype.forEach.call(forms, function (form) {
+    form.addEventListener('submit', function (event) {
+      var input = form.querySelector('input[name="_csrf_token"]');
+      if (!input || !window.fetch) return;
+      event.preventDefault();
+      // Un double clic pendant la demande de jeton ne soumet qu'une fois.
+      if (sending) return;
+      sending = true;
+      refreshToken().then(function (token) {
+        if (token) input.value = token;
+        HTMLFormElement.prototype.submit.call(form);
+      });
+    });
+  });
+})();
+</script>""")
 
 # Injecté dans les pages : ajoute le jeton aux formulaires et aux appels
 # fetch/jQuery de même origine. Le serveur reste seul juge de la validité.
@@ -904,35 +961,113 @@ _CSRF_SCRIPT = Markup(r"""<script>
     }).observe(document.documentElement, {childList: true, subtree: true});
   }
   var originalFetch = window.fetch;
+  var refreshingToken = null;
+  function updateToken(value) {
+    if (!value) return;
+    token = value;
+    if (meta) meta.setAttribute('content', token);
+  }
+  function refreshToken() {
+    // Une seule demande de jeton frais pour toutes les requêtes rejetées en
+    // même temps (plusieurs widgets rendus en parallèle).
+    if (refreshingToken) return refreshingToken;
+    refreshingToken = originalFetch.call(window, '/admin/csrf-token', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {'Accept': 'application/json'}
+    }).then(function (response) {
+      return response && response.ok ? response.json() : null;
+    }).then(function (data) {
+      if (data && data.csrf_token) {
+        updateToken(data.csrf_token);
+        return data.csrf_token;
+      }
+      return null;
+    }).catch(function () {
+      return null;
+    }).then(function (value) {
+      refreshingToken = null;
+      return value;
+    });
+    return refreshingToken;
+  }
+  function bodyReplayable(input, init) {
+    if (!init || !init.body) {
+      return !(typeof Request !== 'undefined' && input instanceof Request
+               && input.body);
+    }
+    var body = init.body;
+    if (typeof body === 'string') return true;
+    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return true;
+    if (typeof FormData !== 'undefined' && body instanceof FormData) return true;
+    if (typeof Blob !== 'undefined' && body instanceof Blob) return true;
+    if (typeof ArrayBuffer !== 'undefined'
+        && (body instanceof ArrayBuffer || ArrayBuffer.isView(body))) return true;
+    return false;
+  }
+  function isCsrfFailure(response) {
+    if (!response || response.status !== 403 || !response.clone) {
+      return Promise.resolve(false);
+    }
+    return response.clone().json().then(function (data) {
+      return !!(data && data.error && /jeton csrf/i.test(String(data.error)));
+    }).catch(function () {
+      return false;
+    });
+  }
+  function retryWithFreshToken(input, init, freshToken) {
+    var nextInit = {};
+    Object.keys(init).forEach(function (key) { nextInit[key] = init[key]; });
+    var sourceHeaders = nextInit.headers
+      || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined);
+    var headers = new Headers(sourceHeaders);
+    headers.set('X-CSRF-Token', freshToken);
+    nextInit.headers = headers;
+    return originalFetch.call(window, input, nextInit);
+  }
+  function handleWriteResponse(response) {
+    // Une écriture réussie vide le brouillon de la page.
+    if (response && response.ok && window.FabSuiteBrouillon) {
+      window.FabSuiteBrouillon.clear();
+    }
+    // Connexion admin demandée : garder la saisie avant la redirection.
+    if (response && response.status === 401 && window.FabSuiteBrouillon
+        && window.FabSuiteBrouillon.save) {
+      window.FabSuiteBrouillon.save();
+    }
+    // Réglages verrouillés : la page suit le lien de déverrouillage.
+    if (response && response.status === 403 && response.clone) {
+      response.clone().json().then(function (data) {
+        if (data && data.unlock_url) window.location.href = data.unlock_url;
+      }).catch(function () {});
+    }
+    return response;
+  }
   if (originalFetch) {
     window.fetch = function (input, init) {
       init = init || {};
       var method = (init.method || (input && input.method) || 'GET').toUpperCase();
-      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      var safeMethod = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+      if (!safeMethod) {
         var headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
         if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
         init.headers = headers;
       }
       var sent = originalFetch.call(this, input, init);
-      if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return sent;
+      if (safeMethod) return sent;
       return sent.then(function (response) {
-        // Une écriture réussie vide le brouillon de la page.
-        if (response && response.ok && window.FabSuiteBrouillon) {
-          window.FabSuiteBrouillon.clear();
-        }
-        // Connexion admin demandée : garder la saisie avant la redirection.
-        if (response && response.status === 401 && window.FabSuiteBrouillon
-            && window.FabSuiteBrouillon.save) {
-          window.FabSuiteBrouillon.save();
-        }
-        // Réglages verrouillés : la page suit le lien de déverrouillage.
-        if (response && response.status === 403 && response.clone) {
-          response.clone().json().then(function (data) {
-            if (data && data.unlock_url) window.location.href = data.unlock_url;
-          }).catch(function () {});
-        }
-        return response;
-      });
+        // Jeton CSRF périmé (session expirée ou renouvelée pendant que la
+        // page restait ouverte) : un jeton frais est demandé, puis la requête
+        // est rejouée une seule fois. Pas de rejeu si le corps n'est pas
+        // réutilisable ; le serveur reste seul juge de la validité.
+        return isCsrfFailure(response).then(function (csrfFailure) {
+          if (!csrfFailure || !bodyReplayable(input, init)) return response;
+          return refreshToken().then(function (freshToken) {
+            if (!freshToken) return response;
+            return retryWithFreshToken(input, init, freshToken);
+          });
+        });
+      }).then(handleWriteResponse);
     };
   }
   function setupJQuery() {
@@ -1417,6 +1552,7 @@ def _render_login(
         csrf=_csrf_value(),
         forgot_url=forgot_url,
         logo_url=logo_url,
+        csrf_form_script=_CSRF_FORM_SCRIPT,
     )
 
 
@@ -1470,6 +1606,7 @@ def _render_password(
         min_length=MIN_PASSWORD_LENGTH,
         csrf=_csrf_value(),
         logo_url=logo_url,
+        csrf_form_script=_CSRF_FORM_SCRIPT,
     )
 
 
@@ -1485,6 +1622,7 @@ def _render_unlock(brand, back_url, next_url, error=None, logo_url=None):
         minutes=_unlock_limit_seconds() // 60 or ADMIN_UNLOCK_DEFAULT_MINUTES,
         csrf=_csrf_value(),
         logo_url=logo_url,
+        csrf_form_script=_CSRF_FORM_SCRIPT,
     )
 
 
@@ -1796,6 +1934,18 @@ def _build_blueprint(
             brand, login_redirect, next_url, error=error, logo_url=logo_url
         )
 
+    @bp.route("/csrf-token")
+    def csrf_token():
+        """Jeton CSRF frais pour la session en cours (page restée ouverte).
+
+        Le jeton est lié au cookie de session : une session expirée reçoit un
+        nouveau cookie et un nouveau jeton. Aucune donnée sensible n'est lue
+        ni écrite ; la réponse n'est jamais mise en cache.
+        """
+        response = jsonify(csrf_token=_csrf_value())
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     return bp
 
 
@@ -1808,6 +1958,7 @@ def _enforce_password_change():
         "fabsuite_admin.password",
         "fabsuite_admin.password_retry",
         "fabsuite_admin.logout",
+        "fabsuite_admin.csrf_token",
         "static",
     }
     if request.endpoint in allowed:
