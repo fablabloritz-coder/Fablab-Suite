@@ -1,0 +1,21 @@
+usage | avant | ratio avant | après | ratio après | seuil
+Texte principal sur carte | #f3f7fa sur #171c22 | 15.91:1 | #f5f9fc sur #10151b | 17.32:1 | 4.5:1
+Texte secondaire (muted) | #b6c0ca sur #171c22 | 9.29:1 | #c4cfd9 sur #10151b | 11.59:1 | 4.5:1
+Petit texte (faint) | #93a0ad sur #171c22 | 6.42:1 | #a3afbb sur #10151b | 8.21:1 | 4.5:1
+Texte principal sur panneau interne | #f3f7fa sur #21262c | 14.14:1 | #f5f9fc sur #0b1015 | 18.05:1 | 4.5:1
+Texte secondaire sur panneau interne | #b6c0ca sur #21262c | 8.26:1 | #c4cfd9 sur #0b1015 | 12.08:1 | 4.5:1
+Accent Production (texte/barre) | #75c4ed sur #171c22 | 8.87:1 | #75c4ed sur #10151b | 9.50:1 | 4.5:1
+Accent Planning (texte/barre) | #f2bd5c sur #171c22 | 9.96:1 | #f2bd5c sur #10151b | 10.66:1 | 4.5:1
+Accent Parc (texte/barre) | #6fe0b0 sur #171c22 | 10.58:1 | #6fe0b0 sur #10151b | 11.32:1 | 4.5:1
+Pastille statut « En cours » | #9cd8f5 sur #171c22 | 11.06:1 | #a9ddf6 sur #10151b | 12.54:1 | 4.5:1
+Pastille statut « Prêt » | #93e6c0 sur #171c22 | 11.68:1 | #9becc8 sur #10151b | 13.30:1 | 4.5:1
+Pastille neutre | #aab3bd sur #171c22 | 8.07:1 | #b9c3cd sur #10151b | 10.26:1 | 4.5:1
+Pastille service CMIL | #0ea5e9 sur #171c22 | 6.18:1 | #0ea5e9 sur #10151b | 6.62:1 | 3.0:1
+Pastille service Rectorat | #8b5cf6 sur #171c22 | 4.05:1 | #8b5cf6 sur #10151b | 4.33:1 | 3.0:1
+Pastille service Collectivité | #ec4899 sur #171c22 | 4.86:1 | #ec4899 sur #10151b | 5.20:1 | 3.0:1
+Pastille service DRAC | #d97706 sur #171c22 | 5.38:1 | #d97706 sur #10151b | 5.76:1 | 3.0:1
+Encre chip Production | #06202d sur #75c4ed | 8.68:1 | #06202d sur #75c4ed | 8.68:1 | 4.5:1
+Encre chip Planning | #2b1d06 sur #f2bd5c | 9.53:1 | #2b1d06 sur #f2bd5c | 9.53:1 | 4.5:1
+Encre chip Parc | #04241a sur #6fe0b0 | 10.19:1 | #04241a sur #6fe0b0 | 10.19:1 | 4.5:1
+Clair – texte principal | #14202a sur #fafbfc | 15.96:1 | #14202a sur #fafbfc | 15.96:1 | 4.5:1
+Clair – texte secondaire | #5f6b78 sur #fafbfc | 5.25:1 | #5f6b78 sur #fafbfc | 5.25:1 | 4.5:1
