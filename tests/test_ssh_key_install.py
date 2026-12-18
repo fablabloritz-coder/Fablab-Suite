@@ -12,7 +12,9 @@ Aucun serveur SSH ni Windows reel : les commandes sont simulees.
 """
 
 import base64
+import hashlib
 import os
+import struct
 import stat
 import subprocess
 import sys
@@ -172,9 +174,11 @@ class CleLocaleTest(unittest.TestCase):
 
 
 class RaccourciTest(unittest.TestCase):
-    def _backend(self, chemin):
+    def _backend(self, chemin, dossier_icone=None):
         backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
         backend._raccourci_path = lambda: chemin
+        if dossier_icone is not None:
+            backend._dossier_icone_local = lambda: Path(dossier_icone)
         return backend
 
     def test_non_windows_ne_propose_rien(self):
@@ -203,11 +207,46 @@ class RaccourciTest(unittest.TestCase):
         self.assertIn("run_fabsuite_ssh.ps1", script)
         self.assertIn("-Update", script)
         self.assertIn("$lnk.Save()", script)
+        self.assertIn("$lnk.IconLocation = 'powershell.exe,0'", script)
 
-    def test_creation_met_a_jour_le_meme_fichier(self):
+    def test_le_script_pointe_vers_licone_locale(self):
+        icone = Path(r"C:\Users\Steven\AppData\Local\FabLabSuite\fabsuite.ico")
+        script = fabsuite_ssh_gui.FabSuiteBackend._script_raccourci(
+            Path("C:/Users/Steven/Desktop/FabLab Suite.lnk"), icone
+        )
+        self.assertIn(
+            "$lnk.IconLocation = '" + str(icone) + ",0'", script
+        )
+        self.assertNotIn("$lnk.IconLocation = 'powershell.exe,0'", script)
+
+    def test_licone_embarquee_est_un_ico_multitailles_valide(self):
+        contenu = fabsuite_ssh_gui.FabSuiteBackend._icone_fabsuite_bytes()
+        self.assertEqual(len(contenu), 25006)
+        self.assertEqual(
+            hashlib.sha256(contenu).hexdigest(),
+            "587bde61905bf10f909787b1a8f5616c614b2c1d4699e53f7ebaa4b1f83a2ea4",
+        )
+        reserve, type_ico, nombre = struct.unpack("<HHH", contenu[:6])
+        self.assertEqual((reserve, type_ico, nombre), (0, 1, 7))
+        tailles = []
+        for index in range(nombre):
+            debut = 6 + 16 * index
+            largeur, hauteur, _, _, _, bits, taille, offset = struct.unpack(
+                "<BBBBHHII", contenu[debut:debut + 16]
+            )
+            tailles.append(largeur or 256)
+            self.assertEqual(largeur or 256, hauteur or 256)
+            self.assertEqual(bits, 32)
+            self.assertGreater(taille, 0)
+            self.assertLessEqual(offset + taille, len(contenu))
+            self.assertEqual(contenu[offset:offset + 8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(tailles, [16, 24, 32, 48, 64, 128, 256])
+
+    def test_creation_met_a_jour_le_meme_fichier_et_ecrit_licone(self):
         with tempfile.TemporaryDirectory() as dossier:
             chemin = Path(dossier) / "FabLab Suite.lnk"
-            backend = self._backend(chemin)
+            dossier_icone = Path(dossier) / "FabLabSuite"
+            backend = self._backend(chemin, dossier_icone)
             with mock.patch.object(
                 fabsuite_ssh_gui.platform, "system", return_value="Windows"
             ), mock.patch.object(
@@ -217,7 +256,18 @@ class RaccourciTest(unittest.TestCase):
                     returncode=0, stdout="", stderr=""
                 )
                 resultat = backend.create_desktop_shortcut()
+                icone = dossier_icone / "fabsuite.ico"
+                self.assertTrue(icone.is_file())
+                self.assertEqual(
+                    icone.read_bytes(),
+                    fabsuite_ssh_gui.FabSuiteBackend._icone_fabsuite_bytes(),
+                )
+                icone.write_bytes(b"ancienne icone")
                 backend.create_desktop_shortcut()
+                self.assertEqual(
+                    icone.read_bytes(),
+                    fabsuite_ssh_gui.FabSuiteBackend._icone_fabsuite_bytes(),
+                )
         self.assertTrue(resultat["ok"])
         self.assertEqual(resultat["path"], str(chemin))
         self.assertEqual(lance.call_count, 2)
@@ -226,6 +276,44 @@ class RaccourciTest(unittest.TestCase):
         script = base64.b64decode(encode).decode("utf-16-le")
         self.assertIn("CreateShortcut", script)
         self.assertIn("-Update", script)
+        self.assertIn(
+            "$lnk.IconLocation = '" + str(dossier_icone / "fabsuite.ico") + ",0'",
+            script,
+        )
+
+    def test_creation_repli_sur_powershell_si_licone_echoue(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = Path(dossier) / "FabLab Suite.lnk"
+            # Un fichier a la place du dossier d'icone force mkdir a echouer.
+            dossier_icone = Path(dossier) / "FabLabSuite"
+            dossier_icone.write_text("obstacle", encoding="utf-8")
+            backend = self._backend(chemin, dossier_icone)
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Windows"
+            ), mock.patch.object(
+                fabsuite_ssh_gui.subprocess, "run"
+            ) as lance:
+                lance.return_value = types.SimpleNamespace(
+                    returncode=0, stdout="", stderr=""
+                )
+                resultat = backend.create_desktop_shortcut()
+                arguments = lance.call_args[0][0]
+                encode = arguments[arguments.index("-EncodedCommand") + 1]
+                script = base64.b64decode(encode).decode("utf-16-le")
+        self.assertTrue(resultat["ok"])
+        self.assertNotIn("error", resultat)
+        self.assertIn("$lnk.IconLocation = 'powershell.exe,0'", script)
+
+    def test_dossier_icone_suit_localappdata(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            with mock.patch.dict(
+                os.environ, {"LOCALAPPDATA": dossier}, clear=False
+            ):
+                attendu = Path(dossier) / "FabLabSuite"
+                self.assertEqual(
+                    fabsuite_ssh_gui.FabSuiteBackend._dossier_icone_local(),
+                    attendu,
+                )
 
 
 if __name__ == "__main__":

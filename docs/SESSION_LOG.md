@@ -6,6 +6,25 @@ action imperative.
 
 ---
 
+## 2026-12-18 — Raccourci Bureau : icône FabLab Suite personnalisée (interface 2.56)
+
+**Objectif** : remplacer l'icône PowerShell du raccourci « FabLab Suite.lnk » créé par le lanceur graphique par une icône FabLab Suite, sans dépendre du dépôt ni du réseau.
+
+**Fait**
+- `fabsuite_ssh_gui.py` embarque le `.ico` multi-tailles (16, 24, 32, 48, 64, 128, 256 px) en base64 ; aucune ressource externe n'est nécessaire dans le cache du lanceur.
+- `create_desktop_shortcut` écrit l'icône dans `%LOCALAPPDATA%\FabLabSuite\fabsuite.ico` si elle manque ou diffère, puis le script du raccourci pointe `IconLocation` dessus (`<chemin>,0`). Si l'écriture échoue, le raccourci est quand même posé avec le repli `powershell.exe,0`, sans message d'erreur.
+- Le chemin de l'icône ne dépend pas du dossier Bureau (y compris Bureau OneDrive) ; le raccourci existant est mis à jour comme avant.
+- Tests `test_ssh_key_install.py` : validité du `.ico` embarqué (signature, 7 tailles, empreinte SHA-256), chemin d'icône dans le script, écriture/réécriture du `.ico`, repli PowerShell, dossier local `LOCALAPPDATA`.
+- Version interface `v2.55 → v2.56` (18/12/2026) ; cache du lanceur `57 → 58`. Aucune des cinq applications ne change de version. Pas de tag GUI (pas de `release-notes.json` pour le lanceur).
+
+**Vérifié**
+- Tests ciblés (`test_ssh_key_install`, `test_launcher_cache_modules`, `test_beta_channel`, `test_simple_setup`), contrôle PowerShell et Windows réel dans un dossier temporaire (`.ico` lisible, `.lnk` avec `IconLocation` pointant sur l'icône).
+
+**Limites**
+- Le rendu visuel de l'icône sur le Bureau de Steven n'est pas contrôlé : le test réel crée le raccourci dans un dossier temporaire.
+
+**Prochaine action** : recréer le raccourci depuis le centre de contrôle sur le poste Windows de Steven pour afficher la nouvelle icône.
+
 ## 2026-12-17 — Échelle d'affichage fine des widgets FabBoard
 
 **Objectif** : donner à Steven un contrôle plus fin que la liste fixe 1× / 1,25× / 1,5× / 2× / 2,5× / 3× / 4× pour ajuster les widgets sur sa disposition TV actuelle.

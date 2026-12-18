@@ -211,7 +211,7 @@ $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
 $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 57
+$cacheSchemaVersion = 58
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
