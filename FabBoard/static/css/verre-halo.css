@@ -350,6 +350,10 @@ body.dashboard-tv .hero-tag {
 }
 
 /* ========== COMPTEURS : 1 284 en héros, 3 mesures secondaires ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] {
+    container-type: inline-size;
+    container-name: vh-compteurs;
+}
 body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteurs-grid {
     flex: 1;
     min-height: 0;
@@ -443,7 +447,52 @@ body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-sub 
     display: none !important;
 }
 
+/* Carte étroite : le héros passe au-dessus des trois mesures secondaires
+   pour ne pas écraser la colonne de droite ; la grande carte garde sa
+   colonne de 124 px. */
+@container vh-compteurs (max-width: 620px) {
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteurs-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto repeat(3, minmax(0, 1fr));
+        gap: 0 !important;
+        padding: 4px 20px 16px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions {
+        grid-column: 1;
+        grid-row: 1;
+        padding-bottom: 8px !important;
+        border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-value {
+        font-size: clamp(56px, 18cqw, 84px) !important;
+        line-height: 0.9 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-label {
+        margin-top: 6px !important;
+        font-size: 0.68rem !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) {
+        grid-column: 1;
+        flex-direction: row !important;
+        align-items: baseline !important;
+        justify-content: space-between !important;
+        gap: 10px;
+        padding: 6px 0 0 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) .compteur-value {
+        font-size: 26px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) .compteur-label {
+        margin-top: 0 !important;
+        font-size: 0.62rem !important;
+    }
+}
+
 /* ========== RÉPARTITION : total en héros + lignes fines ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] {
+    container-type: inline-size;
+    container-name: vh-stats;
+}
 body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .fabtrack-repartition {
     flex: 1;
     min-height: 0;
@@ -566,6 +615,51 @@ body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-cou
     color: var(--vh-text) !important;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
+}
+
+/* Carte étroite (colonne latérale, 3 × 3 chargé) : le héros passe au-dessus
+   de la liste pour que les 4 activités restent entières ; en grande carte,
+   le total garde sa colonne de 300 px et sa taille de 114 px. */
+@container vh-stats (max-width: 620px) {
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .fabtrack-repartition {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto repeat(4, minmax(0, 1fr));
+        gap: 4px 0 !important;
+        padding: 4px 20px 16px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row {
+        grid-column: 1;
+        grid-row: 1;
+        flex-direction: row !important;
+        align-items: baseline !important;
+        justify-content: flex-start !important;
+        gap: 12px !important;
+        padding-bottom: 6px !important;
+        border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row::before {
+        left: -20px;
+        width: 200px;
+        height: 100px;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-value {
+        font-size: clamp(56px, 18cqw, 84px) !important;
+        line-height: 0.9 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row {
+        grid-column: 1;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(1) { grid-row: 2; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(2) { grid-row: 3; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(3) { grid-row: 4; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(4) { grid-row: 5; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-count {
+        min-width: 48px;
+        font-size: 22px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-name {
+        font-size: 0.78rem !important;
+    }
 }
 
 /* ========== IMPRIMANTES : un grand 4, puis quatre cartes en verre ========== */

@@ -641,7 +641,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Widgets FabBoard : direction Verre & halo
 
 - Direction Verre & halo : cartes en verre, halos ambiants derrière les groupes, chip d'icône plein, liseré et halo derrière la valeur clé ; la couleur ne remplit jamais la carte.
-- Chiffres héros figés : 1 284 en 124 px (Compteurs), total en 114 px (Répartition), 4 imprimantes et 8 missions à faire en 118–136 px ; thème clair et sombre par widget, fond de page lié au thème de l'application.
+- Chiffres héros figés : 1 284 en 124 px (Compteurs), total en 114 px (Répartition) en grande carte, avec repli adaptatif en carte étroite pour garder la liste entière ; 4 imprimantes et 8 missions à faire en 118–136 px ; thème clair et sombre par widget, fond de page lié au thème de l'application.
 - Missions plein écran : héros à gauche, trois missions chaudes à droite, tableau avec colonne Service (liseré, pastille et point couleur) ; en carte 2×2, héros et mission chaude unique.
 - Réglage « Accent de catégorie » dans la modale (Automatique, Aucun, Production, Planning, Parc, Accueil) ; mapping par défaut Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning, accent neutre pour les autres widgets.
 - Repli sans flou quand backdrop-filter est absent ou avec prefers-reduced-transparency (cartes opaques, contrastes vérifiés) ; échelle 0,50×–4×, rotation des bannières, filtre de dépendances, CSRF et PrêtGo masqué conservés.
@@ -720,7 +720,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Widget Missions en disposition G et thème Clair/Sombre
 
 - Widget Missions : bandeau adaptatif de 1 à 3 missions chaudes (Épinglées + Mix : retard ou échéance à 7 jours, échéance à 30 jours, Urgente, Haute ; égalités départagées par retard, urgence puis ordre de la liste) et tableau compact Mission, Catégorie, État, Dernière étape, Retard, sans doublon, missions terminées exclues.
-- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css (étendus à tous les widgets en 3.27.0). Guideline : docs/STYLE-FABSUITE.md §11.
+- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css, appliqués au seul widget Missions. Guideline : docs/STYLE-FABSUITE.md §11.
 - Slides : le déverrouillage admin de 30 minutes n'est plus redemandé à chaque ajout, modification, réordonnancement ou suppression ; les requêtes en attente après une confirmation rejouent sans nouveau dialogue.
 - Socle partagé : plus de faux refus CSRF après connexion admin sur un brouillon restauré ; copies alignées.
 
@@ -768,7 +768,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabBoard, actions des diapos, médias, sources et du thème classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
 - Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 

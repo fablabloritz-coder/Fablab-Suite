@@ -53,6 +53,17 @@ class VerreHaloRessourcesTest(unittest.TestCase):
         self.assertIn('--vh-card-solid: #ffffff', self.css)
         self.assertIn('backdrop-filter: none !important;', self.css)
 
+    def test_repartition_adaptative_en_carte_etroite(self):
+        self.assertIn('container-name: vh-stats;', self.css)
+        self.assertIn('@container vh-stats (max-width: 620px)', self.css)
+        self.assertIn('font-size: clamp(56px, 18cqw, 84px) !important;', self.css)
+        self.assertIn('grid-template-columns: minmax(0, 1fr);', self.css)
+
+    def test_compteurs_adaptatifs_en_carte_etroite(self):
+        self.assertIn('container-name: vh-compteurs;', self.css)
+        self.assertIn('@container vh-compteurs (max-width: 620px)', self.css)
+        self.assertIn('font-size: clamp(56px, 18cqw, 84px) !important;', self.css)
+
     def test_mapping_et_reglages(self):
         for code in ('compteurs', 'fabtrack_stats'):
             self.assertIn(f"{code}: 'production'", self.dashboard_js)
