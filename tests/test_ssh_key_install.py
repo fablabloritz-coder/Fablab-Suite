@@ -199,6 +199,61 @@ class RaccourciTest(unittest.TestCase):
         self.assertTrue(etat["available"])
         self.assertTrue(etat["exists"])
 
+    def test_dossier_bureau_suit_le_dossier_connu_de_windows(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            vrai = Path(dossier) / "BureauWindows"
+            vrai.mkdir()
+            onedrive = Path(dossier) / "OneDrive"
+            (onedrive / "Desktop").mkdir(parents=True)
+            backend = self._backend(Path(dossier) / "x.lnk")
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Windows"
+            ), mock.patch.object(
+                fabsuite_ssh_gui.FabSuiteBackend,
+                "_bureau_windows",
+                staticmethod(lambda: vrai),
+            ), mock.patch.dict(os.environ, {"OneDrive": str(onedrive)}):
+                self.assertEqual(backend._dossier_bureau(), vrai)
+
+    def test_dossier_bureau_repli_si_windows_ne_repond_pas(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            home = Path(dossier) / "home"
+            bureau = home / "Desktop"
+            bureau.mkdir(parents=True)
+            absent = Path(dossier) / "absent"
+            backend = self._backend(Path(dossier) / "x.lnk")
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Windows"
+            ), mock.patch.object(
+                fabsuite_ssh_gui.FabSuiteBackend,
+                "_bureau_windows",
+                staticmethod(lambda: absent),
+            ), mock.patch.object(
+                fabsuite_ssh_gui.Path, "home", return_value=home
+            ), mock.patch.dict(os.environ, {"OneDrive": ""}):
+                self.assertEqual(backend._dossier_bureau(), bureau)
+
+    def test_dossier_bureau_repli_bureau_francais(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            home = Path(dossier) / "home"
+            bureau = home / "Bureau"
+            bureau.mkdir(parents=True)
+            backend = self._backend(Path(dossier) / "x.lnk")
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Linux"
+            ), mock.patch.object(
+                fabsuite_ssh_gui.Path, "home", return_value=home
+            ), mock.patch.dict(os.environ, {"OneDrive": ""}):
+                self.assertEqual(backend._dossier_bureau(), bureau)
+
+    @unittest.skipUnless(
+        fabsuite_ssh_gui.platform.system() == "Windows", "Windows requis"
+    )
+    def test_bureau_windows_est_un_dossier_existant(self):
+        bureau = fabsuite_ssh_gui.FabSuiteBackend._bureau_windows()
+        self.assertIsNotNone(bureau)
+        self.assertTrue(bureau.is_dir())
+
     def test_le_script_lance_toujours_la_derniere_version(self):
         script = fabsuite_ssh_gui.FabSuiteBackend._script_raccourci(
             Path("/tmp/FabLab Suite.lnk")

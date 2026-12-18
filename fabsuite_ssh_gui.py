@@ -4642,18 +4642,70 @@ exit 0
             )
         return etat
 
+    @staticmethod
+    def _bureau_windows():
+        """Dossier Bureau reel demande a Windows (SHGetKnownFolderPath)."""
+        if platform.system() != "Windows":
+            return None
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _Guid(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", wintypes.DWORD),
+                    ("Data2", wintypes.WORD),
+                    ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+
+            # FOLDERID_Desktop {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
+            bureau_id = _Guid(
+                0xB4BFCC3A,
+                0xDB2C,
+                0x424C,
+                (ctypes.c_ubyte * 8)(0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41),
+            )
+            shell32 = ctypes.windll.shell32
+            ole32 = ctypes.windll.ole32
+            shell32.SHGetKnownFolderPath.argtypes = [
+                ctypes.c_void_p,
+                wintypes.DWORD,
+                wintypes.HANDLE,
+                ctypes.POINTER(ctypes.c_wchar_p),
+            ]
+            shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+            ole32.CoTaskMemFree.restype = None
+            chemin = ctypes.c_wchar_p()
+            resultat = shell32.SHGetKnownFolderPath(
+                ctypes.byref(bureau_id), 0, None, ctypes.byref(chemin)
+            )
+            if resultat != 0 or not chemin.value:
+                return None
+            valeur = chemin.value
+            ole32.CoTaskMemFree(ctypes.cast(chemin, ctypes.c_void_p))
+            return Path(valeur)
+        except Exception:
+            return None
+
     def _dossier_bureau(self):
-        """Dossier Bureau du poste, y compris quand OneDrive le deplace."""
+        """Dossier Bureau du poste : dossier connu de Windows, puis repli."""
+        bureau = self._bureau_windows()
+        if bureau is not None and bureau.is_dir():
+            return bureau
         home = Path.home()
         candidats = []
         onedrive = os.environ.get("OneDrive")
         if onedrive:
             candidats.append(Path(onedrive) / "Desktop")
+            candidats.append(Path(onedrive) / "Bureau")
         candidats.append(home / "Desktop")
+        candidats.append(home / "Bureau")
         for candidat in candidats:
             if candidat.is_dir():
                 return candidat
-        return candidats[-1]
+        return home / "Desktop"
 
     def _raccourci_path(self):
         return self._dossier_bureau() / "FabLab Suite.lnk"

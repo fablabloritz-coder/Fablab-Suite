@@ -6,6 +6,30 @@ action imperative.
 
 ---
 
+## 2026-12-18 — Raccourci Bureau : dossier Bureau réel via Windows (interface 2.57)
+
+**Objectif** : fiabiliser `_dossier_bureau()` après le signalement de Steven : le raccourci semblait absent du Bureau.
+
+**Diagnostic sur le poste (lecture seule)**
+- Cache du lanceur en schéma 58, GUI avec l'icône embarquée, `%LOCALAPPDATA%\FabLabSuite\fabsuite.ico` présent (25 006 octets, SHA-256 attendu).
+- Bureau Windows réel : `C:\Users\StevenFABLAB\Desktop` (identique dans `[Environment]::GetFolderPath('Desktop')` et le registre `User Shell Folders`).
+- Le raccourci existait déjà à `C:\Users\StevenFABLAB\Desktop\FabLab Suite.lnk` (modifié le 18/12/2026 à 10:35:55), avec `IconLocation` pointant sur `%LOCALAPPDATA%\FabLabSuite\fabsuite.ico,0`. Le dossier OneDrive ne contient pas de Bureau.
+- Cause probable de l'absence perçue : affichage non rafraîchi côté Explorer ; `HideIcons` vaut 0 et le raccourci n'est pas caché.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `_dossier_bureau()` demande d'abord le dossier Bureau réel à Windows via `SHGetKnownFolderPath` (`FOLDERID_Desktop`), puis garde le repli `%OneDrive%\Desktop`, `%OneDrive%\Bureau`, `%USERPROFILE%\Desktop`, `%USERPROFILE%\Bureau`.
+- Le bouton du centre de contrôle appelle bien `create_desktop_shortcut` et affiche l'erreur renvoyée ; aucun échec silencieux côté GUI.
+- Tests `test_ssh_key_install.py` : priorité au dossier connu de Windows, repli si Windows ne répond pas, repli `Bureau` français, dossier Windows réel.
+- Version interface `v2.56 → v2.57` (18/12/2026) ; cache du lanceur `58 → 59`. Aucune des cinq applications ne change de version.
+
+**Vérifié**
+- Tests ciblés sous Windows et vérification réelle : `_dossier_bureau()` rend `C:\Users\StevenFABLAB\Desktop`, identique à `[Environment]::GetFolderPath('Desktop')`.
+
+**Limites**
+- Le diagnostic n'a pas modifié le Bureau de Steven ; le rafraîchissement de l'affichage (F5 / redémarrer Explorer) reste à faire par lui.
+
+**Prochaine action** : rafraîchir le Bureau Windows (F5 ou clic droit > Actualiser) et vérifier la présence de « FabLab Suite.lnk » avec la nouvelle icône.
+
 ## 2026-12-18 — Raccourci Bureau : icône FabLab Suite personnalisée (interface 2.56)
 
 **Objectif** : remplacer l'icône PowerShell du raccourci « FabLab Suite.lnk » créé par le lanceur graphique par une icône FabLab Suite, sans dépendre du dépôt ni du réseau.
