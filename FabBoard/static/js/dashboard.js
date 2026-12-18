@@ -286,6 +286,9 @@ async function loadThemeSettings() {
         if (theme.mode === 'light') {
             document.body.classList.add('light-mode');
         }
+        // Verre & halo : le fond de page suit le thème de l'application ;
+        // chaque carte suit son propre réglage Clair/Sombre.
+        document.body.classList.toggle('vh-clair', theme.mode === 'light');
         
         // Appliquer les couleurs personnalisées
         const root = document.documentElement;
@@ -530,6 +533,8 @@ async function displayCurrentSlide() {
     `;
     
     // Afficher les placeholders loading
+    const totalCols = grille.reduce((max, pos) => Math.max(max, pos.x + pos.w), 1);
+    const totalRows = grille.reduce((max, pos) => Math.max(max, pos.y + pos.h), 1);
     container.innerHTML = `
         <div class="dashboard-grid" style="${gridStyle}">
             ${grille.map((pos, index) => {
@@ -537,8 +542,9 @@ async function displayCurrentSlide() {
                     grid-column: ${pos.x + 1} / span ${pos.w};
                     grid-row: ${pos.y + 1} / span ${pos.h};
                 `;
+                const plein = pos.x === 0 && pos.y === 0 && pos.w === totalCols && pos.h === totalRows;
                 return `
-                    <div class="dashboard-widget" style="${style}" data-position="${index}">
+                    <div class="dashboard-widget" style="${style}" data-position="${index}" data-vh-variant="${plein ? 'plein' : 'carte'}">
                         <div class="spinner-border text-primary" role="status"></div>
                     </div>
                 `;
@@ -561,6 +567,7 @@ async function displayCurrentSlide() {
         
         if (widgetData) {
             const cfg = JSON.parse(widgetData.config_json || '{}');
+            preparerCelluleVerreHalo(widgetElement, widgetData.widget_code, cfg);
             appliquerEchelleWidget(widgetElement, cfg);
 
             if (widgetData.widget_code === 'webpage') {
@@ -579,6 +586,7 @@ async function displayCurrentSlide() {
         }
     }
     await Promise.all(renderPromises);
+    poserAmbiantsVerreHalo(container.querySelector('.dashboard-grid'));
     
     // Mettre à jour l'horloge immédiatement
     updateClock();
@@ -955,6 +963,68 @@ function renderEmptyWidget(position) {
             <small>Aucun widget assigné</small>
         </div>
     `;
+}
+
+// ========== VERRE & HALO (direction retenue) ==========
+const TONS_PAR_DEFAUT = {
+    compteurs: 'production',
+    fabtrack_stats: 'production',
+    imprimantes: 'parc',
+    fabtrack_missions: 'planning',
+};
+const TONS_ACCENT = ['production', 'planning', 'parc', 'accueil'];
+
+/**
+ * Teinte d'un widget : le mapping par type par défaut, ou le choix explicite
+ * de la modale (`accent` = auto, aucun, production, planning, parc, accueil).
+ */
+function resoudreTeinteWidget(widgetCode, cfg) {
+    const choix = String((cfg && cfg.accent) || 'auto').trim().toLowerCase();
+    if (choix === 'aucun' || choix === 'none') return '';
+    if (TONS_ACCENT.includes(choix)) return choix;
+    return TONS_PAR_DEFAUT[widgetCode] || '';
+}
+
+/** Pose thème de carte, code widget et teinte avant le rendu du widget. */
+function preparerCelluleVerreHalo(cell, widgetCode, cfg) {
+    cell.dataset.widgetCode = widgetCode || '';
+    const theme = (cfg && (cfg.theme === 'clair' || cfg.theme === 'light')) ? 'clair' : 'sombre';
+    cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
+    cell.classList.add('fs-widget-theme-' + theme);
+    cell.dataset.widgetTheme = theme;
+    const teinte = resoudreTeinteWidget(widgetCode, cfg);
+    if (teinte) cell.dataset.tone = teinte;
+    else delete cell.dataset.tone;
+}
+
+/**
+ * Halos ambiants derrière les cartes : au plus trois, un par teinte présente
+ * (complété par le bleu Production si la slide n'a qu'une seule teinte).
+ */
+function poserAmbiantsVerreHalo(grid) {
+    if (!grid) return;
+    grid.querySelectorAll('.ambient').forEach(el => el.remove());
+    const cellules = Array.from(grid.querySelectorAll('.dashboard-widget'))
+        .filter(cell => !cell.classList.contains('widget-slot-empty'));
+    const vus = [];
+    cellules.forEach(cell => {
+        const teinte = cell.dataset.tone;
+        if (teinte && !vus.includes(teinte)) vus.push(teinte);
+    });
+    const ordre = ['production', 'parc', 'planning', 'accueil'];
+    vus.sort((a, b) => ordre.indexOf(a) - ordre.indexOf(b));
+    if (vus.length === 1 && vus[0] !== 'production') vus.push('production');
+    if (!vus.length && cellules.length) vus.push('production');
+    const limites = vus.slice(0, 3);
+    limites.forEach(teinte => {
+        const halo = document.createElement('div');
+        halo.className = 'ambient ambient--' + teinte;
+        halo.setAttribute('aria-hidden', 'true');
+        grid.appendChild(halo);
+    });
+    const unique = cellules.length === 1 && cellules[0].dataset.widgetCode === 'fabtrack_missions'
+        && cellules[0].dataset.vhVariant === 'plein';
+    document.body.dataset.vhScene = unique ? 'missions' : 'atelier';
 }
 
 // ========== ÉCHELLE D'AFFICHAGE DES WIDGETS ==========

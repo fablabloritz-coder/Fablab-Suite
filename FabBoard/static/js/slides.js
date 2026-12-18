@@ -1358,6 +1358,20 @@ const ECHELLE_FIELD = {
     step: ECHELLE_WIDGET_PAS, default: '1'
 };
 
+// Réglage simple (même logique que l'Affichage Clair/Sombre) : la teinte de
+// catégorie du widget. « Automatique » applique le mapping Verre & halo
+// (Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning).
+const ACCENT_FIELD = {
+    key: 'accent', label: 'Accent de catégorie', type: 'select', options: [
+        { value: 'auto', label: 'Automatique (selon le widget)' },
+        { value: 'aucun', label: 'Aucun (accent neutre)' },
+        { value: 'production', label: 'Production — bleu' },
+        { value: 'planning', label: 'Planning — ambre' },
+        { value: 'parc', label: 'Parc — menthe' },
+        { value: 'accueil', label: 'Accueil — sarcelle' }
+    ], default: 'auto'
+};
+
 /** Met à jour la valeur affichée d'un champ échelle (« 1,10× »). */
 function majChampEchelle(input, valeur) {
     if (!input) return;
@@ -1782,6 +1796,17 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     }
 };
+
+// Ajoute le réglage d'accent à chaque widget qui a déjà un thème d'affichage.
+Object.keys(WIDGET_CONFIG_DEFINITIONS).forEach(function(code) {
+    const def = WIDGET_CONFIG_DEFINITIONS[code];
+    if (!def || !Array.isArray(def.fields)) return;
+    if (def.fields.some(function(f) { return f.key === 'accent'; })) return;
+    if (!def.fields.some(function(f) { return f.key === 'theme'; })) return;
+    const indexEchelle = def.fields.findIndex(function(f) { return f.key === 'echelle'; });
+    if (indexEchelle >= 0) def.fields.splice(indexEchelle, 0, ACCENT_FIELD);
+    else def.fields.push(ACCENT_FIELD);
+});
 
 function configureWidget(slideId, position) {
     const slide = currentSlides.find(s => s.id === slideId);

@@ -1,0 +1,1214 @@
+/* ============================================================
+   FabBoard — Direction « Verre & halo » (choisie par Steven)
+   Cartes en verre sur fond profond, halos ambiants derrière les
+   groupes, la couleur ne remplit jamais la carte : chip d'icône
+   plein, fin liseré en haut, halo derrière la valeur clé.
+   Le thème de chaque carte suit le réglage Clair/Sombre du widget
+   (cellule .dashboard-widget.fs-widget-theme-clair / -sombre) ;
+   le fond de page suit le thème de l'application (body.vh-clair).
+   Repli sans flou : @supports absent + prefers-reduced-transparency.
+   ============================================================ */
+
+/* ---------- Jetons de page (fond, vignette) ---------- */
+body.dashboard-tv {
+    --vh-page: #07090d;
+    --vh-page-2: #090c11;
+    --vh-page-3: #06070b;
+    --vh-vignette: rgba(0, 0, 0, 0.42);
+    --vh-ambient-blue: rgba(117, 196, 237, 0.26);
+    --vh-ambient-mint: rgba(111, 224, 176, 0.17);
+    --vh-ambient-amber: rgba(242, 189, 92, 0.17);
+}
+body.dashboard-tv.vh-clair {
+    --vh-page: #edf1f5;
+    --vh-page-2: #edf1f5;
+    --vh-page-3: #e9edf2;
+    --vh-vignette: rgba(21, 32, 44, 0.11);
+    --vh-ambient-blue: rgba(117, 196, 237, 0.42);
+    --vh-ambient-mint: rgba(111, 224, 176, 0.34);
+    --vh-ambient-amber: rgba(242, 189, 92, 0.36);
+}
+
+body.dashboard-tv {
+    background:
+        radial-gradient(1120px 640px at 14% -12%, rgba(117, 196, 237, 0.16), transparent 62%),
+        radial-gradient(920px 580px at 94% 112%, rgba(242, 189, 92, 0.12), transparent 63%),
+        radial-gradient(720px 460px at 86% 4%, rgba(111, 224, 176, 0.075), transparent 66%),
+        linear-gradient(180deg, var(--vh-page) 0%, var(--vh-page-2) 55%, var(--vh-page-3) 100%) !important;
+}
+body.dashboard-tv.vh-clair {
+    background:
+        radial-gradient(1040px 600px at 10% -12%, rgba(117, 196, 237, 0.28), transparent 62%),
+        radial-gradient(880px 540px at 96% 114%, rgba(242, 189, 92, 0.22), transparent 63%),
+        radial-gradient(700px 430px at 88% 4%, rgba(111, 224, 176, 0.17), transparent 66%),
+        linear-gradient(180deg, #eff3f7 0%, var(--vh-page-2) 60%, var(--vh-page-3) 100%) !important;
+}
+
+body.dashboard-tv::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(ellipse at center, transparent 56%, var(--vh-vignette) 100%);
+}
+
+/* ---------- Grille et halos ambiants ---------- */
+body.dashboard-tv .dashboard-grid {
+    position: relative;
+    z-index: 1;
+    gap: 20px !important;
+    padding: 20px !important;
+    overflow: hidden !important;
+}
+
+body.dashboard-tv .dashboard-grid .ambient {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    filter: blur(78px);
+    opacity: 0.9;
+}
+body.dashboard-tv .ambient--production,
+body.dashboard-tv .ambient--blue { background: var(--vh-ambient-blue); }
+body.dashboard-tv .ambient--parc,
+body.dashboard-tv .ambient--mint { background: var(--vh-ambient-mint); }
+body.dashboard-tv .ambient--planning,
+body.dashboard-tv .ambient--amber { background: var(--vh-ambient-amber); }
+body.dashboard-tv .ambient--accueil { background: rgba(111, 214, 197, 0.20); }
+body.dashboard-tv.vh-clair .ambient--accueil { background: rgba(15, 118, 110, 0.34); }
+
+/* Placement par ton (calqué sur la maquette) */
+body.dashboard-tv .ambient--production {
+    left: 6%; top: 2%; width: 58%; height: 36%;
+}
+body.dashboard-tv .ambient--parc {
+    left: 2%; bottom: 3%; width: 38%; height: 44%;
+}
+body.dashboard-tv .ambient--planning {
+    right: 2%; bottom: 1%; width: 60%; height: 48%;
+}
+body.dashboard-tv[data-vh-scene="missions"] .ambient--planning {
+    left: 4%; right: auto; top: 4%; bottom: auto; width: 42%; height: 56%;
+}
+body.dashboard-tv[data-vh-scene="missions"] .ambient--production {
+    left: auto; right: -6%; top: auto; bottom: -12%; width: 46%; height: 46%;
+}
+
+/* ---------- Jetons de carte : sombre par défaut, clair par widget ---------- */
+body.dashboard-tv .dashboard-widget {
+    --vh-text: #f3f7fa;
+    --vh-muted: #b6c0ca;
+    --vh-faint: #93a0ad;
+    --vh-card: rgba(26, 31, 37, 0.74);
+    --vh-card-solid: #14181e;
+    --vh-inset: rgba(255, 255, 255, 0.045);
+    --vh-inset-2: rgba(255, 255, 255, 0.065);
+    --vh-hairline: rgba(255, 255, 255, 0.10);
+    --vh-hairline-soft: rgba(255, 255, 255, 0.065);
+    --vh-track: rgba(255, 255, 255, 0.09);
+    --vh-shadow: 0 28px 64px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --vh-shadow-card: 0 10px 24px rgba(0, 0, 0, 0.18);
+    --vh-status-info: #9cd8f5;
+    --vh-status-info-line: rgba(117, 196, 237, 0.30);
+    --vh-status-ok: #93e6c0;
+    --vh-status-ok-line: rgba(111, 224, 176, 0.30);
+    --vh-status-mut: #aab3bd;
+    --vh-status-mut-line: rgba(255, 255, 255, 0.13);
+    --vh-accent: var(--fs-w-accent, #caade5);
+    --vh-accent-ink: #2a1740;
+    --vh-halo: rgba(202, 173, 229, 0.32);
+    --vh-accent-soft: rgba(202, 173, 229, 0.13);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair {
+    --vh-text: #14202a;
+    --vh-muted: #5f6b78;
+    --vh-faint: #677380;
+    --vh-card: rgba(255, 255, 255, 0.72);
+    --vh-card-solid: #ffffff;
+    --vh-inset: rgba(255, 255, 255, 0.56);
+    --vh-inset-2: rgba(255, 255, 255, 0.70);
+    --vh-hairline: rgba(20, 32, 42, 0.10);
+    --vh-hairline-soft: rgba(20, 32, 42, 0.07);
+    --vh-track: rgba(20, 32, 42, 0.10);
+    --vh-shadow: 0 22px 54px rgba(31, 45, 61, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --vh-shadow-card: 0 8px 20px rgba(31, 45, 61, 0.07);
+    --vh-status-info: #0369a1;
+    --vh-status-info-line: rgba(3, 105, 161, 0.28);
+    --vh-status-ok: #047857;
+    --vh-status-ok-line: rgba(4, 120, 87, 0.26);
+    --vh-status-mut: #5f6b78;
+    --vh-status-mut-line: rgba(20, 32, 42, 0.14);
+    --vh-accent: var(--fs-w-accent, #6b21a8);
+    --vh-accent-ink: #ffffff;
+    --vh-halo: rgba(107, 33, 168, 0.22);
+    --vh-accent-soft: rgba(107, 33, 168, 0.09);
+}
+
+/* ---------- Teintes de catégorie ---------- */
+body.dashboard-tv .dashboard-widget[data-tone="production"] {
+    --vh-accent: #75c4ed; --vh-accent-ink: #06202d; --vh-halo: rgba(117, 196, 237, 0.34); --vh-accent-soft: rgba(117, 196, 237, 0.13);
+}
+body.dashboard-tv .dashboard-widget[data-tone="planning"] {
+    --vh-accent: #f2bd5c; --vh-accent-ink: #2b1d06; --vh-halo: rgba(242, 189, 92, 0.42); --vh-accent-soft: rgba(242, 189, 92, 0.12);
+}
+body.dashboard-tv .dashboard-widget[data-tone="parc"] {
+    --vh-accent: #6fe0b0; --vh-accent-ink: #04241a; --vh-halo: rgba(111, 224, 176, 0.36); --vh-accent-soft: rgba(111, 224, 176, 0.11);
+}
+body.dashboard-tv .dashboard-widget[data-tone="accueil"] {
+    --vh-accent: #6fd6c5; --vh-accent-ink: #04211d; --vh-halo: rgba(111, 214, 197, 0.34); --vh-accent-soft: rgba(111, 214, 197, 0.12);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="production"] {
+    --vh-accent: #0369a1; --vh-accent-ink: #ffffff; --vh-halo: rgba(3, 105, 161, 0.22); --vh-accent-soft: rgba(3, 105, 161, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="planning"] {
+    --vh-accent: #a15c07; --vh-accent-ink: #ffffff; --vh-halo: rgba(161, 92, 7, 0.20); --vh-accent-soft: rgba(161, 92, 7, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="parc"] {
+    --vh-accent: #047857; --vh-accent-ink: #ffffff; --vh-halo: rgba(4, 120, 87, 0.18); --vh-accent-soft: rgba(4, 120, 87, 0.08);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="accueil"] {
+    --vh-accent: #0f766e; --vh-accent-ink: #ffffff; --vh-halo: rgba(15, 118, 110, 0.20); --vh-accent-soft: rgba(15, 118, 110, 0.09);
+}
+
+/* ---------- Cartes en verre ---------- */
+body.dashboard-tv .dashboard-widget {
+    position: relative;
+    z-index: 1;
+    background: var(--vh-card) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+    backdrop-filter: blur(26px) saturate(150%);
+    border: 1px solid var(--vh-hairline) !important;
+    border-radius: 24px !important;
+    box-shadow: var(--vh-shadow) !important;
+    overflow: hidden !important;
+    color: var(--vh-text) !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 26px;
+    right: 26px;
+    height: 1px;
+    z-index: 4;
+    pointer-events: none;
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--vh-accent, #75c4ed) 88%, white 12%) 0%,
+        color-mix(in srgb, var(--vh-accent, #75c4ed) 40%, transparent) 34%,
+        transparent 78%);
+}
+body.dashboard-tv .dashboard-widget.widget-slot-empty {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+body.dashboard-tv .dashboard-widget.widget-slot-empty::before {
+    display: none;
+}
+body.dashboard-tv .dashboard-widget > .widget {
+    background: transparent !important;
+    border: none !important;
+    border-radius: inherit !important;
+    box-shadow: none !important;
+    height: 100%;
+    width: 100%;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: var(--vh-text) !important;
+}
+
+/* ---------- En-têtes : chip d'icône plein + libellé petit et gris ---------- */
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] h3,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] h3,
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] h3,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] h3,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] .missions-widget-entete {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+    margin: 0 !important;
+    padding: 20px 24px 6px !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    line-height: 1.2 !important;
+    flex: 0 0 auto;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] h3 > i,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] h3 > i,
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] h3 > i,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] h3 > i,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] .missions-widget-entete > .bi {
+    display: grid !important;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    border-radius: 13px;
+    background: linear-gradient(145deg,
+        color-mix(in srgb, var(--vh-accent, #75c4ed) 84%, white 16%),
+        var(--vh-accent, #75c4ed)) !important;
+    color: var(--vh-accent-ink, #06202d) !important;
+    font-size: 20px !important;
+    line-height: 1 !important;
+    box-shadow: 0 8px 26px color-mix(in srgb, var(--vh-accent, #75c4ed) 28%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] .missions-widget-titre {
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.13em !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] h3 small,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] h3 small,
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] h3 small,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"] h3 small {
+    margin-left: auto;
+    color: var(--vh-faint) !important;
+    font-size: 0.66rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.01em !important;
+    text-transform: none !important;
+    opacity: 1 !important;
+}
+
+/* ---------- Héros générique + halo derrière la valeur clé ---------- */
+body.dashboard-tv .hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 24px 4px;
+    flex: 0 0 auto;
+    color: var(--vh-text);
+}
+body.dashboard-tv .hero[hidden] {
+    display: none !important;
+}
+body.dashboard-tv .hero::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    width: 280px;
+    height: 150px;
+    transform: translateY(-50%);
+    background: radial-gradient(closest-side, var(--vh-halo, rgba(117, 196, 237, 0.30)), transparent 72%);
+    filter: blur(12px);
+    pointer-events: none;
+    z-index: 0;
+}
+body.dashboard-tv .hero > * {
+    position: relative;
+    z-index: 1;
+}
+body.dashboard-tv .hero-value {
+    font-size: 118px;
+    line-height: 0.86;
+    font-weight: 300;
+    letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    color: var(--vh-text);
+    text-shadow: 0 0 36px color-mix(in srgb, var(--vh-accent, #75c4ed) 24%, transparent);
+}
+body.dashboard-tv .hero-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 10px;
+    min-width: 0;
+}
+body.dashboard-tv .hero-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--vh-muted);
+}
+body.dashboard-tv .hero-tag {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--vh-text);
+    background: var(--vh-accent-soft, rgba(255, 255, 255, 0.05));
+    border: 1px solid color-mix(in srgb, var(--vh-accent, #75c4ed) 26%, transparent);
+    white-space: nowrap;
+}
+
+/* ========== COMPTEURS : 1 284 en héros, 3 mesures secondaires ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] {
+    container-type: inline-size;
+    container-name: vh-compteurs;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteurs-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.9fr);
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 4px 20px !important;
+    padding: 6px 24px 20px !important;
+    align-content: stretch;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center;
+    align-items: flex-start !important;
+    position: relative;
+    text-align: left;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions::before {
+    content: "";
+    position: absolute;
+    left: -34px;
+    top: 50%;
+    width: 340px;
+    height: 180px;
+    transform: translateY(-50%);
+    background: radial-gradient(closest-side, var(--vh-halo), transparent 72%);
+    filter: blur(12px);
+    pointer-events: none;
+    z-index: 0;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions > * {
+    position: relative;
+    z-index: 1;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-value {
+    font-size: 34px !important;
+    line-height: 1 !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.03em !important;
+    color: var(--vh-text) !important;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    text-shadow: none !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-value {
+    font-size: 124px !important;
+    line-height: 0.86 !important;
+    font-weight: 300 !important;
+    letter-spacing: -0.05em !important;
+    color: var(--vh-text) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-label {
+    margin-top: 7px !important;
+    font-size: 0.66rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    color: var(--vh-muted) !important;
+    opacity: 1 !important;
+    line-height: 1.2 !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-label {
+    margin-top: 12px !important;
+    font-size: 0.74rem !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-label .bi {
+    color: var(--vh-accent) !important;
+    font-size: 0.72rem !important;
+    margin-right: 3px;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) {
+    justify-content: flex-start;
+    padding-top: 8px !important;
+    border-top: 1px solid var(--vh-hairline-soft) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-sub {
+    display: none !important;
+}
+
+/* Carte étroite : le héros passe au-dessus des trois mesures secondaires
+   pour ne pas écraser la colonne de droite ; la grande carte garde sa
+   colonne de 124 px. */
+@container vh-compteurs (max-width: 620px) {
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteurs-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto repeat(3, minmax(0, 1fr));
+        gap: 0 !important;
+        padding: 4px 20px 16px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions {
+        grid-column: 1;
+        grid-row: 1;
+        padding-bottom: 8px !important;
+        border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-value {
+        font-size: clamp(56px, 18cqw, 84px) !important;
+        line-height: 0.9 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions .compteur-label {
+        margin-top: 6px !important;
+        font-size: 0.68rem !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) {
+        grid-column: 1;
+        flex-direction: row !important;
+        align-items: baseline !important;
+        justify-content: space-between !important;
+        gap: 10px;
+        padding: 6px 0 0 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) .compteur-value {
+        font-size: 26px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item:not(.compteur-item--interventions) .compteur-label {
+        margin-top: 0 !important;
+        font-size: 0.62rem !important;
+    }
+}
+
+/* ========== RÉPARTITION : total en héros + lignes fines ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] {
+    container-type: inline-size;
+    container-name: vh-stats;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .fabtrack-repartition {
+    flex: 1;
+    min-height: 0;
+    display: grid !important;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 0 22px !important;
+    padding: 6px 24px 20px !important;
+    align-content: stretch;
+    overflow: hidden;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center;
+    align-items: flex-start !important;
+    gap: 8px;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    order: 0;
+    position: relative;
+    font-size: 0.70rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row::before {
+    content: "";
+    position: absolute;
+    left: -34px;
+    top: 50%;
+    width: 330px;
+    height: 180px;
+    transform: translateY(-50%);
+    background: radial-gradient(closest-side, var(--vh-halo), transparent 72%);
+    filter: blur(12px);
+    pointer-events: none;
+    z-index: 0;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row > span {
+    position: relative;
+    z-index: 1;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-value {
+    order: -1;
+    font-size: 114px !important;
+    line-height: 0.86 !important;
+    font-weight: 300 !important;
+    letter-spacing: -0.05em !important;
+    color: var(--vh-text) !important;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row {
+    grid-column: 2;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-height: 0;
+    background: transparent !important;
+    border: none !important;
+    border-left: 0 !important;
+    border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(1) { grid-row: 1; }
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(2) { grid-row: 2; }
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(3) { grid-row: 3; }
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(4) { grid-row: 4; }
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-icon {
+    width: 22px;
+    flex: 0 0 22px;
+    display: grid;
+    place-items: center;
+    font-size: 16px !important;
+    opacity: 0.92;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-name {
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    color: var(--vh-text) !important;
+    letter-spacing: 0 !important;
+    line-height: 1.1 !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-bar {
+    height: 4px !important;
+    margin: 0 !important;
+    border-radius: 99px !important;
+    background: var(--vh-track) !important;
+    overflow: hidden;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-widget-code="fabtrack_stats"] .type-bar-fill {
+    filter: brightness(0.82) saturate(1.12);
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-count {
+    min-width: 64px;
+    text-align: right;
+    font-size: 28px !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    letter-spacing: -0.03em !important;
+    color: var(--vh-text) !important;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+/* Carte étroite (colonne latérale, 3 × 3 chargé) : le héros passe au-dessus
+   de la liste pour que les 4 activités restent entières ; en grande carte,
+   le total garde sa colonne de 300 px et sa taille de 114 px. */
+@container vh-stats (max-width: 620px) {
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .fabtrack-repartition {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto repeat(4, minmax(0, 1fr));
+        gap: 4px 0 !important;
+        padding: 4px 20px 16px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row {
+        grid-column: 1;
+        grid-row: 1;
+        flex-direction: row !important;
+        align-items: baseline !important;
+        justify-content: flex-start !important;
+        gap: 12px !important;
+        padding-bottom: 6px !important;
+        border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row::before {
+        left: -20px;
+        width: 200px;
+        height: 100px;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-value {
+        font-size: clamp(56px, 18cqw, 84px) !important;
+        line-height: 0.9 !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row {
+        grid-column: 1;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(1) { grid-row: 2; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(2) { grid-row: 3; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(3) { grid-row: 4; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-row:nth-child(4) { grid-row: 5; }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-count {
+        min-width: 48px;
+        font-size: 22px !important;
+    }
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .type-name {
+        font-size: 0.78rem !important;
+    }
+}
+
+/* ========== IMPRIMANTES : un grand 4, puis quatre cartes en verre ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] .hero {
+    padding-bottom: 8px;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] .imprimantes-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    padding: 2px 24px 22px !important;
+    align-content: stretch;
+    grid-auto-rows: minmax(0, 1fr) !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="imprimantes"] .printer-card {
+    background: var(--vh-inset) !important;
+    border: 1px solid var(--vh-hairline-soft) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--vh-shadow-card) !important;
+    padding: 12px 15px !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    overflow: hidden;
+    text-align: left;
+}
+body.dashboard-tv .printer-name {
+    margin: 0 !important;
+    font-size: 1.0rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    color: var(--vh-text) !important;
+    line-height: 1.15 !important;
+}
+body.dashboard-tv .printer-card .badge {
+    font-size: 0.66rem !important;
+    font-weight: 700 !important;
+    padding: 0.3em 0.72em !important;
+    border-radius: 999px !important;
+    border: 1px solid transparent !important;
+    letter-spacing: 0.01em;
+}
+body.dashboard-tv .printer-card .badge.text-bg-info {
+    background: color-mix(in srgb, var(--vh-status-info) 14%, transparent) !important;
+    color: var(--vh-status-info) !important;
+    border-color: var(--vh-status-info-line) !important;
+}
+body.dashboard-tv .printer-card .badge.text-bg-success {
+    background: color-mix(in srgb, var(--vh-status-ok) 14%, transparent) !important;
+    color: var(--vh-status-ok) !important;
+    border-color: var(--vh-status-ok-line) !important;
+}
+body.dashboard-tv .printer-card .badge.text-bg-secondary,
+body.dashboard-tv .printer-card .badge.text-bg-danger,
+body.dashboard-tv .printer-card .badge.text-bg-warning {
+    background: color-mix(in srgb, var(--vh-status-mut) 12%, transparent) !important;
+    color: var(--vh-status-mut) !important;
+    border-color: var(--vh-status-mut-line) !important;
+}
+body.dashboard-tv .printer-progress {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin: 0 !important;
+    justify-content: flex-start !important;
+}
+body.dashboard-tv .printer-progress-bar {
+    flex: 1;
+    height: 5px !important;
+    border-radius: 99px !important;
+    background: var(--vh-track) !important;
+    overflow: hidden;
+}
+body.dashboard-tv .printer-progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--vh-accent) 72%, white 12%), var(--vh-accent)) !important;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--vh-accent) 55%, transparent);
+}
+body.dashboard-tv .printer-progress-text {
+    min-width: 2.4em;
+    text-align: right;
+    font-size: 18px !important;
+    font-weight: 500 !important;
+    color: var(--vh-text) !important;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ========== MISSIONS — vue carte (2 × 2) : héros + une mission chaude ========== */
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete {
+    padding-bottom: 2px !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-resume,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-filtres-services {
+    display: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-corps {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 24px 22px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-section--chaudes {
+    flex: 1;
+    min-height: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-section--chaudes .missions-section-entete,
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-section--reste {
+    display: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-chaudes {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex !important;
+    flex-direction: column;
+    margin-top: 0 !important;
+    overflow: hidden;
+}
+body.dashboard-tv .mission-chaud-banniere {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    background: var(--vh-inset) !important;
+    border: 1px solid var(--vh-hairline-soft) !important;
+    border-left: 3px solid var(--mission-couleur, var(--vh-accent)) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--vh-shadow-card) !important;
+    padding: 14px 18px !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .mission-chaud-banniere {
+    display: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .mission-chaud-banniere.est-active {
+    display: flex !important;
+    flex: 1 1 auto;
+    height: auto !important;
+    min-height: 0;
+}
+body.dashboard-tv .mission-chaud-service {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 7px;
+    align-self: flex-start;
+    width: max-content;
+    padding: 4px 10px 4px 8px !important;
+    border-radius: 999px !important;
+    background: color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 16%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 42%, transparent) !important;
+    color: var(--vh-text) !important;
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.07em !important;
+    text-transform: uppercase;
+}
+body.dashboard-tv .mission-service-dot {
+    width: 7px !important;
+    height: 7px !important;
+    flex: 0 0 7px !important;
+    border-radius: 50% !important;
+    background: var(--mission-couleur, var(--service-color, var(--vh-accent))) !important;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--mission-couleur, var(--service-color, var(--vh-accent))) 65%, transparent);
+}
+body.dashboard-tv .mission-chaud-entete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 !important;
+}
+body.dashboard-tv .mission-chaud-banniere .mission-desc {
+    display: none !important;
+}
+body.dashboard-tv .mission-titre,
+body.dashboard-tv .missions-table .titre {
+    color: var(--vh-text) !important;
+}
+body.dashboard-tv .mission-chaud-banniere .mission-titre {
+    font-size: 22px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.15 !important;
+}
+body.dashboard-tv .mission-etape {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.74rem !important;
+}
+body.dashboard-tv .mission-chaud-pied {
+    display: none !important;
+}
+body.dashboard-tv .mission-chaud-banniere .fs-pill {
+    font-size: 10.5px !important;
+    height: 22px !important;
+    padding: 0 7px !important;
+}
+body.dashboard-tv .mission-avatar {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 9px !important;
+}
+
+/* ========== MISSIONS — plein écran ========== */
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete {
+    padding: 18px 26px 4px !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-titre {
+    font-size: 0.86rem !important;
+    letter-spacing: 0.15em !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-resume {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-resume .fs-pill {
+    height: 26px !important;
+    padding: 0 9px !important;
+    font-size: 0.68rem !important;
+    background: var(--vh-inset) !important;
+    border: 1px solid var(--vh-hairline-soft) !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtres-services {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 26px 8px !important;
+    border: none !important;
+    background: transparent !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-pastille {
+    height: 30px !important;
+    padding: 0 11px !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    border: 1px solid var(--vh-hairline-soft) !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-pastille.est-active {
+    background: var(--vh-accent) !important;
+    border-color: var(--vh-accent) !important;
+    color: var(--vh-accent-ink) !important;
+    font-weight: 700 !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-pastille.est-active .mission-service-dot {
+    background: currentColor !important;
+    box-shadow: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-count {
+    color: inherit !important;
+    opacity: 0.72;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-corps {
+    flex: 1;
+    min-height: 0;
+    display: grid !important;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px 22px !important;
+    padding: 2px 26px 22px !important;
+    overflow: hidden !important;
+}
+/* Mode groupé par service : garder une pile lisible, héros en tête. */
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"][data-missions-mode="groupes"] .missions-corps {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-y: auto !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .hero--missions {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 0 4px 6px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .hero--missions::before {
+    left: -40px;
+    width: 380px;
+    height: 210px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .hero--missions .hero-value {
+    font-size: 136px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .hero--missions .hero-meta {
+    padding-top: 0;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--chaudes {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    min-width: 0;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaudes {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px;
+    margin-top: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere {
+    display: flex !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaud-indicateur {
+    display: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--chaudes .missions-section-entete {
+    display: flex !important;
+    align-items: center;
+    padding: 0 2px 6px !important;
+    margin: 0 !important;
+    font-size: 0.66rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: var(--vh-muted) !important;
+    background: transparent !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--chaudes .missions-section-entete .bi {
+    font-size: 11px !important;
+    color: var(--vh-accent) !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-compte {
+    background: transparent !important;
+    border: none !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.66rem !important;
+    padding: 0 0 0 4px !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere {
+    padding: 12px 16px !important;
+    gap: 4px !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere .mission-titre {
+    font-size: 25px !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere .mission-desc {
+    display: block !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.76rem !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-pied {
+    display: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--reste {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    margin: 0 !important;
+    padding: 8px 12px 8px !important;
+    background: var(--vh-inset) !important;
+    border: 1px solid var(--vh-hairline-soft) !important;
+    border-radius: 18px !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--reste .missions-section-entete {
+    display: flex !important;
+    align-items: center;
+    gap: 6px;
+    margin: 0 !important;
+    padding: 2px 6px 5px !important;
+    border: none !important;
+    font-size: 0.66rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--reste .missions-section-entete .bi {
+    font-size: 11px !important;
+    color: var(--vh-muted) !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table {
+    width: 100%;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    margin: 0 !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table th {
+    padding: 4px 8px 6px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.6rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    text-align: left;
+    white-space: nowrap;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table th.service-head {
+    width: 140px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table td {
+    padding: 6px 8px !important;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    color: var(--vh-text) !important;
+    vertical-align: middle;
+    font-size: 0.78rem !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table tbody tr:last-child td {
+    border-bottom: none !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .titre {
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .desc {
+    display: block !important;
+    margin-top: 1px !important;
+    color: var(--vh-muted) !important;
+    font-size: 0.68rem !important;
+    line-height: 1.25 !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 340px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .etape {
+    color: var(--vh-muted) !important;
+    font-size: 0.72rem !important;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .fs-pill {
+    height: 22px !important;
+    padding: 0 7px !important;
+    font-size: 10px !important;
+    white-space: nowrap;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table td.service-cell {
+    padding: 6px 10px 6px 12px !important;
+    border-left: 3px solid var(--sc, var(--vh-muted)) !important;
+    border-bottom: 1px solid var(--vh-hairline-soft) !important;
+    border-radius: 8px 0 0 8px !important;
+    width: 140px;
+}
+body.dashboard-tv .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table td.service-cell--none {
+    border-left-color: var(--vh-hairline) !important;
+}
+body.dashboard-tv .service-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    padding: 4px 9px 4px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sc, #8b949f) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sc, #8b949f) 36%, transparent);
+    color: var(--vh-text);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.dashboard-tv .service-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--sc, #8b949f);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--sc, #8b949f) 65%, transparent);
+}
+body.dashboard-tv .service-chip--none {
+    background: transparent;
+    border-color: var(--vh-hairline);
+    color: var(--vh-muted);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-transform: none;
+}
+body.dashboard-tv .service-chip--none .service-dot {
+    display: none;
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair .service-dot,
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair .mission-service-dot {
+    filter: brightness(0.78) saturate(1.12);
+}
+
+/* ---------- Repli sans flou : backdrop-filter absent ou transparence réduite ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    body.dashboard-tv .dashboard-widget {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        background: var(--vh-card-solid) !important;
+    }
+    body.dashboard-tv .ambient {
+        opacity: 0.45;
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    body.dashboard-tv .dashboard-widget {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        background: var(--vh-card-solid) !important;
+    }
+    body.dashboard-tv .ambient {
+        opacity: 0.35;
+    }
+    body.dashboard-tv .hero::before,
+    body.dashboard-tv .dashboard-widget[data-widget-code="compteurs"] .compteur-item--interventions::before,
+    body.dashboard-tv .dashboard-widget[data-widget-code="fabtrack_stats"] .total-row::before {
+        filter: none;
+        opacity: 0.55;
+    }
+}

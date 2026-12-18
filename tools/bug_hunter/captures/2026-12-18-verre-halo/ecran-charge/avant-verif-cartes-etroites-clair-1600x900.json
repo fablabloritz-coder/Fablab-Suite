@@ -1,0 +1,233 @@
+{
+  "viewport": {
+    "w": 1600,
+    "h": 900
+  },
+  "bodyClass": "dashboard-tv light-mode vh-clair",
+  "scene": "",
+  "cards": [
+    {
+      "i": 0,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 13,
+        "y": 13,
+        "w": 372,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": null,
+      "text": "MISSIONS À FAIRE 8 EN COURS 2 EN RETARD 4 Tous 10 CMIL 2 Rectorat 2 Collectivité 2 DRAC 1 "
+    },
+    {
+      "i": 1,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 397,
+        "y": 13,
+        "w": 805,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": null,
+      "text": "HEURE ACTUELLE vendredi 18 décembre 21:53:28 LORITZ'LAB"
+    },
+    {
+      "i": 2,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 1215,
+        "y": 13,
+        "w": 372,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": null,
+      "text": "COMPTEURS FABTRACK — ANNÉE SCOLAIRE 2026-2027 1 284 INTERVENTIONS 18,42 kg FILAMENT 3D 38,"
+    },
+    {
+      "i": 3,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 13,
+        "y": 456,
+        "w": 372,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": null,
+      "text": "IMPRIMANTES 3D Prusa MK4 En cours 68% Ender 3 En panne Bambu X1C Prêt Prusa MINI En cours "
+    },
+    {
+      "i": 4,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 397,
+        "y": 456,
+        "w": 805,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": {
+        "rect": {
+          "x": 398,
+          "y": 501,
+          "w": 803,
+          "h": 386
+        },
+        "totalFont": "16px",
+        "totalRect": {
+          "x": 1133,
+          "y": 746,
+          "w": 40,
+          "h": 24
+        },
+        "rows": [
+          {
+            "x": 416,
+            "y": 512,
+            "w": 768,
+            "h": 47,
+            "countRight": 1173,
+            "countText": "612"
+          },
+          {
+            "x": 416,
+            "y": 567,
+            "w": 768,
+            "h": 47,
+            "countRight": 1173,
+            "countText": "386"
+          },
+          {
+            "x": 416,
+            "y": 622,
+            "w": 768,
+            "h": 47,
+            "countRight": 1173,
+            "countText": "198"
+          },
+          {
+            "x": 416,
+            "y": 677,
+            "w": 768,
+            "h": 47,
+            "countRight": 1173,
+            "countText": "88"
+          }
+        ]
+      },
+      "text": "RÉPARTITION ACTIVITÉS — ANNÉE SCOLAIRE 2026-2027 🖨️ Impression 3D 612 ✂️ Découpe laser 38"
+    },
+    {
+      "i": 5,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 1215,
+        "y": 456,
+        "w": 372,
+        "h": 431
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 429,
+        "ch": 429
+      },
+      "stats": null,
+      "text": "COMPTE À REBOURS PORTES OUVERTES 27 JOURS : 11 HEURES 15/01/2027 à 09:00"
+    }
+  ],
+  "ambiants": [],
+  "cardOverlaps": [],
+  "ambientOverlaps": [],
+  "grid": {
+    "x": 0,
+    "y": 0,
+    "w": 1600,
+    "h": 900,
+    "sw": 1600,
+    "cw": 1600,
+    "sh": 900,
+    "ch": 900
+  }
+}
