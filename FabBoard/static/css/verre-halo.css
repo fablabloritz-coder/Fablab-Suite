@@ -14,10 +14,10 @@ body.dashboard-tv {
     --vh-page: #07090d;
     --vh-page-2: #090c11;
     --vh-page-3: #06070b;
-    --vh-vignette: rgba(0, 0, 0, 0.42);
-    --vh-ambient-blue: rgba(117, 196, 237, 0.26);
-    --vh-ambient-mint: rgba(111, 224, 176, 0.17);
-    --vh-ambient-amber: rgba(242, 189, 92, 0.17);
+    --vh-vignette: rgba(0, 0, 0, 0.52);
+    --vh-ambient-blue: rgba(117, 196, 237, 0.13);
+    --vh-ambient-mint: rgba(111, 224, 176, 0.08);
+    --vh-ambient-amber: rgba(242, 189, 92, 0.08);
 }
 body.dashboard-tv.vh-clair {
     --vh-page: #edf1f5;
@@ -31,9 +31,9 @@ body.dashboard-tv.vh-clair {
 
 body.dashboard-tv {
     background:
-        radial-gradient(1120px 640px at 14% -12%, rgba(117, 196, 237, 0.16), transparent 62%),
-        radial-gradient(920px 580px at 94% 112%, rgba(242, 189, 92, 0.12), transparent 63%),
-        radial-gradient(720px 460px at 86% 4%, rgba(111, 224, 176, 0.075), transparent 66%),
+        radial-gradient(1120px 640px at 14% -12%, rgba(117, 196, 237, 0.10), transparent 62%),
+        radial-gradient(920px 580px at 94% 112%, rgba(242, 189, 92, 0.07), transparent 63%),
+        radial-gradient(720px 460px at 86% 4%, rgba(111, 224, 176, 0.045), transparent 66%),
         linear-gradient(180deg, var(--vh-page) 0%, var(--vh-page-2) 55%, var(--vh-page-3) 100%) !important;
 }
 body.dashboard-tv.vh-clair {
@@ -67,8 +67,8 @@ body.dashboard-tv .dashboard-grid .ambient {
     z-index: 0;
     pointer-events: none;
     border-radius: 50%;
-    filter: blur(78px);
-    opacity: 0.9;
+    filter: blur(86px);
+    opacity: 0.65;
 }
 body.dashboard-tv .ambient--production,
 body.dashboard-tv .ambient--blue { background: var(--vh-ambient-blue); }
@@ -76,7 +76,7 @@ body.dashboard-tv .ambient--parc,
 body.dashboard-tv .ambient--mint { background: var(--vh-ambient-mint); }
 body.dashboard-tv .ambient--planning,
 body.dashboard-tv .ambient--amber { background: var(--vh-ambient-amber); }
-body.dashboard-tv .ambient--accueil { background: rgba(111, 214, 197, 0.20); }
+body.dashboard-tv .ambient--accueil { background: rgba(111, 214, 197, 0.11); }
 body.dashboard-tv.vh-clair .ambient--accueil { background: rgba(15, 118, 110, 0.34); }
 
 /* Placement par ton (calqué sur la maquette) */
@@ -98,28 +98,28 @@ body.dashboard-tv[data-vh-scene="missions"] .ambient--production {
 
 /* ---------- Jetons de carte : sombre par défaut, clair par widget ---------- */
 body.dashboard-tv .dashboard-widget {
-    --vh-text: #f3f7fa;
-    --vh-muted: #b6c0ca;
-    --vh-faint: #93a0ad;
-    --vh-card: rgba(26, 31, 37, 0.74);
-    --vh-card-solid: #14181e;
-    --vh-inset: rgba(255, 255, 255, 0.045);
-    --vh-inset-2: rgba(255, 255, 255, 0.065);
-    --vh-hairline: rgba(255, 255, 255, 0.10);
-    --vh-hairline-soft: rgba(255, 255, 255, 0.065);
-    --vh-track: rgba(255, 255, 255, 0.09);
-    --vh-shadow: 0 28px 64px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    --vh-shadow-card: 0 10px 24px rgba(0, 0, 0, 0.18);
-    --vh-status-info: #9cd8f5;
-    --vh-status-info-line: rgba(117, 196, 237, 0.30);
-    --vh-status-ok: #93e6c0;
-    --vh-status-ok-line: rgba(111, 224, 176, 0.30);
-    --vh-status-mut: #aab3bd;
-    --vh-status-mut-line: rgba(255, 255, 255, 0.13);
+    --vh-text: #f5f9fc;
+    --vh-muted: #c4cfd9;
+    --vh-faint: #a3afbb;
+    --vh-card: rgba(13, 17, 22, 0.88);
+    --vh-card-solid: #0d1116;
+    --vh-inset: rgba(5, 8, 12, 0.42);
+    --vh-inset-2: rgba(5, 8, 12, 0.56);
+    --vh-hairline: rgba(255, 255, 255, 0.11);
+    --vh-hairline-soft: rgba(255, 255, 255, 0.07);
+    --vh-track: rgba(255, 255, 255, 0.10);
+    --vh-shadow: 0 30px 70px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --vh-shadow-card: 0 10px 24px rgba(0, 0, 0, 0.34);
+    --vh-status-info: #a9ddf6;
+    --vh-status-info-line: rgba(117, 196, 237, 0.36);
+    --vh-status-ok: #9becc8;
+    --vh-status-ok-line: rgba(111, 224, 176, 0.36);
+    --vh-status-mut: #b9c3cd;
+    --vh-status-mut-line: rgba(255, 255, 255, 0.16);
     --vh-accent: var(--fs-w-accent, #caade5);
     --vh-accent-ink: #2a1740;
-    --vh-halo: rgba(202, 173, 229, 0.32);
-    --vh-accent-soft: rgba(202, 173, 229, 0.13);
+    --vh-halo: rgba(202, 173, 229, 0.20);
+    --vh-accent-soft: rgba(202, 173, 229, 0.10);
 }
 body.dashboard-tv .dashboard-widget.fs-widget-theme-clair {
     --vh-text: #14202a;
@@ -148,16 +148,16 @@ body.dashboard-tv .dashboard-widget.fs-widget-theme-clair {
 
 /* ---------- Teintes de catégorie ---------- */
 body.dashboard-tv .dashboard-widget[data-tone="production"] {
-    --vh-accent: #75c4ed; --vh-accent-ink: #06202d; --vh-halo: rgba(117, 196, 237, 0.34); --vh-accent-soft: rgba(117, 196, 237, 0.13);
+    --vh-accent: #75c4ed; --vh-accent-ink: #06202d; --vh-halo: rgba(117, 196, 237, 0.20); --vh-accent-soft: rgba(117, 196, 237, 0.10);
 }
 body.dashboard-tv .dashboard-widget[data-tone="planning"] {
-    --vh-accent: #f2bd5c; --vh-accent-ink: #2b1d06; --vh-halo: rgba(242, 189, 92, 0.42); --vh-accent-soft: rgba(242, 189, 92, 0.12);
+    --vh-accent: #f2bd5c; --vh-accent-ink: #2b1d06; --vh-halo: rgba(242, 189, 92, 0.24); --vh-accent-soft: rgba(242, 189, 92, 0.09);
 }
 body.dashboard-tv .dashboard-widget[data-tone="parc"] {
-    --vh-accent: #6fe0b0; --vh-accent-ink: #04241a; --vh-halo: rgba(111, 224, 176, 0.36); --vh-accent-soft: rgba(111, 224, 176, 0.11);
+    --vh-accent: #6fe0b0; --vh-accent-ink: #04241a; --vh-halo: rgba(111, 224, 176, 0.21); --vh-accent-soft: rgba(111, 224, 176, 0.09);
 }
 body.dashboard-tv .dashboard-widget[data-tone="accueil"] {
-    --vh-accent: #6fd6c5; --vh-accent-ink: #04211d; --vh-halo: rgba(111, 214, 197, 0.34); --vh-accent-soft: rgba(111, 214, 197, 0.12);
+    --vh-accent: #6fd6c5; --vh-accent-ink: #04211d; --vh-halo: rgba(111, 214, 197, 0.20); --vh-accent-soft: rgba(111, 214, 197, 0.09);
 }
 body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="production"] {
     --vh-accent: #0369a1; --vh-accent-ink: #ffffff; --vh-halo: rgba(3, 105, 161, 0.22); --vh-accent-soft: rgba(3, 105, 161, 0.09);
@@ -177,8 +177,8 @@ body.dashboard-tv .dashboard-widget {
     position: relative;
     z-index: 1;
     background: var(--vh-card) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(150%);
-    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(130%);
+    backdrop-filter: blur(26px) saturate(130%);
     border: 1px solid var(--vh-hairline) !important;
     border-radius: 24px !important;
     box-shadow: var(--vh-shadow) !important;
@@ -321,7 +321,7 @@ body.dashboard-tv .hero-value {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
     color: var(--vh-text);
-    text-shadow: 0 0 36px color-mix(in srgb, var(--vh-accent, #75c4ed) 24%, transparent);
+    text-shadow: 0 0 36px color-mix(in srgb, var(--vh-accent, #75c4ed) 18%, transparent);
 }
 body.dashboard-tv .hero-meta {
     display: flex;
@@ -345,7 +345,7 @@ body.dashboard-tv .hero-tag {
     font-weight: 600;
     color: var(--vh-text);
     background: var(--vh-accent-soft, rgba(255, 255, 255, 0.05));
-    border: 1px solid color-mix(in srgb, var(--vh-accent, #75c4ed) 26%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vh-accent, #75c4ed) 34%, transparent);
     white-space: nowrap;
 }
 
@@ -828,8 +828,8 @@ body.dashboard-tv .mission-chaud-service {
     width: max-content;
     padding: 4px 10px 4px 8px !important;
     border-radius: 999px !important;
-    background: color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 16%, transparent) !important;
-    border: 1px solid color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 42%, transparent) !important;
+    background: color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 18%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--mission-couleur, var(--vh-accent)) 52%, transparent) !important;
     color: var(--vh-text) !important;
     font-size: 0.68rem !important;
     font-weight: 700 !important;
@@ -1149,8 +1149,8 @@ body.dashboard-tv .service-chip {
     max-width: 100%;
     padding: 4px 9px 4px 7px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--sc, #8b949f) 16%, transparent);
-    border: 1px solid color-mix(in srgb, var(--sc, #8b949f) 36%, transparent);
+    background: color-mix(in srgb, var(--sc, #8b949f) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sc, #8b949f) 48%, transparent);
     color: var(--vh-text);
     font-size: 0.66rem;
     font-weight: 700;

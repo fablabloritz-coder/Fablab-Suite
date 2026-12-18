@@ -38,8 +38,8 @@ class VerreHaloRessourcesTest(unittest.TestCase):
         )
 
     def test_cartes_verre_et_halos_ambients(self):
-        self.assertIn('backdrop-filter: blur(26px) saturate(150%)', self.css)
-        self.assertIn('--vh-card: rgba(26, 31, 37, 0.74)', self.css)
+        self.assertIn('backdrop-filter: blur(26px) saturate(130%)', self.css)
+        self.assertIn('--vh-card: rgba(13, 17, 22, 0.88)', self.css)
         self.assertIn('--vh-card: rgba(255, 255, 255, 0.72)', self.css)
         self.assertIn('.ambient--production', self.css)
         self.assertIn('.ambient--parc', self.css)
@@ -49,7 +49,7 @@ class VerreHaloRessourcesTest(unittest.TestCase):
     def test_repli_sans_flou_et_transparence_reduite(self):
         self.assertIn('@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))', self.css)
         self.assertIn('@media (prefers-reduced-transparency: reduce)', self.css)
-        self.assertIn('--vh-card-solid: #14181e', self.css)
+        self.assertIn('--vh-card-solid: #0d1116', self.css)
         self.assertIn('--vh-card-solid: #ffffff', self.css)
         self.assertIn('backdrop-filter: none !important;', self.css)
 
