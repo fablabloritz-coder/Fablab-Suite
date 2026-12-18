@@ -636,6 +636,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.30.0 — 2026-12-18
+
+#### Jeton CSRF autonome sur une page restée ouverte
+
+- Écran TV et widgets : après un 403 « Jeton CSRF manquant ou invalide » (session expirée pendant que la page reste ouverte), la page demande un jeton frais à GET /admin/csrf-token, met à jour son jeton et rejoue la requête une seule fois, sans rechargement ni clavier ; les widgets rendus en parallèle partagent une seule demande.
+- Slides, paramètres et médias : même reprise pour les écritures ; avec un jeton frais, une session administrateur expirée redemande la connexion (401) au lieu d'un faux refus CSRF.
+- Connexion, mot de passe et déverrouillage : le formulaire demande un jeton frais avant l'envoi, sans recharger la page ; si la demande échoue, l'envoi garde le comportement précédent. Le contrôle CSRF reste actif côté serveur.
+- Socle partagé fabsuite_core/auth.py (cinq copies alignées), tests serveur et navigateur (Node) et vérification sur serveur réel.
+
+---
+
 ### v3.29.0 — 2026-12-17
 
 #### Widgets FabBoard : échelle d'affichage fine des widgets

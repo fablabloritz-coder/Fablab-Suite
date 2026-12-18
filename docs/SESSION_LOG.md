@@ -6,6 +6,31 @@ action imperative.
 
 ---
 
+## 2026-12-18 — FabBoard : jeton CSRF autonome sur une page restée ouverte
+
+**Objectif** : corriger l'écran TV FabBoard du lycée qui affiche « HTTP 403 error jeton CSRF manquant ou invalide » sur tous les widgets après expiration de la session pendant que la page reste ouverte.
+
+**Diagnostic**
+- La page `/` gardait le jeton de la session chargée au départ ; cookie de session expiré ou secret changé : la session est vide, le jeton de la page ne correspond plus et tous les POST `/api/widgets/*/render` prennent 403.
+- Même symptôme sur `/slides` et les autres écritures (jeton périmé), sur la page de connexion et sur le mot de passe/déverrouillage (formulaire expiré). Le bug voisin FabTrack après connexion admin reste couvert par `7678033`.
+- `main` n'avait aucun correctif pour ce cas.
+
+**Fait**
+- `fabsuite_core/auth.py` (cinq copies identiques) : `GET /admin/csrf-token` rend un jeton lié à la session (JSON, `Cache-Control: no-store`), autorisé même quand le changement de mot de passe est requis.
+- `_CSRF_SCRIPT` : sur un 403 « Jeton CSRF manquant ou invalide », demande un jeton frais, met à jour le jeton de la page puis rejoue la requête une seule fois ; les appels parallèles partagent une seule demande ; un corps non rejouable, un autre 403 ou un 401 ne sont pas rejoués.
+- `_CSRF_FORM_SCRIPT` ajouté aux pages de connexion, de mot de passe et de déverrouillage : jeton frais demandé avant l'envoi, sans rechargement ; verrou anti double clic, délai maximal de 5 s et repli sur l'envoi normal avec l'ancien jeton si la demande échoue.
+- FabBoard `3.30.0` : notes de version, changelog `FabBoard/README.md`, tableau des versions du `README.md` racine. Aucune autre application ne change de version.
+- Tests : `tests/test_security_common.py` (jeton frais après expiration, pages de connexion), `FabBoard/tests/test_csrf_autonome.py` (serveur, widgets, `/slides`, connexion), `FabBoard/tests/test_csrf_autonome_js.py` + `FabBoard/tests/js/csrf_autonome_check.js` (reprise, parallélisme, anti-boucle, formulaires). Revue de code passée en revue, double soumission corrigée.
+
+**Vérifié**
+- FabBoard : 420 tests OK ; racine ciblés (`test_security_common`, `test_session_partagee`, `test_auth_sessions`, `test_profile`) : 101 OK ; contrat FabSuite : 25 OK ; FabTrack reconnexion CSRF : 3 OK.
+- Navigateur réel sur serveur FabBoard local : après invalidation de la session, un rendu de widget reçoit 403, la page appelle `GET /admin/csrf-token` puis rejoue le POST en 200, jeton de la page mis à jour, aucun rechargement (marqueur conservé) ; connexion depuis une page devenue périmée : jeton frais puis POST 302 vers `/admin/password`.
+
+**Limites**
+- Pas de test sur le déploiement réel du lycée (3.27.0) ni derrière proxy/TLS ; l'interface ne change pas, pas de capture avant/après ; `/slides` est couvert côté serveur et sous Node, pas par un scénario navigateur dédié.
+
+**Prochaine action** : déployer FabBoard 3.30.0 sur le serveur du lycée, puis vérifier l'écran mural après une expiration de session.
+
 ## 2026-12-18 — Raccourci Bureau : dossier Bureau réel via Windows (interface 2.57)
 
 **Objectif** : fiabiliser `_dossier_bureau()` après le signalement de Steven : le raccourci semblait absent du Bureau.
