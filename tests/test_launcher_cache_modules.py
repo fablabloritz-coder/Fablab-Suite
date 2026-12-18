@@ -122,7 +122,7 @@ class CacheModulesTest(unittest.TestCase):
     def test_schema_de_cache_incremente(self):
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 57)
+        self.assertEqual(int(schema.group(1)), 58)
 
     def test_chaque_fichier_installateur_est_dans_le_cache(self):
         # Le mode simple envoie ces fichiers au serveur : un fichier absent du
