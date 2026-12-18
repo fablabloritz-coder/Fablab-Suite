@@ -1,6 +1,13 @@
 {% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
 <div class="widget widget-imprimantes fs-widget-theme-{{ theme }}" id="widget-imprimantes-{{ widget_id }}" data-widget-code="imprimantes" data-widget-theme="{{ theme }}">
     <h3><i class="bi bi-printer"></i> Imprimantes 3D</h3>
+    <div class="hero hero--imprimantes" hidden>
+        <div class="hero-value"></div>
+        <div class="hero-meta">
+            <div class="hero-label">imprimantes suivies</div>
+            <div class="hero-tag"></div>
+        </div>
+    </div>
     <div class="imprimantes-grid js-printers-grid">
         <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
     </div>
@@ -175,11 +182,42 @@
     }
 
     function afficherErreur(titre, detail) {
+        majHero([]);
         appliquerGrille(`<div class="widget-empty widget-empty--inline">
             <i class="bi bi-printer" aria-hidden="true"></i>
             <p>${esc(titre)}</p>
             <small>${esc(detail)}</small>
         </div>`);
+    }
+
+    // Héros figé : nombre d'imprimantes suivies et état résumé.
+    function majHero(visibles) {
+        const hero = root.querySelector('.hero--imprimantes');
+        if (!hero) return;
+        if (!visibles.length) {
+            hero.hidden = true;
+            return;
+        }
+        hero.hidden = false;
+        hero.querySelector('.hero-value').textContent = String(visibles.length);
+        const label = hero.querySelector('.hero-label');
+        if (label) label.textContent = visibles.length > 1 ? 'imprimantes suivies' : 'imprimante suivie';
+        const compte = { enCours: 0, pret: 0, panne: 0 };
+        visibles.forEach(p => {
+            const t = String(p.statut || '').toLowerCase();
+            if (t.includes('cours')) compte.enCours += 1;
+            else if (t.includes('prêt') || t.includes('pret')) compte.pret += 1;
+            else if (t.includes('panne') || t.includes('erreur') || t.includes('hors ligne')) compte.panne += 1;
+        });
+        const morceaux = [];
+        if (compte.enCours) morceaux.push(compte.enCours + ' en cours');
+        if (compte.pret) morceaux.push(compte.pret + (compte.pret > 1 ? ' prêts' : ' prêt'));
+        if (compte.panne) morceaux.push(compte.panne + (compte.panne > 1 ? ' en panne' : ' en panne'));
+        const tag = hero.querySelector('.hero-tag');
+        if (tag) {
+            tag.textContent = morceaux.join(' · ');
+            tag.hidden = !morceaux.length;
+        }
     }
 
     function render(printers) {
@@ -190,6 +228,7 @@
         const normalisees = printers.map(normaliser);
         const visibles = showInactive ? normalisees : normalisees.filter(p => !p.inactif);
         if (!visibles.length) {
+            majHero([]);
             appliquerGrille(`<div class="widget-empty widget-empty--inline">
                 <i class="bi bi-printer" aria-hidden="true"></i>
                 <p>Aucune imprimante en ligne</p>
@@ -197,6 +236,7 @@
             </div>`);
             return;
         }
+        majHero(visibles);
 
         appliquerGrille(visibles.map((p) => {
             const montreProgression = p.progress !== null && p.progress > 0

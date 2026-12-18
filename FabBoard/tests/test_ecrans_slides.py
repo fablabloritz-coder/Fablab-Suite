@@ -241,6 +241,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/dashboard.css',
             'css/slides.css',
             'css/style.css',
+            'css/verre-halo.css',
             'css/widgets-theme.css',
             'js/auto_scroll.js',
             'js/bootstrap.bundle.min.js',

@@ -636,6 +636,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.31.0 — 2026-12-18
+
+#### Widgets FabBoard : direction Verre & halo
+
+- Direction Verre & halo : cartes en verre, halos ambiants derrière les groupes, chip d'icône plein, liseré et halo derrière la valeur clé ; la couleur ne remplit jamais la carte.
+- Chiffres héros figés : 1 284 en 124 px (Compteurs), total en 114 px (Répartition), 4 imprimantes et 8 missions à faire en 118–136 px ; thème clair et sombre par widget, fond de page lié au thème de l'application.
+- Missions plein écran : héros à gauche, trois missions chaudes à droite, tableau avec colonne Service (liseré, pastille et point couleur) ; en carte 2×2, héros et mission chaude unique.
+- Réglage « Accent de catégorie » dans la modale (Automatique, Aucun, Production, Planning, Parc, Accueil) ; mapping par défaut Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning, accent neutre pour les autres widgets.
+- Repli sans flou quand backdrop-filter est absent ou avec prefers-reduced-transparency (cartes opaques, contrastes vérifiés) ; échelle 0,50×–4×, rotation des bannières, filtre de dépendances, CSRF et PrêtGo masqué conservés.
+
+---
+
 ### v3.30.0 — 2026-12-18
 
 #### Jeton CSRF autonome sur une page restée ouverte

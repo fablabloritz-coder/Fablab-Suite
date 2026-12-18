@@ -736,11 +736,11 @@
     border: 0;
     min-width: 0;
 }
-.widget-fabtrack-missions.missions-etroit .missions-table td:first-child,
-.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(4) {
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(2),
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(5) {
     flex: 1 0 100%;
 }
-.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(5) {
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(6) {
     margin-left: auto;
     text-align: right;
 }
@@ -1182,7 +1182,21 @@
         const etapeCell = contenuEtape
             ? '<span class="etape">' + contenuEtape + '</span>'
             : '<span class="missions-vide">—</span>';
-        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '">'
+        const serviceNom = serviceNomDe(m);
+        const serviceCouleur = serviceCouleurDe(m);
+        const avecService = estService(m);
+        const serviceAffiche = avecService ? (serviceNom || 'Service externe') : 'Sans service';
+        const serviceCouleurValide = /^#[0-9a-fA-F]{6}$/.test(serviceCouleur) ? serviceCouleur : '';
+        const serviceCell = '<td class="service-cell' + (avecService ? '' : ' service-cell--none') + '"'
+            + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
+            + '<span class="service-chip' + (avecService ? '' : ' service-chip--none') + '"'
+            + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
+            + (avecService ? '<span class="service-dot" aria-hidden="true"></span>' : '')
+            + '<span class="service-nom">' + esc(serviceAffiche) + '</span></span></td>';
+        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '"'
+            + ' data-service-nom="' + escAttr(serviceAffiche) + '"'
+            + ' data-service-couleur="' + escAttr(serviceCouleurValide) + '">'
+            + serviceCell
             + '<td><div class="titre-ligne"><span class="titre">' + esc(m.titre) + '</span>'
             + epingleHtml(m, false) + '</div>'
             + (m.description ? '<div class="desc">' + esc(m.description) + '</div>' : '') + '</td>'
@@ -1201,7 +1215,7 @@
         return false;
     }
 
-    function resumeHtml(retenues) {
+    function compteursResume(retenues) {
         let aFaire = 0;
         let enCours = 0;
         let enRetard = 0;
@@ -1210,15 +1224,34 @@
             else if (!estTerminee(m)) aFaire += 1;
             if (!estTerminee(m) && retardJours(m) > 0) enRetard += 1;
         });
+        return { aFaire: aFaire, enCours: enCours, enRetard: enRetard };
+    }
+
+    function resumeHtml(retenues) {
+        const c = compteursResume(retenues);
         let html = '';
         if (showTodo) {
-            html += '<span class="fs-pill pill-blue"><i class="bi bi-circle" aria-hidden="true"></i> À faire ' + aFaire + '</span>';
+            html += '<span class="fs-pill pill-blue"><i class="bi bi-circle" aria-hidden="true"></i> À faire ' + c.aFaire + '</span>';
         }
         if (showDoing) {
-            html += '<span class="fs-pill pill-coral"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours ' + enCours + '</span>';
+            html += '<span class="fs-pill pill-coral"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours ' + c.enCours + '</span>';
         }
-        html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + enRetard + '</span>';
+        html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + c.enRetard + '</span>';
         return html;
+    }
+
+    // Héros figé : une grande valeur mise en avant, un libellé court et l'état.
+    function heroHtml(retenues) {
+        const c = compteursResume(retenues);
+        const valeur = showTodo ? c.aFaire : c.enCours;
+        const label = showTodo ? 'missions à faire' : 'missions en cours';
+        const morceaux = [];
+        if (showDoing) morceaux.push(c.enCours + ' en cours');
+        morceaux.push(c.enRetard + ' en retard');
+        return '<div class="hero hero--missions">'
+            + '<div class="hero-value">' + valeur + '</div>'
+            + '<div class="hero-meta"><div class="hero-label">' + label + '</div>'
+            + '<div class="hero-tag">' + morceaux.join(' · ') + '</div></div></div>';
     }
 
     function separerChaud(retenues) {
@@ -1275,6 +1308,7 @@
             + '<i class="bi bi-list-ul" aria-hidden="true"></i> Le reste des missions'
             + ' <span class="missions-compte">' + resteAffiche.length + '</span></div>'
             + '<div class="missions-table-corps"><table class="missions-table"><thead><tr>'
+            + '<th scope="col" class="service-head">Service</th>'
             + '<th scope="col">Mission</th><th scope="col">Catégorie</th><th scope="col">État</th>'
             + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
             + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
@@ -1479,6 +1513,7 @@
             });
 
         if (resumeEl) resumeEl.innerHTML = resumeHtml(retenues);
+        if (root.dataset) root.dataset.missionsMode = modeDependances === 'externes' ? 'groupes' : 'simple';
 
         if (!retenues.length) {
             const message = modeDependances === 'externes'
@@ -1489,7 +1524,7 @@
             return;
         }
 
-        let html = '';
+        let html = heroHtml(retenues);
         if (modeDependances === 'externes') {
             // Un groupe par service ; chaque groupe garde la logique complète
             // du widget (missions chaudes puis tableau) et le quota global de
