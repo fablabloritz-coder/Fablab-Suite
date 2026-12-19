@@ -18,8 +18,8 @@
    plafond ni plancher intermédiaire ne neutralise le slider.
    - --anim-k : échelle des éléments animés décoratifs (cadran, sablier,
      rayons, gouttes, buse, points, trait de feutre), bornée à 1,5 pour que
-     ces décors ne débordent pas ; le cachet NOUVEAU des Missions suit, lui,
-     --ws sur toute la plage.
+     ces décors ne débordent pas ; le cachet NOUVEAU des Missions reste borné
+     dans l'en-tête du widget (18 à 44 px) pour tenir de 0,50 à 3,00.
    À 1,00 (valeur par défaut), rien ne change.
    ========================================================================== */
 body.dashboard-tv.pundus .dashboard-widget {
@@ -203,6 +203,16 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaudes {
     gap: 10px !important;
+    justify-content: center !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaudes--1 {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaudes--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-chaudes--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere {
     padding: 10px 14px !important;
@@ -493,29 +503,30 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     color: var(--p-ink) !important;
     opacity: 0.6;
 }
-/* Cachet « NOUVEAU » : dans le flux de l'en-tête de la mission chaude, à
-   droite (après le badge de retard, l'en-tête passe à la ligne si besoin).
-   Il ne peut ainsi jamais recouvrir le titre, la description, les pastilles
-   ni les lignes d'informations, à toutes les tailles, en tuile et en plein
-   écran. Sa taille et sa police suivent --ws sur toute la plage du slider. */
-body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-banniere { position: relative !important; }
-body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chaud-entete > .anim-cachet {
+/* Cachet « NOUVEAU » : posé discrètement dans l'en-tête du widget Missions,
+   à droite du titre, hors du flux des cartes chaudes. Il ne pousse ni ne
+   recouvre jamais le contenu d'une mission (titre, description, étape,
+   pastilles), y compris avec un titre long, en tuile étroite ou large et en
+   plein écran. Sa taille reste compacte et bornée sur toute la plage du
+   slider (0,50 à 3,00). */
+body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .missions-widget-entete {
+    flex-wrap: wrap;
+}
+body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .missions-widget-entete > .anim-cachet {
     position: static !important;
     flex: 0 0 auto;
-    width: calc(54px * var(--ws, 1));
-    height: calc(54px * var(--ws, 1));
-    display: flex;
+    width: clamp(18px, calc(34px * var(--ws, 1)), 44px);
+    height: clamp(18px, calc(34px * var(--ws, 1)), 44px);
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    /* Marge = débordement de la rotation (-8°) : la boîte tournée reste dans
-       l'en-tête et ne touche jamais le titre ni les pastilles voisines. */
-    margin: calc(4px * var(--ws, 1));
-    border: calc(3px * var(--ws, 1)) solid #b32f2d;
+    margin: 0 0 0 auto;
+    border: clamp(1.5px, calc(2.5px * var(--ws, 1)), 3px) solid #b32f2d;
     border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%;
     color: #b32f2d;
     background: rgba(245, 236, 212, 0.55);
     font-family: "Shantell Sans", sans-serif;
-    font-size: calc(9px * var(--ws, 1));
+    font-size: clamp(4.5px, calc(6.2px * var(--ws, 1)), 8.5px);
     font-weight: 800;
     letter-spacing: 0.06em;
     line-height: 1.05;
@@ -525,15 +536,6 @@ body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chau
     opacity: 0;
     pointer-events: none;
     z-index: 5 !important;
-}
-/* Tuile étroite : tampon compact dans l'en-tête pour rester lisible sans
-   manger la largeur des trois cartes chaudes côte à côte. */
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-entete > .anim-cachet {
-    width: calc(34px * var(--ws, 1));
-    height: calc(34px * var(--ws, 1));
-    border-width: calc(2px * var(--ws, 1));
-    font-size: calc(5.6px * var(--ws, 1));
-    letter-spacing: 0;
 }
 body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86; }
 body.dashboard-tv.pundus .widget-fabtrack-missions .anim-point-retard {
@@ -670,10 +672,10 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="meteo"] {
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="meteo"] .widget-meteo {
     position: relative;
     /* Le picto et son titre suivent --ws sur toute la plage du slider, comme
-       les autres widgets. L'icône a la même hauteur optique que le titre
-       (glyphe à 72 % de la tuile d'icône) et son centre vertical est aligné
-       sur celui du titre ; les rayons et gouttes gardent leurs proportions. */
-    --anim-meteo-icone: calc(clamp(30px, 15.5cqh, 62px) * var(--ws, 1));
+       les autres widgets. Le picto est agrandi face à la température (glyphe
+       à 72 % de la tuile d'icône) et son centre vertical reste aligné sur
+       celui du titre ; les rayons et gouttes gardent leurs proportions. */
+    --anim-meteo-icone: calc(clamp(46px, 26cqh, 96px) * var(--ws, 1));
     --anim-meteo-titre: calc(19px * var(--ws, 1));
     --anim-meteo-haut: 9cqh;
     --anim-meteo-gauche: 8cqw;
@@ -736,10 +738,10 @@ body.dashboard-tv.pundus .widget-meteo.anim-meteo-soleil .anim-meteo-rayons { op
 body.dashboard-tv.pundus .widget-meteo.anim-meteo-pluie .anim-meteo-rayons { opacity: 0.18; }
 body.dashboard-tv.pundus .widget-meteo .anim-meteo-gouttes {
     position: absolute;
-    top: calc(var(--anim-meteo-haut) + var(--anim-meteo-icone) * 0.96) !important;
+    top: calc(var(--anim-meteo-haut) + var(--anim-meteo-icone) * 0.66) !important;
     left: calc(var(--anim-meteo-gauche) + var(--anim-meteo-icone) * 0.28) !important;
     width: calc(var(--anim-meteo-icone) * 0.9) !important;
-    height: calc(var(--anim-meteo-icone) * 0.62) !important;
+    height: calc(var(--anim-meteo-icone) * 0.42) !important;
     z-index: 3;
     pointer-events: none;
     display: none;
