@@ -1,0 +1,98 @@
+{% extends "annuaire_base.html" %}
+{% block title %}{{ titre }}{% endblock %}
+{% block heading %}{{ titre }}{% endblock %}
+{% block lede %}
+{% if is_edit %}L'identifiant <code>{{ human.id }}</code> reste inchangé.{% else %}L'Annuaire attribue automatiquement le prochain identifiant libre.{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    {% if errors %}
+    <div class="ann-errors" role="alert">
+        <p><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <strong>La fiche n'a pas été enregistrée :</strong></p>
+        <ul>
+            {% for item in errors %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form class="lz-form ann-form" method="post"
+          action="{{ url_for('annuaire.edit', human_id=human.id) if is_edit else url_for('annuaire.add') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+        <div class="lz-field">
+            <label for="ann-nom">Nom <span class="ann-required">*</span></label>
+            <input id="ann-nom" name="nom" type="text" maxlength="200" required
+                   value="{{ values.nom }}" autocomplete="off">
+        </div>
+        <div class="lz-field">
+            <label for="ann-prenom">Prénom (facultatif)</label>
+            <input id="ann-prenom" name="prenom" type="text" maxlength="200"
+                   value="{{ values.prenom }}" autocomplete="off">
+        </div>
+        <div class="lz-field">
+            <label for="ann-courriel">Courriel (facultatif)</label>
+            <input id="ann-courriel" name="courriel" type="email" maxlength="254"
+                   value="{{ values.courriel }}" autocomplete="off"
+                   placeholder="peut être vide ou partagé">
+        </div>
+        <div class="lz-field">
+            <label for="ann-type">Type <span class="ann-required">*</span></label>
+            <select id="ann-type" name="type" required data-ann-type>
+                <option value="">Choisir un type…</option>
+                {% for item in types %}
+                <option value="{{ item.code }}" {% if values.type == item.code %}selected{% endif %}>{{ item.libelle }} ({{ item.code }})</option>
+                {% endfor %}
+            </select>
+            <p class="ann-hint">Liste modifiable dans <a href="{{ url_for('annuaire.types') }}">Types</a>.</p>
+        </div>
+        <div class="lz-field" data-ann-classe-field>
+            <label for="ann-classe">Classe (seulement pour un élève)</label>
+            <input id="ann-classe" name="classe" type="text" maxlength="80"
+                   value="{{ values.classe }}" autocomplete="off"
+                   placeholder="ex. 2GT3, BTS CPI1">
+            <p class="ann-hint">Vide pour un enseignant, un parent, un personnel ou un externe.</p>
+        </div>
+        <div class="lz-field">
+            <label for="ann-acces">Accès</label>
+            <select id="ann-acces" name="acces">
+                {% for value in acces_values %}
+                <option value="{{ value }}" {% if values.acces == value %}selected{% endif %}>{{ acces_labels[value] }} ({{ value }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lz-field">
+            <label for="ann-statut">Statut</label>
+            <select id="ann-statut" name="statut">
+                {% for value in statut_values %}
+                <option value="{{ value }}" {% if values.statut == value %}selected{% endif %}>{{ statut_labels[value] }} ({{ value }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lz-field">
+            <label for="ann-telephone">Téléphone (facultatif)</label>
+            <input id="ann-telephone" name="telephone" type="text" maxlength="60"
+                   value="{{ values.telephone }}" autocomplete="off">
+        </div>
+        <div class="lz-field lz-field--full">
+            <label for="ann-note">Note courte (facultatif)</label>
+            <input id="ann-note" name="note" type="text" maxlength="300"
+                   value="{{ values.note }}" autocomplete="off">
+        </div>
+
+        <p class="ann-note lz-field--full">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            Le champ <strong>Accès</strong> est enregistré et modifiable, mais il ne donne encore aucun droit réel dans les autres applications de la Suite.
+        </p>
+
+        <div class="lz-form-actions ann-form-actions">
+            <button class="btn btn-primary" type="submit">
+                <i class="bi bi-check2" aria-hidden="true"></i>
+                {{ 'Enregistrer les modifications' if is_edit else 'Créer la fiche' }}
+            </button>
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('annuaire.detail', human_id=human.id) if is_edit else url_for('annuaire.index') }}">Annuler</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.45.5"
+APP_VERSION = "1.46.0"
 
 
 def get_current_profile_id():
@@ -34,6 +34,7 @@ def register_blueprints(app):
     from routes.api_utils import bp as api_utils_bp
     from routes.api_suite import bp as api_suite_bp
     from routes.tls_access import bp as tls_access_bp
+    from routes.annuaire import bp as annuaire_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
     from fabsuite_core.profile import create_profile_blueprint
     from fabsuite_core.access_policy import create_access_blueprint
@@ -50,6 +51,7 @@ def register_blueprints(app):
     app.register_blueprint(api_utils_bp)
     app.register_blueprint(api_suite_bp)
     app.register_blueprint(tls_access_bp)
+    app.register_blueprint(annuaire_bp)
 
     # Blueprint FabLab Suite (manifest + health de FabHome lui-même)
     fabsuite_bp = create_fabsuite_blueprint(
