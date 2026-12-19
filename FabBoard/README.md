@@ -654,6 +654,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.39.0 — 2026-12-19
+
+#### Picto météo harmonisé et marge d'en-tête Missions identique partout
+
+- Météo : le picto suit maintenant le slider de taille sur toute la plage (0,50 à 4,00) comme les autres widgets ; son glyphe occupe 72 % de la tuile d'icône (au lieu de 54 %), son centre vertical est aligné sur le titre « Météo » et l'écart icône-titre reste cohérent (10 px × l'échelle).
+- Missions : la marge interne de l'en-tête est la même pour tous les widgets Missions, quelle que soit la tuile (large, étroite, grand widget ou plein écran) : padding 13 px 16 px 10 px et écart icône-titre 10 px, alignés sur les autres en-têtes. Le titre « Missions » ne touche plus le bord supérieur dans la tuile étroite.
+- Vérifié avec la slide réelle de la bêta 5680 (missions grand + missions étroit, météo) rejouée en local sur la 3.38.0 puis après correction, thèmes clair et sombre, échelles 0,50 / 1,00 / 2,00 / 2,25 / 3,00 ; style Classique non touché.
+
+---
+
 ### v3.38.0 — 2026-12-19
 
 #### Tampon NOUVEAU des Missions sans chevauchement et slider actif sur tout l'intérieur

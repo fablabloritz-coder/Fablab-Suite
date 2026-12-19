@@ -108,8 +108,11 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_missions"]
     container-type: size;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete {
-    padding: 5cqh 4.2cqw 3.2cqh 4.2cqw !important;
-    gap: 1.8cqw !important;
+    /* Même marge interne pour tous les widgets Missions, quelle que soit la
+       taille de la tuile ou sa place sur le plateau (alignée sur les autres
+       en-têtes de widgets). */
+    padding: 13px 16px 10px !important;
+    gap: 10px !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi {
     width: calc(clamp(30px, 8.6cqh, 44px) * var(--ws, 1)) !important;
@@ -135,8 +138,8 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
 
 /* Missions plein écran : même langage dessiné Pundus que la tuile. */
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete {
-    padding: 2.8cqh 3.4cqw 1.7cqh 3.4cqw !important;
-    gap: 1.1cqw !important;
+    padding: 13px 16px 10px !important;
+    gap: 10px !important;
     border-bottom: 2px solid var(--p-ink) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete > .bi {
@@ -666,19 +669,22 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="meteo"] {
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="meteo"] .widget-meteo {
     position: relative;
-    /* L'icône et ses rayons suivent --anim-k, borné à 1,2 pour que les rayons
-       restent dans la tuile (le texte, lui, suit --ws jusqu'à 1,5). */
-    --anim-k: min(var(--ws, 1), 1.2);
-    --anim-meteo-icone: calc(clamp(30px, 15.5cqh, 62px) * var(--anim-k, 1));
-    --anim-meteo-haut: max(9cqh, calc(var(--anim-meteo-icone) * 0.5));
+    /* Le picto et son titre suivent --ws sur toute la plage du slider, comme
+       les autres widgets. L'icône a la même hauteur optique que le titre
+       (glyphe à 72 % de la tuile d'icône) et son centre vertical est aligné
+       sur celui du titre ; les rayons et gouttes gardent leurs proportions. */
+    --anim-meteo-icone: calc(clamp(30px, 15.5cqh, 62px) * var(--ws, 1));
+    --anim-meteo-titre: calc(19px * var(--ws, 1));
+    --anim-meteo-haut: 9cqh;
     --anim-meteo-gauche: 8cqw;
     --anim-meteo-droite: 7.5cqw;
     --anim-meteo-bas: 10cqh;
     --anim-meteo-chute: calc(var(--anim-meteo-icone) * 0.45);
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-container::before {
-    top: calc(var(--anim-meteo-haut) + var(--anim-meteo-icone) * 0.5 - 7.5px * var(--ws, 1)) !important;
-    left: calc(var(--anim-meteo-gauche) + var(--anim-meteo-icone) + 10px * var(--anim-k, 1)) !important;
+    font-size: var(--anim-meteo-titre) !important;
+    top: calc(var(--anim-meteo-haut) + (var(--anim-meteo-icone) - var(--anim-meteo-titre)) * 0.5) !important;
+    left: calc(var(--anim-meteo-gauche) + var(--anim-meteo-icone) + 10px * var(--ws, 1)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-content {
     padding: calc(var(--anim-meteo-haut) + var(--anim-meteo-icone) + 4.5cqh) var(--anim-meteo-droite) var(--anim-meteo-bas) var(--anim-meteo-gauche) !important;
@@ -694,7 +700,7 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="met
     overflow: hidden !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-icon::before {
-    font-size: calc(var(--anim-meteo-icone) * 0.54) !important;
+    font-size: calc(var(--anim-meteo-icone) * 0.72) !important;
 }
 /* Icône : Pundus la dessine en masque (--p-motif) ; on rétablit le glyphe
    Bootstrap pour que l'icône suive l'état (nuage, pluie, soleil). */
@@ -706,7 +712,7 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="met
     -webkit-mask: none !important;
     mask: none !important;
     font-family: bootstrap-icons !important;
-    font-size: calc(var(--anim-meteo-icone) * 0.54) !important;
+    font-size: calc(var(--anim-meteo-icone) * 0.72) !important;
     line-height: 1 !important;
     color: var(--p-panel) !important;
 }
