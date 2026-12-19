@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/widgets-theme.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/verre-halo.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pundus.css') }}?v={{ app_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pundus-animations.css') }}?v={{ app_version }}">
 {% endblock %}
 
 {% block content %}
@@ -80,5 +81,6 @@
 
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/auto_scroll.js') }}?v={{ app_version }}"></script>
+<script src="{{ url_for('static', filename='js/pundus-animations.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v={{ app_version }}"></script>
 {% endblock %}

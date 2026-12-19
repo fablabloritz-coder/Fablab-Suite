@@ -234,6 +234,18 @@ async function loadParametres() {
         const styleSelect = document.getElementById('param-style');
         if (styleSelect) styleSelect.value = theme.style === 'classique' ? 'classique' : 'pundus';
 
+        // Animations Pundus : transition des diapos et mode réduit.
+        const transitionSelect = document.getElementById('param-transition-slides');
+        if (transitionSelect) {
+            const choix = ['fondu', 'glisse', 'papier', 'aucune'];
+            const valeur = String(params.transition_slides || 'fondu').toLowerCase();
+            transitionSelect.value = choix.includes(valeur) ? valeur : 'fondu';
+        }
+        const animationsReduitesEl = document.getElementById('param-animations-reduites');
+        if (animationsReduitesEl) {
+            animationsReduitesEl.checked = String(params.animations_reduites || '0') === '1';
+        }
+
         const policeValue = params.police_dashboard || params.font_family || 'inter';
         const policeSelect = document.getElementById('param-police');
         const fontFamilySelect = document.getElementById('param-font-family');
@@ -413,6 +425,8 @@ async function saveParametres() {
         fablab_name: document.getElementById('param-fablab-name').value.trim(),
         refresh_interval: document.getElementById('param-refresh').value,
         theme: document.getElementById('param-theme').value,
+        transition_slides: document.getElementById('param-transition-slides')?.value || 'fondu',
+        animations_reduites: document.getElementById('param-animations-reduites')?.checked ? '1' : '0',
         style: (document.getElementById('param-style')?.value === 'classique') ? 'classique' : 'pundus',
         police_dashboard: (document.getElementById('param-police')?.value
             || document.getElementById('param-font-family')?.value
@@ -466,6 +480,14 @@ async function saveParametres() {
             apiCall('/api/parametres/theme', {
                 method: 'PUT',
                 body: JSON.stringify({ valeur: params.theme }),
+            }),
+            apiCall('/api/parametres/transition_slides', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.transition_slides }),
+            }),
+            apiCall('/api/parametres/animations_reduites', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.animations_reduites }),
             }),
             apiCall('/api/parametres/police_dashboard', {
                 method: 'PUT',
