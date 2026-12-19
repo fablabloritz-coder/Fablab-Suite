@@ -54,7 +54,7 @@ Cas d'usage:
 Rôle:
 - afficher les informations de la suite sur écran (dashboard)
 - consommer les données de Fabtrack/PretGo en lecture
-- afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote (widgets masqués par défaut tant que `FABSUITE_PRONOTE_ENABLED` n'est pas activé)
+- afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote (widgets masqués par défaut tant que `FABSUITE_PRONOTE_ENABLED` n'est pas activé ; le Menu de la semaine demande aussi `FABSUITE_MENU_SEMAINE_ENABLED=1`)
 - présenter des widgets dynamiques et des slides
 
 Pour qui:

@@ -103,7 +103,11 @@ class PretGoWidgetTests(unittest.TestCase):
     def setUp(self):
         self.api_pretgo.clear_pretgo_cache()
         env_patcher = mock.patch.dict(
-            os.environ, {"FABSUITE_PRONOTE_ENABLED": "1"}
+            os.environ,
+            {
+                "FABSUITE_PRONOTE_ENABLED": "1",
+                "FABSUITE_MENU_SEMAINE_ENABLED": "1",
+            },
         )
         env_patcher.start()
         self.addCleanup(env_patcher.stop)
@@ -230,6 +234,122 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertIn("pretgo_menus", codes)
 
     # ── Intégration Pronote coupée par défaut ─────────────────
+    def test_menu_reste_masque_sans_son_drapeau_meme_pronote_reactive(self):
+        with mock.patch.dict(
+            os.environ,
+            {"FABSUITE_PRONOTE_ENABLED": "1", "FABSUITE_MENU_SEMAINE_ENABLED": "0"},
+        ):
+            codes = {
+                widget["code"]
+                for widget in self.client.get("/api/widgets").get_json()["data"]
+            }
+            self.assertIn("pretgo_tournee", codes)
+            self.assertNotIn("pretgo_menus", codes)
+            response = self.client.post(
+                "/api/widgets/pretgo_menus/render", json={"config": {}}
+            )
+            self.assertEqual(response.status_code, 404)
+            with mock.patch.object(self.api_pretgo, "_get_client") as client:
+                response = self.client.get("/api/pretgo/menus")
+                self.assertEqual(response.status_code, 503)
+                body = response.get_json()
+                self.assertEqual(body["code"], "feature_disabled")
+                self.assertIsNone(body["data"])
+                client.assert_not_called()
+
+    def test_slide_avec_menu_conserve_les_donnees_et_masque_le_widget(self):
+        conn = models.get_db()
+        try:
+            layout = conn.execute(
+                "SELECT id FROM layouts WHERE code = 'grid_3x1'"
+            ).fetchone()
+            menu = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'pretgo_menus'"
+            ).fetchone()
+            horloge = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'horloge'"
+            ).fetchone()
+            meteo = conn.execute(
+                "SELECT id FROM widgets_disponibles WHERE code = 'meteo'"
+            ).fetchone()
+            cur = conn.execute(
+                "INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif) "
+                "VALUES ('Test menu au milieu', ?, 97, 30, 0)",
+                (layout["id"],),
+            )
+            slide_id = cur.lastrowid
+            for pos, wid in ((0, horloge), (1, menu), (2, meteo)):
+                conn.execute(
+                    "INSERT INTO slide_widgets (slide_id, widget_id, position, config_json) "
+                    "VALUES (?, ?, ?, '{}')",
+                    (slide_id, wid["id"], pos),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            with mock.patch.dict(
+                os.environ,
+                {"FABSUITE_PRONOTE_ENABLED": "0"},
+            ):
+                slide = self.client.get(f"/api/slides/{slide_id}").get_json()["data"]
+                self.assertEqual(
+                    [w["widget_code"] for w in slide["widgets"]],
+                    ["horloge", "meteo"],
+                )
+            conn = models.get_db()
+            try:
+                stored = conn.execute(
+                    "SELECT COUNT(*) AS c FROM slide_widgets WHERE slide_id = ?",
+                    (slide_id,),
+                ).fetchone()["c"]
+            finally:
+                conn.close()
+            self.assertEqual(stored, 3)
+        finally:
+            conn = models.get_db()
+            try:
+                conn.execute(
+                    "DELETE FROM slide_widgets WHERE slide_id = ?", (slide_id,)
+                )
+                conn.execute("DELETE FROM slides WHERE id = ?", (slide_id,))
+                conn.commit()
+            finally:
+                conn.close()
+
+    def test_tableau_compacte_sans_case_vide(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "static" / "js" / "dashboard.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("function widgetsVisiblesOrdonnes(slide)", source)
+        self.assertIn("grille.slice(0, widgetsVisibles.length)", source)
+        self.assertIn("function etendreDerniereCase(cases, totalCols, totalRows)", source)
+        self.assertNotIn("slide.widgets.find(w => w.position === index)", source)
+        self.assertIn("widgetsVisiblesOrdonnes(slide).forEach((w, index)", source)
+        slides = (
+            Path(__file__).resolve().parents[1]
+            / "static" / "js" / "slides.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("function etendreDerniereCasePreview(", slides)
+        self.assertIn("casesPreview.map(({pos, widget}, index)", slides)
+        self.assertNotIn("slideWidgets.find(w => w.position === index)", slides)
+
+    def test_drapeau_menu_transmis_par_docker_compose_et_documente(self):
+        racine = Path(__file__).resolve().parents[2]
+        for rel in ("docker-compose.yml", "FabBoard/docker-compose.yml"):
+            compose = (racine / rel).read_text(encoding="utf-8")
+            self.assertIn(
+                "FABSUITE_MENU_SEMAINE_ENABLED: ${FABSUITE_MENU_SEMAINE_ENABLED:-0}",
+                compose,
+            )
+        for rel in ("FabBoard/README.md", "README.md", "docs/APPLICATIONS.md",
+                    "docs/MENUS_SOURCES_PRETGO.md", "fabsuite-ubuntu.env.example"):
+            self.assertIn(
+                "FABSUITE_MENU_SEMAINE_ENABLED",
+                (racine / rel).read_text(encoding="utf-8"),
+            )
+
     def test_coupe_par_defaut_masque_widgets_et_bloque_api(self):
         with mock.patch.dict(os.environ, {"FABSUITE_PRONOTE_ENABLED": "0"}):
             codes = {

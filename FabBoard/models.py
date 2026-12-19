@@ -13,10 +13,38 @@ from fabsuite_core.pronote import enabled as pronote_enabled
 from planning import lire_planning
 
 PRONOTE_WIDGET_CODES = frozenset({"pretgo_tournee", "pretgo_menus"})
+# Le Menu de la semaine dépendait des menus Pronote, clos le 16/12/2026 : il
+# reste mis de côté même si l'intégration Pronote est réactivée pour d'autres
+# usages. Pour le faire revenir : FABSUITE_PRONOTE_ENABLED=1 et
+# FABSUITE_MENU_SEMAINE_ENABLED=1 (données et code conservés).
+MENU_SEMAINE_ENV = "FABSUITE_MENU_SEMAINE_ENABLED"
+_TRUTHY = frozenset({"1", "true", "yes", "on", "oui"})
+
+
+def menu_semaine_enabled():
+    """Drapeau de réactivation du widget Menu de la semaine (désactivé par défaut)."""
+    return os.environ.get(MENU_SEMAINE_ENV, "").strip().lower() in _TRUTHY
+
+
+def menu_semaine_hidden(pronote_active=None):
+    """Décision unique : le Menu de la semaine exige Pronote actif ET son drapeau.
+
+    ``pronote_active`` permet à l'API Flask de passer la valeur résolue avec
+    la configuration de l'application ; hors contexte Flask, l'environnement
+    seul est lu.
+    """
+    if pronote_active is None:
+        pronote_active = pronote_enabled()
+    return not (pronote_active and menu_semaine_enabled())
 
 
 def pretgo_widget_hidden(code):
-    """Un widget PretGo/Pronote est masqué tant que l'intégration est coupée."""
+    """Un widget PretGo/Pronote est masqué tant que l'intégration est coupée.
+
+    Le Menu de la semaine exige en plus son propre drapeau de réactivation.
+    """
+    if code == "pretgo_menus":
+        return menu_semaine_hidden()
     return code in PRONOTE_WIDGET_CODES and not pronote_enabled()
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fabboard.db')

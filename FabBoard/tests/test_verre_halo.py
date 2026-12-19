@@ -7,6 +7,7 @@ Missions, réglage d'accent en modale et conservation de l'existant (échelle,
 thème par widget, rotation, filtre de dépendances).
 """
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -44,6 +45,9 @@ class VerreHaloRessourcesTest(unittest.TestCase):
         self.assertIn('.ambient--production', self.css)
         self.assertIn('.ambient--parc', self.css)
         self.assertIn('.ambient--planning', self.css)
+        for ton in ('rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'):
+            self.assertIn(f'.ambient--{ton}', self.css)
+            self.assertIn(f'data-tone="{ton}"', self.css)
         self.assertIn('border-radius: 24px !important;', self.css)
 
     def test_repli_sans_flou_et_transparence_reduite(self):
@@ -104,6 +108,26 @@ class VerreHaloRessourcesTest(unittest.TestCase):
         self.assertIn("{ value: 'auto', label: 'Automatique (selon le widget)' }", self.slides_js)
         self.assertIn("value: 'aucun'", self.slides_js)
         self.assertIn('WIDGET_CONFIG_DEFINITIONS[code]', self.slides_js)
+        # Liste ordonnée et courte : existants puis nouvelles teintes, Aucun en fin.
+        bloc = self.slides_js.split('const ACCENT_FIELD = {', 1)[1].split('};', 1)[0]
+        valeurs = re.findall(r"value: '([^']+)'", bloc)
+        self.assertEqual(valeurs, [
+            'auto', 'production', 'planning', 'parc', 'accueil',
+            'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise', 'aucun',
+        ])
+        self.assertLessEqual(len(valeurs), 12)
+
+    def test_nouvelles_teintes_et_jetons_d_accent(self):
+        self.assertIn(
+            'body.dashboard-tv:not(.pundus) .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone] .widget {\n    --fs-w-accent: var(--vh-accent);',
+            self.css,
+        )
+        for ton in ('rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'):
+            self.assertIn(f"'{ton}'", self.dashboard_js)
+            self.assertIn(
+                f'.dashboard-widget.fs-widget-theme-clair[data-tone="{ton}"]',
+                self.css,
+            )
         # Pas de curseur de halo.
         self.assertNotIn('halo_intensite', self.slides_js)
         self.assertNotIn('curseur de halo', self.slides_js.lower())

@@ -2502,6 +2502,48 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"] {
+    --p-panel: #ee5b57; --p-ink: #2b0d0d; --p-line: #be3735; --p-tile: #f8efd9; --p-track: #be3735;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rose"] {
+    --p-panel: #ef86b0; --p-ink: #381020; --p-line: #a83262; --p-tile: #fbe1ec; --p-track: #a83262;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="violet"] {
+    --p-panel: #a98bf2; --p-ink: #1f1338; --p-line: #6143b5; --p-tile: #e9dffb; --p-track: #6143b5;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="orange"] {
+    --p-panel: #f29a52; --p-ink: #331504; --p-line: #a55217; --p-tile: #fde6c8; --p-track: #a55217;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="brun"] {
+    --p-panel: #bf8a63; --p-ink: #2a160b; --p-line: #7a4a2c; --p-tile: #f0dfcb; --p-track: #7a4a2c;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="ardoise"] {
+    --p-panel: #8ea2b8; --p-ink: #14202b; --p-line: #4d6278; --p-tile: #dfe7ef; --p-track: #4d6278;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-tone]) {
     --p-panel: #f3ebd4; --p-ink: #221f19; --p-line: #c9b88b; --p-tile: #e7dbb9; --p-track: #d2c093;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
@@ -2532,6 +2574,48 @@ body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-
 }
 body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="accueil"] {
     --p-panel: #23a898; --p-ink: #042622; --p-line: #0e7367; --p-tile: #98ded3; --p-track: #0f7b6e;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"] {
+    --p-panel: #ea524e; --p-ink: #2c0909; --p-line: #a52725; --p-tile: #fbf3df; --p-track: #a52725;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rose"] {
+    --p-panel: #e97ba6; --p-ink: #360d1d; --p-line: #a12a5c; --p-tile: #fbe3ee; --p-track: #a12a5c;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="violet"] {
+    --p-panel: #9d7fe8; --p-ink: #1b1033; --p-line: #5b3dab; --p-tile: #e7ddfb; --p-track: #5b3dab;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="orange"] {
+    --p-panel: #e98f47; --p-ink: #301303; --p-line: #9c4a12; --p-tile: #fce4c4; --p-track: #9c4a12;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="brun"] {
+    --p-panel: #b07a53; --p-ink: #1e0e05; --p-line: #6e4024; --p-tile: #efdcc6; --p-track: #6e4024;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="ardoise"] {
+    --p-panel: #8296ab; --p-ink: #101b25; --p-line: #455a70; --p-tile: #dde5ed; --p-track: #455a70;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);

@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.34.0",
+      "date": "2026-12-19",
+      "title": "Accents Missions élargis et Menu de la semaine mis de côté",
+      "notes": [
+        "Accents de catégorie : le rouge de la maquette Pundus revient, suivi de Rose, Violet, Orange, Brun et Ardoise après Production, Planning, Parc et Accueil ; la liste de la modale reste ordonnée (Automatique, les dix teintes, Aucun en fin).",
+        "Les accents colorent le widget Missions en Pundus (panneau, cartes chaudes, pastilles, tableau) et en Classique (liseré, halo, pastilles et icônes), en sombre et en clair ; contrastes vérifiés dans le navigateur (encre/panneau et encre/tuile >= 4,5 en Pundus, accent/carte >= 6 en Classique).",
+        "Menu de la semaine : Pronote étant clos depuis le 16/12/2026, le widget est mis de côté même si l'intégration Pronote est réactivée pour d'autres usages (FABSUITE_MENU_SEMAINE_ENABLED=0 par défaut) ; code et données conservés, /api/pretgo/menus en 503 sans appel à PretGo, aucun rafraîchissement de menu.",
+        "Tableau TV : quand un widget est masqué, les widgets visibles remontent dans l'ordre de lecture du gabarit ; la case libérée n'est plus dessinée (ni trou entre deux widgets ni panneau vide), en Pundus comme en Classique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.34.0"
+    },
+    {
       "version": "3.33.0",
       "date": "2026-12-19",
       "title": "Missions Pundus : missions chaudes au-dessus et reste en dessous",

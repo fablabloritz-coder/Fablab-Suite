@@ -376,6 +376,8 @@ services:
       FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
       # Intégration Pronote : coupée par défaut (réactiver avec 1).
       FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
+      # Menu de la semaine : à activer en plus pour le réafficher dans FabBoard.
+      FABSUITE_MENU_SEMAINE_ENABLED: ${FABSUITE_MENU_SEMAINE_ENABLED:-0}
       # Connexion unique FabDesk : commun + client/URL propres à FabBoard.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}

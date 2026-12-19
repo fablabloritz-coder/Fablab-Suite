@@ -14,7 +14,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from fabsuite_core import pronote as pronote_feature
 from fabsuite_core.pretgo_client import STATE_UNAVAILABLE, PretGoClient
-from models import get_db
+from models import get_db, menu_semaine_hidden
 
 bp = Blueprint("api_pretgo", __name__)
 
@@ -29,6 +29,11 @@ def _pronote_enabled():
     except Exception:  # noqa: BLE001 - hors contexte Flask, environnement seul
         config = None
     return pronote_feature.app_enabled(config)
+
+
+def _menu_semaine_desactive():
+    """Le Menu de la semaine est masqué sans Pronote actif et son drapeau dédié."""
+    return menu_semaine_hidden(_pronote_enabled())
 
 
 def _disabled_response():
@@ -304,7 +309,7 @@ def pretgo_tournee():
 
 @bp.route("/api/pretgo/menus", methods=["GET"])
 def pretgo_menus():
-    if not _pronote_enabled():
+    if _menu_semaine_desactive():
         return _disabled_response()
     result = _get_client().get_menus()
     body = result.to_dict()
