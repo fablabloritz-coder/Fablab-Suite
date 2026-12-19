@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.32.0",
+      "date": "2026-12-19",
+      "title": "Missions Pundus à l'accent de catégorie et rotation sur slide fixe",
+      "notes": [
+        "Missions Pundus : le panneau, le cadre, les pastilles et la bannière chaude suivent l'accent de catégorie choisi dans la modale, en sombre et en clair, avec les palettes Production (bleu), Planning (ambre), Parc (menthe) et Accueil (sarcelle) ; Aucun laisse le panneau neutre. Automatique reprend Planning comme en Classique ; les autres panneaux Pundus gardent leur couleur.",
+        "Missions : la rotation des missions chaudes continue même sur une slide fixe, pour afficher toutes les missions chaudes au lieu de rester bloquée sur la première ; le défilement des listes reste en pause sur slide fixe.",
+        "Tests de contraste (encre/fond >= 4,5) pour chaque accent en sombre et en clair, Classique inchangé."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.32.0"
+    },
+    {
       "version": "3.31.0",
       "date": "2026-12-18",
       "title": "Widgets FabBoard : direction Verre & halo",

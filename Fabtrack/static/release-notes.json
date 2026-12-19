@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.31.0",
+      "date": "2026-12-19",
+      "title": "Données de test : missions et étapes relatives à la date du jour",
+      "notes": [
+        "Données de démonstration : les 10 missions de test ne restent plus figées en mars 2026 ; leurs échéances et leurs étapes récentes sont calculées par rapport au jour de la génération (missions en retard, dues aujourd'hui, à venir, une terminée) avec un auteur.",
+        "Un nouveau clic sur Générer les données de démonstration actualise les dates des missions de démo sans les dupliquer et retire les anciennes missions de démo figées en mars/avril 2026."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.31.0"
+    },
+    {
       "version": "2.30.0",
       "date": "2026-12-17",
       "title": "Missions épinglées et socle d'accès fiabilisé",

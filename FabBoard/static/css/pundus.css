@@ -2461,3 +2461,91 @@ body.dashboard-tv.pundus .dashboard-grid {
 /* ---------- Intégration FabBoard : échelle par widget ---------- */
 /* --ws est posé sur la cellule par dashboard.js ; 1 par défaut. */
 body.dashboard-tv.pundus { --ws: 1; }
+
+/* ============================================================
+   Missions : accent de catégorie FabBoard (data-tone posé par
+   dashboard.js). Le panneau, le cadre, les pastilles et la bannière
+   chaude suivent la teinte choisie ; les autres panneaux gardent
+   leur couleur Pundus. Même mapping qu'en Classique : automatique
+   = Planning (ambre), Aucun = neutre, Production = bleu,
+   Parc = menthe, Accueil = sarcelle. Encre/fond >= 4,5 (WCAG AA).
+   Les jetons --vh-* sont aussi ramenés sur la palette Pundus : dans
+   la variante plein écran, verre-halo.css (plus spécifique, avec
+   !important) peint libellés, descriptions et tableau avec ces
+   jetons ; sans ce mapping le texte resterait gris clair.
+   ============================================================ */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="production"] {
+    --p-panel: #43b6e6; --p-ink: #0a2530; --p-line: #167b9f; --p-tile: #b3e2f5; --p-track: #258db4;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="planning"] {
+    --p-panel: #f7c64a; --p-ink: #29200b; --p-line: #bd8d1c; --p-tile: #fce6a6; --p-track: #d2a02a;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="parc"] {
+    --p-panel: #2cb98a; --p-ink: #07271c; --p-line: #117a5d; --p-tile: #a5e4cf; --p-track: #117a5d;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="accueil"] {
+    --p-panel: #35c2b0; --p-ink: #052622; --p-line: #107c6f; --p-tile: #a9e8de; --p-track: #107c6f;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-tone]) {
+    --p-panel: #f3ebd4; --p-ink: #221f19; --p-line: #c9b88b; --p-tile: #e7dbb9; --p-track: #d2c093;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="production"] {
+    --p-panel: #2f9fca; --p-ink: #06202d; --p-line: #186d90; --p-tile: #9fd6ec; --p-track: #186d90;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="planning"] {
+    --p-panel: #edb92f; --p-ink: #29200b; --p-line: #b68718; --p-tile: #f8dc8a; --p-track: #b68718;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="parc"] {
+    --p-panel: #22a67c; --p-ink: #07271c; --p-line: #127256; --p-tile: #95d9c2; --p-track: #127256;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="accueil"] {
+    --p-panel: #23a898; --p-ink: #042622; --p-line: #0e7367; --p-tile: #98ded3; --p-track: #0f7b6e;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-tone]) {
+    --p-panel: #fbf5e6; --p-ink: #1c1b16; --p-line: #b8a984; --p-tile: #eee5cc; --p-track: #b8a984;
+    --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
+    --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
+    --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
+    --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
+}
+body.dashboard-tv.pundus .widget-fabtrack-missions .fs-pill.pill-cat {
+    background: var(--p-panel) !important;
+    border-color: var(--p-ink) !important;
+    color: var(--p-ink) !important;
+}
