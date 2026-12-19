@@ -1,0 +1,300 @@
+"""Tests du style Pundus v2 et du sélecteur global Pundus / Classique.
+
+Vérifient les ressources locales (trois polices + licences, pictos, grain),
+le câblage CSS/JS (plateau 1600×900 mis à l'échelle, échelle par widget --ws),
+le sélecteur global (style + mode) côté API, la page Paramètres et le marquage
+serveur, ainsi que la non-régression du style Classique (feuille Pundus
+strictement limitée à body.dashboard-tv.pundus).
+"""
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+APP = Path(__file__).resolve().parents[1]
+if str(APP) not in sys.path:
+    sys.path.insert(0, str(APP))
+
+CSS = APP / 'static' / 'css' / 'pundus.css'
+PUNDUS = APP / 'static' / 'pundus'
+DASHBOARD_HTML = APP / 'templates' / 'dashboard.html'
+BASE_HTML = APP / 'templates' / 'base.html'
+PARAMS_HTML = APP / 'templates' / 'parametres.html'
+DASHBOARD_JS = APP / 'static' / 'js' / 'dashboard.js'
+PARAMS_JS = APP / 'static' / 'js' / 'parametres.js'
+
+CODES = ('horloge', 'compteurs', 'timer', 'fabtrack_stats', 'fabtrack_missions',
+         'imprimantes', 'meteo', 'pretgo_menus', 'activites')
+
+
+class PundusRessourcesTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = CSS.read_text(encoding='utf-8')
+        cls.dashboard_html = DASHBOARD_HTML.read_text(encoding='utf-8')
+        cls.base_html = BASE_HTML.read_text(encoding='utf-8')
+        cls.params_html = PARAMS_HTML.read_text(encoding='utf-8')
+        cls.dashboard_js = DASHBOARD_JS.read_text(encoding='utf-8')
+        cls.params_js = PARAMS_JS.read_text(encoding='utf-8')
+
+    def test_feuille_chargee_apres_verre_halo(self):
+        self.assertIn('css/pundus.css', self.dashboard_html)
+        self.assertLess(
+            self.dashboard_html.index('css/verre-halo.css'),
+            self.dashboard_html.index('css/pundus.css'),
+        )
+
+    def test_polices_locales_et_licences_dans_le_depot(self):
+        for nom in ('luckiest-guy-400.woff2', 'shantell-sans-400.woff2',
+                    'shantell-sans-700.woff2', 'shantell-sans-800.woff2',
+                    'patrick-hand-400.woff2'):
+            self.assertTrue((PUNDUS / 'fonts' / nom).is_file(), nom)
+            self.assertIn(f'../pundus/fonts/{nom}', self.css)
+        for famille in ('"Luckiest Guy"', '"Shantell Sans"', '"Patrick Hand"'):
+            self.assertIn('font-family: ' + famille, self.css)
+        licences = {
+            'LICENSE-LuckiestGuy.txt': 'Apache License',
+            'LICENSE-ShantellSans.txt': 'SIL Open Font License, Version 1.1',
+            'LICENSE-PatrickHand.txt': 'SIL Open Font License, Version 1.1',
+        }
+        for nom, marque in licences.items():
+            texte = (PUNDUS / 'fonts' / nom).read_text(encoding='utf-8')
+            self.assertIn(marque, texte)
+        # Aucun chargement de police ou ressource Pundus depuis internet.
+        self.assertNotIn('fonts.googleapis', self.css)
+        self.assertNotIn('fonts.gstatic', self.css)
+        self.assertNotIn('http://', self.css)
+        self.assertNotIn('https://', self.css)
+        self.assertNotIn('/pundus-assets/', self.css)
+        self.assertIn('../pundus/grain.png', self.css)
+        self.assertIn('../pundus/icones/rule.svg', self.css)
+        # Aucune police système ni générique : seules les trois polices locales
+        # (et bootstrap-icons pour les éventuelles icônes de police) sont citées.
+        for interdit in ('Bahnschrift', 'Segoe UI', 'Arial', 'sans-serif', 'cursive', 'monospace'):
+            self.assertNotIn(interdit, self.css, interdit)
+        autorisees = {'Luckiest Guy', 'Shantell Sans', 'Patrick Hand', 'bootstrap-icons'}
+        for famille in re.findall(r'font-family:\s*([^;!}]+)', self.css):
+            for nom in re.findall(r'"([^"]+)"', famille):
+                self.assertIn(nom, autorisees, nom)
+
+    def test_pictos_et_grain_presents(self):
+        for icone in ('horloge', 'compteurs', 'timer', 'stats', 'missions',
+                      'imprimantes', 'meteo', 'menu', 'activites',
+                      'rule', 'spark'):
+            self.assertTrue((PUNDUS / 'icones' / f'{icone}.svg').is_file(), icone)
+        self.assertTrue((PUNDUS / 'grain.png').is_file())
+        self.assertGreater((PUNDUS / 'grain.png').stat().st_size, 100)
+
+    def test_feuille_strictement_limitee_au_style_pundus(self):
+        sans_commentaires = re.sub(r'/\*.*?\*/', '', self.css, flags=re.S)
+        selecteurs = re.findall(r'([^{}]+)\{', sans_commentaires)
+        for bloc in selecteurs:
+            for partie in bloc.split(','):
+                sel = partie.strip()
+                if not sel or sel.startswith('@') or sel in ('from', 'to', '0%', '50%', '100%'):
+                    continue
+                if 'body.dashboard-tv' in sel:
+                    self.assertIn('body.dashboard-tv.pundus', sel,
+                                  f'sélecteur non limité à Pundus : {sel[:120]}')
+        # Tous les panneaux de la maquette v2.1 sont redessinés.
+        for code in CODES:
+            self.assertIn(f'[data-widget-code="{code}"]', self.css)
+        self.assertIn('pundus-rough', self.css)
+        self.assertIn('--p-grain', self.css)
+
+    def test_plateau_1600x900_mis_a_l_echelle(self):
+        self.assertIn('width: 1600px !important;', self.css)
+        self.assertIn('height: 900px !important;', self.css)
+        self.assertIn('transform: translate(var(--p-offx), var(--p-offy)) scale(var(--p-scale)) !important;', self.css)
+        self.assertIn('transform-origin: top left !important;', self.css)
+        self.assertIn('PUNDUS_LARGEUR = 1600', self.dashboard_js)
+        self.assertIn('PUNDUS_HAUTEUR = 900', self.dashboard_js)
+        self.assertIn('function appliquerEchellePundus()', self.dashboard_js)
+        resize = self.dashboard_js.split("window.addEventListener('resize'", 1)[1][:300]
+        self.assertIn('appliquerEchellePundus()', resize)
+        self.assertIn('placeVisibleWebpageFrames()', resize)
+        self.assertIn("styleBody.setProperty('--p-scale', String(echelle))", self.dashboard_js)
+        self.assertIn("document.body.classList.toggle('pundus', stylePundus)", self.dashboard_js)
+
+    def test_echelle_par_widget_composee_avec_le_plateau(self):
+        self.assertIn('font-size: calc(', self.css)
+        self.assertIn('var(--ws, 1)', self.css)
+        self.assertIn('body.dashboard-tv.pundus { --ws: 1; }', self.css)
+        self.assertIn("widgetElement.style.setProperty('--ws', echelle.ws)", self.dashboard_js)
+
+    def test_filtres_svg_du_trait_de_feutre(self):
+        self.assertIn('id="pundus-rough"', self.dashboard_html)
+        self.assertIn('id="pundus-rough-strong"', self.dashboard_html)
+        self.assertIn('feTurbulence', self.dashboard_html)
+        self.assertIn('feDisplacementMap', self.dashboard_html)
+
+    def test_marquage_serveur_et_polices_google(self):
+        self.assertIn('{% if pundus_style %} pundus{% endif %}', self.dashboard_html)
+        self.assertIn("{% if not (page == 'dashboard' and pundus_style) %}", self.base_html)
+        self.assertIn("classList.toggle('vh-clair', theme.mode === 'light')", self.dashboard_js)
+        self.assertIn("classList.toggle('light-mode', theme.mode === 'light')", self.dashboard_js)
+
+    def test_selecteur_global_dans_parametres(self):
+        self.assertIn('id="param-style"', self.params_html)
+        self.assertIn('value="pundus"', self.params_html)
+        self.assertIn('value="classique"', self.params_html)
+        self.assertIn('id="param-theme"', self.params_html)
+        self.assertIn("apiCall('/api/theme'", self.params_js)
+        self.assertIn('style: params.style', self.params_js)
+        self.assertIn("document.getElementById('param-style')", self.params_js)
+        # Le sélecteur est global : aucun réglage de style dans la modale widget.
+        slides_js = (APP / 'static' / 'js' / 'slides.js').read_text(encoding='utf-8')
+        self.assertNotIn("key: 'style'", slides_js)
+
+
+class PundusApiTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        import models
+        cls.models = models
+        cls._tmpdir = tempfile.mkdtemp(prefix='fabboard-pundus-')
+        cls._orig_db_path = getattr(models, 'DB_PATH', None)
+        models.DB_PATH = os.path.join(cls._tmpdir, 'fabboard.db')
+        models.init_db()
+        models.migrate_db()
+        with mock.patch('sync_worker.start_sync_worker', return_value=None), \
+             mock.patch('sync_worker.stop_sync_worker', return_value=None):
+            import app as app_module
+            from access_support import enable_auto_access
+            enable_auto_access(app_module.app)
+            app_module.app.config['TESTING'] = True
+            app_module._db_initialized = True
+            cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._orig_db_path is not None:
+            cls.models.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        cls = type(self)
+        conn = self.models.get_db()
+        try:
+            conn.execute("UPDATE theme SET mode = 'light', style = 'pundus' WHERE id = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        self.anon = self.app.test_client()
+        self.admin = self.app.test_client()
+        with self.admin.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
+            session['session_version'] = self.app.extensions[
+                'fabsuite_auth'
+            ].session_version()
+
+    def test_theme_public_et_style_par_defaut(self):
+        reponse = self.anon.get('/api/theme')
+        self.assertEqual(reponse.status_code, 200)
+        data = reponse.get_json()['data']
+        self.assertEqual(data['style'], 'pundus')
+        self.assertEqual(data['mode'], 'light')
+
+    def test_ecriture_style_et_mode_reservee_admin(self):
+        refus = self.anon.put('/api/theme', json={'style': 'classique'})
+        self.assertEqual(refus.status_code, 401)
+        accepte = self.admin.put('/api/theme', json={'style': 'classique', 'mode': 'light'})
+        self.assertEqual(accepte.status_code, 200, accepte.data)
+        self.assertEqual(accepte.get_json()['data']['style'], 'classique')
+        self.assertEqual(accepte.get_json()['data']['mode'], 'light')
+        accepte = self.admin.put('/api/theme', json={'style': 'pundus', 'mode': 'dark'})
+        self.assertEqual(accepte.status_code, 200)
+        self.assertEqual(accepte.get_json()['data']['style'], 'pundus')
+        self.assertEqual(accepte.get_json()['data']['mode'], 'dark')
+
+    def test_style_invalide_ignore_et_ancien_mode_accepte(self):
+        avant = self.anon.get('/api/theme').get_json()['data']
+        reponse = self.admin.put('/api/theme', json={'style': 'fluo', 'mode': 'clair'})
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        data = reponse.get_json()['data']
+        self.assertEqual(data['style'], avant['style'])
+        self.assertEqual(data['mode'], 'light')
+
+    def test_corps_non_objet_refuse_proprement(self):
+        reponse = self.admin.put('/api/theme', json=['pundus'])
+        self.assertEqual(reponse.status_code, 400)
+        self.assertFalse(reponse.get_json()['success'])
+
+    def test_page_dashboard_porte_le_style_serveur(self):
+        html = self.anon.get('/').get_data(as_text=True)
+        self.assertRegex(html, r'<body class="dashboard-tv pundus"')
+        self.assertNotIn('fonts.googleapis.com', html)
+        self.assertIn('/static/css/pundus.css', html)
+        self.assertIn('id="pundus-rough"', html)
+        self.admin.put('/api/theme', json={'style': 'classique'})
+        html = self.anon.get('/').get_data(as_text=True)
+        self.assertRegex(html, r'<body class="dashboard-tv"')
+        self.assertIn('fonts.googleapis.com', html)
+        self.assertIn('/static/css/pundus.css', html)
+
+    def test_page_ecran_2_suit_le_style(self):
+        self.admin.put('/api/theme', json={'style': 'pundus'})
+        html = self.anon.get('/ecran/2').get_data(as_text=True)
+        self.assertRegex(html, r'<body class="dashboard-tv pundus"')
+        self.admin.put('/api/theme', json={'style': 'classique'})
+        html = self.anon.get('/ecran/2').get_data(as_text=True)
+        self.assertNotIn('dashboard-tv pundus', html)
+
+    def test_parametres_page_contient_le_selecteur_global(self):
+        html = self.admin.get('/parametres').get_data(as_text=True)
+        self.assertIn('id="param-style"', html)
+        self.assertIn('Style du tableau de bord', html)
+        self.assertIn('Mode (thème du tableau de bord)', html)
+
+
+class PundusMigrationTest(unittest.TestCase):
+
+    def test_base_existante_sans_colonne_style(self):
+        import models
+        tmp = tempfile.mkdtemp(prefix='fabboard-pundus-migr-')
+        orig = getattr(models, 'DB_PATH', None)
+        try:
+            models.DB_PATH = os.path.join(tmp, 'fabboard.db')
+            models.init_db()
+            conn = sqlite3.connect(models.DB_PATH)
+            conn.executescript('''
+                DROP TABLE theme;
+                CREATE TABLE theme (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    mode TEXT DEFAULT 'light',
+                    couleur_primaire TEXT DEFAULT '#ff6b35',
+                    couleur_secondaire TEXT DEFAULT '#004e89',
+                    couleur_succes TEXT DEFAULT '#28a745',
+                    couleur_danger TEXT DEFAULT '#dc3545',
+                    couleur_warning TEXT DEFAULT '#ffc107',
+                    couleur_info TEXT DEFAULT '#17a2b8',
+                    transition_speed INTEGER DEFAULT 1000
+                );
+                INSERT INTO theme (id, mode) VALUES (1, 'dark');
+            ''')
+            conn.commit()
+            conn.close()
+            models.migrate_db()
+            theme = models.get_theme()
+            self.assertEqual(theme['style'], 'pundus')
+            self.assertEqual(theme['mode'], 'dark')
+            # Idempotence : rejouer migrate_db ne casse rien.
+            models.migrate_db()
+            self.assertEqual(models.get_theme()['style'], 'pundus')
+        finally:
+            if orig is not None:
+                models.DB_PATH = orig
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -28,11 +28,25 @@
                         </div>
                         
                         <div class="mb-3">
-                            <label for="param-theme" class="form-label">Thème</label>
+                            <label for="param-style" class="form-label">Style du tableau de bord</label>
+                            <select class="form-select" id="param-style">
+                                <option value="pundus">Pundus (dessiné, par défaut)</option>
+                                <option value="classique">Classique (stable, secours)</option>
+                            </select>
+                            <div class="form-text">
+                                S'applique à tout le tableau de bord, sur tous les écrans. Le style Classique rend le FabBoard de la stable.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="param-theme" class="form-label">Mode (thème du tableau de bord)</label>
                             <select class="form-select" id="param-theme">
                                 <option value="dark">Sombre</option>
                                 <option value="light">Clair</option>
                             </select>
+                            <div class="form-text">
+                                Pundus possède un thème sombre et un thème clair « papier » ; le style Classique garde son thème clair/sombre actuel.
+                            </div>
                         </div>
 
                         <div class="mb-3">

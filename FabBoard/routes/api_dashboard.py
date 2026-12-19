@@ -522,14 +522,33 @@ def get_theme_config():
         return jsonify({'error': str(e)}), 500
 
 
+STYLES_THEME = ('pundus', 'classique')
+MODES_THEME = {'dark': 'dark', 'light': 'light', 'sombre': 'dark', 'clair': 'light'}
+
+
 @bp.route('/api/theme', methods=['PUT'])
 @admin_required
 def update_theme_config():
-    """Met à jour le thème."""
+    """Met à jour le thème global : mode sombre/clair et style Pundus/Classique."""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'error': 'Corps JSON objet requis'}), 400
+        mode = data.get('mode')
+        if isinstance(mode, str):
+            mode = MODES_THEME.get(mode.strip().lower())
+        else:
+            mode = None
+        style = data.get('style')
+        if isinstance(style, str):
+            style = style.strip().lower()
+            if style not in STYLES_THEME:
+                style = None
+        else:
+            style = None
         update_theme(
-            mode=data.get('mode'),
+            mode=mode,
+            style=style,
             couleur_primaire=data.get('couleur_primaire'),
             couleur_secondaire=data.get('couleur_secondaire'),
             transition_speed=data.get('transition_speed')

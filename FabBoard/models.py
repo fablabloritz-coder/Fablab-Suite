@@ -262,6 +262,7 @@ def init_db():
     CREATE TABLE IF NOT EXISTS theme (
         id INTEGER PRIMARY KEY CHECK (id = 1), -- Une seule ligne
         mode TEXT DEFAULT 'light',             -- 'dark' ou 'light'
+        style TEXT DEFAULT 'pundus',           -- 'pundus' (nouveau) ou 'classique' (stable)
         couleur_primaire TEXT DEFAULT '#ff6b35',
         couleur_secondaire TEXT DEFAULT '#004e89',
         couleur_succes TEXT DEFAULT '#28a745',
@@ -394,9 +395,9 @@ def init_db():
     # ========== Initialiser le thème par défaut ==========
     if c.execute('SELECT COUNT(*) FROM theme').fetchone()[0] == 0:
         c.execute('''
-            INSERT INTO theme (id, mode, couleur_primaire, couleur_secondaire, 
+            INSERT INTO theme (id, mode, style, couleur_primaire, couleur_secondaire, 
                               couleur_succes, couleur_danger, couleur_warning, couleur_info, transition_speed)
-            VALUES (1, 'light', '#ff6b35', '#004e89', '#28a745', '#dc3545', '#ffc107', '#17a2b8', 1000)
+            VALUES (1, 'light', 'pundus', '#ff6b35', '#004e89', '#28a745', '#dc3545', '#ffc107', '#17a2b8', 1000)
         ''')
 
     # ========== Créer une slide par défaut ==========
@@ -437,6 +438,15 @@ def migrate_db():
     """Migrations incrémentales pour les bases de données existantes."""
     conn = get_db()
     c = conn.cursor()
+
+    # Migration : style visuel global du tableau de bord.
+    # Les bases existantes passent au style Pundus par défaut ; le style
+    # Classique reste disponible dans les réglages.
+    colonnes_theme = [row[1] for row in c.execute("PRAGMA table_info(theme)").fetchall()]
+    if 'style' not in colonnes_theme:
+        c.execute("ALTER TABLE theme ADD COLUMN style TEXT DEFAULT 'pundus'")
+        c.execute("UPDATE theme SET style = 'pundus' WHERE style IS NULL OR style = ''")
+        print('[FabBoard] Migration : colonne style ajoutée à theme (pundus par défaut)')
 
     # Migration : ajouter le widget 'image' s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'image'").fetchone()[0] == 0:
@@ -801,7 +811,7 @@ def get_theme():
     return dict(theme) if theme else None
 
 
-def update_theme(mode=None, couleur_primaire=None, couleur_secondaire=None, transition_speed=None):
+def update_theme(mode=None, style=None, couleur_primaire=None, couleur_secondaire=None, transition_speed=None):
     """Met à jour le thème."""
     conn = get_db()
     
@@ -811,6 +821,9 @@ def update_theme(mode=None, couleur_primaire=None, couleur_secondaire=None, tran
     if mode:
         updates.append('mode = ?')
         params.append(mode)
+    if style:
+        updates.append('style = ?')
+        params.append(style)
     if couleur_primaire:
         updates.append('couleur_primaire = ?')
         params.append(couleur_primaire)

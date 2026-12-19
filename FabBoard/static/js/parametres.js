@@ -224,7 +224,15 @@ async function loadParametres() {
         const params = await apiCall('/api/parametres');
         document.getElementById('param-fablab-name').value = params.fablab_name || "Loritz'Lab";
         document.getElementById('param-refresh').value = params.refresh_interval || 30;
-        document.getElementById('param-theme').value = params.theme || 'light';
+        // Mode et style globaux du tableau de bord vivent dans /api/theme.
+        let theme = { mode: params.theme || 'light', style: 'pundus' };
+        try {
+            const reponseTheme = await apiCall('/api/theme');
+            if (reponseTheme && reponseTheme.data) theme = { ...theme, ...reponseTheme.data };
+        } catch (e) { /* valeurs par défaut */ }
+        document.getElementById('param-theme').value = theme.mode === 'light' ? 'light' : 'dark';
+        const styleSelect = document.getElementById('param-style');
+        if (styleSelect) styleSelect.value = theme.style === 'classique' ? 'classique' : 'pundus';
 
         const policeValue = params.police_dashboard || params.font_family || 'inter';
         const policeSelect = document.getElementById('param-police');
@@ -405,6 +413,7 @@ async function saveParametres() {
         fablab_name: document.getElementById('param-fablab-name').value.trim(),
         refresh_interval: document.getElementById('param-refresh').value,
         theme: document.getElementById('param-theme').value,
+        style: (document.getElementById('param-style')?.value === 'classique') ? 'classique' : 'pundus',
         police_dashboard: (document.getElementById('param-police')?.value
             || document.getElementById('param-font-family')?.value
             || 'inter'),
@@ -449,6 +458,10 @@ async function saveParametres() {
             apiCall('/api/parametres/refresh_interval', {
                 method: 'PUT',
                 body: JSON.stringify({ valeur: params.refresh_interval }),
+            }),
+            apiCall('/api/theme', {
+                method: 'PUT',
+                body: JSON.stringify({ mode: params.theme, style: params.style }),
             }),
             apiCall('/api/parametres/theme', {
                 method: 'PUT',
@@ -550,6 +563,9 @@ async function saveParametres() {
         ]);
 
         applyFontFamily(params.police_dashboard);
+        if (typeof applyTheme === 'function') {
+            applyTheme(params.theme === 'light' ? 'light' : 'dark');
+        }
         showToast('Paramètres enregistrés', 'success');
     } catch (error) {
         showToast(`Erreur sauvegarde: ${error.message}`, 'error');

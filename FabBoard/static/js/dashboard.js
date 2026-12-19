@@ -141,6 +141,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const containerEl = document.getElementById('dashboard-container');
     currentEcran = ecranDe(containerEl?.dataset.ecran);
 
+    // Plateau Pundus : appliquer l'échelle dès le départ (classe posée par le
+    // serveur), avant même la réponse de /api/theme, pour éviter un saut visuel.
+    appliquerEchellePundus();
+
     // Démarrer l'horloge globale : attendre la synchronisation serveur pour
     // que le premier affichage des widgets utilise déjà l'heure du serveur.
     await startClockTimer();
@@ -277,17 +281,59 @@ window.FabBoardClock = {
 };
 
 // ========== THÈME ==========
+// Plateau Pundus : 1600×900 px de dessin, mis à l'échelle d'un bloc.
+// Échelle = min(largeur / 1600, hauteur / 900) ; le style Classique n'utilise
+// pas ces variables et garde exactement sa mise en page d'origine.
+const PUNDUS_LARGEUR = 1600;
+const PUNDUS_HAUTEUR = 900;
+
+function appliquerEchellePundus() {
+    const body = document.body;
+    if (!body) return null;
+    const styleBody = body.style;
+    if (!body.classList.contains('pundus')) {
+        styleBody.removeProperty('--p-scale');
+        styleBody.removeProperty('--p-offx');
+        styleBody.removeProperty('--p-offy');
+        return null;
+    }
+    const largeur = window.innerWidth || document.documentElement.clientWidth || PUNDUS_LARGEUR;
+    const hauteur = window.innerHeight || document.documentElement.clientHeight || PUNDUS_HAUTEUR;
+    // Le bandeau d'état non bloquant reste au-dessus du plateau : on lui
+    // réserve sa hauteur pour ne pas recouvrir les widgets.
+    let bandeau = 0;
+    if (body.classList.contains('status-banner-active')) {
+        const banner = document.getElementById('status-banner');
+        if (banner && !banner.hidden) bandeau = banner.offsetHeight || 0;
+    }
+    const hauteurDispo = Math.max(1, hauteur - bandeau);
+    const echelle = Math.min(largeur / PUNDUS_LARGEUR, hauteurDispo / PUNDUS_HAUTEUR);
+    const offx = (largeur - PUNDUS_LARGEUR * echelle) / 2;
+    const offy = bandeau + (hauteurDispo - PUNDUS_HAUTEUR * echelle) / 2;
+    styleBody.setProperty('--p-scale', String(echelle));
+    styleBody.setProperty('--p-offx', offx.toFixed(2) + 'px');
+    styleBody.setProperty('--p-offy', offy.toFixed(2) + 'px');
+    return { echelle, offx, offy, bandeau };
+}
+
+window.addEventListener('resize', () => {
+    appliquerEchellePundus();
+    placeVisibleWebpageFrames();
+});
+
 async function loadThemeSettings() {
     try {
         const response = await apiCall('/api/theme');
-        const theme = response.data;
-        
-        // Appliquer le mode (clair/sombre)
-        if (theme.mode === 'light') {
-            document.body.classList.add('light-mode');
-        }
-        // Verre & halo : le fond de page suit le thème de l'application ;
-        // chaque carte suit son propre réglage Clair/Sombre.
+        const theme = response.data || {};
+        const stylePundus = theme.style !== 'classique';
+
+        // Style global : Pundus (défaut) ou Classique (stable).
+        document.body.classList.toggle('pundus', stylePundus);
+        appliquerEchellePundus();
+
+        // Appliquer le mode (clair/sombre) à tout le tableau de bord.
+        document.body.classList.toggle('light-mode', theme.mode === 'light');
+        // Verre & halo et Pundus : le fond de page suit le thème global.
         document.body.classList.toggle('vh-clair', theme.mode === 'light');
         
         // Appliquer les couleurs personnalisées
@@ -321,7 +367,13 @@ async function loadThemeSettings() {
         };
         const fontValue = FONT_MAP[police] || FONT_MAP.inter;
         document.documentElement.style.setProperty('--app-font-family', fontValue);
-        document.body.style.fontFamily = fontValue;
+        // Pundus impose ses trois polices locales ; la police Classique ne
+        // s'applique qu'au style Classique.
+        if (document.body.classList.contains('pundus')) {
+            document.body.style.removeProperty('font-family');
+        } else {
+            document.body.style.fontFamily = fontValue;
+        }
 
         applyScreenOrientation(params[`ecran_${currentEcran}_orientation`] || 'paysage');
     } catch (e) { /* default Inter */ }
@@ -911,6 +963,7 @@ function renderStatusBanner(data) {
         banner.hidden = true;
         document.body.classList.remove('status-banner-active');
         document.documentElement.style.removeProperty('--status-banner-height');
+        appliquerEchellePundus();
         requestAnimationFrame(placeVisibleWebpageFrames);
         return;
     }
@@ -927,6 +980,7 @@ function renderStatusBanner(data) {
         document.documentElement.style.setProperty(
             '--status-banner-height', `${banner.offsetHeight}px`
         );
+        appliquerEchellePundus();
         requestAnimationFrame(placeVisibleWebpageFrames);
     });
 }

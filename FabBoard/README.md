@@ -60,9 +60,11 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Texte libre** | Texte HTML personnalisé |
 
 ### Personnalisation TV
-- **Échelle par widget** (×1 à ×3) — adapte la taille de tous les textes
-- **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani)
-- **Mode sombre** natif optimisé pour écran TV
+- **Style du tableau de bord** (réglage global, Paramètres → Configuration Générale) : **Pundus** (dessiné, par défaut) ou **Classique** (rendu de la stable, conservé en secours)
+- **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
+- **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
+- **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
+- **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
 - Les emplacements non assignés sont automatiquement transparents
 
@@ -470,8 +472,9 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 |---|---|---|
 | Intervalle de rafraîchissement | Fréquence de mise à jour des données | 30s |
 | Nom du Fablab | Affiché dans l'interface | Fablab |
-| Police du dashboard | Police Google Fonts pour l'affichage TV | System |
-| Mode sombre | Thème clair ou sombre | Sombre |
+| Style du tableau de bord | Pundus (dessiné) ou Classique (stable, secours) — global à tous les écrans | Pundus |
+| Mode (thème du tableau de bord) | Sombre ou clair — global à tous les écrans | Sombre |
+| Police du dashboard | Police Google Fonts pour l'affichage TV (style Classique) | System |
 
 ### Configuration des sources (Paramètres → Sources)
 
