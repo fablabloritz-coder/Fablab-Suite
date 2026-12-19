@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.37.0",
+      "date": "2026-12-19",
+      "title": "La buse et le trait de filament ne mordent plus le texte",
+      "notes": [
+        "Imprimantes 3D : la buse et le trait de filament ont une zone réservée dans le coin haut droit de la tuile, au-dessus de la ligne du nom ; la boîte coupe tout débordement (overflow: hidden) et le trait est borné à cette zone.",
+        "Une bande est réservée dans la tuile d'une imprimante active : le nom et le badge restent sous la buse quelle que soit la hauteur de la tuile. Le nom, le badge d'état, la barre et le pourcentage passent au-dessus de la buse (z-index), et un nom trop long est tronqué avec une ellipse (nom complet en infobulle) au lieu de déborder de la tuile ; en pause, la buse s'arrête aussi.",
+        "Vérifié sans chevauchement avec un nom court et un nom long (« Prusa MINI+ », « Prusa MK4S avec enceinte »), aux tailles 0,50 / 1,00 / 3,00, en tuile et en plein écran, thème clair et sombre, buse animée ou à l'arrêt (animations réduites).",
+        "Les hachures variante A et le remplissage de la barre restent inchangés ; le style Classique reste identique au pixel."
+      ],
+      "url": "fabboard-v3.37.0"
+    },
+    {
       "version": "3.36.0",
       "date": "2026-12-19",
       "title": "Hachures animées sur la barre de progression des imprimantes",
