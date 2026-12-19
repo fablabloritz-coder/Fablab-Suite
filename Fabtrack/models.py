@@ -2127,25 +2127,113 @@ def generate_demo_data():
                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                       (nom, ref, cat_id, fournisseur_id, unite, long_cm, larg_cm, qte_actuelle, qte_min, qte_max, prix, emplacement, description))
     
-        # Missions de démonstration
+        # Missions de démonstration : échéances et étapes calculées par rapport
+        # à la date du jour (missions en retard, dues aujourd'hui, à venir et une
+        # terminée). Chaque mission de démo porte un jeton `demo:<slug>` : un
+        # nouveau clic actualise ses dates au lieu de la dupliquer.
+        aujourdhui = datetime.now().date()
+        maintenant = datetime.now()
         demo_missions = [
-        ('Réparer imprimante Ender 3', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.', 'a_faire', 2, 100, '2026-03-15'),
-        ('Commander filament PLA', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.', 'a_faire', 1, 200, '2026-03-14'),
-        ('Formation découpe laser nouveaux élèves', 'Planifier session formation sécurité laser pour classe 2A.', 'en_cours', 1, 300, '2026-03-20'),
-        ('Maintenance préventive CNC grande strato', 'Graissage, vérification alignements, calibrage axes.', 'a_faire', 2, 400, '2026-03-18'),
-        ('Inventaire stock papier', 'Compter les ramettes A4/A3 et cartouches d\'encre.', 'a_faire', 0, 500, '2026-03-16'),
-        ('Installer nouveau logiciel CAO', 'Déployer Fusion 360 sur les postes étudiants.', 'en_cours', 1, 600, '2026-03-25'),
-        ('Nettoyer atelier après projet BTS', 'Rangement général, aspirateur, nettoyage surfaces.', 'termine', 0, 700, '2026-03-10'),
-        ('Calibrer thermoformeuse', 'Vérifier températures et réglages vide.', 'a_faire', 1, 800, '2026-03-22'),
-        ('Mettre à jour documentation sécurité', 'Réviser consignes machines et affichage obligatoire.', 'a_faire', 1, 900, '2026-03-30'),
-        ('Organiser portes ouvertes FabLab', 'Préparer démonstrations et projets d\'exposition.', 'en_cours', 2, 1000, '2026-04-05'),
+            # titre, description, statut, priorite, ordre, échéance (jours), catégorie, étape, jours étape
+            ('Réparer imprimante Ender 3', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.',
+             'a_faire', 2, 100, -3, 'Maintenance', 'Pièce commandée, remplacement prévu', 2),
+            ('Commander filament PLA', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.',
+             'a_faire', 1, 200, -8, 'Approvisionnement', 'Quantités vérifiées avec le fournisseur', 5),
+            ('Formation découpe laser nouveaux élèves', 'Planifier session formation sécurité laser pour classe 2A.',
+             'en_cours', 1, 300, 4, 'Formation', 'Salle et créneaux réservés', 1),
+            ('Maintenance préventive CNC grande strato', 'Graissage, vérification alignements, calibrage axes.',
+             'a_faire', 2, 400, 0, 'Maintenance', 'Graissage commencé', 0),
+            ('Inventaire stock papier', 'Compter les ramettes A4/A3 et cartouches d\'encre.',
+             'a_faire', 0, 500, 12, 'Organisation', 'Étagère papier terminée', 3),
+            ('Installer nouveau logiciel CAO', 'Déployer Fusion 360 sur les postes étudiants.',
+             'en_cours', 1, 600, 7, 'Organisation', 'Postes pilotes équipés', 2),
+            ('Nettoyer atelier après projet BTS', 'Rangement général, aspirateur, nettoyage surfaces.',
+             'termine', 0, 700, -10, 'Organisation', 'Atelier rangé et nettoyé', 6),
+            ('Calibrer thermoformeuse', 'Vérifier températures et réglages vide.',
+             'a_faire', 1, 800, 18, 'Maintenance', 'Températures relevées', 1),
+            ('Mettre à jour documentation sécurité', 'Réviser consignes machines et affichage obligatoire.',
+             'a_faire', 1, 900, 25, 'Formation', 'Consignes relues', 4),
+            ('Organiser portes ouvertes FabLab', 'Préparer démonstrations et projets d\'exposition.',
+             'en_cours', 2, 1000, 30, 'Organisation', 'Programme de la journée défini', 2),
         ]
 
-        for titre, description, statut, priorite, ordre, echeance in demo_missions:
-            c.execute('''INSERT OR IGNORE INTO missions
-                       (titre, description, statut, priorite, ordre, date_echeance, date_creation)
-                       VALUES (?,?,?,?,?,?,datetime('now','localtime'))''',
-                      (titre, description, statut, priorite, ordre, echeance))
+        # Anciennes missions de démo figées en mars/avril 2026 : les retirer pour
+        # éviter des doublons en retard après mise à jour du générateur.
+        anciennes_echeances = {
+            'Réparer imprimante Ender 3': ('2026-03-15', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.'),
+            'Commander filament PLA': ('2026-03-14', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.'),
+            'Formation découpe laser nouveaux élèves': ('2026-03-20', 'Planifier session formation sécurité laser pour classe 2A.'),
+            'Maintenance préventive CNC grande strato': ('2026-03-18', 'Graissage, vérification alignements, calibrage axes.'),
+            'Inventaire stock papier': ('2026-03-16', 'Compter les ramettes A4/A3 et cartouches d\'encre.'),
+            'Installer nouveau logiciel CAO': ('2026-03-25', 'Déployer Fusion 360 sur les postes étudiants.'),
+            'Nettoyer atelier après projet BTS': ('2026-03-10', 'Rangement général, aspirateur, nettoyage surfaces.'),
+            'Calibrer thermoformeuse': ('2026-03-22', 'Vérifier températures et réglages vide.'),
+            'Mettre à jour documentation sécurité': ('2026-03-30', 'Réviser consignes machines et affichage obligatoire.'),
+            'Organiser portes ouvertes FabLab': ('2026-04-05', 'Préparer démonstrations et projets d\'exposition.'),
+        }
+        for titre, (echeance, ancienne_description) in anciennes_echeances.items():
+            c.execute(
+                "DELETE FROM missions WHERE request_token IS NULL AND titre = ? "
+                "AND date_echeance = ? AND description = ?",
+                (titre, echeance, ancienne_description),
+            )
+
+        cats_mission = {nom: mid for mid, nom in c.execute(
+            'SELECT id, nom FROM mission_categories'
+        ).fetchall()}
+        prep_ids = {nom: pid for pid, nom in c.execute(
+            'SELECT id, nom FROM preparateurs'
+        ).fetchall()}
+        auteurs_demo = ['Préparateur A', 'Préparateur B', 'Préparateur C']
+
+        for index, (titre, description, statut, priorite, ordre, jours_echeance,
+                    categorie, etape, jours_etape) in enumerate(demo_missions):
+            echeance = (aujourdhui + timedelta(days=jours_echeance)).isoformat()
+            creation = maintenant - timedelta(days=max(3, abs(jours_echeance) + 4))
+            auteur_nom = auteurs_demo[index % len(auteurs_demo)]
+            auteur_id = prep_ids.get(auteur_nom)
+            updated = maintenant - timedelta(days=jours_etape)
+            token = 'demo:' + titre.lower().replace(' ', '-')
+            existing = c.execute(
+                'SELECT id FROM missions WHERE request_token = ?', (token,)
+            ).fetchone()
+            if existing:
+                mission_id = existing[0]
+                c.execute('''UPDATE missions
+                             SET titre = ?, description = ?, category_id = ?, statut = ?,
+                                 priorite = ?, ordre = ?, date_echeance = ?, date_creation = ?,
+                                 created_at = ?, updated_at = ?
+                             WHERE id = ?''',
+                          (titre, description, cats_mission.get(categorie), statut, priorite,
+                           ordre, echeance, creation.date().isoformat(),
+                           creation.strftime('%Y-%m-%d %H:%M:%S'),
+                           updated.strftime('%Y-%m-%d %H:%M:%S'), mission_id))
+            else:
+                c.execute('''INSERT INTO missions
+                             (titre, description, category_id, statut, priorite, ordre,
+                              date_echeance, date_creation, request_token, created_at, updated_at)
+                             VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                          (titre, description, cats_mission.get(categorie), statut, priorite,
+                           ordre, echeance, creation.date().isoformat(), token,
+                           creation.strftime('%Y-%m-%d %H:%M:%S'),
+                           updated.strftime('%Y-%m-%d %H:%M:%S')))
+                mission_id = c.lastrowid
+            deja = c.execute(
+                'SELECT 1 FROM mission_steps WHERE mission_id = ? AND texte = ?',
+                (mission_id, etape),
+            ).fetchone()
+            if deja:
+                c.execute('''UPDATE mission_steps
+                             SET created_at = ?, auteur_id = ?, auteur_nom = ?
+                             WHERE mission_id = ? AND texte = ?''',
+                          (updated.strftime('%Y-%m-%d %H:%M:%S'),
+                           auteur_id, auteur_nom, mission_id, etape))
+            else:
+                c.execute('''INSERT INTO mission_steps
+                             (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image)
+                             VALUES (?,?,?,?,?,'')''',
+                          (mission_id, etape, updated.strftime('%Y-%m-%d %H:%M:%S'),
+                           auteur_id, auteur_nom))
 
         _backfill_mission_events(c)
 

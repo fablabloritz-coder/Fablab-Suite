@@ -577,7 +577,7 @@ Basculez entre mode clair et sombre via le bouton 🌙/☀️ dans la navbar. Le
 
 Depuis la page **Export** :
 
-- **Générer une démo** : crée ~150 consommations fictives réalistes réparties sur 6 mois, avec des **préparateurs fictifs** (Préparateur A, B, C…), des **classes fictives** (Classe 1A, 1B, 2A…, BTS, Licence Pro) et des **référents fictifs** de différentes catégories (professeurs, agents techniques, demandes extérieures, administration)
+- **Générer une démo** : crée ~150 consommations fictives réalistes réparties sur 6 mois, avec des **préparateurs fictifs** (Préparateur A, B, C…), des **classes fictives** (Classe 1A, 1B, 2A…, BTS, Licence Pro) et des **référents fictifs** de différentes catégories (professeurs, agents techniques, demandes extérieures, administration). Les 10 **missions de démonstration** sont datées par rapport au jour de la génération (en retard, dues aujourd'hui, à venir, une terminée) avec des **étapes récentes** ; un nouveau clic actualise leurs dates sans les dupliquer et retire les anciennes missions de démo figées en mars 2026.
 - **Réinitialiser** : supprime toutes les données (consommations, classes, préparateurs, référents) et recrée les tables avec uniquement les **machines et matériaux par défaut**. Les types d'activité sont également recréés.
 
 ---
@@ -654,6 +654,15 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.31.0 — 2026-12-19
+
+#### Données de test : missions et étapes relatives à la date du jour
+
+- Données de démonstration : les 10 missions de test ne restent plus figées en mars 2026 ; leurs échéances et leurs étapes récentes sont calculées par rapport au jour de la génération (missions en retard, dues aujourd'hui, à venir, une terminée) avec un auteur.
+- Un nouveau clic sur Générer les données de démonstration actualise les dates des missions de démo sans les dupliquer et retire les anciennes missions de démo figées en mars/avril 2026.
+
+---
 
 ### v2.30.0 — 2026-12-17
 
