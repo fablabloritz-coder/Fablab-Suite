@@ -556,18 +556,70 @@ body.dashboard-tv.pundus .widget-fabtrack-missions .missions-table tbody tr { tr
 
 /* ---------- 6. IMPRIMANTES : buse qui dépose le filament + point d'état ---------- */
 body.dashboard-tv.pundus .widget-imprimantes .printer-card { position: relative !important; }
+/* Buse et trait de filament : zone réservée dans le coin haut droit, au-dessus
+   de la ligne du nom (le nom commence plus bas dans la tuile). La boîte est
+   bornée à la zone et coupe tout débordement (overflow: hidden) : le trait,
+   qui part de la buse vers la gauche, ne peut jamais sortir de cette zone
+   et ne touche ni le nom, ni le badge, ni le pourcentage, même avec un nom
+   long, aux tailles 0,50 à 3,00, en tuile et en plein écran. Sur une carte
+   active, ::before réserve cette bande dans le flux : le nom et le badge
+   restent toujours sous la buse, quelle que soit la hauteur de la tuile. */
+body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif::before {
+    content: "";
+    display: block;
+    flex: 0 0 calc(22px * var(--anim-k, 1));
+    height: calc(22px * var(--anim-k, 1));
+}
 body.dashboard-tv.pundus .widget-imprimantes .anim-buse {
     position: absolute;
-    top: calc(8px * var(--anim-k, 1));
-    right: calc(8px * var(--anim-k, 1));
-    width: calc(50px * var(--anim-k, 1));
-    height: calc(32px * var(--anim-k, 1));
+    top: calc(2px * var(--anim-k, 1));
+    right: calc(6px * var(--anim-k, 1));
+    width: calc(40px * var(--anim-k, 1));
+    height: calc(24px * var(--anim-k, 1));
+    overflow: hidden !important;
     color: var(--p-ink);
     opacity: 0.92;
     pointer-events: none;
     z-index: 3;
 }
-body.dashboard-tv.pundus .widget-imprimantes .anim-buse svg { display: block; width: 100%; height: 100%; overflow: visible; }
+body.dashboard-tv.pundus .widget-imprimantes .anim-buse svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+/* Le texte passe au-dessus de la buse en cas de doute. */
+body.dashboard-tv.pundus .widget-imprimantes .printer-card .printer-name,
+body.dashboard-tv.pundus .widget-imprimantes .printer-card .badge,
+body.dashboard-tv.pundus .widget-imprimantes .printer-card .printer-progress {
+    position: relative;
+    z-index: 4;
+}
+/* Nom long : tronqué avec une ellipse au lieu de déborder de la tuile
+   (le nom complet reste dans le DOM et s'affiche en infobulle). */
+body.dashboard-tv.pundus .widget-imprimantes .printer-card .printer-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Tuile basse (widget peu haut, moins de 370 px) : pas assez de place pour une
+   bande au-dessus du texte. La buse devient plus petite dans le coin, le nom
+   est limité à la largeur libre à sa gauche (le badge, la barre et le
+   pourcentage sont plus bas que la buse), et la carte est légèrement resserrée. */
+@container printers (max-height: 370px) {
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif {
+        gap: 3px !important;
+        padding-top: 7px !important;
+        padding-bottom: 7px !important;
+    }
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif::before {
+        display: none;
+    }
+    body.dashboard-tv.pundus .widget-imprimantes .anim-buse {
+        top: 1px;
+        right: 4px;
+        width: 26px;
+        height: 15.6px;
+    }
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card .printer-name {
+        max-width: calc(100% - 36px);
+    }
+}
 body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-couche { transform-box: fill-box; transform-origin: left center; transform: scaleX(1); }
 body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-couche.c2 { transform-origin: right center; }
 body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-goutte { transform-box: fill-box; transform-origin: center; }
@@ -789,17 +841,19 @@ body.dashboard-tv.pundus .widget-activites .activite-item.anim-nouvelle .activit
     body.dashboard-tv.pundus .widget-fabtrack-missions.anim-arrivee .missions-table tbody tr:nth-child(3) { animation-delay: 160ms; }
     body.dashboard-tv.pundus .widget-fabtrack-missions.anim-arrivee .missions-table tbody tr:nth-child(n + 4) { animation-delay: 220ms; }
 
-    /* 6. Imprimantes : la buse dépose deux couches de filament, puis recommence */
-    body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-tete {
+    /* 6. Imprimantes : la buse dépose deux couches de filament, puis recommence.
+       Seulement sur une carte active (anim-print-actif) : en pause, la buse
+       et le trait restent visibles mais à l'arrêt, comme les hachures. */
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif .anim-buse .anim-buse-tete {
         animation: anim-buse-tete 4.2s cubic-bezier(0.35, 0, 0.3, 1) infinite;
     }
-    body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-couche.c1 {
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif .anim-buse .anim-buse-couche.c1 {
         animation: anim-buse-couche 4.2s cubic-bezier(0.35, 0, 0.3, 1) infinite;
     }
-    body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-couche.c2 {
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif .anim-buse .anim-buse-couche.c2 {
         animation: anim-buse-couche-retour 4.2s cubic-bezier(0.35, 0, 0.3, 1) infinite;
     }
-    body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-goutte {
+    body.dashboard-tv.pundus .widget-imprimantes .printer-card.anim-print-actif .anim-buse .anim-buse-goutte {
         animation: anim-buse-goutte 4.2s linear infinite;
     }
     body.dashboard-tv.pundus .widget-imprimantes .anim-etat--actif {

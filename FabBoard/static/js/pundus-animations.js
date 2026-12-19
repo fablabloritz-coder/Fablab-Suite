@@ -278,7 +278,9 @@
        6. IMPRIMANTES : buse qui dépose le filament + point d'état
        -------------------------------------------------------------------- */
     function svgBuse() {
-        return '<svg viewBox="0 0 40 26" aria-hidden="true">' +
+        // Cadre serré sur le dessin (encre x 3..40, y 2..24) : toute la buse et
+        // le trait restent dans la boîte .anim-buse, qui coupe le débordement.
+        return '<svg viewBox="3 2 37 22" aria-hidden="true">' +
             '<g class="anim-buse-tete">' +
             '<rect x="3" y="2" width="13" height="7" rx="2" fill="currentColor"/>' +
             '<path d="M6 9h7l-2.2 4.2H8.2z" fill="currentColor"/>' +
@@ -292,6 +294,9 @@
     function initImprimantes() {
         document.querySelectorAll('#dashboard-container .widget-imprimantes .printer-card').forEach((card) => {
             const badge = card.querySelector('.badge');
+            // Nom tronqué visuellement (ellipse) : l'infobulle donne le nom complet.
+            const nom = card.querySelector('.printer-name');
+            if (nom && !nom.title) nom.title = (nom.textContent || '').trim();
             if (card.dataset.animPrint !== '1') {
                 card.dataset.animPrint = '1';
                 if (!badge) return;

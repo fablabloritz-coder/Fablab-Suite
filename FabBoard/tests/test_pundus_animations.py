@@ -29,10 +29,10 @@ def _sans_commentaires(css):
 
 
 def _selecteurs(css):
-    """Sélecteurs des règles CSS (hors @keyframes et @media)."""
+    """Sélecteurs des règles CSS (hors @keyframes, @media et @container)."""
     texte = _sans_commentaires(css)
     texte = re.sub(r'@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '', texte)
-    texte = re.sub(r'@media[^{]*\{', '\n', texte)
+    texte = re.sub(r'@(?:media|container)[^{]*\{', '\n', texte)
     selecteurs = []
     for bloc in texte.split('}'):
         if '{' not in bloc:
@@ -110,6 +110,60 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertIn('.anim-buse', self.css)
         self.assertNotIn('vapeur', self.css)
 
+    def test_buse_zone_reservee_sans_chevauchement(self):
+        bloc = _sans_commentaires(self.css)
+        # Règle de base de la buse (celle qui porte position: absolute), pas celle
+        # du bloc @container pour tuile basse.
+        regles = [m.group(1) for m in re.finditer(
+            r'body\.dashboard-tv\.pundus \.widget-imprimantes \.anim-buse \{([^}]*)\}', bloc)]
+        corps = next((c for c in regles if 'position: absolute;' in c), None)
+        self.assertIsNotNone(corps, 'règle de la buse absente')
+        # Zone bornée dans le coin haut droit, qui coupe tout débordement du trait.
+        for attendu in ('position: absolute;', 'overflow: hidden !important;',
+                        'top: calc(2px * var(--anim-k, 1));', 'right: calc(6px * var(--anim-k, 1));',
+                        'width: calc(40px * var(--anim-k, 1));', 'height: calc(24px * var(--anim-k, 1));'):
+            self.assertIn(attendu, corps)
+        self.assertRegex(bloc, r'\.widget-imprimantes \.anim-buse svg \{[^}]*overflow: hidden;')
+        # Le texte (nom, badge, barre et pourcentage) passe au-dessus de la buse.
+        self.assertRegex(
+            bloc,
+            r'\.widget-imprimantes \.printer-card \.printer-name,\s*'
+            r'body\.dashboard-tv\.pundus \.widget-imprimantes \.printer-card \.badge,\s*'
+            r'body\.dashboard-tv\.pundus \.widget-imprimantes \.printer-card \.printer-progress \{'
+            r'\s*position: relative;\s*z-index: 4;\s*\}',
+        )
+        # Nom long : ellipse au lieu de déborder de la tuile.
+        self.assertRegex(
+            bloc,
+            r'\.widget-imprimantes \.printer-card \.printer-name \{\s*max-width: 100%;\s*'
+            r'overflow: hidden;\s*text-overflow: ellipsis;\s*\}',
+        )
+        # Bande réservée dans le flux d'une carte active : le nom reste sous la buse
+        # quelle que soit la hauteur de la tuile ; tuile basse : bande et buse réduites.
+        self.assertRegex(
+            bloc,
+            r'\.printer-card\.anim-print-actif::before \{\s*content: "";\s*display: block;\s*'
+            r'flex: 0 0 calc\(22px \* var\(--anim-k, 1\)\);\s*height: calc\(22px \* var\(--anim-k, 1\)\);\s*\}',
+        )
+        self.assertRegex(
+            bloc,
+            r'@container printers \(max-height: 370px\) \{[^@]*?\.anim-buse \{\s*top: 1px;\s*right: 4px;\s*width: 26px;\s*height: 15\.6px;\s*\}'
+            r'[^@]*?\.printer-name \{\s*max-width: calc\(100% - 36px\);\s*\}',
+        )
+
+    def test_buse_a_l_arret_hors_imprimante_active(self):
+        # Buse animée seulement sur une carte anim-print-actif : en pause, elle est
+        # à l'arrêt (couche pleine, tête fixe) comme les hachures.
+        bloc = _sans_commentaires(self.css)
+        idx = self.css.index('@media (prefers-reduced-motion: no-preference)')
+        anime = _sans_commentaires(self.css[idx:])
+        for anim in ('anim-buse-tete', 'anim-buse-couche;', 'anim-buse-couche-retour', 'anim-buse-goutte'):
+            self.assertIn('printer-card.anim-print-actif .anim-buse', anime)
+        self.assertNotRegex(
+            bloc,
+            r'body\.dashboard-tv\.pundus \.widget-imprimantes \.anim-buse \.anim-buse-tete \{[^}]*animation:',
+        )
+
     def test_zebrure_reste_des_missions(self):
         # Même règle en tuile et en plein écran (le sélecteur ne filtre pas le plein écran).
         self.assertRegex(self.css, r':not\(\[data-vh-variant="plein"\]\) \.missions-table tbody tr \{')
@@ -140,6 +194,8 @@ class PundusAnimationsCssTest(unittest.TestCase):
             _sans_commentaires(self.css[idx:]),
         )
         self.assertRegex(self.css, r'animation:\s*anim-hachures-defile 2\.8s linear infinite;')
+        # Boucle buse : la tête va de x=3 à x=3+13+24=40, bord droit du cadre.
+        self.assertRegex(bloc, r'@keyframes anim-buse-tete \{\s*0% \{ transform: translateX\(0\); \}\s*42% \{ transform: translateX\(24px\); \}')
         # Boucle sans saut : translation d'une période (4√2 ≈ 5,657 px), seul transform animé.
         self.assertRegex(
             self.css,
@@ -183,10 +239,19 @@ class PundusAnimationsJsTest(unittest.TestCase):
         # Aucun appel réseau dans la couche d'animations.
         self.assertNotIn('fetch(', self.js)
 
+    def test_buse_et_trait_dans_le_cadre_svg(self):
+        # Cadre serré sur le dessin : le trait (x 3..37) et la tête en fin de
+        # course (3 + 13 + 24 = 40) restent dans le viewBox, donc dans la zone.
+        self.assertIn('viewBox="3 2 37 22"', self.js)
+        self.assertIn('x="3" y="21.4" width="34"', self.js)
+        self.assertIn('x="3" y="17.2" width="34"', self.js)
+
     def test_classe_imprimante_active_posee_en_js(self):
         # L'état « En cours » est posé en classe sur la carte, d'après le point
         # d'état anim-etat--actif (pas de sélecteur :has).
         self.assertIn("card.classList.toggle('anim-print-actif', !!(badge && badge.querySelector('.anim-etat--actif')))", self.js)
+        # Nom tronqué (ellipse) : l'infobulle porte le nom complet.
+        self.assertIn("if (nom && !nom.title) nom.title = (nom.textContent || '').trim();", self.js)
         sans_commentaires = re.sub(r'/\*.*?\*/', '', self.js, flags=re.S)
         self.assertNotIn(':has(', sans_commentaires)
 
