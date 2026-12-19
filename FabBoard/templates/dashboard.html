@@ -2,7 +2,7 @@
 
 {% block title %}Dashboard TV{% endblock %}
 
-{% block body_class %}dashboard-tv{% endblock %}
+{% block body_class %}dashboard-tv{% if pundus_style %} pundus{% endif %}{% endblock %}
 
 {% block navbar %}
 <!-- Navbar masquée sur le dashboard TV -->
@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/widgets-theme.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/verre-halo.css') }}?v={{ app_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pundus.css') }}?v={{ app_version }}">
 {% endblock %}
 
 {% block content %}
@@ -36,6 +37,18 @@
     <span id="status-banner-text"></span>
     <span id="status-banner-until" class="status-banner-until" hidden></span>
 </div>
+
+<!-- Filtres SVG du trait de feutre Pundus (inactifs avec le style Classique) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+    <filter id="pundus-rough" x="-6%" y="-6%" width="112%" height="112%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="9" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="pundus-rough-strong" x="-8%" y="-8%" width="116%" height="116%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="2" seed="4" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+</defs></svg>
 
 <!-- Conteneur principal du dashboard (slides) -->
 <div id="dashboard-container" class="dashboard-full" data-bs-theme="dark" data-ecran="{{ ecran|default(1) }}">

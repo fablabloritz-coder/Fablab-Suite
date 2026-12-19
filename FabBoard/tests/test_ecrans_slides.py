@@ -239,6 +239,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/bootstrap-icons.css',
             'css/bootstrap.min.css',
             'css/dashboard.css',
+            'css/pundus.css',
             'css/slides.css',
             'css/style.css',
             'css/verre-halo.css',
