@@ -654,6 +654,19 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.35.0 — 2026-12-19
+
+#### Animations Pundus v2.1 sur les widgets FabBoard
+
+- Animations Pundus validées par Steven portées sur les vrais widgets : cadran d'horloge et bascule de la minute, sablier et pulsation du timer, chiffres des compteurs, barres de répartition, cachet et point de retard des Missions, buse qui dépose le filament sur chaque imprimante en cours (remplace la vapeur), soleil qui tourne, nuage qui dérive et gouttes sous la pluie, arrivée de ligne et trait des activités, arrivée des tuiles et des cadres.
+- Météo : marges dynamiques (icône et animation dégagées du coin haut gauche, textes dégagés du bas) et trois états Ensoleillé, Nuageux, Pluie alimentés par les vraies données du tableau ; l'icône et l'animation suivent l'état.
+- Missions : en-tête à marges dynamiques et fond translucide une ligne sur deux dans « Le reste des missions », en tuile et en plein écran, sombre et clair, avec l'accent de catégorie.
+- Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,10, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.
+- Transitions de diapositives réglables dans Paramètres : fondu enchaîné par défaut (comme la maquette), glissement, papier tourné ou aucune ; le style Classique garde son fondu d'origine.
+- Nouveau réglage « Animations réduites » dans Paramètres, en plus de la préférence système prefers-reduced-motion : aucune animation en cours, états finaux lisibles (cachet, sablier, cadran, buse) ; animations en transform et opacité pour ménager le SoC d'une TV ; style Classique identique au pixel.
+
+---
+
 ### v3.34.0 — 2026-12-19
 
 #### Accents Missions élargis et Menu de la semaine mis de côté

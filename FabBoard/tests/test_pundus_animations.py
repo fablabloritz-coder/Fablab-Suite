@@ -1,0 +1,178 @@
+"""Tests : animations Pundus v2.1 (intégration de la maquette validée).
+
+Vérifient que la couche d'animations reste strictement limitée au style Pundus
+(body.dashboard-tv.pundus), qu'elle est chargée après pundus.css, que les
+réglages « Animations réduites » et « Transition entre slides » sont câblés de
+la page Paramètres jusqu'au dashboard, et que le style Classique n'est pas
+touché (aucune classe ni décor animé hors Pundus).
+"""
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[1]
+
+ANIM_CSS = APP / 'static' / 'css' / 'pundus-animations.css'
+ANIM_JS = APP / 'static' / 'js' / 'pundus-animations.js'
+PUNDUS_CSS = APP / 'static' / 'css' / 'pundus.css'
+DASHBOARD_HTML = APP / 'templates' / 'dashboard.html'
+PARAMS_HTML = APP / 'templates' / 'parametres.html'
+DASHBOARD_JS = APP / 'static' / 'js' / 'dashboard.js'
+PARAMS_JS = APP / 'static' / 'js' / 'parametres.js'
+NODE = shutil.which('node')
+
+
+def _sans_commentaires(css):
+    return re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+
+
+def _selecteurs(css):
+    """Sélecteurs des règles CSS (hors @keyframes et @media)."""
+    texte = _sans_commentaires(css)
+    texte = re.sub(r'@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '', texte)
+    texte = re.sub(r'@media[^{]*\{', '\n', texte)
+    selecteurs = []
+    for bloc in texte.split('}'):
+        if '{' not in bloc:
+            continue
+        selecteur = bloc.split('{', 1)[0]
+        for morceau in selecteur.split(','):
+            morceau = ' '.join(morceau.split())
+            if morceau:
+                selecteurs.append(morceau)
+    return selecteurs
+
+
+class PundusAnimationsCssTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = ANIM_CSS.read_text(encoding='utf-8')
+        cls.selecteurs = _selecteurs(cls.css)
+
+    def test_fichier_non_vide(self):
+        self.assertGreater(len(self.selecteurs), 100)
+
+    def test_tous_les_selecteurs_sont_scopes_pundus(self):
+        hors_scope = [s for s in self.selecteurs if not s.startswith('body.dashboard-tv.pundus')]
+        self.assertEqual(hors_scope, [], 'Sélecteurs hors body.dashboard-tv.pundus')
+
+    def test_aucun_interrupteur_de_maquette(self):
+        self.assertNotIn('anim-off', self.css)
+        self.assertNotIn('html.anim-reduit', self.css)
+        self.assertNotIn('diapo-missions', self.css)
+        self.assertNotIn('#dashboard-container', self.css)
+
+    def test_plancher_et_plafonds_par_widget(self):
+        self.assertIn('--anim-ws-min: 0.8', self.css)
+        for widget, plafond in (('horloge', '1.2'), ('compteurs', '1.2'), ('timer', '1.1'),
+                                ('fabtrack_stats', '1.4'), ('fabtrack_missions', '1'),
+                                ('imprimantes', '1.1'), ('meteo', '1.4'), ('activites', '1.25')):
+            self.assertRegex(
+                self.css,
+                r'body\.dashboard-tv\.pundus[^{}]*' + widget + r'[^{}]*\{[^{}]*--anim-ws-max: ' + re.escape(plafond),
+                widget,
+            )
+
+    def test_plein_ecran_missions_plafonne_a_un(self):
+        self.assertRegex(
+            self.css,
+            r'body\.dashboard-tv\.pundus \.dashboard-widget\[data-vh-variant="plein"\] \{ --anim-ws-max: 1; \}',
+        )
+
+    def test_lecture_condensee_sous_065(self):
+        self.assertIn('.anim-taille-petite', self.css)
+        self.assertIn('nth-child(5)', self.css)
+
+    def test_mouvements_conditionnes_a_prefers_reduced_motion(self):
+        self.assertIn('@media (prefers-reduced-motion: no-preference)', self.css)
+        self.assertIn('@media (prefers-reduced-motion: reduce)', self.css)
+        # Les règles d'animation ne vivent que dans le bloc « no-preference ».
+        idx = self.css.index('@media (prefers-reduced-motion: no-preference)')
+        avant = _sans_commentaires(self.css[:idx])
+        animations = re.findall(r'animation\s*:\s*([^;}]+)', avant)
+        self.assertEqual([a.strip() for a in animations if a.strip() != 'none !important'], [])
+
+    def test_bouton_animations_reduites_fige_et_garde_les_etats(self):
+        reduit = self.css[self.css.index('body.dashboard-tv.pundus.anim-reduit'):]
+        self.assertIn('animation: none !important', reduit)
+        self.assertRegex(reduit, r'\.anim-cachet\.anim-actif \{ opacity: 0\.86 !important; \}')
+
+    def test_meteo_trois_etats(self):
+        for classe in ('.anim-meteo-soleil', '.anim-meteo-nuage', '.anim-meteo-pluie'):
+            self.assertIn(classe, self.css)
+        self.assertIn('.anim-meteo-gouttes { display: none', self.css)
+        self.assertIn('.anim-meteo-pluie .anim-meteo-gouttes { display: block; }', self.css)
+
+    def test_buse_sans_vapeur(self):
+        self.assertIn('.anim-buse', self.css)
+        self.assertNotIn('vapeur', self.css)
+
+    def test_zebrure_reste_des_missions(self):
+        # Même règle en tuile et en plein écran (le sélecteur ne filtre pas le plein écran).
+        self.assertRegex(self.css, r':not\(\[data-vh-variant="plein"\]\) \.missions-table tbody tr \{')
+        self.assertIn('.missions-table tbody tr:nth-child(even)', self.css)
+        self.assertIn('background: color-mix(in srgb, var(--p-ink, #1f1e19) 9%, transparent) !important;', self.css)
+
+
+class PundusAnimationsJsTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = ANIM_JS.read_text(encoding='utf-8')
+        cls.dashboard_js = DASHBOARD_JS.read_text(encoding='utf-8')
+        cls.dashboard_html = DASHBOARD_HTML.read_text(encoding='utf-8')
+        cls.params_html = PARAMS_HTML.read_text(encoding='utf-8')
+        cls.params_js = PARAMS_JS.read_text(encoding='utf-8')
+
+    def test_syntaxe_js(self):
+        if not NODE:
+            self.skipTest('node indisponible')
+        for fichier in (ANIM_JS, DASHBOARD_JS, PARAMS_JS):
+            r = subprocess.run([NODE, '--check', str(fichier)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, fichier.name + ' : ' + r.stderr)
+
+    def test_charge_apres_pundus_et_avant_dashboard(self):
+        html = self.dashboard_html
+        self.assertIn('css/pundus-animations.css', html)
+        self.assertLess(html.index('css/pundus.css'), html.index('css/pundus-animations.css'))
+        self.assertIn('js/pundus-animations.js', html)
+        self.assertLess(html.index('js/pundus-animations.js'), html.index('js/dashboard.js'))
+        self.assertIn("css/pundus-animations.css') }}?v={{ app_version }}", html)
+        self.assertIn("js/pundus-animations.js') }}?v={{ app_version }}", html)
+
+    def test_couche_activee_seulement_en_pundus(self):
+        self.assertIn("classList.contains('pundus')", self.js)
+        self.assertIn("classList.contains('anim-reduit')", self.js)
+        self.assertIn("prefers-reduced-motion: reduce", self.js)
+        self.assertIn('window.PundusAnim', self.js)
+        # Aucun appel réseau dans la couche d'animations.
+        self.assertNotIn('fetch(', self.js)
+
+    def test_dashboard_delegue_en_pundus_seulement(self):
+        self.assertIn('window.PundusAnim.actif() && window.PundusAnim.majHorloge', self.dashboard_js)
+        self.assertIn('window.PundusAnim.transitionner(', self.dashboard_js)
+        self.assertIn('window.PundusAnim.rejouerArrivee()', self.dashboard_js)
+        # Le fondu Classique d'origine reste présent.
+        self.assertIn("container.classList.add('slide-transition')", self.dashboard_js)
+        # Lecture des deux réglages depuis /api/parametres.
+        self.assertIn('params.animations_reduites', self.dashboard_js)
+        self.assertIn('params.transition_slides', self.dashboard_js)
+        for choix in ("'fondu'", "'glisse'", "'papier'", "'aucune'"):
+            self.assertIn(choix, self.dashboard_js)
+
+    def test_reglages_dans_parametres(self):
+        self.assertIn('id="param-transition-slides"', self.params_html)
+        self.assertIn('id="param-animations-reduites"', self.params_html)
+        for valeur in ('value="fondu"', 'value="glisse"', 'value="papier"', 'value="aucune"'):
+            self.assertIn(valeur, self.params_html)
+        self.assertIn("apiCall('/api/parametres/transition_slides'", self.params_js)
+        self.assertIn("apiCall('/api/parametres/animations_reduites'", self.params_js)
+        self.assertIn("document.getElementById('param-transition-slides')", self.params_js)
+        self.assertIn("document.getElementById('param-animations-reduites')", self.params_js)
+
+
+if __name__ == '__main__':
+    unittest.main()

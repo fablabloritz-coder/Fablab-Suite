@@ -1,6 +1,20 @@
 {
   "history": [
     {
+      "version": "3.35.0",
+      "date": "2026-12-19",
+      "title": "Animations Pundus v2.1 sur les widgets FabBoard",
+      "notes": [
+        "Animations Pundus validées par Steven portées sur les vrais widgets : cadran d'horloge et bascule de la minute, sablier et pulsation du timer, chiffres des compteurs, barres de répartition, cachet et point de retard des Missions, buse qui dépose le filament sur chaque imprimante en cours (remplace la vapeur), soleil qui tourne, nuage qui dérive et gouttes sous la pluie, arrivée de ligne et trait des activités, arrivée des tuiles et des cadres.",
+        "Météo : marges dynamiques (icône et animation dégagées du coin haut gauche, textes dégagés du bas) et trois états Ensoleillé, Nuageux, Pluie alimentés par les vraies données du tableau ; l'icône et l'animation suivent l'état.",
+        "Missions : en-tête à marges dynamiques et fond translucide une ligne sur deux dans « Le reste des missions », en tuile et en plein écran, sombre et clair, avec l'accent de catégorie.",
+        "Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,00, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.",
+        "Transitions de diapositives réglables dans Paramètres : fondu enchaîné par défaut (comme la maquette), glissement, papier tourné ou aucune ; le style Classique garde son fondu d'origine.",
+        "Nouveau réglage « Animations réduites » dans Paramètres, en plus de la préférence système prefers-reduced-motion : aucune animation en cours, états finaux lisibles (cachet, sablier, cadran, buse) ; animations en transform et opacité pour ménager le SoC d'une TV ; style Classique identique au pixel."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.35.0"
+    },
+    {
       "version": "3.34.0",
       "date": "2026-12-19",
       "title": "Accents Missions élargis et Menu de la semaine mis de côté",
@@ -9,8 +23,7 @@
         "Les accents colorent le widget Missions en Pundus (panneau, cartes chaudes, pastilles, tableau) et en Classique (liseré, halo, pastilles et icônes), en sombre et en clair ; contrastes vérifiés dans le navigateur (encre/panneau et encre/tuile >= 4,5 en Pundus, accent/carte >= 6 en Classique).",
         "Menu de la semaine : Pronote étant clos depuis le 16/12/2026, le widget est mis de côté même si l'intégration Pronote est réactivée pour d'autres usages (FABSUITE_MENU_SEMAINE_ENABLED=0 par défaut) ; code et données conservés, /api/pretgo/menus en 503 sans appel à PretGo, aucun rafraîchissement de menu.",
         "Tableau TV : quand un widget est masqué, les widgets visibles remontent dans l'ordre de lecture du gabarit ; la case libérée n'est plus dessinée (ni trou entre deux widgets ni panneau vide), en Pundus comme en Classique."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.34.0"
+      ]
     },
     {
       "version": "3.33.0",
@@ -21,8 +34,7 @@
         "L'accent de catégorie choisi colore tout le panneau Missions (fond, cadre, cartes chaudes, pastilles, tableau) en sombre et en clair ; Aucun laisse le panneau neutre.",
         "La tuile tient sans débordement ni texte tronqué aux tailles de grille 803×422, 515×281 et 371×422 ; en tuile étroite, les trois cartes chaudes partagent une ligne et le reste s'affiche en lignes compactes ; le Classique reste identique au pixel.",
         "La rotation des missions chaudes reste active sur slide fixe (bannière suivante après ~9 s), vérifiée aussi en Classique."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.33.0"
+      ]
     },
     {
       "version": "3.32.0",
@@ -32,8 +44,7 @@
         "Missions Pundus : le panneau, le cadre, les pastilles et la bannière chaude suivent l'accent de catégorie choisi dans la modale, en sombre et en clair, avec les palettes Production (bleu), Planning (ambre), Parc (menthe) et Accueil (sarcelle) ; Aucun laisse le panneau neutre. Automatique reprend Planning comme en Classique ; les autres panneaux Pundus gardent leur couleur.",
         "Missions : la rotation des missions chaudes continue même sur une slide fixe, pour afficher toutes les missions chaudes au lieu de rester bloquée sur la première ; le défilement des listes reste en pause sur slide fixe.",
         "Tests de contraste (encre/fond >= 4,5) pour chaque accent en sombre et en clair, Classique inchangé."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.32.0"
+      ]
     },
     {
       "version": "3.31.0",

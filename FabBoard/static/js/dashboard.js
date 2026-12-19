@@ -247,6 +247,12 @@ function formatHorlogeDate(now) {
 }
 
 function appliquerHeureHorloge(el, now) {
+    // Pundus : chiffres groupés + bascule de la minute (couche pundus-animations.js).
+    // Le style Classique garde exactement l'écriture d'origine ci-dessous.
+    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.majHorloge) {
+        window.PundusAnim.majHorloge(el, now);
+        return;
+    }
     const root = el.closest ? el.closest('.widget-horloge') : null;
     const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
     const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
@@ -376,6 +382,15 @@ async function loadThemeSettings() {
         }
 
         applyScreenOrientation(params[`ecran_${currentEcran}_orientation`] || 'paysage');
+
+        // Animations Pundus : réglage « Animations réduites » et transition des
+        // diapos (fondu par défaut, glisse, papier tourné ou aucune). Le style
+        // Classique les ignore : son rendu reste identique.
+        const animationsReduites = String(params.animations_reduites || '0') === '1';
+        document.body.classList.toggle('anim-reduit', animationsReduites);
+        const transitions = ['fondu', 'glisse', 'papier', 'aucune'];
+        const transition = String(params.transition_slides || '').trim().toLowerCase();
+        document.body.dataset.transitionSlides = transitions.includes(transition) ? transition : 'fondu';
     } catch (e) { /* default Inter */ }
 }
 
@@ -530,16 +545,30 @@ async function nextSlide() {
 
     const container = document.getElementById('dashboard-container');
     hideWebpageFrames();
+
+    const programmerSuivante = () => {
+        const currentSlide = slides[currentSlideIndex] || { temps_affichage: 30 };
+        slideTimer = setTimeout(() => {
+            nextSlide();
+        }, currentSlide.temps_affichage * 1000);
+    };
+
+    // Pundus : transition choisie dans les paramètres (fondu par défaut, glisse,
+    // papier tourné ou aucune), par calque + opacité/translation/rotation.
+    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.transitionner) {
+        window.PundusAnim.transitionner(document.body.dataset.transitionSlides || 'fondu', async () => {
+            await displayCurrentSlide();
+        }).then(programmerSuivante, programmerSuivante);
+        return;
+    }
+
+    // Classique : fondu d'origine (inchangé).
     container.classList.add('slide-transition');
 
     setTimeout(async () => {
         await displayCurrentSlide();
         container.classList.remove('slide-transition');
-
-        const currentSlide = slides[currentSlideIndex] || { temps_affichage: 30 };
-        slideTimer = setTimeout(() => {
-            nextSlide();
-        }, currentSlide.temps_affichage * 1000);
+        programmerSuivante();
     }, 500);
 }
 
@@ -620,6 +649,9 @@ async function displayCurrentSlide() {
             `).join('')}
         </div>
     `;
+    // Pundus : si une transition de diapo est en cours, le calque de sortie
+    // (ancienne grille) revient sur le plateau au-dessus des chargements.
+    if (window.PundusAnim && window.PundusAnim.restaurerCalque) window.PundusAnim.restaurerCalque();
     
     // Rendre tous les widgets en parallèle
     const renderPromises = [];
@@ -645,6 +677,10 @@ async function displayCurrentSlide() {
     
     // Mettre à jour l'horloge immédiatement
     updateClock();
+
+    // Pundus : décors animés (cadran, sablier, cachet, buse, rayons, bornes
+    // d'échelle) et arrivée des tuiles et des cadres.
+    if (window.PundusAnim && window.PundusAnim.actif()) window.PundusAnim.rejouerArrivee();
 }
 
 // ========== WIDGET PAGE WEB (iframes persistantes) ==========

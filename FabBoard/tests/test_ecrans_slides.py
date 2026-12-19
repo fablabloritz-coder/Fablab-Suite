@@ -239,6 +239,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/bootstrap-icons.css',
             'css/bootstrap.min.css',
             'css/dashboard.css',
+            'css/pundus-animations.css',
             'css/pundus.css',
             'css/slides.css',
             'css/style.css',
@@ -248,6 +249,7 @@ class EcransSlidesTests(unittest.TestCase):
             'js/bootstrap.bundle.min.js',
             'js/dashboard.js',
             'js/parametres.js',
+            'js/pundus-animations.js',
             'js/slides.js',
             'js/utils.js',
         }
