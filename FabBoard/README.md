@@ -54,7 +54,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Activités récentes** | Dernières consommations Fabtrack avec couleur par type d'activité |
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
 | **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle (masqué par défaut) |
-| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
+| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité (masqué par défaut) |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
 | **Texte libre** | Texte HTML personnalisé |
@@ -64,7 +64,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 - **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
 - **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
 - **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
-- **Accent de catégorie** par widget (Automatique, Aucun, Production, Planning, Parc, Accueil) : en style Pundus, tout le panneau Missions (fond, cadre, pastilles, cartes chaudes et tableau) suit l'accent choisi comme en Classique ; les autres panneaux gardent leur couleur Pundus
+- **Accent de catégorie** par widget : Automatique, Production (bleu), Planning (ambre), Parc (menthe), Accueil (sarcelle), Rouge (maquette Pundus), Rose, Violet, Orange, Brun, Ardoise, puis Aucun (neutre). En style Pundus, tout le panneau Missions (fond, cadre, pastilles, cartes chaudes et tableau) suit l'accent choisi ; en style Classique, l'accent colore le liseré, le halo, les pastilles et les icônes du widget ; les autres panneaux Pundus gardent leur couleur
 - **Missions en Pundus** : disposition stable du widget — les missions chaudes (1 à 3 selon la charge) sont toutes affichées en haut et le tableau « Le reste des missions » en dessous, dans une tuile de grille comme en plein écran, avec le rendu dessiné Pundus ; la tuile s'adapte à sa taille sans débordement ni texte tronqué
 - **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
@@ -142,7 +142,8 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `FLASK_SECRET_KEY` | Clé secrète Flask (recommandé en production) | Générée automatiquement |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
-| `FABSUITE_PRONOTE_ENABLED` | Active l'intégration Pronote et les widgets Tournée / Menu (`0` par défaut ; mettre `1` puis redémarrer pour réactiver) | `0` |
+| `FABSUITE_PRONOTE_ENABLED` | Active l'intégration Pronote et le widget Tournée (`0` par défaut ; mettre `1` puis redémarrer pour réactiver) | `0` |
+| `FABSUITE_MENU_SEMAINE_ENABLED` | Réaffiche en plus le widget Menu de la semaine, avec `FABSUITE_PRONOTE_ENABLED=1` (`0` par défaut ; Pronote clos le 16/12/2026) | `0` |
 | `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
 | `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo ; généré automatiquement dans le `.env` racine en déploiement suite (vide = widgets indisponibles) | vide / généré |
 | `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
@@ -496,6 +497,18 @@ répondent `503` sans appel à PretGo ni à Pronote. Les associations existantes
 restent en base et reviennent en réactivant l'intégration avec
 `FABSUITE_PRONOTE_ENABLED=1` puis redémarrage.
 
+Le **Menu de la semaine** dépendait des menus Pronote, clos le 16/12/2026 :
+il reste mis de côté même si l'intégration Pronote est réactivée pour d'autres
+usages. Il faut aussi `FABSUITE_MENU_SEMAINE_ENABLED=1` pour le réafficher ;
+sans ce drapeau, le widget n'est pas rendu, `/api/pretgo/menus` répond `503`
+sans appel à PretGo et aucun rafraîchissement de menu ne tourne. Code et
+données sont conservés.
+
+Quand un widget est masqué (Menu de la semaine, Tournée du jour, etc.), les
+widgets visibles de la slide remontent dans l'ordre de lecture du gabarit :
+la case libérée n'est plus dessinée (pas de trou entre deux widgets ni de
+panneau vide), en Pundus comme en Classique.
+
 FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
 
 - `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
@@ -640,6 +653,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.34.0 — 2026-12-19
+
+#### Accents Missions élargis et Menu de la semaine mis de côté
+
+- Accents de catégorie : le rouge de la maquette Pundus revient, suivi de Rose, Violet, Orange, Brun et Ardoise après Production, Planning, Parc et Accueil ; la liste de la modale reste ordonnée (Automatique, les dix teintes, Aucun en fin).
+- Les accents colorent le widget Missions en Pundus (panneau, cartes chaudes, pastilles, tableau) et en Classique (liseré, halo, pastilles et icônes), en sombre et en clair ; contrastes vérifiés dans le navigateur (encre/panneau et encre/tuile >= 4,5 en Pundus, accent/carte >= 6 en Classique).
+- Menu de la semaine : Pronote étant clos depuis le 16/12/2026, le widget est mis de côté même si l'intégration Pronote est réactivée pour d'autres usages (FABSUITE_MENU_SEMAINE_ENABLED=0 par défaut) ; code et données conservés, /api/pretgo/menus en 503 sans appel à PretGo, aucun rafraîchissement de menu.
+- Tableau TV : quand un widget est masqué, les widgets visibles remontent dans l'ordre de lecture du gabarit ; la case libérée n'est plus dessinée (ni trou entre deux widgets ni panneau vide), en Pundus comme en Classique.
+
+---
 
 ### v3.33.0 — 2026-12-19
 

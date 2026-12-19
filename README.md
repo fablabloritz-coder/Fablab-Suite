@@ -44,6 +44,9 @@ Outils d'installation : `fabsuite-ubuntu.sh` et `fabsuite_ssh_gui.py`.
 > sans ressaisir la configuration : `FABSUITE_PRONOTE_ENABLED=1` dans le fichier
 > d'environnement de la suite (`fabsuite-ubuntu.env` en stable, `.env` du dossier
 > bêta pour `servlefchr`), puis redémarrer la suite. Remettre `0` pour recouper.
+> Dans FabBoard, le widget « Menu de la semaine » reste masqué tant que
+> `FABSUITE_MENU_SEMAINE_ENABLED=1` n'est pas aussi défini (Pronote clos le
+> 16/12/2026 ; code et données conservés).
 
 - PretGo expose la **tournée du jour** (`GET /api/fabsuite/tournee`) et les
   **menus de la semaine** (`GET /api/fabsuite/menus`). Ces lectures sont

@@ -584,12 +584,22 @@ async function displayCurrentSlide() {
         padding: 0.8rem;
     `;
     
-    // Afficher les placeholders loading
+    // Afficher les placeholders loading : seules les cases utiles sont créées.
+    // Les widgets visibles remplissent les premières cases du gabarit dans
+    // l'ordre de lecture ; une case libérée par un widget masqué est retirée
+    // du rendu (pas de panneau vide, pas de trou entre deux widgets).
     const totalCols = grille.reduce((max, pos) => Math.max(max, pos.x + pos.w), 1);
     const totalRows = grille.reduce((max, pos) => Math.max(max, pos.y + pos.h), 1);
+    const widgetsVisibles = widgetsVisiblesOrdonnes(slide);
+    const casesAffichees = etendreDerniereCase(
+        grille.slice(0, widgetsVisibles.length).map((pos, index) => ({
+            pos, index, widgetData: widgetsVisibles[index],
+        })),
+        totalCols, totalRows
+    );
     container.innerHTML = `
         <div class="dashboard-grid" style="${gridStyle}">
-            ${grille.map((pos, index) => {
+            ${casesAffichees.map(({pos, index}) => {
                 const style = `
                     grid-column: ${pos.x + 1} / span ${pos.w};
                     grid-row: ${pos.y + 1} / span ${pos.h};
@@ -613,29 +623,22 @@ async function displayCurrentSlide() {
     
     // Rendre tous les widgets en parallèle
     const renderPromises = [];
-    for (let index = 0; index < grille.length; index++) {
-        const widgetData = slide.widgets.find(w => w.position === index);
+    for (const {index, widgetData} of casesAffichees) {
         const widgetElement = container.querySelector(`[data-position="${index}"]`);
-        
-        if (widgetData) {
-            const cfg = JSON.parse(widgetData.config_json || '{}');
-            preparerCelluleVerreHalo(widgetElement, widgetData.widget_code, cfg);
-            appliquerEchelleWidget(widgetElement, cfg);
+        const cfg = JSON.parse(widgetData.config_json || '{}');
+        preparerCelluleVerreHalo(widgetElement, widgetData.widget_code, cfg);
+        appliquerEchelleWidget(widgetElement, cfg);
 
-            if (widgetData.widget_code === 'webpage') {
-                showWebpageFrame(slide.id, index, cfg, widgetElement);
-                continue;
-            }
-
-            renderPromises.push(
-                renderWidget(widgetData, slide.id, index).then(html => {
-                    injectWidgetHtml(widgetElement, html);
-                })
-            );
-        } else {
-            widgetElement.classList.add('widget-slot-empty');
-            widgetElement.innerHTML = '';
+        if (widgetData.widget_code === 'webpage') {
+            showWebpageFrame(slide.id, index, cfg, widgetElement);
+            continue;
         }
+
+        renderPromises.push(
+            renderWidget(widgetData, slide.id, index).then(html => {
+                injectWidgetHtml(widgetElement, html);
+            })
+        );
     }
     await Promise.all(renderPromises);
     poserAmbiantsVerreHalo(container.querySelector('.dashboard-grid'));
@@ -695,6 +698,50 @@ function placeVisibleWebpageFrames() {
     webpageFrames.forEach(placeWebpageFrame);
 }
 
+/** Widgets visibles de la slide, dans l'ordre de lecture de leurs positions.
+ *  Les widgets masqués (ex. Menu de la semaine tant que Pronote est clos) sont
+ *  déjà retirés par le serveur : on compacte les suivants pour qu'ils remontent
+ *  dans les premières cases du gabarit, sans trou ni panneau vide. */
+function widgetsVisiblesOrdonnes(slide) {
+    return (slide.widgets || [])
+        .filter(w => w && Number.isFinite(Number(w.position)))
+        .slice()
+        .sort((a, b) => Number(a.position) - Number(b.position));
+}
+
+/** Étend la dernière case visible sur la fin de grille libre (droite puis bas)
+ *  pour occuper l'espace laissé par un widget masqué sans panneau vide. */
+function etendreDerniereCase(cases, totalCols, totalRows) {
+    if (!cases.length) return cases;
+    const last = cases[cases.length - 1];
+    const key = (x, y) => x + ',' + y;
+    const occupees = new Set();
+    cases.slice(0, -1).forEach(({pos}) => {
+        for (let x = pos.x; x < pos.x + pos.w; x++) {
+            for (let y = pos.y; y < pos.y + pos.h; y++) occupees.add(key(x, y));
+        }
+    });
+    const libre = (x, y) => x >= 0 && y >= 0 && x < totalCols && y < totalRows && !occupees.has(key(x, y));
+    let {x, y, w, h} = last.pos;
+    while (x + w < totalCols) {
+        let ok = true;
+        for (let yy = y; yy < y + h; yy++) {
+            if (!libre(x + w, yy)) { ok = false; break; }
+        }
+        if (!ok) break;
+        w++;
+    }
+    while (y + h < totalRows) {
+        let ok = true;
+        for (let xx = x; xx < x + w; xx++) {
+            if (!libre(xx, y + h)) { ok = false; break; }
+        }
+        if (!ok) break;
+        h++;
+    }
+    return cases.map((c, i) => i === cases.length - 1 ? {...c, pos: {...c.pos, w, h}} : c);
+}
+
 function hideWebpageFrames() {
     webpageFrames.forEach((entry) => {
         entry.iframe.style.visibility = 'hidden';
@@ -713,8 +760,8 @@ function destroyWebpageFrame(key) {
 function pruneWebpageFrames(allSlides) {
     const valid = new Set();
     allSlides.forEach((slide) => {
-        (slide.widgets || []).forEach((w) => {
-            if (w.widget_code === 'webpage') valid.add(slide.id + ':' + w.position);
+        widgetsVisiblesOrdonnes(slide).forEach((w, index) => {
+            if (w.widget_code === 'webpage') valid.add(slide.id + ':' + index);
         });
     });
     Array.from(webpageFrames.keys()).forEach((key) => {
@@ -1026,11 +1073,14 @@ const TONS_PAR_DEFAUT = {
     imprimantes: 'parc',
     fabtrack_missions: 'planning',
 };
-const TONS_ACCENT = ['production', 'planning', 'parc', 'accueil'];
+const TONS_ACCENT = [
+    'production', 'planning', 'parc', 'accueil',
+    'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
+];
 
 /**
  * Teinte d'un widget : le mapping par type par défaut, ou le choix explicite
- * de la modale (`accent` = auto, aucun, production, planning, parc, accueil).
+ * de la modale (`accent` = auto, aucun, une des teintes de TONS_ACCENT).
  */
 function resoudreTeinteWidget(widgetCode, cfg) {
     const choix = String((cfg && cfg.accent) || 'auto').trim().toLowerCase();
@@ -1065,8 +1115,14 @@ function poserAmbiantsVerreHalo(grid) {
         const teinte = cell.dataset.tone;
         if (teinte && !vus.includes(teinte)) vus.push(teinte);
     });
-    const ordre = ['production', 'parc', 'planning', 'accueil'];
-    vus.sort((a, b) => ordre.indexOf(a) - ordre.indexOf(b));
+    const ordre = [
+        'production', 'parc', 'planning', 'accueil',
+        'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
+    ];
+    vus.sort((a, b) => {
+        const ia = ordre.indexOf(a), ib = ordre.indexOf(b);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    });
     if (vus.length === 1 && vus[0] !== 'production') vus.push('production');
     if (!vus.length && cellules.length) vus.push('production');
     const limites = vus.slice(0, 3);

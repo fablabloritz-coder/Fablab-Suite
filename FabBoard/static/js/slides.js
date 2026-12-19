@@ -529,13 +529,47 @@ function resetPreviewInfo() {
     if (duree) duree.textContent = '';
 }
 
+function etendreDerniereCasePreview(cases, totalCols, totalRows) {
+    if (!cases.length) return cases;
+    const last = cases[cases.length - 1];
+    const key = (x, y) => x + ',' + y;
+    const occupees = new Set();
+    cases.slice(0, -1).forEach(({pos}) => {
+        for (let x = pos.x; x < pos.x + pos.w; x++) {
+            for (let y = pos.y; y < pos.y + pos.h; y++) occupees.add(key(x, y));
+        }
+    });
+    const libre = (x, y) => x >= 0 && y >= 0 && x < totalCols && y < totalRows && !occupees.has(key(x, y));
+    let {x, y, w, h} = last.pos;
+    while (x + w < totalCols) {
+        let ok = true;
+        for (let yy = y; yy < y + h; yy++) {
+            if (!libre(x + w, yy)) { ok = false; break; }
+        }
+        if (!ok) break;
+        w++;
+    }
+    while (y + h < totalRows) {
+        let ok = true;
+        for (let xx = x; xx < x + w; xx++) {
+            if (!libre(xx, y + h)) { ok = false; break; }
+        }
+        if (!ok) break;
+        h++;
+    }
+    return cases.map((c, i) => i === cases.length - 1 ? {...c, pos: {...c.pos, w, h}} : c);
+}
+
 function renderPreview() {
     const slide = currentSlides.find(s => s.id === selectedSlideId);
     if (!slide) return;
     
     const container = document.getElementById('previewContainer');
     const layout = JSON.parse(slide.grille_json);
-    const slideWidgets = slide.widgets || [];
+    const slideWidgets = (slide.widgets || [])
+        .filter(w => w && Number.isFinite(Number(w.position)))
+        .slice()
+        .sort((a, b) => Number(a.position) - Number(b.position));
     const colTracks = getLayoutTracksAffichees(slide, 'cols', slide.colonnes);
     const rowTracks = getLayoutTracksAffichees(slide, 'rows', slide.lignes);
 
@@ -544,10 +578,18 @@ function renderPreview() {
         grid-template-rows: ${layoutTracksToGrid(rowTracks)};
     `;
     
+    // Les widgets visibles remplissent les premières cases du gabarit dans
+    // l'ordre de lecture, comme sur le tableau TV ; la dernière case s'étend
+    // sur la fin de grille libre. Aucun emplacement vide n'est dessiné.
+    const totalColsPreview = layout.reduce((max, pos) => Math.max(max, pos.x + pos.w), 1);
+    const totalRowsPreview = layout.reduce((max, pos) => Math.max(max, pos.y + pos.h), 1);
+    const casesPreview = etendreDerniereCasePreview(
+        layout.slice(0, slideWidgets.length).map((pos, index) => ({pos, widget: slideWidgets[index]})),
+        totalColsPreview, totalRowsPreview
+    );
+
     // Construire les widgets
-    const widgetsHTML = layout.map((pos, index) => {
-        const widget = slideWidgets.find(w => w.position === index);
-        
+    const widgetsHTML = casesPreview.map(({pos, widget}, index) => {
         const style = `
             grid-column: ${pos.x + 1} / span ${pos.w};
             grid-row: ${pos.y + 1} / span ${pos.h};
@@ -1364,11 +1406,17 @@ const ECHELLE_FIELD = {
 const ACCENT_FIELD = {
     key: 'accent', label: 'Accent de catégorie', type: 'select', options: [
         { value: 'auto', label: 'Automatique (selon le widget)' },
-        { value: 'aucun', label: 'Aucun (accent neutre)' },
         { value: 'production', label: 'Production — bleu' },
         { value: 'planning', label: 'Planning — ambre' },
         { value: 'parc', label: 'Parc — menthe' },
-        { value: 'accueil', label: 'Accueil — sarcelle' }
+        { value: 'accueil', label: 'Accueil — sarcelle' },
+        { value: 'rouge', label: 'Rouge' },
+        { value: 'rose', label: 'Rose' },
+        { value: 'violet', label: 'Violet' },
+        { value: 'orange', label: 'Orange' },
+        { value: 'brun', label: 'Brun' },
+        { value: 'ardoise', label: 'Ardoise' },
+        { value: 'aucun', label: 'Aucun (accent neutre)' }
     ], default: 'auto'
 };
 

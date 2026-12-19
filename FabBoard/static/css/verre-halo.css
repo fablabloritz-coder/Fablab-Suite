@@ -78,6 +78,18 @@ body.dashboard-tv .ambient--planning,
 body.dashboard-tv .ambient--amber { background: var(--vh-ambient-amber); }
 body.dashboard-tv .ambient--accueil { background: rgba(111, 214, 197, 0.11); }
 body.dashboard-tv.vh-clair .ambient--accueil { background: rgba(15, 118, 110, 0.34); }
+body.dashboard-tv .ambient--rouge { background: rgba(239, 107, 102, 0.12); }
+body.dashboard-tv.vh-clair .ambient--rouge { background: rgba(180, 35, 31, 0.24); }
+body.dashboard-tv .ambient--rose { background: rgba(240, 138, 181, 0.12); }
+body.dashboard-tv.vh-clair .ambient--rose { background: rgba(168, 50, 98, 0.22); }
+body.dashboard-tv .ambient--violet { background: rgba(179, 156, 247, 0.12); }
+body.dashboard-tv.vh-clair .ambient--violet { background: rgba(91, 61, 171, 0.22); }
+body.dashboard-tv .ambient--orange { background: rgba(243, 163, 94, 0.12); }
+body.dashboard-tv.vh-clair .ambient--orange { background: rgba(156, 74, 18, 0.22); }
+body.dashboard-tv .ambient--brun { background: rgba(199, 154, 117, 0.12); }
+body.dashboard-tv.vh-clair .ambient--brun { background: rgba(110, 64, 36, 0.22); }
+body.dashboard-tv .ambient--ardoise { background: rgba(159, 178, 198, 0.12); }
+body.dashboard-tv.vh-clair .ambient--ardoise { background: rgba(69, 90, 112, 0.22); }
 
 /* Placement par ton (calqué sur la maquette) */
 body.dashboard-tv .ambient--production {
@@ -159,6 +171,24 @@ body.dashboard-tv .dashboard-widget[data-tone="parc"] {
 body.dashboard-tv .dashboard-widget[data-tone="accueil"] {
     --vh-accent: #6fd6c5; --vh-accent-ink: #04211d; --vh-halo: rgba(111, 214, 197, 0.20); --vh-accent-soft: rgba(111, 214, 197, 0.09);
 }
+body.dashboard-tv .dashboard-widget[data-tone="rouge"] {
+    --vh-accent: #ef6b66; --vh-accent-ink: #2b0808; --vh-halo: rgba(239, 107, 102, 0.22); --vh-accent-soft: rgba(239, 107, 102, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-tone="rose"] {
+    --vh-accent: #f08ab5; --vh-accent-ink: #340a1c; --vh-halo: rgba(240, 138, 181, 0.22); --vh-accent-soft: rgba(240, 138, 181, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-tone="violet"] {
+    --vh-accent: #b39cf7; --vh-accent-ink: #1d1238; --vh-halo: rgba(179, 156, 247, 0.22); --vh-accent-soft: rgba(179, 156, 247, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-tone="orange"] {
+    --vh-accent: #f3a35e; --vh-accent-ink: #311404; --vh-halo: rgba(243, 163, 94, 0.23); --vh-accent-soft: rgba(243, 163, 94, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-tone="brun"] {
+    --vh-accent: #c79a75; --vh-accent-ink: #28150a; --vh-halo: rgba(199, 154, 117, 0.22); --vh-accent-soft: rgba(199, 154, 117, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-tone="ardoise"] {
+    --vh-accent: #9fb2c6; --vh-accent-ink: #121e29; --vh-halo: rgba(159, 178, 198, 0.22); --vh-accent-soft: rgba(159, 178, 198, 0.10);
+}
 body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="production"] {
     --vh-accent: #0369a1; --vh-accent-ink: #ffffff; --vh-halo: rgba(3, 105, 161, 0.22); --vh-accent-soft: rgba(3, 105, 161, 0.09);
 }
@@ -170,6 +200,30 @@ body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="parc"] {
 }
 body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="accueil"] {
     --vh-accent: #0f766e; --vh-accent-ink: #ffffff; --vh-halo: rgba(15, 118, 110, 0.20); --vh-accent-soft: rgba(15, 118, 110, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="rouge"] {
+    --vh-accent: #b4231f; --vh-accent-ink: #ffffff; --vh-halo: rgba(180, 35, 31, 0.20); --vh-accent-soft: rgba(180, 35, 31, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="rose"] {
+    --vh-accent: #a83262; --vh-accent-ink: #ffffff; --vh-halo: rgba(168, 50, 98, 0.20); --vh-accent-soft: rgba(168, 50, 98, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="violet"] {
+    --vh-accent: #5b3dab; --vh-accent-ink: #ffffff; --vh-halo: rgba(91, 61, 171, 0.20); --vh-accent-soft: rgba(91, 61, 171, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="orange"] {
+    --vh-accent: #9c4a12; --vh-accent-ink: #ffffff; --vh-halo: rgba(156, 74, 18, 0.20); --vh-accent-soft: rgba(156, 74, 18, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="brun"] {
+    --vh-accent: #6e4024; --vh-accent-ink: #ffffff; --vh-halo: rgba(110, 64, 36, 0.20); --vh-accent-soft: rgba(110, 64, 36, 0.09);
+}
+body.dashboard-tv .dashboard-widget.fs-widget-theme-clair[data-tone="ardoise"] {
+    --vh-accent: #455a70; --vh-accent-ink: #ffffff; --vh-halo: rgba(69, 90, 112, 0.20); --vh-accent-soft: rgba(69, 90, 112, 0.09);
+}
+/* En style Classique, l'accent choisi colore aussi les jetons du widget
+   Missions (pastilles, icônes, liserés), comme le panneau en Pundus. */
+body.dashboard-tv:not(.pundus) .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone],
+body.dashboard-tv:not(.pundus) .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone] .widget {
+    --fs-w-accent: var(--vh-accent);
 }
 
 /* ---------- Cartes en verre ---------- */

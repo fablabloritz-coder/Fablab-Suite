@@ -176,9 +176,11 @@ class PundusRessourcesTest(unittest.TestCase):
                  '[data-widget-code="fabtrack_missions"]')
         self.assertIn(base + ':not([data-tone])', self.css)
         self.assertIn(clair + ':not([data-tone])', self.css)
+        tons = ('production', 'planning', 'parc', 'accueil',
+                'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise')
         for mode, prefixe in (('sombre', base), ('clair', clair)):
             panneaux = {}
-            for ton in ('production', 'planning', 'parc', 'accueil'):
+            for ton in tons:
                 selecteur = f'{prefixe}[data-tone="{ton}"]'
                 self.assertIn(selecteur, self.css)
                 p = self._palette_missions(selecteur)
@@ -192,7 +194,7 @@ class PundusRessourcesTest(unittest.TestCase):
             self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['panel']), 4.5)
             self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['tile']), 4.5)
             # Chaque accent donne une couleur de panneau distincte.
-            self.assertEqual(len(set(panneaux.values())), 4, panneaux)
+            self.assertEqual(len(set(panneaux.values())), len(tons), panneaux)
             self.assertNotIn(neutre['panel'], panneaux.values())
         # « Automatique » envoie data-tone="planning" pour Missions, comme en
         # Classique ; « Aucun » retire l'attribut et laisse le panneau neutre.
@@ -205,11 +207,9 @@ class PundusRessourcesTest(unittest.TestCase):
         # tableau avec --vh-* (plus spécifique, !important). Chaque palette
         # Pundus ramène ces jetons sur encre/tuile pour garder le contraste.
         for selecteur in (
-            base + '[data-tone="production"]', base + '[data-tone="planning"]',
-            base + '[data-tone="parc"]', base + '[data-tone="accueil"]',
-            clair + '[data-tone="production"]', clair + '[data-tone="planning"]',
-            clair + '[data-tone="parc"]', clair + '[data-tone="accueil"]',
-            base + ':not([data-tone])', clair + ':not([data-tone])',
+            [base + f'[data-tone="{ton}"]' for ton in tons]
+            + [clair + f'[data-tone="{ton}"]' for ton in tons]
+            + [base + ':not([data-tone])', clair + ':not([data-tone])']
         ):
             bloc = self.css.split(selecteur, 1)[1].split('}', 1)[0]
             for jeton in ('--vh-text: var(--p-ink)', '--vh-muted: var(--p-ink)',
