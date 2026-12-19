@@ -32,9 +32,10 @@
     };
 
     /* --------------------------------------------------------------------
-       ÉCHELLE DES WIDGETS : bornes (plancher 0,80 + plafond par widget)
+       ÉCHELLE DES WIDGETS : plage du slider 0,50 → 4,00, sans plafond par widget
        FabBoard pose --ws (inline) et la classe widget-scale-* sur la cellule ;
-       on recopie --ws dans --ws-dem, que pundus-animations.css borne ensuite.
+       on recopie --ws dans --ws-dem, que pundus-animations.css applique tel quel
+       (seuls les décors animés --anim-k restent bornés à 1,5).
        -------------------------------------------------------------------- */
     function normaliserTaille(valeur) {
         const n = Number(String(valeur).replace(',', '.'));
@@ -237,7 +238,7 @@
         document.querySelectorAll('#dashboard-container .widget-fabtrack-missions').forEach((w) => {
             const premier = w.querySelector('.mission-chaud-banniere');
             w.querySelectorAll('.anim-cachet').forEach((c) => {
-                if (!premier || c.parentElement !== premier) c.remove();
+                if (!premier || !premier.contains(c)) c.remove();
             });
             if (premier) {
                 let cachet = premier.querySelector('.anim-cachet');
@@ -247,7 +248,10 @@
                     cachet.className = 'anim-cachet';
                     cachet.setAttribute('aria-hidden', 'true');
                     cachet.innerHTML = 'NOUVEAU';
-                    premier.appendChild(cachet);
+                    // Dans le flux de l'en-tête, après le badge de retard : il
+                    // ne recouvre jamais le contenu de la mission chaude.
+                    const entete = premier.querySelector('.mission-chaud-entete');
+                    (entete || premier).appendChild(cachet);
                 }
                 const titre = premier.querySelector('.mission-titre');
                 const ident = titre ? titre.textContent.trim() : '';

@@ -654,6 +654,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.38.0 — 2026-12-19
+
+#### Tampon NOUVEAU des Missions sans chevauchement et slider actif sur tout l'intérieur
+
+- Missions : le tampon « NOUVEAU » de la mission chaude quitte la superposition et entre dans le flux de l'en-tête, après le badge de retard ; l'en-tête passe à la ligne si besoin et une marge compense sa rotation. Il ne recouvre plus jamais le titre, la description, les pastilles ni la ligne d'étape, en tuile large ou serrée, en plein écran, en clair et en sombre, y compris avec un titre long ; sa taille et sa police suivent le slider.
+- Slider de taille : la borne qui bloquait l'échelle des Missions (plafond 1,00) et les plafonds/plancher par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, imprimantes 1,10, météo 1,40, activités 1,25, plancher 0,80) sont retirés ; tout l'intérieur des Missions (titre, pastilles, description, tampon, lignes d'infos, en-tête et tableau) et des autres widgets suit désormais le slider de 0,50 à 4,00 en tuile et en plein écran. Seuls les décors animés (cadran, sablier, rayons, gouttes, buse) restent bornés à 1,50.
+- Tailles fixes restantes adaptées à l'échelle : avatars, points de service, pastilles de filtre, icône d'en-tête et icônes des pastilles des Missions suivent le slider ; en cas de contenu plus grand que la carte, l'alignement se fait par le haut (justify-content: safe center) pour garder le tampon lisible.
+- Disposition validée et style Classique inchangés ; captures Playwright avant/après, mesures et mini-audit des autres widgets dans artifacts/fabboard-missions-echelle/.
+
+---
+
 ### v3.37.0 — 2026-12-19
 
 #### La buse et le trait de filament ne mordent plus le texte
