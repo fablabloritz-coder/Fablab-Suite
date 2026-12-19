@@ -74,9 +74,10 @@ class PundusAnimationsCssTest(unittest.TestCase):
         # Plus aucun plafond par widget ni plafond plein écran : tout le slider agit.
         self.assertNotRegex(self.css, r'--anim-ws-max\s*:\s*[0-9]')
         self.assertNotIn('--anim-ws-max: 1;', self.css)
-        # Les décors animés restent bornés à 1,5 ; le cachet NOUVEAU suit --ws.
+        # Les décors animés restent bornés à 1,5 ; le cachet NOUVEAU reste borné
+        # dans l'en-tête du widget pour tenir de 0,50 à 3,00.
         self.assertIn('--anim-k: min(var(--ws), 1.5);', self.css)
-        self.assertIn('width: calc(54px * var(--ws, 1));', self.css)
+        self.assertIn('width: clamp(18px, calc(34px * var(--ws, 1)), 44px);', self.css)
 
     def test_missions_interieur_suit_le_slider(self):
         for regle in (
@@ -95,35 +96,67 @@ class PundusAnimationsCssTest(unittest.TestCase):
         ):
             self.assertIn(attendu, pundus)
 
-    def test_cachet_dans_le_flux_de_l_entete(self):
-        # Le cachet est un enfant de l'en-tête (après le badge de retard) et
-        # reste dans le flux : jamais superposé au titre, à la description ni
-        # aux pastilles, quelle que soit la taille du slider.
+    def test_cachet_dans_l_entete_du_widget_hors_des_cartes(self):
+        # Le cachet est un enfant de l'en-tête du widget Missions (à droite du
+        # titre), hors du flux des cartes chaudes : il ne pousse ni ne recouvre
+        # jamais titre, description, étape ou pastille d'une mission.
         bloc = _sans_commentaires(self.css)
         regle = re.search(
             r'body\.dashboard-tv\.pundus \.dashboard-grid \.widget-fabtrack-missions '
-            r'\.mission-chaud-entete > \.anim-cachet \{([^}]*)\}',
+            r'\.missions-widget-entete > \.anim-cachet \{([^}]*)\}',
             bloc,
         )
-        self.assertIsNotNone(regle, 'règle du cachet dans l\'en-tête absente')
+        self.assertIsNotNone(regle, 'règle du cachet dans l\'en-tête du widget absente')
         corps = regle.group(1)
-        self.assertIn('position: static !important;', corps)
-        self.assertIn('flex: 0 0 auto;', corps)
-        for attendu in ('width: calc(54px * var(--ws, 1));', 'height: calc(54px * var(--ws, 1));',
-                        'font-size: calc(9px * var(--ws, 1));', 'margin: calc(4px * var(--ws, 1));',
-                        'border: calc(3px * var(--ws, 1)) solid #b32f2d;', 'rotate: -8deg;'):
+        for attendu in (
+            'position: static !important;',
+            'flex: 0 0 auto;',
+            'width: clamp(18px, calc(34px * var(--ws, 1)), 44px);',
+            'height: clamp(18px, calc(34px * var(--ws, 1)), 44px);',
+            'margin: 0 0 0 auto;',
+            'border: clamp(1.5px, calc(2.5px * var(--ws, 1)), 3px) solid #b32f2d;',
+            'font-size: clamp(4.5px, calc(6.2px * var(--ws, 1)), 8.5px);',
+            'rotate: -8deg;',
+        ):
             self.assertIn(attendu, corps)
-        # Plus de position absolue ni de coordonnées en bas à droite.
+        # Plus de cachet dans l'en-tête d'une carte chaude, ni de position absolue.
+        self.assertNotRegex(bloc, r'mission-chaud-entete\s*>\s*\.anim-cachet')
+        self.assertNotRegex(bloc, r'\.anim-cachet \{[^}]*position: absolute')
         self.assertNotIn('right: 15px', bloc)
         self.assertNotIn('bottom: 9px', bloc)
-        self.assertNotRegex(bloc, r'mission-chaud-entete > \.anim-cachet \{[^}]*position: absolute')
-        # L'en-tête peut passer à la ligne en tuile et en plein écran.
-        self.assertIn('flex-wrap: wrap !important;', PUNDUS_CSS.read_text(encoding='utf-8'))
-        self.assertIn(
-            "const entete = premier.querySelector('.mission-chaud-entete');",
-            ANIM_JS.read_text(encoding='utf-8'),
+        # L'en-tête du widget peut passer à la ligne si nécessaire.
+        self.assertRegex(
+            bloc,
+            r'\.widget-fabtrack-missions \.missions-widget-entete \{\s*flex-wrap: wrap;\s*\}',
         )
-        self.assertIn('(entete || premier).appendChild(cachet);', ANIM_JS.read_text(encoding='utf-8'))
+        js = ANIM_JS.read_text(encoding='utf-8')
+        self.assertIn("const entete = w.querySelector('.missions-widget-entete');", js)
+        self.assertIn('entete.appendChild(cachet);', js)
+        # Sans mission chaude, le cachet est retiré de l'en-tête.
+        self.assertIn('if (!premier || !entete || c.parentNode !== entete) c.remove();', js)
+        self.assertNotIn("premier.querySelector('.mission-chaud-entete')", js)
+
+    def test_grille_missions_chaudes_centre_et_n_occupe_que_ses_colonnes(self):
+        # Tuile étroite : 2 missions chaudes sur 2 colonnes (plus de tiers vide
+        # à droite), 3 sur 3 ; la grille est centrée si elle ne remplit pas.
+        pundus = _sans_commentaires(PUNDUS_CSS.read_text(encoding='utf-8'))
+        anim = _sans_commentaires(self.css)
+        for attendu in (
+            '.missions-etroit .missions-chaudes--1 {\n    grid-template-columns: minmax(0, 1fr) !important;',
+            '.missions-etroit .missions-chaudes--2 {\n    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;',
+            '.missions-etroit .missions-chaudes--3 {\n    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;',
+            'justify-content: center !important;',
+        ):
+            self.assertIn(attendu, pundus)
+        # Plein écran : mêmes colonnes selon le nombre de missions chaudes.
+        for attendu in (
+            '.missions-chaudes--1 {\n    grid-template-columns: minmax(0, 1fr) !important;',
+            '.missions-chaudes--2 {\n    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;',
+            '.missions-chaudes--3 {\n    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;',
+            'justify-content: center !important;',
+        ):
+            self.assertIn(attendu, anim)
+        self.assertNotRegex(pundus, r'missions-etroit \.missions-chaudes--2,\s*body[^{]*\{\s*grid-template-columns: repeat\(3')
 
     def test_lecture_condensee_sous_065(self):
         self.assertIn('.anim-taille-petite', self.css)
@@ -150,11 +183,12 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertIn('.anim-meteo-pluie .anim-meteo-gouttes { display: block; }', self.css)
 
     def test_meteo_icone_harmonisee_et_au_slider(self):
-        # Le picto suit --ws sur toute la plage (plus de plafond --anim-k 1,2),
-        # son glyphe occupe 72 % de la tuile et son centre est aligné sur le titre.
+        # Le picto suit --ws sur toute la plage, il est agrandi face à la
+        # température, son glyphe occupe 72 % de la tuile et son centre est
+        # aligné sur le titre.
         bloc = _sans_commentaires(self.css)
         for attendu in (
-            '--anim-meteo-icone: calc(clamp(30px, 15.5cqh, 62px) * var(--ws, 1));',
+            '--anim-meteo-icone: calc(clamp(46px, 26cqh, 96px) * var(--ws, 1));',
             '--anim-meteo-titre: calc(19px * var(--ws, 1));',
             '--anim-meteo-haut: 9cqh;',
             'font-size: var(--anim-meteo-titre) !important;',
@@ -165,6 +199,7 @@ class PundusAnimationsCssTest(unittest.TestCase):
             self.assertIn(attendu, bloc)
         self.assertNotIn('min(var(--ws, 1), 1.2)', bloc)
         self.assertNotIn('var(--anim-meteo-icone) * 0.54', bloc)
+        self.assertNotIn('clamp(30px, 15.5cqh, 62px)', bloc)
 
     def test_marges_entete_missions_identiques(self):
         # Même marge interne (13px 16px 10px) et même écart (10px) pour tous les

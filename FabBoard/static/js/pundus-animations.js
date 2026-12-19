@@ -237,21 +237,23 @@
     function initMissions() {
         document.querySelectorAll('#dashboard-container .widget-fabtrack-missions').forEach((w) => {
             const premier = w.querySelector('.mission-chaud-banniere');
+            const entete = w.querySelector('.missions-widget-entete');
             w.querySelectorAll('.anim-cachet').forEach((c) => {
-                if (!premier || !premier.contains(c)) c.remove();
+                // Le cachet vit dans l'en-tête du widget, jamais dans une carte,
+                // et disparaît s'il n'y a plus de mission chaude.
+                if (!premier || !entete || c.parentNode !== entete) c.remove();
             });
-            if (premier) {
-                let cachet = premier.querySelector('.anim-cachet');
+            if (premier && entete) {
+                let cachet = Array.from(entete.children).find((c) => c.classList.contains('anim-cachet')) || null;
                 const neuf = !cachet;
                 if (!cachet) {
                     cachet = document.createElement('span');
                     cachet.className = 'anim-cachet';
                     cachet.setAttribute('aria-hidden', 'true');
                     cachet.innerHTML = 'NOUVEAU';
-                    // Dans le flux de l'en-tête, après le badge de retard : il
-                    // ne recouvre jamais le contenu de la mission chaude.
-                    const entete = premier.querySelector('.mission-chaud-entete');
-                    (entete || premier).appendChild(cachet);
+                    // Dans l'en-tête du widget, à droite du titre : hors du
+                    // flux des cartes, il ne recouvre jamais leur contenu.
+                    entete.appendChild(cachet);
                 }
                 const titre = premier.querySelector('.mission-titre');
                 const ident = titre ? titre.textContent.trim() : '';

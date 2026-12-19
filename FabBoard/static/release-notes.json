@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.40.0",
+      "date": "2026-12-19",
+      "title": "Tampon NOUVEAU dans l'en-tête Missions, grille chaude centrée et picto météo agrandi",
+      "notes": [
+        "Missions : le tampon « NOUVEAU » quitte les cartes chaudes et se pose discrètement à droite du titre dans l'en-tête du widget ; il ne pousse plus le haut des cartes et ne chevauche jamais titre, description, étape ni pastille, en tuile étroite ou large, en plein écran, en clair et en sombre, avec un titre long, de 0,50 à 3,00.",
+        "Missions chaudes : dans une tuile étroite, deux missions chaudes occupent désormais deux colonnes (et trois missions trois colonnes) au lieu de laisser un tiers vide à droite ; la grille est centrée quand elle ne remplit pas la largeur, en tuile comme en plein écran.",
+        "Météo : le picto est agrandi face à la température (46 à 96 px selon la hauteur de la tuile, multipliés par l'échelle) et reste centré verticalement sur le titre « Météo » ; vérifié en tuile étroite et en grande tuile, échelles 0,50 / 1,00 / 3,00, thèmes clair et sombre.",
+        "La marge d'en-tête du grand widget Missions reste inchangée (13/16/10) ; le style Classique est identique au pixel ; captures avant/après et mesures dans artifacts/fabboard-beta-340/."
+      ],
+      "url": "fabboard-v3.40.0"
+    },
+    {
       "version": "3.39.0",
       "date": "2026-12-19",
       "title": "Picto météo harmonisé et marge d'en-tête Missions identique partout",
