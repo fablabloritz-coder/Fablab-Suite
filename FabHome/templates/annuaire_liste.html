@@ -1,0 +1,122 @@
+{% extends "annuaire_base.html" %}
+{% block title %}L'Annuaire{% endblock %}
+{% block heading %}L'Annuaire{% endblock %}
+{% block lede %}Qui est qui dans la FabLab Suite. Année scolaire active : <strong>{{ annee_scolaire }}</strong>.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <div class="ann-toolbar">
+        <div class="ann-counts">
+            <span class="ann-chip"><strong>{{ counts.total }}</strong> fiches</span>
+            <span class="ann-chip ann-chip--actif"><strong>{{ counts.actif }}</strong> actives</span>
+            <span class="ann-chip ann-chip--archive"><strong>{{ counts.archive }}</strong> archivées</span>
+        </div>
+        <div class="ann-actions">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('annuaire.add') }}">
+                <i class="bi bi-person-plus" aria-hidden="true"></i> Ajouter une personne
+            </a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.import_csv') }}">
+                <i class="bi bi-upload" aria-hidden="true"></i> Importer un CSV
+            </a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.types') }}">
+                <i class="bi bi-tags" aria-hidden="true"></i> Types
+            </a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.annee') }}">
+                <i class="bi bi-calendar3" aria-hidden="true"></i> Année scolaire
+            </a>
+        </div>
+    </div>
+
+    <form class="ann-filters" method="get" action="{{ url_for('annuaire.index') }}" role="search">
+        <label class="ann-search">
+            <span class="visually-hidden">Rechercher</span>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ filters.q }}"
+                   placeholder="Rechercher un nom, un prénom, un courriel, une classe…">
+        </label>
+        <label>
+            <span class="visually-hidden">Type</span>
+            <select name="type">
+                <option value="">Tous les types</option>
+                {% for item in types %}
+                <option value="{{ item.code }}" {% if filters.type == item.code %}selected{% endif %}>{{ item.libelle }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            <span class="visually-hidden">Classe</span>
+            <select name="classe">
+                <option value="">Toutes les classes</option>
+                {% for item in classes %}
+                <option value="{{ item }}" {% if filters.classe == item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            <span class="visually-hidden">Statut</span>
+            <select name="statut">
+                <option value="">Tous les statuts</option>
+                {% for value in statut_values %}
+                <option value="{{ value }}" {% if filters.statut == value %}selected{% endif %}>{{ statut_labels[value] }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">Filtrer</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">Réinitialiser</a>
+    </form>
+
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Le champ <strong>Accès</strong> (aucun, admin, partage, sso) est enregistré et modifiable,
+        mais il ne donne encore aucun droit réel dans les autres applications de la Suite.
+    </p>
+
+    {% if humains %}
+    <div class="ann-table-wrap">
+        <table class="ann-table">
+            <thead>
+                <tr>
+                    <th>Identifiant</th>
+                    <th>Nom et prénom</th>
+                    <th>Type</th>
+                    <th>Classe</th>
+                    <th>Courriel</th>
+                    <th>Accès</th>
+                    <th>Statut</th>
+                    <th><span class="visually-hidden">Action</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for human in humains %}
+                <tr class="{% if human.statut == 'archive' %}ann-row--archive{% endif %}">
+                    <td><code>{{ human.id }}</code></td>
+                    <td>
+                        <a class="ann-link" href="{{ url_for('annuaire.detail', human_id=human.id) }}">
+                            <strong>{{ human.nom }}</strong>{% if human.prenom %} {{ human.prenom }}{% endif %}
+                        </a>
+                        {% if human.note %}<span class="ann-sub">{{ human.note }}</span>{% endif %}
+                    </td>
+                    <td><span class="ann-tag">{{ type_labels.get(human.type_code, human.type_libelle or human.type_code) }}</span></td>
+                    <td>{{ human.classe or '—' }}</td>
+                    <td>{{ human.courriel or '—' }}</td>
+                    <td><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></td>
+                    <td><span class="ann-badge ann-badge--{{ human.statut }}">{{ statut_labels.get(human.statut, human.statut) }}</span></td>
+                    <td class="ann-cell-action">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.detail', human_id=human.id) }}">Voir</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="ann-empty">
+        <i class="bi bi-journal-address" aria-hidden="true"></i>
+        <p><strong>Aucune fiche</strong> ne correspond à cette recherche.</p>
+        {% if not filters.q and not filters.type and not filters.classe and not filters.statut %}
+        <p>Ajoutez une personne à la main ou importez un fichier CSV pour commencer.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

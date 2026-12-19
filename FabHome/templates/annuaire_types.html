@@ -1,0 +1,57 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Types de l'Annuaire{% endblock %}
+{% block heading %}Types de l'Annuaire{% endblock %}
+{% block lede %}Le code stable ne change jamais ; le libellé est modifiable à tout moment sans bloquer les applications.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Types existants</h2>
+    <div class="ann-table-wrap">
+        <table class="ann-table">
+            <thead><tr><th>Code stable</th><th>Libellé</th><th>Fiches</th><th>Renommer</th></tr></thead>
+            <tbody>
+                {% for item in types %}
+                <tr>
+                    <td><code>{{ item.code }}</code></td>
+                    <td><span class="ann-tag">{{ item.libelle }}</span></td>
+                    <td>{{ item.nb_humains }}</td>
+                    <td>
+                        <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.types') }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action" value="renommer">
+                            <input type="hidden" name="code" value="{{ item.code }}">
+                            <label class="visually-hidden" for="type-{{ item.code }}">Nouveau libellé pour {{ item.code }}</label>
+                            <input id="type-{{ item.code }}" name="libelle" type="text" maxlength="80"
+                                   value="{{ item.libelle }}" required>
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Renommer</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Renommer un type change son libellé partout dans l'Annuaire. Les historiques déjà enregistrés gardent le libellé de leur époque.
+    </p>
+</section>
+
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Ajouter un type</h2>
+    <form class="ann-inline-form ann-inline-form--large" method="post" action="{{ url_for('annuaire.types') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="ajouter">
+        <label for="ann-new-type">Libellé du nouveau type</label>
+        <input id="ann-new-type" name="libelle" type="text" maxlength="80" required
+               placeholder="ex. Parent, Stagiaire, Entreprise, Bénévole">
+        <button class="btn btn-primary btn-sm" type="submit">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Ajouter le type
+        </button>
+    </form>
+    {% if error %}
+    <p class="ann-errors ann-errors--inline" role="alert">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ error }}</p>
+    {% endif %}
+</section>
+{% endblock %}

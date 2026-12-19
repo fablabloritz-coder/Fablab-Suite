@@ -223,6 +223,17 @@ En Docker, le compose FabHome attend `FABHOME_OIDC_CLIENT_ID` et
 transmet les six variables au service depuis le `.env` fourni au compose. Ne jamais committer
 ce fichier.
 
+## L'Annuaire
+
+Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`, lien « Annuaire » dans le mode édition du lanceur).
+
+- **Fiches** : une ligne par personne avec identifiant stable `h-0001`, `h-0002`... jamais réutilisé ni modifié. Une fiche n'est jamais supprimée : un départ passe en `archive`.
+- **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`. Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
+- **Types** : table `annuaire_types` avec un code stable et un libellé modifiable (ajout et renommage dans `/annuaire/types`). Types initiaux : `eleve`, `enseignant`, `personnel`, `externe`.
+- **Année scolaire** : une seule valeur active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. L'année n'est pas une colonne du CSV.
+- **Import CSV** (`/annuaire/import`) : séparateur point-virgule ou virgule détecté, UTF-8, en-tête complet. Essai à blanc sans aucune écriture, rapport ligne par ligne, puis validation. Arrivées, changements, départs proposés en archive, conflits à trancher ; blocages : en-tête manquant/renommé, nom vide, `acces` ou `statut` hors liste, type inconnu.
+- **Lecture par les autres apps (à brancher plus tard)** : `annuaire.get_humains_for_apps()` ou `GET /api/annuaire/humains`. Recopier `type_code` et `type_libelle` dans les journaux/prêts pour garder le type de l'époque en cas de renommage.
+
 ## Icônes
 
 Trois formats supportés :
@@ -297,6 +308,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.46.0 — 2026-12-19
+
+#### L'Annuaire des humains de la FabLab Suite
+
+- Annuaire dans FabHome (réservé aux admins) : liste avec recherche et filtres (type, classe, statut), fiche détail, ajout manuel avec identifiant stable h-0001 jamais réutilisé, modification, éditeur de types à code stable et libellé modifiable, réglage de l'année scolaire et historique des classes.
+- Import CSV avec détection du séparateur point-virgule ou virgule, essai à blanc sans écriture, rapport ligne par ligne et validation : arrivées, changements, départs proposés en archive (jamais supprimés), conflits à trancher, blocages d'en-tête ou de ligne ; courriel vide ou partagé accepté, nom en double signalé.
+- Stockage en base FabHome (tables annuaire_humains, annuaire_types, annuaire_annees, annuaire_historique_classes) avec contrat de lecture pour les futures applications ; le champ acces est enregistré et éditable mais ne donne encore aucun droit réel dans les autres apps.
+- Tests automatiques des règles d'import, conflits, blocages, courriel partagé, départs en archive, type inconnu et changement de classe.
+
+---
 
 ### v1.45.5 — 2026-12-17
 

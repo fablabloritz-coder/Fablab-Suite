@@ -1,0 +1,80 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Année scolaire{% endblock %}
+{% block heading %}Année scolaire{% endblock %}
+{% block lede %}Une seule année pour tout l'Annuaire, réglée une fois par an. L'historique des classes est conservé et aucune fiche n'est supprimée.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <div class="ann-year-current">
+        <span class="ann-year-cap">Année scolaire active</span>
+        <strong class="ann-year-value">{{ info.annee }}</strong>
+    </div>
+    {% if info.suivante %}
+    <form class="ann-year-form" method="post" action="{{ url_for('annuaire.annee') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="lz-field">
+            <label for="ann-year">Nouvelle année scolaire</label>
+            <input id="ann-year" name="annee" type="text" maxlength="9"
+                   value="{{ info.suivante }}" required
+                   pattern="\d{4}-\d{4}" placeholder="{{ info.suivante }}">
+            <p class="ann-hint">Format 20XX-20XX, postérieure à {{ info.annee }}.</p>
+        </div>
+
+        {% if info.actifs %}
+        <fieldset class="ann-archive-proposal">
+            <legend>Fiches qui ne reviennent pas (optionnel)</legend>
+            <p class="ann-hint">Cochez les fiches actives à proposer en <strong>archive</strong> pour la nouvelle année. Elles ne sont jamais supprimées et restent citées dans les vieux prêts et journaux.</p>
+            <div class="ann-check-list">
+                {% for human in info.actifs %}
+                <label class="ann-check">
+                    <input type="checkbox" name="archiver" value="{{ human.id }}">
+                    <span><code>{{ human.id }}</code> {{ human.nom }} {{ human.prenom }}
+                        {% if human.classe %}<span class="ann-sub">{{ human.classe }}</span>{% endif %}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        {% endif %}
+
+        <div class="ann-actions">
+            <button class="btn btn-primary" type="submit">
+                <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                Passer à {{ info.suivante }}
+            </button>
+        </div>
+    </form>
+    {% else %}
+    <p class="ann-muted">L'année active n'a pas un format reconnu ; contactez un administrateur.</p>
+    {% endif %}
+    {% if error %}
+    <p class="ann-errors ann-errors--inline" role="alert">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ error }}</p>
+    {% endif %}
+</section>
+
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Historique des classes</h2>
+    {% if info.historique %}
+    <div class="ann-table-wrap">
+        <table class="ann-table">
+            <thead><tr><th>Année scolaire</th><th>Fiches suivies</th><th>Classes renseignées</th></tr></thead>
+            <tbody>
+                {% for row in info.historique %}
+                <tr>
+                    <td>{{ row.annee_scolaire }}</td>
+                    <td>{{ row.nb_fiches }}</td>
+                    <td>{{ row.nb_classes }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="ann-muted">Aucun historique enregistré pour le moment.</p>
+    {% endif %}
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        L'année scolaire n'est pas une colonne du CSV : elle s'applique à tout l'Annuaire.
+    </p>
+</section>
+{% endblock %}

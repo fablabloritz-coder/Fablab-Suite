@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-19 — L'Annuaire dans FabHome (FabHome 1.46.0)
+
+**Objectif** : créer dans FabHome le répertoire de référence des humains de la FabLab Suite, avec import CSV sécurisé, types éditables, année scolaire et historique des classes, sans toucher aux autres applications.
+
+**Fait**
+- Tables `annuaire_types`, `annuaire_humains`, `annuaire_annees`, `annuaire_historique_classes`, `annuaire_meta` dans la base FabHome (schéma `2026121901`). Identifiants `h-0001`... jamais réutilisés ; aucun humain supprimé (archive seulement).
+- Module `FabHome/annuaire.py` : CRUD, types à code stable et libellé modifiable, année scolaire active, historique par année, import CSV (séparateur `;` ou `,`, essai à blanc sans écriture, rapport ligne par ligne, validation, conflits, départs en archive, blocages d'en-tête et de ligne, courriel vide/partagé accepté, nom en double signalé). Contrat de lecture `get_humains_for_apps()` et `GET /api/annuaire/humains`.
+- Écrans admin `/annuaire` (recherche et filtres type/classe/statut), fiche détail, ajout/modification, `/annuaire/types`, `/annuaire/annee`, `/annuaire/import`, style encre `#292d30` et accent `#75c4ed`. Note visible : `acces` ne donne encore aucun droit dans les autres apps.
+- Routes d'écriture mappées dans la politique d'accès existante FabHome ; lien « Annuaire » ajouté au mode édition du lanceur.
+- Tests `FabHome/tests/test_annuaire.py` (22 tests) ; version FabHome `1.46.0`, notes et changelog à jour. Aucune autre app modifiée.
+- Revue de code : correction du double comptage des avertissements de nom/courriel en double, ajout du bouton « Ajouter les types manquants » sur l'import (l'exemple CSV se débloque sans écrire de fiches), message des conflits non appliqués, isolation de `models.DB_PATH` dans les tests.
+
+**Vérifié**
+- `tests.test_annuaire` (22 tests) et `tests.test_access_policy` verts, dans les deux ordres. Contrats racine `contract_*.py` : 25 tests verts. Suite FabHome : 386 tests, 7 échecs liés à l'environnement local Windows (`psutil` absent, agent de mot de passe/socket, détection de port) hors fichiers modifiés.
+
+**Limites**
+- Rendu visuel contrôlé par captures sur serveur local temporaire ; non vérifié sur la bêta déployée tant que la PR n'est pas fusionnée et reconstruite.
+- Les autres apps ne lisent pas encore l'Annuaire ; `acces` reste déclaratif.
+
+**Prochaine action** : Steven ouvre `/annuaire` sur la bêta, ajoute les types `parent` et `partage` si besoin, puis teste l'import du CSV exemple en essai à blanc avant validation.
+
 ---
 
 ## 2026-12-18 — FabBoard : jeton CSRF autonome sur une page restée ouverte

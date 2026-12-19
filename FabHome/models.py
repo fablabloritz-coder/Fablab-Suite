@@ -5,6 +5,7 @@ import os
 import json
 import logging
 import re
+from datetime import date
 from fabsuite_core import adresses
 from fabsuite_core.pronote import enabled as pronote_enabled
 from fabsuite_core.schema import (
@@ -16,7 +17,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120702
+FABHOME_SCHEMA_VERSION = 2026121901
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -202,6 +203,57 @@ def init_db():
             background_vignette    INTEGER,
             background_color       TEXT,
             enabled                INTEGER NOT NULL DEFAULT 1
+        );
+        -- Annuaire : répertoire de référence des humains de la FabLab Suite.
+        -- Les types ont un code stable et un libellé modifiable ; les
+        -- humains ne sont jamais supprimés (statut archive).
+        CREATE TABLE IF NOT EXISTS annuaire_meta (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_types (
+            code       TEXT PRIMARY KEY,
+            libelle    TEXT NOT NULL,
+            ordre      INTEGER NOT NULL DEFAULT 0,
+            cree_le    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_humains (
+            id          TEXT PRIMARY KEY,
+            nom         TEXT NOT NULL,
+            prenom      TEXT NOT NULL DEFAULT '',
+            courriel    TEXT NOT NULL DEFAULT '',
+            type_code   TEXT NOT NULL,
+            classe      TEXT NOT NULL DEFAULT '',
+            acces       TEXT NOT NULL DEFAULT 'aucun'
+                        CHECK (acces IN ('aucun', 'admin', 'partage', 'sso')),
+            statut      TEXT NOT NULL DEFAULT 'actif'
+                        CHECK (statut IN ('actif', 'archive')),
+            telephone   TEXT NOT NULL DEFAULT '',
+            note        TEXT NOT NULL DEFAULT '',
+            cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (type_code) REFERENCES annuaire_types(code)
+        );
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_statut
+            ON annuaire_humains(statut);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_type
+            ON annuaire_humains(type_code);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_nom
+            ON annuaire_humains(nom, prenom);
+        CREATE TABLE IF NOT EXISTS annuaire_annees (
+            annee       TEXT PRIMARY KEY,
+            active      INTEGER NOT NULL DEFAULT 0,
+            ouverte_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_historique_classes (
+            humain_id       TEXT NOT NULL,
+            annee_scolaire  TEXT NOT NULL,
+            classe          TEXT NOT NULL DEFAULT '',
+            type_code       TEXT NOT NULL DEFAULT '',
+            type_libelle    TEXT NOT NULL DEFAULT '',
+            enregistre_le   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (humain_id, annee_scolaire),
+            FOREIGN KEY (humain_id) REFERENCES annuaire_humains(id)
         );
     ''')
 
@@ -492,6 +544,31 @@ def init_db():
         conn.execute(
             "INSERT OR IGNORE INTO settings (profile_id, key, value) "
             "VALUES (1, 'shortcuts_seeded', '1')")
+
+    # Annuaire : types de départ et année scolaire courante (une seule valeur
+    # pour tout l'Annuaire). Les libellés restent modifiables dans FabHome.
+    for ordre, (code, libelle) in enumerate((
+        ('eleve', 'Élève'),
+        ('enseignant', 'Enseignant'),
+        ('personnel', 'Personnel'),
+        ('externe', 'Externe'),
+    )):
+        conn.execute(
+            'INSERT OR IGNORE INTO annuaire_types (code, libelle, ordre) '
+            'VALUES (?, ?, ?)', (code, libelle, ordre))
+    today = date.today()
+    annee_courante = (
+        f'{today.year}-{today.year + 1}' if today.month >= 9
+        else f'{today.year - 1}-{today.year}'
+    )
+    if not conn.execute(
+            'SELECT 1 FROM annuaire_annees WHERE active=1 LIMIT 1').fetchone():
+        conn.execute(
+            'INSERT OR IGNORE INTO annuaire_annees (annee, active) '
+            'VALUES (?, 1)', (annee_courante,))
+        conn.execute(
+            "UPDATE annuaire_annees SET active=1 WHERE annee=?",
+            (annee_courante,))
 
     stamp_schema_version(
         conn,
