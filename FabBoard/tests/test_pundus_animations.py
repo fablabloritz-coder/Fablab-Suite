@@ -149,6 +149,35 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertIn('.anim-meteo-gouttes { display: none', self.css)
         self.assertIn('.anim-meteo-pluie .anim-meteo-gouttes { display: block; }', self.css)
 
+    def test_meteo_icone_harmonisee_et_au_slider(self):
+        # Le picto suit --ws sur toute la plage (plus de plafond --anim-k 1,2),
+        # son glyphe occupe 72 % de la tuile et son centre est aligné sur le titre.
+        bloc = _sans_commentaires(self.css)
+        for attendu in (
+            '--anim-meteo-icone: calc(clamp(30px, 15.5cqh, 62px) * var(--ws, 1));',
+            '--anim-meteo-titre: calc(19px * var(--ws, 1));',
+            '--anim-meteo-haut: 9cqh;',
+            'font-size: var(--anim-meteo-titre) !important;',
+            'top: calc(var(--anim-meteo-haut) + (var(--anim-meteo-icone) - var(--anim-meteo-titre)) * 0.5) !important;',
+            'left: calc(var(--anim-meteo-gauche) + var(--anim-meteo-icone) + 10px * var(--ws, 1)) !important;',
+            'font-size: calc(var(--anim-meteo-icone) * 0.72) !important;',
+        ):
+            self.assertIn(attendu, bloc)
+        self.assertNotIn('min(var(--ws, 1), 1.2)', bloc)
+        self.assertNotIn('var(--anim-meteo-icone) * 0.54', bloc)
+
+    def test_marges_entete_missions_identiques(self):
+        # Même marge interne (13px 16px 10px) et même écart (10px) pour tous les
+        # widgets Missions : tuile, tuile étroite, grand widget et plein écran.
+        anim = _sans_commentaires(self.css)
+        pundus = _sans_commentaires(PUNDUS_CSS.read_text(encoding='utf-8'))
+        self.assertGreaterEqual(anim.count('padding: 13px 16px 10px !important;'), 2)
+        self.assertNotRegex(anim, r'missions-widget-entete\s*\{[^}]*padding[^;]*cq[wh]')
+        self.assertNotRegex(anim, r'missions-widget-entete\s*\{[^}]*gap:\s*[0-9.]+cqw')
+        self.assertIn('padding: 13px 16px 10px !important;', pundus)
+        self.assertNotIn('padding: 5px 10px 5px', pundus)
+        self.assertNotIn('padding: 7px 12px 7px', pundus)
+
     def test_buse_sans_vapeur(self):
         self.assertIn('.anim-buse', self.css)
         self.assertNotIn('vapeur', self.css)
