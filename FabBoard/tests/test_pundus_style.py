@@ -216,6 +216,47 @@ class PundusRessourcesTest(unittest.TestCase):
                           '--vh-inset: var(--p-tile)', '--vh-accent: var(--p-ink)'):
                 self.assertIn(jeton, bloc, f'{selecteur} : {jeton}')
 
+    def test_missions_tuile_disposition_stable(self):
+        base = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+                '[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"])')
+        # Toutes les bannières chaudes sont affichées en tuile.
+        self.assertIn(
+            base + ' .mission-chaud-banniere,\n'
+            + base + ' .mission-chaud-banniere.est-active {\n'
+            '    display: flex !important;', self.css)
+        # Le tableau « le reste » est visible sous les missions chaudes.
+        bloc = self.css.split(base + ' .missions-section--reste {', 1)[1].split('}', 1)[0]
+        self.assertIn('display: flex !important', bloc)
+        self.assertIn('flex: 1 1 auto !important', bloc)
+        self.assertIn(base + ' .missions-table-corps {', self.css)
+        self.assertIn(base + ' .missions-table tbody {', self.css)
+        # Pas de texte tronqué par ellipse sur les titres en Pundus.
+        for selecteur in (
+            ' .mission-titre {',
+            ' .mission-desc {',
+            ' .missions-table .titre {',
+        ):
+            bloc = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+                    '[data-widget-code="fabtrack_missions"]' + selecteur)
+            regle = self.css.split(bloc, 1)[1].split('}', 1)[0]
+            self.assertIn('white-space: normal !important', regle, bloc)
+            self.assertIn('text-overflow: clip !important', regle, bloc)
+        # Tuile étroite : 2 ou 3 cartes chaudes sur une ligne (1 carte reste
+        # pleine largeur) et lignes compactes.
+        self.assertNotIn(base + ' .missions-etroit .missions-chaudes {\n    grid-template-columns',
+                         self.css)
+        bloc = (base + ' .missions-etroit .missions-chaudes--3 {')
+        regle = self.css.split(bloc, 1)[1].split('}', 1)[0]
+        self.assertIn('repeat(3, minmax(0, 1fr))', regle)
+        self.assertIn(base + ' .missions-etroit .missions-table .desc,', self.css)
+        self.assertIn(base + ' .missions-etroit .missions-table td:nth-child(5) {', self.css)
+        # Le plein écran garde sa grille de cartes et son tableau (hors :not).
+        self.assertIn(
+            'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+            '[data-widget-code="fabtrack_missions"][data-tone="planning"]',
+            self.css,
+        )
+
 
 class PundusApiTest(unittest.TestCase):
 
