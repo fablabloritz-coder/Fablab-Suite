@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.33.0",
+      "date": "2026-12-19",
+      "title": "Missions Pundus : missions chaudes au-dessus et reste en dessous",
+      "notes": [
+        "Missions en style Pundus : la tuile de grille reprend la disposition stable du widget — les missions chaudes en haut (1 à 3 selon la charge, toutes visibles) et le tableau « Le reste des missions » en dessous — avec cadres au trait de feutre, polices, pictos et grain Pundus ; le plein écran garde sa grille de trois missions chaudes et son tableau.",
+        "L'accent de catégorie choisi colore tout le panneau Missions (fond, cadre, cartes chaudes, pastilles, tableau) en sombre et en clair ; Aucun laisse le panneau neutre.",
+        "La tuile tient sans débordement ni texte tronqué aux tailles de grille 803×422, 515×281 et 371×422 ; en tuile étroite, les trois cartes chaudes partagent une ligne et le reste s'affiche en lignes compactes ; le Classique reste identique au pixel.",
+        "La rotation des missions chaudes reste active sur slide fixe (bannière suivante après ~9 s), vérifiée aussi en Classique."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.33.0"
+    },
+    {
       "version": "3.32.0",
       "date": "2026-12-19",
       "title": "Missions Pundus à l'accent de catégorie et rotation sur slide fixe",

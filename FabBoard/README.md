@@ -64,7 +64,8 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 - **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
 - **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
 - **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
-- **Accent de catégorie** par widget (Automatique, Aucun, Production, Planning, Parc, Accueil) : en style Pundus, le panneau Missions (fond, cadre, pastilles et bannière chaude) suit l'accent choisi comme en Classique ; les autres panneaux gardent leur couleur Pundus
+- **Accent de catégorie** par widget (Automatique, Aucun, Production, Planning, Parc, Accueil) : en style Pundus, tout le panneau Missions (fond, cadre, pastilles, cartes chaudes et tableau) suit l'accent choisi comme en Classique ; les autres panneaux gardent leur couleur Pundus
+- **Missions en Pundus** : disposition stable du widget — les missions chaudes (1 à 3 selon la charge) sont toutes affichées en haut et le tableau « Le reste des missions » en dessous, dans une tuile de grille comme en plein écran, avec le rendu dessiné Pundus ; la tuile s'adapte à sa taille sans débordement ni texte tronqué
 - **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
 - Les emplacements non assignés sont automatiquement transparents
@@ -639,6 +640,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.33.0 — 2026-12-19
+
+#### Missions Pundus : missions chaudes au-dessus et reste en dessous
+
+- Missions en style Pundus : la tuile de grille reprend la disposition stable du widget — les missions chaudes en haut (1 à 3 selon la charge, toutes visibles) et le tableau « Le reste des missions » en dessous — avec cadres au trait de feutre, polices, pictos et grain Pundus ; le plein écran garde sa grille de trois missions chaudes et son tableau.
+- L'accent de catégorie choisi colore tout le panneau Missions (fond, cadre, cartes chaudes, pastilles, tableau) en sombre et en clair ; Aucun laisse le panneau neutre.
+- La tuile tient sans débordement ni texte tronqué aux tailles de grille 803×422, 515×281 et 371×422 ; en tuile étroite, les trois cartes chaudes partagent une ligne et le reste s'affiche en lignes compactes ; le Classique reste identique au pixel.
+- La rotation des missions chaudes reste active sur slide fixe (bannière suivante après ~9 s), vérifiée aussi en Classique.
+
+---
 
 ### v3.32.0 — 2026-12-19
 
