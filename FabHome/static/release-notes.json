@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.46.0",
+      "date": "2026-12-19",
+      "title": "L'Annuaire des humains de la FabLab Suite",
+      "notes": [
+        "Annuaire dans FabHome (réservé aux admins) : liste avec recherche et filtres (type, classe, statut), fiche détail, ajout manuel avec identifiant stable h-0001 jamais réutilisé, modification, éditeur de types à code stable et libellé modifiable, réglage de l'année scolaire et historique des classes.",
+        "Import CSV avec détection du séparateur point-virgule ou virgule, essai à blanc sans écriture, rapport ligne par ligne et validation : arrivées, changements, départs proposés en archive (jamais supprimés), conflits à trancher, blocages d'en-tête ou de ligne ; courriel vide ou partagé accepté, nom en double signalé.",
+        "Stockage en base FabHome (tables annuaire_humains, annuaire_types, annuaire_annees, annuaire_historique_classes) avec contrat de lecture pour les futures applications ; le champ acces est enregistré et éditable mais ne donne encore aucun droit réel dans les autres apps.",
+        "Tests automatiques des règles d'import, conflits, blocages, courriel partagé, départs en archive, type inconnu et changement de classe."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.46.0"
+    },
+    {
       "version": "1.45.5",
       "date": "2026-12-17",
       "title": "Socle d'accès : CSRF et déverrouillage admin fiabilisés",

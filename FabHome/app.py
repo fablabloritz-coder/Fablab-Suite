@@ -222,6 +222,14 @@ FABHOME_ACCESS_ROUTES = {
     'api_profiles.api_update_settings': 'fabhome.config.import_icon',
     # Toujours protégé : accès sécurisé (HTTPS, certificat)
     'tls_access.page': 'fabhome.secure_access',
+    # Annuaire : écritures réservées à l'administration (mêmes actions que
+    # les autres réglages FabHome tant que le noyau partagé n'a pas d'action
+    # dédiée à l'Annuaire).
+    'annuaire.add': 'fabhome.profiles.manage',
+    'annuaire.edit': 'fabhome.profiles.manage',
+    'annuaire.types': 'fabhome.profiles.manage',
+    'annuaire.annee': 'fabhome.profiles.manage',
+    'annuaire.import_csv': 'fabhome.config.import_icon',
 }
 
 # Seules les ecritures d'administration exigent une connexion. La consultation

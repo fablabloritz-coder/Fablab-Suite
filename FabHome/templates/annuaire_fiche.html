@@ -1,0 +1,59 @@
+{% extends "annuaire_base.html" %}
+{% block title %}{{ human.nom }} {{ human.prenom }}{% endblock %}
+{% block heading %}{{ human.nom }}{% if human.prenom %} {{ human.prenom }}{% endif %}{% endblock %}
+{% block lede %}Fiche <code>{{ human.id }}</code> de l'Annuaire · année scolaire {{ annee_scolaire }}.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <div class="ann-toolbar">
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à la liste
+        </a>
+        <div class="ann-actions">
+            <a class="btn btn-sm btn-primary" href="{{ url_for('annuaire.edit', human_id=human.id) }}">
+                <i class="bi bi-pencil" aria-hidden="true"></i> Modifier la fiche
+            </a>
+        </div>
+    </div>
+
+    <dl class="ann-detail">
+        <div><dt>Identifiant</dt><dd><code>{{ human.id }}</code> <span class="ann-sub">stable, jamais réutilisé</span></dd></div>
+        <div><dt>Nom</dt><dd>{{ human.nom }}</dd></div>
+        <div><dt>Prénom</dt><dd>{{ human.prenom or '—' }}</dd></div>
+        <div><dt>Type</dt><dd>{{ human.type_libelle or human.type_code }} <span class="ann-sub">code stable : {{ human.type_code }}</span></dd></div>
+        <div><dt>Classe</dt><dd>{{ human.classe or '—' }}{% if human.type_code != 'eleve' %} <span class="ann-sub">réservée aux élèves</span>{% endif %}</dd></div>
+        <div><dt>Courriel</dt><dd>{{ human.courriel or '—' }}</dd></div>
+        <div><dt>Téléphone</dt><dd>{{ human.telephone or '—' }}</dd></div>
+        <div><dt>Accès</dt><dd><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></dd></div>
+        <div><dt>Statut</dt><dd><span class="ann-badge ann-badge--{{ human.statut }}">{{ statut_labels.get(human.statut, human.statut) }}</span></dd></div>
+        <div class="ann-detail-full"><dt>Note</dt><dd>{{ human.note or '—' }}</dd></div>
+    </dl>
+
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Le champ <strong>Accès</strong> est une information de l'Annuaire : il ne donne encore aucun droit réel dans les autres applications de la Suite.
+    </p>
+</section>
+
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Historique des classes</h2>
+    {% if human.historique %}
+    <div class="ann-table-wrap">
+        <table class="ann-table">
+            <thead><tr><th>Année scolaire</th><th>Classe</th><th>Type à l'époque</th></tr></thead>
+            <tbody>
+                {% for row in human.historique %}
+                <tr>
+                    <td>{{ row.annee_scolaire }}</td>
+                    <td>{{ row.classe or '—' }}</td>
+                    <td>{{ row.type_libelle or row.type_code or '—' }}{% if row.type_code %} <span class="ann-sub">({{ row.type_code }})</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="ann-muted">Aucun historique enregistré pour cette fiche.</p>
+    {% endif %}
+</section>
+{% endblock %}
