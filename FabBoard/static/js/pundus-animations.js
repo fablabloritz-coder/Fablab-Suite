@@ -291,27 +291,32 @@
 
     function initImprimantes() {
         document.querySelectorAll('#dashboard-container .widget-imprimantes .printer-card').forEach((card) => {
-            if (card.dataset.animPrint === '1') return;
-            card.dataset.animPrint = '1';
             const badge = card.querySelector('.badge');
-            if (!badge) return;
-            const texte = (badge.textContent || '').trim();
-            const point = document.createElement('span');
-            point.className = 'anim-etat';
-            point.setAttribute('aria-hidden', 'true');
-            if (/en cours/i.test(texte)) {
-                point.classList.add('anim-etat--actif');
-                const buse = document.createElement('span');
-                buse.className = 'anim-buse';
-                buse.setAttribute('aria-hidden', 'true');
-                buse.innerHTML = svgBuse();
-                card.appendChild(buse);
-            } else if (/prêt/i.test(texte)) {
-                point.classList.add('anim-etat--pret');
-            } else {
-                point.classList.add('anim-etat--panne');
+            if (card.dataset.animPrint !== '1') {
+                card.dataset.animPrint = '1';
+                if (!badge) return;
+                const texte = (badge.textContent || '').trim();
+                const point = document.createElement('span');
+                point.className = 'anim-etat';
+                point.setAttribute('aria-hidden', 'true');
+                if (/en cours/i.test(texte)) {
+                    point.classList.add('anim-etat--actif');
+                    const buse = document.createElement('span');
+                    buse.className = 'anim-buse';
+                    buse.setAttribute('aria-hidden', 'true');
+                    buse.innerHTML = svgBuse();
+                    card.appendChild(buse);
+                } else if (/prêt/i.test(texte)) {
+                    point.classList.add('anim-etat--pret');
+                } else {
+                    point.classList.add('anim-etat--panne');
+                }
+                badge.prepend(point);
             }
-            badge.prepend(point);
+            // Classe d'état posée en JS (pas de sélecteur :has, absent de certains
+            // navigateurs de TV) : les hachures ne défilent que si le point d'état
+            // porte anim-etat--actif (« En cours »).
+            card.classList.toggle('anim-print-actif', !!(badge && badge.querySelector('.anim-etat--actif')));
         });
     }
 
