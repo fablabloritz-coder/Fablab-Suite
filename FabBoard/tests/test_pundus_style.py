@@ -152,6 +152,70 @@ class PundusRessourcesTest(unittest.TestCase):
         slides_js = (APP / 'static' / 'js' / 'slides.js').read_text(encoding='utf-8')
         self.assertNotIn("key: 'style'", slides_js)
 
+    @staticmethod
+    def _contraste(a, b):
+        def lum(col):
+            col = col.lstrip('#')
+            r, v, bl = (int(col[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            canaux = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+                      for c in (r, v, bl)]
+            return 0.2126 * canaux[0] + 0.7152 * canaux[1] + 0.0722 * canaux[2]
+        ha, hb = sorted((lum(a), lum(b)), reverse=True)
+        return (ha + 0.05) / (hb + 0.05)
+
+    def _palette_missions(self, selecteur):
+        bloc = self.css.split(selecteur, 1)[1].split('}', 1)[0]
+        valeurs = dict(re.findall(r'--p-(panel|ink|tile):\s*(#[0-9a-fA-F]{6})', bloc))
+        self.assertEqual(set(valeurs), {'panel', 'ink', 'tile'}, selecteur)
+        return valeurs
+
+    def test_missions_suivent_l_accent_de_categorie(self):
+        base = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+                '[data-widget-code="fabtrack_missions"]')
+        clair = ('body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget'
+                 '[data-widget-code="fabtrack_missions"]')
+        self.assertIn(base + ':not([data-tone])', self.css)
+        self.assertIn(clair + ':not([data-tone])', self.css)
+        for mode, prefixe in (('sombre', base), ('clair', clair)):
+            panneaux = {}
+            for ton in ('production', 'planning', 'parc', 'accueil'):
+                selecteur = f'{prefixe}[data-tone="{ton}"]'
+                self.assertIn(selecteur, self.css)
+                p = self._palette_missions(selecteur)
+                panneaux[ton] = p['panel']
+                # Texte encre sur le panneau et sur la bannière chaude (tuile).
+                self.assertGreaterEqual(self._contraste(p['ink'], p['panel']), 4.5,
+                                        f'{mode} {ton} encre/panneau')
+                self.assertGreaterEqual(self._contraste(p['ink'], p['tile']), 4.5,
+                                        f'{mode} {ton} encre/tuile')
+            neutre = self._palette_missions(prefixe + ':not([data-tone])')
+            self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['panel']), 4.5)
+            self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['tile']), 4.5)
+            # Chaque accent donne une couleur de panneau distincte.
+            self.assertEqual(len(set(panneaux.values())), 4, panneaux)
+            self.assertNotIn(neutre['panel'], panneaux.values())
+        # « Automatique » envoie data-tone="planning" pour Missions, comme en
+        # Classique ; « Aucun » retire l'attribut et laisse le panneau neutre.
+        self.assertIn("fabtrack_missions: 'planning'", self.dashboard_js)
+        self.assertIn("if (teinte) cell.dataset.tone = teinte;", self.dashboard_js)
+        self.assertIn('else delete cell.dataset.tone;', self.dashboard_js)
+        # La pastille de catégorie prend le fond du panneau (accent).
+        self.assertIn('.widget-fabtrack-missions .fs-pill.pill-cat {', self.css)
+        # Variante plein écran : verre-halo.css peint libellés, descriptions et
+        # tableau avec --vh-* (plus spécifique, !important). Chaque palette
+        # Pundus ramène ces jetons sur encre/tuile pour garder le contraste.
+        for selecteur in (
+            base + '[data-tone="production"]', base + '[data-tone="planning"]',
+            base + '[data-tone="parc"]', base + '[data-tone="accueil"]',
+            clair + '[data-tone="production"]', clair + '[data-tone="planning"]',
+            clair + '[data-tone="parc"]', clair + '[data-tone="accueil"]',
+            base + ':not([data-tone])', clair + ':not([data-tone])',
+        ):
+            bloc = self.css.split(selecteur, 1)[1].split('}', 1)[0]
+            for jeton in ('--vh-text: var(--p-ink)', '--vh-muted: var(--p-ink)',
+                          '--vh-inset: var(--p-tile)', '--vh-accent: var(--p-ink)'):
+                self.assertIn(jeton, bloc, f'{selecteur} : {jeton}')
+
 
 class PundusApiTest(unittest.TestCase):
 

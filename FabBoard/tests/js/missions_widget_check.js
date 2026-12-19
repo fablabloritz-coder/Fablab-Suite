@@ -692,7 +692,9 @@ const scenarios = {
             mission({ id: 2, titre: 'Interne simple' }),
         ],
     },
-    regression_banniere_pause_slide_fixe: {
+    // Sur une slide fixe, la rotation des missions chaudes continue : toutes
+    // les missions chaudes défilent dans le même bandeau.
+    regression_banniere_rotation_slide_fixe: {
         config: { filtre_dependances: 'externes', nombre_chaudes: 3 },
         missions: missionsRegressionServices,
         tickBanniere: 1,

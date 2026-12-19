@@ -64,6 +64,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 - **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
 - **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
 - **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
+- **Accent de catégorie** par widget (Automatique, Aucun, Production, Planning, Parc, Accueil) : en style Pundus, le panneau Missions (fond, cadre, pastilles et bannière chaude) suit l'accent choisi comme en Classique ; les autres panneaux gardent leur couleur Pundus
 - **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
 - Les emplacements non assignés sont automatiquement transparents
@@ -639,6 +640,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.32.0 — 2026-12-19
+
+#### Missions Pundus à l'accent de catégorie et rotation sur slide fixe
+
+- Missions Pundus : le panneau, le cadre, les pastilles et la bannière chaude suivent l'accent de catégorie choisi dans la modale, en sombre et en clair, avec les palettes Production (bleu), Planning (ambre), Parc (menthe) et Accueil (sarcelle) ; Aucun laisse le panneau neutre. Automatique reprend Planning comme en Classique ; les autres panneaux Pundus gardent leur couleur.
+- Missions : la rotation des missions chaudes continue même sur une slide fixe, pour afficher toutes les missions chaudes au lieu de rester bloquée sur la première ; le défilement des listes reste en pause sur slide fixe.
+- Tests de contraste (encre/fond >= 4,5) pour chaque accent en sombre et en clair, Classique inchangé.
+
+---
+
 ### v3.31.0 — 2026-12-18
 
 #### Widgets FabBoard : direction Verre & halo
@@ -690,7 +701,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 - Horloge : date sobre « jeudi 17 décembre » en minuscules sans année, option date masquée sans trou, heure serveur unique getServerNow() dès le premier affichage, 12 h avec AM/PM discret.
 - Timer : affichage compact automatique débrayable (jours + heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes + secondes sous 1 h), chiffres agrandis, échéance « Terminé depuis … » ou message personnalisé au lieu des zéros.
 - Missions : bannière chaude unique colorée par service avec « En retard X j » et auteur, rotation des missions chaudes (nombre 1 à 3 conservé), filtre par service en pastilles défilantes, filtre externe et thème clair/sombre conservés.
-- Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; page conservée au rafraîchissement, zones débordantes vérifiées.
+- Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; la rotation des missions chaudes continue, elle, même sur une slide fixe (seul un onglet masqué la suspend) ; page conservée au rafraîchissement, zones débordantes vérifiées.
 - PrêtGo reste masqué par défaut ; tests et captures Playwright avant/après.
 
 ---

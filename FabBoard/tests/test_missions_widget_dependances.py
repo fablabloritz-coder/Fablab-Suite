@@ -250,13 +250,13 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertEqual(titres_table(html), ['CMIL affiche urgente', 'Interne simple'])
         self.assertIn('mission-epingle--grande', html)
 
-    def test_regression_rotation_en_pause_sur_slide_fixe(self):
-        html = self._html('regression_banniere_pause_slide_fixe')
+    def test_regression_rotation_continue_sur_slide_fixe(self):
+        html = self._html('regression_banniere_rotation_slide_fixe')
         cmil, rectorat = bannieres(html)
-        self.assertEqual(cmil['compteur'], '1 / 2')
+        self.assertEqual(cmil['compteur'], '2 / 2')
         self.assertEqual(
             [(b['titre'], b['actif']) for b in cmil['bannieres']],
-            [('CMIL convention épinglée', True), ('CMIL affiche urgente', False)],
+            [('CMIL convention épinglée', False), ('CMIL affiche urgente', True)],
         )
         self.assertTrue(rectorat['bannieres'][0]['actif'])
 

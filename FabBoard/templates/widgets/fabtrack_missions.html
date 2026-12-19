@@ -1440,10 +1440,10 @@
                 minuteurBanniere = null;
                 return;
             }
-            if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.estRotationAuto === 'function'
-                && !window.FabBoardAutoScroll.estRotationAuto()) {
-                return;
-            }
+            // La rotation des missions chaudes continue même sur une slide
+            // fixe : sinon seule la première mission chaude reste visible.
+            // Seul un onglet masqué suspend la rotation.
+            if (typeof document !== 'undefined' && document.hidden) return;
             groupes.forEach(function (groupe) {
                 groupe.index = (groupe.index + 1) % groupe.bannieres.length;
                 appliquer(groupe);
