@@ -10,37 +10,27 @@
    ========================================================================== */
 
 /* ==========================================================================
-   TAILLE DES WIDGETS — slider FabBoard 0,50 → 3,00 (pas de 0,05)
+   TAILLE DES WIDGETS — slider FabBoard 0,50 → 4,00 (pas de 0,05)
    Le slider FabBoard pose --ws et la classe widget-scale-* sur la cellule ;
-   js/pundus-animations.js recopie cette valeur dans --ws-dem et cette couche
-   borne l'échelle que Pundus applique réellement, car la cellule de la grille
-   ne bouge pas :
-   - plancher 0,80 : en dessous, le texte ne rétrécit plus (lisibilité) ;
-   - plafond par widget : dernière échelle mesurée sans débordement, sans
-     texte coupé ni tableau amputé ;
-   - --anim-k : échelle des éléments animés (icône, rayons, gouttes, cachet,
-     buse, points, cadran, sablier, trait de feutre), bornée de la même façon.
+   js/pundus-animations.js recopie cette valeur dans --ws-dem. Cette couche
+   applique exactement cette valeur, sur toute la plage du slider (0,50 à
+   4,00) et pour tous les widgets, en tuile comme en plein écran : aucun
+   plafond ni plancher intermédiaire ne neutralise le slider.
+   - --anim-k : échelle des éléments animés décoratifs (cadran, sablier,
+     rayons, gouttes, buse, points, trait de feutre), bornée à 1,5 pour que
+     ces décors ne débordent pas ; le cachet NOUVEAU des Missions suit, lui,
+     --ws sur toute la plage.
    À 1,00 (valeur par défaut), rien ne change.
    ========================================================================== */
 body.dashboard-tv.pundus .dashboard-widget {
-    --anim-ws-min: 0.8;
+    --anim-ws-min: 0.5;
     /* !important : bat le --ws inline que FabBoard pose sur le widget. */
-    --ws: clamp(var(--anim-ws-min), var(--ws-dem, 1), var(--anim-ws-max, 3)) !important;
+    --ws: clamp(var(--anim-ws-min), var(--ws-dem, 1), var(--anim-ws-max, 4)) !important;
     --anim-k: min(var(--ws), 1.5);
 }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="horloge"] { --anim-ws-max: 1.2; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="compteurs"] { --anim-ws-max: 1.2; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="timer"] { --anim-ws-max: 1.1; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_stats"] { --anim-ws-max: 1.4; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_missions"] { --anim-ws-max: 1; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="imprimantes"] { --anim-ws-max: 1.1; }
 /* Imprimantes : la buse et le point gardent leur taille au-delà de 1,00 pour
    ne pas croiser le nom de l'imprimante quand le texte grandit. */
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="imprimantes"] .widget-imprimantes { --anim-k: min(var(--ws, 1), 1); }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="meteo"] { --anim-ws-max: 1.4; }
-body.dashboard-tv.pundus .dashboard-widget[data-widget-code="activites"] { --anim-ws-max: 1.25; }
-/* Plein écran Missions : 10 lignes remplissent déjà tout l'écran à 1,00. */
-body.dashboard-tv.pundus .dashboard-widget[data-vh-variant="plein"] { --anim-ws-max: 1; }
 
 /* Missions, tailles basses (demande ≤ 0,65) : lecture condensée.
    La colonne « Dernière étape » est masquée pour laisser respirer Mission,
@@ -122,12 +112,12 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     gap: 1.8cqw !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi {
-    width: clamp(30px, 8.6cqh, 44px) !important;
-    height: clamp(30px, 8.6cqh, 44px) !important;
+    width: calc(clamp(30px, 8.6cqh, 44px) * var(--ws, 1)) !important;
+    height: calc(clamp(30px, 8.6cqh, 44px) * var(--ws, 1)) !important;
     flex: 0 0 auto !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi::before {
-    font-size: clamp(16px, 4.6cqh, 24px) !important;
+    font-size: calc(clamp(16px, 4.6cqh, 24px) * var(--ws, 1)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-corps {
     padding: 1.5cqh 4.2cqw 2.6cqh 4.2cqw !important;
@@ -150,13 +140,13 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     border-bottom: 2px solid var(--p-ink) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete > .bi {
-    width: clamp(30px, 5cqh, 46px) !important;
-    height: clamp(30px, 5cqh, 46px) !important;
+    width: calc(clamp(30px, 5cqh, 46px) * var(--ws, 1)) !important;
+    height: calc(clamp(30px, 5cqh, 46px) * var(--ws, 1)) !important;
     flex: 0 0 auto !important;
     border-radius: 9px !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete > .bi::before {
-    font-size: clamp(16px, 2.6cqh, 24px) !important;
+    font-size: calc(clamp(16px, 2.6cqh, 24px) * var(--ws, 1)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-titre {
     font-size: calc(19px * var(--ws, 1)) !important;
@@ -174,9 +164,9 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-pastille {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 6px !important;
-    height: 32px !important;
-    padding: 0 13px !important;
+    gap: calc(6px * var(--ws, 1)) !important;
+    height: calc(32px * var(--ws, 1)) !important;
+    padding: 0 calc(13px * var(--ws, 1)) !important;
     border: 2px solid var(--p-ink) !important;
     border-radius: 8px !important;
     background: transparent !important;
@@ -189,9 +179,9 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     white-space: nowrap !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-pastille .mission-service-dot {
-    width: 7px !important;
-    height: 7px !important;
-    flex: 0 0 7px !important;
+    width: calc(7px * var(--ws, 1)) !important;
+    height: calc(7px * var(--ws, 1)) !important;
+    flex: 0 0 calc(7px * var(--ws, 1)) !important;
     border-radius: 50% !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-filtre-count {
@@ -214,6 +204,9 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere {
     padding: 10px 14px !important;
     gap: 3px !important;
+    /* « safe » : centré comme avant quand tout tient (1,00), aligné en haut
+       quand le slider agrandit le contenu au-delà de la carte. */
+    justify-content: safe center !important;
     border-radius: 14px 17px 13px 16px / 16px 13px 17px 14px !important;
     box-shadow: 3px 4px 0 var(--p-line) !important;
     transform: none !important;
@@ -222,10 +215,6 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     width: 110px !important;
     height: 110px !important;
     bottom: -20px !important;
-}
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere > .anim-cachet {
-    right: 12px !important;
-    bottom: 10px !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-entete {
     flex-wrap: wrap !important;
@@ -280,10 +269,10 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     line-height: 1.1 !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere .mission-avatar {
-    width: 18px !important;
-    height: 18px !important;
-    flex: 0 0 18px !important;
-    font-size: 7px !important;
+    width: calc(18px * var(--ws, 1)) !important;
+    height: calc(18px * var(--ws, 1)) !important;
+    flex: 0 0 calc(18px * var(--ws, 1)) !important;
+    font-size: calc(7px * var(--ws, 1)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-section--reste {
     padding: 0.8cqh 1.1cqw 0.7cqh 1.1cqw !important;
@@ -400,9 +389,9 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     letter-spacing: 0 !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .service-dot {
-    width: 6px !important;
-    height: 6px !important;
-    flex: 0 0 6px !important;
+    width: calc(6px * var(--ws, 1)) !important;
+    height: calc(6px * var(--ws, 1)) !important;
+    flex: 0 0 calc(6px * var(--ws, 1)) !important;
     border-radius: 50% !important;
     background: var(--sc, var(--p-ink)) !important;
     box-shadow: none !important;
@@ -461,10 +450,10 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     overflow: visible !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .etape .mission-avatar {
-    width: 17px !important;
-    height: 17px !important;
-    flex: 0 0 17px !important;
-    font-size: 6.5px !important;
+    width: calc(17px * var(--ws, 1)) !important;
+    height: calc(17px * var(--ws, 1)) !important;
+    flex: 0 0 calc(17px * var(--ws, 1)) !important;
+    font-size: calc(6.5px * var(--ws, 1)) !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-table .fs-pill {
     display: inline-flex !important;
@@ -501,24 +490,29 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     color: var(--p-ink) !important;
     opacity: 0.6;
 }
-body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chaud-banniere { position: relative !important; }
-body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chaud-banniere > .anim-cachet {
-    position: absolute !important;
-    right: 15px !important;
-    left: auto !important;
-    bottom: 9px !important;
-    top: auto !important;
-    width: calc(54px * var(--anim-k, 1));
-    height: calc(54px * var(--anim-k, 1));
+/* Cachet « NOUVEAU » : dans le flux de l'en-tête de la mission chaude, à
+   droite (après le badge de retard, l'en-tête passe à la ligne si besoin).
+   Il ne peut ainsi jamais recouvrir le titre, la description, les pastilles
+   ni les lignes d'informations, à toutes les tailles, en tuile et en plein
+   écran. Sa taille et sa police suivent --ws sur toute la plage du slider. */
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-banniere { position: relative !important; }
+body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chaud-entete > .anim-cachet {
+    position: static !important;
+    flex: 0 0 auto;
+    width: calc(54px * var(--ws, 1));
+    height: calc(54px * var(--ws, 1));
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 3px solid #b32f2d;
+    /* Marge = débordement de la rotation (-8°) : la boîte tournée reste dans
+       l'en-tête et ne touche jamais le titre ni les pastilles voisines. */
+    margin: calc(4px * var(--ws, 1));
+    border: calc(3px * var(--ws, 1)) solid #b32f2d;
     border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%;
     color: #b32f2d;
     background: rgba(245, 236, 212, 0.55);
     font-family: "Shantell Sans", sans-serif;
-    font-size: calc(9px * var(--anim-k, 1));
+    font-size: calc(9px * var(--ws, 1));
     font-weight: 800;
     letter-spacing: 0.06em;
     line-height: 1.05;
@@ -529,17 +523,16 @@ body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .mission-chau
     pointer-events: none;
     z-index: 5 !important;
 }
-body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86; }
-/* En tuile, pundus.css impose « position: relative !important » aux enfants de
-   la bannière chaude : on rétablit le cachet en absolu avec la même portée. */
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .mission-chaud-banniere > .anim-cachet {
-    position: absolute !important;
-    right: 15px !important;
-    left: auto !important;
-    bottom: 9px !important;
-    top: auto !important;
-    z-index: 5 !important;
+/* Tuile étroite : tampon compact dans l'en-tête pour rester lisible sans
+   manger la largeur des trois cartes chaudes côte à côte. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-entete > .anim-cachet {
+    width: calc(34px * var(--ws, 1));
+    height: calc(34px * var(--ws, 1));
+    border-width: calc(2px * var(--ws, 1));
+    font-size: calc(5.6px * var(--ws, 1));
+    letter-spacing: 0;
 }
+body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86; }
 body.dashboard-tv.pundus .widget-fabtrack-missions .anim-point-retard {
     display: inline-block;
     position: relative;

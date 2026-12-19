@@ -65,22 +65,65 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertNotIn('diapo-missions', self.css)
         self.assertNotIn('#dashboard-container', self.css)
 
-    def test_plancher_et_plafonds_par_widget(self):
-        self.assertIn('--anim-ws-min: 0.8', self.css)
-        for widget, plafond in (('horloge', '1.2'), ('compteurs', '1.2'), ('timer', '1.1'),
-                                ('fabtrack_stats', '1.4'), ('fabtrack_missions', '1'),
-                                ('imprimantes', '1.1'), ('meteo', '1.4'), ('activites', '1.25')):
-            self.assertRegex(
-                self.css,
-                r'body\.dashboard-tv\.pundus[^{}]*' + widget + r'[^{}]*\{[^{}]*--anim-ws-max: ' + re.escape(plafond),
-                widget,
-            )
-
-    def test_plein_ecran_missions_plafonne_a_un(self):
-        self.assertRegex(
+    def test_echelle_slider_sans_plafond_par_widget(self):
+        self.assertIn('--anim-ws-min: 0.5', self.css)
+        self.assertIn(
+            '--ws: clamp(var(--anim-ws-min), var(--ws-dem, 1), var(--anim-ws-max, 4)) !important;',
             self.css,
-            r'body\.dashboard-tv\.pundus \.dashboard-widget\[data-vh-variant="plein"\] \{ --anim-ws-max: 1; \}',
         )
+        # Plus aucun plafond par widget ni plafond plein écran : tout le slider agit.
+        self.assertNotRegex(self.css, r'--anim-ws-max\s*:\s*[0-9]')
+        self.assertNotIn('--anim-ws-max: 1;', self.css)
+        # Les décors animés restent bornés à 1,5 ; le cachet NOUVEAU suit --ws.
+        self.assertIn('--anim-k: min(var(--ws), 1.5);', self.css)
+        self.assertIn('width: calc(54px * var(--ws, 1));', self.css)
+
+    def test_missions_interieur_suit_le_slider(self):
+        for regle in (
+            '.missions-widget-titre {\n    font-size: calc(19px * var(--ws, 1)) !important;',
+            '.mission-chaud-banniere .mission-titre {\n    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;\n    font-size: calc(22px * var(--ws, 1)) !important;',
+            '.mission-chaud-banniere .mission-desc {\n    display: block !important;\n    margin: 0 !important;\n    color: var(--p-ink) !important;\n    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;\n    font-size: calc(13px * var(--ws, 1)) !important;',
+            '.mission-chaud-banniere .mission-etape {\n    display: flex !important;\n    align-items: center !important;\n    gap: 4px !important;\n    color: var(--p-ink) !important;\n    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;\n    font-size: calc(12.5px * var(--ws, 1)) !important;',
+        ):
+            self.assertIn(regle, self.css)
+        pundus = PUNDUS_CSS.read_text(encoding='utf-8')
+        for attendu in (
+            'font-size: calc(16px * var(--ws, 1)) !important;',
+            'font-size: calc(11px * var(--ws, 1)) !important;',
+            'font-size: calc(10px * var(--ws, 1)) !important;',
+            'width: calc(4px * var(--ws, 1)) !important;',
+        ):
+            self.assertIn(attendu, pundus)
+
+    def test_cachet_dans_le_flux_de_l_entete(self):
+        # Le cachet est un enfant de l'en-tête (après le badge de retard) et
+        # reste dans le flux : jamais superposé au titre, à la description ni
+        # aux pastilles, quelle que soit la taille du slider.
+        bloc = _sans_commentaires(self.css)
+        regle = re.search(
+            r'body\.dashboard-tv\.pundus \.dashboard-grid \.widget-fabtrack-missions '
+            r'\.mission-chaud-entete > \.anim-cachet \{([^}]*)\}',
+            bloc,
+        )
+        self.assertIsNotNone(regle, 'règle du cachet dans l\'en-tête absente')
+        corps = regle.group(1)
+        self.assertIn('position: static !important;', corps)
+        self.assertIn('flex: 0 0 auto;', corps)
+        for attendu in ('width: calc(54px * var(--ws, 1));', 'height: calc(54px * var(--ws, 1));',
+                        'font-size: calc(9px * var(--ws, 1));', 'margin: calc(4px * var(--ws, 1));',
+                        'border: calc(3px * var(--ws, 1)) solid #b32f2d;', 'rotate: -8deg;'):
+            self.assertIn(attendu, corps)
+        # Plus de position absolue ni de coordonnées en bas à droite.
+        self.assertNotIn('right: 15px', bloc)
+        self.assertNotIn('bottom: 9px', bloc)
+        self.assertNotRegex(bloc, r'mission-chaud-entete > \.anim-cachet \{[^}]*position: absolute')
+        # L'en-tête peut passer à la ligne en tuile et en plein écran.
+        self.assertIn('flex-wrap: wrap !important;', PUNDUS_CSS.read_text(encoding='utf-8'))
+        self.assertIn(
+            "const entete = premier.querySelector('.mission-chaud-entete');",
+            ANIM_JS.read_text(encoding='utf-8'),
+        )
+        self.assertIn('(entete || premier).appendChild(cachet);', ANIM_JS.read_text(encoding='utf-8'))
 
     def test_lecture_condensee_sous_065(self):
         self.assertIn('.anim-taille-petite', self.css)
