@@ -654,6 +654,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.36.0 — 2026-12-19
+
+#### Hachures animées sur la barre de progression des imprimantes
+
+- Imprimantes 3D : hachures diagonales fines (45°) qui défilent en continu dans le remplissage de la barre de progression (variante A retenue par Steven, boucle lente de 2,8 s sans saut), en style Pundus seulement, sombre et clair ; seul transform est animé, léger pour le SoC d'une TV.
+- Correctif du remplissage : le remplissage de la barre devient un bloc (display: block, position: relative, overflow: hidden) ; la largeur en pourcentage s'applique enfin et la barre se remplit vraiment, en tuile comme aux tailles 0,50 / 1,00 / 3,00.
+- Imprimante active : l'état « En cours » est posé en classe JS sur la carte (pas de sélecteur :has, absent de certains navigateurs de TV) ; les hachures ne défilent que sur une imprimante en cours, et restent visibles et figées en pause ou à l'arrêt.
+- Animations réduites (réglage ou prefers-reduced-motion) : hachures figées, barre et pourcentage lisibles. Le style Classique reste identique au pixel.
+
+---
+
 ### v3.35.0 — 2026-12-19
 
 #### Animations Pundus v2.1 sur les widgets FabBoard

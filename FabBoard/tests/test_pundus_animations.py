@@ -116,6 +116,38 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertIn('.missions-table tbody tr:nth-child(even)', self.css)
         self.assertIn('background: color-mix(in srgb, var(--p-ink, #1f1e19) 9%, transparent) !important;', self.css)
 
+    def test_remplissage_et_hachures_barre_imprimantes(self):
+        bloc = _sans_commentaires(self.css)
+        base = 'body.dashboard-tv.pundus .dashboard-grid .widget-imprimantes '
+        # Correctif : le remplissage (<span>) devient un bloc pour que sa largeur en % s'applique.
+        regle_fill = re.search(re.escape(base + '.printer-progress-fill') + r' \{([^}]*)\}', bloc)
+        self.assertIsNotNone(regle_fill, 'règle du remplissage de la barre absente')
+        for attendu in ('display: block !important;', 'position: relative !important;', 'overflow: hidden !important;'):
+            self.assertIn(attendu, regle_fill.group(1))
+        # Hachures diagonales fines 45° dans le remplissage, visibles même à l'arrêt.
+        regle_hatch = re.search(re.escape(base + '.printer-progress-fill::after') + r' \{([^}]*)\}', bloc)
+        self.assertIsNotNone(regle_hatch, 'règle des hachures absente')
+        for attendu in ('content: "";', 'repeating-linear-gradient(', '135deg', 'rgba(247, 241, 225, 0.34)', 'pointer-events: none;'):
+            self.assertIn(attendu, regle_hatch.group(1))
+        # Pas de :has() (absent de certains navigateurs de TV).
+        self.assertNotIn(':has(', bloc)
+        # Défilement continu d'une période exacte, uniquement si l'imprimante est active,
+        # et seulement sous prefers-reduced-motion: no-preference.
+        idx = self.css.index('@media (prefers-reduced-motion: no-preference)')
+        self.assertNotIn('anim-hachures-defile', _sans_commentaires(self.css[:idx]))
+        self.assertIn(
+            base + '.printer-card.anim-print-actif .printer-progress-fill::after',
+            _sans_commentaires(self.css[idx:]),
+        )
+        self.assertRegex(self.css, r'animation:\s*anim-hachures-defile 2\.8s linear infinite;')
+        # Boucle sans saut : translation d'une période (4√2 ≈ 5,657 px), seul transform animé.
+        self.assertRegex(
+            self.css,
+            r'@keyframes anim-hachures-defile \{\s*from \{ transform: translateX\(0\); \}\s*to \{ transform: translateX\(-5\.657px\); \}\s*\}',
+        )
+        # Animations réduites : le bloc global fige aussi les pseudo-éléments (::after).
+        self.assertRegex(self.css, r'body\.dashboard-tv\.pundus\.anim-reduit \.dashboard-widget \*::after,[\s\S]*?animation: none !important;')
+
 
 class PundusAnimationsJsTest(unittest.TestCase):
 
@@ -150,6 +182,13 @@ class PundusAnimationsJsTest(unittest.TestCase):
         self.assertIn('window.PundusAnim', self.js)
         # Aucun appel réseau dans la couche d'animations.
         self.assertNotIn('fetch(', self.js)
+
+    def test_classe_imprimante_active_posee_en_js(self):
+        # L'état « En cours » est posé en classe sur la carte, d'après le point
+        # d'état anim-etat--actif (pas de sélecteur :has).
+        self.assertIn("card.classList.toggle('anim-print-actif', !!(badge && badge.querySelector('.anim-etat--actif')))", self.js)
+        sans_commentaires = re.sub(r'/\*.*?\*/', '', self.js, flags=re.S)
+        self.assertNotIn(':has(', sans_commentaires)
 
     def test_dashboard_delegue_en_pundus_seulement(self):
         self.assertIn('window.PundusAnim.actif() && window.PundusAnim.majHorloge', self.dashboard_js)

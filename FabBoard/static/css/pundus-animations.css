@@ -581,6 +581,36 @@ body.dashboard-tv.pundus .widget-imprimantes .anim-etat {
     vertical-align: middle;
     transform-origin: center;
 }
+/* Barre de progression : le remplissage est un <span> ; sans display: block sa
+   largeur en % est ignorée et la barre ne se remplit pas. Position relative +
+   overflow hidden bornent les hachures au seul remplissage. */
+body.dashboard-tv.pundus .dashboard-grid .widget-imprimantes .printer-progress-fill {
+    display: block !important;
+    position: relative !important;
+    overflow: hidden !important;
+}
+/* Variante A retenue par Steven : hachures diagonales fines à 45° (période
+   perpendiculaire 4 px, soit 4√2 ≈ 5,657 px horizontalement) dans le
+   remplissage encre, en sombre comme en clair. Le motif reste visible même
+   quand l'imprimante n'est pas active. */
+body.dashboard-tv.pundus .dashboard-grid .widget-imprimantes .printer-progress-fill::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc(100% + 6px);
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+        135deg,
+        rgba(247, 241, 225, 0) 0,
+        rgba(247, 241, 225, 0) 2.8px,
+        rgba(247, 241, 225, 0.34) 2.8px,
+        rgba(247, 241, 225, 0.34) 4px
+    );
+    background-repeat: repeat;
+    transform: translateX(0);
+}
 
 /* ---------- 7. MÉTÉO : marges dynamiques (cqw/cqh), rayons, dérive, gouttes ---------- */
 /* La cellule est le conteneur de requête : l'icône et l'animation sont
@@ -775,6 +805,13 @@ body.dashboard-tv.pundus .widget-activites .activite-item.anim-nouvelle .activit
     body.dashboard-tv.pundus .widget-imprimantes .anim-etat--actif {
         animation: anim-etat-respire 2.4s ease-in-out infinite;
     }
+    /* Hachures : défilement continu d'une période exacte (boucle sans saut),
+       seulement sur une imprimante « En cours » (classe posée par
+       js/pundus-animations.js ; pas de sélecteur :has pour les vieux navigateurs TV).
+       Seul transform est animé. */
+    body.dashboard-tv.pundus .dashboard-grid .widget-imprimantes .printer-card.anim-print-actif .printer-progress-fill::after {
+        animation: anim-hachures-defile 2.8s linear infinite;
+    }
 
     /* 7. Météo : nuage qui dérive + soleil qui tourne ; gouttes sous la pluie */
     body.dashboard-tv.pundus .widget-meteo .anim-meteo-rayons {
@@ -937,6 +974,10 @@ body.dashboard-tv.pundus.anim-reduit .widget-activites .activite-item.anim-nouve
 @keyframes anim-etat-respire {
     0%, 100% { scale: 1; opacity: 0.65; }
     50% { scale: 1.25; opacity: 1; }
+}
+@keyframes anim-hachures-defile {
+    from { transform: translateX(0); }
+    to { transform: translateX(-5.657px); }
 }
 @keyframes anim-nuage-derive {
     from { translate: -3px 1.5px; rotate: -2deg; }
