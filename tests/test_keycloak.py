@@ -523,6 +523,13 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertIn('FabSuite|keycloak|', self.helper)
         self.assertIn("--secret-stdin", self.helper)
 
+    def test_helper_exporte_la_sauvegarde_avec_le_meme_env_file(self):
+        bloc = self.helper.split("run_keycloak_backup_export()", 1)[1]
+        bloc = bloc.split("\n}", 1)[0]
+        self.assertIn('args+=(--env-file "$ENV_FILE")', bloc)
+        self.assertIn('"${args[@]}" backup-export --dest', bloc)
+        self.assertNotIn('python3 "$script" --base "$base" backup-export', bloc)
+
     def test_reinstallation_n_utilise_pas_remove_orphans(self):
         source = (ROOT / "fabsuite_keycloak.py").read_text(encoding="utf-8")
         self.assertNotIn('"down", "--remove-orphans"', source)
@@ -660,7 +667,25 @@ class ComposeAutonomeTests(BaseTests):
             env.get("KEYCLOAK_DATA_VOLUME"), "fablab-suite-beta_keycloak_data"
         )
 
-    def test_pull_et_sauvegarde_migrent_les_anciens_conteneurs(self):
+    def test_env_partiel_dans_keycloak_complete_par_le_env_installation(self):
+        self.installer()
+        # Cas beta : keycloak/.env ne contient que les noms de volumes repris,
+        # les secrets sont dans le .env de l'installation.
+        (self.base / ".env").write_text(
+            "KEYCLOAK_DB_VOLUME=ancien_kc_db\n", encoding="utf-8"
+        )
+        (self.install / ".env").write_text(
+            "KEYCLOAK_DB_VOLUME=ne_doit_pas_gagner\n"
+            "KEYCLOAK_DB_PASSWORD=secret-base\n"
+            "KEYCLOAK_PORT=8080\n",
+            encoding="utf-8",
+        )
+        env = self.gestion.env()
+        self.assertEqual(env.get("KEYCLOAK_DB_VOLUME"), "ancien_kc_db")
+        self.assertEqual(env.get("KEYCLOAK_DB_PASSWORD"), "secret-base")
+        self.assertEqual(env.get("KEYCLOAK_PORT"), "8080")
+
+    def test_sauvegarde_migre_les_anciens_conteneurs(self):
         self.installer()
         self.runner.labeles = {
             "fabsuite-keycloak": {
@@ -681,6 +706,26 @@ class ComposeAutonomeTests(BaseTests):
         self.assertIn("docker rm -f fabsuite-keycloak", commandes)
         self.assertTrue(any(" up -d keycloak-db keycloak" in c for c in commandes))
         self.assertTrue(any("pg_dump" in c for c in commandes))
+
+    def test_arret_migre_les_anciens_conteneurs_sans_compose_stop(self):
+        self.installer()
+        self.runner.labeles = {
+            "fabsuite-keycloak": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak",
+            },
+            "fabsuite-keycloak-db": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak-db",
+            },
+        }
+        self.runner.commandes.clear()
+        reponse = self.gestion.arreter()
+        self.assertTrue(reponse.get("ok"))
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertIn("docker rm -f fabsuite-keycloak", commandes)
+        self.assertIn("docker rm -f fabsuite-keycloak-db", commandes)
+        self.assertFalse(any(" stop " in c for c in commandes))
 
     def test_compose_propre_ne_touche_jamais_aux_conteneurs_des_apps(self):
         # Projet distinct + aucun --remove-orphans dans tout le module.

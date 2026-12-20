@@ -412,12 +412,14 @@ class GestionnaireKeycloak:
             pass
 
     def env(self) -> dict[str, str]:
-        valeurs = lire_env(self.env_file)
-        if not valeurs and self.env_file != self.base / ".env":
-            valeurs = lire_env(self.base / ".env")
-        # Repli sur le .env du repertoire d'installation (cas standard).
-        if not valeurs:
-            valeurs = lire_env(self.install_dir / ".env")
+        # Fusion ordonnee : fichier explicite (--env-file), puis keycloak/.env,
+        # puis .env du repertoire d'installation. Une installation beta peut
+        # n'avoir que quelques cles dans keycloak/.env (noms de volumes repris)
+        # et les secrets dans le .env de l'installation.
+        valeurs: dict[str, str] = {}
+        for candidat in (self.env_file, self.base / ".env", self.install_dir / ".env"):
+            for cle, valeur in lire_env(candidat).items():
+                valeurs.setdefault(cle, valeur)
         return valeurs
 
     def port(self) -> str:
@@ -1080,7 +1082,14 @@ class GestionnaireKeycloak:
     def arreter(self) -> dict:
         self._reset_note_compose()
         self._verifier_docker()
-        self._migrer_conteneurs_keycloak()
+        if self._migrer_conteneurs_keycloak():
+            # Les anciens conteneurs (autre projet compose) ont ete retires :
+            # les volumes restent en place et seront remontes au redemarrage.
+            return self._avec_note_compose({
+                "ok": True,
+                "message": "Keycloak arrete.",
+                "log": "anciens conteneurs Keycloak retires",
+            })
         code, sortie = self._compose("stop", SERVICE_KC, SERVICE_DB)
         if code != 0:
             raise KeycloakError(
@@ -1224,7 +1233,11 @@ class GestionnaireKeycloak:
                 "message": "Keycloak externe : rien a sauvegarder localement.",
             }
         if self._migrer_conteneurs_keycloak():
-            self._up(SERVICE_DB, SERVICE_KC)
+            code_up, sortie_up = self._up(SERVICE_DB, SERVICE_KC)
+            if code_up != 0:
+                raise KeycloakError(
+                    self._message_erreur_compose("Sauvegarde de Keycloak", sortie_up)
+                )
         cible = Path(dest).expanduser() if dest else self.base / BACKUP_DIR
         cible.mkdir(parents=True, exist_ok=True)
         realm = config.get("realm") or REALM_DEFAUT

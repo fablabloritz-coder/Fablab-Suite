@@ -77,7 +77,11 @@ Compatibilité avec une installation bêta existante :
   anciens conteneurs sans toucher aux volumes, puis recrée les mêmes
   conteneurs sur ces volumes. Les données et les comptes existants sont
   conservés. La reprise est faite au démarrage, à la réparation, à la mise à
-  jour, à la restauration, à la sauvegarde et à l'arrêt.
+  jour, à la restauration, à la sauvegarde et à l'arrêt. L'export de
+  sauvegarde de la suite transmet le même fichier d'environnement que les
+  autres commandes, et le module fusionne `--env-file`, `keycloak/.env` et le
+  `.env` de l'installation : un `keycloak/.env` partiel (noms de volumes
+  repris) n'efface pas les secrets.
 
 Ainsi la carte « Connexion (Keycloak) » fonctionne sur un serveur stable dont
 le compose ne contient pas encore Keycloak, comme sur un serveur bêta qui les
