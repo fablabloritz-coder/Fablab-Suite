@@ -809,6 +809,111 @@
             </div>
           </div>
 
+          <!-- Connexion (Keycloak) : installation et pilotage, mode avance -->
+          <div class="card card-dark mb-3 keycloak-card" id="keycloakCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F510; Connexion (Keycloak)</small>
+              <span class="badge maintenance-badge">AVANC&Eacute;</span>
+              <span class="badge keycloak-state keycloak-state--arrete ms-auto" id="keycloakStateBadge">Arr&ecirc;t&eacute;</span>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakRefresh"
+                      data-help="Lit l'&eacute;tat des conteneurs Keycloak et de sa base PostgreSQL. Aucune action n'est lanc&eacute;e.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note mt-1" id="keycloakIntro">
+                Keycloak g&egrave;re seulement les comptes et les mots de passe des utilisateurs des applications&nbsp;: il ne d&eacute;finit aucun droit. FabHome garde les profils &agrave; cases &agrave; cocher, l'Annuaire garde les personnes ext&eacute;rieures.
+              </p>
+              <p class="maintenance-note" id="keycloakHonesty">
+                Les cinq applications ne sont pas encore branch&eacute;es sur Keycloak&nbsp;: le mode local et le compte de secours restent inchang&eacute;s.
+              </p>
+              <p class="keycloak-message" id="keycloakMessage">Lecture de l'&eacute;tat&hellip;</p>
+              <div class="keycloak-meta">
+                <span>Mode&nbsp;: <strong id="keycloakMode">&mdash;</strong></span>
+                <span>Console&nbsp;: <strong id="keycloakConsole">&mdash;</strong></span>
+                <span>Realm&nbsp;: <strong id="keycloakRealm">fabsuite</strong></span>
+              </div>
+
+              <div class="keycloak-actions mt-2">
+                <button class="btn btn-success btn-sm" type="button" id="keycloakInstall"
+                        data-help="Installe Keycloak et sa base PostgreSQL d&eacute;di&eacute;e, puis cr&eacute;e le realm, les cinq clients et le compte admin partag&eacute;.">Installer</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakReinstall"
+                        data-help="Recr&eacute;e les conteneurs Keycloak sans supprimer les volumes ni les comptes.">R&eacute;installer</button>
+                <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakStart"
+                        data-help="D&eacute;marre les conteneurs Keycloak et sa base.">D&eacute;marrer</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakStop"
+                        data-help="Arr&ecirc;te les conteneurs Keycloak et sa base, sans supprimer les donn&eacute;es.">Arr&ecirc;ter</button>
+                <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakRepair"
+                        data-help="V&eacute;rifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe.">R&eacute;parer</button>
+                <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakResetPassword"
+                        data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte admin partag&eacute;, affich&eacute; une seule fois.">Changer le mot de passe partag&eacute;</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakBackup"
+                        data-help="Exporte la base PostgreSQL et le realm Keycloak dans la sauvegarde de la suite.">Sauvegarder</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakRestore"
+                        data-help="Restaure la base et le realm Keycloak depuis le dernier snapshot valide de la suite.">Restaurer</button>
+                <span class="keycloak-update">
+                  <input class="form-control form-control-sm" id="keycloakVersion" type="text"
+                         placeholder="26.0" aria-label="Version de l'image Keycloak" autocomplete="off">
+                  <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakUpdate"
+                          data-help="T&eacute;l&eacute;charge la version demand&eacute;e de l'image Keycloak et red&eacute;marre les conteneurs en gardant les volumes.">Mettre &agrave; jour</button>
+                </span>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakLogs"
+                        data-help="Affiche les 100 derni&egrave;res lignes du journal du conteneur Keycloak.">Journal r&eacute;cent</button>
+              </div>
+
+              <div class="small text-danger mt-1" id="keycloakStatus" role="status"></div>
+
+              <div class="keycloak-password d-none" id="keycloakPasswordZone">
+                <p class="keycloak-password-title">&#x2713; Mot de passe du compte partag&eacute;, affich&eacute; une seule fois</p>
+                <p class="keycloak-password-user">Compte&nbsp;: <strong id="keycloakPasswordUser">admin</strong></p>
+                <textarea class="keycloak-password-value" id="keycloakPasswordValue" readonly rows="2" spellcheck="false"></textarea>
+                <p class="keycloak-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+              </div>
+
+              <details class="keycloak-clients mt-2">
+                <summary>Clients et URL de retour</summary>
+                <table class="table table-sm maintenance-table mt-1 mb-0">
+                  <thead><tr><th>Application</th><th>Client</th><th>Secret</th><th>URL de retour</th></tr></thead>
+                  <tbody id="keycloakClients">
+                    <tr><td colspan="4" class="text-muted">Non lu.</td></tr>
+                  </tbody>
+                </table>
+                <p class="maintenance-note mt-1">Les secrets sont conserv&eacute;s sur le serveur (fichier r&eacute;serv&eacute; &agrave; l'administrateur) et ne sont jamais r&eacute;affich&eacute;s.</p>
+              </details>
+
+              <details class="keycloak-external mt-2" id="keycloakExternalZone">
+                <summary>Basculer vers un Keycloak existant</summary>
+                <div class="row g-2 align-items-end mt-1">
+                  <div class="col-12 col-lg-4">
+                    <label class="maintenance-stat-label" for="keycloakExternalUrl">URL du Keycloak</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalUrl" type="text"
+                           placeholder="https://keycloak.exemple.org" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-6 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalRealm">Realm</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalRealm" type="text"
+                           placeholder="fabsuite" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-6 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalClient">Client</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalClient" type="text"
+                           placeholder="fabhome" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-12 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalSecret">Secret</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalSecret" type="password"
+                           autocomplete="new-password" spellcheck="false">
+                  </div>
+                  <div class="col-12 col-lg-2">
+                    <button class="btn btn-outline-primary btn-sm w-100" type="button" id="keycloakExternalSwitch"
+                            data-help="Enregistre la bascule vers un Keycloak d&eacute;j&agrave; install&eacute;. Le secret est envoy&eacute; par l'entr&eacute;e standard et jamais journalis&eacute;.">Basculer</button>
+                  </div>
+                </div>
+                <p class="maintenance-note mt-1">Le secret est conserv&eacute; sur le serveur et n'est jamais r&eacute;affich&eacute;. Une r&eacute;installation locale reprend le Keycloak interne.</p>
+              </details>
+
+              <pre class="maintenance-log keycloak-log mt-2 d-none" id="keycloakLog">Aucun journal lu.</pre>
+            </div>
+          </div>
+
           <!-- Journal replie -->
           <div class="card card-dark health-journal" id="healthJournalCard">
             <button class="journal-toggle" type="button" id="journalToggle" aria-expanded="false" aria-controls="journalBody">

@@ -308,7 +308,23 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 ## 📜 Changelog
 
+## Keycloak du lanceur
+
+Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. Aucune application n'est branchée dans cette étape : le mode local et le compte de secours restent inchangés. Détail : `docs/KEYCLOAK.md`.
+
 <!-- changelog:start -->
+
+### v1.50.0 — 2026-12-20
+
+#### Lanceur : Keycloak installé et piloté depuis le centre de contrôle
+
+- Carte « Connexion (Keycloak) » dans le centre de contrôle (mode avancé) : état (arrêté, en démarrage, prêt, erreur), installation et réinstallation, démarrage et arrêt, réparation, changement du mot de passe du compte partagé, sauvegarde et restauration, mise à jour de version, journal récent et bascule vers un Keycloak existant (URL, realm, client, secret envoyé par stdin).
+- Keycloak et sa base PostgreSQL tournent dans deux conteneurs dédiés sur le réseau de la suite, avec les volumes nommés keycloak_db et keycloak_data qui survivent aux mises à jour. Realm fabsuite créé avec un client par application, secrets générés et conservés sur le serveur, URL de retour en HTTP local sur les ports actuels et en HTTPS quand un domaine est réglé.
+- Compte administrateur partagé admin créé dans Keycloak, mot de passe généré et affiché une seule fois dans le GUI comme le compte admin actuel. Compte technique kcadmin pour la console. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune app n'est branchée, le mode local et le compte de secours restent inchangés.
+- Sauvegarde de la suite enrichie : export pg_dump de la base et export du realm avant le snapshot, source FabSuite/keycloak sauvegardée et restaurable. Commandes de secours keycloak-* du helper (codes de sortie 0, 2 si Docker ou configuration impossible, 1 en échec) et module fabsuite_keycloak.py.
+- Tests ciblés : installation, état, arrêt/démarrage, réparation, sauvegarde/restauration, bascule externe et Docker indisponible avec faux moteur Docker et faux client HTTP ; la vérification sur une vraie machine Docker reste à faire.
+
+---
 
 ### v1.49.0 — 2026-12-20
 

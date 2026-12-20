@@ -487,6 +487,14 @@ HELPER_TIMEOUTS = {
     "drill": 1800,
     "repair-env": 300,
     "check-data-safety": 300,
+    "keycloak-install": 900,
+    "keycloak-reinstall": 900,
+    "keycloak-update": 900,
+    "keycloak-repair": 600,
+    "keycloak-restore": 900,
+    "keycloak-backup": 600,
+    "keycloak-start": 300,
+    "keycloak-stop": 180,
 }
 HELPER_TIMEOUT_DEFAUT = 180
 
@@ -498,6 +506,18 @@ HELPER_CAPACITES_RECENTES = {
     "quarantine": "la mise de côté des snapshots invalides",
     "verify": "la vérification des snapshots",
     "drill": "le test de restauration",
+    "keycloak-status": "l'état de Keycloak",
+    "keycloak-install": "l'installation de Keycloak",
+    "keycloak-reinstall": "la réinstallation de Keycloak",
+    "keycloak-start": "le démarrage de Keycloak",
+    "keycloak-stop": "l'arrêt de Keycloak",
+    "keycloak-repair": "la réparation de Keycloak",
+    "keycloak-reset-password": "le mot de passe du compte partagé Keycloak",
+    "keycloak-backup": "la sauvegarde de Keycloak",
+    "keycloak-restore": "la restauration de Keycloak",
+    "keycloak-update": "la mise à jour de Keycloak",
+    "keycloak-logs": "le journal de Keycloak",
+    "keycloak-external": "la bascule vers un Keycloak existant",
 }
 
 # Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
@@ -1298,6 +1318,14 @@ class FabSuiteBackend:
         @eel.expose
         def suite_admin_reset():
             return self.suite_admin_reset()
+
+        @eel.expose
+        def keycloak_state():
+            return self.keycloak_state()
+
+        @eel.expose
+        def keycloak_action(action, params=None):
+            return self.keycloak_action(action, params)
 
         @eel.expose
         def action_health_restart_container(name):
@@ -6313,6 +6341,210 @@ exit 0
             "output": sortie_affichee.strip(),
             "output_tail": derniere_sortie,
         }
+
+    KEYCLOAK_ACTIONS = {
+        "install": "keycloak-install",
+        "reinstall": "keycloak-reinstall",
+        "start": "keycloak-start",
+        "stop": "keycloak-stop",
+        "repair": "keycloak-repair",
+        "reset_password": "keycloak-reset-password",
+        "backup": "keycloak-backup",
+        "restore": "keycloak-restore",
+        "update": "keycloak-update",
+        "logs": "keycloak-logs",
+        "external": "keycloak-external",
+        "status": "keycloak-status",
+    }
+
+    @staticmethod
+    def _parse_keycloak_output(sortie, code):
+        """Lit la derniere ligne `[keycloak] JSON: ...` du module."""
+        marqueur = "[keycloak] JSON: "
+        derniere = ""
+        for ligne in str(sortie or "").splitlines():
+            texte = ligne.strip()
+            position = texte.find(marqueur)
+            if position >= 0:
+                derniere = texte[position + len(marqueur):]
+        if derniere:
+            try:
+                reponse = json.loads(derniere)
+                if isinstance(reponse, dict):
+                    reponse.setdefault("ok", int(code) == 0)
+                    if int(code) != 0 and reponse.get("ok"):
+                        reponse["ok"] = False
+                    reponse["code"] = int(code)
+                    return reponse
+            except ValueError:
+                pass
+        lignes = [
+            ligne.strip()
+            for ligne in str(sortie or "").splitlines()
+            if ligne.strip() and "[keycloak] JSON:" not in ligne
+        ]
+        detail = lignes[-1] if lignes else "sortie vide"
+        if code == 127:
+            detail = "Docker ou Python est absent sur le serveur."
+        return {
+            "ok": False,
+            "error": f"Keycloak n'a pas répondu correctement (code {code}) : {detail}",
+            "code": int(code),
+            "output": "\n".join(lignes[-8:]),
+        }
+
+    def _keycloak_local_dir(self):
+        return Path(self._resolve_local_workspace()) / "keycloak"
+
+    def _keycloak_appel(self, action, extra_args=None, stdin_data=None):
+        """Appelle le module Keycloak en local ou via le helper SSH."""
+        extra_args = list(extra_args or [])
+        try:
+            if self._is_local_mode():
+                script = Path(self._resolve_local_workspace()) / "fabsuite_keycloak.py"
+                if not script.is_file():
+                    return {
+                        "ok": False,
+                        "error": "fabsuite_keycloak.py est absent. Mets à jour la suite, puis réessaie.",
+                    }
+                sous_action = action.replace("keycloak-", "", 1)
+                commande = [
+                    sys.executable,
+                    str(script),
+                    "--base",
+                    str(self._keycloak_local_dir()),
+                    sous_action,
+                    *extra_args,
+                ]
+                process = subprocess.run(
+                    commande,
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=900,
+                )
+                sortie = (process.stdout or "") + (process.stderr or "")
+                return self._parse_keycloak_output(sortie, process.returncode)
+            self._require_connection()
+            remote_dir = self._ensure_remote_helper_ready()
+            try:
+                local_kc = self._resolve_local_installer_file("fabsuite_keycloak.py")
+                if local_kc.exists():
+                    self._upload_module(
+                        "fabsuite_keycloak.py",
+                        f"{remote_dir}/fabsuite_keycloak.py",
+                        "Module Keycloak",
+                    )
+            except Exception as exc:
+                self._log(f"Module Keycloak non envoye : {exc}")
+            commande = self._helper_command(action, extra_args=extra_args)
+            kwargs = {
+                "timeout_sec": HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT),
+                "log_output": False,
+            }
+            if stdin_data is not None:
+                kwargs["stdin_data"] = stdin_data
+            code, sortie = self._exec_remote_capture(commande, **kwargs)
+            reponse = self._parse_keycloak_output(sortie, code)
+            if isinstance(reponse, dict):
+                reponse["command"] = commande
+            return reponse
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            return {"ok": False, "error": f"Keycloak n'a pas pu être joint : {exc}"}
+
+    def keycloak_state(self):
+        reponse = self._keycloak_appel("keycloak-status")
+        if not isinstance(reponse, dict):
+            return {"ok": False, "error": "Réponse Keycloak illisible."}
+        if reponse.get("ok"):
+            mode = reponse.get("mode") or "local"
+            if mode != "externe":
+                port = str(reponse.get("port") or "8080")
+                hote = "127.0.0.1" if self._is_local_mode() else str(
+                    self.state.get("host") or ""
+                ).strip()
+                if hote:
+                    reponse["console_url"] = f"http://{hote}:{port}"
+        return reponse
+
+    def keycloak_action(self, action, params=None):
+        """Pilote Keycloak : aucune donnée sensible dans le journal."""
+        action = str(action or "").strip()
+        params = params if isinstance(params, dict) else {}
+        if action not in self.KEYCLOAK_ACTIONS:
+            return {"ok": False, "error": f"Action Keycloak inconnue : {action}."}
+        if getattr(self, "_keycloak_en_cours", False):
+            return {
+                "ok": False,
+                "error": "Une action Keycloak est déjà en cours. Attends la fin, puis réessaie.",
+            }
+        self._keycloak_en_cours = True
+        try:
+            if action == "external":
+                url = str(params.get("url") or "").strip()
+                realm = str(params.get("realm") or "").strip()
+                client_id = str(params.get("client_id") or "").strip()
+                secret = str(params.get("secret") or "").strip()
+                if not url.startswith(("http://", "https://")):
+                    return {
+                        "ok": False,
+                        "error": "URL invalide : elle doit commencer par http:// ou https://.",
+                    }
+                if not realm or not client_id or not secret:
+                    return {
+                        "ok": False,
+                        "error": "URL, realm, client et secret sont obligatoires.",
+                    }
+                reponse = self._keycloak_appel(
+                    "keycloak-external",
+                    [
+                        "--url",
+                        url,
+                        "--realm",
+                        realm,
+                        "--client-id",
+                        client_id,
+                        "--secret-stdin",
+                    ],
+                    stdin_data=secret + "\n",
+                )
+            else:
+                extra = []
+                if action == "update":
+                    version = str(params.get("version") or "").strip()
+                    if version:
+                        if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]{0,40}", version):
+                            return {
+                                "ok": False,
+                                "error": "Version Keycloak invalide (exemple : 26.0).",
+                            }
+                        extra = ["--version", version]
+                reponse = self._keycloak_appel(self.KEYCLOAK_ACTIONS[action], extra)
+        finally:
+            self._keycloak_en_cours = False
+        if reponse.get("ok"):
+            messages = {
+                "install": "Keycloak installé.",
+                "reinstall": "Keycloak réinstallé, volumes conservés.",
+                "start": "Keycloak démarré.",
+                "stop": "Keycloak arrêté.",
+                "repair": "Keycloak réparé.",
+                "reset_password": "Mot de passe du compte partagé Keycloak changé.",
+                "backup": "Sauvegarde Keycloak exportée (base et realm).",
+                "restore": "Keycloak restauré depuis la sauvegarde.",
+                "update": "Keycloak mis à jour.",
+                "external": "Bascule vers le Keycloak existant enregistrée.",
+            }
+            self._log(messages.get(action, "Action Keycloak terminée."))
+        else:
+            self._log(
+                "Action Keycloak en échec : "
+                + str(reponse.get("error") or "erreur inconnue")
+            )
+        # Le mot de passe partagé n'est jamais journalisé ni conservé ici.
+        return reponse
 
     def suite_admin_reset(self):
         """Crée ou réinitialise le compte admin des cinq apps, d'un seul geste.

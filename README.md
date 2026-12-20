@@ -1587,3 +1587,8 @@ Le repo est préparé pour une publication propre :
 - Guide de contribution et commandes de test : `CONTRIBUTING.md`
 - Signalement privé d'une vulnérabilité : `SECURITY.md`
 - Licence MIT : voir `LICENSE`
+
+## Keycloak du lanceur
+
+Le centre de contrôle installe et entretient son propre Keycloak (aucun service extérieur) : conteneurs `keycloak` et `keycloak-db` (PostgreSQL) sur le réseau `fabsuite`, profil Compose `keycloak`, volumes nommés `keycloak_db` et `keycloak_data` conservés aux mises à jour. La carte « Connexion (Keycloak) » du mode avancé pilote l'état (arrêté, en démarrage, prêt, erreur), l'installation et la réinstallation, le démarrage et l'arrêt, la réparation, le changement du mot de passe du compte partagé (affiché une seule fois), la sauvegarde et la restauration (base et realm), la mise à jour, le journal récent et la bascule vers un Keycloak existant. Le realm `fabsuite` porte un client par application (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`), avec secrets conservés et URL de retour HTTP locales ou HTTPS si `FABSUITE_DOMAINE` est réglé. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune application n'est branchée et le mode local reste le secours. Commandes de secours : `./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external`. Documentation : `docs/KEYCLOAK.md`.
+

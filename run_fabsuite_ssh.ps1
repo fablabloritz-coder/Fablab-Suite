@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RepoOwner = "fablabloritz-coder",
     [string]$RepoName = "Fablab-Suite",
     [string]$Branch = "main",
@@ -211,7 +211,7 @@ $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
 $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 59
+$cacheSchemaVersion = 60
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -225,6 +225,7 @@ $requiredFiles = @(
     "suite_backup.py",
     "suite_entretien.py",
     "suite_admin.py",
+    "fabsuite_keycloak.py",
     "fabsuite_tls.py",
     "suite_cleanup.py",
     "fabsuite-ubuntu.env.example",

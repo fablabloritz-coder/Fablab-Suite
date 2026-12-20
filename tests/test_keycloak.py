@@ -1,0 +1,637 @@
+"""Keycloak du lanceur : module, backend GUI, carte et sauvegarde.
+
+Aucune vraie machine Docker n'est requise : le module recoit un faux moteur
+(runner), un faux client HTTP Keycloak et une fausse sonde. Les tests figent
+les contrats : conteneurs et volumes, realm et cinq clients, URL de retour
+locales et HTTPS, mot de passe partage rendu une seule fois et jamais stocke,
+etats, arret/demarrage, reparation, sauvegarde/restauration, bascule externe,
+Docker indisponible, carte du GUI et absence de secret dans le journal.
+"""
+
+import importlib.util
+import json
+import os
+import stat
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import fabsuite_keycloak as kc  # noqa: E402
+
+HTML = ROOT / "web" / "index.html"
+JS = ROOT / "web" / "js" / "app.js"
+COMPOSE = ROOT / "docker-compose.yml"
+HELPER = ROOT / "fabsuite-ubuntu.sh"
+
+
+class FakeRunner:
+    def __init__(self):
+        self.commandes = []
+        self.docker_ok = True
+        self.state = {"Status": "running"}
+        self.inspect_code = 0
+        self.compose_code = 0
+        self.exec_code = 0
+        self.dump = "-- PostgreSQL database dump\n-- ok\n"
+        self.sql_restores = []
+
+    def __call__(self, commande, stdin=None, cwd=None):
+        self.commandes.append((list(commande), stdin, cwd))
+        if commande[:2] == ["docker", "info"]:
+            return (0, "Client:\n Version: 27") if self.docker_ok else (
+                1,
+                "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",
+            )
+        if commande[:2] == ["docker", "inspect"]:
+            if self.inspect_code != 0:
+                return self.inspect_code, "No such object: fabsuite-keycloak"
+            return 0, json.dumps(self.state)
+        if "compose" in commande:
+            if "exec" in commande and "pg_dump" in commande:
+                return (0, self.dump) if self.compose_code == 0 else (1, "pg_dump KO")
+            if "exec" in commande and "psql" in commande:
+                self.sql_restores.append((commande, stdin))
+                return self.exec_code, "" if self.exec_code == 0 else "psql KO"
+            return self.compose_code, "compose ok" if self.compose_code == 0 else "compose KO"
+        if commande[:2] == ["docker", "logs"]:
+            return 0, "[keycloak] ligne recente"
+        return 0, ""
+
+
+class FakeHttp:
+    def __init__(self):
+        self.realm_existe = False
+        self.clients = {}
+        self.users = {}
+        self.appels = []
+        self.mot_de_passe_partage = ""
+        self.realm_payload = {}
+
+    def __call__(self, method, url, headers=None, data=None):
+        self.appels.append((method, url, data))
+        if url.endswith("/protocol/openid-connect/token"):
+            return 200, {"access_token": "jeton-test"}
+        if url.endswith("/partial-export?exportClients=true&exportGroupsAndRoles=true"):
+            return 200, {"realm": "fabsuite", "clients": [{"clientId": "fabhome"}]}
+        if url.endswith("/admin/realms") and method == "POST":
+            self.realm_existe = True
+            self.realm_payload = data
+            return 201, {}
+        if url.endswith("/admin/realms/fabsuite"):
+            if method == "GET":
+                return (200, {"realm": "fabsuite"}) if self.realm_existe else (404, {})
+            if method == "PUT":
+                self.realm_payload = data
+                return 204, {}
+        if "/clients?clientId=" in url and method == "GET":
+            client_id = url.split("clientId=", 1)[1]
+            return 200, [self.clients[client_id]] if client_id in self.clients else []
+        if url.endswith("/clients") and method == "POST":
+            self.clients[data["clientId"]] = {"id": "c-" + data["clientId"], **data}
+            return 201, {}
+        if "/clients/" in url and method == "PUT":
+            uuid = url.rsplit("/", 1)[1]
+            for client_id, client in self.clients.items():
+                if client["id"] == uuid:
+                    self.clients[client_id] = {**client, **data}
+                    return 204, {}
+        if "/users?exact=true&username=" in url and method == "GET":
+            username = url.split("username=", 1)[1]
+            return 200, [self.users[username]] if username in self.users else []
+        if url.endswith("/users") and method == "POST":
+            self.users[data["username"]] = {"id": "u-" + data["username"], **data}
+            return 201, {}
+        if "/reset-password" in url and method == "PUT":
+            self.mot_de_passe_partage = data.get("value", "")
+            return 204, {}
+        return 404, {}
+
+
+class BaseTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.install = Path(self._tmp.name) / "suite"
+        self.base = self.install / "keycloak"
+        self.base.mkdir(parents=True)
+        (self.install / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+        (self.install / ".env").write_text(
+            "FABSUITE_DOMAINE=lycee.example\nFABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
+        self.runner = FakeRunner()
+        self.http = FakeHttp()
+        self.sonde = [False]
+        self.gestion = kc.GestionnaireKeycloak(
+            self.base,
+            runner=self.runner,
+            http=self.http,
+            probe=lambda url: self.sonde[0],
+            sleep=lambda s: None,
+        )
+
+    def installer(self):
+        self.sonde[0] = True
+        reponse = self.gestion.installer()
+        self.assertTrue(reponse.get("ok"), reponse)
+        return reponse
+
+
+class ConfigurationTests(BaseTests):
+    def test_urls_de_retour_locales_et_https(self):
+        env = {
+            "FABSUITE_DOMAINE": "lycee.example",
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "6555",
+        }
+        env["TLS_HOST"] = "serveur.fablab"
+        urls = kc.urls_retour(env)
+        self.assertEqual(
+            set(urls),
+            {"fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"},
+        )
+        self.assertIn(
+            "http://serveur.fablab:5000/oidc/callback", urls["pretgo"]
+        )
+        self.assertIn("http://localhost:6555/oidc/callback", urls["fabtrack"])
+        self.assertIn("http://127.0.0.1:5000/oidc/callback", urls["pretgo"])
+        self.assertIn(
+            "https://fabtrack.lycee.example/oidc/callback", urls["fabtrack"]
+        )
+        self.assertIn(
+            "https://fabhome.lycee.example/oidc/callback", urls["fabhome"]
+        )
+
+    def test_sans_domaine_aucune_url_https(self):
+        urls = kc.urls_retour({})
+        for app_id, liste in urls.items():
+            with self.subTest(app=app_id):
+                self.assertTrue(all(uri.startswith("http://") for uri in liste))
+                self.assertTrue(any("localhost" in uri for uri in liste))
+
+
+class InstallationTests(BaseTests):
+    def test_installation_cree_realm_cinq_clients_et_compte_partage(self):
+        reponse = self.installer()
+
+        self.assertEqual(reponse["username"], "admin")
+        self.assertEqual(reponse["realm"], "fabsuite")
+        self.assertEqual(set(reponse["clients"]), {
+            "fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory",
+        })
+        mot_de_passe = reponse["password"]
+        self.assertTrue(mot_de_passe)
+        self.assertEqual(self.http.mot_de_passe_partage, mot_de_passe)
+        self.assertEqual(set(self.http.clients), {
+            "fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory",
+        })
+        fabtrack = self.http.clients["fabtrack"]
+        self.assertIn("http://localhost:5555/oidc/callback", fabtrack["redirectUris"])
+        self.assertIn(
+            "https://fabtrack.lycee.example/oidc/callback", fabtrack["redirectUris"]
+        )
+        self.assertEqual(fabtrack["secret"], self.gestion.charger_config()["clients"]["fabtrack"]["secret"])
+        self.assertTrue(fabtrack["secret"])
+        self.assertTrue(self.gestion.config_path.is_file())
+        # Secrets conserves en 0600, mot de passe partage jamais sur disque.
+        if os.name != "nt":
+            mode = stat.S_IMODE(self.gestion.config_path.stat().st_mode)
+            self.assertEqual(mode, 0o600)
+        contenu = self.gestion.config_path.read_text(encoding="utf-8")
+        self.assertNotIn(mot_de_passe, contenu)
+        self.assertNotIn(mot_de_passe, (self.install / ".env").read_text(encoding="utf-8"))
+        # Conteneurs demarres avec le profil keycloak et le fichier d'env.
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(any("--profile keycloak up -d keycloak-db keycloak" in c for c in commandes))
+        self.assertTrue(all("--env-file" in c for c in commandes if " compose " in c))
+        self.assertEqual(self.http.realm_payload.get("sslRequired"), "none")
+
+    def test_deux_installations_conservent_les_secrets_existants(self):
+        self.installer()
+        premier = self.gestion.charger_config()
+        self.sonde[0] = True
+        self.gestion.installer(reinstall=True)
+        second = self.gestion.charger_config()
+        self.assertEqual(
+            premier["clients"]["fabhome"]["secret"],
+            second["clients"]["fabhome"]["secret"],
+        )
+        self.assertEqual(
+            premier["console_admin"]["password"],
+            second["console_admin"]["password"],
+        )
+
+    def test_docker_indisponible_code_2_et_message_clair(self):
+        self.runner.docker_ok = False
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.installer()
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("Docker indisponible", str(ctx.exception))
+        # Aucun conteneur n'a ete lance.
+        self.assertFalse(any("up -d" in " ".join(c[0]) for c in self.runner.commandes))
+
+    def test_cli_docker_indisponible_sort_en_2_avec_json(self):
+        # Le CLI complet, sur un dossier temporaire avec un faux docker.
+        faux_bin = Path(self._tmp.name) / "bin"
+        faux_bin.mkdir()
+        if os.name != "nt":
+            docker = faux_bin / "docker"
+            docker.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            docker.chmod(0o755)
+        env = dict(os.environ)
+        env["PATH"] = str(faux_bin) + os.pathsep + env.get("PATH", "")
+        import subprocess
+
+        resultat = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "fabsuite_keycloak.py"),
+                "--base",
+                str(self.base),
+                "--env-file",
+                str(self.install / ".env"),
+                "install",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+        )
+        self.assertEqual(resultat.returncode, 2, resultat.stdout + resultat.stderr)
+        self.assertIn("[keycloak] JSON: ", resultat.stdout)
+        donnees = json.loads(resultat.stdout.split("[keycloak] JSON: ", 1)[1].splitlines()[0])
+        self.assertFalse(donnees["ok"])
+        self.assertIn("Docker indisponible", donnees["error"])
+
+
+class EtatActionsTests(BaseTests):
+    def test_etats_arrete_demarrage_pret_erreur(self):
+        self.sonde[0] = False
+        self.runner.inspect_code = 1
+        self.assertEqual(self.gestion.etat()["etat"], "arrete")
+
+        self.runner.inspect_code = 0
+        self.runner.state = {"Status": "running"}
+        self.sonde[0] = False
+        self.assertEqual(self.gestion.etat()["etat"], "demarrage")
+
+        self.sonde[0] = True
+        self.assertEqual(self.gestion.etat()["etat"], "pret")
+
+        self.runner.state = {"Status": "exited"}
+        self.assertEqual(self.gestion.etat()["etat"], "erreur")
+
+        # Docker injoignable : erreur, pas « arrete ».
+        self.runner.inspect_code = 1
+        sortie_origine = self.runner.__call__
+
+        def inspect_daemon_ko(commande, stdin=None, cwd=None):
+            if commande[:2] == ["docker", "inspect"]:
+                return 1, "Cannot connect to the Docker daemon at unix:///var/run/docker.sock"
+            return sortie_origine(commande, stdin=stdin, cwd=cwd)
+
+        self.gestion.runner = inspect_daemon_ko
+        etat = self.gestion.etat()
+        self.assertEqual(etat["etat"], "erreur")
+        self.assertIn("Docker indisponible", etat["message"])
+
+    def test_arret_puis_demarrage(self):
+        self.installer()
+        self.sonde[0] = True
+        arret = self.gestion.arreter()
+        self.assertTrue(arret["ok"])
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(any("--profile keycloak stop keycloak keycloak-db" in c for c in commandes))
+        self.sonde[0] = True
+        demarrage = self.gestion.demarrer()
+        self.assertTrue(demarrage["ok"])
+
+    def test_reparation_verifie_sans_changer_le_mot_de_passe(self):
+        self.installer()
+        ancien = self.http.mot_de_passe_partage
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(len(reponse["clients"]), 5)
+        self.assertEqual(self.http.mot_de_passe_partage, ancien)
+
+    def test_changement_mot_de_passe_partage_une_seule_fois(self):
+        self.installer()
+        ancien = self.http.mot_de_passe_partage
+        self.sonde[0] = True
+        reponse = self.gestion.reinitialiser_mot_de_passe()
+        self.assertTrue(reponse["ok"])
+        self.assertNotEqual(reponse["password"], ancien)
+        self.assertEqual(self.http.mot_de_passe_partage, reponse["password"])
+        contenu = self.gestion.config_path.read_text(encoding="utf-8")
+        self.assertNotIn(reponse["password"], contenu)
+
+    def test_journal_recent(self):
+        self.installer()
+        reponse = self.gestion.journal(50)
+        self.assertTrue(reponse["ok"])
+        self.assertIn("ligne recente", reponse["log"])
+
+    def test_mise_a_jour_pull_puis_up(self):
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.mettre_a_jour("26.1")
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["version"], "26.1")
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(any("pull keycloak keycloak-db" in c for c in commandes))
+
+
+class ExterneEtSauvegardeTests(BaseTests):
+    def test_bascule_externe_conserve_le_secret_sans_le_reafficher(self):
+        reponse = self.gestion.basculer_externe(
+            "https://kc.exemple.org/", "lycee", "fabhome", "secret-tres-long"
+        )
+        self.assertTrue(reponse["ok"])
+        etat = self.gestion.etat()
+        self.assertEqual(etat["etat"], "pret")
+        self.assertEqual(etat["mode"], "externe")
+        self.assertEqual(etat["console_url"], "https://kc.exemple.org")
+        self.assertEqual(etat["client_id"], "fabhome")
+        self.assertTrue(etat["secret_configure"])
+        self.assertNotIn("secret-tres-long", json.dumps(etat))
+        contenu = self.gestion.config_path.read_text(encoding="utf-8")
+        self.assertIn("secret-tres-long", contenu)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(self.gestion.config_path.stat().st_mode), 0o600)
+
+    def test_bascule_externe_refuse_les_champs_vides(self):
+        for args in (
+            ("ftp://x", "r", "c", "s"),
+            ("https://x", "", "c", "s"),
+            ("https://x", "r", "", "s"),
+            ("https://x", "r", "c", ""),
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(kc.KeycloakError) as ctx:
+                    self.gestion.basculer_externe(*args)
+                self.assertEqual(ctx.exception.code, 2)
+
+    def test_backup_exporte_base_et_realm(self):
+        self.installer()
+        dest = self.base / "backup"
+        reponse = self.gestion.exporter_sauvegarde()
+        self.assertTrue(reponse["ok"])
+        self.assertIn("base.sql", reponse["base"])
+        self.assertIn("realm-export.json", reponse["realm"])
+        self.assertIn("PostgreSQL database dump", (dest / "base.sql").read_text(encoding="utf-8"))
+        realm = json.loads((dest / "realm-export.json").read_text(encoding="utf-8"))
+        self.assertEqual(realm["realm"], "fabsuite")
+
+    def test_restore_rejoue_base_puis_reconcilie(self):
+        source = Path(self._tmp.name) / "sauvegarde"
+        source.mkdir()
+        (source / "base.sql").write_text("-- dump\nSELECT 1;\n", encoding="utf-8")
+        (source / "realm-export.json").write_text('{"realm": "fabsuite"}', encoding="utf-8")
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.restaurer(source)
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(self.http.mot_de_passe_partage, self.http.mot_de_passe_partage)
+        # Le dump est passé par stdin de psql.
+        self.assertTrue(any("-- dump" in (stdin or "") for _, stdin in self.runner.sql_restores))
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(any("stop keycloak" in c for c in commandes))
+
+    def test_restore_refuse_dossier_sans_sauvegarde(self):
+        vide = Path(self._tmp.name) / "vide"
+        vide.mkdir()
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.restaurer(vide)
+        self.assertEqual(ctx.exception.code, 2)
+
+
+class ComposeEtHelperTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compose = COMPOSE.read_text(encoding="utf-8")
+        cls.helper = HELPER.read_text(encoding="utf-8")
+
+    def test_compose_keycloak_et_postgres_avec_volumes(self):
+        for attendu in (
+            "keycloak-db:",
+            "keycloak:",
+            'profiles: ["keycloak"]',
+            "postgres:16-alpine",
+            "quay.io/keycloak/keycloak:26.0",
+            "keycloak_db:/var/lib/postgresql/data",
+            "keycloak_data:/opt/keycloak/data",
+            "condition: service_healthy",
+            "KC_DB: postgres",
+            "KC_BOOTSTRAP_ADMIN_USERNAME",
+        ):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, self.compose)
+        self.assertIn("keycloak_db:", self.compose.split("volumes:", 1)[-1])
+        self.assertIn("keycloak_data:", self.compose.split("volumes:", 1)[-1])
+
+    def test_helper_expose_les_commandes_keycloak(self):
+        for action in (
+            "keycloak-status",
+            "keycloak-install",
+            "keycloak-reinstall",
+            "keycloak-start",
+            "keycloak-stop",
+            "keycloak-repair",
+            "keycloak-reset-password",
+            "keycloak-backup",
+            "keycloak-restore",
+            "keycloak-update",
+            "keycloak-logs",
+            "keycloak-external",
+        ):
+            with self.subTest(action=action):
+                self.assertIn(action, self.helper)
+        self.assertIn("run_keycloak_backup_export", self.helper)
+        self.assertIn('FabSuite|keycloak|', self.helper)
+        self.assertIn("--secret-stdin", self.helper)
+
+
+class GuiCarteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.js = JS.read_text(encoding="utf-8")
+        cls.texte = __import__("html").unescape(cls.html)
+
+    def test_carte_dans_l_interface_avancee_seulement(self):
+        debut_simple = self.html.index('id="simpleShell"')
+        debut_avance = self.html.index('id="appShell"')
+        position = self.html.index('id="keycloakCard"')
+        self.assertLess(debut_simple, debut_avance)
+        self.assertGreater(position, debut_avance)
+        self.assertNotIn('id="keycloakCard"', self.html[debut_simple:debut_avance])
+
+    def test_textes_et_regle_anti_conflit(self):
+        self.assertIn("Connexion (Keycloak)", self.texte)
+        self.assertIn("il ne définit aucun droit", self.texte)
+        self.assertIn("FabHome garde les profils", self.texte)
+        self.assertIn("ne sont pas encore branchées", self.texte)
+        self.assertIn("compte de secours restent inchangés", self.texte)
+
+    def test_champs_et_boutons_presents(self):
+        for identifiant in (
+            "keycloakStateBadge", "keycloakRefresh", "keycloakMessage",
+            "keycloakMode", "keycloakConsole", "keycloakRealm",
+            "keycloakInstall", "keycloakReinstall", "keycloakStart",
+            "keycloakStop", "keycloakRepair", "keycloakResetPassword",
+            "keycloakBackup", "keycloakRestore", "keycloakUpdate",
+            "keycloakVersion", "keycloakLogs", "keycloakStatus",
+            "keycloakPasswordZone", "keycloakPasswordValue",
+            "keycloakPasswordUser", "keycloakClients", "keycloakLog",
+            "keycloakExternalZone", "keycloakExternalUrl",
+            "keycloakExternalRealm", "keycloakExternalClient",
+            "keycloakExternalSecret", "keycloakExternalSwitch",
+        ):
+            with self.subTest(identifiant=identifiant):
+                self.assertIn(f'id="{identifiant}"', self.html)
+
+    def test_javascript_appelle_le_backend_et_affiche_le_mot_de_passe(self):
+        for fonction in ("eel.keycloak_state", "eel.keycloak_action"):
+            self.assertIn(fonction, self.js)
+        self.assertIn("Mot de passe du compte partagé, affiché une seule fois", self.texte)
+        for action in ("install", "reinstall", "start", "stop", "repair",
+                       "reset_password", "backup", "restore", "update", "logs", "external"):
+            with self.subTest(action=action):
+                self.assertIn(f'"{action}"', self.js)
+        self.assertIn("keycloakExternalSecret", self.js)
+        self.assertIn("secretChamp.value = \"\"", self.js)
+
+
+class BackendTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if "eel" not in sys.modules:
+            eel_stub = types.ModuleType("eel")
+            eel_stub.expose = lambda fonction: fonction
+            sys.modules["eel"] = eel_stub
+        if "paramiko" not in sys.modules:
+            sys.modules["paramiko"] = types.ModuleType("paramiko")
+        nom = "_gui_keycloak"
+        spec = importlib.util.spec_from_file_location(nom, ROOT / "fabsuite_ssh_gui.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[nom] = module
+        spec.loader.exec_module(module)
+        cls.gui = module
+
+    def setUp(self):
+        self.backend = self.gui.FabSuiteBackend()
+        self.backend.state["host"] = "192.168.1.50"
+        self.backend.state["remote_dir"] = "/opt/fabsuite"
+        self.backend.state["repo_url"] = self.gui.DEFAULT_MONOREPO_URL
+        self.commandes = []
+        self.logs = []
+        self.sortie = (
+            "[keycloak] JSON: "
+            + json.dumps({
+                "ok": True, "etat": "pret", "mode": "local",
+                "port": "8080", "realm": "fabsuite", "clients": [],
+            })
+        )
+        self.code = 0
+        self.backend._is_local_mode = lambda: False
+        self.backend._require_connection = lambda: None
+        self.backend._ensure_remote_helper_ready = lambda: None
+        self.backend._log = lambda message: self.logs.append(message)
+        self.backend._exec_remote_capture = self._capture
+
+    def _capture(self, commande, **kwargs):
+        self.commandes.append((commande, kwargs))
+        return self.code, self.sortie
+
+    def test_state_ajoute_adresse_console_du_serveur(self):
+        reponse = self.backend.keycloak_state()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["console_url"], "http://192.168.1.50:8080")
+
+    def test_install_envoie_la_commande_helper(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True, "password": "genere-Secret_123", "username": "admin",
+        })
+        reponse = self.backend.keycloak_action("install", {})
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "genere-Secret_123")
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-install", commande)
+        self.assertFalse(kwargs["log_output"])
+        self.assertEqual(kwargs["timeout_sec"], 900)
+        self.assertNotIn("genere-Secret_123", " ".join(self.logs))
+
+    def test_mot_de_passe_partage_n_est_pas_journalise(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True, "password": "genere-Secret_999", "username": "admin",
+        })
+        reponse = self.backend.keycloak_action("reset_password", {})
+        self.assertEqual(reponse["password"], "genere-Secret_999")
+        self.assertNotIn("genere-Secret_999", " ".join(self.logs))
+        self.assertIn("keycloak-reset-password", self.commandes[0][0])
+
+    def test_bascule_externe_secret_en_stdin_jamais_dans_la_commande(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({"ok": True, "mode": "externe"})
+        reponse = self.backend.keycloak_action("external", {
+            "url": "https://kc.exemple.org",
+            "realm": "lycee",
+            "client_id": "fabhome",
+            "secret": "TopSecret-42",
+        })
+        self.assertTrue(reponse["ok"])
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-external", commande)
+        self.assertIn("--secret-stdin", commande)
+        self.assertIn("--url https://kc.exemple.org", commande)
+        self.assertIn("--realm lycee", commande)
+        self.assertIn("--client-id fabhome", commande)
+        self.assertNotIn("TopSecret-42", commande)
+        self.assertEqual(kwargs["stdin_data"], "TopSecret-42\n")
+        self.assertFalse(kwargs["log_output"])
+        self.assertNotIn("TopSecret-42", " ".join(self.logs))
+
+    def test_bascule_externe_refuse_sans_secret(self):
+        reponse = self.backend.keycloak_action("external", {
+            "url": "https://kc.exemple.org", "realm": "lycee",
+            "client_id": "fabhome", "secret": "",
+        })
+        self.assertFalse(reponse["ok"])
+        self.assertEqual(self.commandes, [])
+
+    def test_version_invalide_refusee_avant_appel(self):
+        reponse = self.backend.keycloak_action("update", {"version": "26; rm -rf /"})
+        self.assertFalse(reponse["ok"])
+        self.assertEqual(self.commandes, [])
+
+    def test_docker_indisponible_remonte_code_2(self):
+        self.code = 2
+        self.sortie = (
+            "[keycloak] ERREUR: Docker indisponible : le daemon ne repond pas.\n"
+            '[keycloak] JSON: {"ok": false, "error": "Docker indisponible : le daemon ne repond pas.", "code": 2}'
+        )
+        reponse = self.backend.keycloak_action("start", {})
+        self.assertFalse(reponse["ok"])
+        self.assertIn("Docker indisponible", reponse["error"])
+        self.assertEqual(reponse["code"], 2)
+
+    def test_sortie_illisible_explique(self):
+        self.code = 127
+        self.sortie = "bash: python3: command not found"
+        reponse = self.backend._parse_keycloak_output(self.sortie, self.code)
+        self.assertFalse(reponse["ok"])
+        self.assertIn("absent", reponse["error"])
+
+    def test_action_inconnue_refusee(self):
+        reponse = self.backend.keycloak_action("rm", {})
+        self.assertFalse(reponse["ok"])
+        self.assertEqual(self.commandes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
