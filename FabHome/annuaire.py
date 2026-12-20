@@ -319,7 +319,6 @@ def rename_type(code, libelle):
 # ── Profils et autorisations ──────────────────────────────────
 
 FULL_ACCESS_PROFILE = annuaire_catalogue.FULL_ACCESS_PROFILE_CODE
-DEFAULT_PROFILE = annuaire_catalogue.DEFAULT_PROFILE_CODE
 ACTION_SECTIONS = annuaire_catalogue.ACTION_SECTIONS
 
 

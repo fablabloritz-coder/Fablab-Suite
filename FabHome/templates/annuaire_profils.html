@@ -26,11 +26,11 @@
                 <input type="hidden" name="action" value="creer_profil">
                 <div class="lz-field">
                     <label for="ann-new-profil-nom">Nom du profil <span class="ann-required">*</span></label>
-                    <input id="ann-new-profil-nom" name="nom" type="text" maxlength="120" required autocomplete="off">
+                    <input id="ann-new-profil-nom" name="nom" type="text" maxlength="120" required autocomplete="off" value="{{ nouveau_nom }}">
                 </div>
                 <div class="lz-field">
                     <label for="ann-new-profil-desc">Description courte</label>
-                    <input id="ann-new-profil-desc" name="description" type="text" maxlength="300" autocomplete="off">
+                    <input id="ann-new-profil-desc" name="description" type="text" maxlength="300" autocomplete="off" value="{{ nouveau_desc }}">
                 </div>
                 <button class="btn btn-sm btn-primary" type="submit">
                     <i class="bi bi-check2" aria-hidden="true"></i> Créer le profil
@@ -206,7 +206,7 @@
                 <label for="ann-assign-human">Ajouter une personne à ce profil</label>
                 <select id="ann-assign-human" name="human_id" required>
                     {% for human in autres_humains %}
-                    <option value="{{ human.id }}">{{ human.nom }}{% if human.prenom %} {{ human.prenom }}{% endif %} ({{ human.id }}) — {{ human.profil_nom if human.profil_nom else 'aucun profil' }}</option>
+                    <option value="{{ human.id }}">{{ human.nom }}{% if human.prenom %} {{ human.prenom }}{% endif %} ({{ human.id }}) — {{ human.profil_nom if human.profil_nom else 'aucun profil' }}{% if human.statut == 'archive' %} (archivé){% endif %}</option>
                     {% endfor %}
                 </select>
                 <button class="btn btn-sm btn-outline-secondary" type="submit">

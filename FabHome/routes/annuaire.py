@@ -237,12 +237,14 @@ def annee():
 def profils():
     error = ''
     selected = (request.args.get('profil') or '').strip()
+    nouveau_nom = ''
+    nouveau_desc = ''
     if request.method == 'POST':
         action = request.form.get('action', '')
         if action == 'creer_profil':
-            code, err = annuaire.create_profil(
-                request.form.get('nom', ''),
-                request.form.get('description', ''))
+            nouveau_nom = request.form.get('nom', '')
+            nouveau_desc = request.form.get('description', '')
+            code, err = annuaire.create_profil(nouveau_nom, nouveau_desc)
             if code:
                 return redirect(url_for(
                     'annuaire.profils', profil=code, ok='Profil créé.'))
@@ -314,6 +316,8 @@ def profils():
             personnes=personnes,
             autres_humains=autres,
             nouveau=nouveau,
+            nouveau_nom=nouveau_nom,
+            nouveau_desc=nouveau_desc,
             total_actions=len(annuaire.catalogue_actions()),
             annuaire_full_profile=annuaire.FULL_ACCESS_PROFILE,
             error=error,

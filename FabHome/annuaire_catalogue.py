@@ -170,7 +170,6 @@ ACTION_BY_ID = {entry[1]: entry for entry in ACTION_CATALOG}
 
 DEFAULT_PROFILE_CODE = 'lecteur'
 FULL_ACCESS_PROFILE_CODE = 'administrateur'
-SYSTEM_PROFILE_CODES = (FULL_ACCESS_PROFILE_CODE, DEFAULT_PROFILE_CODE)
 
 # Profils proposés à la première migration. ``droits=None`` = toutes les
 # actions du catalogue (Administrateur).
@@ -259,8 +258,7 @@ DEFAULT_PROFILES = (
         'code': 'lecteur',
         'nom': 'Lecteur',
         'description': "Consultation seule : voir l'Annuaire et les "
-                       "applications, sans aucune modification. Profil "
-                       "de repli quand aucun autre profil n'est attribué.",
+                       "applications, sans aucune modification.",
         'systeme': True,
         'droits': (
             'annuaire.consulter', 'fabhome.dashboard.use', 'pretgo.consulter',

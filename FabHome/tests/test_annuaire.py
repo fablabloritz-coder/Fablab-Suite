@@ -941,6 +941,26 @@ class AnnuaireTests(unittest.TestCase):
         rows = self.annuaire.get_humains_for_apps()
         self.assertEqual(rows[0]['profil_code'], 'enseignant')
         self.assertEqual(rows[0]['profil_nom'], 'Enseignant')
+        # Un import CSV qui met à jour la fiche n'efface pas son profil.
+        csv_text = self._csv([self._row(
+            human_id, nom='Durand', prenom='Luc', type_='enseignant',
+            note='mise à jour import')])
+        applied = self.annuaire.apply_import(csv_text)
+        self.assertTrue(applied['applied'])
+        self.assertEqual(
+            self.annuaire.get_humain(human_id)['profil_code'], 'enseignant')
+        # Profil orphelin (supprimé à la main) et personne inconnue :
+        # aucun droit, sans erreur.
+        conn = self.models.get_db()
+        conn.execute(
+            "UPDATE annuaire_humains SET profil_code='disparu' WHERE id=?",
+            (human_id,))
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.annuaire.get_human_rights(human_id), [])
+        self.assertFalse(self.annuaire.has_right(human_id, 'annuaire.consulter'))
+        self.assertEqual(self.annuaire.get_human_rights('h-9999'), [])
+        self.assertFalse(self.annuaire.has_right('h-9999', 'annuaire.consulter'))
 
     def test_actions_inconnues_traitees_proprement(self):
         conn = self.models.get_db()
