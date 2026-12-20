@@ -390,7 +390,17 @@ compte. Le compte jetable a été supprimé après l'essai. Le mode secours a é
 essayé sur les deux applications pendant un arrêt bref du Keycloak partagé :
 bandeau « Mode secours » et formulaire local affichés, puis retour automatique
 en mode SSO au redémarrage ; les écrans ont été capturés dans un Chromium
-headless. L'essai n'a pas retesté FabHome, FabTrack et PretGo, ni le
-rattachement de la fiche de l'Annuaire, l'attribution des étapes, prêts et
-checklists, le compte `admin` partagé ni la bascule vers l'URL publique : ces
-points restent à vérifier sur la machine.
+headless. Un essai réel de l'étape 4 sur FabHome (bêta, commit `bf4f564`) a
+ensuite créé un compte Keycloak jetable par l'API Admin, vérifié l'avertissement
+« compte sans personne rattachée » à la connexion SSO, créé une personne
+jetable dans l'Annuaire, rattaché le compte par l'écran, lu sur la fiche et
+l'API le profil `Lecteur` et les droits qui en découlent, confirmé par l'audit
+qu'une seconde connexion SSO retrouvait la fiche par `sub`, détaché le compte,
+puis supprimé la personne et le compte jetables et contrôlé leur absence. La
+première installation bêta a révélé un ordre `chmod`/`chown` incorrect dans le
+point d'entrée FabHome (absence de `CAP_FOWNER`), corrigé par la PR #458. Les
+captures de l'étape 4 sont des rendus Chromium headless locaux en mode simulé et
+Keycloak injoignable ; aucun clic dans un vrai navigateur n'a été fait pour ces
+écrans. L'essai n'a pas retesté FabTrack et PretGo, ni l'attribution des étapes,
+prêts et checklists, le compte `admin` partagé ni la bascule vers l'URL
+publique : ces points restent à vérifier sur la machine.

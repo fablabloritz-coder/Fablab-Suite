@@ -4,6 +4,32 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Annuaire FabHome : comptes Keycloak rattachés en lecture seule (FabHome 1.52.0, interface 2.65 et helper v49 inchangés)
+
+**Objectif** : étape 4 du chantier SSO sur `beta` uniquement : rattacher les profils et droits de l'Annuaire FabHome aux comptes Keycloak, en lecture seule, sans toucher aux quatre autres apps ni à `/app/comptoir`.
+
+**Fait**
+- `FabHome/keycloak_comptes.py` : lecture seule de la liste des comptes par l'API Admin Keycloak avec le compte de service `console_admin` de `keycloak/config.json` monté en lecture seule dans `/keycloak` (copie mémoire par l'entrypoint), cache 15 s, timeout 3 s, pagination, mode simulé `FABSUITE_KEYCLOAK_COMPTES_MODE=simule` (JSON, fichier ou comptes de démo). Aucune création, modification ou suppression de compte depuis FabHome ; seuls `sub`, `username`, nom, courriel et état activé sont conservés, aucun secret n'est affiché ni journalisé.
+- Schéma FabHome 2026122003 : colonnes `annuaire_humains.keycloak_sub` (index unique partiel sur les valeurs non vides) et `keycloak_username`, migration idempotente dans la chaîne existante.
+- Annuaire : champ « Compte Keycloak » par personne avec recherche, rattacher/détacher, fiche avec profil et droits détaillés, avertissement visible quand un compte Keycloak n'est rattaché à personne, personnes extérieures sans compte toujours listées. Si Keycloak ne répond pas, l'écran reste lisible, les rattachements enregistrés s'affichent et l'édition est désactivée avec explication ; les POST sont refusés.
+- SSO FabHome : rattachement de la fiche uniquement par `keycloak_sub`, jamais par courriel ; `oidc_annuaire_rattache` et `oidc_profil` vides pour un compte non rattaché, avec bandeau d'avertissement. Les profils et cases de droits restent dans `annuaire_profils_autorisations`, `annuaire_profils_droits` et `profil_code`.
+- Composes racine et FabHome, `entrypoint.sh`, `.env.example`, `fabsuite-ubuntu.env.example`, README, `docs/KEYCLOAK.md`, `docs/IDENTITY.md` ; version FabHome 1.52.0 et notes/changelog générés (79 entrées conservées).
+- PR #457 fusionnée (`0140376`) ; la première installation bêta a échoué sur l'ordre `chmod`/`chown` du point d'entrée (pas de `CAP_FOWNER`), corrigé par la PR #458 fusionnée (`bf4f564`).
+- Bêta `servlefchr` : `FABSUITE_KEYCLOAK_DIR=/home/steven/fablab-suite/keycloak` ajouté au `.env`, `prepare` puis `install` au commit `bf4f564` ; stable `~/fablab-suite` non modifiée. Interface et helper inchangés.
+
+**Vérifié**
+- Tests ciblés FabHome (`test_keycloak_comptes`, `test_annuaire`, `test_oidc_sso`) : 72 tests OK. Suite FabHome complète : 416 tests, 7 échecs environnementaux préexistant hors diff sous Windows (`psutil` absent, socket agent Unix, détection port occupé). `py_compile`, `node --check`, `git diff --check`, `changelog_gen --check`, `release_notes_gen --check` OK. Contrat `fabsuite_core` non modifié ; l'échec local de hash SHA256 vient des fins de ligne CRLF du checkout Windows (les cinq copies sont identiques).
+- Les 8 checks GitHub sont verts sur les PR #457 et #458.
+- Bêta : cinq apps et agent sains, `http://127.0.0.1` 3101/5655/5100/5680/5690 en HTTP 200 ; stable toujours saine. Captures Chromium headless locales de la liste et de la fiche en mode simulé et Keycloak injoignable : champ de recherche, comptes liés/non liés, avertissement sans personne, profil et droits, champs désactivés et message lisible quand Keycloak est arrêté.
+- Essai réel bêta avec un compte Keycloak et une personne `h-0001` jetables : connexion SSO non rattachée avec avertissement, création de la personne, rattachement par l'écran, profil `Lecteur` et droits lus sur la fiche et l'API, seconde connexion SSO confirmée rattachée par `sub` dans l'audit, détachement (profil conservé, avertissement revenu), puis suppression des deux éléments et contrôle d'absence (API 404, base 0 personne, compte Keycloak HTTP 404). Aucun secret affiché.
+
+**Limites**
+- Les captures sont des rendus Chromium headless locaux ; aucun clic dans un vrai navigateur n'a été fait pour les écrans de l'étape 4. L'essai réel bêta a utilisé des requêtes HTTP et SSO réelles contre FabHome et Keycloak, pas une navigation cliquée.
+- La personne jetable a été supprimée directement en base bêta (l'Annuaire ne propose pas de suppression de fiche), après détachement.
+- FabTrack, PretGo, le compte `admin` partagé et la bascule vers l'URL publique n'ont pas été retestés dans ce tour.
+
+**Prochaine action** : Steven ouvre `/annuaire` et une fiche sur la bêta dans son navigateur pour valider visuellement le champ « Compte Keycloak », puis rattache ses comptes réels ; il peut aussi faire tourner le mot de passe de la console Keycloak par prudence (voir compte rendu).
+
 ## 2026-12-20 — FabBoard et FabInventory sur Keycloak via le socle OIDC commun (interface 2.65, helper v49)
 
 **Objectif** : terminer l'étape 3b du chantier SSO en branchant FabBoard et FabInventory sur le même socle Keycloak/OIDC que FabHome, FabTrack et PretGo, sur `beta` uniquement.
