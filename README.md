@@ -411,6 +411,23 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.62 (2026-12-20)
+
+La carte Keycloak distingue clairement les deux comptes. « Console
+d'administration Keycloak : kcadmin » avec l'adresse de la console d'un côté,
+« Compte partagé des applications : admin » de l'autre. Le mot de passe de la
+console (`kcadmin`, realm `master`), conservé dans `keycloak/config.json` sur le
+serveur, s'affiche et se copie depuis la carte, sans terminal et sans jamais
+passer par le journal. Le bouton « Réinitialiser le mot de passe de la console »
+en génère un nouveau via l'API Admin et l'affiche une seule fois, sans changer
+le realm `fabsuite`, les cinq clients ni le compte partagé `admin`. Le helper
+passe en v46 avec les actions `keycloak-console-password` et
+`keycloak-console-reset-password`. Sur `servlefchr`, la connexion au realm
+`master` avec `kcadmin` et `console_admin.password` a été confirmée en lecture
+seule ; `admin` y est refusé, comme attendu. L'interface passe en v2.62
+(20/12/2026) ; le schéma du cache reste 62. Aucune des cinq applications ne
+change.
+
 ### Interface du GUI — v2.61 (2026-12-20)
 
 La console Keycloak s'ouvre désormais sur l'adresse locale affichée par la carte

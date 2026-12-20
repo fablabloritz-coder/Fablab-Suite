@@ -23,6 +23,8 @@ Usage :
     python3 fabsuite_keycloak.py status
     python3 fabsuite_keycloak.py install|reinstall|start|stop|repair
     python3 fabsuite_keycloak.py reset-password
+    python3 fabsuite_keycloak.py console-password
+    python3 fabsuite_keycloak.py console-reset-password
     python3 fabsuite_keycloak.py backup-export [--dest DIR]
     python3 fabsuite_keycloak.py restore --from DIR
     python3 fabsuite_keycloak.py update [--version 26.0]
@@ -736,6 +738,9 @@ class GestionnaireKeycloak:
                 "mode": "externe",
                 "installe": True,
                 "console_url": externe.get("url", ""),
+                "console_username": "",
+                "console_password_configure": False,
+                "shared_username": "",
                 "realm": externe.get("realm", ""),
                 "client_id": externe.get("client_id", ""),
                 "secret_configure": bool(externe.get("secret")),
@@ -768,6 +773,14 @@ class GestionnaireKeycloak:
             ),
             "console_note": self._note_console(env, realm, a_reappliquer),
             "config_a_reappliquer": a_reappliquer,
+            "console_username": (
+                (config.get("console_admin") or {}).get("username")
+                or ADMIN_CONSOLE_DEFAUT
+            ),
+            "console_password_configure": bool(
+                (config.get("console_admin") or {}).get("password")
+            ),
+            "shared_username": ADMIN_PARTAGE,
             "clients": self._clients_publics(config, env),
             "message": "",
         }
@@ -1168,6 +1181,7 @@ class GestionnaireKeycloak:
             "ok": True,
             "password": mot_de_passe,
             "username": ADMIN_PARTAGE,
+            "password_target": "shared",
             "realm": info["realm"],
             "clients": info["clients"],
             "console_url": self._url_interne(),
@@ -1271,8 +1285,106 @@ class GestionnaireKeycloak:
             "ok": True,
             "password": mot_de_passe,
             "username": ADMIN_PARTAGE,
+            "password_target": "shared",
             "message": (
                 "Mot de passe du compte partage change. Il est affiche une seule fois."
+            ),
+        }
+
+    def mot_de_passe_console(self) -> dict:
+        """Rend le compte et le mot de passe de la console (jamais journalises).
+
+        Le mot de passe vient de ``config.json`` (0600) : il ouvre la console
+        d'administration du realm ``master`` (compte ``kcadmin``). Il est rendu
+        a la demande au GUI et n'est jamais ecrit dans le journal.
+        """
+        config = self.charger_config()
+        if (config.get("external") or {}).get("url"):
+            raise KeycloakError(
+                "Keycloak externe : la console est celle de ton fournisseur, "
+                "pas le compte local."
+            )
+        console = config.get("console_admin") or {}
+        username = console.get("username") or ADMIN_CONSOLE_DEFAUT
+        password = console.get("password") or ""
+        if not password:
+            raise KeycloakError(
+                "Aucun mot de passe de console enregistre. Clique sur "
+                "« Reinitialiser le mot de passe de la console ».",
+                code=2,
+            )
+        return {
+            "ok": True,
+            "username": username,
+            "password": password,
+            "password_target": "console",
+            "message": (
+                "Mot de passe de la console Keycloak (compte "
+                f"{username}, realm master)."
+            ),
+        }
+
+    def reinitialiser_mot_de_passe_console(self) -> dict:
+        """Change le mot de passe de la console via l'API Admin (realm master).
+
+        Seul le compte ``kcadmin`` du realm ``master`` change : le realm
+        ``fabsuite``, les cinq clients, leurs secrets et le compte partage
+        ``admin`` ne sont pas touches. Le nouveau mot de passe est conserve
+        dans ``config.json`` (0600) et dans l'environnement, et rendu une fois.
+        """
+        self._verifier_docker()
+        config = self.charger_config()
+        if (config.get("external") or {}).get("url"):
+            raise KeycloakError(
+                "Keycloak externe : change le mot de passe dans ton fournisseur, "
+                "pas depuis ce bouton."
+            )
+        self._attendre_pret(essais=5, delai=1.0)
+        console = config.get("console_admin") or {}
+        username = console.get("username") or ADMIN_CONSOLE_DEFAUT
+        token = self._token(config)
+        code, utilisateurs = self._admin(
+            token,
+            "GET",
+            "/master/users?exact=true&username=" + urllib.parse.quote(username),
+        )
+        if code != 200 or not isinstance(utilisateurs, list) or not utilisateurs:
+            raise KeycloakError(
+                f"Compte de console {username} introuvable dans le realm master "
+                f"(HTTP {code})."
+            )
+        uuid = str(utilisateurs[0].get("id") or "")
+        nouveau = generer_mot_de_passe()
+        code, _ = self._admin(
+            token,
+            "PUT",
+            "/master/users/" + urllib.parse.quote(uuid) + "/reset-password",
+            {"type": "password", "value": nouveau, "temporary": False},
+        )
+        if code not in (200, 204):
+            raise KeycloakError(
+                f"Changement du mot de passe de la console refuse (HTTP {code})."
+            )
+        console["username"] = username
+        console["password"] = nouveau
+        config["console_admin"] = console
+        self.sauver_config(config)
+        ecrire_env(
+            self.env_file,
+            {
+                "KEYCLOAK_ADMIN_USERNAME": username,
+                "KEYCLOAK_ADMIN_PASSWORD": nouveau,
+            },
+        )
+        return {
+            "ok": True,
+            "username": username,
+            "password": nouveau,
+            "password_target": "console",
+            "message": (
+                "Mot de passe de la console change (compte "
+                f"{username}). Le realm, les clients et le compte partage "
+                "admin ne changent pas. Il est affiche une seule fois."
             ),
         }
 
@@ -1560,7 +1672,13 @@ def _sortie(resultat: dict, code: int = 0) -> int:
             print(
                 f"[keycloak] {cle}: affiche une seule fois, jamais enregistre."
             )
-    print("[keycloak] JSON: " + json.dumps(resultat, ensure_ascii=False))
+    # Ligne de protocole lue par le GUI sur stdout : ce n'est pas un journal.
+    # Le mot de passe eventuel n'est jamais journalise cote GUI (log_output
+    # desactive) ; il part uniquement dans cette reponse JSON demandee.
+    ligne = (
+        "[keycloak] JSON: " + json.dumps(resultat, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+    os.write(1, ligne)
     return code
 
 
@@ -1578,6 +1696,8 @@ def construire_parseur() -> argparse.ArgumentParser:
             "stop",
             "repair",
             "reset-password",
+            "console-password",
+            "console-reset-password",
             "backup-export",
             "restore",
             "update",
@@ -1623,6 +1743,10 @@ def main(argv: list[str] | None = None) -> int:
             return _sortie(gestion.reparer())
         if args.command == "reset-password":
             return _sortie(gestion.reinitialiser_mot_de_passe())
+        if args.command == "console-password":
+            return _sortie(gestion.mot_de_passe_console())
+        if args.command == "console-reset-password":
+            return _sortie(gestion.reinitialiser_mot_de_passe_console())
         if args.command == "backup-export":
             return _sortie(gestion.exporter_sauvegarde(args.dest or None))
         if args.command == "restore":

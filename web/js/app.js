@@ -1066,6 +1066,16 @@ async function refreshKeycloak(force = false) {
   }
   const consoleEl = document.getElementById("keycloakConsole");
   if (consoleEl) consoleEl.textContent = reponse.console_url || "—";
+  const externe = reponse.mode === "externe";
+  const consoleUser = reponse.console_username || (externe ? "—" : "kcadmin");
+  for (const id of ["keycloakConsoleUser", "keycloakConsoleBoxUser"]) {
+    const champ = document.getElementById(id);
+    if (champ) champ.textContent = consoleUser;
+  }
+  const partageUser = document.getElementById("keycloakSharedUser");
+  if (partageUser) partageUser.textContent = reponse.shared_username || (externe ? "—" : "admin");
+  const consoleBox = document.getElementById("keycloakConsoleBox");
+  if (consoleBox) consoleBox.classList.toggle("d-none", externe);
   const noteEl = document.getElementById("keycloakConsoleNote");
   if (noteEl) {
     noteEl.textContent = reponse.console_note || "";
@@ -1110,12 +1120,23 @@ async function lancerKeycloak(action, params = {}, libelle = "") {
     statut.textContent = reponse.message || "Action terminée.";
   }
   if (reponse.password) {
-    const zone = document.getElementById("keycloakPasswordZone");
-    const champ = document.getElementById("keycloakPasswordValue");
-    const utilisateur = document.getElementById("keycloakPasswordUser");
-    if (utilisateur) utilisateur.textContent = reponse.username || "admin";
-    if (champ) champ.value = reponse.password;
-    if (zone) zone.classList.remove("d-none");
+    const versConsole = reponse.password_target === "console" || reponse.username === "kcadmin";
+    if (versConsole) {
+      const champConsole = document.getElementById("keycloakConsolePassword");
+      if (champConsole) {
+        champConsole.value = reponse.password;
+        champConsole.classList.remove("d-none");
+      }
+      const boutonReveal = document.getElementById("keycloakConsoleReveal");
+      if (boutonReveal) boutonReveal.textContent = "Masquer le mot de passe de la console";
+    } else {
+      const zone = document.getElementById("keycloakPasswordZone");
+      const champ = document.getElementById("keycloakPasswordValue");
+      const utilisateur = document.getElementById("keycloakPasswordUser");
+      if (utilisateur) utilisateur.textContent = reponse.username || "admin";
+      if (champ) champ.value = reponse.password;
+      if (zone) zone.classList.remove("d-none");
+    }
   }
   if (reponse.log) {
     const journal = document.getElementById("keycloakLog");
@@ -1127,6 +1148,55 @@ async function lancerKeycloak(action, params = {}, libelle = "") {
   keycloakLoaded = false;
   await refreshKeycloak(true);
   return reponse;
+}
+
+async function keycloakConsoleReveal() {
+  const champ = document.getElementById("keycloakConsolePassword");
+  const bouton = document.getElementById("keycloakConsoleReveal");
+  if (champ && !champ.classList.contains("d-none")) {
+    champ.value = "";
+    champ.classList.add("d-none");
+    if (bouton) bouton.textContent = "Afficher le mot de passe de la console";
+    return;
+  }
+  await lancerKeycloak("console_password", {}, "Lecture du mot de passe de la console");
+}
+
+async function keycloakConsoleCopier() {
+  const statut = document.getElementById("keycloakStatus");
+  const champ = document.getElementById("keycloakConsolePassword");
+  let valeur = champ && !champ.classList.contains("d-none") ? champ.value : "";
+  if (!valeur) {
+    const reponse = await lancerKeycloak("console_password", {}, "Lecture du mot de passe de la console");
+    valeur = (reponse && reponse.password) || "";
+  }
+  if (!valeur) return;
+  let copie = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(valeur);
+      copie = true;
+    }
+  } catch (e) {
+    copie = false;
+  }
+  if (!copie && champ) {
+    champ.classList.remove("d-none");
+    champ.value = valeur;
+    champ.focus();
+    champ.select();
+    try {
+      copie = document.execCommand("copy");
+    } catch (e) {
+      copie = false;
+    }
+  }
+  if (statut) {
+    statut.className = copie ? "small text-success mt-1" : "small text-danger mt-1";
+    statut.textContent = copie
+      ? "Mot de passe de la console copié."
+      : "Copie impossible : sélectionne le texte affiché, puis fais Ctrl+C.";
+  }
 }
 
 async function keycloakLogs() {
@@ -1198,6 +1268,23 @@ function initKeycloak() {
     update.addEventListener("click", async () => {
       const version = (document.getElementById("keycloakVersion")?.value || "").trim();
       await lancerKeycloak("update", version ? { version } : {}, "Mise à jour de Keycloak");
+    });
+  }
+  const reveal = document.getElementById("keycloakConsoleReveal");
+  if (reveal) reveal.addEventListener("click", keycloakConsoleReveal);
+  const copier = document.getElementById("keycloakConsoleCopy");
+  if (copier) copier.addEventListener("click", keycloakConsoleCopier);
+  const resetConsole = document.getElementById("keycloakConsoleReset");
+  if (resetConsole) {
+    resetConsole.addEventListener("click", async () => {
+      const question = "Réinitialiser le mot de passe de la console Keycloak (compte kcadmin) ? L'ancien ne sera plus valable. Le realm fabsuite, les clients et le compte partagé admin ne changent pas.";
+      if (!window.confirm(question)) return;
+      const champ = document.getElementById("keycloakConsolePassword");
+      if (champ) {
+        champ.value = "";
+        champ.classList.add("d-none");
+      }
+      await lancerKeycloak("console_reset_password", {}, "Réinitialisation du mot de passe de la console");
     });
   }
   const logs = document.getElementById("keycloakLogs");

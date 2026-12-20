@@ -116,6 +116,30 @@ local, l'émetteur OIDC et les URL de retour HTTPS sont conservés. Si la
 configuration date de l'ancien compose, la carte demande de cliquer sur
 « Réparer ».
 
+## Comptes : console d'administration et compte partagé
+
+La carte sépare clairement les deux comptes :
+
+- **Console d'administration Keycloak : `kcadmin`**. Ce compte vit dans le
+  realm `master` et ouvre la console à l'adresse affichée par la carte
+  (`http://<hôte>:<port>`). Son mot de passe est conservé dans
+  `keycloak/config.json` (droits 0600), jamais journalisé. La carte propose
+  « Afficher le mot de passe de la console » et « Copier » : le GUI lit le
+  fichier sur le serveur à la demande, sans terminal. Le bouton
+  « Réinitialiser le mot de passe de la console » génère un nouveau mot de
+  passe, le pose sur le compte `kcadmin` du realm `master` via l'API Admin
+  (`/admin/realms/master/users/<id>/reset-password`), met à jour
+  `config.json` et l'environnement, puis l'affiche une seule fois. Le realm
+  `fabsuite`, les cinq clients, leurs secrets et le compte partagé `admin`
+  ne changent pas.
+- **Compte partagé des applications : `admin`**. Ce compte vit dans le realm
+  `fabsuite`. Son mot de passe n'est jamais écrit sur le disque : il est
+  rendu une seule fois par « Installer » ou par « Changer le mot de passe
+  partagé (admin) ». Il ne se connecte pas à la console d'administration.
+
+Aucune lecture de `config.json` au terminal n'est nécessaire : tout se fait
+par les boutons de la carte.
+
 ## Ce que fait la carte « Connexion (Keycloak) »
 
 | Commande GUI | Effet |
@@ -125,7 +149,9 @@ configuration date de l'ancien compose, la carte demande de cliquer sur
 | Réinstaller | Recrée les conteneurs sans supprimer les volumes ni les secrets |
 | Démarrer / Arrêter | Démarre ou arrête les deux conteneurs |
 | Réparer | Réapplique la configuration de la console locale (sans DNS public) et le `frontendUrl` du realm, puis vérifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe |
-| Changer le mot de passe partagé | Génère un nouveau mot de passe pour `admin`, affiché une seule fois |
+| Changer le mot de passe partagé (admin) | Génère un nouveau mot de passe pour `admin` (applications), affiché une seule fois ; la console reste sur `kcadmin` |
+| Afficher / Copier le mot de passe de la console | Lit le mot de passe de `kcadmin` dans `config.json` sur le serveur et l'affiche ou le copie, sans journaliser |
+| Réinitialiser le mot de passe de la console | Change le mot de passe de `kcadmin` (realm `master`) via l'API Admin, l'affiche une seule fois, sans toucher au realm `fabsuite`, aux clients ni au compte partagé |
 | Sauvegarder | Exporte la base PostgreSQL (`base.sql`) et le realm (`realm-export.json`) dans la sauvegarde de la suite |
 | Restaurer | Rejoue la base puis le realm depuis la sauvegarde de la suite |
 | Mettre à jour | Télécharge la version d'image demandée et redémarre en gardant les volumes |
@@ -141,10 +167,11 @@ configuration date de l'ancien compose, la carte demande de cliquer sur
 - URL de retour locales en HTTP sur les ports actuels
   (`http://localhost:<port>/oidc/callback` et `http://127.0.0.1:<port>/oidc/callback`),
   plus `https://<app>.<domaine>/oidc/callback` quand `FABSUITE_DOMAINE` est réglé.
-- Compte administrateur partagé de la suite : `admin` dans le realm. Son mot de
-  passe n'est jamais écrit sur le disque.
-- Compte administrateur technique de la console : `kcadmin`, mot de passe
-  conservé dans `keycloak/config.json` (0600) pour ouvrir la console Keycloak.
+- Compte partagé des applications : `admin` dans le realm `fabsuite`. Son mot
+  de passe n'est jamais écrit sur le disque ; il ne sert pas à la console.
+- Compte de la console d'administration : `kcadmin` dans le realm `master`,
+  mot de passe conservé dans `keycloak/config.json` (0600), consultable et
+  réinitialisable depuis la carte Keycloak du GUI.
 
 ## Commandes de secours (terminal)
 
@@ -155,6 +182,8 @@ configuration date de l'ancien compose, la carte demande de cliquer sur
 ./fabsuite-ubuntu.sh keycloak-stop
 ./fabsuite-ubuntu.sh keycloak-repair
 ./fabsuite-ubuntu.sh keycloak-reset-password
+./fabsuite-ubuntu.sh keycloak-console-password
+./fabsuite-ubuntu.sh keycloak-console-reset-password
 ./fabsuite-ubuntu.sh keycloak-backup
 ./fabsuite-ubuntu.sh keycloak-restore
 ./fabsuite-ubuntu.sh keycloak-update --version 26.0
@@ -184,4 +213,9 @@ sur une vraie cible stable et la restauration réelle demandent une machine
 Docker. Sur `servlefchr`, la configuration réelle a été lue en lecture seule :
 `FABSUITE_DOMAINE=mawheart.fr` et `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`
 et `http://127.0.0.1:8080/` répondait par une redirection vers
-`https://keycloak.mawheart.fr/admin/` avant la réparation.
+`https://keycloak.mawheart.fr/admin/` avant la réparation. Après réparation et
+démarrage, la connexion au realm `master` a été vérifiée en lecture seule avec
+le compte `kcadmin` et `console_admin.password` de `config.json` (jeton obtenu),
+tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
+réinitialisation du mot de passe de la console via l'API Admin n'a pas été
+exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
