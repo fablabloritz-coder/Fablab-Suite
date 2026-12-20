@@ -337,6 +337,11 @@ function renderChannelCheck(etat) {
 
 async function refreshChannelCheck(garderMessage = false) {
   if (!garderMessage) channelCheckMessage = "";
+  if (!sshConnected) {
+    // Deconnecte : aucun appel au backend, le bandeau se masque.
+    renderChannelCheck(null);
+    return;
+  }
   if (typeof eel === "undefined" || typeof eel.launcher_channel_status !== "function") return;
   let etat = null;
   try {

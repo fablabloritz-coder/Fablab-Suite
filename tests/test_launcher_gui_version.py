@@ -91,12 +91,17 @@ class ChoixInterfaceTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def ecrire_local(self, version):
+    def ecrire_local(self, version, branch=""):
         (self.tmp / "fabsuite_ssh_gui.py").write_text("", encoding="utf-8")
         (self.tmp / "fabsuite-ubuntu.sh").write_text("", encoding="utf-8")
         (self.tmp / "web").mkdir(exist_ok=True)
         contenu = f"interface v{version}" if version else "aucune version ici"
         (self.tmp / "web" / "index.html").write_text(contenu, encoding="utf-8")
+        if branch:
+            (self.tmp / ".git").mkdir(exist_ok=True)
+            (self.tmp / ".git" / "HEAD").write_text(
+                f"ref: refs/heads/{branch}\n", encoding="utf-8"
+            )
 
     def lancer(self, branch="main"):
         ecrire_stub(self.bin / "python")
@@ -229,3 +234,40 @@ class ChoixInterfaceTest(unittest.TestCase):
 
         self.assertEqual(self.infos_lancement()["canal"], "beta")
         self.assertEqual(self.infos_lancement()["version"], "2.45")
+
+    def test_copie_locale_beta_gagne_sur_cache_stable_meme_version(self):
+        # Meme numero 2.58 sur les deux canaux : la copie locale beta doit
+        # gagner sur un cache stable, sinon la bêta serait masquee.
+        self.ecrire_cache("2.58", branch="main")
+        self.ecrire_local("2.58", branch="beta")
+        resultat = self.lancer(branch="beta")
+
+        self.assertEqual(self.gui_lance(), str(self.tmp / "fabsuite_ssh_gui.py"))
+        self.assertIn(
+            "Cache du canal stable ignore : copie locale du canal beta utilisee.",
+            resultat.stdout,
+        )
+        self.assertEqual(
+            self.infos_lancement(),
+            {"canal": "beta", "source": "local", "version": "2.58", "ignoree": ""},
+        )
+
+    def test_cache_beta_gagne_sur_copie_locale_stable(self):
+        self.ecrire_cache("2.58", branch="beta")
+        self.ecrire_local("2.50", branch="main")
+        resultat = self.lancer(branch="beta")
+
+        self.assertEqual(self.gui_lance(), str(self.cache / "fabsuite_ssh_gui.py"))
+        self.assertIn(
+            "Copie locale du canal stable ignoree pour le canal beta : cache utilise.",
+            resultat.stdout,
+        )
+        self.assertEqual(
+            self.infos_lancement(),
+            {
+                "canal": "beta",
+                "source": "cache",
+                "version": "2.58",
+                "ignoree": "2.50 (stable)",
+            },
+        )

@@ -521,6 +521,15 @@ def message_raccourci(raisons, canal, attendu):
     return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
 
 
+CACHE_SCHEMA_LANCEUR = 61
+CACHE_CORE_FILES = (
+    "fabsuite_ssh_gui.py",
+    "fabsuite-ubuntu.sh",
+    "web/index.html",
+    "web/js/app.js",
+)
+
+
 def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
     """Analyse pure des propriétés d'un `.lnk` (testable sans Windows).
 
@@ -554,10 +563,15 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
         if arg_branche:
             canal = canal_lanceur_normalise(arg_branche.group(1))
 
-    attendu_url = url_script_lanceur(attendu)
-    dossier_ok = bool(script) and (
-        script.replace("\\", "/").rstrip("/").lower() == attendu_url.lower()
+    # Le dossier attendu est celui du depot du lanceur, sur l'un ou l'autre
+    # canal : un mauvais canal est signale comme canal, pas comme dossier.
+    base_depot = LAUNCHER_RAW_BASE.rstrip("/").lower()
+    script_normalise = script.replace("\\", "/").rstrip("/").lower()
+    dossier_ok = script_normalise in (
+        f"{base_depot}/main/run_fabsuite_ssh.ps1",
+        f"{base_depot}/beta/run_fabsuite_ssh.ps1",
     )
+    attendu_url = url_script_lanceur(attendu)
     if not script:
         raisons.append("script")
     elif not dossier_ok:
@@ -627,6 +641,33 @@ def analyser_cache_lanceur(dossier, canal_attendu):
         etat["needs_repair"] = True
         etat["reason"] = "illisible"
         etat["message"] = "Le cache du lanceur est illisible."
+        return etat
+
+    try:
+        schema = int(donnees.get("schema_version") or 0)
+    except (TypeError, ValueError):
+        schema = 0
+    manquants = [rel for rel in CACHE_CORE_FILES if not (base / rel).is_file()]
+    if schema < CACHE_SCHEMA_LANCEUR:
+        etat.update(
+            needs_repair=True,
+            reason="schema",
+            message=(
+                "Le cache du lanceur date d'un ancien schéma : il faut le "
+                "recharger depuis le canal installé."
+            ),
+        )
+        return etat
+    if manquants:
+        etat.update(
+            needs_repair=True,
+            reason="incomplet",
+            message=(
+                "Le cache du lanceur est incomplet : il manque "
+                + ", ".join(manquants)
+                + "."
+            ),
+        )
         return etat
 
     brut = str(donnees.get("raw_base") or "")
@@ -3484,13 +3525,18 @@ class FabSuiteBackend:
         """Envoie suite_admin.py a l'emplacement exact utilise par le helper."""
         self._upload_module("suite_admin.py", remote_path, "Module compte admin")
 
-    def _upload_helper_script_only(self, remote_dir, force_module=False):
+    def _upload_helper_script_only(self, remote_dir, force_module=False, helper_path=None):
         """Envoie le helper courant, et le module de sauvegarde si demande.
 
         `force_module=True` sert aux actions recentes : un helper a jour ne
         suffit pas si le `suite_backup.py` distant ignore encore la commande.
+        `helper_path` permet d'envoyer le helper du canal installe.
         """
-        helper = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        helper = (
+            Path(helper_path)
+            if helper_path
+            else self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        )
         if not helper.exists():
             raise RuntimeError(self._local_file_manquant_message(helper))
 
@@ -3832,12 +3878,9 @@ fi
             version_helper,
         )
 
-    def _local_helper_version(self):
-        """Version du helper livre avec cette version du GUI."""
-        try:
-            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
-        except Exception:
-            return ""
+    @staticmethod
+    def _version_helper_fichier(chemin):
+        """Version lue dans un fichier `fabsuite-ubuntu.sh`, ou vide."""
         if not chemin:
             return ""
         try:
@@ -3846,6 +3889,53 @@ fi
             return ""
         trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
         return trouve.group(1) if trouve else ""
+
+    def _local_helper_version(self):
+        """Version du helper livre avec cette version du GUI."""
+        try:
+            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        except Exception:
+            return ""
+        return self._version_helper_fichier(chemin)
+
+    def _helper_attendu_pour_canal(self, canal):
+        """Version du helper du canal installe et fichier local a envoyer.
+
+        1. Copie saine du cache local pour ce canal (ecrite par le lanceur).
+        2. Copie du depot du canal sur le serveur (`fablab-suite-beta` ou
+           `fablab-suite`) : c'est le helper livre avec l'installation.
+        3. Repli : helper livre avec le GUI courant.
+        """
+        dossier_cache = self._cache_gui_dossier()
+        etat_cache = analyser_cache_lanceur(dossier_cache, canal)
+        if etat_cache.get("matches_channel") and not etat_cache.get("needs_repair"):
+            chemin_cache = dossier_cache / "fabsuite-ubuntu.sh"
+            version_cache = self._version_helper_fichier(chemin_cache)
+            if version_cache:
+                return version_cache, chemin_cache
+        try:
+            if not self._is_local_mode():
+                self._require_connection()
+                racine = str(getattr(self, "remote_home", "") or "").rstrip("/")
+                if not racine:
+                    racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+                if racine:
+                    dossier = (
+                        f"{racine}/fablab-suite-beta"
+                        if canal == "beta"
+                        else f"{racine}/fablab-suite"
+                    )
+                    etat_canal = self._remote_helper_state(dossier)
+                    version_canal = str(etat_canal.get("helper_version") or "")
+                    if version_canal:
+                        return version_canal, None
+        except Exception:
+            pass
+        try:
+            chemin_local = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        except Exception:
+            return "", ""
+        return self._version_helper_fichier(chemin_local), chemin_local
 
     @staticmethod
     def _helper_version_obsolete(distante, locale):
@@ -5219,11 +5309,17 @@ exit 0
             local_version = self._local_helper_version()
         except Exception:
             local_version = ""
+        attendue = ""
+        try:
+            attendue, _ = self._helper_attendu_pour_canal(canal)
+        except Exception:
+            attendue = local_version
         helper = {
             "checked": False,
             "needs_repair": False,
             "remote_version": "",
             "local_version": local_version,
+            "expected_version": attendue,
             "reason": "",
             "message": "",
         }
@@ -5234,13 +5330,13 @@ exit 0
                 distante = str(etat.get("helper_version") or "")
                 helper["checked"] = True
                 helper["remote_version"] = distante
-                if local_version and self._helper_version_obsolete(distante, local_version):
+                if attendue and self._helper_version_obsolete(distante, attendue):
                     helper["needs_repair"] = True
                     helper["reason"] = "obsolete"
                     helper["message"] = (
                         f"Le helper du serveur ({distante or 'version inconnue'}) ne "
                         f"correspond pas au canal {nom_canal_lanceur(canal)} "
-                        f"(attendu : {local_version})."
+                        f"(attendu : {attendue})."
                     )
         except Exception as exc:
             helper["error"] = str(exc)[:160]
@@ -5331,32 +5427,57 @@ exit 0
                     "error": "Le helper se met à jour en mode Serveur SSH.",
                 }
             self._require_connection()
+            canal = self._canal_raccourci()
             remote_dir = self._resolve_remote_dir()
             etat = self._remote_helper_state(remote_dir)
-            local = self._local_helper_version()
+            attendue, chemin = self._helper_attendu_pour_canal(canal)
             distante = str(etat.get("helper_version") or "")
-            if not self._helper_version_obsolete(distante, local):
+            if not attendue or not self._helper_version_obsolete(distante, attendue):
                 return {
                     "ok": True,
                     "message": "Le helper du serveur correspond déjà au canal installé.",
                     "remote_version": distante,
-                    "local_version": local,
+                    "expected_version": attendue,
+                    "channel": canal,
                 }
             if not etat.get("remote_writable"):
                 return {
                     "ok": False,
                     "error": "Le dossier du helper n'est pas modifiable sur le serveur.",
                 }
-            self._upload_helper_script_only(remote_dir)
+            if not chemin or self._version_helper_fichier(chemin) != attendue:
+                # Le helper du canal n'est pas encore dans le cache local :
+                # on recharge d'abord le cache du canal, puis on renvoie.
+                reparation = self.repair_launcher_cache()
+                if not reparation.get("ok"):
+                    return {
+                        "ok": False,
+                        "error": (
+                            "Le cache du canal installé n'a pas pu être rechargé "
+                            "avant la mise à jour du helper. "
+                            + str(reparation.get("error") or "")
+                        ).strip(),
+                    }
+                attendue, chemin = self._helper_attendu_pour_canal(canal)
+            if not chemin or self._version_helper_fichier(chemin) != attendue:
+                return {
+                    "ok": False,
+                    "error": (
+                        "Le helper du canal installé est introuvable localement "
+                        "après le rechargement du cache."
+                    ),
+                }
+            self._upload_helper_script_only(remote_dir, helper_path=chemin)
             self._ensure_remote_backup_module(remote_dir)
             apres = self._remote_helper_state(remote_dir)
             return {
                 "ok": True,
+                "channel": canal,
                 "message": (
-                    f"Helper du serveur mis à jour ({apres.get('helper_version') or local})."
+                    f"Helper du serveur mis à jour ({apres.get('helper_version') or attendue})."
                 ),
                 "remote_version": str(apres.get("helper_version") or ""),
-                "local_version": local,
+                "expected_version": attendue,
             }
         except Exception as exc:
             return {

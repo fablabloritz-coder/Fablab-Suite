@@ -41,10 +41,16 @@ def props_lanceur(url, branche="", dossier=HOME, cible="powershell.exe", update=
 
 def ecrire_cache(dossier, canal, version="2.58", contenu=None, empreinte=None):
     base = Path(dossier)
-    (base / "web").mkdir(parents=True, exist_ok=True)
+    (base / "web" / "js").mkdir(parents=True, exist_ok=True)
     texte = contenu if contenu is not None else f"interface v{version}"
     index = base / "web" / "index.html"
     index.write_text(texte, encoding="utf-8")
+    for rel in (
+        "fabsuite_ssh_gui.py",
+        "fabsuite-ubuntu.sh",
+        "web/js/app.js",
+    ):
+        (base / rel).write_text("", encoding="utf-8")
     manifeste = {
         "schema_version": 61,
         "raw_base": (
@@ -83,6 +89,8 @@ class AnalyseRaccourciTest(unittest.TestCase):
         self.assertFalse(analyse["channel_ok"])
         self.assertIn("canal stable", analyse["message"])
         self.assertIn("canal bêta", analyse["message"])
+        self.assertEqual(analyse["reasons"], ["canal"])
+        self.assertNotIn("autre dossier", analyse["message"])
 
     def test_raccourci_beta_conforme(self):
         analyse = fabsuite_ssh_gui.analyser_raccourci_lanceur(
@@ -305,6 +313,25 @@ class CacheEtReparationTest(unittest.TestCase):
         self.assertTrue(etat["needs_repair"])
         self.assertEqual(etat["reason"], "empreinte")
 
+    def test_ancien_schema_ou_cache_incomplet_signale(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            ecrire_cache(dossier, "beta")
+            manifeste = Path(dossier) / "cache-manifest.json"
+            donnees = json.loads(manifeste.read_text(encoding="utf-8"))
+            donnees["schema_version"] = 60
+            manifeste.write_text(json.dumps(donnees), encoding="utf-8")
+            ancien = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
+            self.assertTrue(ancien["needs_repair"])
+            self.assertEqual(ancien["reason"], "schema")
+
+            donnees["schema_version"] = 61
+            manifeste.write_text(json.dumps(donnees), encoding="utf-8")
+            (Path(dossier) / "fabsuite_ssh_gui.py").unlink()
+            incomplet = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
+            self.assertTrue(incomplet["needs_repair"])
+            self.assertEqual(incomplet["reason"], "incomplet")
+            self.assertIn("fabsuite_ssh_gui.py", incomplet["message"])
+
     def test_reparation_cache_lance_le_script_du_bon_canal(self):
         with tempfile.TemporaryDirectory() as dossier:
             ecrire_cache(dossier, "beta")
@@ -367,31 +394,107 @@ class CacheEtReparationTest(unittest.TestCase):
         self.assertEqual(etat["cache"]["reason"], "canal")
 
     def test_reparation_helper_envoie_le_helper_du_canal(self):
-        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
-        backend.state = {"run_mode": "ssh"}
-        backend._require_connection = lambda: None
-        backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
-        etats = [
-            {"helper_version": "2026-12-16-agent-chemins-v43", "remote_writable": True},
-            {"helper_version": "2026-12-20-keycloak-v44", "remote_writable": True},
-        ]
-        backend._remote_helper_state = lambda _dir: etats[min(appels["etat"], 1)]
-        backend._local_helper_version = lambda: "2026-12-20-keycloak-v44"
-        appels = {"etat": 0, "helper": 0, "module": 0}
+        with tempfile.TemporaryDirectory() as dossier:
+            ecrire_cache(dossier, "beta")
+            (Path(dossier) / "fabsuite-ubuntu.sh").write_text(
+                'HELPER_VERSION="2026-12-20-keycloak-v44"\n', encoding="utf-8"
+            )
+            backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+            backend.state = {"run_mode": "ssh"}
+            backend._raccourci_canal_serveur = "beta"
+            backend._cache_gui_dossier = lambda: Path(dossier)
+            backend._require_connection = lambda: None
+            backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
+            appels = {"etat": 0, "helper": 0, "module": 0, "chemin": None}
 
-        def envoyer(dossier):
-            appels["helper"] += 1
-            appels["etat"] = 1
+            def etat_remote(dossier_distant):
+                if dossier_distant.endswith("fablab-suite-beta"):
+                    return {"helper_version": "2026-12-20-keycloak-v44"}
+                versions = [
+                    "2026-12-16-agent-chemins-v43",
+                    "2026-12-20-keycloak-v44",
+                ]
+                return {
+                    "helper_version": versions[min(appels["etat"], 1)],
+                    "remote_writable": True,
+                }
 
-        backend._upload_helper_script_only = envoyer
-        backend._ensure_remote_backup_module = lambda _d: appels.__setitem__(
-            "module", appels["module"] + 1
-        )
-        resultat = backend.repair_launcher_helper()
+            backend._remote_helper_state = etat_remote
+            # GUI ancien (helper stable v43) : le helper attendu pour la beta
+            # reste v44, lu dans le cache du canal.
+            backend._local_helper_version = lambda: "2026-12-16-agent-chemins-v43"
+
+            def envoyer(dossier, helper_path=None):
+                appels["helper"] += 1
+                appels["etat"] = 1
+                appels["chemin"] = str(helper_path or "")
+
+            backend._upload_helper_script_only = envoyer
+            backend._ensure_remote_backup_module = lambda _d: appels.__setitem__(
+                "module", appels["module"] + 1
+            )
+            resultat = backend.repair_launcher_helper()
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(appels["helper"], 1)
         self.assertEqual(appels["module"], 1)
+        self.assertEqual(appels["chemin"], str(Path(dossier) / "fabsuite-ubuntu.sh"))
         self.assertIn("mis à jour", resultat["message"])
+        self.assertEqual(resultat["expected_version"], "2026-12-20-keycloak-v44")
+
+    def test_helper_attendu_lu_dans_le_depot_du_canal_sur_le_serveur(self):
+        # Cache local encore stable : le helper attendu pour la beta vient de
+        # la copie du depot beta sur le serveur (`~/fablab-suite-beta`).
+        with tempfile.TemporaryDirectory() as dossier:
+            ecrire_cache(dossier, "stable")
+            backend = self._backend(dossier, "beta", run_mode="ssh")
+            backend.remote_home = "/home/steven"
+            backend._require_connection = lambda: None
+            vus = []
+
+            def etat_remote(dossier_distant):
+                vus.append(dossier_distant)
+                if dossier_distant == "/home/steven/fablab-suite-beta":
+                    return {"helper_version": "2026-12-20-keycloak-v44"}
+                return {"helper_version": ""}
+
+            backend._remote_helper_state = etat_remote
+            attendue, chemin = backend._helper_attendu_pour_canal("beta")
+        self.assertEqual(attendue, "2026-12-20-keycloak-v44")
+        self.assertIsNone(chemin)
+        self.assertEqual(vus, ["/home/steven/fablab-suite-beta"])
+
+    def test_verification_signale_un_helper_hors_canal(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            ecrire_cache(dossier, "beta")
+            (Path(dossier) / "fabsuite-ubuntu.sh").write_text(
+                'HELPER_VERSION="2026-12-20-keycloak-v44"\n', encoding="utf-8"
+            )
+            backend = self._backend(dossier, "beta")
+            backend._raccourci_path = lambda: Path(dossier) / "FabLab Suite.lnk"
+            backend.desktop_shortcut_status = lambda: {
+                "available": False,
+                "exists": False,
+                "needs_repair": False,
+                "channel": "beta",
+                "channel_label": "bêta",
+            }
+            backend._local_helper_version = lambda: "2026-12-16-agent-chemins-v43"
+            backend._is_local_mode = lambda: False
+            backend._require_connection = lambda: None
+            backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
+
+            def etat_remote(dossier_distant):
+                if dossier_distant.endswith("fablab-suite-beta"):
+                    return {"helper_version": "2026-12-20-keycloak-v44"}
+                return {"helper_version": "2026-12-16-agent-chemins-v43"}
+
+            backend._remote_helper_state = etat_remote
+            etat = backend.launcher_channel_status()
+        self.assertTrue(etat["needs_repair"])
+        self.assertEqual(etat["problems"], ["helper"])
+        self.assertEqual(etat["helper"]["expected_version"], "2026-12-20-keycloak-v44")
+        self.assertIn("canal bêta", etat["helper"]["message"])
+        self.assertIn("attendu : 2026-12-20-keycloak-v44", etat["helper"]["message"])
 
 
 if __name__ == "__main__":
