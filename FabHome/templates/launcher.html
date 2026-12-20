@@ -93,6 +93,15 @@
                     </div>
                 </div>
                 {% if is_admin %}
+                {% if console_keycloak_url %}
+                <a class="lz-kc-console" href="{{ console_keycloak_url }}"
+                   target="_blank" rel="noopener noreferrer"
+                   title="Ouvrir la console d'administration Keycloak"
+                   aria-label="Ouvrir la console d'administration Keycloak">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    <span>Console Keycloak</span>
+                </a>
+                {% endif %}
                 <form class="lz-edit-form" method="get" action="{{ url_for('launcher.home') }}">
                     {% if not edit_mode %}<input type="hidden" name="edition" value="1">{% endif %}
                     <button type="submit"

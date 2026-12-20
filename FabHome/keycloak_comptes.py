@@ -285,6 +285,37 @@ def _base_keycloak(config):
     return base
 
 
+def url_console(config=None):
+    """URL de la console Keycloak déduite de l'émetteur OIDC connu.
+
+    L'issuer actif de l'application (``FABSUITE_OIDC_ISSUER``) est suivi en
+    priorité, puis l'issuer ou l'URL externe de ``config.json``. La base
+    ``schéma://hôte[:port]`` est rendue sans chemin ``/realms/...``. Chaîne
+    vide si aucune configuration valide : aucun secret n'est lu ni exposé.
+    """
+    issuer = os.environ.get("FABSUITE_OIDC_ISSUER", "").strip().rstrip("/")
+    base = issuer.split("/realms/", 1)[0].rstrip("/") if "/realms/" in issuer else ""
+    if not base:
+        donnees = config
+        if donnees is None:
+            try:
+                with open(_chemin_config(), encoding="utf-8") as handle:
+                    donnees = json.load(handle)
+            except (OSError, ValueError):
+                donnees = None
+        if isinstance(donnees, dict):
+            base = _base_keycloak(donnees)
+    if not base or any(c.isspace() for c in base):
+        return ""
+    try:
+        parties = urllib.parse.urlsplit(base)
+    except ValueError:
+        return ""
+    if parties.scheme not in ("http", "https") or not parties.netloc:
+        return ""
+    return f"{parties.scheme}://{parties.netloc}"
+
+
 def _realm_keycloak(config):
     realm = str(config.get("realm") or "").strip().strip("/")
     if realm:

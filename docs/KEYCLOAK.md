@@ -1,8 +1,8 @@
 # Keycloak du lanceur FabLab Suite
 
 Le centre de contrôle installe et entretient son propre Keycloak. **Les cinq
-applications de la FabLab Suite sont branchées** : FabHome (1.52.0), FabTrack
-(2.32.0), PretGo (1.39.0), FabBoard (3.42.0) et FabInventory (2.24.0). Elles
+applications de la FabLab Suite sont branchées** : FabHome (1.53.0), FabTrack
+(2.33.0), PretGo (1.40.0), FabBoard (3.43.0) et FabInventory (2.25.0). Elles
 partagent le même socle OIDC commun, le même état `sso` / `secours` / `local`
 et le même compte local de secours.
 
@@ -301,7 +301,7 @@ par les boutons de la carte.
 | Installer | Démarre Keycloak et PostgreSQL, crée le realm `fabsuite`, les cinq clients et le compte `admin`, puis affiche **une seule fois** son mot de passe |
 | Réinstaller | Recrée les conteneurs sans supprimer les volumes ni les secrets |
 | Démarrer / Arrêter | Démarre ou arrête les deux conteneurs |
-| Réparer | Réapplique la configuration de la console locale (sans DNS public) et le `frontendUrl` du realm, puis vérifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe |
+| Réparer | Réapplique la configuration de la console locale (sans DNS public), le `frontendUrl` du realm, la localisation française du realm et les URL de retour et de déconnexion des cinq clients, puis vérifie les secrets, sans changer les mots de passe |
 | Changer le mot de passe partagé (admin) | Génère un nouveau mot de passe pour `admin` (applications), affiché une seule fois ; la console reste sur `kcadmin` |
 | Afficher / Copier le mot de passe de la console | Lit le mot de passe de `kcadmin` dans `config.json` sur le serveur et l'affiche ou le copie, sans journaliser |
 | Réinitialiser le mot de passe de la console | Change le mot de passe de `kcadmin` (realm `master`) via l'API Admin, l'affiche une seule fois, sans toucher au realm `fabsuite`, aux clients ni au compte partagé |
@@ -314,7 +314,10 @@ par les boutons de la carte.
 
 ## Realm et clients
 
-- Realm : `fabsuite`.
+- Realm : `fabsuite`, interface en français par défaut
+  (`internationalizationEnabled`, `supportedLocales` = `fr`, `defaultLocale`
+  = `fr`) : pages de connexion et de déconnexion en français, réappliquées par
+  Réparer et la réinstallation.
 - Un client confidentiel par application : `fabhome`, `fabtrack`, `pretgo`,
   `fabboard`, `fabinventory`. Secrets générés et conservés dans
   `keycloak/config.json` (droits 0600), jamais réaffichés.
@@ -323,6 +326,19 @@ par les boutons de la carte.
   plus `http://<FABSUITE_LOCAL_IP>:<port>/oidc/callback` pour l'essai par l'IP ou
   le nom du serveur, plus `https://<app>.<domaine>/oidc/callback` quand
   `FABSUITE_DOMAINE` est réglé.
+- URL de retour après déconnexion déclarées sur chaque client
+  (`post.logout.redirect.uris`) : les origines de l'application
+  (`http://localhost:<port>/`, `http://127.0.0.1:<port>/`,
+  `http://<FABSUITE_LOCAL_IP>:<port>/`, `https://<app>.<domaine>/`).
+  Après déconnexion, le socle OIDC commun envoie `id_token_hint` et
+  `post_logout_redirect_uri` (origine de l'application) : Keycloak ferme la
+  session et renvoie automatiquement sur la page de l'application. En mode
+  secours (Keycloak arrêté), la déconnexion reste locale.
+- **Console Keycloak depuis FabHome** : une session admin voit un bouton
+  « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire (absent pour
+  les autres). Son adresse est déduite de l'issuer OIDC actif (ou de
+  `keycloak/config.json`), sans valeur codée en dur : elle suit donc le
+  passage à l'issuer public.
 - Compte partagé des applications : `admin` dans le realm `fabsuite`. Son mot
   de passe n'est jamais écrit sur le disque ; il ne sert pas à la console.
 - Compte de la console d'administration : `kcadmin` dans le realm `master`,

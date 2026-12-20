@@ -233,6 +233,27 @@ class ConfigurationTests(BaseTests):
         )
         self.assertTrue(all(u.startswith("http://") for u in urls["fabhome"]))
 
+    def test_urls_deconnexion_reprend_les_origines_des_apps(self):
+        env = {
+            "FABSUITE_DOMAINE": "lycee.example",
+            "FABTRACK_PORT": "5555",
+            "FABSUITE_LOCAL_IP": "192.168.1.65",
+        }
+        urls = kc.urls_deconnexion(env)
+        self.assertEqual(
+            set(urls),
+            {"fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"},
+        )
+        fabtrack = urls["fabtrack"]
+        self.assertIn("http://localhost:5555/", fabtrack)
+        self.assertIn("http://127.0.0.1:5555/", fabtrack)
+        self.assertIn("http://192.168.1.65:5555/", fabtrack)
+        self.assertIn("https://fabtrack.lycee.example/", fabtrack)
+        self.assertTrue(
+            all(uri.endswith("/") and "/oidc/" not in uri
+                for liste in urls.values() for uri in liste)
+        )
+
 
 class InstallationTests(BaseTests):
     def test_installation_cree_realm_cinq_clients_et_compte_partage(self):
@@ -269,6 +290,16 @@ class InstallationTests(BaseTests):
         self.assertTrue(any("--profile keycloak up -d keycloak-db keycloak" in c for c in commandes))
         self.assertTrue(all("--env-file" in c for c in commandes if " compose " in c))
         self.assertEqual(self.http.realm_payload.get("sslRequired"), "none")
+        # Interface Keycloak en français par défaut.
+        self.assertTrue(self.http.realm_payload.get("internationalizationEnabled"))
+        self.assertEqual(self.http.realm_payload.get("supportedLocales"), ["fr"])
+        self.assertEqual(self.http.realm_payload.get("defaultLocale"), "fr")
+        # URL de retour après déconnexion déclarées sur chaque client.
+        attributs = fabtrack["attributes"]
+        self.assertEqual(attributs.get("pkce.code.challenge.method"), "S256")
+        deconnexion = attributs.get("post.logout.redirect.uris", "").split("##")
+        self.assertIn("https://fabtrack.lycee.example/", deconnexion)
+        self.assertIn("http://localhost:5555/", deconnexion)
 
     def test_domaine_garde_issuer_public_et_urls_de_retour_sans_hostname_global(self):
         self.installer()
@@ -419,6 +450,22 @@ class EtatActionsTests(BaseTests):
         self.assertTrue(reponse["ok"])
         self.assertEqual(len(reponse["clients"]), 5)
         self.assertEqual(self.http.mot_de_passe_partage, ancien)
+
+    def test_reparation_reapplique_francais_et_urls_de_deconnexion(self):
+        self.installer()
+        self.http.realm_payload = {}
+        self.http.clients["fabtrack"]["attributes"] = {}
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse["ok"])
+        self.assertTrue(self.http.realm_payload.get("internationalizationEnabled"))
+        self.assertEqual(self.http.realm_payload.get("supportedLocales"), ["fr"])
+        self.assertEqual(self.http.realm_payload.get("defaultLocale"), "fr")
+        attributs = self.http.clients["fabtrack"]["attributes"]
+        self.assertIn(
+            "https://fabtrack.lycee.example/",
+            attributs.get("post.logout.redirect.uris", "").split("##"),
+        )
 
     def test_reparation_reapplique_config_console_et_garde_issuer(self):
         self.installer()

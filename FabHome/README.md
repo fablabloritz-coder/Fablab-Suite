@@ -197,7 +197,8 @@ Quand le SSO est configuré et que Keycloak répond :
   compte sans personne rattachée n'a ni profil ni droit, et un avertissement
   clair l'indique dans l'application. Un courriel identique ne crée aucun
   rattachement implicite ;
-- la déconnexion renvoie vers Keycloak pour fermer sa session.
+- la déconnexion renvoie vers Keycloak avec `id_token_hint` et `post_logout_redirect_uri` pour fermer sa session puis revenir automatiquement sur la page de l'application ;
+- une session admin affiche un bouton « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire, avec l'adresse de la console déduite de l'issuer OIDC actif (aucune valeur codée en dur).
 
 Quand Keycloak ne répond pas (mode **secours**), le formulaire local et le
 compte de secours `admin` redeviennent disponibles avec le bandeau « Mode
@@ -366,9 +367,19 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 ## Keycloak du lanceur
 
-Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Détail : `docs/KEYCLOAK.md`.
+Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Depuis FabHome 1.53.0, un admin dispose d'un bouton « Console Keycloak » et la déconnexion revient automatiquement dans l'application ; le realm `fabsuite` est réglé en français par défaut et les URL de déconnexion des cinq clients sont posées par `fabsuite_keycloak.py`. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.53.0 — 2026-12-20
+
+#### Console Keycloak admin, déconnexion avec retour dans l'app et Keycloak en français
+
+- Lanceur FabHome : bouton « Console Keycloak » visible uniquement pour une session admin, ouvert dans un nouvel onglet, URL construite depuis l'issuer OIDC actif (ou keycloak/config.json) sans valeur codée en dur ; style encre et accent #75c4ed dans l'en-tête du lanceur et de l'Annuaire.
+- Déconnexion SSO : le socle OIDC commun envoie id_token_hint et post_logout_redirect_uri (origine de l'application) vers Keycloak, en sortie classique comme en sortie JSON ; l'utilisateur revient automatiquement dans l'application au lieu de rester sur la page Keycloak. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite réglé en français par défaut (internationalisation activée, locale fr) et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
 
 ### v1.52.0 — 2026-12-20
 

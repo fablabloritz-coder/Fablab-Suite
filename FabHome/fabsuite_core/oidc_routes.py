@@ -30,7 +30,7 @@ import secrets
 import time
 from urllib.parse import urlencode, urlsplit
 
-from flask import Blueprint, current_app, redirect, request, session, url_for
+from flask import Blueprint, current_app, g, redirect, request, session, url_for
 from markupsafe import escape
 
 from . import oidc
@@ -41,6 +41,7 @@ _CLE_STATE = "oidc_state"
 _CLE_NONCE = "oidc_nonce"
 _CLE_VERIFIER = "oidc_code_verifier"
 _CLE_NEXT = "oidc_next"
+_CLE_ID_TOKEN = "oidc_id_token"
 
 #: Message affiché sur la page de connexion pour chaque refus. Les codes sont
 #: internes : aucun texte fourni par le fournisseur n'est réaffiché.
@@ -104,7 +105,7 @@ def _audit(event, **champs):
     journal.record(event, **payload)
 
 
-def _ouvrir_session(identite, extras=None):
+def _ouvrir_session(identite, extras=None, id_token=None):
     """Ouvre la session existante pour tout compte Keycloak valide."""
     store = current_app.extensions.get("fabsuite_auth")
     version = store.session_version() if store is not None else 0
@@ -132,6 +133,9 @@ def _ouvrir_session(identite, extras=None):
         session["oidc_username"] = identite["username"]
     if extras:
         session.update(extras)
+    # Jeton d'identité conservé pour l'id_token_hint de la déconnexion.
+    if isinstance(id_token, str) and id_token.strip():
+        session[_CLE_ID_TOKEN] = id_token.strip()
     _audit(
         "oidc_login_success",
         sub=identite["sub"],
@@ -250,7 +254,7 @@ def create_oidc_blueprint(*, app_label="", on_login=None, login_endpoint="fabsui
             if not isinstance(extras, dict):
                 extras = None
 
-        _ouvrir_session(identite, extras)
+        _ouvrir_session(identite, extras, id_token=jetons.id_token)
         return redirect(next_url)
 
     return bp
@@ -302,6 +306,45 @@ def _personnaliser_page_connexion(response):
     return response
 
 
+def _url_retour_application(config):
+    """Origine de l'application, cible déclarée après déconnexion fournisseur."""
+    redirect_url = getattr(config, "redirect_url", "") or ""
+    parties = urlsplit(redirect_url.strip())
+    if parties.scheme not in ("http", "https") or not parties.netloc:
+        return ""
+    return f"{parties.scheme}://{parties.netloc}/"
+
+
+def url_deconnexion_fournisseur(config=None, id_token=None):
+    """URL de fin de session avec retour automatique dans l'application.
+
+    ``id_token_hint`` est lu dans la session quand l'appelant ne le fournit
+    pas (déconnexion JSON, avant que la session soit vidée). Ne journalise
+    jamais le jeton.
+    """
+    if config is None:
+        config = oidc.configuration_depuis_env()
+    if config is None:
+        return None
+    jeton = id_token if isinstance(id_token, str) else session.get(_CLE_ID_TOKEN, "")
+    return oidc.url_deconnexion(
+        config,
+        id_token_hint=str(jeton or "").strip() or None,
+        post_logout_redirect_uri=_url_retour_application(config) or None,
+    )
+
+
+def _memoriser_jeton_deconnexion():
+    """Garde l'id_token avant que la route de déconnexion vide la session."""
+    if request.endpoint != current_app.config.get(
+        "FABSUITE_OIDC_LOGOUT_ENDPOINT", "fabsuite_admin.logout"
+    ):
+        return
+    jeton = session.get(_CLE_ID_TOKEN, "")
+    if isinstance(jeton, str) and jeton:
+        g.oidc_id_token_hint = jeton
+
+
 def _deconnexion_vers_fournisseur(response):
     """En mode SSO (fournisseur joignable), la déconnexion ferme aussi FabDesk.
 
@@ -322,7 +365,9 @@ def _deconnexion_vers_fournisseur(response):
 
     if sso_mode.etat_actuel() != sso_mode.STATE_SSO:
         return response
-    url = oidc.url_deconnexion(config)
+    url = url_deconnexion_fournisseur(
+        config, id_token=getattr(g, "oidc_id_token_hint", "")
+    )
     if url:
         response.headers["Location"] = url
     return response
@@ -350,5 +395,6 @@ def init_oidc_sso(
             login_endpoint=login_endpoint,
         )
     )
+    app.before_request(_memoriser_jeton_deconnexion)
     app.after_request(_personnaliser_page_connexion)
     app.after_request(_deconnexion_vers_fournisseur)

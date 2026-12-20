@@ -606,7 +606,9 @@ def _sso_logout_url():
                 return None
         except Exception:
             return None
-        return oidc.url_deconnexion(config)
+        from . import oidc_routes
+
+        return oidc_routes.url_deconnexion_fournisseur(config)
     except Exception:
         return None
 

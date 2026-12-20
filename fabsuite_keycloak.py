@@ -55,6 +55,9 @@ except ImportError:  # pragma: no cover - module lance seul
     adresses = None
 
 REALM_DEFAUT = "fabsuite"
+LOCALES_REALM = ("fr",)
+LANGUE_REALM = "fr"
+SEPARATEUR_DECONNEXION = "##"
 SERVICE_KC = "keycloak"
 SERVICE_DB = "keycloak-db"
 CONTAINER_KC = "fabsuite-keycloak"
@@ -332,6 +335,34 @@ def urls_retour(env: dict[str, str]) -> dict[str, list[str]]:
             if publique and publique not in uris:
                 uris.append(publique)
         resultat[app_id] = uris
+    return resultat
+
+
+def _origine_application(uri: str) -> str:
+    """Origine (schéma + hôte + port) d'une URL, ou chaîne vide."""
+    try:
+        parties = urllib.parse.urlsplit(str(uri or "").strip())
+    except ValueError:
+        return ""
+    if parties.scheme not in ("http", "https") or not parties.netloc:
+        return ""
+    return f"{parties.scheme}://{parties.netloc}/"
+
+
+def urls_deconnexion(env: dict[str, str]) -> dict[str, list[str]]:
+    """URL de retour après déconnexion fournisseur, par client.
+
+    Mêmes origines que les URL de retour OIDC (locales et HTTPS publique),
+    sans le chemin ``/oidc/callback``.
+    """
+    resultat: dict[str, list[str]] = {}
+    for app_id, uris in urls_retour(env).items():
+        origines: list[str] = []
+        for uri in uris:
+            origine = _origine_application(uri)
+            if origine and origine not in origines:
+                origines.append(origine)
+        resultat[app_id] = origines
     return resultat
 
 
@@ -903,6 +934,7 @@ class GestionnaireKeycloak:
     def _clients_publics(self, config: dict, env: dict) -> list[dict]:
         clients = config.get("clients") or {}
         attendus = urls_retour(env)
+        attendus_deconnexion = urls_deconnexion(env)
         resultat = []
         for app_id, _, _ in APP_PORTS:
             donnes = clients.get(app_id) or {}
@@ -913,6 +945,10 @@ class GestionnaireKeycloak:
                     "secret_configure": bool(donnes.get("secret")),
                     "redirect_uris": donnes.get("redirect_uris")
                     or attendus.get(app_id, []),
+                    "post_logout_redirect_uris": donnes.get(
+                        "post_logout_redirect_uris"
+                    )
+                    or attendus_deconnexion.get(app_id, []),
                 }
             )
         return resultat
@@ -939,6 +975,7 @@ class GestionnaireKeycloak:
             db["password"] = env.get("KEYCLOAK_DB_PASSWORD") or generer_secret()
         clients = config.setdefault("clients", {})
         attendus = urls_retour(env)
+        attendus_deconnexion = urls_deconnexion(env)
         for app_id, _, _ in APP_PORTS:
             client = clients.setdefault(app_id, {})
             client.setdefault("client_id", app_id)
@@ -951,6 +988,11 @@ class GestionnaireKeycloak:
                 if isinstance(uri, str) and uri and uri not in uris:
                     uris.append(uri)
             client["redirect_uris"] = uris
+            deconnexion = list(attendus_deconnexion[app_id])
+            for uri in client.get("post_logout_redirect_uris") or []:
+                if isinstance(uri, str) and uri and uri not in deconnexion:
+                    deconnexion.append(uri)
+            client["post_logout_redirect_uris"] = deconnexion
         config["shared_admin"] = {
             "username": ADMIN_PARTAGE,
             "email": ADMIN_EMAIL,
@@ -1038,6 +1080,11 @@ class GestionnaireKeycloak:
             "enabled": True,
             "displayName": "FabLab Suite",
             "sslRequired": "none",
+            # Interface Keycloak en français par défaut (connexion et
+            # déconnexion), réappliquée à chaque réparation/réinstallation.
+            "internationalizationEnabled": True,
+            "supportedLocales": list(LOCALES_REALM),
+            "defaultLocale": LANGUE_REALM,
             "attributes": attributs,
         }
         if code == 404:
@@ -1063,6 +1110,9 @@ class GestionnaireKeycloak:
         for app_id, _, _ in APP_PORTS:
             client = (config.get("clients") or {}).get(app_id) or {}
             client_id = client.get("client_id") or app_id
+            deconnexion = client.get("post_logout_redirect_uris") or (
+                urls_deconnexion(self.env()).get(app_id) or []
+            )
             payload = {
                 "clientId": client_id,
                 "enabled": True,
@@ -1076,7 +1126,12 @@ class GestionnaireKeycloak:
                 "serviceAccountsEnabled": False,
                 "redirectUris": list(client.get("redirect_uris") or []),
                 "webOrigins": ["+"],
-                "attributes": {"pkce.code.challenge.method": "S256"},
+                "attributes": {
+                    "pkce.code.challenge.method": "S256",
+                    "post.logout.redirect.uris": SEPARATEUR_DECONNEXION.join(
+                        str(uri) for uri in deconnexion if uri
+                    ),
+                },
             }
             code, trouves = self._admin(
                 token,
@@ -1655,6 +1710,7 @@ class GestionnaireKeycloak:
             else:
                 redirect = ""
             attendues = urls_retour(env)
+            attendues_deconnexion = urls_deconnexion(env)
             for app_id in applications:
                 variable, defaut = ports[app_id]
                 port = str(env.get(variable) or defaut).strip()
@@ -1673,9 +1729,14 @@ class GestionnaireKeycloak:
                 uris = list(attendues.get(app_id) or [])
                 if app_redirect not in uris:
                     uris.append(app_redirect)
+                deconnexion = list(attendues_deconnexion.get(app_id) or [])
+                origine_app = _origine_application(app_redirect)
+                if origine_app and origine_app not in deconnexion:
+                    deconnexion.append(origine_app)
                 client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
                 client_sauve["client_id"] = clients_ids[app_id]
                 client_sauve["redirect_uris"] = uris
+                client_sauve["post_logout_redirect_uris"] = deconnexion
             config["issuer"] = base
             self.sauver_config(config)
             # Applique frontendUrl et les URL de retour au realm local.

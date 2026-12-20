@@ -1126,7 +1126,8 @@ body.lz-theme-dark .lz-flash--error {
 .lz-top .lz-install,
 .lz-top .lz-theme-toggle,
 .lz-top .lz-edit-toggle,
-.lz-top .lz-check {
+.lz-top .lz-check,
+.lz-top .lz-kc-console {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1187,12 +1188,26 @@ body.lz-theme-dark .lz-flash--error {
     animation: lz-check-spin 0.9s linear infinite;
 }
 
+/* Raccourci admin vers la console Keycloak : encre et accent #75c4ed. */
+.lz-top .lz-kc-console {
+    border-color: rgba(117, 196, 237, 0.55);
+    color: #75c4ed;
+}
+
+.lz-top .lz-kc-console:hover,
+.lz-top .lz-kc-console:focus {
+    background: rgba(117, 196, 237, 0.16);
+    border-color: #75c4ed;
+    color: #ffffff;
+}
+
 /* Anneau de focus visible sur l'encre, pour tous les contrôles de la barre. */
 .lz-top .lz-install:focus-visible,
 .lz-top .lz-theme-toggle:focus-visible,
 .lz-top .lz-edit-toggle:focus-visible,
 .lz-top .lz-check:focus-visible,
 .lz-top .lz-bell:focus-visible,
+.lz-top .lz-kc-console:focus-visible,
 .lz-connexion:focus-visible {
     outline: 2px solid var(--lz-brand-accent);
     outline-offset: 2px;

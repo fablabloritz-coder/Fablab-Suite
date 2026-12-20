@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.53.0",
+      "date": "2026-12-20",
+      "title": "Console Keycloak admin, déconnexion avec retour dans l'app et Keycloak en français",
+      "notes": [
+        "Lanceur FabHome : bouton « Console Keycloak » visible uniquement pour une session admin, ouvert dans un nouvel onglet, URL construite depuis l'issuer OIDC actif (ou keycloak/config.json) sans valeur codée en dur ; style encre et accent #75c4ed dans l'en-tête du lanceur et de l'Annuaire.",
+        "Déconnexion SSO : le socle OIDC commun envoie id_token_hint et post_logout_redirect_uri (origine de l'application) vers Keycloak, en sortie classique comme en sortie JSON ; l'utilisateur revient automatiquement dans l'application au lieu de rester sur la page Keycloak. Le mode secours local reste inchangé.",
+        "Keycloak : realm fabsuite réglé en français par défaut (internationalisation activée, locale fr) et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation."
+      ]
+    },
+    {
       "version": "1.52.0",
       "date": "2026-12-20",
       "title": "Annuaire FabHome : profils et droits rattachés aux comptes Keycloak (lecture seule)",

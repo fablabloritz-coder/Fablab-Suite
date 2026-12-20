@@ -54,6 +54,15 @@
                     <i class="bi bi-arrow-left" aria-hidden="true"></i>
                     Lanceur
                 </a>
+                {% if console_keycloak_url %}
+                <a class="lz-back ann-kc-console" href="{{ console_keycloak_url }}"
+                   target="_blank" rel="noopener noreferrer"
+                   title="Ouvrir la console d'administration Keycloak"
+                   aria-label="Ouvrir la console d'administration Keycloak">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    Console Keycloak
+                </a>
+                {% endif %}
             </nav>
         </header>
 
