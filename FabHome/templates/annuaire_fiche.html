@@ -25,6 +25,15 @@
         <div><dt>Courriel</dt><dd>{{ human.courriel or '—' }}</dd></div>
         <div><dt>Téléphone</dt><dd>{{ human.telephone or '—' }}</dd></div>
         <div><dt>Accès</dt><dd><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></dd></div>
+        <div><dt>Profil et autorisations</dt><dd>
+            {% if human.profil_code and human.profil_nom %}
+            <a class="ann-link" href="{{ url_for('annuaire.profils', profil=human.profil_code) }}"><strong>{{ human.profil_nom }}</strong></a>
+            {% elif human.profil_code %}
+            Profil introuvable <span class="ann-sub">aucun droit accordé</span>
+            {% else %}
+            Aucun profil <span class="ann-sub">aucun droit accordé</span>
+            {% endif %}
+        </dd></div>
         <div><dt>Statut</dt><dd><span class="ann-badge ann-badge--{{ human.statut }}">{{ statut_labels.get(human.statut, human.statut) }}</span></dd></div>
         <div class="ann-detail-full"><dt>Note</dt><dd>{{ human.note or '—' }}</dd></div>
     </dl>
@@ -32,6 +41,7 @@
     <p class="ann-note">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
         Le champ <strong>Accès</strong> est une information de l'Annuaire : il ne donne encore aucun droit réel dans les autres applications de la Suite.
+        Les droits fins viennent du <strong>profil</strong> de la personne (voir <a href="{{ url_for('annuaire.profils') }}">Profils et autorisations</a>) ; les autres applications ne sont pas encore branchées.
     </p>
 </section>
 

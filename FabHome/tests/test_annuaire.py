@@ -9,6 +9,7 @@ départs en archive, changement de classe et année scolaire avec historique.
 import io
 import json
 import re
+import sqlite3
 import os
 import shutil
 import sys
@@ -78,6 +79,8 @@ class AnnuaireTests(unittest.TestCase):
     def setUp(self):
         conn = self.models.get_db()
         for table in ('annuaire_historique_classes', 'annuaire_humains',
+                      'annuaire_profils_droits',
+                      'annuaire_profils_autorisations',
                       'annuaire_types', 'annuaire_annees', 'annuaire_meta'):
             conn.execute(f'DELETE FROM {table}')
         conn.commit()
@@ -796,6 +799,344 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(report['delimiter'], ';')
         page = self.admin.get('/annuaire/import').get_data(as_text=True)
         self.assertIn('Télécharger le gabarit CSV', page)
+
+    # ── Profils et autorisations ───────────────────────────────
+
+    def test_profils_par_defaut_et_profil_systeme(self):
+        profils = self.annuaire.list_profils()
+        self.assertEqual(
+            [p['code'] for p in profils],
+            ['administrateur', 'coordinateur', 'comptoir_prets',
+             'comptoir_atelier', 'enseignant', 'lecteur'])
+        self.assertEqual([p['nom'] for p in profils],
+                         ['Administrateur', 'Coordinateur', 'Comptoir prêts',
+                          'Comptoir atelier', 'Enseignant', 'Lecteur'])
+        admin = self.annuaire.get_profil('administrateur')
+        self.assertEqual(admin['systeme'], 1)
+        self.assertEqual(len(admin['droits']),
+                         len(self.annuaire.catalogue_actions()))
+        self.assertIn('annuaire.profils', admin['droits'])
+        self.assertIn('pretgo.loan.delete', admin['droits'])
+        lecteur = self.annuaire.get_profil('lecteur')
+        self.assertEqual(lecteur['systeme'], 1)
+        self.assertEqual(lecteur['droits'], [
+            'annuaire.consulter', 'fabhome.dashboard.use',
+            'pretgo.consulter', 'fabtrack.consult', 'fabboard.consulter',
+            'fabinventory.consulter'])
+        coord = self.annuaire.get_profil('coordinateur')
+        self.assertEqual(coord['systeme'], 0)
+        self.assertIn('fabtrack.mission.steps', coord['droits'])
+        self.assertNotIn('pretgo.loan.delete', coord['droits'])
+        # Catalogue : 6 sections, actions uniques et stables.
+        actions = self.annuaire.catalogue_actions()
+        ids = [a['id'] for a in actions]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(
+            [s[0] for s in self.annuaire.ACTION_SECTIONS],
+            ['general', 'fabhome', 'pretgo', 'fabtrack', 'fabboard',
+             'fabinventory'])
+        self.assertEqual(
+            set(a['section'] for a in actions),
+            set(s[0] for s in self.annuaire.ACTION_SECTIONS))
+
+    def test_creation_edition_suppression_profil(self):
+        code, error = self.annuaire.create_profil(
+            'Bénévole', 'Aide ponctuelle', ['annuaire.consulter'])
+        self.assertEqual(code, 'benevole')
+        self.assertEqual(error, '')
+        self.assertEqual(self.annuaire.get_profil(code)['droits'],
+                         ['annuaire.consulter'])
+        # Nom unique (sans accents ni casse).
+        same, error = self.annuaire.create_profil('benevole')
+        self.assertIsNone(same)
+        self.assertIn('existe déjà', error)
+        _, error = self.annuaire.create_profil('   ')
+        self.assertTrue(error)
+        # Action inconnue ignorée à la création.
+        code2, _ = self.annuaire.create_profil(
+            'Test', '', ['annuaire.consulter', 'app.future.action', ''])
+        self.assertEqual(self.annuaire.get_profil(code2)['droits'],
+                         ['annuaire.consulter'])
+        # Édition : nom, description et droits ; code stable conservé.
+        error = self.annuaire.update_profil(
+            code, 'Bénévoles', 'Nouvelle description',
+            ['annuaire.consulter', 'fabinventory.consulter'])
+        self.assertEqual(error, '')
+        profil = self.annuaire.get_profil(code)
+        self.assertEqual(profil['nom'], 'Bénévoles')
+        self.assertEqual(profil['description'], 'Nouvelle description')
+        self.assertEqual(profil['droits'],
+                         ['annuaire.consulter', 'fabinventory.consulter'])
+        self.assertEqual(self.annuaire.update_profil(
+            code, 'Coordinateur', '', []), 'Le profil « Coordinateur » existe déjà.')
+        # Suppression d'un profil non utilisé.
+        self.assertEqual(self.annuaire.delete_profil(code), '')
+        self.assertIsNone(self.annuaire.get_profil(code))
+        self.assertEqual(self.annuaire.delete_profil('inconnu'),
+                         'Profil introuvable.')
+
+    def test_suppression_profil_systeme_et_utilise_bloquee(self):
+        self.assertIn('Profil système',
+                      self.annuaire.delete_profil('administrateur'))
+        self.assertIn('Profil système',
+                      self.annuaire.delete_profil('lecteur'))
+        code, _ = self.annuaire.create_profil('Temporaire')
+        human_id, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+            'profil': code, 'acces': 'aucun', 'statut': 'actif'})
+        error = self.annuaire.delete_profil(code)
+        self.assertIn('utilisé par 1 personne', error)
+        self.assertEqual(self.annuaire.get_profil(code)['code'], code)
+        self.assertEqual(
+            self.annuaire.get_humain(human_id)['profil_code'], code)
+        # Une fois la personne détachée, la suppression redevient possible.
+        self.assertEqual(
+            self.annuaire.set_human_profil(human_id, ''), '')
+        self.assertEqual(self.annuaire.delete_profil(code), '')
+        self.assertIsNone(self.annuaire.get_profil(code))
+        # L'Administrateur garde tous les droits même si on tente de les retirer.
+        error = self.annuaire.update_profil(
+            'administrateur', 'Administrateur', 'desc', [])
+        self.assertEqual(error, '')
+        self.assertEqual(
+            len(self.annuaire.get_profil('administrateur')['droits']),
+            len(self.annuaire.catalogue_actions()))
+
+    def test_assignation_et_contrat_droits(self):
+        human_id, errors = self.annuaire.create_humain({
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertEqual(errors, [])
+        # Sans profil : aucun droit, fiche claire.
+        human = self.annuaire.get_humain(human_id)
+        self.assertEqual(human['profil_code'], '')
+        self.assertIsNone(human['profil_nom'])
+        self.assertEqual(self.annuaire.get_human_rights(human_id), [])
+        self.assertFalse(self.annuaire.has_right(human_id, 'annuaire.consulter'))
+        # Profil inconnu refusé.
+        ok, errors = self.annuaire.update_humain(human_id, {
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif', 'profil': 'inexistant'})
+        self.assertFalse(ok)
+        self.assertTrue(any('Profil inconnu' in e for e in errors))
+        # Assignation à un profil.
+        self.assertEqual(
+            self.annuaire.set_human_profil(human_id, 'enseignant'), '')
+        self.assertTrue(self.annuaire.has_right(human_id, 'annuaire.consulter'))
+        self.assertTrue(self.annuaire.has_right(human_id, 'pretgo.loan.create'))
+        self.assertFalse(self.annuaire.has_right(human_id, 'annuaire.profils'))
+        self.assertFalse(self.annuaire.has_right(human_id, 'pretgo.loan.delete'))
+        self.assertEqual(self.annuaire.set_human_profil(human_id, 'nope'),
+                         'Profil inconnu : « nope ».')
+        self.assertEqual(self.annuaire.set_human_profil('h-9999', 'lecteur'),
+                         'Fiche introuvable.')
+        # Une mise à jour sans champ profil ne l'efface pas.
+        ok, errors = self.annuaire.update_humain(human_id, {
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertTrue(ok, errors)
+        self.assertEqual(
+            self.annuaire.get_humain(human_id)['profil_code'], 'enseignant')
+        # Le contrat d'écriture pour les apps expose profil_code et profil_nom.
+        rows = self.annuaire.get_humains_for_apps()
+        self.assertEqual(rows[0]['profil_code'], 'enseignant')
+        self.assertEqual(rows[0]['profil_nom'], 'Enseignant')
+
+    def test_actions_inconnues_traitees_proprement(self):
+        conn = self.models.get_db()
+        conn.execute(
+            "INSERT INTO annuaire_profils_droits (profil_code, action) "
+            "VALUES ('enseignant', 'future.app.action')")
+        conn.commit()
+        conn.close()
+        profil = self.annuaire.get_profil('enseignant')
+        self.assertIn('future.app.action', profil['droits'])
+        sections = self.annuaire.get_profil_sections('enseignant')
+        self.assertEqual(sections[-1]['id'], 'autres')
+        self.assertEqual(sections[-1]['actions'][0]['id'],
+                         'future.app.action')
+        self.assertTrue(sections[-1]['actions'][0]['checked'])
+        page = self.admin.get(
+            '/annuaire/profils?profil=enseignant').get_data(as_text=True)
+        self.assertIn('Autres actions (hors catalogue)', page)
+        self.assertIn('future.app.action', page)
+        # Une personne de ce profil a bien l'action future.
+        human_id, _ = self.annuaire.create_humain({
+            'nom': 'Test', 'type': 'enseignant', 'acces': 'aucun',
+            'statut': 'actif', 'profil': 'enseignant'})
+        self.assertTrue(self.annuaire.has_right(human_id, 'future.app.action'))
+        # Enregistrer le formulaire en gardant l'inconnue la conserve.
+        error = self.annuaire.update_profil(
+            'enseignant', 'Enseignant', '',
+            ['annuaire.consulter', 'future.app.action', 'action.bidon'])
+        self.assertEqual(error, '')
+        self.assertIn('future.app.action',
+                      self.annuaire.get_profil('enseignant')['droits'])
+        self.assertNotIn('action.bidon',
+                         self.annuaire.get_profil('enseignant')['droits'])
+        # Décochée dans le formulaire, l'inconnue disparaît proprement.
+        error = self.annuaire.update_profil(
+            'enseignant', 'Enseignant', '', ['annuaire.consulter'])
+        self.assertEqual(error, '')
+        self.assertNotIn('future.app.action',
+                         self.annuaire.get_profil('enseignant')['droits'])
+
+    def test_migration_profils_depuis_base_existante(self):
+        tmp = tempfile.mkdtemp(prefix='fabhome-annuaire-mig-')
+        old_path = self.models.DB_PATH
+        legacy = os.path.join(tmp, 'legacy.db')
+        try:
+            conn = sqlite3.connect(legacy)
+            conn.executescript('''
+                CREATE TABLE annuaire_types (
+                    code TEXT PRIMARY KEY,
+                    libelle TEXT NOT NULL,
+                    ordre INTEGER NOT NULL DEFAULT 0,
+                    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO annuaire_types (code, libelle, ordre)
+                    VALUES ('enseignant', 'Enseignant', 0);
+                CREATE TABLE annuaire_humains (
+                    id TEXT PRIMARY KEY,
+                    nom TEXT NOT NULL,
+                    prenom TEXT NOT NULL DEFAULT '',
+                    courriel TEXT NOT NULL DEFAULT '',
+                    type_code TEXT NOT NULL,
+                    classe TEXT NOT NULL DEFAULT '',
+                    acces TEXT NOT NULL DEFAULT 'aucun',
+                    statut TEXT NOT NULL DEFAULT 'actif',
+                    telephone TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    modifie_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO annuaire_humains (id, nom, prenom, type_code)
+                    VALUES ('h-0001', 'Ancien', 'Admin', 'enseignant');
+            ''')
+            conn.commit()
+            conn.close()
+            self.models.DB_PATH = legacy
+            self.models.init_db()
+            profils = self.annuaire.list_profils()
+            self.assertEqual(len(profils), 6)
+            human = self.annuaire.get_humain('h-0001')
+            self.assertEqual(human['nom'], 'Ancien')
+            self.assertEqual(human['profil_code'], '')
+            self.assertIsNone(human['profil_nom'])
+            self.assertEqual(self.annuaire.get_human_rights('h-0001'), [])
+            # Le profil créé et l'assignation survivent à un second init_db.
+            code, _ = self.annuaire.create_profil('Perso')
+            self.annuaire.set_human_profil('h-0001', code)
+            self.annuaire.update_profil(
+                'coordinateur', 'Coordinateur', 'modifié',
+                ['annuaire.consulter'])
+            self.models.init_db()
+            self.assertEqual(len(self.annuaire.list_profils()), 7)
+            self.assertEqual(
+                self.annuaire.get_humain('h-0001')['profil_code'], code)
+            coord = self.annuaire.get_profil('coordinateur')
+            self.assertEqual(coord['description'], 'modifié')
+            self.assertEqual(coord['droits'], ['annuaire.consulter'])
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_ecran_profils_routes_et_api(self):
+        for path in ('/annuaire/profils', '/api/annuaire/profils',
+                     '/api/annuaire/humains/h-0001/droits'):
+            with self.subTest(path=path):
+                denied = self.anon.get(path)
+                self.assertIn(denied.status_code, (302, 401))
+        page = self.admin.get('/annuaire/profils').get_data(as_text=True)
+        for label in ('Profils et autorisations',
+                      'Administrateur', 'Coordinateur', 'Comptoir prêts',
+                      'Comptoir atelier', 'Enseignant', 'Lecteur',
+                      'Nouveau profil', 'Générale et Annuaire', 'FabHome',
+                      'PretGo', 'Fabtrack', 'FabBoard', 'FabInventory',
+                      'secours', 'Rechercher une autorisation',
+                      'data-ann-perm-search'):
+            with self.subTest(label=label):
+                self.assertIn(label, page)
+        self.assertIn('name="rappel_actif"',
+                      self.admin.get('/annuaire/annee').get_data(as_text=True))
+        # Création par l'écran.
+        created = self.admin.post('/annuaire/profils', data={
+            'action': 'creer_profil', 'nom': 'Bénévole',
+            'description': 'Aide ponctuelle'})
+        self.assertEqual(created.status_code, 302)
+        self.assertIn('profil=benevole', created.headers['Location'])
+        # Enregistrement des droits par l'écran.
+        saved = self.admin.post('/annuaire/profils', data={
+            'action': 'enregistrer_profil', 'code': 'benevole',
+            'nom': 'Bénévoles', 'description': 'Aide',
+            'droits': ['annuaire.consulter', 'pretgo.consulter']})
+        self.assertEqual(saved.status_code, 302)
+        profil = self.annuaire.get_profil('benevole')
+        self.assertEqual(profil['nom'], 'Bénévoles')
+        self.assertEqual(profil['droits'],
+                         ['annuaire.consulter', 'pretgo.consulter'])
+        # Personne assignée puis retirée depuis l'écran des profils.
+        human_id, _ = self.annuaire.create_humain({
+            'nom': 'Petit', 'prenom': 'Léa', 'type': 'personnel',
+            'acces': 'aucun', 'statut': 'actif'})
+        assigned = self.admin.post('/annuaire/profils', data={
+            'action': 'assigner_personne', 'code': 'benevole',
+            'human_id': human_id})
+        self.assertEqual(assigned.status_code, 302)
+        self.assertEqual(
+            self.annuaire.get_humain(human_id)['profil_code'], 'benevole')
+        page = self.admin.get('/annuaire/profils?profil=benevole')
+        body = page.get_data(as_text=True)
+        self.assertIn('Petit', body)
+        self.assertIn('Retirer', body)
+        self.assertIn('utilisé par 1 personne', body)
+        # Suppression bloquée tant que la personne utilise le profil.
+        blocked = self.admin.post('/annuaire/profils', data={
+            'action': 'supprimer_profil', 'code': 'benevole'})
+        self.assertEqual(blocked.status_code, 200)
+        self.assertIn('utilisé par 1 personne',
+                      blocked.get_data(as_text=True))
+        removed = self.admin.post('/annuaire/profils', data={
+            'action': 'retirer_personne', 'code': 'benevole',
+            'human_id': human_id})
+        self.assertEqual(removed.status_code, 302)
+        self.assertEqual(self.annuaire.get_humain(human_id)['profil_code'], '')
+        deleted = self.admin.post('/annuaire/profils', data={
+            'action': 'supprimer_profil', 'code': 'benevole'})
+        self.assertEqual(deleted.status_code, 302)
+        self.assertIsNone(self.annuaire.get_profil('benevole'))
+        blocked_sys = self.admin.post('/annuaire/profils', data={
+            'action': 'supprimer_profil', 'code': 'administrateur'})
+        self.assertEqual(blocked_sys.status_code, 200)
+        self.assertIn('Profil système', blocked_sys.get_data(as_text=True))
+        # Choix du profil depuis la fiche d'une personne.
+        edited = self.admin.post(
+            f'/annuaire/personne/{human_id}/modifier', data={
+                'nom': 'Petit', 'prenom': 'Léa', 'type': 'personnel',
+                'acces': 'aucun', 'statut': 'actif',
+                'profil': 'lecteur'})
+        self.assertEqual(edited.status_code, 302)
+        detail = self.admin.get(f'/annuaire/personne/{human_id}')
+        self.assertIn('Lecteur', detail.get_data(as_text=True))
+        edit_page = self.admin.get(
+            f'/annuaire/personne/{human_id}/modifier')
+        self.assertIn('name="profil"', edit_page.get_data(as_text=True))
+        # API : profils, catalogue et droits d'une personne.
+        api = self.admin.get('/api/annuaire/profils')
+        self.assertEqual(api.status_code, 200)
+        data = api.get_json()
+        self.assertEqual(len(data['profils']), 6)
+        self.assertEqual(len(data['actions']),
+                         len(self.annuaire.catalogue_actions()))
+        self.assertEqual(len(data['sections']), 6)
+        droits = self.admin.get(
+            f'/api/annuaire/humains/{human_id}/droits').get_json()
+        self.assertEqual(droits['profil_code'], 'lecteur')
+        self.assertEqual(droits['profil_nom'], 'Lecteur')
+        self.assertIn('annuaire.consulter', droits['droits'])
+        self.assertEqual(
+            self.admin.get('/api/annuaire/humains/h-9999/droits').status_code,
+            404)
 
     def test_contrat_lecture_pour_les_apps(self):
         self.annuaire.create_humain({

@@ -24,6 +24,9 @@
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.annee') }}">
                 <i class="bi bi-calendar3" aria-hidden="true"></i> Année scolaire
             </a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.profils') }}">
+                <i class="bi bi-person-badge" aria-hidden="true"></i> Profils
+            </a>
         </div>
     </div>
 
@@ -81,6 +84,7 @@
                     <th>Type</th>
                     <th>Classe</th>
                     <th>Courriel</th>
+                    <th>Profil</th>
                     <th>Accès</th>
                     <th>Statut</th>
                     <th><span class="visually-hidden">Action</span></th>
@@ -99,6 +103,7 @@
                     <td><span class="ann-tag">{{ type_labels.get(human.type_code, human.type_libelle or human.type_code) }}</span></td>
                     <td>{{ human.classe or '—' }}</td>
                     <td>{{ human.courriel or '—' }}</td>
+                    <td>{% if human.profil_code and human.profil_nom %}<span class="ann-tag">{{ human.profil_nom }}</span>{% elif human.profil_code %}<span class="ann-muted">Profil introuvable</span>{% else %}<span class="ann-muted">Aucun profil</span>{% endif %}</td>
                     <td><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></td>
                     <td><span class="ann-badge ann-badge--{{ human.statut }}">{{ statut_labels.get(human.statut, human.statut) }}</span></td>
                     <td class="ann-cell-action">

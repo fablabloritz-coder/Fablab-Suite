@@ -44,4 +44,53 @@
         dateStart.addEventListener('change', refreshEnd);
         dateStart.addEventListener('input', refreshEnd);
     }
+
+    /* Écran Profils et autorisations : recherche, état des cases. */
+    var permSearch = document.querySelector('[data-ann-perm-search]');
+    if (permSearch) {
+        var permRows = Array.prototype.slice.call(document.querySelectorAll('[data-ann-perm-row]'));
+        var permSections = Array.prototype.slice.call(document.querySelectorAll('[data-ann-perm-section]'));
+        var permCount = document.querySelector('[data-ann-perm-count]');
+        var permEmpty = document.querySelector('[data-ann-perm-empty]');
+        var clearBtn = document.querySelector('[data-ann-perm-clear]');
+        var applyPermSearch = function () {
+            var query = permSearch.value.trim().toLowerCase();
+            var visible = 0;
+            permRows.forEach(function (row) {
+                var match = !query || row.getAttribute('data-search').indexOf(query) !== -1;
+                row.classList.toggle('ann-perm-hidden', !match);
+                if (match) { visible += 1; }
+            });
+            permSections.forEach(function (section) {
+                var any = Array.prototype.some.call(
+                    section.querySelectorAll('[data-ann-perm-row]'),
+                    function (row) { return !row.classList.contains('ann-perm-hidden'); });
+                section.classList.toggle('ann-perm-hidden', !any);
+            });
+            if (permEmpty) { permEmpty.hidden = visible !== 0; }
+            if (permCount) {
+                permCount.hidden = !query;
+                permCount.textContent = visible + ' résultat' + (visible > 1 ? 's' : '') +
+                    ' sur ' + permRows.length;
+            }
+        };
+        permSearch.addEventListener('input', applyPermSearch);
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                permSearch.value = '';
+                applyPermSearch();
+                permSearch.focus();
+            });
+        }
+        permRows.forEach(function (row) {
+            var box = row.querySelector('input[type="checkbox"]');
+            var scope = row.querySelector('.ann-perm-scope');
+            if (!box || !scope) { return; }
+            box.addEventListener('change', function () {
+                row.classList.toggle('is-checked', box.checked);
+                row.classList.toggle('is-denied', !box.checked);
+                scope.textContent = box.checked ? 'Autorisé' : 'Non coché';
+            });
+        });
+    }
 })();

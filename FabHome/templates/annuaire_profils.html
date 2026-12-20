@@ -1,0 +1,254 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Profils et autorisations{% endblock %}
+{% block heading %}Profils et autorisations{% endblock %}
+{% block lede %}Un profil est un ensemble de droits cochés. Chaque personne de l'Annuaire reçoit un profil, et ce profil s'applique de la même façon en compte local et en SSO.{% endblock %}
+
+{% block content %}
+<div class="ann-note ann-secours-note">
+    <i class="bi bi-shield-check" aria-hidden="true"></i>
+    <strong>Secours local :</strong> le compte admin partagé de FabHome garde tous les droits, même si aucun profil ne les accorde.
+    En SSO, Keycloak donnera seulement l'identité (qui se connecte) ; les droits fins vivent ici, dans l'Annuaire.
+    <span class="ann-pill-ok">Toujours actif en secours</span>
+</div>
+
+<div class="ann-profils-layout">
+    <aside class="lz-admin-block ann-block ann-profils-side">
+        <div class="ann-profils-head">
+            <h2 class="lz-admin-title">Profils</h2>
+            <span class="ann-chip">{{ profils|length }}</span>
+        </div>
+        <details class="ann-new-profil" {% if nouveau %}open{% endif %}>
+            <summary class="btn btn-primary btn-sm ann-new-profil-toggle">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nouveau profil
+            </summary>
+            <form class="ann-new-profil-form" method="post" action="{{ url_for('annuaire.profils') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="creer_profil">
+                <div class="lz-field">
+                    <label for="ann-new-profil-nom">Nom du profil <span class="ann-required">*</span></label>
+                    <input id="ann-new-profil-nom" name="nom" type="text" maxlength="120" required autocomplete="off">
+                </div>
+                <div class="lz-field">
+                    <label for="ann-new-profil-desc">Description courte</label>
+                    <input id="ann-new-profil-desc" name="description" type="text" maxlength="300" autocomplete="off">
+                </div>
+                <button class="btn btn-sm btn-primary" type="submit">
+                    <i class="bi bi-check2" aria-hidden="true"></i> Créer le profil
+                </button>
+                <p class="ann-hint">Le nouveau profil démarre sans aucun droit.</p>
+            </form>
+        </details>
+        <nav class="ann-profil-list" aria-label="Liste des profils">
+            {% for item in profils %}
+            <a class="ann-profil-item {% if profil and item.code == profil.code %}selected{% endif %}"
+               href="{{ url_for('annuaire.profils', profil=item.code) }}"
+               {% if profil and item.code == profil.code %}aria-current="true"{% endif %}>
+                <span class="ann-profil-name">{{ item.nom }}</span>
+                <span class="ann-profil-sub">{{ item.nb_droits }} droit{{ 's' if item.nb_droits > 1 else '' }} · {{ item.nb_personnes }} personne{{ 's' if item.nb_personnes > 1 else '' }}</span>
+                {% if item.systeme %}<span class="ann-profil-system">Profil système</span>{% endif %}
+            </a>
+            {% endfor %}
+        </nav>
+        <p class="ann-profils-foot">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            Un profil se donne à une personne dans sa fiche ou ci-dessous. Sans profil, la personne n'a aucun droit.
+        </p>
+    </aside>
+
+    {% if profil %}
+    <section class="ann-profils-detail">
+        <div class="lz-admin-block ann-block ann-profil-hero">
+            <div class="ann-profil-hero-copy">
+                <span class="ann-year-cap">Profil sélectionné</span>
+                <h2>{{ profil.nom }}</h2>
+                <p>{{ profil.description or 'Aucune description.' }}</p>
+            </div>
+            <div class="ann-profil-hero-meta">
+                <span class="ann-chip"><strong>{{ profil.droits|length }}</strong> / {{ total_actions }} droits</span>
+                <span class="ann-chip"><strong>{{ personnes|length }}</strong> personne{{ 's' if personnes|length > 1 else '' }}</span>
+                {% if profil.systeme %}<span class="ann-badge ann-badge--acces-admin">Profil système</span>{% endif %}
+            </div>
+            <details class="ann-profil-rename">
+                <summary class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Modifier le nom et la description
+                </summary>
+                <div class="ann-profil-rename-fields">
+                    <div class="lz-field">
+                        <label for="ann-profil-nom">Nom du profil <span class="ann-required">*</span></label>
+                        <input id="ann-profil-nom" name="nom" type="text" maxlength="120" required
+                               value="{{ profil.nom }}" form="ann-profil-form" autocomplete="off">
+                    </div>
+                    <div class="lz-field">
+                        <label for="ann-profil-desc">Description courte</label>
+                        <input id="ann-profil-desc" name="description" type="text" maxlength="300"
+                               value="{{ profil.description }}" form="ann-profil-form" autocomplete="off">
+                    </div>
+                </div>
+            </details>
+        </div>
+
+        <form id="ann-profil-form" method="post" action="{{ url_for('annuaire.profils') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="enregistrer_profil">
+            <input type="hidden" name="code" value="{{ profil.code }}">
+
+            <div class="ann-profils-toolbar">
+                <label class="ann-search">
+                    <span class="visually-hidden">Rechercher une autorisation</span>
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" placeholder="Rechercher une autorisation…" autocomplete="off" data-ann-perm-search>
+                </label>
+                <span class="ann-hidden-count" data-ann-perm-count hidden></span>
+                <div class="ann-actions">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-ann-perm-clear>
+                        Effacer la recherche
+                    </button>
+                    <button class="btn btn-sm btn-primary" type="submit">
+                        <i class="bi bi-check2" aria-hidden="true"></i> Enregistrer le profil
+                    </button>
+                </div>
+            </div>
+
+            {% if profil.code == annuaire_full_profile %}
+            <p class="ann-note ann-profil-lock-note">
+                <i class="bi bi-lock" aria-hidden="true"></i>
+                Profil système Administrateur : tous les droits du catalogue sont toujours accordés et ne peuvent pas être retirés.
+            </p>
+            {% endif %}
+
+            <div class="lz-admin-block ann-block ann-perm-card">
+                <div class="ann-perm-head">
+                    <h3 class="lz-admin-title">Autorisations du profil</h3>
+                    <span class="ann-muted">Coché = autorisé · rangées par application</span>
+                </div>
+                {% for section in sections %}
+                <section class="ann-perm-section" data-ann-perm-section>
+                    <div class="ann-perm-section-head">
+                        <span class="ann-sec-dot ann-sec-dot--{{ section.id }}"></span>
+                        <h4>{{ section.nom }}</h4>
+                        <span class="ann-sub">{{ section.actions|length }} action{{ 's' if section.actions|length > 1 else '' }}</span>
+                    </div>
+                    <div class="ann-perm-rows">
+                        {% for action in section.actions %}
+                        <label class="ann-perm-row {% if action.checked %}is-checked{% else %}is-denied{% endif %}"
+                               data-ann-perm-row
+                               data-search="{{ (action.libelle ~ ' ' ~ action.hint ~ ' ' ~ section.nom ~ ' ' ~ action.id)|lower }}">
+                            <input type="checkbox" name="droits" value="{{ action.id }}"
+                                   {% if action.checked %}checked{% endif %}
+                                   {% if profil.code == annuaire_full_profile %}disabled{% endif %}>
+                            <span class="ann-perm-label">
+                                <span class="ann-perm-title">{{ action.libelle }}</span>
+                                {% if action.hint %}<span class="ann-perm-hint">{{ action.hint }}</span>{% endif %}
+                            </span>
+                            <span class="ann-perm-scope">{% if action.checked %}Autorisé{% else %}Non coché{% endif %}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endfor %}
+                <p class="ann-empty ann-perm-empty" data-ann-perm-empty hidden>
+                    Aucune autorisation ne correspond à cette recherche.
+                </p>
+            </div>
+        </form>
+
+        <div class="lz-admin-block ann-block ann-people-card">
+            <div class="ann-people-head">
+                <div>
+                    <h3 class="lz-admin-title">Personnes avec ce profil · {{ profil.nom }}</h3>
+                    <p class="ann-muted">Le profil se choisit sur la fiche de la personne ou ici. Le retirer ne supprime pas la fiche : elle n'a alors plus aucun droit.</p>
+                </div>
+                <span class="ann-chip">{{ personnes|length }} personne{{ 's' if personnes|length > 1 else '' }}</span>
+            </div>
+            {% if personnes %}
+            <div class="ann-table-wrap">
+                <table class="ann-table">
+                    <thead>
+                        <tr><th>Personne</th><th>Type</th><th>Accès</th><th>Statut</th><th><span class="visually-hidden">Action</span></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for human in personnes %}
+                        <tr class="{% if human.statut == 'archive' %}ann-row--archive{% endif %}">
+                            <td>
+                                <a class="ann-link" href="{{ url_for('annuaire.detail', human_id=human.id) }}">
+                                    <strong>{{ human.nom }}</strong>{% if human.prenom %} {{ human.prenom }}{% endif %}
+                                </a>
+                                <span class="ann-sub"><code>{{ human.id }}</code>{% if human.courriel %} · {{ human.courriel }}{% endif %}</span>
+                            </td>
+                            <td><span class="ann-tag">{{ human.type_libelle or human.type_code }}</span></td>
+                            <td><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></td>
+                            <td><span class="ann-badge ann-badge--{{ human.statut }}">{{ statut_labels.get(human.statut, human.statut) }}</span></td>
+                            <td class="ann-cell-action">
+                                <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.profils') }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="action" value="retirer_personne">
+                                    <input type="hidden" name="code" value="{{ profil.code }}">
+                                    <input type="hidden" name="human_id" value="{{ human.id }}">
+                                    <button class="btn btn-sm btn-outline-secondary" type="submit">
+                                        <i class="bi bi-person-dash" aria-hidden="true"></i> Retirer
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="ann-muted ann-people-empty">Aucune personne n'a encore ce profil.</p>
+            {% endif %}
+
+            {% if autres_humains %}
+            <form class="ann-inline-form ann-assign-form" method="post" action="{{ url_for('annuaire.profils') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="assigner_personne">
+                <input type="hidden" name="code" value="{{ profil.code }}">
+                <label for="ann-assign-human">Ajouter une personne à ce profil</label>
+                <select id="ann-assign-human" name="human_id" required>
+                    {% for human in autres_humains %}
+                    <option value="{{ human.id }}">{{ human.nom }}{% if human.prenom %} {{ human.prenom }}{% endif %} ({{ human.id }}) — {{ human.profil_nom if human.profil_nom else 'aucun profil' }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-sm btn-outline-secondary" type="submit">
+                    <i class="bi bi-person-plus" aria-hidden="true"></i> Assigner au profil
+                </button>
+            </form>
+            {% else %}
+            <p class="ann-muted ann-people-empty">Toutes les fiches de l'Annuaire ont déjà ce profil.</p>
+            {% endif %}
+        </div>
+
+        <div class="lz-admin-block ann-block ann-profil-delete">
+            <h3 class="lz-admin-title">Supprimer ce profil</h3>
+            {% if profil.systeme %}
+            <p class="ann-muted">
+                <i class="bi bi-lock" aria-hidden="true"></i>
+                Profil système : il ne peut pas être supprimé. Vous pouvez modifier son nom, sa description et ses droits.
+            </p>
+            {% elif personnes %}
+            <p class="ann-muted">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                Ce profil est utilisé par {{ personnes|length }} personne{{ 's' if personnes|length > 1 else '' }}.
+                Retirez-le ou réassignez ces personnes avant de le supprimer.
+            </p>
+            {% else %}
+            <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.profils') }}"
+                  onsubmit="return confirm('Supprimer définitivement le profil {{ profil.nom|e }} ?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="supprimer_profil">
+                <input type="hidden" name="code" value="{{ profil.code }}">
+                <button class="btn btn-sm btn-outline-danger" type="submit">
+                    <i class="bi bi-trash" aria-hidden="true"></i> Supprimer le profil
+                </button>
+                <span class="ann-hint">Aucune personne n'utilise ce profil.</span>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+    {% else %}
+    <section class="lz-admin-block ann-block">
+        <p class="ann-muted">Aucun profil configuré. Créez un premier profil avec « Nouveau profil ».</p>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

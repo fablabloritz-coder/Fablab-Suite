@@ -62,6 +62,16 @@
             </select>
         </div>
         <div class="lz-field">
+            <label for="ann-profil">Profil et autorisations</label>
+            <select id="ann-profil" name="profil">
+                <option value="" {% if not values.profil %}selected{% endif %}>Aucun profil — aucun droit</option>
+                {% for item in profils %}
+                <option value="{{ item.code }}" {% if values.profil == item.code %}selected{% endif %}>{{ item.nom }}{% if item.systeme %} (système){% endif %}</option>
+                {% endfor %}
+            </select>
+            <p class="ann-hint">Le profil donne les droits fins dans l'Annuaire. <a href="{{ url_for('annuaire.profils') }}">Gérer les profils</a>.</p>
+        </div>
+        <div class="lz-field">
             <label for="ann-statut">Statut</label>
             <select id="ann-statut" name="statut">
                 {% for value in statut_values %}
@@ -83,6 +93,7 @@
         <p class="ann-note lz-field--full">
             <i class="bi bi-info-circle" aria-hidden="true"></i>
             Le champ <strong>Accès</strong> est enregistré et modifiable, mais il ne donne encore aucun droit réel dans les autres applications de la Suite.
+            Le <strong>profil</strong> porte les droits fins ; sans profil, la fiche n'a aucun droit.
         </p>
 
         <div class="lz-form-actions ann-form-actions">

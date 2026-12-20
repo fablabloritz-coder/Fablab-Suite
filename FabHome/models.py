@@ -8,6 +8,7 @@ import re
 from datetime import date
 from fabsuite_core import adresses
 from fabsuite_core.pronote import enabled as pronote_enabled
+import annuaire_catalogue
 from fabsuite_core.schema import (
     assert_min_schema_version,
     get_schema_version,
@@ -17,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026122001
+FABHOME_SCHEMA_VERSION = 2026122002
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -230,6 +231,7 @@ def init_db():
                         CHECK (statut IN ('actif', 'archive')),
             telephone   TEXT NOT NULL DEFAULT '',
             note        TEXT NOT NULL DEFAULT '',
+            profil_code TEXT NOT NULL DEFAULT '',
             cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (type_code) REFERENCES annuaire_types(code)
@@ -254,6 +256,26 @@ def init_db():
             enregistre_le   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (humain_id, annee_scolaire),
             FOREIGN KEY (humain_id) REFERENCES annuaire_humains(id)
+        );
+        -- Profils d'autorisations : un profil = un ensemble de droits cochés.
+        -- Les profils système ne se suppriment jamais ; chaque personne porte
+        -- un profil (profil_code vide = aucun droit).
+        CREATE TABLE IF NOT EXISTS annuaire_profils_autorisations (
+            code        TEXT PRIMARY KEY,
+            nom         TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            systeme     INTEGER NOT NULL DEFAULT 0,
+            ordre       INTEGER NOT NULL DEFAULT 0,
+            cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_profils_droits (
+            profil_code TEXT NOT NULL,
+            action      TEXT NOT NULL,
+            PRIMARY KEY (profil_code, action),
+            FOREIGN KEY (profil_code)
+                REFERENCES annuaire_profils_autorisations(code)
+                ON DELETE CASCADE
         );
     ''')
 
@@ -555,6 +577,36 @@ def init_db():
         text = unicodedata.normalize('NFKD', str(value or ''))
         text = ''.join(ch for ch in text if not unicodedata.combining(ch))
         return ' '.join(text.casefold().split())
+
+    # Annuaire : profils d'autorisations. Migration idempotente : la colonne
+    # profil_code des fiches existantes reste vide (aucun droit) et les profils
+    # par défaut ne sont semés que sur une base qui n'en a encore aucun.
+    humains_cols = [r[1] for r in conn.execute(
+        'PRAGMA table_info(annuaire_humains)').fetchall()]
+    if 'profil_code' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN profil_code "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_humains_profil '
+                 'ON annuaire_humains(profil_code)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_profils_droits_action '
+                 'ON annuaire_profils_droits(action)')
+    if not conn.execute(
+            'SELECT 1 FROM annuaire_profils_autorisations LIMIT 1').fetchone():
+        for ordre, profil in enumerate(annuaire_catalogue.DEFAULT_PROFILES):
+            conn.execute(
+                'INSERT INTO annuaire_profils_autorisations '
+                '(code, nom, description, systeme, ordre) '
+                'VALUES (?, ?, ?, ?, ?)',
+                (profil['code'], profil['nom'], profil['description'],
+                 1 if profil['systeme'] else 0, ordre))
+            droits = (annuaire_catalogue.ACTION_IDS
+                      if profil['droits'] is None else profil['droits'])
+            for action in droits:
+                conn.execute(
+                    'INSERT OR IGNORE INTO annuaire_profils_droits '
+                    '(profil_code, action) VALUES (?, ?)',
+                    (profil['code'], action))
 
     existing_codes = set()
     existing_labels = set()

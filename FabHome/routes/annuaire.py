@@ -55,6 +55,7 @@ def _form_values(source, human=None):
         'statut': source.get('statut', human.get('statut', 'actif')),
         'telephone': source.get('telephone', human.get('telephone', '')),
         'note': source.get('note', human.get('note', '')),
+        'profil': source.get('profil', human.get('profil_code', '')),
     }
 
 
@@ -114,6 +115,7 @@ def add():
             values=values,
             errors=errors,
             types=annuaire.list_types(),
+            profils=annuaire.list_profils(),
             is_edit=False,
             human=None,
             titre='Ajouter une personne',
@@ -141,6 +143,7 @@ def edit(human_id):
             values=values,
             errors=errors,
             types=annuaire.list_types(),
+            profils=annuaire.list_profils(),
             is_edit=True,
             human=human,
             titre=f'Modifier {human["nom"]} {human["prenom"]}'.strip(),
@@ -224,6 +227,95 @@ def annee():
         'annuaire_annee.html',
         **_base_context(
             info=annuaire.get_school_year_info(),
+            error=error,
+            message=(request.args.get('ok') or '').strip(),
+        ))
+
+
+@bp.route('/annuaire/profils', methods=['GET', 'POST'])
+@admin_required
+def profils():
+    error = ''
+    selected = (request.args.get('profil') or '').strip()
+    if request.method == 'POST':
+        action = request.form.get('action', '')
+        if action == 'creer_profil':
+            code, err = annuaire.create_profil(
+                request.form.get('nom', ''),
+                request.form.get('description', ''))
+            if code:
+                return redirect(url_for(
+                    'annuaire.profils', profil=code, ok='Profil créé.'))
+            error = err
+        elif action == 'enregistrer_profil':
+            code = request.form.get('code', '')
+            err = annuaire.update_profil(
+                code, request.form.get('nom', ''),
+                request.form.get('description', ''),
+                request.form.getlist('droits'))
+            if not err:
+                return redirect(url_for(
+                    'annuaire.profils', profil=code,
+                    ok='Profil enregistré.'))
+            error = err
+            selected = code
+        elif action == 'supprimer_profil':
+            code = request.form.get('code', '')
+            err = annuaire.delete_profil(code)
+            if not err:
+                return redirect(url_for(
+                    'annuaire.profils', ok='Profil supprimé.'))
+            error = err
+            selected = code
+        elif action == 'assigner_personne':
+            code = request.form.get('code', '')
+            err = annuaire.set_human_profil(
+                request.form.get('human_id', ''), code)
+            if not err:
+                return redirect(url_for(
+                    'annuaire.profils', profil=code,
+                    ok='Personne assignée au profil.'))
+            error = err
+            selected = code
+        elif action == 'retirer_personne':
+            code = request.form.get('code', '')
+            err = annuaire.set_human_profil(
+                request.form.get('human_id', ''), '')
+            if not err:
+                return redirect(url_for(
+                    'annuaire.profils', profil=code,
+                    ok='Profil retiré : la personne n\'a plus aucun droit.'))
+            error = err
+            selected = code
+        else:
+            error = 'Action inconnue.'
+    liste = annuaire.list_profils()
+    if not selected and liste:
+        selected = liste[0]['code']
+    profil = annuaire.get_profil(selected)
+    if not profil and liste:
+        selected = liste[0]['code']
+        profil = annuaire.get_profil(selected)
+    personnes = (annuaire.list_humains_du_profil(selected)
+                 if profil else [])
+    autres = [h for h in annuaire.list_humains()
+              if not profil or h.get('profil_code') != selected]
+    nouveau = (request.args.get('nouveau') == '1'
+               or (request.method == 'POST'
+                   and request.form.get('action') == 'creer_profil'
+                   and bool(error)))
+    return render_template(
+        'annuaire_profils.html',
+        **_base_context(
+            profils=liste,
+            profil=profil,
+            sections=(annuaire.get_profil_sections(selected)
+                      if profil else []),
+            personnes=personnes,
+            autres_humains=autres,
+            nouveau=nouveau,
+            total_actions=len(annuaire.catalogue_actions()),
+            annuaire_full_profile=annuaire.FULL_ACCESS_PROFILE,
             error=error,
             message=(request.args.get('ok') or '').strip(),
         ))
@@ -345,6 +437,18 @@ def api_humains():
     )
 
 
+@bp.route('/api/annuaire/profils')
+@admin_required
+def api_profils():
+    """Contrat JSON : profils avec leurs droits et catalogue des actions."""
+    return jsonify(
+        profils=annuaire.get_profils_for_apps(),
+        actions=annuaire.catalogue_actions(),
+        sections=[{'id': key, 'nom': label}
+                  for key, label in annuaire.ACTION_SECTIONS],
+    )
+
+
 @bp.route('/api/annuaire/humains/<human_id>')
 @admin_required
 def api_humain(human_id):
@@ -352,3 +456,17 @@ def api_humain(human_id):
     if not human:
         return jsonify(error='Fiche introuvable'), 404
     return jsonify(humain=human)
+
+
+@bp.route('/api/annuaire/humains/<human_id>/droits')
+@admin_required
+def api_humain_droits(human_id):
+    human = annuaire.get_humain(human_id)
+    if not human:
+        return jsonify(error='Fiche introuvable'), 404
+    return jsonify(
+        humain_id=human_id,
+        profil_code=human.get('profil_code') or '',
+        profil_nom=human.get('profil_nom') or '',
+        droits=annuaire.get_human_rights(human_id),
+    )

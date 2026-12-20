@@ -1,14 +1,24 @@
 {
   "history": [
     {
+      "version": "1.49.0",
+      "date": "2026-12-20",
+      "title": "Annuaire : profils et autorisations",
+      "notes": [
+        "Écran « Profils et autorisations » de l'Annuaire (admins) : liste des profils à gauche, détail à droite avec nom, description, compteurs de droits et de personnes, recherche d'autorisation et actions à cocher rangées en 6 sections par app (Générale et Annuaire, FabHome, PretGo, Fabtrack, FabBoard, FabInventory) ; en bas les personnes du profil à assigner ou retirer, et un bandeau qui rappelle que le compte admin partagé local garde tous les droits en secours.",
+        "Profils proposés et modifiables : Administrateur, Coordinateur, Comptoir prêts, Comptoir atelier, Enseignant, Lecteur. Administrateur (tous les droits) et Lecteur (repli) sont des profils système non supprimables ; la suppression d'un profil utilisé par des personnes est bloquée avec un message clair. Le profil se choisit sur la fiche d'une personne ou depuis l'écran des profils ; une fiche sans profil n'a aucun droit.",
+        "Base et contrat : tables annuaire_profils_autorisations et annuaire_profils_droits, colonne profil_code sur les fiches (migration sans perte, fiches existantes sans profil). Catalogue stable d'actions (actions access_policy reprises et actions de lecture), actions inconnues conservées proprement. Contrat de lecture get_human_rights, has_right, GET /api/annuaire/profils et /api/annuaire/humains/<id>/droits ; aucune autre app n'est branchée et le champ acces reste déclaratif."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.49.0"
+    },
+    {
       "version": "1.48.0",
       "date": "2026-12-20",
       "title": "Annuaire : rappel de rentrée réglable et acquittement sans import",
       "notes": [
         "Rappel de rentrée : l'acquittement pour l'année active ne demande aucun import CSV et l'Annuaire reste entièrement utilisable ; un test verrouille ce fonctionnement.",
         "Case à cocher sur /annuaire/annee pour activer ou désactiver le rappel de rentrée. Réglage gardé en base avec les autres réglages de l'Annuaire, activé par défaut : décoché, le bandeau ne s'affiche plus ; réactivé, il revient si l'année active n'est pas acquittée."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.48.0"
+      ]
     },
     {
       "version": "1.47.0",
