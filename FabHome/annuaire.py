@@ -77,6 +77,7 @@ LEGACY_TYPE_ALIASES = {
 DEFAULT_YEAR_START = (9, 1)
 YEAR_START_KEYS = ('annee_debut_mois', 'annee_debut_jour')
 REMINDER_KEY = 'rappel_vu_annee'
+REMINDER_ENABLED_KEY = 'rappel_actif'
 _MOIS_FR = (
     'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
     'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
@@ -570,20 +571,30 @@ def update_humain(human_id, data):
 
 # ── Année scolaire et historique ──────────────────────────────
 
+def _reminder_enabled(conn):
+    """Rappel activé par défaut ; seul un réglage explicite à 0 le coupe."""
+    row = conn.execute(
+        'SELECT value FROM annuaire_meta WHERE key=?',
+        (REMINDER_ENABLED_KEY,)).fetchone()
+    return not row or row['value'] != '0'
+
+
 def _reminder_state(conn, today, annee):
     month, day = _read_year_start(conn)
     start, end = _year_bounds(annee, month, day)
+    enabled = _reminder_enabled(conn)
     if not start:
-        return {'visible': False, 'dismissed': False, 'date_debut': '',
-                'date_fin': '', 'date_debut_label': '',
+        return {'visible': False, 'dismissed': False, 'enabled': enabled,
+                'date_debut': '', 'date_fin': '', 'date_debut_label': '',
                 'date_fin_label': ''}
     row = conn.execute(
         'SELECT value FROM annuaire_meta WHERE key=?',
         (REMINDER_KEY,)).fetchone()
     dismissed = bool(row and row['value'] == annee)
     return {
-        'visible': today >= start and not dismissed,
+        'visible': enabled and today >= start and not dismissed,
         'dismissed': dismissed,
+        'enabled': enabled,
         'date_debut': start.isoformat(),
         'date_fin': end.isoformat(),
         'date_debut_label': _format_date_fr(start),
@@ -627,6 +638,26 @@ def show_year_reminder():
         conn.close()
 
 
+def get_reminder_enabled():
+    """Vrai si le rappel de rentrée est activé (réglage global, défaut oui)."""
+    conn = models.get_db()
+    try:
+        return _reminder_enabled(conn)
+    finally:
+        conn.close()
+
+
+def set_reminder_enabled(enabled):
+    """Active ou désactive le rappel de rentrée, sans toucher à l'acquittement."""
+    conn = models.get_db()
+    try:
+        _write_meta(conn, REMINDER_ENABLED_KEY, '1' if enabled else '0')
+        conn.commit()
+        return bool(enabled)
+    finally:
+        conn.close()
+
+
 def get_school_year_info():
     conn = models.get_db()
     try:
@@ -657,6 +688,7 @@ def get_school_year_info():
             'date_fin_label': reminder['date_fin_label'],
             'reminder_visible': reminder['visible'],
             'reminder_dismissed': reminder['dismissed'],
+            'reminder_enabled': reminder['enabled'],
             'annees': annees,
             'historique': history,
             'actifs': actifs,

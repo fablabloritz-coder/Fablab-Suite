@@ -8,6 +8,7 @@ départs en archive, changement de classe et année scolaire avec historique.
 
 import io
 import json
+import re
 import os
 import shutil
 import sys
@@ -531,6 +532,85 @@ class AnnuaireTests(unittest.TestCase):
             reminder = self.annuaire.get_year_reminder()
             self.assertEqual(reminder['annee'], '2027-2028')
             self.assertTrue(reminder['visible'])
+
+    def test_acquittement_sans_import_et_annuaire_utilisable(self):
+        # Base neuve, zéro fiche, aucun import : acquitter le rappel marche
+        # et l'Annuaire reste entièrement utilisable.
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 9, 1)):
+            self.assertEqual(self._count_humains(), 0)
+            body = self.admin.get('/annuaire').get_data(as_text=True)
+            self.assertIn('Rentrée 2026-2027', body)
+            dismiss = self.admin.post('/annuaire/annee', data={
+                'action': 'masquer_rappel', 'next': '/annuaire'})
+            self.assertEqual(dismiss.status_code, 302)
+            self.assertEqual(self._count_humains(), 0)
+            self.assertFalse(self.annuaire.get_year_reminder()['visible'])
+            body = self.admin.get('/annuaire').get_data(as_text=True)
+            self.assertNotIn('Rentrée 2026-2027', body)
+            # Aucun import effectué : ajout manuel et écrans fonctionnent.
+            created = self.admin.post('/annuaire/ajouter', data={
+                'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+                'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+            self.assertEqual(created.status_code, 302)
+            self.assertEqual(self._count_humains(), 1)
+            for path in ('/annuaire', '/annuaire/types', '/annuaire/annee',
+                         '/annuaire/import'):
+                with self.subTest(path=path):
+                    page = self.admin.get(path)
+                    self.assertEqual(page.status_code, 200)
+                    self.assertNotIn('Rentrée 2026-2027',
+                                     page.get_data(as_text=True))
+            page = self.admin.get('/annuaire/annee').get_data(as_text=True)
+            self.assertIn('rappel masqué', page)
+            self.assertIn('Réafficher le rappel', page)
+
+    def test_reglage_rappel_desactive_et_reactive(self):
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 12, 20)):
+            page = self.admin.get('/annuaire/annee').get_data(as_text=True)
+            self.assertIn('name="rappel_actif" value="1"', page)
+            self.assertIn('checked', page)
+            self.assertTrue(self.annuaire.get_reminder_enabled())
+            # Case décochée (absente du POST) : le bandeau disparaît partout.
+            off = self.admin.post('/annuaire/annee', data={
+                'action': 'rappel_reglage'})
+            self.assertEqual(off.status_code, 302)
+            self.assertFalse(self.annuaire.get_reminder_enabled())
+            self.assertFalse(self.annuaire.get_year_reminder()['visible'])
+            for path in ('/annuaire', '/annuaire/annee', '/annuaire/types',
+                         '/annuaire/import'):
+                with self.subTest(path=path):
+                    page = self.admin.get(path).get_data(as_text=True)
+                    self.assertNotIn('Rentrée 2026-2027', page)
+            page = self.admin.get('/annuaire/annee').get_data(as_text=True)
+            self.assertIn('rappel désactivé', page)
+            tag = re.search(r'<input[^>]*name="rappel_actif"[^>]*>', page)
+            self.assertIsNotNone(tag)
+            self.assertNotIn('checked', tag.group(0))
+            # Le réglage est gardé en base avec les autres réglages.
+            conn = self.models.get_db()
+            row = conn.execute(
+                "SELECT value FROM annuaire_meta WHERE key='rappel_actif'"
+            ).fetchone()
+            conn.close()
+            self.assertEqual(row['value'], '0')
+            # Réactivation : le bandeau revient si l'année n'est pas acquittée.
+            on = self.admin.post('/annuaire/annee', data={
+                'action': 'rappel_reglage', 'rappel_actif': '1'})
+            self.assertEqual(on.status_code, 302)
+            self.assertTrue(self.annuaire.get_reminder_enabled())
+            self.assertIn('Rentrée 2026-2027',
+                          self.admin.get('/annuaire').get_data(as_text=True))
+            # Acquis pour l'année, puis coupé/réactivé : il reste masqué.
+            self.admin.post('/annuaire/annee', data={
+                'action': 'masquer_rappel', 'next': '/annuaire'})
+            self.admin.post('/annuaire/annee', data={
+                'action': 'rappel_reglage'})
+            self.admin.post('/annuaire/annee', data={
+                'action': 'rappel_reglage', 'rappel_actif': '1'})
+            self.assertNotIn('Rentrée 2026-2027',
+                             self.admin.get('/annuaire').get_data(as_text=True))
 
     # ── Écrans et API ──────────────────────────────────────────
 

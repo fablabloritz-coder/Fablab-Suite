@@ -46,11 +46,30 @@
         besoin d'une mise à jour. Il informe seulement : il ne bloque aucune action.
         Le rappel revient automatiquement à chaque nouvelle année scolaire.
     </p>
+    <form class="ann-reminder-setting" method="post" action="{{ url_for('annuaire.annee') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="rappel_reglage">
+        <label class="ann-check ann-reminder-check">
+            <input type="checkbox" name="rappel_actif" value="1"
+                   {% if info.reminder_enabled %}checked{% endif %}>
+            <span>Afficher le rappel de rentrée à partir de la date de début</span>
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">
+            <i class="bi bi-check2" aria-hidden="true"></i>
+            Enregistrer le réglage
+        </button>
+    </form>
     <p class="ann-muted">
-        État pour {{ info.annee }} :
-        <strong>{% if info.reminder_dismissed %}rappel masqué{% else %}rappel affiché{% endif %}</strong>.
+        {% if not info.reminder_enabled %}
+        Réglage : <strong>rappel désactivé</strong> — le bandeau ne s'affiche sur aucun écran.
+        {% elif info.reminder_dismissed %}
+        État pour {{ info.annee }} : <strong>rappel masqué</strong>.
+        {% else %}
+        État pour {{ info.annee }} : <strong>rappel affiché</strong>.
+        {% endif %}
     </p>
-    {% if info.reminder_dismissed %}
+    {% if not info.reminder_enabled %}
+    {% elif info.reminder_dismissed %}
     <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.annee') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="afficher_rappel">
