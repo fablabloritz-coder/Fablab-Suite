@@ -44,6 +44,7 @@ class FakeRunner:
         self.network_ok = True
         self.labeles = {}
         self.montages = {}
+        self.container_env = []
 
     def __call__(self, commande, stdin=None, cwd=None):
         self.commandes.append((list(commande), stdin, cwd))
@@ -73,6 +74,10 @@ class FakeRunner:
                 if ".Mounts" in gabarit:
                     nom = commande[-1]
                     return 0, self.montages.get(nom, "")
+                if ".Config.Env" in gabarit:
+                    if self.inspect_code != 0:
+                        return self.inspect_code, "No such object: fabsuite-keycloak"
+                    return 0, "\n".join(self.container_env)
                 if self.inspect_code != 0:
                     return self.inspect_code, "No such object: fabsuite-keycloak"
                 return 0, json.dumps(self.state)
@@ -434,6 +439,33 @@ class EtatActionsTests(BaseTests):
         self.assertIn(
             "https://fabtrack.lycee.example/oidc/callback",
             fabtrack["redirectUris"],
+        )
+
+    def test_etat_detecte_ancien_kc_hostname_dans_le_conteneur(self):
+        self.installer()
+        self.runner.container_env = [
+            "KC_HTTP_ENABLED=true",
+            "KC_HOSTNAME=https://keycloak.lycee.example",
+        ]
+        etat = self.gestion.etat()
+        self.assertTrue(etat["config_a_reappliquer"])
+        self.assertIn("Réparer", etat["console_note"])
+
+    def test_retrait_domaine_retire_frontend_url_existant(self):
+        self.installer()
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "https://keycloak.lycee.example",
+        )
+        (self.install / ".env").write_text(
+            "FABTRACK_PORT=5555\n", encoding="utf-8"
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse["ok"])
+        self.assertNotIn("frontendUrl", self.http.realm_attributes)
+        self.assertNotIn(
+            "frontendUrl", self.http.realm_payload.get("attributes", {})
         )
 
     def test_changement_mot_de_passe_partage_une_seule_fois(self):

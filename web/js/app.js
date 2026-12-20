@@ -1067,7 +1067,10 @@ async function refreshKeycloak(force = false) {
   const consoleEl = document.getElementById("keycloakConsole");
   if (consoleEl) consoleEl.textContent = reponse.console_url || "—";
   const noteEl = document.getElementById("keycloakConsoleNote");
-  if (noteEl) noteEl.textContent = reponse.console_note || "";
+  if (noteEl) {
+    noteEl.textContent = reponse.console_note || "";
+    noteEl.classList.toggle("d-none", !reponse.console_note);
+  }
   const realmEl = document.getElementById("keycloakRealm");
   if (realmEl) realmEl.textContent = reponse.realm || "fabsuite";
   keycloakRenderClients(reponse.clients || []);

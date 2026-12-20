@@ -684,6 +684,26 @@ class GestionnaireKeycloak:
             texte
         )
 
+    def _conteneur_impose_hostname_public(self) -> bool:
+        """Vrai si le conteneur Keycloak tourne encore avec KC_HOSTNAME non vide."""
+        code, sortie = self._docker(
+            "inspect",
+            "--format",
+            "{{range .Config.Env}}{{println .}}{{end}}",
+            CONTAINER_KC,
+        )
+        if code != 0:
+            return False
+        for ligne in str(sortie or "").splitlines():
+            if ligne.strip().startswith("KC_HOSTNAME="):
+                return bool(ligne.split("=", 1)[1].strip())
+        return False
+
+    def _configuration_a_reappliquer(self) -> bool:
+        return self._compose_impose_hostname_public() or (
+            self._conteneur_impose_hostname_public()
+        )
+
     @staticmethod
     def _note_console(env: dict[str, str], realm: str, a_reappliquer: bool) -> str:
         hostname = hostname_public_keycloak(env)
@@ -733,7 +753,7 @@ class GestionnaireKeycloak:
             }
         hostname_public = hostname_public_keycloak(env)
         realm = config.get("realm", REALM_DEFAUT)
-        a_reappliquer = self._compose_impose_hostname_public()
+        a_reappliquer = self._configuration_a_reappliquer()
         base_info = {
             "mode": "local",
             "installe": bool(config.get("clients")),
@@ -878,7 +898,6 @@ class GestionnaireKeycloak:
             "email": ADMIN_EMAIL,
         }
         self.sauver_config(config)
-        domaine = domaine_public(env)
         hostname = hostname_public_keycloak(env)
         port = (env.get("KEYCLOAK_PORT") or PORT_DEFAUT).strip()
         valeurs = {

@@ -104,8 +104,10 @@ La console Keycloak ne dépend pas du DNS public :
   la connexion admin du realm `master` restent, elles, sur l'adresse locale ;
 - sans domaine, aucun `frontendUrl` n'est posé : les URL OIDC suivent
   l'adresse locale utilisée par les applications ;
-- le bouton « Réparer » repose le compose s'il contient encore l'ancien
-  `KC_HOSTNAME` global (marqué obsolète), recrée le conteneur Keycloak avec
+- l'état signale `config_a_reappliquer` si le compose contient encore
+  l'ancien `KC_HOSTNAME` global (marqué obsolète) ou si le conteneur Keycloak
+  tourne encore avec un `KC_HOSTNAME` non vide ;
+- le bouton « Réparer » repose le compose, recrée le conteneur Keycloak avec
   `docker compose up -d`, réécrit l'environnement et ré-applique `frontendUrl`,
   les clients et les URL de retour. Les mots de passe ne changent pas.
 
