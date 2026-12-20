@@ -52,6 +52,9 @@ class AnnuaireTests(unittest.TestCase):
         import annuaire as annuaire_module
         cls.annuaire = annuaire_module
 
+        import keycloak_comptes as keycloak_comptes_module
+        cls.keycloak_comptes = keycloak_comptes_module
+
         import app as app_module
         app_module.app.config['TESTING'] = True
         cls.app = app_module.app
@@ -86,6 +89,7 @@ class AnnuaireTests(unittest.TestCase):
         conn.commit()
         conn.close()
         self.models.init_db()
+        self.keycloak_comptes.reinitialiser_cache()
 
     # ── Helpers ────────────────────────────────────────────────
 
@@ -1043,7 +1047,21 @@ class AnnuaireTests(unittest.TestCase):
             self.assertEqual(human['nom'], 'Ancien')
             self.assertEqual(human['profil_code'], '')
             self.assertIsNone(human['profil_nom'])
+            self.assertEqual(human['keycloak_sub'], '')
+            self.assertEqual(human['keycloak_username'], '')
             self.assertEqual(self.annuaire.get_human_rights('h-0001'), [])
+            conn = self.models.get_db()
+            colonnes = [r[1] for r in conn.execute(
+                'PRAGMA table_info(annuaire_humains)').fetchall()]
+            self.assertIn('keycloak_sub', colonnes)
+            self.assertIn('keycloak_username', colonnes)
+            index = {r['name']: r for r in conn.execute(
+                'PRAGMA index_list(annuaire_humains)').fetchall()}
+            cible = index.get('idx_annuaire_humains_keycloak_sub_unique')
+            self.assertIsNotNone(cible)
+            self.assertEqual(cible['unique'], 1)
+            self.assertEqual(cible['partial'], 1)
+            conn.close()
             # Le profil créé et l'assignation survivent à un second init_db.
             code, _ = self.annuaire.create_profil('Perso')
             self.annuaire.set_human_profil('h-0001', code)
@@ -1176,6 +1194,290 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(detail.get_json()['humain']['id'], 'h-0001')
         self.assertEqual(
             self.admin.get('/api/annuaire/humains/h-9999').status_code, 404)
+
+    # ── Comptes Keycloak rattachés aux fiches ─────────────────
+
+    def _env_keycloak_simule(self, comptes=None):
+        comptes = comptes or [
+            {
+                'sub': 'sub-alice', 'username': 'alice',
+                'nom': 'Alice Fablab', 'email': 'alice@example.org',
+                'enabled': True,
+            },
+            {
+                'sub': 'sub-bob', 'username': 'bob',
+                'nom': 'Bob Fablab', 'email': 'bob@example.org',
+                'enabled': True,
+            },
+        ]
+        patcher = patch.dict(os.environ, {
+            'FABSUITE_KEYCLOAK_COMPTES_MODE': 'simule',
+            'FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON': json.dumps(comptes),
+        })
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.keycloak_comptes.reinitialiser_cache)
+        self.keycloak_comptes.reinitialiser_cache()
+
+    def test_rattachement_compte_keycloak_unicite_et_droits(self):
+        human, errors = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'enseignant',
+            'courriel': 'paul@example.org', 'acces': 'aucun',
+            'statut': 'actif'})
+        self.assertEqual(errors, [])
+        autre, _ = self.annuaire.create_humain({
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'externe',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertEqual(
+            self.annuaire.set_human_profil(human, 'lecteur'), '')
+        droits_avant = self.annuaire.get_human_rights(human)
+        details = self.annuaire.get_human_rights_details(human)
+        self.assertTrue(details)
+        self.assertEqual(details[0]['libelle'], "Voir l'Annuaire")
+        self.assertEqual(details[0]['section'], 'general')
+
+        # Le rattachement et le détachement ne changent jamais le profil.
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                human, 'sub-alice', 'alice'), '')
+        fiche = self.annuaire.get_humain(human)
+        self.assertEqual(fiche['keycloak_sub'], 'sub-alice')
+        self.assertEqual(fiche['keycloak_username'], 'alice')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+        self.assertEqual(self.annuaire.get_human_rights(human), droits_avant)
+
+        # Un même compte ne peut pas pointer vers deux personnes.
+        erreur = self.annuaire.set_human_compte_keycloak(
+            autre, 'sub-alice', 'alice-bis')
+        self.assertIn('déjà rattaché', erreur)
+        self.assertIn(human, erreur)
+        self.assertEqual(
+            self.annuaire.get_humain(autre)['keycloak_sub'], '')
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                'h-9999', 'sub-x', 'x'), 'Fiche introuvable.')
+
+        # Rapprochement SSO par identifiant stable uniquement, jamais par courriel.
+        self.assertEqual(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-alice')['id'],
+            human)
+        self.assertIsNone(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-inconnu'))
+        self.assertIsNone(
+            self.annuaire.find_humain_pour_compte_keycloak('paul@example.org'))
+
+        # Détacher retire le compte, pas le profil ni les droits.
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(human, '', ''), '')
+        fiche = self.annuaire.get_humain(human)
+        self.assertEqual(fiche['keycloak_sub'], '')
+        self.assertEqual(fiche['keycloak_username'], '')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+        self.assertEqual(self.annuaire.get_human_rights(human), droits_avant)
+        self.assertIsNone(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-alice'))
+
+        # Une personne extérieure sans compte reste listée, sans compte lié.
+        rows = {r['id']: r for r in self.annuaire.list_humains()}
+        self.assertIn(autre, rows)
+        self.assertEqual(rows[autre]['keycloak_sub'], '')
+
+        # L'index unique partiel double la règle côté base.
+        self.annuaire.set_human_compte_keycloak(human, 'sub-alice', 'alice')
+        conn = self.models.get_db()
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE annuaire_humains SET keycloak_sub='sub-alice' "
+                'WHERE id=?', (autre,))
+        conn.rollback()
+        conn.close()
+
+        # Une fiche archivée ne rattache plus la session SSO.
+        self.annuaire.archive_humains([human])
+        self.assertIsNone(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-alice'))
+
+    def test_ecran_annuaire_rattachement_compte_et_droits(self):
+        self._env_keycloak_simule()
+        human, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertEqual(
+            self.annuaire.set_human_profil(human, 'lecteur'), '')
+        second, _ = self.annuaire.create_humain({
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'externe',
+            'acces': 'aucun', 'statut': 'actif'})
+
+        page = self.admin.get('/annuaire')
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        for attendu in ('Compte Keycloak', 'name="compte"',
+                         'list="ann-kc-comptes"', 'data-ann-kc-etat="sans-personne"',
+                         '2 comptes Keycloak sans personne rattachée', 'alice',
+                         'bob'):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, texte)
+
+        fiche = self.admin.get(f'/annuaire/personne/{human}')
+        import html
+        corps = html.unescape(fiche.get_data(as_text=True))
+        self.assertEqual(fiche.status_code, 200)
+        for attendu in ('Profil et droits qui en découlent', 'Lecteur',
+                         "Voir l'Annuaire", 'annuaire.consulter',
+                         'Aucun compte rattaché'):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, corps)
+
+        # Compte inconnu refusé, rien n'est écrit.
+        refuse = self.admin.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'inconnu', 'next': '/annuaire'})
+        self.assertEqual(refuse.status_code, 302)
+        self.assertIn('err=', refuse.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(human)['keycloak_sub'], '')
+
+        # Rattachement réel via l'écran.
+        attache = self.admin.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'alice', 'next': '/annuaire'})
+        self.assertEqual(attache.status_code, 302)
+        self.assertIn('ok=', attache.headers['Location'])
+        fiche_h = self.annuaire.get_humain(human)
+        self.assertEqual(fiche_h['keycloak_sub'], 'sub-alice')
+        self.assertEqual(fiche_h['keycloak_username'], 'alice')
+        self.assertEqual(fiche_h['profil_code'], 'lecteur')
+        self.assertTrue(self.annuaire.has_right(human, 'annuaire.consulter'))
+
+        page = self.admin.get('/annuaire')
+        texte = page.get_data(as_text=True)
+        self.assertIn('Détacher', texte)
+        self.assertIn('data-ann-kc-etat="sans-personne"', texte)
+        self.assertIn('1 compte Keycloak sans personne rattachée', texte)
+
+        # Doublon : le second compte déjà rattaché à une autre personne est refusé.
+        doublon = self.admin.post(
+            f'/annuaire/personne/{second}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'alice', 'next': '/annuaire'})
+        self.assertEqual(doublon.status_code, 302)
+        self.assertIn('err=', doublon.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(second)['keycloak_sub'], '')
+
+        # Rattacher le dernier compte fait disparaître l'avertissement.
+        self.admin.post(
+            f'/annuaire/personne/{second}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'bob', 'next': '/annuaire'})
+        page = self.admin.get('/annuaire')
+        self.assertNotIn('data-ann-kc-etat="sans-personne"',
+                         page.get_data(as_text=True))
+
+        # Détachement : le compte part, le profil et les droits restent.
+        detache = self.admin.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'detacher', 'next': f'/annuaire/personne/{human}'})
+        self.assertEqual(detache.status_code, 302)
+        self.assertIn('ok=', detache.headers['Location'])
+        fiche_h = self.annuaire.get_humain(human)
+        self.assertEqual(fiche_h['keycloak_sub'], '')
+        self.assertEqual(fiche_h['profil_code'], 'lecteur')
+        self.assertTrue(self.annuaire.has_right(human, 'annuaire.consulter'))
+
+        # Action inconnue et appel anonyme refusés.
+        inconnue = self.admin.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'autre', 'next': '/annuaire'})
+        self.assertIn('err=', inconnue.headers['Location'])
+        anonyme = self.anon.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'alice', 'next': '/annuaire'})
+        self.assertIn(anonyme.status_code, (302, 401))
+        self.assertEqual(
+            self.annuaire.get_humain(human)['keycloak_sub'], '')
+
+        # L'API interne expose aussi le compte et le détail des droits.
+        self.annuaire.set_human_compte_keycloak(human, 'sub-alice', 'alice')
+        droits = self.admin.get(
+            f'/api/annuaire/humains/{human}/droits').get_json()
+        self.assertEqual(droits['keycloak_sub'], 'sub-alice')
+        self.assertEqual(droits['keycloak_username'], 'alice')
+        self.assertTrue(droits['droits_details'])
+        self.assertEqual(
+            droits['droits_details'][0]['libelle'], "Voir l'Annuaire")
+
+    def test_ecran_annuaire_keycloak_injoignable_reste_lisible_et_lecture_seule(self):
+        tmp = tempfile.mkdtemp(prefix='fabhome-kc-down-')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        chemin = os.path.join(tmp, 'config.json')
+        with open(chemin, 'w', encoding='utf-8') as handle:
+            json.dump({
+                'issuer': 'http://keycloak.invalid:8080',
+                'realm': 'fabsuite',
+                'console_admin': {'username': 'svc', 'password': 'x'},
+            }, handle)
+        env = patch.dict(os.environ, {
+            'FABSUITE_KEYCLOAK_CONFIG': chemin,
+            'FABSUITE_KEYCLOAK_COMPTES_MODE': 'normal',
+            'FABSUITE_KEYCLOAK_TIMEOUT': '1',
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(self.keycloak_comptes.reinitialiser_cache)
+        self.keycloak_comptes.reinitialiser_cache()
+        human, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertEqual(
+            self.annuaire.set_human_profil(human, 'lecteur'), '')
+        self.assertEqual(self.annuaire.set_human_compte_keycloak(
+            human, 'sub-conserve', 'alice-conservee'), '')
+
+        with patch.object(
+            self.keycloak_comptes, '_requete_json',
+            side_effect=OSError('connexion refusée'),
+        ):
+            page = self.admin.get('/annuaire')
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            for attendu in ('Comptes Keycloak indisponibles',
+                            'alice-conservee', 'sub-conserve',
+                            'data-ann-kc-etat="indisponible"', 'disabled',
+                            'Édition désactivée',
+                            'Les rattachements déjà enregistrés restent affichés',
+                            'Ajouter une personne'):
+                with self.subTest(attendu=attendu):
+                    self.assertIn(attendu, texte)
+            self.assertIn('Rechercher un nom', texte)
+
+            fiche = self.admin.get(f'/annuaire/personne/{human}')
+            import html
+            corps = html.unescape(fiche.get_data(as_text=True))
+            self.assertEqual(fiche.status_code, 200)
+            self.assertIn('alice-conservee', corps)
+            self.assertIn('Profil et droits qui en découlent', corps)
+            self.assertIn("Voir l'Annuaire", corps)
+            self.assertIn('disabled', corps)
+
+            # Toute tentative d'édition est refusée, sans toucher au lien.
+            avant = self.annuaire.get_humain(human)
+            refus = self.admin.post(
+                f'/annuaire/personne/{human}/compte-keycloak',
+                data={'action': 'detacher', 'next': '/annuaire'})
+            self.assertEqual(refus.status_code, 302)
+            self.assertIn('err=', refus.headers['Location'])
+            apres = self.annuaire.get_humain(human)
+            self.assertEqual(apres['keycloak_sub'], avant['keycloak_sub'])
+            self.assertEqual(apres['keycloak_username'], avant['keycloak_username'])
+            self.assertEqual(apres['profil_code'], 'lecteur')
+
+            refus2 = self.admin.post(
+                f'/annuaire/personne/{human}/compte-keycloak',
+                data={'action': 'rattacher', 'compte': 'alice',
+                      'next': '/annuaire'})
+            self.assertIn('err=', refus2.headers['Location'])
+            self.assertEqual(
+                self.annuaire.get_humain(human)['keycloak_sub'],
+                'sub-conserve')
 
 
 if __name__ == '__main__':

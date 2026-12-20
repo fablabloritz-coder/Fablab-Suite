@@ -190,10 +190,13 @@ Quand le SSO est configuré et que Keycloak répond :
   étape pilote, la session ouvre l'administration FabHome (`admin_logged_in`,
   comme le compte partagé) ; le profil n'est pas encore utilisé pour restreindre
   l'accès ;
-- la fiche de l'Annuaire rattachée par le courriel du compte est lue **en
-  lecture seule** (`oidc_fiche_id`, `oidc_profil`) ; les profils à cases et les
-  droits restent dans l'Annuaire de FabHome et ne sont pas modifiés par la
-  connexion ;
+- la fiche de l'Annuaire **explicitement rattachée au compte Keycloak** (par
+  son identifiant stable `sub`) est lue **en lecture seule**
+  (`oidc_fiche_id`, `oidc_profil`) ; les profils à cases et les droits restent
+  dans l'Annuaire de FabHome et ne sont pas modifiés par la connexion. Un
+  compte sans personne rattachée n'a ni profil ni droit, et un avertissement
+  clair l'indique dans l'application. Un courriel identique ne crée aucun
+  rattachement implicite ;
 - la déconnexion renvoie vers Keycloak pour fermer sa session.
 
 Quand Keycloak ne répond pas (mode **secours**), le formulaire local et le
@@ -243,14 +246,47 @@ En Docker, le compose FabHome attend `FABHOME_OIDC_CLIENT_ID` et
 transmet les six variables au service depuis le `.env` fourni au compose. Ne jamais committer
 ce fichier.
 
+### Annuaire : comptes Keycloak rattachés (lecture seule)
+
+FabHome lit la liste des comptes du realm avec l'API Admin Keycloak, **en
+lecture seule**, avec le compte de service `console_admin` de
+`keycloak/config.json` (monté en lecture seule dans `/keycloak`, puis copié en
+mémoire par l'entrypoint). Aucune création, modification ou suppression de
+compte n'est faite depuis FabHome ; seuls `sub`, `username`, le nom, le courriel
+et l'état activé sont gardés en mémoire courte (cache 15 s, timeout 3 s).
+
+- chaque fiche de l'Annuaire porte un champ **Compte Keycloak** avec recherche,
+  bouton rattacher et bouton détacher ; `annuaire_humains.keycloak_sub`
+  (identifiant stable) est unique parmi les fiches et `keycloak_username` sert
+  à l'affichage ;
+- un compte Keycloak n'a **aucun profil et aucun droit** tant qu'il n'est pas
+  rattaché à une personne : l'écran Annuaire et la fiche d'une personne le
+  disent clairement quand un compte du realm n'est rattaché à personne ;
+- la fiche d'une personne affiche son profil et la liste des droits qui en
+  découlent ; les personnes extérieures sans compte Keycloak restent listées
+  sans compte rattaché ;
+- si Keycloak ne répond pas, l'Annuaire reste lisible : les rattachements
+  enregistrés s'affichent, l'édition du rattachement est désactivée avec une
+  explication, et une tentative d'écriture est refusée proprement ;
+- la connexion SSO ne rattache une fiche que par `keycloak_sub` ; un compte
+  non rattaché reçoit un message clair et n'a ni profil ni droit.
+
+| Variable | Rôle |
+|---|---|
+| `FABSUITE_KEYCLOAK_DIR` | Dossier hôte contenant `config.json`, monté en lecture seule dans `/keycloak` (sur une bêta, pointer vers le Keycloak partagé) |
+| `FABSUITE_KEYCLOAK_CONFIG` | Chemin du `config.json` dans le conteneur (`/keycloak/config.json`, copié en mémoire par l'entrypoint) |
+| `FABSUITE_KEYCLOAK_COMPTES_MODE` | `simule` pour une liste fixe sans réseau (tests, développement) |
+| `FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON` / `FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER` | Comptes simulés (JSON ou fichier) quand le mode simulé est actif |
+| `FABSUITE_KEYCLOAK_TIMEOUT` | Délai réseau de l'API Admin en secondes (3 par défaut) |
+
 ## L'Annuaire
 
 Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`). Une carte « Annuaire » du même composant que les apps de la Suite apparaît sur l'accueil pour les admins ; l'Annuaire reste une page de FabHome, avec la version de FabHome.
 
 - **Fiches** : une ligne par personne avec identifiant stable `h-0001`, `h-0002`... jamais réutilisé ni modifié. Une fiche n'est jamais supprimée : un départ passe en `archive`.
-- **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`. Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
+- **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`, `keycloak_sub` et `keycloak_username` (compte Keycloak rattaché, facultatifs). Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
 - **Types** : table `annuaire_types` avec un code stable et un libellé modifiable (ajout et renommage dans `/annuaire/types`). Types initiaux : `eleve`, `enseignant`, `personnel`, `externe`, `responsable` (Responsable, parents d'élèves), `preparateur` (Préparateur, fabmanagers). La migration ajoute les types manquants sans toucher aux types existants ni aux libellés renommés. Pour l'import, les anciens noms `parent` et `fabmanager` correspondent à `responsable` et `preparateur` si aucun type ne porte déjà ce code ou ce libellé ; les fichiers déjà importés gardent leur type.
-- **Profils et autorisations** (`/annuaire/profils`, admins) : un profil est un ensemble de droits cochés, rangés en 6 sections par app (Générale et Annuaire, FabHome, PretGo, Fabtrack, FabBoard, FabInventory). Le catalogue (`annuaire_catalogue.py`) reprend les actions `access_policy` existantes et ajoute quelques actions de lecture ; une action inconnue (ajoutée plus tard par une app) est conservée proprement dans une section « Autres actions ». Profils proposés à la première migration, modifiables ensuite : Administrateur, Coordinateur, Comptoir prêts, Comptoir atelier, Enseignant, Lecteur. `Administrateur` (tous les droits) et `Lecteur` (consultation seule) sont des profils système non supprimables ; un profil utilisé par des personnes ne peut pas être supprimé. Chaque fiche reçoit un profil depuis sa fiche ou l'écran des profils ; sans profil, elle n'a aucun droit. Le compte admin partagé local garde tous les droits en secours ; le SSO (Keycloak) ne donnera que l'identité. Contrat de lecture : `annuaire.get_human_rights(id)`, `annuaire.has_right(id, action)`, `GET /api/annuaire/profils`, `GET /api/annuaire/humains/<id>/droits`. Toutes les applications sont branchées sur Keycloak et `acces` reste déclaratif.
+- **Profils et autorisations** (`/annuaire/profils`, admins) : un profil est un ensemble de droits cochés, rangés en 6 sections par app (Générale et Annuaire, FabHome, PretGo, Fabtrack, FabBoard, FabInventory). Le catalogue (`annuaire_catalogue.py`) reprend les actions `access_policy` existantes et ajoute quelques actions de lecture ; une action inconnue (ajoutée plus tard par une app) est conservée proprement dans une section « Autres actions ». Profils proposés à la première migration, modifiables ensuite : Administrateur, Coordinateur, Comptoir prêts, Comptoir atelier, Enseignant, Lecteur. `Administrateur` (tous les droits) et `Lecteur` (consultation seule) sont des profils système non supprimables ; un profil utilisé par des personnes ne peut pas être supprimé. Chaque fiche reçoit un profil depuis sa fiche ou l'écran des profils ; sans profil, elle n'a aucun droit. Le compte admin partagé local garde tous les droits en secours ; le SSO Keycloak ne donne que l'identité, et la fiche n'est rattachée que par le compte Keycloak explicitement lié (`keycloak_sub`). La fiche affiche le profil et les droits qui en découlent ; un compte Keycloak sans personne rattachée n'a ni profil ni droit. Contrat de lecture : `annuaire.get_human_rights(id)`, `annuaire.has_right(id, action)`, `GET /api/annuaire/profils`, `GET /api/annuaire/humains/<id>/droits`. Toutes les applications sont branchées sur Keycloak et `acces` reste déclaratif.
 - **Année scolaire** : une seule année active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. La date de début est réglable (1er septembre par défaut) et la date de fin en découle (la veille de cette date l'année suivante, soit le 31 août par défaut). Le changement d'année est automatique à cette date et une date mal réglée se corrige dans les deux sens. Aucune fiche n'est archivée automatiquement : l'archivage reste coché et validé par l'admin. Un rappel discret de rentrée s'affiche à partir de la date de début ; il peut être acquitté pour l'année sans aucun import CSV et revient à la rentrée suivante. Une case à cocher sur `/annuaire/annee` active ou désactive ce rappel pour tout l'Annuaire (réglage gardé en base, activé par défaut) : décoché, le bandeau ne s'affiche plus ; réactivé, il revient si l'année active n'est pas acquittée. L'année n'est pas une colonne du CSV.
 - **Import CSV** (`/annuaire/import`) : séparateur point-virgule ou virgule détecté, UTF-8, en-tête complet. Essai à blanc sans aucune écriture, rapport ligne par ligne, puis validation. Arrivées, changements, départs proposés en archive, conflits à trancher ; blocages : en-tête manquant/renommé, nom vide, `acces` ou `statut` hors liste, type inconnu. Gabarit téléchargeable (`/annuaire/import/gabarit`) : en-tête complet et un exemple par type configuré, mis à jour à chaque ajout ou renommage de type ; réimporté tel quel, il passe l'essai à blanc.
 - **Lecture par les autres apps (à brancher plus tard)** : `annuaire.get_humains_for_apps()` ou `GET /api/annuaire/humains` (chaque ligne porte aussi `profil_code` et `profil_nom`). Recopier `type_code` et `type_libelle` dans les journaux/prêts pour garder le type de l'époque en cas de renommage. Les droits fins passent par les profils de l'Annuaire, seule source des droits.
@@ -334,6 +370,18 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.52.0 — 2026-12-20
+
+#### Annuaire FabHome : profils et droits rattachés aux comptes Keycloak (lecture seule)
+
+- Annuaire FabHome : champ « Compte Keycloak » par personne (recherche, rattacher, détacher) avec identifiant stable keycloak_sub unique et keycloak_username pour l'affichage ; migration du schéma existant, index et unicité.
+- Keycloak reste la source des comptes et mots de passe uniquement : FabHome lit la liste des comptes via l'API Admin en lecture seule avec le compte de service de keycloak/config.json monté en lecture seule, sans jamais créer, modifier ni supprimer de compte. Les profils et cases de droits restent dans annuaire_profils_autorisations, annuaire_profils_droits et profil_code.
+- La connexion SSO ne rattache une fiche que par keycloak_sub ; un compte Keycloak sans personne rattachée n'a ni profil ni droit, avec un avertissement visible. Les personnes extérieures sans compte restent listées. La fiche d'une personne affiche son profil et les droits qui en découlent.
+- Keycloak injoignable : l'Annuaire reste lisible, les rattachements enregistrés s'affichent, l'édition du rattachement est désactivée avec une explication et toute écriture est refusée. Le compte local de secours reste le seul repli de connexion.
+- Mode simulé (FABSUITE_KEYCLOAK_COMPTES_MODE=simule), cache court et délai réseau ; tests unitaires rattachement, droits, unicité, lecture seule et panne Keycloak. Aucun changement pour les quatre autres applications.
+
+---
+
 ### v1.51.0 — 2026-12-20
 
 #### Connexion FabHome par Keycloak (OIDC) et compte local de secours
@@ -343,6 +391,7 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 - En cas de panne de Keycloak, le compte local de secours de FabHome rouvre la page de connexion locale avec le bandeau « Mode secours » ; jamais un choix par défaut quand Keycloak répond. La déconnexion ne renvoie vers Keycloak qu'en mode SSO.
 - FabBoard et FabInventory ne sont pas branchés dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées.
 
+---
 
 ### v1.50.0 — 2026-12-20
 

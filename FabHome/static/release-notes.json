@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.52.0",
+      "date": "2026-12-20",
+      "title": "Annuaire FabHome : profils et droits rattachés aux comptes Keycloak (lecture seule)",
+      "notes": [
+        "Annuaire FabHome : champ « Compte Keycloak » par personne (recherche, rattacher, détacher) avec identifiant stable keycloak_sub unique et keycloak_username pour l'affichage ; migration du schéma existant, index et unicité.",
+        "Keycloak reste la source des comptes et mots de passe uniquement : FabHome lit la liste des comptes via l'API Admin en lecture seule avec le compte de service de keycloak/config.json monté en lecture seule, sans jamais créer, modifier ni supprimer de compte. Les profils et cases de droits restent dans annuaire_profils_autorisations, annuaire_profils_droits et profil_code.",
+        "La connexion SSO ne rattache une fiche que par keycloak_sub ; un compte Keycloak sans personne rattachée n'a ni profil ni droit, avec un avertissement visible. Les personnes extérieures sans compte restent listées. La fiche d'une personne affiche son profil et les droits qui en découlent.",
+        "Keycloak injoignable : l'Annuaire reste lisible, les rattachements enregistrés s'affichent, l'édition du rattachement est désactivée avec une explication et toute écriture est refusée. Le compte local de secours reste le seul repli de connexion.",
+        "Mode simulé (FABSUITE_KEYCLOAK_COMPTES_MODE=simule), cache court et délai réseau ; tests unitaires rattachement, droits, unicité, lecture seule et panne Keycloak. Aucun changement pour les quatre autres applications."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.52.0"
+    },
+    {
       "version": "1.51.0",
       "date": "2026-12-20",
       "title": "Connexion FabHome par Keycloak (OIDC) et compte local de secours",
@@ -9,8 +22,7 @@
         "Carte « Connexion (Keycloak) » du lanceur : champ d'émetteur OIDC (issuer) prérempli avec l'adresse locale du serveur (http://<hôte>:<port>/realms/fabsuite), utilisable aujourd'hui sans DNS ni certificat publics, et bouton « Brancher FabHome » qui enregistre l'émetteur et le client côté serveur, règle le frontendUrl du realm et les URL de retour de l'hôte local, puis écrit l'environnement de FabHome sans afficher ni journaliser le secret. Pour basculer vers https://keycloak.<domaine>/realms/fabsuite, ressaisir l'URL publique et recliquer : aucun code à modifier.",
         "En cas de panne de Keycloak, le compte local de secours de FabHome rouvre la page de connexion locale avec le bandeau « Mode secours » ; jamais un choix par défaut quand Keycloak répond. La déconnexion ne renvoie vers Keycloak qu'en mode SSO.",
         "Les quatre autres applications ne sont pas branchées dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.51.0"
+      ]
     },
     {
       "version": "1.50.0",
@@ -22,8 +34,7 @@
         "Compte administrateur partagé admin créé dans Keycloak, mot de passe généré et affiché une seule fois dans le GUI comme le compte admin actuel. Compte technique kcadmin pour la console. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune app n'est branchée, le mode local et le compte de secours restent inchangés.",
         "Sauvegarde de la suite enrichie : export pg_dump de la base et export du realm avant le snapshot, source FabSuite/keycloak sauvegardée et restaurable. Commandes de secours keycloak-* du helper (codes de sortie 0, 2 si Docker ou configuration impossible, 1 en échec) et module fabsuite_keycloak.py.",
         "Tests ciblés : installation, état, arrêt/démarrage, réparation, sauvegarde/restauration, bascule externe et Docker indisponible avec faux moteur Docker et faux client HTTP ; la vérification sur une vraie machine Docker reste à faire."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.50.0"
+      ]
     },
     {
       "version": "1.49.0",

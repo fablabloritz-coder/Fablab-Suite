@@ -1,7 +1,7 @@
 # Keycloak du lanceur FabLab Suite
 
 Le centre de contrôle installe et entretient son propre Keycloak. **Les cinq
-applications de la FabLab Suite sont branchées** : FabHome (1.51.0), FabTrack
+applications de la FabLab Suite sont branchées** : FabHome (1.52.0), FabTrack
 (2.32.0), PretGo (1.39.0), FabBoard (3.42.0) et FabInventory (2.24.0). Elles
 partagent le même socle OIDC commun, le même état `sso` / `secours` / `local`
 et le même compte local de secours.
@@ -210,10 +210,13 @@ Règles appliquées aux cinq applications :
   avec le compte qui se connecte. La seule identité du compte est son nom
   lisible (`name`, repli sur `preferred_username`, le courriel ou `sub`).
 - **FabHome** : la fiche de l'Annuaire est rattachée **en lecture seule** par
-  le courriel du compte (courriel normalisé, uniquement si une seule fiche
-  active correspond). La session garde `oidc_sub`, `oidc_email`,
-  `oidc_username`, `oidc_fiche_id`, `oidc_profil` et `oidc_profil_nom`. Les
-  profils à cases et les droits ne sont jamais modifiés par la connexion.
+  le compte Keycloak explicitement lié à la personne (`keycloak_sub`, identifiant
+  stable du compte), jamais par le courriel. La session garde `oidc_sub`,
+  `oidc_email`, `oidc_username`, `oidc_fiche_id`, `oidc_profil`,
+  `oidc_profil_nom` et `oidc_annuaire_rattache` ; un compte sans personne
+  rattachée n'a ni fiche, ni profil, ni droit, et l'application affiche un
+  avertissement clair. Les profils à cases et les droits restent dans
+  l'Annuaire de FabHome et ne sont jamais modifiés par la connexion.
 - **FabTrack** : quand le SSO est configuré, la session dit qui agit. Dans la
   vue Missions, le sélecteur manuel de préparateur est masqué et une nouvelle
   étape porte le nom lisible du compte Keycloak dans `auteur_nom` (instantané),
@@ -239,6 +242,19 @@ Règles appliquées aux cinq applications :
   (`created_by`/`created_by_identifiant`, journal d'audit) reçoivent l'auteur
   depuis la session OIDC (`auteur_courant()`). Les rôles locaux et le portail
   professeur gardent leur comportement.
+- **Annuaire FabHome et comptes Keycloak** : l'écran Annuaire lit la liste des
+  comptes du realm dans l'API Admin Keycloak **en lecture seule**, avec le
+  compte de service `console_admin` de `keycloak/config.json` monté en lecture
+  seule dans FabHome (`FABSUITE_KEYCLOAK_DIR`, copie mémoire par l'entrypoint).
+  Aucune création, modification ni suppression de compte n'est faite depuis
+  FabHome. Chaque fiche porte un champ « Compte Keycloak » (recherche,
+  rattachement, détachement) ; `keycloak_sub` est unique et `keycloak_username`
+  sert à l'affichage, avec migration dans la chaîne schéma existante. Les
+  personnes extérieures sans compte restent listées. La fiche affiche le profil
+  et les droits qui en découlent. Si Keycloak ne répond pas, l'écran reste
+  lisible, les rattachements enregistrés s'affichent et l'édition du
+  rattachement est désactivée avec une explication. Le mode simulé
+  (`FABSUITE_KEYCLOAK_COMPTES_MODE=simule`) permet les tests sans vrai Keycloak.
 - **Compte local de secours** : il ne s'ouvre que si Keycloak ne répond pas
   (état `secours` de `fabsuite_core/sso_mode.py`, bandeau « Mode secours »).
   Quand Keycloak répond, la page de connexion locale est masquée et il n'est

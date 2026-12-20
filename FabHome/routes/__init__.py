@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.51.0"
+APP_VERSION = "1.52.0"
 
 
 def get_current_profile_id():
@@ -82,3 +82,14 @@ def register_blueprints(app):
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION
+
+    # Un compte Keycloak sans fiche Annuaire n'a ni profil ni droit : les
+    # gabarits affichent un avertissement clair au lieu de laisser croire à
+    # un rattachement silencieux.
+    @app.context_processor
+    def _injecter_sso_annuaire():
+        return {
+            "sso_sans_annuaire": bool(
+                session.get("oidc_sub") and not session.get("oidc_fiche_id")
+            )
+        }

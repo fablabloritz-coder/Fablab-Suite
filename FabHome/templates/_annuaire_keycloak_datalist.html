@@ -1,0 +1,7 @@
+{% if comptes_keycloak.modifiable %}
+<datalist id="ann-kc-comptes">
+    {% for compte in comptes_keycloak.comptes %}
+    <option value="{{ compte.username }}" label="{{ compte.username }}{% if compte.nom %} — {{ compte.nom }}{% endif %}{% if compte.email %} — {{ compte.email }}{% endif %}{% if not compte.enabled %} (désactivé){% endif %}{% if compte.rattache_nom %} — déjà rattaché à {{ compte.rattache_nom }}{% endif %}"></option>
+    {% endfor %}
+</datalist>
+{% endif %}

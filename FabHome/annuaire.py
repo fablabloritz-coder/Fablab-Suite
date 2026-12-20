@@ -588,6 +588,47 @@ def set_human_profil(human_id, profil_code):
         conn.close()
 
 
+def set_human_compte_keycloak(human_id, keycloak_sub, keycloak_username=''):
+    """Rattache (sub non vide) ou détache (sub vide) un compte Keycloak.
+
+    Ne modifie jamais le profil ni les droits de la fiche. Un compte stable
+    (sub) ne peut être rattaché qu'à une seule personne : la contrainte est
+    vérifiée ici et doublée par l'index unique partiel de la base.
+    """
+    sub = _clean(keycloak_sub)
+    username = _clean(keycloak_username) if sub else ''
+    if len(sub) > 255 or len(username) > 255:
+        return 'Identifiant de compte Keycloak trop long.'
+    conn = models.get_db()
+    try:
+        if not conn.execute(
+                'SELECT 1 FROM annuaire_humains WHERE id=?', (human_id,)
+        ).fetchone():
+            return 'Fiche introuvable.'
+        if sub:
+            autre = conn.execute(
+                'SELECT id, nom, prenom FROM annuaire_humains '
+                'WHERE keycloak_sub=? AND id<>?', (sub, human_id)
+            ).fetchone()
+            if autre:
+                nom_complet = f"{autre['nom']} {autre['prenom']}".strip()
+                return (
+                    'Ce compte Keycloak est déjà rattaché à '
+                    f'{nom_complet} ({autre["id"]}).')
+        try:
+            conn.execute(
+                'UPDATE annuaire_humains SET keycloak_sub=?, '
+                'keycloak_username=?, modifie_le=CURRENT_TIMESTAMP WHERE id=?',
+                (sub, username, human_id))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return 'Ce compte Keycloak est déjà rattaché à une autre personne.'
+        return ''
+    finally:
+        conn.close()
+
+
 def list_humains_du_profil(profil_code):
     """Personnes qui portent ce profil (triées par nom)."""
     conn = models.get_db()
@@ -627,30 +668,53 @@ def has_right(human_id, action):
     return _clean(action) in get_human_rights(human_id)
 
 
+def get_human_rights_details(human_id):
+    """Droits d'une personne avec leur libellé et leur section du catalogue."""
+    sections = dict(annuaire_catalogue.ACTION_SECTIONS)
+    details = []
+    for action in get_human_rights(human_id):
+        entry = annuaire_catalogue.ACTION_BY_ID.get(action)
+        if entry:
+            details.append({
+                'id': action,
+                'libelle': entry[2],
+                'section': entry[0],
+                'section_nom': sections.get(entry[0], entry[0]),
+            })
+        else:
+            details.append({
+                'id': action,
+                'libelle': action,
+                'section': 'autres',
+                'section_nom': 'Autres actions (hors catalogue)',
+            })
+    return details
+
+
 def get_profils_for_apps():
     """Contrat de lecture : profils et leurs droits pour les futures apps."""
     return [get_profil(item['code']) for item in list_profils()]
 
 
-def find_humain_pour_compte_keycloak(courriel):
-    """Fiche active rattachée à un compte Keycloak, en lecture seule.
+def find_humain_pour_compte_keycloak(keycloak_sub):
+    """Fiche active rattachée à ce compte Keycloak (sub), en lecture seule.
 
-    Le rapprochement se fait par le courriel (sans tenir compte de la casse
-    ni des accents). Un courriel vide ou porté par plusieurs fiches actives
-    ne rattache personne : aucun choix arbitraire. La fonction ne crée ni ne
-    modifie aucune fiche ni aucun droit.
+    Le rapprochement se fait uniquement par l'identifiant stable du compte
+    enregistré dans l'Annuaire. Aucun rapprochement par courriel n'est fait :
+    un compte non rattaché n'a ni fiche, ni profil, ni droit. La fonction ne
+    crée ni ne modifie aucune fiche ni aucun droit.
     """
-    cible = _fold(courriel)
-    if not cible or '@' not in cible:
+    sub = _clean(keycloak_sub)
+    if not sub:
         return None
     conn = models.get_db()
     try:
         rows = conn.execute(
-            _HUMAN_SELECT + "WHERE h.statut='actif' AND h.courriel<>'' "
-            'ORDER BY h.id'
-        ).fetchall()
-        trouves = [dict(r) for r in rows if _fold(r['courriel']) == cible]
-        return trouves[0] if len(trouves) == 1 else None
+            _HUMAN_SELECT + "WHERE h.statut='actif' AND h.keycloak_sub=?",
+            (sub,)).fetchall()
+        if len(rows) != 1:
+            return None
+        return dict(rows[0])
     finally:
         conn.close()
 
@@ -823,8 +887,9 @@ def list_humains(q='', type_code='', classe='', statut=''):
             clauses.append(
                 '(h.id LIKE ? OR h.nom LIKE ? OR h.prenom LIKE ? '
                 'OR h.courriel LIKE ? OR h.classe LIKE ? OR h.telephone LIKE ? '
-                'OR h.note LIKE ? OR t.libelle LIKE ?)')
-            params.extend([like] * 8)
+                'OR h.note LIKE ? OR t.libelle LIKE ? '
+                'OR h.keycloak_username LIKE ? OR h.keycloak_sub LIKE ?)')
+            params.extend([like] * 10)
         if type_code:
             clauses.append('h.type_code=?')
             params.append(type_code)
