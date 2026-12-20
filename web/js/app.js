@@ -819,7 +819,224 @@ function showView(name) {
     // Alertes : elle ne garde jamais une valeur d'avant la connexion.
     refreshSimpleBackupAlerts();
   }
-  if (name === "sante") refreshPostes();
+  if (name === "sante") {
+    refreshPostes();
+    refreshKeycloak();
+  }
+}
+
+/* ─── Connexion (Keycloak), interface avancée ─── */
+
+let keycloakLoaded = false;
+
+const KEYCLOAK_APP_NAMES = {
+  fabhome: "FabHome",
+  fabtrack: "Fabtrack",
+  pretgo: "PretGo",
+  fabboard: "FabBoard",
+  fabinventory: "FabInventory",
+};
+
+const KEYCLOAK_STATE_LABELS = {
+  arrete: "Arrêté",
+  demarrage: "En démarrage",
+  pret: "Prêt",
+  erreur: "Erreur",
+};
+
+function keycloakAfficherEtat(etat) {
+  const badge = document.getElementById("keycloakStateBadge");
+  if (badge) {
+    const code = KEYCLOAK_STATE_LABELS[etat] ? etat : "erreur";
+    badge.textContent = KEYCLOAK_STATE_LABELS[code];
+    badge.className = "badge keycloak-state keycloak-state--" + code;
+  }
+}
+
+function keycloakRenderClients(clients) {
+  const corps = document.getElementById("keycloakClients");
+  if (!corps) return;
+  if (!Array.isArray(clients) || !clients.length) {
+    corps.innerHTML = '<tr><td colspan="4" class="text-muted">Aucun client Keycloak local (bascule externe ou non installé).</td></tr>';
+    return;
+  }
+  corps.innerHTML = clients.map(client => {
+    const uris = (client.redirect_uris || []).map(uri => esc(uri)).join("<br>");
+    return `<tr>
+      <td>${esc(KEYCLOAK_APP_NAMES[client.app] || client.app)}</td>
+      <td><code>${esc(client.client_id)}</code></td>
+      <td>${client.secret_configure ? '<span class="text-success">Généré</span>' : '<span class="text-danger">Absent</span>'}</td>
+      <td class="small">${uris || "—"}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function refreshKeycloak(force = false) {
+  const carte = document.getElementById("keycloakCard");
+  if (!carte) return;
+  if (keycloakLoaded && !force) return;
+  const message = document.getElementById("keycloakMessage");
+  const erreur = document.getElementById("keycloakStatus");
+  if (erreur) erreur.textContent = "";
+  if (!window.eel || typeof eel.keycloak_state !== "function") {
+    if (message) message.textContent = "Centre de contrôle non initialisé.";
+    return;
+  }
+  keycloakLoaded = true;
+  if (message) message.textContent = "Lecture de l'état…";
+  let reponse = {};
+  try {
+    reponse = await eel.keycloak_state()();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  if (!reponse || !reponse.ok) {
+    keycloakLoaded = false;
+    keycloakAfficherEtat("erreur");
+    if (message) message.textContent = (reponse && reponse.error) || "État Keycloak illisible.";
+    return;
+  }
+  keycloakAfficherEtat(reponse.etat || "arrete");
+  if (message) message.textContent = reponse.message || "";
+  const mode = document.getElementById("keycloakMode");
+  if (mode) {
+    mode.textContent = reponse.mode === "externe" ? "Keycloak existant (bascule)" : "Keycloak interne (conteneurs)";
+  }
+  const consoleEl = document.getElementById("keycloakConsole");
+  if (consoleEl) consoleEl.textContent = reponse.console_url || "—";
+  const realmEl = document.getElementById("keycloakRealm");
+  if (realmEl) realmEl.textContent = reponse.realm || "fabsuite";
+  keycloakRenderClients(reponse.clients || []);
+  const url = document.getElementById("keycloakExternalUrl");
+  if (url && !url.value && reponse.mode === "externe") url.value = reponse.console_url || "";
+  const realm = document.getElementById("keycloakExternalRealm");
+  if (realm && !realm.value && reponse.mode === "externe") realm.value = reponse.realm || "";
+  const client = document.getElementById("keycloakExternalClient");
+  if (client && !client.value && reponse.mode === "externe") client.value = reponse.client_id || "";
+}
+
+async function lancerKeycloak(action, params = {}, libelle = "") {
+  const statut = document.getElementById("keycloakStatus");
+  const message = document.getElementById("keycloakMessage");
+  if (statut) {
+    statut.className = "small text-muted mt-1";
+    statut.textContent = (libelle || "Action Keycloak") + " en cours…";
+  }
+  let reponse = {};
+  try {
+    reponse = await eel.keycloak_action(action, params)();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  if (!reponse || !reponse.ok) {
+    if (statut) {
+      statut.className = "small text-danger mt-1";
+      statut.textContent = (reponse && reponse.error) || "Action Keycloak impossible.";
+    }
+    if (message && reponse && reponse.error) message.textContent = reponse.error;
+    keycloakLoaded = false;
+    refreshKeycloak(true);
+    return reponse || {};
+  }
+  if (statut) {
+    statut.className = "small text-success mt-1";
+    statut.textContent = reponse.message || "Action terminée.";
+  }
+  if (reponse.password) {
+    const zone = document.getElementById("keycloakPasswordZone");
+    const champ = document.getElementById("keycloakPasswordValue");
+    const utilisateur = document.getElementById("keycloakPasswordUser");
+    if (utilisateur) utilisateur.textContent = reponse.username || "admin";
+    if (champ) champ.value = reponse.password;
+    if (zone) zone.classList.remove("d-none");
+  }
+  if (reponse.log) {
+    const journal = document.getElementById("keycloakLog");
+    if (journal) {
+      journal.classList.remove("d-none");
+      journal.textContent = reponse.log;
+    }
+  }
+  keycloakLoaded = false;
+  await refreshKeycloak(true);
+  return reponse;
+}
+
+async function keycloakLogs() {
+  const journal = document.getElementById("keycloakLog");
+  if (journal) {
+    journal.classList.remove("d-none");
+    journal.textContent = "Lecture du journal…";
+  }
+  const reponse = await lancerKeycloak("logs", {}, "Lecture du journal");
+  if (reponse && reponse.ok && journal) {
+    journal.textContent = reponse.log || "Journal vide.";
+  }
+}
+
+async function keycloakExterne() {
+  const url = (document.getElementById("keycloakExternalUrl")?.value || "").trim();
+  const realm = (document.getElementById("keycloakExternalRealm")?.value || "").trim();
+  const client = (document.getElementById("keycloakExternalClient")?.value || "").trim();
+  const secretChamp = document.getElementById("keycloakExternalSecret");
+  const secret = (secretChamp?.value || "").trim();
+  const statut = document.getElementById("keycloakStatus");
+  if (!url || !realm || !client || !secret) {
+    if (statut) {
+      statut.className = "small text-danger mt-1";
+      statut.textContent = "URL, realm, client et secret sont obligatoires.";
+    }
+    return;
+  }
+  if (!window.confirm(`Basculer vers le Keycloak existant ${url} (realm ${realm}) ?`)) return;
+  const reponse = await lancerKeycloak(
+    "external",
+    { url, realm, client_id: client, secret },
+    "Bascule vers le Keycloak existant"
+  );
+  if (reponse && reponse.ok && secretChamp) secretChamp.value = "";
+}
+
+function initKeycloak() {
+  const refresh = document.getElementById("keycloakRefresh");
+  if (refresh) refresh.addEventListener("click", () => refreshKeycloak(true));
+  const actions = [
+    ["keycloakInstall", "install", "Installation de Keycloak"],
+    ["keycloakReinstall", "reinstall", "Réinstallation de Keycloak"],
+    ["keycloakStart", "start", "Démarrage de Keycloak"],
+    ["keycloakStop", "stop", "Arrêt de Keycloak"],
+    ["keycloakRepair", "repair", "Réparation de Keycloak"],
+    ["keycloakResetPassword", "reset_password", "Changement du mot de passe partagé"],
+    ["keycloakBackup", "backup", "Sauvegarde de Keycloak"],
+    ["keycloakRestore", "restore", "Restauration de Keycloak"],
+  ];
+  for (const [id, action, libelle] of actions) {
+    const bouton = document.getElementById(id);
+    if (!bouton) continue;
+    bouton.addEventListener("click", async () => {
+      let question = "";
+      if (action === "reinstall") {
+        question = "Réinstaller les conteneurs Keycloak ? Les volumes, le realm et les comptes sont conservés.";
+      } else if (action === "restore") {
+        question = "Restaurer la base et le realm Keycloak depuis le dernier snapshot valide ? Les comptes Keycloak actuels seront remplacés.";
+      } else if (action === "reset_password") {
+        question = "Changer le mot de passe du compte admin partagé Keycloak ? L'ancien ne sera plus valable.";
+      }
+      if (question && !window.confirm(question)) return;
+      await lancerKeycloak(action, {}, libelle);
+    });
+  }
+  const update = document.getElementById("keycloakUpdate");
+  if (update) {
+    update.addEventListener("click", async () => {
+      const version = (document.getElementById("keycloakVersion")?.value || "").trim();
+      await lancerKeycloak("update", version ? { version } : {}, "Mise à jour de Keycloak");
+    });
+  }
+  const logs = document.getElementById("keycloakLogs");
+  if (logs) logs.addEventListener("click", keycloakLogs);
+  const externe = document.getElementById("keycloakExternalSwitch");
+  if (externe) externe.addEventListener("click", keycloakExterne);
 }
 
 /* ─── Postes de comptoir (interface avancée) ─── */
@@ -6874,6 +7091,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!ouvert) renderJournalPreview();
     });
   }
+  initKeycloak();
   const posteRefresh = document.getElementById("posteRefresh");
   if (posteRefresh) posteRefresh.addEventListener("click", () => refreshPostes(true));
   const posteAdd = document.getElementById("posteAdd");

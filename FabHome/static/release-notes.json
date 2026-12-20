@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.50.0",
+      "date": "2026-12-20",
+      "title": "Lanceur : Keycloak installé et piloté depuis le centre de contrôle",
+      "notes": [
+        "Carte « Connexion (Keycloak) » dans le centre de contrôle (mode avancé) : état (arrêté, en démarrage, prêt, erreur), installation et réinstallation, démarrage et arrêt, réparation, changement du mot de passe du compte partagé, sauvegarde et restauration, mise à jour de version, journal récent et bascule vers un Keycloak existant (URL, realm, client, secret envoyé par stdin).",
+        "Keycloak et sa base PostgreSQL tournent dans deux conteneurs dédiés sur le réseau de la suite, avec les volumes nommés keycloak_db et keycloak_data qui survivent aux mises à jour. Realm fabsuite créé avec un client par application, secrets générés et conservés sur le serveur, URL de retour en HTTP local sur les ports actuels et en HTTPS quand un domaine est réglé.",
+        "Compte administrateur partagé admin créé dans Keycloak, mot de passe généré et affiché une seule fois dans le GUI comme le compte admin actuel. Compte technique kcadmin pour la console. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune app n'est branchée, le mode local et le compte de secours restent inchangés.",
+        "Sauvegarde de la suite enrichie : export pg_dump de la base et export du realm avant le snapshot, source FabSuite/keycloak sauvegardée et restaurable. Commandes de secours keycloak-* du helper (codes de sortie 0, 2 si Docker ou configuration impossible, 1 en échec) et module fabsuite_keycloak.py.",
+        "Tests ciblés : installation, état, arrêt/démarrage, réparation, sauvegarde/restauration, bascule externe et Docker indisponible avec faux moteur Docker et faux client HTTP ; la vérification sur une vraie machine Docker reste à faire."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.50.0"
+    },
+    {
       "version": "1.49.0",
       "date": "2026-12-20",
       "title": "Annuaire : profils et autorisations",
@@ -8,8 +21,7 @@
         "Écran « Profils et autorisations » de l'Annuaire (admins) : liste des profils à gauche, détail à droite avec nom, description, compteurs de droits et de personnes, recherche d'autorisation et actions à cocher rangées en 6 sections par app (Générale et Annuaire, FabHome, PretGo, Fabtrack, FabBoard, FabInventory) ; en bas les personnes du profil à assigner ou retirer, et un bandeau qui rappelle que le compte admin partagé local garde tous les droits en secours.",
         "Profils proposés et modifiables : Administrateur, Coordinateur, Comptoir prêts, Comptoir atelier, Enseignant, Lecteur. Administrateur (tous les droits) et Lecteur (consultation seule) sont des profils système non supprimables ; la suppression d'un profil utilisé par des personnes est bloquée avec un message clair. Le profil se choisit sur la fiche d'une personne ou depuis l'écran des profils ; une fiche sans profil n'a aucun droit.",
         "Base et contrat : tables annuaire_profils_autorisations et annuaire_profils_droits, colonne profil_code sur les fiches (migration sans perte, fiches existantes sans profil). Catalogue stable d'actions (actions access_policy reprises et actions de lecture), actions inconnues conservées proprement. Contrat de lecture get_human_rights, has_right, GET /api/annuaire/profils et /api/annuaire/humains/<id>/droits ; aucune autre app n'est branchée et le champ acces reste déclaratif."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.49.0"
+      ]
     },
     {
       "version": "1.48.0",

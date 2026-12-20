@@ -1,0 +1,108 @@
+# Keycloak du lanceur FabLab Suite
+
+Le centre de contrôle installe et entretient son propre Keycloak. Aucune des
+cinq applications n'est encadrée dans cette étape : le mode local et le compte
+de secours restent inchangés.
+
+## Règle anti-conflit
+
+- Keycloak gère **seulement** les comptes et les mots de passe des utilisateurs
+  des applications. Il ne définit aucun droit.
+- FabHome garde les profils à cases à cocher.
+- L'Annuaire garde les personnes extérieures aux applications.
+
+## Architecture
+
+```text
+Centre de contrôle (GUI du lanceur, mode avancé)
+        │  keycloak_state / keycloak_action (Eel)
+        ▼
+fabsuite_ssh_gui.py ──► helper SSH : fabsuite-ubuntu.sh keycloak-<action>
+        │                       │
+        │                       ▼
+        │               fabsuite_keycloak.py
+        │                       │ docker compose --profile keycloak
+        │                       ▼
+        │        réseau fabsuite (10.83.0.0/24)
+        │        ┌───────────────────────┐   ┌───────────────────────┐
+        │        │ keycloak-db           │   │ keycloak              │
+        │        │ postgres:16-alpine    │◄──│ quay.io/keycloak:26   │
+        │        │ volume keycloak_db    │   │ volume keycloak_data  │
+        │        └───────────────────────┘   └──────────┬────────────┘
+        │                                               │ realm fabsuite
+        │                                               │ 5 clients + secrets
+        │                                               │ compte admin partagé
+        │                                               │ compte console kcadmin
+        ▼                                               ▼
+Keycloak existant (bascule externe : URL, realm, client, secret)
+```
+
+Les volumes nommés `keycloak_db` et `keycloak_data` survivent aux mises à jour,
+aux réinstallations et aux recréations de conteneurs. Le realm et les comptes
+vivent dans PostgreSQL.
+
+## Ce que fait la carte « Connexion (Keycloak) »
+
+| Commande GUI | Effet |
+| --- | --- |
+| Rafraîchir | Lit l'état : arrêté, en démarrage, prêt ou erreur |
+| Installer | Démarre Keycloak et PostgreSQL, crée le realm `fabsuite`, les cinq clients et le compte `admin`, puis affiche **une seule fois** son mot de passe |
+| Réinstaller | Recrée les conteneurs sans supprimer les volumes ni les secrets |
+| Démarrer / Arrêter | Démarre ou arrête les deux conteneurs |
+| Réparer | Vérifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe |
+| Changer le mot de passe partagé | Génère un nouveau mot de passe pour `admin`, affiché une seule fois |
+| Sauvegarder | Exporte la base PostgreSQL (`base.sql`) et le realm (`realm-export.json`) dans la sauvegarde de la suite |
+| Restaurer | Rejoue la base puis le realm depuis la sauvegarde de la suite |
+| Mettre à jour | Télécharge la version d'image demandée et redémarre en gardant les volumes |
+| Journal récent | Affiche les dernières lignes du conteneur Keycloak |
+| Basculer | Enregistre un Keycloak existant (URL, realm, client, secret envoyé par stdin, jamais journalisé) |
+
+## Realm et clients
+
+- Realm : `fabsuite`.
+- Un client confidentiel par application : `fabhome`, `fabtrack`, `pretgo`,
+  `fabboard`, `fabinventory`. Secrets générés et conservés dans
+  `keycloak/config.json` (droits 0600), jamais réaffichés.
+- URL de retour locales en HTTP sur les ports actuels
+  (`http://localhost:<port>/oidc/callback` et `http://127.0.0.1:<port>/oidc/callback`),
+  plus `https://<app>.<domaine>/oidc/callback` quand `FABSUITE_DOMAINE` est réglé.
+- Compte administrateur partagé de la suite : `admin` dans le realm. Son mot de
+  passe n'est jamais écrit sur le disque.
+- Compte administrateur technique de la console : `kcadmin`, mot de passe
+  conservé dans `keycloak/config.json` (0600) pour ouvrir la console Keycloak.
+
+## Commandes de secours (terminal)
+
+```bash
+./fabsuite-ubuntu.sh keycloak-status
+./fabsuite-ubuntu.sh keycloak-install
+./fabsuite-ubuntu.sh keycloak-start
+./fabsuite-ubuntu.sh keycloak-stop
+./fabsuite-ubuntu.sh keycloak-repair
+./fabsuite-ubuntu.sh keycloak-reset-password
+./fabsuite-ubuntu.sh keycloak-backup
+./fabsuite-ubuntu.sh keycloak-restore
+./fabsuite-ubuntu.sh keycloak-update --version 26.0
+./fabsuite-ubuntu.sh keycloak-logs
+printf '%s\n' "$SECRET" | ./fabsuite-ubuntu.sh keycloak-external \
+  --url https://keycloak.exemple.org --realm fabsuite \
+  --client-id fabhome --secret-stdin
+```
+
+Codes de sortie : `0` succès, `2` Docker ou arguments ou configuration
+impossible (par exemple Docker indisponible), `1` échec de l'opération.
+
+## Sauvegarde et restauration
+
+Avant chaque snapshot de la suite, le helper exporte la base PostgreSQL
+(`pg_dump`) et le realm (`partial-export`) dans `keycloak/backup/`, puis ajoute
+la source `FabSuite/keycloak` au snapshot. Une restauration extrait cette source
+et rejoue la base dans PostgreSQL puis vérifie le realm et les clients.
+
+## Ce qui reste à vérifier sur une vraie machine Docker
+
+Les tests racine simulent le moteur Docker, l'API REST Keycloak et la sonde
+HTTP. Aucun test n'a tourné contre un vrai conteneur Keycloak ni contre un vrai
+PostgreSQL : l'installation réelle, la console Keycloak, le mot de passe affiché
+une seule fois, les URL de retour et la restauration réelle demandent une
+machine Docker.

@@ -3032,3 +3032,67 @@ html.mode-avance .app-shell { display: flex; }
   .entretien-lines strong { text-align: left; }
   .entretien-settings { font-size: 0.74rem; gap: 0.5rem; }
 }
+
+/* Carte « Connexion (Keycloak) » : encre #292d30, accent #75c4ed, sobre. */
+.keycloak-card {
+  border-left: 3px solid #75c4ed;
+  color: #292d30;
+}
+.keycloak-message {
+  margin: 4px 0 6px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #292d30;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.keycloak-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.85rem;
+  color: #5e6c84;
+}
+.keycloak-meta strong { color: #292d30; }
+.keycloak-state {
+  font-size: 0.78rem;
+  border: 1px solid transparent;
+}
+.keycloak-state--arrete { background: #eceff1; color: #455a64; border-color: #cfd8dc; }
+.keycloak-state--demarrage { background: #fff4d6; color: #7a5600; border-color: #f0d48a; }
+.keycloak-state--pret { background: #e3f4ea; color: #1e6b3a; border-color: #b9dfc8; }
+.keycloak-state--erreur { background: #fbe4e1; color: #a02c20; border-color: #efc0b9; }
+.keycloak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.keycloak-update {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.keycloak-update input { width: 86px; }
+.keycloak-password {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f4f7fa;
+  border: 1px solid #d9dee5;
+  border-radius: 8px;
+}
+.keycloak-password-title { margin: 0 0 4px; color: #1e6b3a; font-weight: 600; }
+.keycloak-password-user { margin: 0 0 6px; font-size: 0.88rem; }
+.keycloak-password-value {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.02rem;
+}
+.keycloak-password-hint { margin: 6px 0 0; color: #5e6c84; font-size: 0.86rem; }
+.keycloak-clients summary,
+.keycloak-external summary { cursor: pointer; font-size: 0.86rem; color: #292d30; }
+.keycloak-log { max-height: 260px; overflow: auto; }

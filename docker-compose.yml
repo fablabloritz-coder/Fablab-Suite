@@ -615,6 +615,80 @@ services:
         max-file: "2"
 
 
+  # ──────────────────────────────────────────────────────────────
+  # Keycloak (profil « keycloak ») + sa base PostgreSQL dediee
+  # ──────────────────────────────────────────────────────────────
+  # Aucune application n'est encore branchée : ces deux services ne
+  # démarrent qu'avec le profil, piloté par la carte « Connexion
+  # (Keycloak) » du centre de contrôle. Leurs volumes nommés survivent
+  # aux mises à jour et aux réinstallations de conteneurs.
+  keycloak-db:
+    image: ${KEYCLOAK_DB_IMAGE:-postgres:16-alpine}
+    container_name: fabsuite-keycloak-db
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+    volumes:
+      - keycloak_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 256
+    mem_limit: "${KEYCLOAK_DB_MEM_LIMIT:-256m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0}
+    container_name: fabsuite-keycloak
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    command:
+      - start-dev
+      - --http-port=8080
+      - --hostname-strict=false
+    ports:
+      - "${FABSUITE_BIND_IP:-0.0.0.0}:${KEYCLOAK_PORT:-8080}:8080"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: ${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 512
+    mem_limit: "${KEYCLOAK_MEM_LIMIT:-768m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+
+
 networks:
   # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
   # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
@@ -636,3 +710,7 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  # Donnees Keycloak (base PostgreSQL + dossier Keycloak) : conservees
+  # entre les mises a jour et les reinstallations.
+  keycloak_db:
+  keycloak_data:

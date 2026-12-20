@@ -38,8 +38,13 @@ NOTIFY_SELECTION_SET=0
 NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
+KEYCLOAK_URL=""
+KEYCLOAK_REALM=""
+KEYCLOAK_CLIENT_ID=""
+KEYCLOAK_VERSION_ARG=""
+KEYCLOAK_SECRET_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-16-agent-chemins-v43"
+HELPER_VERSION="2026-12-20-keycloak-v44"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -118,6 +123,9 @@ Examples:
   ./fabsuite-ubuntu.sh reset-password --confirm
   ./fabsuite-ubuntu.sh reset-password --confirm --generate
   ./fabsuite-ubuntu.sh reset-suite-admin --confirm
+  ./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair
+  ./fabsuite-ubuntu.sh keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs
+  ./fabsuite-ubuntu.sh keycloak-external --url URL --realm REALM --client-id ID --secret-stdin
   ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
@@ -133,14 +141,14 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == --*=* ]]; then
     option_inline="${1%%=*}"
     case "$option_inline" in
-      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix|--host|--cert-source|--key-source)
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix|--host|--cert-source|--key-source|--url|--realm|--client-id|--version)
         value_inline="${1#*=}"
         set -- "$option_inline" "$value_inline" "${@:2}"
         ;;
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -247,6 +255,42 @@ while [[ $# -gt 0 ]]; do
       fi
       TLS_KEY_SOURCE="$2"
       shift 2
+      ;;
+    --url)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --url requires a value"
+        exit 1
+      fi
+      KEYCLOAK_URL="$2"
+      shift 2
+      ;;
+    --realm)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --realm requires a value"
+        exit 1
+      fi
+      KEYCLOAK_REALM="$2"
+      shift 2
+      ;;
+    --client-id)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --client-id requires a value"
+        exit 1
+      fi
+      KEYCLOAK_CLIENT_ID="$2"
+      shift 2
+      ;;
+    --version)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --version requires a value"
+        exit 1
+      fi
+      KEYCLOAK_VERSION_ARG="$2"
+      shift 2
+      ;;
+    --secret-stdin)
+      KEYCLOAK_SECRET_STDIN=1
+      shift
       ;;
     --notify-service)
       if [[ $# -lt 2 ]]; then
@@ -2179,6 +2223,12 @@ run_suite_backup() {
     fi
     args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
+
+  # Keycloak : dump PostgreSQL + export du realm avant le snapshot, pour que
+  # la sauvegarde contienne la base et le realm (pas seulement les volumes).
+  run_keycloak_backup_export "$backup_module"
+  local keycloak_path="${FABSUITE_KEYCLOAK_DIR:-$(keycloak_install_dir)/keycloak}"
+  args+=(--source "FabSuite|keycloak|${keycloak_path}|keycloak|/opt/keycloak/data")
 
   echo "[backup] destination: ${backup_root}"
   local code=0
@@ -4558,6 +4608,106 @@ suite_admin_proprietaire() {
   stat -c '%U:%G (uid %u, gid %g)' "$1" 2>/dev/null || echo "propriétaire inconnu"
 }
 
+keycloak_install_dir() {
+  printf '%s' "${INSTALL_DIR:-$SCRIPT_DIR}"
+}
+
+keycloak_script_path() {
+  local candidat="$(keycloak_install_dir)/fabsuite_keycloak.py"
+  if [[ -f "$candidat" ]]; then
+    printf '%s' "$candidat"
+  else
+    printf '%s' "${SCRIPT_DIR}/fabsuite_keycloak.py"
+  fi
+}
+
+keycloak_base_dir() {
+  printf '%s' "${FABSUITE_KEYCLOAK_DIR:-$(keycloak_install_dir)/keycloak}"
+}
+
+run_keycloak() {
+  require_cmd python3
+  local script base sous code=0
+  script="$(keycloak_script_path)"
+  base="$(keycloak_base_dir)"
+  if [[ ! -f "$script" ]]; then
+    echo "[keycloak] ERREUR: fabsuite_keycloak.py introuvable. Lance une mise a jour de la suite."
+    return 2
+  fi
+  sous="${ACTION#keycloak-}"
+  local -a args=(--base "$base")
+  if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+    args+=(--env-file "$ENV_FILE")
+  fi
+
+  if [[ "$sous" == "restore" ]]; then
+    local backup_module backup_root snapshot staging
+    backup_module="$(resolve_suite_backup_module || true)"
+    if [[ -z "$backup_module" ]]; then
+      echo "[keycloak] ERREUR: suite_backup.py introuvable. Lance une mise a jour de la suite."
+      return 2
+    fi
+    backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+    snapshot="${RESTORE_SNAPSHOT:-}"
+    if [[ -z "$snapshot" ]]; then
+      snapshot="$(python3 "$backup_module" list --dest "$backup_root" 2>/dev/null | awk -F'|' '$2=="valide"{p=$1} END{print p}')"
+      if [[ -z "$snapshot" ]]; then
+        echo "[keycloak] ERREUR: aucun snapshot valide dans ${backup_root}. Lance une sauvegarde puis reessaie."
+        return 2
+      fi
+    fi
+    staging="$(mktemp -d "${TMPDIR:-/tmp}/fabsuite-kc-restore.XXXXXX")"
+    if ! python3 "$backup_module" restore --snapshot "$snapshot" --dest "$staging" --source "FabSuite/keycloak" >/dev/null; then
+      rm -rf "$staging"
+      echo "[keycloak] ERREUR: la sauvegarde Keycloak n'a pas pu etre extraite de ${snapshot}."
+      return 2
+    fi
+    echo "[keycloak] restauration depuis ${snapshot} (base et realm)"
+    python3 "$script" "${args[@]}" restore --from "${staging}/FabSuite/keycloak" || code=$?
+    rm -rf "$staging"
+    return "$code"
+  fi
+
+  if [[ "$sous" == "external" ]]; then
+    if [[ "$KEYCLOAK_SECRET_STDIN" == "1" ]]; then
+      local secret=""
+      IFS= read -r secret || true
+      printf '%s
+' "$secret" | python3 "$script" "${args[@]}" external         --url "$KEYCLOAK_URL" --realm "$KEYCLOAK_REALM"         --client-id "$KEYCLOAK_CLIENT_ID" --secret-stdin || code=$?
+    else
+      python3 "$script" "${args[@]}" external         --url "$KEYCLOAK_URL" --realm "$KEYCLOAK_REALM"         --client-id "$KEYCLOAK_CLIENT_ID" || code=$?
+    fi
+    return "$code"
+  fi
+
+  if [[ "$sous" == "update" && -n "$KEYCLOAK_VERSION_ARG" ]]; then
+    args+=(--version "$KEYCLOAK_VERSION_ARG")
+  fi
+  if [[ "$sous" == "logs" ]]; then
+    args+=(--lines 100)
+  fi
+  python3 "$script" "${args[@]}" "$sous" || code=$?
+  return "$code"
+}
+
+# Exporte base + realm dans keycloak/backup avant le snapshot de la suite.
+# Best effort : Keycloak absent ou arrete est un simple avertissement, la
+# sauvegarde des cinq applications continue.
+run_keycloak_backup_export() {
+  local script base
+  script="$(keycloak_script_path)"
+  base="$(keycloak_base_dir)"
+  [[ -f "$script" ]] || return 0
+  [[ -f "${base}/config.json" ]] || return 0
+  if grep -q '"external"' "${base}/config.json" 2>/dev/null; then
+    return 0
+  fi
+  if ! python3 "$script" --base "$base" backup-export --dest "${base}/backup" >/tmp/fabsuite-keycloak-export.log 2>&1; then
+    echo "[backup] ATTENTION: export Keycloak incomplet (base ou realm) : $(tail -n 1 /tmp/fabsuite-keycloak-export.log 2>/dev/null || true)"
+  fi
+  rm -f /tmp/fabsuite-keycloak-export.log
+}
+
 run_reset_suite_admin() {
   require_cmd python3
 
@@ -5238,6 +5388,9 @@ case "$ACTION" in
     ;;
   reset-suite-admin)
     run_reset_suite_admin
+    ;;
+  keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external)
+    run_keycloak
     ;;
   admin-agent)
     run_admin_agent
