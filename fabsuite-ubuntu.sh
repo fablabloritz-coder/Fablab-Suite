@@ -44,9 +44,10 @@ KEYCLOAK_CLIENT_ID=""
 KEYCLOAK_VERSION_ARG=""
 KEYCLOAK_ISSUER_ARG=""
 KEYCLOAK_REDIRECT_URL_ARG=""
+KEYCLOAK_APPS_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-20-keycloak-v47"
+HELPER_VERSION="2026-12-20-keycloak-v48"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -129,7 +130,7 @@ Examples:
   ./fabsuite-ubuntu.sh keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password
   ./fabsuite-ubuntu.sh keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs
   ./fabsuite-ubuntu.sh keycloak-external --url URL --realm REALM --client-id ID --secret-stdin
-  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://<hote>:8080/realms/fabsuite
+  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://<hote>:8080/realms/fabsuite [--apps fabhome,fabtrack,pretgo]
   ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
@@ -306,6 +307,14 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       KEYCLOAK_REDIRECT_URL_ARG="$2"
+      shift 2
+      ;;
+    --apps)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --apps requires a value"
+        exit 1
+      fi
+      KEYCLOAK_APPS_ARG="$2"
       shift 2
       ;;
     --secret-stdin)
@@ -4709,6 +4718,9 @@ run_keycloak() {
     args+=(--issuer "$KEYCLOAK_ISSUER_ARG")
     if [[ -n "$KEYCLOAK_REDIRECT_URL_ARG" ]]; then
       args+=(--redirect-url "$KEYCLOAK_REDIRECT_URL_ARG")
+    fi
+    if [[ -n "$KEYCLOAK_APPS_ARG" ]]; then
+      args+=(--apps "$KEYCLOAK_APPS_ARG")
     fi
   fi
   if [[ "$sous" == "logs" ]]; then

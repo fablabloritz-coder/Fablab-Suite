@@ -766,7 +766,7 @@ HELPER_CAPACITES_RECENTES = {
     "keycloak-update": "la mise à jour de Keycloak",
     "keycloak-logs": "le journal de Keycloak",
     "keycloak-external": "la bascule vers un Keycloak existant",
-    "keycloak-app-env": "le branchement de FabHome sur Keycloak",
+    "keycloak-app-env": "le branchement des applications sur Keycloak",
 }
 
 # Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
@@ -7185,6 +7185,28 @@ exit 0
                 extra = ["--issuer", issuer]
                 if redirect_url:
                     extra += ["--redirect-url", redirect_url]
+                apps_param = params.get("apps")
+                if apps_param is not None:
+                    if isinstance(apps_param, str):
+                        apps_param = [a for a in apps_param.split(",") if a.strip()]
+                    if not isinstance(apps_param, (list, tuple)):
+                        return {
+                            "ok": False,
+                            "error": "Applications à brancher invalides.",
+                        }
+                    apps_valides = ("fabhome", "fabtrack", "pretgo")
+                    apps = []
+                    for valeur in apps_param:
+                        app_id = str(valeur or "").strip().lower()
+                        if app_id and app_id not in apps:
+                            if app_id not in apps_valides:
+                                return {
+                                    "ok": False,
+                                    "error": f"Application inconnue : {app_id}.",
+                                }
+                            apps.append(app_id)
+                    if apps:
+                        extra += ["--apps", ",".join(apps)]
                 reponse = self._keycloak_appel(
                     self.KEYCLOAK_ACTIONS[action], extra
                 )
@@ -7216,7 +7238,7 @@ exit 0
                 "restore": "Keycloak restauré depuis la sauvegarde.",
                 "update": "Keycloak mis à jour.",
                 "external": "Bascule vers le Keycloak existant enregistrée.",
-                "app_env": "FabHome branché sur Keycloak (redémarre FabHome pour appliquer).",
+                "app_env": "Applications branchées sur Keycloak (redémarre-les pour appliquer).",
             }
             self._log(messages.get(action, "Action Keycloak terminée."))
         else:

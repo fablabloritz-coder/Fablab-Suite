@@ -470,16 +470,24 @@ def nouveau_pret():
                     classe_snap = pers['classe'] if pers else ''
                     annee_scol = calculer_annee_scolaire()
 
+                    # Trace d'auteur dès la création (compte local, SSO ou
+                    # personne déclarée sur un poste). Les prêts antérieurs ne
+                    # sont jamais réécrits.
+                    auteur = auteur_trace()
                     cursor = conn.execute(
                         '''INSERT INTO prets (personne_id, descriptif_objets, date_emprunt,
                            notes, duree_pret_jours, duree_pret_heures, type_duree, date_retour_prevue,
                            classe_snapshot, annee_scolaire, lieu_id,
-                           liste_rouge_override, liste_rouge_raison)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                           liste_rouge_override, liste_rouge_raison,
+                           modifie_par_cle, modifie_par_nom,
+                           modifie_sur_poste_id, modifie_sur_poste_nom)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                         (personne_id, descriptif, now, notes, duree_pret_jours, duree_pret_heures,
                          duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id,
                          1 if entree_liste_rouge else 0,
-                         entree_liste_rouge['raison'] if entree_liste_rouge else '')
+                         entree_liste_rouge['raison'] if entree_liste_rouge else '',
+                         auteur['cle'], auteur['nom'],
+                         auteur['poste_id'], auteur['poste_nom'])
                     )
                     pret_id = cursor.lastrowid
 

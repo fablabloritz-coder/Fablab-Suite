@@ -273,7 +273,7 @@ class HealthReportCasesTest(unittest.TestCase):
 
         self.assert_blocage(
             controle,
-            "FABSUITE_OIDC_CLIENT_SECRET",
+            "FABHOME_OIDC_CLIENT_SECRET",
             "fabsuite-ubuntu.env",
             "configure-oidc",
         )
@@ -551,7 +551,7 @@ class HealthBackendTest(unittest.TestCase):
         self.assertEqual(rapport["remote_dir"], "/opt/fabsuite")
         self.assertEqual(rapport["env_file"], "/opt/fabsuite/fabsuite-ubuntu.env")
         config = _controle(rapport, "config-oidc")
-        self.assertIn("FABSUITE_OIDC_CLIENT_SECRET", config["cause"])
+        self.assertIn("FABHOME_OIDC_CLIENT_SECRET", config["cause"])
         # Aucune commande d'ecriture n'a ete lancee par une simple lecture.
         for commande in self.commandes:
             self.assertNotIn("docker restart", commande)

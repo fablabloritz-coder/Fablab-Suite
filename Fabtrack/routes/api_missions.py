@@ -12,6 +12,7 @@ import sqlite3
 from datetime import datetime
 
 from flask import Blueprint, request, jsonify, render_template, Response
+from fabsuite_core import oidc as oidc_core
 from fabsuite_core.auth import admin_required
 from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
 from models import get_db
@@ -1290,11 +1291,19 @@ def api_steps_create(mission_id):
     try:
         if not db.execute('SELECT id FROM missions WHERE id = ?', (mission_id,)).fetchone():
             return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
-        try:
-            auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
-        except ValueError:
-            return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
         trace = auteur_trace()
+        if oidc_core.configuration_depuis_env() is not None:
+            # SSO configuré : la session dit qui agit (compte Keycloak ou
+            # personne déclarée sur un poste). Le choix manuel du préparateur
+            # n'est plus demandé ni utilisé.
+            auteur_id = None
+            auteur_nom = (trace.get('nom') or '').strip()
+            auteur_image = ''
+        else:
+            try:
+                auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
+            except ValueError:
+                return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
         if created_at:
             cur = db.execute(
                 '''INSERT INTO mission_steps
