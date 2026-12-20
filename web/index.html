@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.57 &middot; 18/12/2026</span>
+      <span class="simple-version">interface v2.58 &middot; 20/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.57 &middot; 18/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.58 &middot; 20/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -254,6 +254,19 @@
           <span class="indicateur d-none" id="simpleConnectionIndicator" aria-hidden="true"></span>
           <p class="simple-conn-state" id="simpleConnectionState" role="status"></p>
         </div>
+      </section>
+
+      <!-- Verification du canal : raccourci du Bureau, cache du lanceur et
+           helper du serveur. Un bouton repare chaque ecart, sans terminal. -->
+      <section class="channel-check d-none" id="simpleChannelCheck" aria-live="polite">
+        <p class="channel-check-title" id="simpleChannelCheckTitle"></p>
+        <ul class="channel-check-list" id="simpleChannelCheckList"></ul>
+        <div class="channel-check-actions">
+          <button type="button" class="btn btn-primary btn-sm channel-check-btn" id="simpleShortcutRepair">R&eacute;parer le raccourci</button>
+          <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="simpleCacheRepair">R&eacute;parer le cache</button>
+          <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="simpleHelperRepair">Mettre &agrave; jour le helper</button>
+        </div>
+        <p class="channel-check-result" id="simpleChannelCheckResult" role="status"></p>
       </section>
 
       <!-- Le moteur de vérification : un problème principal, les autres en
@@ -547,7 +560,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.57</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.58</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -591,6 +604,18 @@
 
         <!-- ═══ VUE SANTE ═══ -->
         <section class="view view-sante active" id="view-sante" role="region" aria-labelledby="viewTitle">
+          <!-- Verification du canal : raccourci, cache et helper. Meme
+               controle qu'en mode simple, visible en mode avance. -->
+          <div class="channel-check d-none" id="channelCheckAvance" aria-live="polite">
+            <p class="channel-check-title" id="channelCheckAvanceTitle"></p>
+            <ul class="channel-check-list" id="channelCheckAvanceList"></ul>
+            <div class="channel-check-actions">
+              <button type="button" class="btn btn-primary btn-sm channel-check-btn" id="channelCheckRepairShortcut">R&eacute;parer le raccourci</button>
+              <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="channelCheckRepairCache">R&eacute;parer le cache</button>
+              <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="channelCheckRepairHelper">Mettre &agrave; jour le helper</button>
+            </div>
+            <p class="channel-check-result" id="channelCheckAvanceResult" role="status"></p>
+          </div>
           <div class="health-banner" id="healthBanner">
             <div class="health-banner-main">
               <div class="health-banner-title">Centre de contr&ocirc;le de la suite</div>

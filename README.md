@@ -411,6 +411,30 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.58 (2026-12-20)
+
+Le raccourci du Bureau suit le canal installé sur le serveur : la bêta quand
+elle est installée, le stable sinon. Le GUI lit le `.lnk`, compare son canal et
+son dossier au canal attendu et signale tout écart (ancien script local, autre
+dossier, branche `main` alors que la bêta est installée) avec le bouton
+« Réparer le raccourci ». La création écrit l'URL
+`.../beta/run_fabsuite_ssh.ps1` avec `-Branch beta` pour la bêta et
+`.../main/run_fabsuite_ssh.ps1` pour le stable.
+
+`run_fabsuite_ssh.ps1` garde dans le manifeste du cache le canal, la version et
+l'empreinte SHA-256 de `web/index.html` (schéma 61). À chaque lancement du
+raccourci (`-Update`), il compare version et empreinte au bon canal et
+rafraîchit le cache seulement si elles diffèrent ; un même numéro sur `main` et
+`beta` ne masque plus l'autre canal. L'interface affichée porte le canal
+(`Interface 2.58 utilisée · bêta`) et le lanceur transmet
+`FABSUITE_LAUNCH_CHANNEL`.
+
+Au démarrage, le GUI vérifie le raccourci du Bureau, le cache local et le helper
+du serveur par rapport au canal installé. En mode simple comme en mode avancé,
+un bandeau dit ce qui ne correspond pas et propose « Réparer le raccourci »,
+« Réparer le cache » ou « Mettre à jour le helper », sans terminal. Sans serveur
+ni réseau, la vérification reste locale et le GUI démarre normalement.
+
 ### Interface du GUI — v2.24 (2026-12-11)
 
 « Installer la bêta » fixe lui-même le sous-réseau du canal bêta quand il

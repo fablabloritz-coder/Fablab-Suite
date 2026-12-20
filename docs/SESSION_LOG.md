@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Raccourci Bureau et cache du lanceur suivent le canal installé (interface 2.58)
+
+**Objectif** : le raccourci du Bureau de FabLab Suite a encore lancé un vieux GUI sans la carte Keycloak. Il pointait vers le script de `main`, et la version d'interface v2.57, identique sur les deux branches, laissait l'ancien cache gagner. Corriger la cause dans le dépôt, pas seulement sur le PC.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : le raccourci créé lance le helper du canal installé (`beta` si la bêta est installée, `main` sinon), avec `-Branch beta` pour la bêta. Lecture du `.lnk` par Windows (`_lire_raccourci_windows`) et analyse pure (`analyser_raccourci_lanceur`) : mauvais canal, autre dossier, ancien script local, dossier de travail ancien ou absence de `-Update` sont détectés et expliqués.
+- Vérification au démarrage `launcher_channel_status` : raccourci du Bureau, cache local (`analyser_cache_lanceur`, schéma et fichiers de base contrôlés) et helper du serveur sont comparés au canal installé ; le helper attendu est celui du canal (cache sain ou dépôt du canal sur le serveur), pas celui du vieux GUI ouvert. Bandeau visible en mode simple et en mode avancé, avec boutons « Réparer le raccourci », « Réparer le cache » (`repair_launcher_cache`, sans terminal) et « Mettre à jour le helper » (`repair_launcher_helper`). Sans serveur ni réseau, la vérification reste locale et le GUI démarre.
+- `run_fabsuite_ssh.ps1` : manifeste du cache avec canal, version et empreinte SHA-256 de `web/index.html` ; comparaison version et empreinte avec le bon canal à chaque lancement (`-Update` ou cache daté) ; rafraîchissement si elles diffèrent ; mode `-RefreshOnly` pour la réparation sans terminal ; `-RawBase` pour les tests locaux. Le choix local/cache compare d'abord le canal : un même numéro sur `main` et `beta` ne masque plus l'autre canal.
+- Interface `web/` : version affichée avec le canal (`Interface 2.58 utilisée · bêta`), badge latéral, bandeau de vérification dans les deux modes, bouton « Réparer le raccourci » quand le raccourci existe mais ne suit pas le canal.
+- Tests : `tests/test_launcher_canal.py` (22 tests : analyse et création du raccourci, vieux dossier, réparation du cache et du helper, vérification sans serveur), `tests/test_launcher_cache_refresh.py` (serveur HTTP local sous pwsh : premier téléchargement, cache à jour, même version avec empreinte différente, nouvelle version, bascule de canal, hors-ligne), tests JS de mise en route complétés, comparaison inter-canaux du lanceur ajoutée à `tests/test_launcher_gui_version.py`, tests de version et schéma mis à jour (61, v2.58).
+- Version interface `v2.57 → v2.58` (20/12/2026) ; cache du lanceur `60 → 61`. Aucune des cinq applications ne change de version. Pas de tag GUI (pas de `release-notes.json` pour le lanceur). README racine et ce journal à jour.
+
+**Vérifié**
+- `test_launcher_canal` (19 tests), `test_simple_setup` (-k MiseEnRoute, 65 tests), tests JS de mise en route et de persistance, ruff et compilation Python/JS.
+- Exécution réelle de `run_fabsuite_ssh.ps1` sous Windows PowerShell 5.1 contre un serveur HTTP local : téléchargement initial, cache à jour, même version avec empreinte différente, nouvelle version, bascule main → bêta, vérification distante impossible avec cache conservé, choix de la copie locale bêta devant un cache stable au même numéro.
+
+**Limites**
+- Pas de validation sur un vrai poste Windows avec le raccourci du Bureau recréé ni avec la fenêtre Eel ouverte : la lecture COM du `.lnk` et les boutons de réparation passent par des doubles et la CI Linux. Steven doit vérifier son raccourci sur son PC.
+- Les tests pwsh du rafraîchissement (`test_launcher_cache_refresh`) sont ignorés sur un poste sans `pwsh` ; la CI Linux les exécute.
+
+**Prochaine action** : Steven relance le GUI, vérifie que le raccourci du Bureau lance la bêta (bandeau vert ou aucune alerte) et que la carte « Connexion (Keycloak) » apparaît en mode avancé.
+
 ## 2026-12-20 — L'Annuaire : accès, types, année automatique et gabarit CSV (FabHome 1.47.0)
 
 **Objectif** : retours de Steven sur l'Annuaire de la bêta FabHome 1.46.0 : carte d'accès visible admin, types Responsable et Préparateur, année scolaire automatique avec dates réglables et rappel de rentrée, gabarit CSV dynamique.

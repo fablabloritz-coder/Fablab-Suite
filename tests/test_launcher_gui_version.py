@@ -70,33 +70,38 @@ class ChoixInterfaceTest(unittest.TestCase):
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
         self.schema = int(schema.group(1))
 
-    def ecrire_cache(self, version, branch="main"):
+    def ecrire_cache(self, version, branch="main", channel=""):
         for rel in self.obligatoires + self.optionnels:
             fichier = self.cache / rel
             fichier.parent.mkdir(parents=True, exist_ok=True)
             fichier.write_text("", encoding="utf-8")
         contenu = f"interface v{version}" if version else "aucune version ici"
         (self.cache / "web" / "index.html").write_text(contenu, encoding="utf-8")
-        (self.cache / "cache-manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": self.schema,
-                    "raw_base": (
-                        "https://raw.githubusercontent.com/fablabloritz-coder/"
-                        f"Fablab-Suite/{branch}"
-                    ),
-                    "file_count": len(self.obligatoires) + len(self.optionnels),
-                }
+        manifeste = {
+            "schema_version": self.schema,
+            "raw_base": (
+                "https://raw.githubusercontent.com/fablabloritz-coder/"
+                f"Fablab-Suite/{branch}"
             ),
-            encoding="utf-8",
+            "file_count": len(self.obligatoires) + len(self.optionnels),
+        }
+        if channel:
+            manifeste["channel"] = channel
+        (self.cache / "cache-manifest.json").write_text(
+            json.dumps(manifeste), encoding="utf-8"
         )
 
-    def ecrire_local(self, version):
+    def ecrire_local(self, version, branch=""):
         (self.tmp / "fabsuite_ssh_gui.py").write_text("", encoding="utf-8")
         (self.tmp / "fabsuite-ubuntu.sh").write_text("", encoding="utf-8")
         (self.tmp / "web").mkdir(exist_ok=True)
         contenu = f"interface v{version}" if version else "aucune version ici"
         (self.tmp / "web" / "index.html").write_text(contenu, encoding="utf-8")
+        if branch:
+            (self.tmp / ".git").mkdir(exist_ok=True)
+            (self.tmp / ".git" / "HEAD").write_text(
+                f"ref: refs/heads/{branch}\n", encoding="utf-8"
+            )
 
     def lancer(self, branch="main"):
         ecrire_stub(self.bin / "python")
@@ -229,3 +234,46 @@ class ChoixInterfaceTest(unittest.TestCase):
 
         self.assertEqual(self.infos_lancement()["canal"], "beta")
         self.assertEqual(self.infos_lancement()["version"], "2.45")
+
+    def test_copie_locale_stable_meme_version_ignoree_pour_beta(self):
+        # Meme numero 2.58 sur les deux canaux : la copie locale stable doit
+        # etre ignoree pour la bêta. Le canal passe avant le numero, sinon la
+        # version stable masquerait la version beta.
+        self.ecrire_cache("2.58", branch="beta")
+        self.ecrire_local("2.58", branch="main")
+        resultat = self.lancer(branch="beta")
+
+        self.assertEqual(self.gui_lance(), str(self.cache / "fabsuite_ssh_gui.py"))
+        self.assertIn(
+            "Copie locale du canal stable ignoree pour le canal beta : cache utilise.",
+            resultat.stdout,
+        )
+        self.assertEqual(
+            self.infos_lancement(),
+            {
+                "canal": "beta",
+                "source": "cache",
+                "version": "2.58",
+                "ignoree": "2.58 (stable)",
+            },
+        )
+
+    def test_cache_beta_gagne_sur_copie_locale_stable(self):
+        self.ecrire_cache("2.58", branch="beta")
+        self.ecrire_local("2.50", branch="main")
+        resultat = self.lancer(branch="beta")
+
+        self.assertEqual(self.gui_lance(), str(self.cache / "fabsuite_ssh_gui.py"))
+        self.assertIn(
+            "Copie locale du canal stable ignoree pour le canal beta : cache utilise.",
+            resultat.stdout,
+        )
+        self.assertEqual(
+            self.infos_lancement(),
+            {
+                "canal": "beta",
+                "source": "cache",
+                "version": "2.58",
+                "ignoree": "2.50 (stable)",
+            },
+        )

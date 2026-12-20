@@ -1354,7 +1354,7 @@ class BackendRepairTest(unittest.TestCase):
 
     def test_lecture_du_certificat_ne_lit_ni_ne_montre_la_cle_privee(self):
         sortie = (
-            "notAfter=Dec 20 12:00:00 2026 GMT\n"
+            "notAfter=Dec 20 12:00:00 2099 GMT\n"
             "-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----\n"
         )
         self.backend._exec_remote_capture = lambda *args, **kwargs: (0, sortie)

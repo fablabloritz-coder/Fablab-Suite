@@ -2,7 +2,9 @@
     [string]$RepoOwner = "fablabloritz-coder",
     [string]$RepoName = "Fablab-Suite",
     [string]$Branch = "main",
-    [switch]$Update
+    [switch]$Update,
+    [switch]$RefreshOnly,
+    [string]$RawBase = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -66,6 +68,25 @@ function Resolve-PythonCommand {
 
 # Version de l'interface lue dans un `web/index.html` : « interface v2.50 ».
 # Deux nombres separes, jamais une comparaison de texte : 2.100 > 2.99.
+function Convert-InterfaceVersion {
+    param([string]$Text)
+
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        return $null
+    }
+    $trouve = [regex]::Match($Text, 'interface\s+v(\d+)\.(\d+)')
+    if (-not $trouve.Success) {
+        return $null
+    }
+    $majeur = [int]$trouve.Groups[1].Value
+    $mineur = [int]$trouve.Groups[2].Value
+    return [pscustomobject]@{
+        Major = $majeur
+        Minor = $mineur
+        Text  = "${majeur}.${mineur}"
+    }
+}
+
 function Get-InterfaceVersion {
     param([string]$Path)
 
@@ -74,21 +95,170 @@ function Get-InterfaceVersion {
     }
     try {
         $texte = Get-Content -Raw -Path $Path
-        $trouve = [regex]::Match($texte, 'interface\s+v(\d+)\.(\d+)')
-        if (-not $trouve.Success) {
-            return $null
-        }
-        $majeur = [int]$trouve.Groups[1].Value
-        $mineur = [int]$trouve.Groups[2].Value
-        return [pscustomobject]@{
-            Major = $majeur
-            Minor = $mineur
-            Text  = "${majeur}.${mineur}"
-        }
+        return Convert-InterfaceVersion $texte
     }
     catch {
         return $null
     }
+}
+
+function Get-FileSha256 {
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -Path $Path -PathType Leaf)) {
+        return ""
+    }
+    try {
+        return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
+    }
+    catch {
+        return ""
+    }
+}
+
+# Empreinte du cache : noms et empreintes de chaque fichier attendu. Elle
+# change des qu'un fichier du GUI change, meme sans changer de numero.
+function Get-CacheFingerprint {
+    param([string]$Root, [string[]]$Files)
+
+    $lignes = @()
+    foreach ($rel in $Files) {
+        $chemin = Join-Path $Root $rel
+        if (-not (Test-Path -Path $chemin -PathType Leaf)) {
+            return ""
+        }
+        $lignes += ($rel + "=" + (Get-FileSha256 $chemin))
+    }
+    $texte = ($lignes -join "`n")
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $octets = [System.Text.Encoding]::UTF8.GetBytes($texte)
+        return ([System.BitConverter]::ToString($sha.ComputeHash($octets)) -replace "-", "").ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+# Canal d'un dossier de travail local : branche git lue dans `.git/HEAD`.
+function Get-WorkspaceChannel {
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return ""
+    }
+    $git = Join-Path $Path ".git"
+    $head = ""
+    try {
+        if (Test-Path -Path $git -PathType Leaf) {
+            $contenu = Get-Content -Raw -Path $git
+            if ($contenu -match "gitdir:\s*(.+)") {
+                $gitdir = $Matches[1].Trim()
+                if (-not [System.IO.Path]::IsPathRooted($gitdir)) {
+                    $gitdir = Join-Path $Path $gitdir
+                }
+                $fichierHead = Join-Path $gitdir "HEAD"
+                if (Test-Path -Path $fichierHead -PathType Leaf) {
+                    $head = Get-Content -Raw -Path $fichierHead
+                }
+            }
+        }
+        elseif (Test-Path -Path $git -PathType Container) {
+            $fichierHead = Join-Path $git "HEAD"
+            if (Test-Path -Path $fichierHead -PathType Leaf) {
+                $head = Get-Content -Raw -Path $fichierHead
+            }
+        }
+    }
+    catch {
+        return ""
+    }
+    if ($head -match "refs/heads/beta") { return "beta" }
+    if ($head -match "refs/heads/main") { return "stable" }
+    return ""
+}
+
+# Version et empreinte de l'interface sur le canal distant (lecture seule).
+function Get-RemoteInterface {
+    param([string]$Base)
+
+    $tmp = [System.IO.Path]::GetTempFileName()
+    try {
+        $url = "$Base/web/index.html"
+        Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing -TimeoutSec 20
+        $hash = Get-FileSha256 $tmp
+        $version = $null
+        try {
+            $version = Convert-InterfaceVersion (Get-Content -Raw -Path $tmp)
+        }
+        catch {
+            $version = $null
+        }
+        return @{
+            Ok      = $true
+            Version = if ($null -ne $version) { $version.Text } else { "" }
+            Sha256  = $hash
+            Error   = ""
+        }
+    }
+    catch {
+        return @{
+            Ok      = $false
+            Version = ""
+            Sha256  = ""
+            Error   = $_.Exception.Message
+        }
+    }
+    finally {
+        Remove-Item -Force -Path $tmp -ErrorAction SilentlyContinue
+    }
+}
+
+# Lecture de l'etat du cache : manifeste, canal, version et empreinte.
+function Get-CacheState {
+    param([string]$Root, [string]$Manifest, [string[]]$Files)
+
+    $etat = @{
+        Manifest    = $null
+        Schema      = 0
+        RawBase     = ""
+        Channel     = ""
+        Version     = ""
+        InterfaceSha = ""
+        Fingerprint = ""
+        FileCount   = -1
+        HasStamp    = $false
+        ActualFingerprint = ""
+    }
+    if (Test-Path -Path $Manifest -PathType Leaf) {
+        try {
+            $etat.Manifest = Get-Content -Raw -Path $Manifest | ConvertFrom-Json
+        }
+        catch {
+            $etat.Manifest = $null
+        }
+    }
+    $m = $etat.Manifest
+    if ($null -ne $m) {
+        $noms = $m.PSObject.Properties.Name
+        if ($noms -contains "schema_version") { $etat.Schema = [int]$m.schema_version }
+        if ($noms -contains "raw_base") { $etat.RawBase = [string]$m.raw_base }
+        if ($noms -contains "file_count") { $etat.FileCount = [int]$m.file_count }
+        if ($noms -contains "channel") { $etat.Channel = [string]$m.channel }
+        if ($noms -contains "version") { $etat.Version = [string]$m.version }
+        if ($noms -contains "interface_sha256") { $etat.InterfaceSha = [string]$m.interface_sha256 }
+        if ($noms -contains "fingerprint") { $etat.Fingerprint = [string]$m.fingerprint }
+    }
+    if (-not $etat.Channel -and $etat.RawBase) {
+        $base = $etat.RawBase.TrimEnd("/")
+        if ($base -match "/beta$") { $etat.Channel = "beta" }
+        elseif ($base -match "/main$") { $etat.Channel = "stable" }
+    }
+    $etat.HasStamp = [bool]$etat.Version -and [bool]$etat.InterfaceSha -and [bool]$etat.Fingerprint
+    if (@(Get-MissingCacheFiles -Files $Files).Count -eq 0) {
+        $etat.ActualFingerprint = Get-CacheFingerprint -Root $Root -Files $Files
+    }
+    return $etat
 }
 
 function Compare-InterfaceVersion {
@@ -210,8 +380,15 @@ $cacheRoot = Join-Path $env:LOCALAPPDATA "FabSuite\ssh-gui"
 $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
 $manifestPath = Join-Path $cacheRoot "cache-manifest.json"
 $guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
-$rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
-$cacheSchemaVersion = 60
+if ([string]::IsNullOrWhiteSpace($RawBase)) {
+    $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
+}
+else {
+    $rawBase = $RawBase.TrimEnd("/")
+}
+$launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
+$channelLabel = if ($launchChannel -eq "beta") { "bêta" } else { "stable" }
+$cacheSchemaVersion = 61
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -252,43 +429,71 @@ if (-not (Test-Path $cacheRoot)) {
     New-Item -ItemType Directory -Force -Path $cacheRoot | Out-Null
 }
 
-$needRefresh = $false
-if ($Update) {
-    $needRefresh = $true
-}
+$expectedCount = $requiredFiles.Count + $optionalFiles.Count
+$allFiles = $requiredFiles + $optionalFiles
+$missingCache = @(Get-MissingCacheFiles -Files $allFiles)
+$cacheState = Get-CacheState -Root $cacheRoot -Manifest $manifestPath -Files $allFiles
+$manifest = $cacheState.Manifest
 
+$needRefresh = $false
+$refreshReason = ""
 if (-not (Test-Path $guiPath)) {
     $needRefresh = $true
+    $refreshReason = "GUI absent"
 }
-
-if (-not $needRefresh -and (Test-Path $manifestPath)) {
-    try {
-        $manifest = Get-Content -Raw -Path $manifestPath | ConvertFrom-Json
-        $expectedCount = $requiredFiles.Count + $optionalFiles.Count
-        $manifestSchema = 0
-        if ($manifest.PSObject.Properties.Name -contains "schema_version") {
-            $manifestSchema = [int]$manifest.schema_version
-        }
-        # Un fichier efface ou bloque par l'antivirus doit etre retente meme si
-        # le manifeste est a jour : le GUI importe ces modules au demarrage.
-        if (@(Get-MissingCacheFiles -Files ($requiredFiles + $optionalFiles)).Count -gt 0) {
-            $needRefresh = $true
-        }
-        if (($manifest.raw_base -ne $rawBase) -or ($manifest.file_count -ne $expectedCount) -or ($manifestSchema -ne $cacheSchemaVersion)) {
-            $needRefresh = $true
-        }
-    }
-    catch {
-        $needRefresh = $true
-    }
+# Un fichier efface ou bloque par l'antivirus doit etre retente meme si
+# le manifeste est a jour : le GUI importe ces modules au demarrage.
+if ($missingCache.Count -gt 0) {
+    $needRefresh = $true
+    if (-not $refreshReason) { $refreshReason = "fichiers manquants" }
 }
-
 if (-not (Test-Path $manifestPath)) {
     $needRefresh = $true
+    if (-not $refreshReason) { $refreshReason = "manifeste absent" }
+}
+elseif ($null -eq $manifest) {
+    $needRefresh = $true
+    if (-not $refreshReason) { $refreshReason = "manifeste illisible" }
+}
+else {
+    if (($cacheState.RawBase -ne $rawBase) -or ($manifest.file_count -ne $expectedCount) -or ($cacheState.Schema -ne $cacheSchemaVersion)) {
+        $needRefresh = $true
+        if (-not $refreshReason) { $refreshReason = "canal, schema ou liste de fichiers differents" }
+    }
+    if ($cacheState.Channel -and ($cacheState.Channel -ne $launchChannel)) {
+        $needRefresh = $true
+        if (-not $refreshReason) { $refreshReason = "cache du canal $($cacheState.Channel) au lieu de $launchChannel" }
+    }
+    if ($cacheState.HasStamp -and $cacheState.ActualFingerprint -and ($cacheState.Fingerprint -ne $cacheState.ActualFingerprint)) {
+        $needRefresh = $true
+        if (-not $refreshReason) { $refreshReason = "empreinte du cache differente" }
+    }
+}
+
+# A chaque lancement qui demande la mise a jour (le raccourci passe -Update)
+# ou dont le cache porte une version et une empreinte, on compare la version
+# et l'empreinte de l'interface avec le bon canal. Meme numero sur deux
+# canaux : l'empreinte ou le canal different force le rafraichissement.
+if (-not $needRefresh -and ($Update -or $cacheState.HasStamp)) {
+    $remote = Get-RemoteInterface -Base $rawBase
+    if ($remote.Ok) {
+        $versionDiff = [bool]$remote.Version -and [bool]$cacheState.Version -and ($remote.Version -ne $cacheState.Version)
+        $shaDiff = [bool]$remote.Sha256 -and ($remote.Sha256 -ne $cacheState.InterfaceSha)
+        if ($versionDiff -or $shaDiff) {
+            $needRefresh = $true
+            $refreshReason = "version ou empreinte distante differente"
+        }
+    }
+    else {
+        Write-WarnMsg "Verification distante impossible ($($remote.Error)). Cache local conserve."
+    }
 }
 
 if ($needRefresh) {
     Write-Info "Mise a jour du cache GUI depuis GitHub ($rawBase)..."
+    if ($refreshReason) {
+        Write-Info "Raison: $refreshReason"
+    }
     foreach ($rel in $requiredFiles) {
         $url = "$rawBase/$rel"
         $out = Join-Path $cacheRoot $rel
@@ -313,18 +518,34 @@ if ($needRefresh) {
         }
     }
 
+    $indexPath = Join-Path $cacheRoot "web\index.html"
+    $versionObj = Get-InterfaceVersion $indexPath
     $manifestObj = @{
-        schema_version = $cacheSchemaVersion
-        raw_base   = $rawBase
+        schema_version  = $cacheSchemaVersion
+        raw_base        = $rawBase
+        channel         = $launchChannel
+        version         = if ($null -ne $versionObj) { $versionObj.Text } else { "" }
+        interface_sha256 = Get-FileSha256 $indexPath
+        fingerprint     = Get-CacheFingerprint -Root $cacheRoot -Files $allFiles
         file_count = ($requiredFiles.Count + $optionalFiles.Count)
-        updated_at = (Get-Date).ToString("o")
+        updated_at      = (Get-Date).ToString("o")
     }
     $manifestObj | ConvertTo-Json | Set-Content -Path $manifestPath -Encoding UTF8
     Write-Info "Cache pret: $cacheRoot"
 }
 else {
-    Write-Info "Cache deja pret: $cacheRoot"
-    Write-WarnMsg "Ajoute -Update pour forcer la recuperation de la derniere version."
+    $versionAffichee = if ($cacheState.Version) { $cacheState.Version } else { "inconnue" }
+    Write-Info "Cache deja pret: $cacheRoot (canal $channelLabel, interface v$versionAffichee)"
+    if (-not $Update) {
+        Write-WarnMsg "Ajoute -Update pour forcer la recuperation de la derniere version."
+    }
+}
+
+if ($RefreshOnly) {
+    $versionFinale = Get-InterfaceVersion (Join-Path $cacheRoot "web\index.html")
+    $texteVersion = if ($null -ne $versionFinale) { $versionFinale.Text } else { "inconnue" }
+    Write-Info "Cache du lanceur a jour (canal $channelLabel, interface v$texteVersion)."
+    exit 0
 }
 
 # Garde-fou : le GUI importe des modules racine du depot (deploy_core,
@@ -390,9 +611,16 @@ $cacheWebPath = Join-Path $cacheRoot "web\index.html"
 
 # Une copie locale plus ancienne que le cache ne doit jamais gagner : elle
 # afficherait une ancienne interface et ferait croire que rien n'est arrive.
+# Le canal passe avant le numero : une version stable ne masque jamais une
+# version beta, meme quand les deux portent le meme numero.
 $cacheVersion = Get-InterfaceVersion $cacheWebPath
 $localVersion = Get-InterfaceVersion $localWebPath
 $localComplete = (Test-Path $localGuiPath -PathType Leaf) -and (Test-Path $localHelperPath -PathType Leaf) -and (Test-Path $localWebPath -PathType Leaf)
+$cacheChannel = $cacheState.Channel
+$localChannel = Get-WorkspaceChannel $scriptRoot
+if (-not $localChannel) {
+    $localChannel = $launchChannel
+}
 
 $guiToRun = $guiPath
 $guiSource = "cache"
@@ -400,7 +628,19 @@ $guiVersion = if ($null -ne $cacheVersion) { $cacheVersion.Text } else { "" }
 $localIgnored = ""
 
 if ($localComplete) {
-    if ($null -eq $cacheVersion) {
+    $localAutreCanal = [bool]$localChannel -and ($localChannel -ne $launchChannel)
+    $cacheAutreCanal = [bool]$cacheChannel -and ($cacheChannel -ne $launchChannel)
+    if ($localAutreCanal -and -not $cacheAutreCanal) {
+        $localIgnored = if ($null -ne $localVersion) { "$($localVersion.Text) ($localChannel)" } else { "sans version lisible ($localChannel)" }
+        Write-WarnMsg "Copie locale du canal $localChannel ignoree pour le canal $launchChannel : cache utilise."
+    }
+    elseif ($cacheAutreCanal -and -not $localAutreCanal) {
+        $guiToRun = $localGuiPath
+        $guiSource = "local"
+        $guiVersion = if ($null -ne $localVersion) { $localVersion.Text } else { "" }
+        Write-Info "Cache du canal $cacheChannel ignore : copie locale du canal $launchChannel utilisee."
+    }
+    elseif ($null -eq $cacheVersion) {
         # Le cache vient d'etre telecharge : il reste la reference. On nomme
         # quand meme la copie locale ecartee, pour que le journal soit clair.
         if ($null -ne $localVersion) {
@@ -421,7 +661,7 @@ if ($localComplete) {
             $guiToRun = $localGuiPath
             $guiSource = "local"
             $guiVersion = $localVersion.Text
-            Write-Info "GUI locale detectee: $guiToRun (interface v$($localVersion.Text), plus recente que le cache v$($cacheVersion.Text))"
+            Write-Info "GUI locale detectee: $guiToRun (interface v$($localVersion.Text), plus recente que le cache v$($cacheVersion.Text), canal $channelLabel)"
         }
         elseif ($comparaison -lt 0) {
             $localIgnored = $localVersion.Text
@@ -435,20 +675,17 @@ if ($localComplete) {
 
 if ($guiSource -eq "cache") {
     if ($guiVersion) {
-        Write-Info "GUI en cache utilisee: $guiToRun (interface v$guiVersion)"
+        Write-Info "GUI en cache utilisee: $guiToRun (interface v$guiVersion, canal $channelLabel)"
     }
     else {
         Write-Info "GUI en cache utilisee: $guiToRun (version illisible)"
     }
 }
 
-# La fenetre affiche la source et la version reelles, meme sans connexion.
-if ($Branch -eq "beta") {
-    $env:FABSUITE_LAUNCH_CHANNEL = "beta"
-}
-else {
-    $env:FABSUITE_LAUNCH_CHANNEL = "stable"
-}
+# La fenetre affiche la source, la version et le canal reels, meme sans
+# connexion : le numero seul ne distingue pas stable et beta.
+$env:FABSUITE_LAUNCH_CHANNEL = $launchChannel
+$env:FABSUITE_LAUNCH_CHANNEL_LABEL = $channelLabel
 $env:FABSUITE_LAUNCH_SOURCE = $guiSource
 $env:FABSUITE_LAUNCH_VERSION = $guiVersion
 $env:FABSUITE_LAUNCH_LOCAL_IGNORED = $localIgnored

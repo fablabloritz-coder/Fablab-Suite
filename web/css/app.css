@@ -3096,3 +3096,21 @@ html.mode-avance .app-shell { display: flex; }
 .keycloak-clients summary,
 .keycloak-external summary { cursor: pointer; font-size: 0.86rem; color: #292d30; }
 .keycloak-log { max-height: 260px; overflow: auto; }
+
+/* Verification du canal du lanceur : visible en mode simple et en mode
+   avance, sans masquer les autres blocs. */
+.channel-check {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #ead9a8;
+  border-left: 4px solid #d68910;
+  border-radius: 8px;
+  background: #fffdf7;
+}
+.channel-check-title { margin: 0 0 4px; font-weight: 600; color: #292d30; }
+.channel-check-list { margin: 0 0 8px; padding-left: 18px; color: #292d30; }
+.channel-check-list:empty { display: none; }
+.channel-check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.channel-check-btn.d-none { display: none; }
+.channel-check-result { margin: 6px 0 0; font-size: 0.85rem; color: #1e6b3a; }
+.channel-check-result:empty { display: none; }
