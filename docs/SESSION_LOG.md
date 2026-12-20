@@ -4,6 +4,31 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Finitions SSO : Console Keycloak admin, retour après déconnexion, Keycloak en français (FabHome 1.53.0, FabTrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 ; interface et helper inchangés)
+
+**Objectif** : trois finitions demandées par Steven après l'essai de la console Keycloak, sur `beta` uniquement : raccourci admin vers la console dans FabHome, retour automatique dans l'application après déconnexion, et Keycloak en français par défaut.
+
+**Fait**
+- Console Keycloak : `FabHome/keycloak_comptes.py::url_console(config=None)` déduit l'adresse de `FABSUITE_OIDC_ISSUER` en priorité (base avant `/realms/`), sinon de l'issuer ou de l'URL externe de `keycloak/config.json`. Bouton « Console Keycloak » dans l'en-tête du lanceur (`lz-kc-console`) et de l'Annuaire (`ann-kc-console`), accent `#75c4ed`, ouvert dans un nouvel onglet, rendu uniquement si la session est admin et qu'une URL est connue ; absent pour les autres et en mode local.
+- Déconnexion : le socle commun `fabsuite_core/oidc_routes.py` mémorise l'`id_token` au callback et expose `url_deconnexion_fournisseur(config, id_token=None)` avec `id_token_hint` et `post_logout_redirect_uri` (origine de l'application déduite de `redirect_url`). Le middleware `after_request` et la sortie JSON de `auth.py::_sso_logout_url` utilisent cette URL ; les cinq copies `fabsuite_core` restent identiques et le SHA256 du contrat `OIDC_ROUTES_SHA256` est mis à jour.
+- Keycloak : `fabsuite_keycloak.py` règle le realm `fabsuite` avec `internationalizationEnabled=true`, `supportedLocales=["fr"]` et `defaultLocale="fr"` ; les cinq clients déclarent leurs origines de retour après déconnexion (`post.logout.redirect.uris`, séparateur `##`) dans `_preparer` et `reconcilier`. La réparation et la réinstallation conservent aussi les origines déjà présentes dans les `redirect_uris` / `post_logout_redirect_uris` déclarées (PR #461), pour ne pas perdre les ports bêta quand l'environnement lu est celui de la stable.
+- Versions et documentation : FabHome 1.53.0, FabTrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 ; notes de version et changelogs générés, anciennes URLs préservées ; `docs/KEYCLOAK.md` et READMEs mis à jour.
+- PR #460 fusionnée dans `beta` (`a015e621`, commit `e3aad6d`) et PR #461 fusionnée (`6f25c54`, commit `6dc8bda`). Bêta `servlefchr` mise à jour au commit `6f25c54`, `keycloak-repair` relancé avec le module corrigé.
+
+**Vérifié**
+- Tests ciblés : `tests/test_keycloak.py` 82 OK, contrat `fabsuite_core` 26 OK, `test_oidc` 53 OK, tests OIDC des cinq apps OK (FabHome 22, FabTrack 22, PretGo 22, FabBoard OK, FabInventory 19), tests FabHome `test_oidc_sso` + `test_keycloak_comptes` + `test_launcher` 119 OK ; `py_compile`, `node --check`, `git diff --check`, `changelog_gen --check` et `release_notes_gen --check` OK. Les 8 checks GitHub sont verts sur #460 et #461. Échec local préexistant de `tests.test_release_versions` / `release_publish.py --check` faute de tags locaux 1.52.0/2.32.0/1.39.0/3.42.0/2.24.0, exclu de la CI normale.
+- API Admin Keycloak après réparation : `i18n: True ['fr'] fr` ; chaque client contient les origines bêta `http://192.168.1.65:<port>/` (3101, 5655, 5100, 5680, 5690) en plus des origines stables.
+- Essai réel bêta avec compte jetable supprimé ensuite : pages de connexion et de déconnexion Keycloak en français (`lang=fr`), connexion SSO sur les cinq apps, bouton « Console Keycloak » sur le lanceur et l'Annuaire pour l'admin puis absent après déconnexion, déconnexion HTML et JSON retournant automatiquement sur chaque application (`id_token_hint` + `post_logout_redirect_uri`). Mode secours vérifié avec Keycloak arrêté et session admin active : formulaire local et bandeau « mode secours », déconnexion locale, puis Keycloak redémarré et compte jetable supprimé (0 compte restant).
+- Captures Playwright Chromium headless contre la bêta réelle (compte jetable supprimé après) : page de connexion Keycloak en français, lanceur FabHome admin avec bouton « Console Keycloak » (lien `http://192.168.1.65:8080`), Annuaire admin avec le même bouton. Les captures ont été ouvertes et contrôlées.
+- Cinq apps bêta HTTP 200 sur 3101/5655/5100/5680/5690, Keycloak HTTP 200, cinq apps stables HTTP 200 sur 3001/5555/5000/5580/5590 ; stable non modifiée.
+
+**Limites**
+- Les captures sont des rendus Chromium headless ; aucun clic dans le navigateur de Steven, aucune capture mobile ni mode sombre, et la page de déconnexion Keycloak n'a pas été capturée (textes et `lang=fr` vérifiés par requêtes).
+- Le cas d'un utilisateur non admin a été couvert par les tests et par l'absence du bouton après fermeture de session, pas par une capture visuelle dédiée.
+- La bascule future vers une URL publique de Keycloak n'a pas été testée en réel ; elle est couverte par le calcul depuis l'issuer et les tests.
+
+**Prochaine action** : Steven ouvre la bêta dans son navigateur pour valider visuellement le bouton « Console Keycloak » et la page de connexion française, puis confirme que le retour automatique après déconnexion lui convient.
+
 ## 2026-12-20 — Annuaire FabHome : comptes Keycloak rattachés en lecture seule (FabHome 1.52.0, interface 2.65 et helper v49 inchangés)
 
 **Objectif** : étape 4 du chantier SSO sur `beta` uniquement : rattacher les profils et droits de l'Annuaire FabHome aux comptes Keycloak, en lecture seule, sans toucher aux quatre autres apps ni à `/app/comptoir`.
