@@ -275,6 +275,44 @@ class RafraichissementCacheTest(unittest.TestCase):
         )
         self.assertEqual(self.manifeste()["schema_version"], 62)
 
+    @unittest.skipIf(os.name == "nt", "script python factice POSIX")
+    def test_code_retour_python_non_nul_affiche_erreur_sans_pause(self):
+        self.lancer("beta")
+        fakebin = self.tmp / "fakebin"
+        fakebin.mkdir()
+        faux_python = fakebin / "python"
+        faux_python.write_text("#!/bin/sh
+exit 42
+", encoding="utf-8")
+        faux_python.chmod(0o755)
+        env = os.environ.copy()
+        env["LOCALAPPDATA"] = str(self.localappdata)
+        env["PATH"] = str(fakebin)
+        commande = [
+            PWSH,
+            "-NoProfile",
+            "-File",
+            str(SCRIPT),
+            "-Branch",
+            "beta",
+            "-RawBase",
+            self.base("beta"),
+            "-Update",
+        ]
+        resultat = subprocess.run(
+            commande,
+            cwd=str(self.tmp),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        self.assertEqual(resultat.returncode, 42)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertIn("[ERREUR]", sortie)
+        self.assertIn("code 42", sortie)
+        self.assertNotIn("Appuie sur Entree", sortie)
+
     def test_fichier_sous_dossier_absent_message_clair_sans_pause(self):
         (self.webroot / "beta" / "keycloak" / "docker-compose.keycloak.yml").unlink()
         resultat = self.lancer("beta", exiger_succes=False)
@@ -310,6 +348,7 @@ class LanceurSansBomTest(unittest.TestCase):
         raw.decode("ascii")
         texte = raw.decode("utf-8")
         self.assertIn("Show-ErreurLanceur", texte)
+        self.assertIn("Le GUI s'est arrete", texte)
         self.assertIn("trap {", texte)
         self.assertIn("[Console]::IsOutputRedirected", texte)
         self.assertIn("Read-Host", texte)

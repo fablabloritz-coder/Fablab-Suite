@@ -422,7 +422,8 @@ retiré et le script reste en ASCII pur (le libellé `bêta` est construit par
 code), comme sur `main`. Les erreurs du lanceur passent désormais par un
 gestionnaire commun : message `[ERREUR] ...` en rouge, puis attente « Appuie
 sur Entrée pour fermer » dans la fenêtre du raccourci ; les sorties redirigées
-(tests, automatisation) ne sont jamais bloquées. Le téléchargement du fichier
+(tests, automatisation) ne sont jamais bloquées. Un code retour non nul de
+Python au lancement du GUI passe aussi par ce message lisible. Le téléchargement du fichier
 placé dans un sous-dossier du cache (`keycloak/docker-compose.keycloak.yml`) est
 couvert par un test sous PowerShell réel, ainsi que l'appel exact du raccourci
 via `[scriptblock]::Create` et le message clair si ce fichier est absent.

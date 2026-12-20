@@ -407,6 +407,8 @@ else {
     $rawBase = $RawBase.TrimEnd("/")
 }
 $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
+# Libelle "beta" accentue construit par code : le script reste ASCII pur,
+# lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
 $cacheSchemaVersion = 62
 
@@ -718,5 +720,11 @@ if ($pythonCmd -eq "py") {
 }
 & $pythonCmd @pythonArgs $guiToRun
 
-# Fermeture automatique du terminal quand le GUI se ferme
-exit $LASTEXITCODE
+# Fermeture automatique du terminal quand le GUI se ferme. En cas d'echec
+# de Python (erreur au demarrage, dependance manquante), le message reste
+# lisible dans la fenetre du raccourci : [ERREUR] puis pause interactive.
+$guiCode = $LASTEXITCODE
+if ($guiCode -ne 0) {
+    Show-ErreurLanceur "Le GUI s'est arrete avec le code $guiCode. Lis le message ci-dessus puis relance le raccourci."
+}
+exit $guiCode
