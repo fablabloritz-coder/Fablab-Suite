@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -58,6 +59,11 @@ CONTAINER_DB = "fabsuite-keycloak-db"
 IMAGE_KC_DEFAUT = "quay.io/keycloak/keycloak:26.0"
 IMAGE_DB_DEFAUT = "postgres:16-alpine"
 PORT_DEFAUT = "8080"
+PROJET_COMPOSE = "fabsuite"
+RESEAU_DOCKER = "fabsuite"
+VOLUME_DB = "keycloak_db"
+VOLUME_DATA = "keycloak_data"
+COMPOSE_KEYCLOAK_FILE = "docker-compose.keycloak.yml"
 ADMIN_CONSOLE_DEFAUT = "kcadmin"
 ADMIN_PARTAGE = "admin"
 ADMIN_EMAIL = "admin@fabsuite.local"
@@ -86,12 +92,126 @@ ENV_KEYS = (
 )
 
 
+# Fichier compose autonome de Keycloak, pose par le module quand il manque ou
+# quand il ne declare pas les services keycloak et keycloak-db. Meme contenu
+# que keycloak/docker-compose.keycloak.yml dans le depot.
+COMPOSE_KEYCLOAK_CONTENU = """# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — Keycloak et sa base PostgreSQL dédiée
+# ═══════════════════════════════════════════════════════════════
+# Fichier compose autonome de Keycloak, indépendant du
+# docker-compose.yml de la suite. Il fonctionne sur un serveur stable
+# comme bêta, même quand le compose de la suite ne connaît pas encore
+# les services Keycloak.
+#
+# Piloté uniquement par fabsuite_keycloak.py (carte « Connexion
+# (Keycloak) » du centre de contrôle). Noms de conteneurs, réseau et
+# volumes restent ceux de la suite :
+#   - réseau Docker : fabsuite
+#   - volumes nommés : keycloak_db, keycloak_data
+#   - conteneurs : fabsuite-keycloak-db, fabsuite-keycloak
+# Les volumes survivent aux mises à jour et aux réinstallations.
+
+name: fabsuite
+
+services:
+  keycloak-db:
+    image: ${KEYCLOAK_DB_IMAGE:-postgres:16-alpine}
+    container_name: fabsuite-keycloak-db
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+    volumes:
+      - keycloak_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 256
+    mem_limit: "${KEYCLOAK_DB_MEM_LIMIT:-256m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+    networks:
+      - fabsuite
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0}
+    container_name: fabsuite-keycloak
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    command:
+      - start-dev
+      - --http-port=8080
+      - --hostname-strict=false
+    ports:
+      - "${KEYCLOAK_BIND_IP:-0.0.0.0}:${KEYCLOAK_PORT:-8080}:8080"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: ${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 512
+    mem_limit: "${KEYCLOAK_MEM_LIMIT:-768m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+    networks:
+      - fabsuite
+
+networks:
+  fabsuite:
+    name: fabsuite
+    external: true
+
+volumes:
+  keycloak_db:
+    name: keycloak_db
+  keycloak_data:
+    name: keycloak_data
+"""
+
+
 class KeycloakError(RuntimeError):
     """Erreur lisible ; ``code`` est le code de sortie a rendre."""
 
     def __init__(self, message: str, code: int = 1):
         super().__init__(message)
         self.code = code
+
+
+def compose_contient_services(texte: str) -> bool:
+    """Vrai si le compose declare les deux services Keycloak attendus."""
+    contenu = str(texte or "")
+    return bool(
+        re.search(r"(?m)^\s{2}keycloak-db:\s*$", contenu)
+        and re.search(r"(?m)^\s{2}keycloak:\s*$", contenu)
+    )
 
 
 # ─── Fonctions pures ────────────────────────────────────────────────────────
@@ -249,7 +369,11 @@ class GestionnaireKeycloak:
         self.base = Path(base_dir).expanduser().resolve()
         self.install_dir = self.base.parent
         self.env_file = Path(env_file).expanduser() if env_file else self.base / ".env"
-        self.compose_file = self.install_dir / "docker-compose.yml"
+        # Compose propre a Keycloak : jamais celui de la suite installee, qui
+        # peut etre une version stable sans les services Keycloak.
+        self.compose_file = self.base / COMPOSE_KEYCLOAK_FILE
+        self._compose_pose = False
+        self._compose_message = ""
         self.config_path = self.base / CONFIG_FILE
         self.realm_path = self.base / REALM_FILE
         self.runner = runner or _runner_subprocess
@@ -292,13 +416,172 @@ class GestionnaireKeycloak:
     def port(self) -> str:
         return (self.env().get("KEYCLOAK_PORT") or PORT_DEFAUT).strip()
 
-    def _compose(self, *arguments: str, stdin: str | None = None):
-        if not self.compose_file.is_file():
+    def _reset_note_compose(self) -> None:
+        self._compose_pose = False
+        self._compose_message = ""
+
+    def _avec_note_compose(self, reponse: dict) -> dict:
+        if self._compose_pose:
+            reponse["compose_placed"] = True
+            reponse["compose_file"] = str(self.compose_file)
+            message = str(reponse.get("message") or "")
+            reponse["message"] = (
+                (self._compose_message + " " + message).strip()
+                if message
+                else self._compose_message
+            )
+        return reponse
+
+    def _sources_compose(self) -> list[Path]:
+        ici = Path(__file__).resolve().parent
+        candidats = [
+            ici / "keycloak" / COMPOSE_KEYCLOAK_FILE,
+            ici / COMPOSE_KEYCLOAK_FILE,
+            self.install_dir / "keycloak" / COMPOSE_KEYCLOAK_FILE,
+            self.base / COMPOSE_KEYCLOAK_FILE,
+        ]
+        vus: list[Path] = []
+        for candidat in candidats:
+            try:
+                resolu = candidat.resolve()
+            except OSError:
+                resolu = candidat
+            if resolu not in vus:
+                vus.append(resolu)
+        return vus
+
+    def assurer_compose_keycloak(self) -> Path:
+        """Verifie le compose Keycloak et le pose s'il manque ou est incomplet.
+
+        Le fichier utilise est toujours ``keycloak/docker-compose.keycloak.yml``
+        dans le dossier de donnees Keycloak : il ne depend pas du
+        docker-compose.yml de la suite.
+        """
+        destination = self.compose_file
+        raison = "absent"
+        if destination.is_file():
+            try:
+                texte = destination.read_text(encoding="utf-8")
+            except OSError:
+                texte = ""
+            if compose_contient_services(texte):
+                return destination
+            raison = "incomplet"
+        contenu = ""
+        destination_resolue = destination.resolve() if destination.exists() else None
+        for candidat in self._sources_compose():
+            if destination_resolue is not None and candidat == destination_resolue:
+                continue
+            try:
+                if candidat.is_file():
+                    texte = candidat.read_text(encoding="utf-8")
+                    if compose_contient_services(texte):
+                        contenu = texte
+                        break
+            except OSError:
+                continue
+        if not contenu:
+            contenu = COMPOSE_KEYCLOAK_CONTENU
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            tmp = destination.with_suffix(destination.suffix + ".tmp")
+            tmp.write_text(contenu, encoding="utf-8")
+            os.replace(tmp, destination)
+        except OSError as exc:
             raise KeycloakError(
-                f"docker-compose.yml introuvable dans {self.install_dir}. "
-                "Lance une mise a jour de la suite.",
+                f"Le fichier compose Keycloak {destination} est {raison} et "
+                f"n'a pas pu etre pose : {exc}. Verifie les droits du dossier "
+                f"{destination.parent}, puis relance l'installation.",
+                code=2,
+            ) from exc
+        self._compose_pose = True
+        self._compose_message = (
+            f"Fichier compose Keycloak {raison} : pose dans {destination} "
+            f"(services keycloak et keycloak-db)."
+        )
+        print(f"[keycloak] {self._compose_message}", file=sys.stderr)
+        return destination
+
+    def _assurer_reseau_fabsuite(self) -> None:
+        """Le reseau fabsuite de la suite doit exister pour le compose Keycloak."""
+        code, _ = self._docker("network", "inspect", RESEAU_DOCKER)
+        if code == 0:
+            return
+        code, sortie = self._docker("network", "create", RESEAU_DOCKER)
+        if code != 0:
+            raise KeycloakError(
+                "Reseau Docker fabsuite impossible a creer : "
+                + _derniere_ligne(sortie),
                 code=2,
             )
+
+    @staticmethod
+    def _message_erreur_compose(action: str, sortie: str) -> str:
+        """Message clair quand le compose ne connait pas les services Keycloak."""
+        bas = str(sortie or "").lower()
+        if "no such service" in bas or (
+            "service" in bas and "not found" in bas
+        ):
+            return (
+                f"{action} impossible : le fichier compose Keycloak ne declare "
+                "pas les services keycloak et keycloak-db. Le module a verifie "
+                "et repose son propre fichier compose ; relance l'action, puis "
+                "regarde le journal recent si l'erreur revient."
+            )
+        return f"{action} impossible : {_derniere_ligne(sortie)}"
+
+    @staticmethod
+    def _conflit_nom_conteneur(sortie: str) -> bool:
+        bas = str(sortie or "").lower()
+        return (
+            "already in use by container" in bas
+            or "container name" in bas and "conflict" in bas
+            or "is already in use" in bas
+        )
+
+    def _migrer_conteneurs_keycloak(self) -> bool:
+        """Retire les anciens conteneurs Keycloak d'un autre projet compose.
+
+        Les volumes nommes keycloak_db et keycloak_data ne sont pas touches :
+        les conteneurs recreees par le compose Keycloak les retrouvent.
+        """
+        migre = False
+        for nom, service in ((CONTAINER_DB, SERVICE_DB), (CONTAINER_KC, SERVICE_KC)):
+            code, projet = self._docker(
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.project"}}',
+                nom,
+            )
+            if code != 0:
+                continue
+            projet = str(projet or "").strip()
+            if not projet or projet == PROJET_COMPOSE:
+                continue
+            code, service_lu = self._docker(
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.service"}}',
+                nom,
+            )
+            if code != 0 or str(service_lu or "").strip() != service:
+                continue
+            code, _ = self._docker("rm", "-f", nom)
+            if code == 0:
+                migre = True
+        return migre
+
+    def _up(self, *services: str):
+        """docker compose up, avec reprise si d'anciens conteneurs bloquent."""
+        self._assurer_reseau_fabsuite()
+        code, sortie = self._compose("up", "-d", *services)
+        if code != 0 and self._conflit_nom_conteneur(sortie):
+            if self._migrer_conteneurs_keycloak():
+                code, sortie = self._compose("up", "-d", *services)
+        return code, sortie
+
+    def _compose(self, *arguments: str, stdin: str | None = None):
+        self.assurer_compose_keycloak()
         commande = ["docker", "compose", "-f", str(self.compose_file)]
         if self.env_file.is_file():
             commande += ["--env-file", str(self.env_file)]
@@ -702,15 +985,17 @@ class GestionnaireKeycloak:
 
     # ── Actions ──
     def installer(self, reinstall: bool = False) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         config = self._preparer(reinstall=reinstall)
         if reinstall:
             self._compose("down", "--remove-orphans")
-        code, sortie = self._compose("up", "-d", SERVICE_DB, SERVICE_KC)
+        code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
-                "Demarrage des conteneurs Keycloak impossible : "
-                + _derniere_ligne(sortie),
+                self._message_erreur_compose(
+                    "Demarrage des conteneurs Keycloak", sortie
+                ),
                 code=1,
             )
         self._attendre_pret()
@@ -719,7 +1004,7 @@ class GestionnaireKeycloak:
         config = self.charger_config()
         config["installed_at"] = config.get("installed_at") or _horodatage()
         self.sauver_config(config)
-        return {
+        return self._avec_note_compose({
             "ok": True,
             "password": mot_de_passe,
             "username": ADMIN_PARTAGE,
@@ -732,52 +1017,59 @@ class GestionnaireKeycloak:
                 "affiche une seule fois."
             ),
             "log": _derniere_ligne(sortie),
-        }
+        })
 
     def demarrer(self) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         if not self.charger_config().get("clients"):
             return self.installer(reinstall=False)
-        code, sortie = self._compose("up", "-d", SERVICE_DB, SERVICE_KC)
+        code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
-                "Demarrage de Keycloak impossible : " + _derniere_ligne(sortie)
+                self._message_erreur_compose("Demarrage de Keycloak", sortie)
             )
         self._attendre_pret()
         self.reconcilier()
-        return {
+        return self._avec_note_compose({
             "ok": True,
             "message": "Keycloak demarre.",
             "log": _derniere_ligne(sortie),
-        }
+        })
 
     def arreter(self) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         code, sortie = self._compose("stop", SERVICE_KC, SERVICE_DB)
         if code != 0:
             raise KeycloakError(
                 "Arret de Keycloak impossible : " + _derniere_ligne(sortie)
             )
-        return {"ok": True, "message": "Keycloak arrete.", "log": _derniere_ligne(sortie)}
+        return self._avec_note_compose({
+            "ok": True,
+            "message": "Keycloak arrete.",
+            "log": _derniere_ligne(sortie),
+        })
 
     def reparer(self) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         config = self._preparer()
-        code, sortie = self._compose("up", "-d", SERVICE_DB, SERVICE_KC)
+        code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
-                "Reparation impossible : " + _derniere_ligne(sortie)
+                self._message_erreur_compose("Reparation de Keycloak", sortie)
             )
         self._attendre_pret()
         # Le compte partage existe deja en base : aucun mot de passe change.
         self.reconcilier()
-        return {
+        return self._avec_note_compose({
             "ok": True,
             "message": "Keycloak repare : realm, clients et URL de retour verifies.",
             "realm": config["realm"],
             "clients": [a for a, _, _ in APP_PORTS],
             "log": _derniere_ligne(sortie),
-        }
+        })
 
     def reinitialiser_mot_de_passe(self) -> dict:
         self._verifier_docker()
@@ -799,6 +1091,7 @@ class GestionnaireKeycloak:
         }
 
     def mettre_a_jour(self, version: str | None = None) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         config = self.charger_config()
         if config.get("external"):
@@ -815,19 +1108,19 @@ class GestionnaireKeycloak:
                 "Telechargement de l'image Keycloak impossible : "
                 + _derniere_ligne(sortie)
             )
-        code, sortie = self._compose("up", "-d", SERVICE_DB, SERVICE_KC)
+        code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
-                "Mise a jour de Keycloak impossible : " + _derniere_ligne(sortie)
+                self._message_erreur_compose("Mise a jour de Keycloak", sortie)
             )
         self._attendre_pret()
         self.reconcilier()
-        return {
+        return self._avec_note_compose({
             "ok": True,
             "message": "Keycloak mis a jour, volumes conserves.",
             "version": self.charger_config().get("version", ""),
             "log": _derniere_ligne(sortie),
-        }
+        })
 
     def journal(self, lignes: int = 60) -> dict:
         self._verifier_docker()
@@ -937,6 +1230,7 @@ class GestionnaireKeycloak:
         }
 
     def restaurer(self, source_dir) -> dict:
+        self._reset_note_compose()
         self._verifier_docker()
         source = Path(source_dir).expanduser()
         if not source.is_dir():
@@ -955,10 +1249,12 @@ class GestionnaireKeycloak:
             )
         if base_sql.is_file():
             self._compose("stop", SERVICE_KC)
-            code, sortie = self._compose("up", "-d", SERVICE_DB)
+            code, sortie = self._up(SERVICE_DB)
             if code != 0:
                 raise KeycloakError(
-                    "Base Keycloak impossible a redemarrer : " + _derniere_ligne(sortie)
+                    self._message_erreur_compose(
+                        "Redemarrage de la base Keycloak", sortie
+                    )
                 )
             for etape in (
                 "DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
@@ -1015,19 +1311,19 @@ class GestionnaireKeycloak:
                     "Restauration de la base Keycloak impossible : "
                     + _derniere_ligne(sortie)
                 )
-            self._compose("up", "-d", SERVICE_KC)
+            self._up(SERVICE_KC)
             self._attendre_pret()
             self.reconcilier()
-            return {
+            return self._avec_note_compose({
                 "ok": True,
                 "message": "Base et realm Keycloak restaures depuis la sauvegarde.",
                 "realm": realm,
-            }
+            })
         # Pas de dump : demarrage puis import du realm JSON.
-        code, sortie = self._compose("up", "-d", SERVICE_DB, SERVICE_KC)
+        code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
-                "Demarrage de Keycloak impossible : " + _derniere_ligne(sortie)
+                self._message_erreur_compose("Demarrage de Keycloak", sortie)
             )
         self._attendre_pret()
         config = self.charger_config()
@@ -1043,11 +1339,11 @@ class GestionnaireKeycloak:
             if code not in (200, 201, 204):
                 raise KeycloakError(f"Import du realm {realm} refuse (HTTP {code}).")
         self.reconcilier()
-        return {
+        return self._avec_note_compose({
             "ok": True,
             "message": "Realm Keycloak reimporte depuis la sauvegarde.",
             "realm": realm,
-        }
+        })
 
 
 def _derniere_ligne(texte: str) -> str:

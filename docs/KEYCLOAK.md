@@ -18,10 +18,11 @@ Centre de contrôle (GUI du lanceur, mode avancé)
         │  keycloak_state / keycloak_action (Eel)
         ▼
 fabsuite_ssh_gui.py ──► helper SSH : fabsuite-ubuntu.sh keycloak-<action>
+        │  envoie fabsuite_keycloak.py + keycloak/docker-compose.keycloak.yml
         │                       │
         │                       ▼
         │               fabsuite_keycloak.py
-        │                       │ docker compose --profile keycloak
+        │                       │ docker compose -f keycloak/docker-compose.keycloak.yml
         │                       ▼
         │        réseau fabsuite (10.83.0.0/24)
         │        ┌───────────────────────┐   ┌───────────────────────┐
@@ -40,6 +41,36 @@ Keycloak existant (bascule externe : URL, realm, client, secret)
 Les volumes nommés `keycloak_db` et `keycloak_data` survivent aux mises à jour,
 aux réinstallations et aux recréations de conteneurs. Le realm et les comptes
 vivent dans PostgreSQL.
+
+## Compose propre à Keycloak
+
+Keycloak et sa base ne dépendent plus du `docker-compose.yml` de la suite.
+Le fichier `keycloak/docker-compose.keycloak.yml` est livré dans le dépôt et
+dans le cache du lanceur (schéma 62). Le GUI l'envoie sur le serveur avec
+`fabsuite_keycloak.py`, dans le dossier du helper, et le helper préfère le
+module envoyé par le GUI.
+
+Le module utilise toujours le fichier
+`<dossier Keycloak>/docker-compose.keycloak.yml` (par exemple
+`~/fablab-suite/keycloak/docker-compose.keycloak.yml`). Avant chaque commande
+Docker, il vérifie que ce fichier déclare bien les services `keycloak` et
+`keycloak-db`. S'il manque ou s'il est incomplet, il le repose lui-même, à
+partir de la copie livrée ou du contenu intégré au module, et le message du GUI
+le signale. Une erreur Docker « no such service » est traduite en phrase claire
+au lieu d'être affichée brute.
+
+Compatibilité avec une installation bêta existante :
+
+- réseau Docker `fabsuite` (déclaré externe ; créé par le module s'il manque) ;
+- volumes nommés explicites `keycloak_db` et `keycloak_data` ;
+- conteneurs `fabsuite-keycloak-db` et `fabsuite-keycloak` ;
+- si des conteneurs Keycloak d'un autre projet compose existent déjà, le
+  module les retire sans toucher aux volumes, puis redémarre les mêmes
+  conteneurs sur les volumes nommés.
+
+Ainsi la carte « Connexion (Keycloak) » fonctionne sur un serveur stable dont
+le compose ne contient pas encore Keycloak, comme sur un serveur bêta qui les
+contient déjà.
 
 ## Ce que fait la carte « Connexion (Keycloak) »
 
@@ -104,5 +135,5 @@ et rejoue la base dans PostgreSQL puis vérifie le realm et les clients.
 Les tests racine simulent le moteur Docker, l'API REST Keycloak et la sonde
 HTTP. Aucun test n'a tourné contre un vrai conteneur Keycloak ni contre un vrai
 PostgreSQL : l'installation réelle, la console Keycloak, le mot de passe affiché
-une seule fois, les URL de retour et la restauration réelle demandent une
-machine Docker.
+une seule fois, les URL de retour, le compose propre sur une vraie cible stable
+et la restauration réelle demandent une machine Docker.

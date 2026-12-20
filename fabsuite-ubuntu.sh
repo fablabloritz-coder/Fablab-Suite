@@ -4613,12 +4613,14 @@ keycloak_install_dir() {
 }
 
 keycloak_script_path() {
-  local candidat="$(keycloak_install_dir)/fabsuite_keycloak.py"
-  if [[ -f "$candidat" ]]; then
-    printf '%s' "$candidat"
-  else
+  # Le module envoye par le GUI dans le dossier du helper (SCRIPT_DIR) gagne :
+  # il porte le compose Keycloak autonome, meme si le depot installe n'a pas
+  # encore ete mis a jour.
+  if [[ -f "${SCRIPT_DIR}/fabsuite_keycloak.py" ]]; then
     printf '%s' "${SCRIPT_DIR}/fabsuite_keycloak.py"
+    return 0
   fi
+  printf '%s' "$(keycloak_install_dir)/fabsuite_keycloak.py"
 }
 
 keycloak_base_dir() {

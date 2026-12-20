@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Keycloak s'installe depuis son propre compose (interface 2.59)
+
+**Objectif** : le clic « Installer » de la carte Keycloak échouait sur le serveur avec « no such service: keycloak-db ». La carte lançait `docker compose ... up keycloak keycloak-db` dans le dossier de la suite installée, dont le `docker-compose.yml` stable ne contient pas ces services (ajoutés seulement sur la bêta). Le module était bien copié, mais le fichier Docker de la cible ne connaissait pas ces services.
+
+**Fait**
+- Nouveau fichier `keycloak/docker-compose.keycloak.yml` : compose autonome de Keycloak et PostgreSQL (`name: fabsuite`, services `keycloak` et `keycloak-db`, conteneurs `fabsuite-keycloak-db` et `fabsuite-keycloak`, réseau `fabsuite` externe, volumes nommés explicites `keycloak_db` et `keycloak_data`). Ajouté à `$requiredFiles` de `run_fabsuite_ssh.ps1` (cache schéma 62) et constant `COMPOSE_KEYCLOAK_CONTENU` dans `fabsuite_keycloak.py`.
+- `fabsuite_keycloak.py` : utilise toujours son propre fichier `keycloak/docker-compose.keycloak.yml`, jamais le `docker-compose.yml` de la suite. Avant chaque commande Docker, `assurer_compose_keycloak` vérifie la présence des services `keycloak` et `keycloak-db` et repose le fichier s'il manque ou est incomplet (`compose_placed` et message clair dans le GUI). Erreur « no such service » traduite en phrase claire, code 1 conservé ; pose impossible ou réseau/Docker impossible code 2. Le réseau `fabsuite` est créé s'il manque. Si d'anciens conteneurs Keycloak d'un autre projet compose bloquent le nom, ils sont retirés sans toucher aux volumes, puis le démarrage reprend.
+- `fabsuite_ssh_gui.py` : envoie `fabsuite_keycloak.py` et `keycloak/docker-compose.keycloak.yml` sur le serveur avec la même action ; interface v2.59 (20/12/2026), `CACHE_SCHEMA_LANCEUR=62`.
+- `fabsuite-ubuntu.sh` : le helper préfère le module `fabsuite_keycloak.py` envoyé par le GUI dans son dossier (`SCRIPT_DIR`), sinon la copie du dépôt installé.
+- Tests : `tests/test_keycloak.py` complété (cible stable sans services Keycloak, cible bêta avec, compose propre présent/incomplet/manquant, réseau créé, message clair sans « no such service » brut, code 1 et code 2, reprise d'anciens conteneurs sans toucher aux volumes, upload module + compose par le GUI, compose du dépôt identique à la constante, helper préfère le module envoyé). Schémas 62 et interface 2.59 mis à jour dans les tests du lanceur et de mise en route.
+- README racine, `docs/KEYCLOAK.md` et ce journal à jour. Aucune des cinq applications ne change de version ; pas de tag GUI.
+
+**Vérifié**
+- `test_keycloak` (45 tests), `test_launcher_canal` + `test_launcher_cache_modules` (34 tests, 1 ignoré), `test_simple_setup -k MiseEnRoute` (65 tests), ruff, `py_compile`, `node --check`.
+
+**Limites**
+- Aucun essai contre un vrai Docker ni contre le serveur : l'installation réelle sur la cible stable, la création des conteneurs sur les volumes `keycloak_db`/`keycloak_data`, la console et le mot de passe affiché une seule fois restent à confirmer par Steven.
+
+**Prochaine action** : Steven relance le GUI (interface v2.59), ouvre la carte « Connexion (Keycloak) » et clique « Installer ». Il garde le mot de passe `admin` affiché une seule fois, puis ouvre la console sur http://192.168.1.65:8080.
+
 ## 2026-12-20 — Raccourci Bureau et cache du lanceur suivent le canal installé (interface 2.58)
 
 **Objectif** : le raccourci du Bureau de FabLab Suite a encore lancé un vieux GUI sans la carte Keycloak. Il pointait vers le script de `main`, et la version d'interface v2.57, identique sur les deux branches, laissait l'ancien cache gagner. Corriger la cause dans le dépôt, pas seulement sur le PC.

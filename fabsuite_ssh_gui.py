@@ -477,6 +477,7 @@ ICONE_FABSUITE_B64 = (
 )
 
 DEFAULT_REMOTE_DIR = "~/fabsuite-installer"
+COMPOSE_KEYCLOAK_FILE = "docker-compose.keycloak.yml"
 LAUNCHER_RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite"
 
 
@@ -521,7 +522,7 @@ def message_raccourci(raisons, canal, attendu):
     return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
 
 
-CACHE_SCHEMA_LANCEUR = 61
+CACHE_SCHEMA_LANCEUR = 62
 CACHE_CORE_FILES = (
     "fabsuite_ssh_gui.py",
     "fabsuite-ubuntu.sh",
@@ -7054,16 +7055,30 @@ exit 0
                 return self._parse_keycloak_output(sortie, process.returncode)
             self._require_connection()
             remote_dir = self._ensure_remote_helper_ready()
-            try:
-                local_kc = self._resolve_local_installer_file("fabsuite_keycloak.py")
-                if local_kc.exists():
-                    self._upload_module(
-                        "fabsuite_keycloak.py",
-                        f"{remote_dir}/fabsuite_keycloak.py",
-                        "Module Keycloak",
-                    )
-            except Exception as exc:
-                self._log(f"Module Keycloak non envoye : {exc}")
+            # Le module et son compose propre partent ensemble : Keycloak ne
+            # depend plus du docker-compose.yml de la suite installee.
+            for local_name, remote_rel, label in (
+                (
+                    "fabsuite_keycloak.py",
+                    "fabsuite_keycloak.py",
+                    "Module Keycloak",
+                ),
+                (
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    "Compose Keycloak",
+                ),
+            ):
+                try:
+                    local_kc = self._resolve_local_installer_file(local_name)
+                    if local_kc.exists():
+                        self._upload_module(
+                            local_name,
+                            f"{remote_dir}/{remote_rel}",
+                            label,
+                        )
+                except Exception as exc:
+                    self._log(f"{label} non envoye : {exc}")
             commande = self._helper_command(action, extra_args=extra_args)
             kwargs = {
                 "timeout_sec": HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT),

@@ -26,7 +26,9 @@ import fabsuite_keycloak as kc  # noqa: E402
 HTML = ROOT / "web" / "index.html"
 JS = ROOT / "web" / "js" / "app.js"
 COMPOSE = ROOT / "docker-compose.yml"
+COMPOSE_KEYCLOAK = ROOT / "keycloak" / "docker-compose.keycloak.yml"
 HELPER = ROOT / "fabsuite-ubuntu.sh"
+LAUNCHER = ROOT / "run_fabsuite_ssh.ps1"
 
 
 class FakeRunner:
@@ -39,15 +41,34 @@ class FakeRunner:
         self.exec_code = 0
         self.dump = "-- PostgreSQL database dump\n-- ok\n"
         self.sql_restores = []
+        self.network_ok = True
+        self.labeles = {}
 
     def __call__(self, commande, stdin=None, cwd=None):
         self.commandes.append((list(commande), stdin, cwd))
+        if commande[:3] == ["docker", "network", "inspect"]:
+            return (0, "fabsuite") if self.network_ok else (1, "network not found")
+        if commande[:3] == ["docker", "network", "create"]:
+            self.network_ok = True
+            return 0, "created"
         if commande[:2] == ["docker", "info"]:
             return (0, "Client:\n Version: 27") if self.docker_ok else (
                 1,
                 "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",
             )
         if commande[:2] == ["docker", "inspect"]:
+            if "--format" in commande:
+                gabarit = commande[commande.index("--format") + 1]
+                if "com.docker.compose." in gabarit:
+                    nom = commande[-1]
+                    labels = self.labeles.get(nom)
+                    if labels is None:
+                        return 1, "No such object: " + nom
+                    if "com.docker.compose.project" in gabarit:
+                        return 0, labels.get("com.docker.compose.project", "")
+                    if "com.docker.compose.service" in gabarit:
+                        return 0, labels.get("com.docker.compose.service", "")
+                    return 0, ""
             if self.inspect_code != 0:
                 return self.inspect_code, "No such object: fabsuite-keycloak"
             return 0, json.dumps(self.state)
@@ -435,6 +456,43 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertIn("keycloak_db:", self.compose.split("volumes:", 1)[-1])
         self.assertIn("keycloak_data:", self.compose.split("volumes:", 1)[-1])
 
+    def test_compose_propre_keycloak_complet_et_independant(self):
+        texte = COMPOSE_KEYCLOAK.read_text(encoding="utf-8")
+        self.assertEqual(texte.strip(), kc.COMPOSE_KEYCLOAK_CONTENU.strip())
+        for attendu in (
+            "name: fabsuite",
+            "keycloak-db:",
+            "keycloak:",
+            "container_name: fabsuite-keycloak-db",
+            "container_name: fabsuite-keycloak",
+            "postgres:16-alpine",
+            "quay.io/keycloak/keycloak:26.0",
+            "keycloak_db:/var/lib/postgresql/data",
+            "keycloak_data:/opt/keycloak/data",
+            "condition: service_healthy",
+            "KC_DB: postgres",
+        ):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, texte)
+        reseau = texte[texte.rindex("\nnetworks:"):]
+        reseau = reseau.split("\nvolumes:", 1)[0]
+        self.assertIn("name: fabsuite", reseau)
+        self.assertIn("external: true", reseau)
+        volumes = texte[texte.rindex("\nvolumes:"):]
+        self.assertIn("keycloak_db:", volumes)
+        self.assertIn("name: keycloak_db", volumes)
+        self.assertIn("keycloak_data:", volumes)
+        self.assertIn("name: keycloak_data", volumes)
+        self.assertNotIn("fabhome:", texte)
+        self.assertNotIn("fabtrack:", texte)
+
+    def test_lanceur_livre_le_compose_keycloak_dans_le_cache(self):
+        script = LAUNCHER.read_text(encoding="utf-8-sig")
+        self.assertIn('"keycloak/docker-compose.keycloak.yml"', script)
+
+    def test_helper_prefere_le_module_envoye_par_le_gui(self):
+        self.assertIn('if [[ -f "${SCRIPT_DIR}/fabsuite_keycloak.py" ]]', self.helper)
+
     def test_helper_expose_les_commandes_keycloak(self):
         for action in (
             "keycloak-status",
@@ -455,6 +513,145 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertIn("run_keycloak_backup_export", self.helper)
         self.assertIn('FabSuite|keycloak|', self.helper)
         self.assertIn("--secret-stdin", self.helper)
+
+
+class ComposeAutonomeTests(BaseTests):
+    def test_cible_stable_sans_services_keycloak_installe_le_compose_propre(self):
+        # Cible stable : le docker-compose.yml de la suite ne connait pas
+        # keycloak ni keycloak-db. L'installation doit reussir quand meme.
+        (self.install / "docker-compose.yml").write_text(
+            "services:\n  fabhome:\n    image: fabhome:1\n", encoding="utf-8"
+        )
+        reponse = self.installer()
+        self.assertTrue(reponse.get("compose_placed"))
+        self.assertIn("Fichier compose Keycloak absent : pose", reponse["message"])
+        compose = self.gestion.compose_file
+        self.assertEqual(compose, self.base / "docker-compose.keycloak.yml")
+        self.assertTrue(compose.is_file())
+        texte = compose.read_text(encoding="utf-8")
+        self.assertIn("keycloak-db:", texte)
+        self.assertIn("keycloak:", texte)
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        up = [c for c in commandes if " compose " in c and " up " in c]
+        self.assertTrue(up, commandes)
+        for commande in up:
+            self.assertIn(str(compose), commande)
+            self.assertNotIn(str(self.install / "docker-compose.yml"), commande)
+        self.assertFalse(
+            any("compose" in c and "docker-compose.yml" in c for c in commandes)
+        )
+
+    def test_cible_beta_avec_services_keycloak_garde_son_compose_propre(self):
+        (self.install / "docker-compose.yml").write_text(
+            COMPOSE.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        reponse = self.installer()
+        self.assertTrue(reponse.get("ok"))
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(
+            all(
+                str(self.install / "docker-compose.yml") not in c
+                for c in commandes
+                if " compose " in c
+            )
+        )
+        self.assertIn(str(self.base / "docker-compose.keycloak.yml"), commandes[-1])
+
+    def test_compose_propre_present_et_valide_n_est_pas_ecrase(self):
+        contenu = "# perso\n" + kc.COMPOSE_KEYCLOAK_CONTENU
+        self.gestion.compose_file.write_text(contenu, encoding="utf-8")
+        reponse = self.installer()
+        self.assertTrue(reponse.get("ok"))
+        self.assertNotIn("compose_placed", reponse)
+        self.assertEqual(self.gestion.compose_file.read_text(encoding="utf-8"), contenu)
+
+    def test_compose_propre_incomplet_est_repose_avant_demarrage(self):
+        self.gestion.compose_file.write_text(
+            "services:\n  keycloak:\n    image: keycloak:26.0\n", encoding="utf-8"
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse.get("ok"))
+        self.assertTrue(reponse.get("compose_placed"))
+        self.assertIn("incomplet", reponse["message"])
+        self.assertIn("keycloak-db:", self.gestion.compose_file.read_text(encoding="utf-8"))
+
+    def test_compose_du_depot_suffit_quand_la_cible_n_a_pas_de_compose(self):
+        self.gestion.compose_file.unlink(missing_ok=True)
+        self.gestion.assurer_compose_keycloak()
+        self.assertTrue(self.gestion.compose_file.is_file())
+        self.assertEqual(
+            self.gestion.compose_file.read_text(encoding="utf-8").strip(),
+            kc.COMPOSE_KEYCLOAK_CONTENU.strip(),
+        )
+
+    def test_reseau_fabsuite_cree_si_absent(self):
+        self.runner.network_ok = False
+        self.installer()
+        self.assertTrue(self.runner.network_ok)
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertIn("docker network create fabsuite", commandes)
+
+    def test_erreur_no_such_service_devient_un_message_clair(self):
+        origine = self.runner.__call__
+
+        def runner(commande, stdin=None, cwd=None):
+            if "compose" in commande and "up" in commande:
+                self.runner.commandes.append((list(commande), stdin, cwd))
+                return 1, "no such service: keycloak-db"
+            return origine(commande, stdin=stdin, cwd=cwd)
+
+        self.gestion.runner = runner
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.installer()
+        self.assertEqual(ctx.exception.code, 1)
+        message = str(ctx.exception)
+        self.assertIn("ne declare pas les services keycloak et keycloak-db", message)
+        self.assertIn("fichier compose Keycloak", message)
+        self.assertNotIn("no such service", message.lower())
+
+    def test_compose_impossible_a_poser_code_2(self):
+        # Un dossier au chemin du fichier compose empeche l'ecriture.
+        self.gestion.compose_file.mkdir(parents=True, exist_ok=True)
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.installer()
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("n'a pas pu etre pose", str(ctx.exception))
+
+    def test_reprise_d_anciens_conteneurs_d_un_autre_projet(self):
+        self.runner.labeles = {
+            "fabsuite-keycloak": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak",
+            },
+            "fabsuite-keycloak-db": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak-db",
+            },
+        }
+        origine = self.runner.__call__
+        etat = {"up": 0}
+
+        def runner(commande, stdin=None, cwd=None):
+            if "compose" in commande and "up" in commande:
+                etat["up"] += 1
+                if etat["up"] == 1:
+                    self.runner.commandes.append((list(commande), stdin, cwd))
+                    return (
+                        1,
+                        "Conflict. The container name \"/fabsuite-keycloak\" "
+                        "is already in use by container \"abc\".",
+                    )
+            return origine(commande, stdin=stdin, cwd=cwd)
+
+        self.gestion.runner = runner
+        reponse = self.installer()
+        self.assertTrue(reponse.get("ok"))
+        self.assertEqual(etat["up"], 2)
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertIn("docker rm -f fabsuite-keycloak", commandes)
+        self.assertIn("docker rm -f fabsuite-keycloak-db", commandes)
+        self.assertFalse(any("volume rm" in c for c in commandes))
 
 
 class GuiCarteTests(unittest.TestCase):
@@ -548,6 +745,35 @@ class BackendTests(unittest.TestCase):
     def _capture(self, commande, **kwargs):
         self.commandes.append((commande, kwargs))
         return self.code, self.sortie
+
+    def test_upload_envoie_le_module_et_le_compose_keycloak(self):
+        uploads = []
+        self.backend._ensure_remote_helper_ready = (
+            lambda: "/home/steven/fabsuite-installer"
+        )
+        self.backend._upload_module = (
+            lambda filename, remote_path, label: uploads.append(
+                (filename, remote_path, label)
+            )
+        )
+        reponse = self.backend.keycloak_state()
+        self.assertTrue(reponse["ok"])
+        self.assertIn(
+            (
+                "fabsuite_keycloak.py",
+                "/home/steven/fabsuite-installer/fabsuite_keycloak.py",
+                "Module Keycloak",
+            ),
+            uploads,
+        )
+        self.assertIn(
+            (
+                "keycloak/docker-compose.keycloak.yml",
+                "/home/steven/fabsuite-installer/keycloak/docker-compose.keycloak.yml",
+                "Compose Keycloak",
+            ),
+            uploads,
+        )
 
     def test_state_ajoute_adresse_console_du_serveur(self):
         reponse = self.backend.keycloak_state()
