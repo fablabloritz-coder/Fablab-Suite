@@ -584,24 +584,34 @@ Depuis la page **Export** :
 
 ## Authentification unique FabDesk (OIDC, optionnel)
 
-Fabtrack reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
-`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
-et la page de connexion est identique.
+Fabtrack est branché sur Keycloak avec le même modèle que FabHome et le même
+socle OIDC commun (`fabsuite_core/oidc_routes.py`, copié à l'identique dans les
+cinq applications). **Sans variable `FABSUITE_OIDC_*`, rien ne change** : la
+connexion locale `admin` reste la seule et la page de connexion est identique.
 
-Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
-sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
-admin défini ouvrent la session d'administration ; les autres sont refusés avec
-un message clair. La connexion locale reste disponible, et la déconnexion
-renvoie d'abord vers FabDesk pour fermer sa session.
+Quand le SSO est configuré, tout compte valide du realm `fabsuite` ouvre la
+session d'administration de FabTrack ; Keycloak ne porte aucun rôle, aucun
+groupe n'est exigé. Les profils, les postes de comptoir et les cases à cocher
+existants restent la seule source des droits et continuent avec le compte qui
+se connecte. Le compte local `admin` n'est ouvert qu'en **mode secours** si
+Keycloak ne répond pas (bandeau « Mode secours ») ; quand Keycloak répond, la
+page de connexion locale est masquée. La déconnexion ne renvoie vers FabDesk
+qu'en état `sso`.
+
+Quand le SSO est configuré, la vue Missions masque le sélecteur manuel de
+préparateur : c'est la session qui dit qui agit. Une nouvelle étape porte le nom
+lisible du compte Keycloak dans `auteur_nom`, avec `identite_cle` = `sub` et
+`identite_nom` = nom affiché. Les étapes antérieures gardent leurs valeurs et ne
+sont jamais réécrites. Sans SSO, le sélecteur reste visible et rien ne change.
 
 | Variable | Rôle |
 |---|---|
 | `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
-| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application (`fabtrack`) |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
-| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Inutilisé par FabTrack : laisser vide (aucun droit dans Keycloak) |
 
 Exemple pour un lancement direct (sans Docker) :
 
@@ -611,7 +621,7 @@ FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
 FABSUITE_OIDC_CLIENT_ID=fabtrack
 FABSUITE_OIDC_CLIENT_SECRET=change-me
 FABSUITE_OIDC_REDIRECT_URL=https://fabtrack.example.org/oidc/callback
-FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+FABSUITE_OIDC_ADMIN_GROUP=
 ```
 
 Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
@@ -619,15 +629,16 @@ de redirection déclarées côté Keycloak sont alors à reprendre. Les points d
 terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
 `.well-known/openid-configuration`.
 
-Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
-redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
-utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
-dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256` et URI de
+redirection exacte ci-dessus. Aucun mapper de groupes n'est nécessaire.
 
-En Docker, le compose Fabtrack transmet les six variables au service depuis le `.env` :
-chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
-`FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
-se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+En Docker, le compose Fabtrack transmet les variables au service depuis le
+`.env` : Fabtrack a son propre `FABTRACK_OIDC_CLIENT_ID`, son secret
+`FABTRACK_OIDC_CLIENT_SECRET` et son URL `FABTRACK_OIDC_REDIRECT_URL`.
+Le compose transmet ce secret sous `FABSUITE_OIDC_CLIENT_SECRET` (avec
+repli sur l'ancienne variable commune si besoin). Chaque client du realm
+garde son propre secret, placé uniquement dans l'environnement du service,
+jamais dans le dépôt ni dans la base.
 
 ## Postes de comptoir
 
@@ -654,6 +665,15 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.32.0 — 2026-12-20
+
+#### Connexion FabDesk (Keycloak) et attribution des missions
+
+- Connexion unique OIDC via le socle commun `fabsuite_core/oidc_routes.py` (même implémentation que FabHome, copiée à l'identique dans les cinq applications) : bouton « Se connecter avec FabDesk », tout compte valide du realm `fabsuite` ouvre la session, aucun groupe ni rôle dans Keycloak.
+- Compte local `admin` limité au mode secours quand Keycloak ne répond pas (bandeau « Mode secours ») ; déconnexion vers FabDesk seulement en état `sso`.
+- Missions : quand le SSO est configuré, le sélecteur manuel de préparateur est masqué et les nouvelles étapes portent le nom lisible du compte Keycloak (`auteur_nom`, `identite_cle`, `identite_nom`) ; les anciennes étapes ne sont jamais réécrites. Sans SSO, comportement inchangé.
+- Profils, cases à cocher et postes de comptoir inchangés ; le centre de contrôle branche FabHome, FabTrack et PretGo d'un seul geste.
 
 ### v2.31.0 — 2026-12-19
 

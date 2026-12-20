@@ -943,24 +943,34 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 
 ## Authentification unique FabDesk (OIDC, optionnel)
 
-PretGo reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
-`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
-et la page de connexion est identique.
+PretGo est branché sur Keycloak avec le même modèle que FabHome et le même
+socle OIDC commun (`fabsuite_core/oidc_routes.py`, copié à l'identique dans les
+cinq applications). **Sans variable `FABSUITE_OIDC_*`, rien ne change** : la
+connexion locale `admin` reste la seule et la page de connexion est identique.
 
-Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
-sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
-admin défini ouvrent la session d'administration ; les autres sont refusés avec
-un message clair. La connexion locale reste disponible, et la déconnexion
-renvoie d'abord vers FabDesk pour fermer sa session.
+Quand le SSO est configuré, tout compte valide du realm `fabsuite` ouvre la
+session d'administration de PretGo ; Keycloak ne porte aucun rôle, aucun groupe
+n'est exigé. Les profils, les postes de comptoir et les cases à cocher existants
+restent la seule source des droits et continuent avec le compte qui se connecte.
+Le compte local `admin` n'est ouvert qu'en **mode secours** si Keycloak ne
+répond pas (bandeau « Mode secours ») ; quand Keycloak répond, la page de
+connexion locale est masquée. La déconnexion ne renvoie vers FabDesk qu'en état
+`sso`.
+
+Chaque prêt écrit la trace d'auteur dès sa création puis à chaque modification,
+retour ou prolongation : `modifie_par_cle` reçoit le `sub` du compte Keycloak
+(ou la clé de la personne déclarée sur un poste), `modifie_par_nom` le nom
+lisible du compte Keycloak, avec les colonnes de poste. Les prêts antérieurs
+gardent leur historique et ne sont jamais réécrits.
 
 | Variable | Rôle |
 |---|---|
 | `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
-| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application (`pretgo`) |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
-| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Inutilisé par PretGo : laisser vide (aucun droit dans Keycloak) |
 
 Exemple pour un lancement direct (sans Docker) :
 
@@ -970,7 +980,7 @@ FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
 FABSUITE_OIDC_CLIENT_ID=pretgo
 FABSUITE_OIDC_CLIENT_SECRET=change-me
 FABSUITE_OIDC_REDIRECT_URL=https://pretgo.example.org/oidc/callback
-FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+FABSUITE_OIDC_ADMIN_GROUP=
 ```
 
 Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
@@ -978,15 +988,16 @@ de redirection déclarées côté Keycloak sont alors à reprendre. Les points d
 terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
 `.well-known/openid-configuration`.
 
-Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
-redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
-utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
-dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256` et URI de
+redirection exacte ci-dessus. Aucun mapper de groupes n'est nécessaire.
 
-En Docker, le compose PretGo transmet les six variables au service depuis le `.env` :
-chaque application a son propre `PRETGO_OIDC_CLIENT_ID` et sa propre
-`PRETGO_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
-se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+En Docker, le compose PretGo transmet les variables au service depuis le
+`.env` : PretGo a son propre `PRETGO_OIDC_CLIENT_ID`, son secret
+`PRETGO_OIDC_CLIENT_SECRET` et son URL `PRETGO_OIDC_REDIRECT_URL`.
+Le compose transmet ce secret sous `FABSUITE_OIDC_CLIENT_SECRET` (avec
+repli sur l'ancienne variable commune si besoin). Chaque client du realm
+garde son propre secret, placé uniquement dans l'environnement du service,
+jamais dans le dépôt ni dans la base.
 
 ## Postes de comptoir
 
@@ -1005,9 +1016,10 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
   demande toujours une connexion. Un poste révoqué perd l'accès à la requête
   suivante.
 - **Traces** : `prets` gagne `modifie_par_cle`, `modifie_par_nom`,
-  `modifie_sur_poste_id` et `modifie_sur_poste_nom`, remplis à chaque
-  modification ou prolongation. Les anciennes lignes gardent des valeurs vides
-  et ne sont jamais réécrites.
+  `modifie_sur_poste_id` et `modifie_sur_poste_nom`, remplis dès la création
+  puis à chaque modification, retour ou prolongation (compte local, compte
+  Keycloak ou personne déclarée sur un poste). Les anciennes lignes gardent
+  leurs valeurs et ne sont jamais réécrites.
 - **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
   (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
   Le lien d'activation est fourni par le centre de contrôle.
@@ -1015,6 +1027,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.39.0 — 2026-12-20
+
+#### Connexion FabDesk (Keycloak) et trace d'auteur des prêts
+
+- Connexion unique OIDC via le socle commun `fabsuite_core/oidc_routes.py` (même implémentation que FabHome, copiée à l'identique dans les cinq applications) : bouton « Se connecter avec FabDesk », tout compte valide du realm `fabsuite` ouvre la session, aucun groupe ni rôle dans Keycloak.
+- Compte local `admin` limité au mode secours quand Keycloak ne répond pas (bandeau « Mode secours ») ; déconnexion vers FabDesk seulement en état `sso`.
+- Prêts : la trace d'auteur (`modifie_par_cle`, `modifie_par_nom`, colonnes de poste) est écrite dès la création puis à chaque modification, retour ou prolongation avec le nom lisible du compte Keycloak ; les anciennes lignes ne sont jamais réécrites.
+- Profils, cases à cocher et postes de comptoir inchangés ; le centre de contrôle branche FabHome, FabTrack et PretGo d'un seul geste.
 
 ### v1.38.5 — 2026-12-17
 

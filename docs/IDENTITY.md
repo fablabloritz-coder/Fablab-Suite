@@ -109,15 +109,21 @@ Les traces de Fabtrack (consommation, étape de mission) enregistrent désormais
 deux choses en plus du préparateur choisi dans le référentiel : `identite_cle`
 avec `identite_nom` (la clé stable et le nom figé de la personne déclarée sur
 un poste, sinon de la session) et `poste_id` avec `poste_nom` (d'où l'action
-est partie). Le préparateur du référentiel reste une référence métier ; la
-question de savoir s'il doit disparaître au profit de la personne déclarée
-reste ouverte (P60). Les traces antérieures gardent des chaînes vides et ne
-sont jamais réécrites.
+est partie). Le préparateur du référentiel reste une référence métier.
+Les traces antérieures gardent des chaînes vides et ne sont jamais réécrites.
 
-Conséquence pour Fabtrack : quand le SSO est configuré, le choix manuel du
-préparateur devient inutile — c'est la session qui dit qui agit — et le
-sélecteur disparaît. Sans SSO, il reste visible et fonctionne exactement comme
-aujourd'hui.
+Conséquence pour Fabtrack (appliquée depuis la version 2.32.0) : quand le SSO
+est configuré, le choix manuel du préparateur devient inutile — c'est la
+session qui dit qui agit — et le sélecteur disparaît de la vue Missions. Une
+étape ajoutée porte alors le nom lisible du compte Keycloak dans `auteur_nom`
+(instantané), avec `identite_cle` = `sub` et `identite_nom` = nom affiché. Sans
+SSO, le sélecteur reste visible et fonctionne exactement comme aujourd'hui.
+
+Dans PretGo (version 1.39.0), chaque prêt écrit la trace d'auteur dès sa
+création puis à chaque modification, retour ou prolongation : `modifie_par_cle`
+reçoit le `sub` du compte Keycloak (ou la clé de la personne déclarée sur un
+poste) et `modifie_par_nom` le nom lisible, accompagnés des colonnes de poste.
+Les prêts antérieurs gardent leurs valeurs et ne sont jamais réécrits.
 
 ## 4. Trois états : local, SSO, secours
 
@@ -159,11 +165,14 @@ l'état est `local` et tout fonctionne comme avant, sans autre changement. Les
 variables sont celles documentées dans `fabsuite_core/oidc.py` —
 `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_ID`, `FABSUITE_OIDC_REDIRECT_URL`,
 et facultativement `..._CLIENT_SECRET` et `..._ADMIN_GROUP` — donc la même
-logique d'environnement que le reste de la suite. Pour FabHome, seule
-application branchée sur Keycloak, `..._ADMIN_GROUP` est vide : Keycloak ne
-porte aucun rôle et tout compte du realm ouvre la session ; la fiche et le
-profil de l'Annuaire sont rattachés en lecture seule par courriel, et le compte
-local reste le secours quand le fournisseur ne répond pas.
+logique d'environnement que le reste de la suite. Pour FabHome, FabTrack et PretGo,
+les applications branchées sur Keycloak, `..._ADMIN_GROUP` est vide : Keycloak
+ne porte aucun rôle et tout compte du realm ouvre la session ; pour FabHome,
+la fiche et le profil de l'Annuaire sont rattachés en lecture seule par
+courriel, et le compte local reste le secours quand le fournisseur ne répond
+pas. Les règles OIDC elles-mêmes vivent dans un seul module partagé,
+`fabsuite_core/oidc_routes.py`, copié à l'identique dans les cinq applications
+et contrôlé par `tests/contract_fabsuite.py`.
 
 ## 5. Où cela vit dans le code
 

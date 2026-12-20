@@ -522,9 +522,41 @@ class EtatActionsTests(BaseTests):
         )
         self.assertEqual(env.get("FABSUITE_OIDC_ADMIN_GROUP"), "")
         self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_ID"), "fabtrack")
+        self.assertEqual(
+            env.get("FABTRACK_OIDC_REDIRECT_URL"),
+            "http://192.168.1.65:5555/oidc/callback",
+        )
+        self.assertEqual(env.get("PRETGO_OIDC_CLIENT_ID"), "pretgo")
+        self.assertEqual(
+            env.get("PRETGO_OIDC_REDIRECT_URL"),
+            "http://192.168.1.65:5000/oidc/callback",
+        )
+        self.assertIn(
+            "http://192.168.1.65:5555/oidc/callback",
+            self.http.clients["fabtrack"]["redirectUris"],
+        )
+        self.assertIn(
+            "http://192.168.1.65:5000/oidc/callback",
+            self.http.clients["pretgo"]["redirectUris"],
+        )
         secret = self.gestion.charger_config()["clients"]["fabhome"]["secret"]
         self.assertEqual(env.get("FABSUITE_OIDC_CLIENT_SECRET"), secret)
+        # Chaque client garde son propre secret, transmis dans sa variable.
+        for app in ("fabhome", "fabtrack", "pretgo"):
+            app_secret = self.gestion.charger_config()["clients"][app]["secret"]
+            self.assertEqual(env.get(f"{app.upper()}_OIDC_CLIENT_SECRET"), app_secret)
+            self.assertEqual(self.http.clients[app]["secret"], app_secret)
         self.assertNotIn(secret, json.dumps(reponse))
+        for app in ("fabtrack", "pretgo"):
+            self.assertNotIn(
+                self.gestion.charger_config()["clients"][app]["secret"],
+                json.dumps(reponse),
+            )
+        self.assertEqual(
+            [a["app"] for a in reponse["applications"]],
+            ["fabhome", "fabtrack", "pretgo"],
+        )
         etat = self.gestion.etat()
         self.assertEqual(etat["issuer"], "http://192.168.1.65:8080/realms/fabsuite")
         self.assertEqual(etat["issuer_configured"], "http://192.168.1.65:8080")
@@ -551,6 +583,14 @@ class EtatActionsTests(BaseTests):
         self.assertEqual(
             env.get("FABHOME_OIDC_REDIRECT_URL"),
             "https://fabhome.lycee.example/oidc/callback",
+        )
+        self.assertEqual(
+            env.get("FABTRACK_OIDC_REDIRECT_URL"),
+            "https://fabtrack.lycee.example/oidc/callback",
+        )
+        self.assertEqual(
+            env.get("PRETGO_OIDC_REDIRECT_URL"),
+            "https://pretgo.lycee.example/oidc/callback",
         )
         self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "")
         self.assertNotIn(
@@ -597,6 +637,149 @@ class EtatActionsTests(BaseTests):
         ]
         self.assertIn("http://192.168.1.65:3001/oidc/callback/extra", uris)
         self.assertIn("http://192.168.1.65:3001/oidc/callback", uris)
+
+    def test_branchement_apps_limite_et_app_inconnue_refusee(self):
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite",
+            apps=["fabhome", "fabtrack"],
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(
+            [a["app"] for a in reponse["applications"]], ["fabhome", "fabtrack"]
+        )
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_ID"), "fabtrack")
+        self.assertFalse(env.get("PRETGO_OIDC_CLIENT_ID"))
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.configurer_applications(
+                "http://192.168.1.65:8080/realms/fabsuite", apps=["fabboard"]
+            )
+        self.assertIn("Application inconnue", str(ctx.exception))
+
+    def test_branchement_partiel_fabtrack_seul_ne_touche_pas_fabhome(self):
+        self.installer()
+        self.sonde[0] = True
+        config_avant = self.gestion.charger_config()
+        secret_fabhome = config_avant["clients"]["fabhome"]["secret"]
+        secret_fabtrack = config_avant["clients"]["fabtrack"]["secret"]
+        kc.ecrire_env(self.gestion.env_file, {"FABSUITE_OIDC_CLIENT_SECRET": secret_fabhome})
+        reponse = self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite", apps=["fabtrack"]
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertEqual([a["app"] for a in reponse["applications"]], ["fabtrack"])
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_SECRET"), secret_fabtrack)
+        self.assertEqual(env.get("FABSUITE_OIDC_CLIENT_SECRET"), secret_fabhome)
+        self.assertFalse(env.get("FABHOME_OIDC_CLIENT_SECRET"))
+        self.assertFalse(env.get("PRETGO_OIDC_CLIENT_ID"))
+        config_apres = self.gestion.charger_config()
+        self.assertEqual(config_apres["clients"]["fabhome"]["secret"], secret_fabhome)
+        self.assertEqual(config_apres["clients"]["fabtrack"]["secret"], secret_fabtrack)
+        self.assertEqual(self.http.clients["fabhome"]["secret"], secret_fabhome)
+        self.assertEqual(self.http.clients["fabtrack"]["secret"], secret_fabtrack)
+
+    def test_branchements_partiels_repetes_conservent_les_secrets_de_chacun(self):
+        self.installer()
+        self.sonde[0] = True
+        secrets_avant = {
+            app: self.gestion.charger_config()["clients"][app]["secret"]
+            for app in ("fabhome", "fabtrack", "pretgo")
+        }
+        for app in ("fabtrack", "pretgo"):
+            reponse = self.gestion.configurer_applications(
+                "http://192.168.1.65:8080/realms/fabsuite", apps=[app]
+            )
+            self.assertTrue(reponse["ok"])
+        env = self.gestion.env()
+        for app in ("fabtrack", "pretgo"):
+            self.assertEqual(
+                env.get(f"{app.upper()}_OIDC_CLIENT_SECRET"), secrets_avant[app]
+            )
+            self.assertEqual(self.http.clients[app]["secret"], secrets_avant[app])
+        config = self.gestion.charger_config()
+        for app in ("fabhome", "fabtrack", "pretgo"):
+            self.assertEqual(config["clients"][app]["secret"], secrets_avant[app])
+        self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_ID"), "fabtrack")
+        self.assertEqual(env.get("PRETGO_OIDC_CLIENT_ID"), "pretgo")
+        self.assertFalse(env.get("FABHOME_OIDC_CLIENT_ID"))
+        self.assertFalse(env.get("FABHOME_OIDC_CLIENT_SECRET"))
+
+    def test_branchement_externe_limite_a_un_client(self):
+        self.gestion.basculer_externe(
+            "https://kc.exemple.org", "lycee", "fabhome", "secret-tres-long"
+        )
+        self.sonde[0] = True
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.configurer_applications(
+                "https://kc.exemple.org/realms/lycee",
+                apps=["fabhome", "fabtrack", "pretgo"],
+            )
+        self.assertIn("un seul client", str(ctx.exception))
+        reponse = self.gestion.configurer_applications(
+            "https://kc.exemple.org/realms/lycee", apps=["fabhome"]
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(
+            reponse["redirect_url"], "https://fabhome.lycee.example/oidc/callback"
+        )
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABHOME_OIDC_CLIENT_ID"), "fabhome")
+        self.assertEqual(env.get("FABHOME_OIDC_CLIENT_SECRET"), "secret-tres-long")
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "https://fabhome.lycee.example/oidc/callback",
+        )
+        self.assertFalse(env.get("PRETGO_OIDC_CLIENT_ID"))
+        self.assertNotIn("secret-tres-long", json.dumps(reponse))
+
+    def test_bascule_externe_apres_branchement_local_desarme_les_autres_apps(self):
+        self.installer()
+        self.sonde[0] = True
+        self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite"
+        )
+        self.gestion.basculer_externe(
+            "https://kc.exemple.org", "lycee", "fabhome", "secret-tres-long"
+        )
+        reponse = self.gestion.configurer_applications(
+            "https://kc.exemple.org/realms/lycee", apps=["fabhome"]
+        )
+        self.assertTrue(reponse["ok"])
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABHOME_OIDC_CLIENT_ID"), "fabhome")
+        for prefixe in ("FABTRACK", "PRETGO"):
+            self.assertEqual(env.get(f"{prefixe}_OIDC_CLIENT_ID"), "")
+            self.assertEqual(env.get(f"{prefixe}_OIDC_CLIENT_SECRET"), "")
+            self.assertEqual(env.get(f"{prefixe}_OIDC_REDIRECT_URL"), "")
+
+    def test_bascule_externe_applique_redirect_url_a_l_app_choisie(self):
+        self.gestion.basculer_externe(
+            "https://kc.exemple.org", "lycee", "pretgo", "secret-tres-long"
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://kc.exemple.org/realms/lycee",
+            redirect_url="https://pretgo.exemple.org/oidc/callback",
+            apps=["pretgo"],
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(
+            reponse["applications"][0]["redirect_url"],
+            "https://pretgo.exemple.org/oidc/callback",
+        )
+        env = self.gestion.env()
+        self.assertEqual(env.get("PRETGO_OIDC_CLIENT_ID"), "pretgo")
+        self.assertEqual(env.get("PRETGO_OIDC_CLIENT_SECRET"), "secret-tres-long")
+        self.assertEqual(
+            env.get("PRETGO_OIDC_REDIRECT_URL"),
+            "https://pretgo.exemple.org/oidc/callback",
+        )
+        self.assertEqual(env.get("FABHOME_OIDC_CLIENT_ID"), "")
+        self.assertEqual(env.get("FABSUITE_OIDC_CLIENT_SECRET"), "")
+        self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_ID"), "")
 
     def test_branchement_fabhome_issuer_invalide_refuse(self):
         self.installer()
@@ -1160,10 +1343,11 @@ class GuiCarteTests(unittest.TestCase):
     def test_textes_et_regle_anti_conflit(self):
         self.assertIn("Connexion (Keycloak)", self.texte)
         self.assertIn("il ne définit aucun droit", self.texte)
-        self.assertIn("FabHome garde les profils", self.texte)
-        self.assertIn("FabHome est branché sur Keycloak", self.texte)
-        self.assertIn("Les quatre autres applications ne sont pas encore branchées", self.texte)
-        self.assertIn("compte local de secours de FabHome", self.texte)
+        self.assertIn("FabHome garde l'Annuaire", self.texte)
+        self.assertIn("FabHome, FabTrack et PretGo sont branchés sur Keycloak", self.texte)
+        self.assertIn("FabBoard et FabInventory ne sont pas encore branchés", self.texte)
+        self.assertIn("compte local de secours de chaque application", self.texte)
+        self.assertIn("Brancher les applications", self.texte)
         self.assertIn("keycloakAppEnv", self.html)
         self.assertIn("keycloakIssuer", self.html)
         self.assertIn("app_env", self.js)
@@ -1317,6 +1501,30 @@ class BackendTests(unittest.TestCase):
         reponse = self.backend.keycloak_action("app_env", {"issuer": "ftp://x"})
         self.assertFalse(reponse["ok"])
         self.assertEqual(self.commandes, [])
+
+    def test_brancher_applications_transmet_la_liste(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True,
+            "issuer": "http://192.168.1.50:8080/realms/fabsuite",
+            "redirect_url": "http://192.168.1.50:3001/oidc/callback",
+        })
+        reponse = self.backend.keycloak_action(
+            "app_env",
+            {
+                "issuer": "http://192.168.1.50:8080/realms/fabsuite",
+                "apps": ["fabhome", "fabtrack", "pretgo"],
+            },
+        )
+        self.assertTrue(reponse["ok"])
+        commande = self.commandes[0][0]
+        self.assertIn("--apps fabhome,fabtrack,pretgo", commande)
+        self.assertFalse(self.backend.keycloak_action(
+            "app_env",
+            {
+                "issuer": "http://192.168.1.50:8080/realms/fabsuite",
+                "apps": ["fabboard"],
+            },
+        )["ok"])
 
     def test_state_garde_note_domaine_et_adresse_console_locale(self):
         self.sortie = "[keycloak] JSON: " + json.dumps({

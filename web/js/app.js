@@ -1033,6 +1033,8 @@ function keycloakRenderClients(clients) {
   }).join("");
 }
 
+let keycloakModeCourant = null;
+
 async function refreshKeycloak(force = false) {
   const carte = document.getElementById("keycloakCard");
   if (!carte) return;
@@ -1060,6 +1062,7 @@ async function refreshKeycloak(force = false) {
   }
   keycloakAfficherEtat(reponse.etat || "arrete");
   if (message) message.textContent = reponse.message || "";
+  keycloakModeCourant = reponse.mode === "externe" ? "externe" : "local";
   const mode = document.getElementById("keycloakMode");
   if (mode) {
     mode.textContent = reponse.mode === "externe" ? "Keycloak existant (bascule)" : "Keycloak interne (conteneurs)";
@@ -1101,9 +1104,9 @@ async function refreshKeycloak(force = false) {
     noteIssuer.textContent =
       "Émetteur actuel du realm : " + (actuel || "non réglé") +
       (defaut ? " · défaut local : " + defaut : "") +
-      ". Brancher FabHome enregistre l'émetteur, le client et son secret côté serveur, " +
-      "règle le frontendUrl du realm, puis redémarre FabHome pour appliquer. " +
-      "En cas de panne de Keycloak, le compte local de secours prend le relais.";
+      ". Brancher les applications enregistre l'émetteur, les clients FabHome, FabTrack et PretGo " +
+      "et leurs secrets côté serveur, règle le frontendUrl du realm, puis redémarre les applications " +
+      "pour appliquer. En cas de panne de Keycloak, le compte local de secours prend le relais.";
   }
 }
 
@@ -1318,15 +1321,19 @@ function initKeycloak() {
         );
         return;
       }
-      if (!window.confirm(`Brancher FabHome sur Keycloak avec l'émetteur ${issuer} ? Le realm et l'environnement de FabHome seront mis à jour.`)) return;
+      if (keycloakModeCourant === null) await refreshKeycloak(true);
+      const externe = keycloakModeCourant === "externe";
+      const apps = externe ? ["fabhome"] : ["fabhome", "fabtrack", "pretgo"];
+      const cible = externe ? "FabHome (client externe unique)" : "FabHome, FabTrack et PretGo";
+      if (!window.confirm(`Brancher ${cible} sur Keycloak avec l'émetteur ${issuer} ? Le realm et les environnements seront mis à jour.`)) return;
       const reponse = await lancerKeycloak(
         "app_env",
-        { issuer },
-        "Branchement de FabHome"
+        { issuer, apps },
+        externe ? "Branchement de FabHome" : "Branchement des applications"
       );
       if (reponse && reponse.ok) {
         show_alert(
-          "FabHome branché sur Keycloak",
+          externe ? "FabHome branché sur Keycloak" : "Applications branchées sur Keycloak",
           (reponse.message || "Émetteur enregistré.") +
             "\n\nCompte admin partagé : admin (realm fabsuite). Compte local de secours : " +
             "utilisé seulement si Keycloak ne répond pas."
@@ -4633,9 +4640,15 @@ const HEALTH_CONFIG = {
     domainField: true,
     fields: [
       { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "http://192.168.1.65:8080/realms/fabsuite" },
-      { key: "FABSUITE_OIDC_CLIENT_SECRET", label: "Secret client OIDC", type: "password" },
       { key: "FABHOME_OIDC_CLIENT_ID", label: "FabHome \u2014 identifiant client", placeholder: "fabhome" },
+      { key: "FABHOME_OIDC_CLIENT_SECRET", label: "FabHome \u2014 secret client", type: "password" },
       { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "http://192.168.1.65:3001/oidc/callback" },
+      { key: "FABTRACK_OIDC_CLIENT_ID", label: "FabTrack \u2014 identifiant client", placeholder: "fabtrack" },
+      { key: "FABTRACK_OIDC_CLIENT_SECRET", label: "FabTrack \u2014 secret client", type: "password" },
+      { key: "FABTRACK_OIDC_REDIRECT_URL", label: "FabTrack \u2014 URL de retour", placeholder: "http://192.168.1.65:5555/oidc/callback" },
+      { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
+      { key: "PRETGO_OIDC_CLIENT_SECRET", label: "PretGo \u2014 secret client", type: "password" },
+      { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "http://192.168.1.65:5000/oidc/callback" },
     ],
   },
 };

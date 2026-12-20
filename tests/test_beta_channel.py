@@ -943,7 +943,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.63<", self.html)
+        self.assertIn(">v2.64<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)

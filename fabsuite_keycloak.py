@@ -74,6 +74,17 @@ CHEMIN_RETOUR = "/oidc/callback"
 CONFIG_FILE = "config.json"
 REALM_FILE = "realm-export.json"
 BACKUP_DIR = "backup"
+APPS_BRANCHEES = ("fabhome", "fabtrack", "pretgo")
+APPS_ENV_PREFIXES = {
+    "fabhome": "FABHOME",
+    "fabtrack": "FABTRACK",
+    "pretgo": "PRETGO",
+}
+NOMS_APPLICATIONS = {
+    "fabhome": "FabHome",
+    "fabtrack": "FabTrack",
+    "pretgo": "PretGo",
+}
 APP_PORTS = (
     ("fabhome", "FABHOME_PORT", "3001"),
     ("fabtrack", "FABTRACK_PORT", "5555"),
@@ -1490,21 +1501,72 @@ class GestionnaireKeycloak:
             raise KeycloakError("Émetteur OIDC invalide : adresse illisible.", code=2)
         return base, texte
 
+    @staticmethod
+    def _normaliser_applications(apps) -> tuple[str, ...]:
+        """Applications à brancher : fabhome, fabtrack et pretgo par défaut."""
+        if apps is None:
+            return APPS_BRANCHEES
+        if isinstance(apps, str):
+            apps = apps.split(",")
+        resultat: list[str] = []
+        for valeur in apps:
+            app_id = str(valeur or "").strip().lower()
+            if not app_id:
+                continue
+            if app_id not in APPS_BRANCHEES:
+                raise KeycloakError(
+                    "Application inconnue : "
+                    f"{app_id}. Applications possibles : "
+                    + ", ".join(APPS_BRANCHEES)
+                    + ".",
+                    code=2,
+                )
+            if app_id not in resultat:
+                resultat.append(app_id)
+        if not resultat:
+            raise KeycloakError("Aucune application à brancher.", code=2)
+        return tuple(resultat)
+
     def configurer_applications(
-        self, issuer: str, redirect_url: str = ""
+        self, issuer: str, redirect_url: str = "", apps=None
     ) -> dict:
-        """Branche FabHome sur ce Keycloak : émetteur, client, secret, retour.
+        """Branche FabHome, FabTrack et PretGo sur ce Keycloak.
 
         L'émetteur est enregistré dans ``config.json`` et appliqué au realm
         local (``attributes.frontendUrl``) : c'est lui qui décide de l'URL
-        publique ou locale de l'émetteur, sans modifier le code des apps. Le
-        secret du client FabHome reste sur le serveur et dans le fichier
-        d'environnement ; il n'est jamais rendu ni journalisé.
+        publique ou locale de l'émetteur, sans modifier le code des apps. Les
+        secrets restent sur le serveur et dans le fichier d'environnement ; ils
+        ne sont jamais rendus ni journalisés.
+
+        Chaque application garde son propre secret de client, lu dans
+        ``config.json`` et écrit dans ``<APP>_OIDC_CLIENT_SECRET`` ; le compose
+        de chaque service le transmet sous ``FABSUITE_OIDC_CLIENT_SECRET``.
+        ``apps`` permet de n'en brancher qu'une partie (``--apps fabhome`` par
+        exemple) sans toucher aux autres applications. En bascule externe, un
+        seul client est enregistré : le branchement est limité à une application.
         """
         config = self.charger_config()
         externe = config.get("external") or {}
+        if apps is None and externe.get("url"):
+            apps = ("fabhome",)
+        applications = self._normaliser_applications(apps)
+        prefixes = {
+            app_id: prefix.upper() for app_id, prefix in APPS_ENV_PREFIXES.items()
+        }
+        ports = {app_id: (variable, defaut) for app_id, variable, defaut in APP_PORTS}
         env = self.env()
+        redirects: dict[str, str] = {}
+        clients_ids: dict[str, str] = {}
+        secrets: dict[str, str] = {}
+
         if externe.get("url"):
+            if len(applications) != 1:
+                raise KeycloakError(
+                    "Bascule externe : un seul client est enregistré. Utilise le "
+                    "Keycloak local pour FabHome, FabTrack et PretGo, ou branche "
+                    "une seule application (--apps fabhome par exemple).",
+                    code=2,
+                )
             realm_externe = str(externe.get("realm") or "").strip()
             url_base = str(externe.get("url") or "").strip().rstrip("/")
             issuer_norm = str(issuer or "").strip().rstrip("/") or (
@@ -1512,7 +1574,7 @@ class GestionnaireKeycloak:
             )
             if not issuer_norm.startswith(("http://", "https://")):
                 raise KeycloakError("Émetteur OIDC invalide.", code=2)
-            client_id = str(externe.get("client_id") or "fabhome")
+            client_id_externe = str(externe.get("client_id") or "fabhome")
             secret = str(externe.get("secret") or "")
             if not secret:
                 raise KeycloakError(
@@ -1520,43 +1582,50 @@ class GestionnaireKeycloak:
                     code=2,
                 )
             base = issuer_norm
-            if redirect_url:
-                redirect = str(redirect_url).strip()
-                if not redirect.startswith(("http://", "https://")):
-                    raise KeycloakError("URL de retour invalide.", code=2)
-            else:
-                redirect = str(env.get("FABHOME_OIDC_REDIRECT_URL") or "").strip()
-            if not redirect:
-                domaine = domaine_public(env)
-                hote = urllib.parse.urlsplit(url_base).hostname or "localhost"
-                port_fabhome = str(env.get("FABHOME_PORT") or "3001").strip()
-                if domaine and adresses is not None:
-                    redirect = (
-                        adresses.url_retour_oidc("fabhome", domaine, CHEMIN_RETOUR)
-                        or f"http://{hote}:{port_fabhome}{CHEMIN_RETOUR}"
-                    )
+            hote = urllib.parse.urlsplit(url_base).hostname or "localhost"
+            domaine = domaine_public(env)
+            for app_id in applications:
+                clients_ids[app_id] = client_id_externe
+                secrets[app_id] = secret
+                prefixe = prefixes[app_id]
+                if redirect_url:
+                    redirect = str(redirect_url).strip()
+                    if not redirect.startswith(("http://", "https://")):
+                        raise KeycloakError("URL de retour invalide.", code=2)
                 else:
-                    redirect = f"http://{hote}:{port_fabhome}{CHEMIN_RETOUR}"
+                    redirect = str(
+                        env.get(f"{prefixe}_OIDC_REDIRECT_URL") or ""
+                    ).strip()
+                if not redirect:
+                    variable, defaut = ports[app_id]
+                    port = str(env.get(variable) or defaut).strip()
+                    if domaine and adresses is not None:
+                        redirect = (
+                            adresses.url_retour_oidc(app_id, domaine, CHEMIN_RETOUR)
+                            or f"http://{hote}:{port}{CHEMIN_RETOUR}"
+                        )
+                    else:
+                        redirect = f"http://{hote}:{port}{CHEMIN_RETOUR}"
+                redirects[app_id] = redirect
         else:
             if not config.get("clients"):
                 raise KeycloakError(
-                    "Keycloak n'est pas installé : clique sur Installer avant de brancher FabHome.",
+                    "Keycloak n'est pas installé : clique sur Installer avant de "
+                    "brancher les applications.",
                     code=2,
                 )
             realm = config.get("realm") or REALM_DEFAUT
             base, issuer_norm = self._decouper_issuer(issuer, realm)
-            client_id = str(
-                (config.get("clients") or {}).get("fabhome", {}).get("client_id")
-                or "fabhome"
-            )
-            secret = str(
-                (config.get("clients") or {}).get("fabhome", {}).get("secret") or ""
-            )
-            if not secret:
-                raise KeycloakError(
-                    "Secret du client fabhome absent : lance une réparation de Keycloak.",
-                    code=2,
-                )
+            clients_cfg = config.get("clients") or {}
+            for app_id in applications:
+                client = clients_cfg.get(app_id) or {}
+                if not client.get("secret"):
+                    raise KeycloakError(
+                        f"Secret du client {app_id} absent : lance une réparation de Keycloak.",
+                        code=2,
+                    )
+                secrets[app_id] = str(client.get("secret"))
+                clients_ids[app_id] = str(client.get("client_id") or app_id)
             hote_issuer = urllib.parse.urlsplit(base).hostname or ""
             public_keycloak = hostname_public_keycloak(env)
             if (
@@ -1571,7 +1640,6 @@ class GestionnaireKeycloak:
                 # Retour à l'adresse publique ou à la boucle locale : l'ancien
                 # hôte LAN ne doit pas rester déclaré.
                 env["FABSUITE_LOCAL_IP"] = ""
-            port_fabhome = str(env.get("FABHOME_PORT") or "3001").strip()
             domaine = domaine_public(env)
             if redirect_url:
                 redirect = str(redirect_url).strip()
@@ -1579,21 +1647,30 @@ class GestionnaireKeycloak:
                     c.isspace() for c in redirect
                 ):
                     raise KeycloakError("URL de retour invalide.", code=2)
-            elif base.startswith("https://") and domaine and adresses is not None:
-                redirect = (
-                    adresses.url_retour_oidc("fabhome", domaine, CHEMIN_RETOUR)
-                    or f"http://{hote_issuer or 'localhost'}:{port_fabhome}{CHEMIN_RETOUR}"
-                )
             else:
-                redirect = (
-                    f"http://{hote_issuer or 'localhost'}:{port_fabhome}{CHEMIN_RETOUR}"
-                )
-            uris = list(urls_retour(env).get("fabhome") or [])
-            if redirect not in uris:
-                uris.append(redirect)
-            config.setdefault("clients", {}).setdefault("fabhome", {})[
-                "redirect_uris"
-            ] = uris
+                redirect = ""
+            attendues = urls_retour(env)
+            for app_id in applications:
+                variable, defaut = ports[app_id]
+                port = str(env.get(variable) or defaut).strip()
+                if redirect and app_id == "fabhome":
+                    app_redirect = redirect
+                elif base.startswith("https://") and domaine and adresses is not None:
+                    app_redirect = (
+                        adresses.url_retour_oidc(app_id, domaine, CHEMIN_RETOUR)
+                        or f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
+                    )
+                else:
+                    app_redirect = (
+                        f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
+                    )
+                redirects[app_id] = app_redirect
+                uris = list(attendues.get(app_id) or [])
+                if app_redirect not in uris:
+                    uris.append(app_redirect)
+                client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
+                client_sauve["client_id"] = clients_ids[app_id]
+                client_sauve["redirect_uris"] = uris
             config["issuer"] = base
             self.sauver_config(config)
             # Applique frontendUrl et les URL de retour au realm local.
@@ -1602,24 +1679,58 @@ class GestionnaireKeycloak:
         valeurs = {
             "FABSUITE_OIDC_ENABLED": "1",
             "FABSUITE_OIDC_ISSUER": issuer_norm,
-            "FABSUITE_OIDC_CLIENT_SECRET": secret,
             "FABSUITE_OIDC_ADMIN_GROUP": "",
-            "FABHOME_OIDC_CLIENT_ID": client_id,
-            "FABHOME_OIDC_REDIRECT_URL": redirect,
         }
+        # Variable commune conservée pour FabHome et les anciennes bascules :
+        # elle n'est réécrite que si FabHome fait partie du branchement.
+        if "fabhome" in applications:
+            valeurs["FABSUITE_OIDC_CLIENT_SECRET"] = secrets["fabhome"]
+        for app_id in applications:
+            prefixe = prefixes[app_id]
+            valeurs[f"{prefixe}_OIDC_CLIENT_ID"] = clients_ids[app_id]
+            valeurs[f"{prefixe}_OIDC_CLIENT_SECRET"] = secrets[app_id]
+            valeurs[f"{prefixe}_OIDC_REDIRECT_URL"] = redirects[app_id]
+        if externe.get("url"):
+            # Un seul client externe : désarme les autres applications pour
+            # qu'elles ne démarrent pas avec l'émetteur externe et d'anciens
+            # identifiants locaux restés dans l'environnement.
+            for app_id in APPS_BRANCHEES:
+                if app_id in applications:
+                    continue
+                prefixe = prefixes[app_id]
+                valeurs[f"{prefixe}_OIDC_CLIENT_ID"] = ""
+                valeurs[f"{prefixe}_OIDC_CLIENT_SECRET"] = ""
+                valeurs[f"{prefixe}_OIDC_REDIRECT_URL"] = ""
+            if "fabhome" not in applications:
+                valeurs["FABSUITE_OIDC_CLIENT_SECRET"] = ""
         if not externe.get("url") and "FABSUITE_LOCAL_IP" in env:
             valeurs["FABSUITE_LOCAL_IP"] = env.get("FABSUITE_LOCAL_IP", "")
         ecrire_env(self.env_file, valeurs)
+        noms = [NOMS_APPLICATIONS.get(app_id, app_id) for app_id in applications]
+        liste_noms = (
+            noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
+        )
         return {
             "ok": True,
             "issuer": issuer_norm,
             "issuer_base": base,
-            "client_id": client_id,
-            "redirect_url": redirect,
+            "client_id": clients_ids.get("fabhome", ""),
+            "redirect_url": redirects.get("fabhome", ""),
+            "applications": [
+                {
+                    "app": app_id,
+                    "client_id": clients_ids[app_id],
+                    "redirect_url": redirects[app_id],
+                }
+                for app_id in applications
+            ],
             "frontend_url": "" if externe.get("url") else base,
             "message": (
-                "FabHome est branché sur ce Keycloak. Redémarre FabHome pour "
-                "appliquer, puis teste la connexion. Le secret reste sur le serveur."
+                f"{liste_noms} branché"
+                + ("s" if len(noms) > 1 else "")
+                + " sur ce Keycloak. Redémarre "
+                + ("les applications" if len(noms) > 1 else liste_noms)
+                + " pour appliquer, puis teste la connexion. Le secret reste sur le serveur."
             ),
         }
 
@@ -1910,6 +2021,7 @@ def construire_parseur() -> argparse.ArgumentParser:
     parseur.add_argument("--client-id", default="")
     parseur.add_argument("--issuer", default="")
     parseur.add_argument("--redirect-url", default="")
+    parseur.add_argument("--apps", default="")
     parseur.add_argument("--secret-stdin", action="store_true")
     return parseur
 
@@ -1963,9 +2075,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         if args.command == "app-env":
+            apps = [a for a in str(args.apps or "").split(",") if a.strip()] or None
             return _sortie(
                 gestion.configurer_applications(
-                    args.issuer, args.redirect_url
+                    args.issuer, args.redirect_url, apps=apps
                 )
             )
     except KeycloakError as exc:

@@ -22,14 +22,14 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Port local | Version |
 |---|---|---|---|
-| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.45.5 |
-| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.30.0 |
-| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.38.5 |
-| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.30.0 |
+| FabHome | Le hub : lanceur des outils de la suite, état des applications et tableau de bord | 3001 via Docker, 3000 en direct | 1.51.0 |
+| Fabtrack | Suivi des machines, des consommations, du stock et des missions de l'atelier | 5555 | 2.32.0 |
+| PretGo | Prêts et retours du matériel, réservations et retards | 5000 | 1.39.0 |
+| FabBoard | L'écran TV de l'atelier : widgets Fabtrack/PretGo, slides et bandeaux | 5580 | 3.41.0 |
 | FabInventory | L'inventaire informatique des masters : logiciels, licences, absences | 5590 | 2.23.5 |
 
-Ces versions sont celles du code (`APP_VERSION`) sur `main`, au 18/12/2026. Les tags et les
-releases correspondants existent pour ces cinq versions.
+Ces versions sont celles du code (`APP_VERSION`) dans ce dépôt, au 20/12/2026. Les tags et
+les releases suivent la publication sur `main`.
 Démarrage local de toute la suite : `docker compose up -d --build` (voir « Démarrage rapide local »).
 Installation sur serveur : la commande PowerShell ci-dessous, qui ouvre le GUI d'installation.
 
@@ -1106,6 +1106,8 @@ Détail :
 
 Six variables sont lues par `fabsuite_core/oidc.py`, copie partagée par les cinq applications.
 FabInventory a son propre `oidc_routes.py`, qui appelle le même module sans recopier le protocole.
+FabHome, FabTrack et PretGo partagent les routes OIDC communes `fabsuite_core/oidc_routes.py`,
+copiées à l'identique dans les cinq applications et vérifiées par le test de contrat.
 **Sans configuration complète, le SSO
 reste inactif** : aucun bouton sur la page de connexion, routes `/oidc/*` en 404, connexion
 locale et déconnexion inchangées.
@@ -1117,7 +1119,7 @@ locale et déconnexion inchangées.
 | `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client OIDC de l'application | Oui, si le SSO est activé | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret d'un client confidentiel ; vide pour un client public en PKCE seul | Non | Vide | Aucun secret n'est envoyé : le flux PKCE reste utilisé |
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour exacte, identique à celle enregistrée chez le fournisseur ; doit commencer par `http://` ou `https://`. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://<nom>.<domaine>/oidc/callback`) | Oui, si le SSO est activé et sans domaine | Vide | Configuration ignorée, avertissement dans le journal, SSO inactif |
-| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvre la session d'administration pour les apps qui l'exigent. FabHome n'en exige aucun et accepte tout compte du realm : laisser vide pour FabHome | Non | Vide | Le compte est authentifié puis refusé avec un message (sauf FabHome, qui l'accepte) |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance ouvrirait la session pour les apps qui l'exigent. FabHome, FabTrack et PretGo n'en exigent aucun et acceptent tout compte du realm : laisser vide pour ces trois applications | Non | Vide | Le compte est authentifié puis refusé avec un message (sauf FabHome, FabTrack et PretGo, qui l'acceptent) |
 
 Exemple pour un lancement direct (sans Docker), avec un client par application :
 
@@ -1134,12 +1136,13 @@ Ces variables sont lues dans l'environnement du processus, au démarrage. Sans D
 fichier `.env` n'est pas chargé automatiquement : exportez les variables dans le shell qui
 lance l'application (`set -a; . ./.env; set +a`).
 
-En Docker, les quatre valeurs communes se règlent une fois dans le `.env` :
-`FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` et
-`FABSUITE_OIDC_ADMIN_GROUP`. L'identifiant et l'URL de retour se règlent **par application** :
-`FABHOME_OIDC_CLIENT_ID` / `FABHOME_OIDC_REDIRECT_URL`, puis de même pour `FABTRACK_*`,
-`PRETGO_*` et `FABBOARD_*`. Le compose racine et les composes par application transmettent ces
-paires au conteneur sous les noms `FABSUITE_OIDC_CLIENT_ID` et
+En Docker, `FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER` et
+`FABSUITE_OIDC_ADMIN_GROUP` se règlent une fois dans le `.env`. L'identifiant, le secret et
+l'URL de retour se règlent **par application** : `FABHOME_OIDC_CLIENT_ID` /
+`FABHOME_OIDC_CLIENT_SECRET` / `FABHOME_OIDC_REDIRECT_URL`, puis de même pour `FABTRACK_*`
+et `PRETGO_*`. `FABSUITE_OIDC_CLIENT_SECRET` reste un repli pour les anciennes installations
+et FabBoard. Le compose racine et les composes par application transmettent ces valeurs au
+conteneur sous les noms `FABSUITE_OIDC_CLIENT_ID`, `FABSUITE_OIDC_CLIENT_SECRET` et
 `FABSUITE_OIDC_REDIRECT_URL` lus par le code. Le fichier doit être fourni au compose :
 
 ```bash
@@ -1689,5 +1692,5 @@ Le repo est préparé pour une publication propre :
 
 ## Keycloak du lanceur
 
-Le centre de contrôle installe et entretient son propre Keycloak (aucun service extérieur) : conteneurs `keycloak` et `keycloak-db` (PostgreSQL) sur le réseau `fabsuite`, son propre fichier compose `keycloak/docker-compose.keycloak.yml` (copié par le GUI avec le module et reposé par le module s'il manque ou ne déclare pas `keycloak` et `keycloak-db`), profil Compose `keycloak`, volumes `keycloak_db` et `keycloak_data` par défaut (noms des volumes existants repris dans `keycloak/.env` pour une installation bêta antérieure), conservés aux mises à jour. La carte « Connexion (Keycloak) » du mode avancé pilote l'état (arrêté, en démarrage, prêt, erreur), l'installation et la réinstallation, le démarrage et l'arrêt, la réparation, le changement du mot de passe du compte partagé (affiché une seule fois), la sauvegarde et la restauration (base et realm), la mise à jour, le journal récent, la bascule vers un Keycloak existant et le branchement de FabHome (champ d'émetteur OIDC, bouton « Brancher FabHome »). Le realm `fabsuite` porte un client par application (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`), avec secrets conservés et URL de retour HTTP locales ou HTTPS si `FABSUITE_DOMAINE` est réglé. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire. **FabHome est la seule application branchée** (1.51.0) : tout compte du realm ouvre la session, la fiche et le profil de l'Annuaire sont lus en lecture seule par courriel, et le compte local de secours reprend la main seulement si Keycloak ne répond pas ; les quatre autres applications gardent leur mode local. Émetteur réglable depuis le GUI : essai local (`http://<hôte>:8080/realms/fabsuite`) puis bascule publique (`https://keycloak.<domaine>/realms/fabsuite`) sans retoucher le code, avec `frontendUrl` du realm et URL de retour ajustés par le module. Commandes de secours : `./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env --issuer URL`. Documentation : `docs/KEYCLOAK.md`.
+Le centre de contrôle installe et entretient son propre Keycloak (aucun service extérieur) : conteneurs `keycloak` et `keycloak-db` (PostgreSQL) sur le réseau `fabsuite`, son propre fichier compose `keycloak/docker-compose.keycloak.yml` (copié par le GUI avec le module et reposé par le module s'il manque ou ne déclare pas `keycloak` et `keycloak-db`), profil Compose `keycloak`, volumes `keycloak_db` et `keycloak_data` par défaut (noms des volumes existants repris dans `keycloak/.env` pour une installation bêta antérieure), conservés aux mises à jour. La carte « Connexion (Keycloak) » du mode avancé pilote l'état (arrêté, en démarrage, prêt, erreur), l'installation et la réinstallation, le démarrage et l'arrêt, la réparation, le changement du mot de passe du compte partagé (affiché une seule fois), la sauvegarde et la restauration (base et realm), la mise à jour, le journal récent, la bascule vers un Keycloak existant et le branchement de FabHome, FabTrack et PretGo (champ d'émetteur OIDC, bouton « Brancher les applications »). Le realm `fabsuite` porte un client par application (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`), avec secrets conservés et URL de retour HTTP locales ou HTTPS si `FABSUITE_DOMAINE` est réglé. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire. **FabHome (1.51.0), FabTrack (2.32.0) et PretGo (1.39.0) sont branchés** sur le socle OIDC commun : tout compte du realm ouvre la session, la fiche et le profil de l'Annuaire sont lus en lecture seule par courriel pour FabHome, les étapes de mission et les prêts gardent le nom lisible du compte, et le compte local de secours ne reprend la main que si Keycloak ne répond pas ; FabBoard et FabInventory gardent leur mode local. Émetteur réglable depuis le GUI : essai local (`http://<hôte>:8080/realms/fabsuite`) puis bascule publique (`https://keycloak.<domaine>/realms/fabsuite`) sans retoucher le code, avec `frontendUrl` du realm et URL de retour ajustés par le module. Commandes de secours : `./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env --issuer URL`. Documentation : `docs/KEYCLOAK.md`.
 

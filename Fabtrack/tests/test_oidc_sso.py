@@ -20,7 +20,6 @@ if _APP_DIR not in sys.path:
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
 REDIRECT_URL = "https://fabtrack.example/oidc/callback"
-ADMIN_GROUP = "fablab-admins"
 
 ENV_SSO = {
     "FABSUITE_OIDC_ENABLED": "1",
@@ -28,17 +27,17 @@ ENV_SSO = {
     "FABSUITE_OIDC_CLIENT_ID": "fabtrack",
     "FABSUITE_OIDC_CLIENT_SECRET": "secret-de-test",
     "FABSUITE_OIDC_REDIRECT_URL": REDIRECT_URL,
-    "FABSUITE_OIDC_ADMIN_GROUP": ADMIN_GROUP,
 }
 
 URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
 
-def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
+def _claims(nonce="nonce-ok", groupes=()):
     return {
         "sub": "utilisateur-1",
         "name": "Alice Fablab",
+        "preferred_username": "alice",
         "email": "alice@example.org",
         "groups": list(groupes),
         "nonce": nonce,
@@ -70,6 +69,9 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         from routes import oidc as sso_module
 
         cls.sso = sso_module
+        from fabsuite_core import sso_mode as sso_mode_module
+
+        cls.sso_mode = sso_mode_module
 
     @classmethod
     def _isoler_auth(cls):
@@ -106,6 +108,21 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess.clear()
         self.appels = {}
+        # Par défaut, fournisseur simulé injoignable : mode secours, le
+        # formulaire local reste affiché. Les tests SSO choisissent leur sonde.
+        self._sonde(False)
+
+    def _sonde(self, repond=True):
+        self.sso_mode.definir_sonde(lambda config: repond)
+        self.sso_mode.reinitialiser_cache()
+        # Remplit le cache comme le ferait une requête précédente.
+        self.sso_mode.etat_actuel(attendre=True)
+        self.addCleanup(self.sso_mode.definir_sonde, None)
+        self.addCleanup(self.sso_mode.reinitialiser_cache)
+
+    def tearDown(self):
+        self.sso_mode.definir_sonde(None)
+        self.sso_mode.reinitialiser_cache()
 
     def _env(self, valeurs):
         patcher = mock.patch.dict(os.environ, valeurs)
@@ -208,7 +225,7 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         )
         self.assertIn("nonce=" + session["oidc_nonce"], self._localiser(response))
         self.assertEqual(captures["config"].client_id, "fabtrack")
-        self.assertEqual(captures["config"].admin_group, ADMIN_GROUP)
+        self.assertEqual(captures["config"].admin_group, "")
 
     def test_login_ignore_un_next_externe(self):
         self._activer_sso()
@@ -321,6 +338,8 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
+        self.assertEqual(session["oidc_username"], "alice")
+        self.assertEqual(session["admin_role"], "admin")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -379,7 +398,7 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=nonce", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
-    def test_callback_non_admin_refuse(self):
+    def test_callback_accepte_un_compte_sans_groupe_keycloak(self):
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
@@ -387,10 +406,68 @@ class FabtrackOidcSsoTests(unittest.TestCase):
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
-        self.assertIn("sso_error=non_admin", self._localiser(response))
-        self.assertNotIn("admin_logged_in", self._session())
-        message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("administration de Fabtrack", message)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["admin_username"], "Alice Fablab")
+        self.assertEqual(session["admin_role"], "admin")
+        # Les réglages réservés au compte administrateur restent accessibles.
+        self.assertEqual(self.client.get("/parametres").status_code, 200)
+
+    def test_etape_mission_attribuee_au_compte_keycloak_sans_preparateur(self):
+        import models as app_models
+
+        self._activer_sso()
+        conn = app_models.get_db()
+        try:
+            mission_id = conn.execute(
+                "INSERT INTO missions (titre, statut) VALUES ('Mission SSO', 'en_cours')"
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO mission_steps (mission_id, texte, auteur_nom, "
+                "identite_nom) VALUES (?, 'Ancienne étape', 'Ancien Nom', 'Ancien Nom')",
+                (mission_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+        self.assertEqual(
+            self.client.get("/oidc/callback?code=code-ok&state=etat-ok").status_code,
+            302,
+        )
+
+        reponse = self.client.post(
+            f"/missions/api/{mission_id}/steps",
+            json={"texte": "Étape ajoutée en SSO"},
+        )
+
+        self.assertEqual(reponse.status_code, 201, reponse.get_data(as_text=True))
+        data = reponse.get_json()["data"]
+        self.assertEqual(data["auteur_nom"], "Alice Fablab")
+        conn = app_models.get_db()
+        try:
+            rows = conn.execute(
+                "SELECT texte, auteur_id, auteur_nom, identite_cle, identite_nom "
+                "FROM mission_steps WHERE mission_id = ? ORDER BY id",
+                (mission_id,),
+            ).fetchall()
+        finally:
+            conn.close()
+        self.assertEqual(rows[0]["texte"], "Ancienne étape")
+        self.assertEqual(rows[0]["auteur_nom"], "Ancien Nom")
+        self.assertEqual(rows[0]["identite_nom"], "Ancien Nom")
+        self.assertEqual(rows[1]["auteur_id"], None)
+        self.assertEqual(rows[1]["auteur_nom"], "Alice Fablab")
+        self.assertEqual(rows[1]["identite_cle"], "utilisateur-1")
+        self.assertEqual(rows[1]["identite_nom"], "Alice Fablab")
+        # Le sélecteur manuel de préparateur disparaît de la vue Missions.
+        html = self.client.get("/missions/", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("const SSO_ACTIF = true;", html)
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
@@ -423,6 +500,7 @@ class FabtrackOidcSsoTests(unittest.TestCase):
 
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
         self._activer_sso()
+        self._sonde(True)
         self._patch("url_deconnexion", return_value=URL_DECONNEXION)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
@@ -431,6 +509,19 @@ class FabtrackOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_en_mode_secours_reste_locale(self):
+        self._activer_sso()
+        self._sonde(False)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_locale_sans_sso(self):

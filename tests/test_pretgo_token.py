@@ -126,11 +126,16 @@ class ComposeAndWorkflowTests(unittest.TestCase):
         return environnement
 
     def _attendu_oidc(self, prefixe):
+        secret = (
+            "${FABSUITE_OIDC_CLIENT_SECRET:-}"
+            if prefixe == "FABBOARD"
+            else f"${{{prefixe}_OIDC_CLIENT_SECRET:-${{FABSUITE_OIDC_CLIENT_SECRET:-}}}}"
+        )
         return {
             "FABSUITE_OIDC_ENABLED": "${FABSUITE_OIDC_ENABLED:-}",
             "FABSUITE_OIDC_ISSUER": "${FABSUITE_OIDC_ISSUER:-}",
             "FABSUITE_OIDC_CLIENT_ID": f"${{{prefixe}_OIDC_CLIENT_ID:-}}",
-            "FABSUITE_OIDC_CLIENT_SECRET": "${FABSUITE_OIDC_CLIENT_SECRET:-}",
+            "FABSUITE_OIDC_CLIENT_SECRET": secret,
             "FABSUITE_OIDC_REDIRECT_URL": f"${{{prefixe}_OIDC_REDIRECT_URL:-}}",
             "FABSUITE_OIDC_ADMIN_GROUP": "${FABSUITE_OIDC_ADMIN_GROUP:-}",
         }

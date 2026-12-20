@@ -169,6 +169,33 @@ class PretComptoirTests(unittest.TestCase):
         self.assertIn('/admin/login', reponse.headers['Location'])
         self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 7)
 
+    def test_creation_trace_le_poste_et_la_personne_declaree(self):
+        self._activer()
+        self._declarer('Élodie Dupont')
+        reponse = self.client.post(
+            '/nouveau-pret',
+            data={
+                'personne_id': str(self.personne_id),
+                'linked_items_description[]': 'Informatique (CPT-A)',
+                'linked_items_materiel_id[]': str(self.materiel_id),
+                'duree_type': 'jours',
+                'duree_jours': '7',
+            },
+        )
+        self.assertIn(reponse.status_code, (200, 302), reponse.get_data(as_text=True))
+        conn = database.get_db()
+        try:
+            pret = conn.execute(
+                'SELECT * FROM prets ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(pret)
+        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
+        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+
     def test_retour_trace_cle_nom_et_poste(self):
         self._activer()
         self._declarer('Élodie Dupont')

@@ -47,14 +47,20 @@ APP_CONTAINERS = (
     ("fabinventory", "FabInventory"),
 )
 
-# Seule FabHome est branchée sur Keycloak dans cette étape. Keycloak ne porte
-# aucun rôle : aucun groupe administrateur n'est requis. Les paires des autres
-# applications seront ajoutées quand elles seront branchées à leur tour.
+# FabHome, FabTrack et PretGo sont branchées sur Keycloak. Keycloak ne porte
+# aucun rôle : aucun groupe administrateur n'est requis. FabBoard et
+# FabInventory ne sont pas encore branchées.
 OIDC_REQUIRED = (
     "FABSUITE_OIDC_ISSUER",
-    "FABSUITE_OIDC_CLIENT_SECRET",
     "FABHOME_OIDC_CLIENT_ID",
+    "FABHOME_OIDC_CLIENT_SECRET",
     "FABHOME_OIDC_REDIRECT_URL",
+    "FABTRACK_OIDC_CLIENT_ID",
+    "FABTRACK_OIDC_CLIENT_SECRET",
+    "FABTRACK_OIDC_REDIRECT_URL",
+    "PRETGO_OIDC_CLIENT_ID",
+    "PRETGO_OIDC_CLIENT_SECRET",
+    "PRETGO_OIDC_REDIRECT_URL",
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")
@@ -108,7 +114,7 @@ def bind_ip_for_exposition(exposition: str) -> str:
 # d'environnement libre.
 EDITABLE_ENV_KEYS = (
     OIDC_REQUIRED
-    + ("FABSUITE_OIDC_ENABLED",)
+    + ("FABSUITE_OIDC_ENABLED", "FABSUITE_OIDC_CLIENT_SECRET")
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS

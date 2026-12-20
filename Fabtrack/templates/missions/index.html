@@ -821,6 +821,9 @@
 
 <script>
 const API = '/missions/api';
+// SSO configuré : la session (compte Keycloak ou poste) est l'auteur des
+// étapes ; le sélecteur manuel de préparateur disparaît de cette page.
+const SSO_ACTIF = {{ 'true' if fs_sso and not fs_sso.local else 'false' }};
 let missions = [];
 let missionCategories = [];
 let missionServices = [];     // services actifs proposés à la saisie
@@ -833,6 +836,10 @@ let historyPage = 1;
 let historyPagination = { page: 1, page_size: HISTORY_PAGE_SIZE, total: 0, total_pages: 1 };
 
 document.addEventListener('DOMContentLoaded', () => {
+    if (SSO_ACTIF) {
+        const barre = document.querySelector('.ft-utilisateur');
+        if (barre) barre.classList.add('d-none');
+    }
     // getOrCreateInstance garde l'instance ouverte par la restauration du
     // brouillon : une seconde instance croirait la fenêtre fermée et
     // laisserait la popup ouverte après Enregistrer.
@@ -1543,14 +1550,18 @@ async function addStep() {
     const missionId = document.getElementById('missionId').value;
     const input = document.getElementById('stepNewText');
     const texte = input.value.trim();
-    const auteurId = parseInt(CURRENT_USER, 10);
     if (!missionId || !texte) return;
-    if (!auteurId) {
-        showToast("Choisissez un utilisateur avant d'ajouter une étape", 'warning');
-        return;
+    const payload = { texte };
+    if (!SSO_ACTIF) {
+        const auteurId = parseInt(CURRENT_USER, 10);
+        if (!auteurId) {
+            showToast("Choisissez un utilisateur avant d'ajouter une étape", 'warning');
+            return;
+        }
+        payload.auteur_id = auteurId;
     }
     try {
-        const r = await fetch(`${API}/${missionId}/steps`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ texte, auteur_id: auteurId }) });
+        const r = await fetch(`${API}/${missionId}/steps`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
         const j = await r.json();
         if (!j.success) { showToast(j.error || 'Erreur', 'danger'); return; }
         input.value = '';
