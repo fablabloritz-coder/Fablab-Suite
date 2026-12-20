@@ -165,12 +165,14 @@ l'état est `local` et tout fonctionne comme avant, sans autre changement. Les
 variables sont celles documentées dans `fabsuite_core/oidc.py` —
 `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_ID`, `FABSUITE_OIDC_REDIRECT_URL`,
 et facultativement `..._CLIENT_SECRET` et `..._ADMIN_GROUP` — donc la même
-logique d'environnement que le reste de la suite. Pour FabHome, FabTrack et PretGo,
-les applications branchées sur Keycloak, `..._ADMIN_GROUP` est vide : Keycloak
-ne porte aucun rôle et tout compte du realm ouvre la session ; pour FabHome,
-la fiche et le profil de l'Annuaire sont rattachés en lecture seule par
-courriel, et le compte local reste le secours quand le fournisseur ne répond
-pas. Les règles OIDC elles-mêmes vivent dans un seul module partagé,
+logique d'environnement que le reste de la suite. Pour FabHome, FabTrack, PretGo,
+FabBoard et FabInventory, les cinq applications branchées sur Keycloak,
+`..._ADMIN_GROUP` est vide : Keycloak ne porte aucun rôle et tout compte du
+realm ouvre la session ; pour FabHome, la fiche et le profil de l'Annuaire sont
+rattachés en lecture seule par courriel, FabInventory trace l'auteur de ses
+écritures et de son audit depuis la session (`sub` et nom affiché), et le
+compte local reste le secours quand le fournisseur ne répond pas. Les règles
+OIDC elles-mêmes vivent dans un seul module partagé,
 `fabsuite_core/oidc_routes.py`, copié à l'identique dans les cinq applications
 et contrôlé par `tests/contract_fabsuite.py`.
 

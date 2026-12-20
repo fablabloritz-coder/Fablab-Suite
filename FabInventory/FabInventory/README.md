@@ -67,6 +67,29 @@ passe par **Paramètres**, ce qui évite qu'un administrateur se retire lui-mêm
 l'accès. La désactivation bloque les connexions suivantes ; une session déjà
 ouverte reste valide jusqu'à sa déconnexion.
 
+## Connexion unique FabDesk (OIDC)
+
+FabInventory partage le socle OIDC commun (`fabsuite_core/oidc_routes.py`) :
+`/oidc/login` (PKCE S256, `state`, `nonce`), `/oidc/callback`, session,
+déconnexion vers le fournisseur, bandeau « Mode secours » et connexion locale
+de secours quand Keycloak ne répond pas. Sans configuration OIDC complète, le
+mode local reste inchangé et les routes `/oidc/*` répondent 404. En mode SSO,
+la page `/admin/login` est masquée et redirige vers `/oidc/login` ; en mode
+secours, elle rouvre le formulaire local avec le bandeau.
+
+Les routes historiques `/admin/login` et `/admin/logout` sont conservées. La
+session OIDC reçoit `auth_epoch` et `last_activity` comme la connexion locale ;
+l'audit `login_sso` est écrit avec le nom affiché et le `sub`, et les traces
+d'écriture (`created_by` / `created_by_identifiant`, journal d'audit) lisent
+l'auteur depuis la session OIDC.
+
+En Docker, le service reçoit `FABINVENTORY_OIDC_CLIENT_ID`,
+`FABINVENTORY_OIDC_CLIENT_SECRET` et `FABINVENTORY_OIDC_REDIRECT_URL` via les
+variables `FABSUITE_OIDC_*` du compose (repli commun
+`FABSUITE_OIDC_CLIENT_SECRET` pour les anciennes installations). Le bouton
+« Brancher les applications » du lanceur règle ces valeurs côté serveur, sans
+afficher ni journaliser le secret.
+
 ## Première connexion administrateur
 
 Au tout premier démarrage (base vide, aucune clé `initial_seed` en base),
@@ -307,6 +330,16 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.24.0 — 2026-12-20
+
+#### Connexion FabDesk (OIDC) commune, audit et traces d'auteur
+
+- FabInventory passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » ; ses routes historiques /admin/login et /admin/logout sont conservées
+- La session OIDC reçoit auth_epoch et last_activity, journalise l'audit login_sso et alimente les traces existantes (created_by / created_by_identifiant, journal d'audit) avec le nom affiché et le sub ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak
+- Variables FABINVENTORY_OIDC_CLIENT_ID, FABINVENTORY_OIDC_CLIENT_SECRET et FABINVENTORY_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe
+
+---
 
 ### v2.23.5 — 2026-12-17
 

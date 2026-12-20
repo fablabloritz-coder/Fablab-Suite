@@ -1,9 +1,10 @@
 # Keycloak du lanceur FabLab Suite
 
-Le centre de contrôle installe et entretient son propre Keycloak. **FabHome,
-FabTrack et PretGo sont branchés** (FabHome 1.51.0, FabTrack 2.32.0, PretGo
-1.39.0). FabBoard et FabInventory ne sont pas touchés dans cette étape et
-gardent leur mode local.
+Le centre de contrôle installe et entretient son propre Keycloak. **Les cinq
+applications de la FabLab Suite sont branchées** : FabHome (1.51.0), FabTrack
+(2.32.0), PretGo (1.39.0), FabBoard (3.42.0) et FabInventory (2.24.0). Elles
+partagent le même socle OIDC commun, le même état `sso` / `secours` / `local`
+et le même compte local de secours.
 
 ## Règle anti-conflit
 
@@ -23,7 +24,7 @@ Centre de contrôle (GUI du lanceur, mode avancé)
         ▼
 fabsuite_ssh_gui.py ──► helper SSH : fabsuite-ubuntu.sh keycloak-<action>
         │  envoie fabsuite_keycloak.py + keycloak/docker-compose.keycloak.yml
-        │  app-env : émetteur OIDC -> config.json, frontendUrl, URL de retour, env des 3 apps
+        │  app-env : émetteur OIDC -> config.json, frontendUrl, URL de retour, env des 5 apps
         │                       │
         │                       ▼
         │               fabsuite_keycloak.py
@@ -135,8 +136,8 @@ configuration date de l'ancien compose, la carte demande de cliquer sur
 
 - Pour repasser de l'essai local à l'URL publique : ressaisir
   `https://keycloak.<domaine>/realms/fabsuite` dans le champ d'émetteur de la
-  carte et cliquer sur « Brancher les applications », puis redémarrer FabHome,
-  FabTrack et PretGo. Aucun code ne change.
+  carte et cliquer sur « Brancher les applications », puis redémarrer les cinq
+  applications. Aucun code ne change.
 - Pour revenir à l'émetteur local : ressaisir l'émetteur local prérempli et
   recliquer.
 - Pour retirer complètement la surcharge : supprimer la clé `issuer` de
@@ -145,10 +146,10 @@ configuration date de l'ancien compose, la carte demande de cliquer sur
 - Le compose conserve `start-dev --hostname-strict=false` : `frontendUrl` ne
   bloque pas la console locale sur `http://<hôte>:<port>`.
 
-## Brancher FabHome, FabTrack et PretGo sur Keycloak (OIDC)
+## Brancher les cinq applications sur Keycloak (OIDC)
 
 La carte « Connexion (Keycloak) » (mode avancé) contient le champ **« Émetteur
-OIDC pour FabHome, FabTrack et PretGo (issuer) »** et le bouton **« Brancher les
+OIDC pour les cinq applications (issuer) »** et le bouton **« Brancher les
 applications »**.
 
 - Le champ est prérempli avec l'émetteur local du serveur
@@ -157,37 +158,40 @@ applications »**.
   aujourd'hui sans DNS ni certificat publics.
 - Le bouton valide l'émetteur (`http://` ou `https://`, chemin
   `/realms/<realm>`), l'enregistre dans `config.json`, ajoute l'hôte local à
-  `FABSUITE_LOCAL_IP`, déclare les URL de retour de cet hôte dans les trois
+  `FABSUITE_LOCAL_IP`, déclare les URL de retour de cet hôte dans les cinq
   clients (`http://<hôte>:3001/oidc/callback` pour FabHome,
-  `:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour PretGo), met
-  à jour `frontendUrl` du realm en réconciliant les clients, puis écrit dans
-  l'environnement du serveur : `FABSUITE_OIDC_ENABLED=1`,
+  `:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour PretGo,
+  `:5580/oidc/callback` pour FabBoard et `:5590/oidc/callback` pour
+  FabInventory), met à jour `frontendUrl` du realm en réconciliant les clients,
+  puis écrit dans l'environnement du serveur : `FABSUITE_OIDC_ENABLED=1`,
   `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` (repli FabHome, jamais
   renvoyé au GUI ni journalisé), `FABSUITE_OIDC_ADMIN_GROUP=` (vide), les paires
   client / secret / retour `FABHOME_OIDC_*`, `FABTRACK_OIDC_*`,
-  `PRETGO_OIDC_*` et `FABSUITE_LOCAL_IP`.
+  `PRETGO_OIDC_*`, `FABBOARD_OIDC_*`, `FABINVENTORY_OIDC_*` et
+  `FABSUITE_LOCAL_IP`.
 - Chaque client garde son propre secret (`config.json` et realm inchangés) ;
-  le geste écrit `FABHOME_OIDC_CLIENT_SECRET`, `FABTRACK_OIDC_CLIENT_SECRET` et
-  `PRETGO_OIDC_CLIENT_SECRET` côté serveur, et le compose de chaque service le
-  transmet sous `FABSUITE_OIDC_CLIENT_SECRET` (avec repli sur l'ancienne
-  variable commune `FABSUITE_OIDC_CLIENT_SECRET` si elle seule existe). Aucun
-  secret n'est affiché ni journalisé.
+  le geste écrit `FABHOME_OIDC_CLIENT_SECRET`, `FABTRACK_OIDC_CLIENT_SECRET`,
+  `PRETGO_OIDC_CLIENT_SECRET`, `FABBOARD_OIDC_CLIENT_SECRET` et
+  `FABINVENTORY_OIDC_CLIENT_SECRET` côté serveur, et le compose de chaque
+  service le transmet sous `FABSUITE_OIDC_CLIENT_SECRET` (avec repli sur
+  l'ancienne variable commune `FABSUITE_OIDC_CLIENT_SECRET` si elle seule
+  existe). Aucun secret n'est affiché ni journalisé.
 - En bascule vers un Keycloak existant, un seul client est enregistré : le
   branchement y est limité à une application (le GUI n'y branche que FabHome,
   et l'option `--apps` refuse plusieurs applications). Les variables OIDC des
-  deux autres applications sont vidées pour qu'elles ne restent pas actives
+  quatre autres applications sont vidées pour qu'elles ne restent pas actives
   avec l'émetteur externe et d'anciens identifiants locaux.
 - Avec l'URL publique (`https://keycloak.<domaine>/realms/fabsuite`), les URL de
-  retour deviennent `https://<app>.<domaine>/oidc/callback` pour les trois
+  retour deviennent `https://<app>.<domaine>/oidc/callback` pour les cinq
   applications quand un domaine est réglé ; sinon les URL locales sont
   utilisées.
-- Redémarrer ensuite FabHome, FabTrack et PretGo (bouton de redémarrage de la
-  suite ou `docker compose`). Le branchement partiel reste possible en ligne de
-  commande : `./fabsuite-ubuntu.sh keycloak-app-env --issuer ... --apps
-  fabhome,fabtrack`. Il n'écrit que les variables des applications choisies,
-  sans toucher aux autres clients ni à leurs secrets.
+- Redémarrer ensuite FabHome, FabTrack, PretGo, FabBoard et FabInventory (bouton
+  de redémarrage de la suite ou `docker compose`). Le branchement partiel reste
+  possible en ligne de commande : `./fabsuite-ubuntu.sh keycloak-app-env --issuer
+  ... --apps fabhome,fabtrack`. Il n'écrit que les variables des applications
+  choisies, sans toucher aux autres clients ni à leurs secrets.
 
-Règles appliquées aux trois applications :
+Règles appliquées aux cinq applications :
 
 - **Socle OIDC commun** : toute la mécanique (routes `/oidc/login` et
   `/oidc/callback`, vérification du jeton, session, bouton sur la page de
@@ -199,7 +203,7 @@ Règles appliquées aux trois applications :
   une correction se fait dans le fichier commun puis se recopie partout, jamais
   dans une seule application.
 - **Aucun droit dans Keycloak** : tout compte valide du realm `fabsuite` ouvre
-  la session des trois applications ; `FABSUITE_OIDC_ADMIN_GROUP` reste vide et
+  la session des cinq applications ; `FABSUITE_OIDC_ADMIN_GROUP` reste vide et
   aucun groupe n'est exigé. La connexion remplit les mêmes clés historiques que
   le compte local (`admin_logged_in`, `admin_role=admin`), donc les règles
   d'accès, profils, postes de comptoir et cases à cocher existants continuent
@@ -223,18 +227,30 @@ Règles appliquées aux trois applications :
   retour ou prolongation. Les prêts antérieurs gardent leur historique et ne
   sont jamais réécrits. Les postes de comptoir et leurs traces restent
   inchangés.
+- **FabBoard** : elle n'a aucune colonne d'auteur ou de « modifié par » à
+  alimenter ; aucune n'est inventée. La session OIDC ouvre les mêmes pages
+  d'administration et réglages que le compte local, et le dashboard TV reste
+  public en lecture.
+- **FabInventory** : ses routes historiques `/admin/login` et `/admin/logout`
+  restent en place ; le socle commun les utilise via son enveloppe, sans
+  dupliquer le protocole. La session reçoit `auth_epoch` et `last_activity`
+  comme pour la connexion locale, l'audit `login_sso` est journalisé avec le nom
+  affiché et le `sub`, et les traces d'écriture existantes
+  (`created_by`/`created_by_identifiant`, journal d'audit) reçoivent l'auteur
+  depuis la session OIDC (`auteur_courant()`). Les rôles locaux et le portail
+  professeur gardent leur comportement.
 - **Compte local de secours** : il ne s'ouvre que si Keycloak ne répond pas
   (état `secours` de `fabsuite_core/sso_mode.py`, bandeau « Mode secours »).
   Quand Keycloak répond, la page de connexion locale est masquée et il n'est
   jamais un choix par défaut. La déconnexion ne renvoie vers Keycloak qu'en
   état `sso` ; en mode secours, elle reste locale pour ne pas bloquer
   l'utilisateur.
-- **Contrôle de santé** : il demande l'émetteur, le secret de repli FabHome
-  (`FABSUITE_OIDC_CLIENT_SECRET`) et les paires client/retour de FabHome,
-  FabTrack et PretGo (huit valeurs historiques). Les paires de FabBoard et
-  FabInventory ne sont pas exigées.
+- **Contrôle de santé** : il demande l'émetteur et les paires
+  client/secret/retour des cinq applications (seize valeurs,
+  `fabsuite_health.OIDC_REQUIRED`), et le formulaire de santé du GUI affiche
+  les mêmes champs sans jamais réafficher un secret.
 - Le compte partagé `admin` du realm `fabsuite` reste le compte des
-  applications. Les routes publiques des trois applications ne changent pas, et
+  applications. Les routes publiques des cinq applications ne changent pas, et
   aucun secret n'est journalisé ni affiché.
 
 ## Comptes : console d'administration et compte partagé
@@ -278,7 +294,7 @@ par les boutons de la carte.
 | Mettre à jour | Télécharge la version d'image demandée et redémarre en gardant les volumes |
 | Journal récent | Affiche les dernières lignes du conteneur Keycloak |
 | Basculer | Enregistre un Keycloak existant (URL, realm, client, secret envoyé par stdin, jamais journalisé) |
-| Brancher les applications | Enregistre l'émetteur OIDC saisi (local par défaut ou public), règle `frontendUrl`, les URL de retour de l'hôte local et les environnements de FabHome, FabTrack et PretGo, sans afficher le secret ; redémarrer les trois applications ensuite |
+| Brancher les applications | Enregistre l'émetteur OIDC saisi (local par défaut ou public), règle `frontendUrl`, les URL de retour de l'hôte local et les environnements de FabHome, FabTrack, PretGo, FabBoard et FabInventory, sans afficher le secret ; redémarrer les cinq applications ensuite |
 
 ## Realm et clients
 
@@ -347,14 +363,13 @@ tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
 réinitialisation du mot de passe de la console via l'API Admin n'a pas été
 exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
 
-Pour le branchement de FabHome, FabTrack et PretGo, le parcours OIDC complet
-est couvert par des tests simulés (faux fournisseur, sonde de mode) et les
-écrans de connexion des deux nouvelles applications ont été vérifiés dans les
-deux états (SSO et secours) sur un état simulé. **Aucun essai n'a été fait
-contre le vrai conteneur Keycloak de `servlefchr`** : la connexion réelle avec
-le compte `admin`, les retours de Keycloak vers
-`http://192.168.1.65:3001/oidc/callback` (FabHome),
-`http://192.168.1.65:5555/oidc/callback` (FabTrack) et
-`http://192.168.1.65:5000/oidc/callback` (PretGo), le rattachement de la fiche
-de l'Annuaire, l'attribution des étapes et prêts, et la bascule vers l'URL
-publique restent à tester sur la machine.
+Le parcours OIDC complet des cinq applications est couvert par des tests
+simulés (faux fournisseur, sonde de mode) et les écrans de connexion sont
+vérifiés dans les deux états (SSO et secours). L'essai réel sur `servlefchr`
+utilise les URL de retour locales des cinq applications
+(`http://192.168.1.65:3001/oidc/callback` pour FabHome,
+`:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour PretGo,
+`:5580/oidc/callback` pour FabBoard et `:5590/oidc/callback` pour FabInventory) ;
+il vérifie la connexion avec le compte `admin`, le rattachement de la fiche de
+l'Annuaire, l'attribution des étapes, prêts et checklists, et la bascule vers
+l'URL publique.

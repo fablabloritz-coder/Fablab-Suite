@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — FabBoard et FabInventory sur Keycloak via le socle OIDC commun (interface 2.65, helper v49)
+
+**Objectif** : terminer l'étape 3b du chantier SSO en branchant FabBoard et FabInventory sur le même socle Keycloak/OIDC que FabHome, FabTrack et PretGo, sur `beta` uniquement.
+
+**Fait**
+- Socle `fabsuite_core/oidc_routes.py` : endpoints de connexion et de déconnexion paramétrables (`login_endpoint` / `logout_endpoint`, défauts inchangés `fabsuite_admin.login` / `fabsuite_admin.logout`), recopié à l'identique dans les cinq copies `fabsuite_core` (contrat SHA256 vert).
+- FabBoard 3.42.0 : `routes/oidc.py` devient une enveloppe du socle commun (PKCE S256, `state`, `nonce`, session, déconnexion fournisseur, bandeau et connexion locale de secours) ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak. Aucune colonne d'auteur n'est inventée pour FabBoard.
+- FabInventory 2.24.0 : `oidc_routes.py` devient une enveloppe du socle commun avec les routes historiques `admin_login` / `admin_logout` ; la session reçoit `auth_epoch` et `last_activity`, l'audit `login_sso` est journalisé après ouverture de session, et les traces existantes (`created_by` / `created_by_identifiant`, journal d'audit) lisent l'auteur OIDC via `auteur_courant()`.
+- Helper et GUI : `fabsuite_keycloak.py` gère les cinq applications (`APPS_BRANCHES`, préfixes `FABBOARD_*` et `FABINVENTORY_*`, secrets par client) ; `fabsuite_health.OIDC_REQUIRED` demande les seize valeurs des cinq apps ; le bouton « Brancher les applications » branche les cinq apps en local et FabHome seul en mode Keycloak externe ; le formulaire de santé affiche les cinq apps sans jamais réafficher un secret. Interface v2.65, helper `2026-12-20-keycloak-v49`.
+- Composes et exemples d'environnement : fallbacks `${FABBOARD_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}` et `${FABINVENTORY_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}`, variables OIDC FabInventory ajoutées aux composes racine et autonome.
+- Documentation : `docs/KEYCLOAK.md`, `README.md`, `INSTALL_UBUNTU.md`, `FabHome/README.md`, `FabBoard/README.md`, `FabInventory/FabInventory/README.md` ; notes et changelogs FabBoard / FabInventory générés.
+
+**Vérifié**
+- FabBoard : 490 tests OK ; FabInventory : 55 modules de tests OK ; racine : `test_keycloak` (79 tests), `test_security_common`, contrat `fabsuite_core`, contrôles de notes et changelogs, `py_compile`, `node --check`, `git diff --check`. Les échecs locaux restants de `test_beta_channel` / `test_health_center` / `test_simple_setup` viennent de `bash` indisponible sous Windows (WSL), pas du diff.
+
+**Limites**
+- Les écrans de connexion et le bandeau « Mode secours » sont vérifiés par les tests Flask (client de test), pas dans un vrai navigateur.
+- Après fusion : déployer `~/fablab-suite-beta` sur `servlefchr`, lancer le branchement serveur des cinq applications, faire l'essai OIDC réel sur FabBoard et FabInventory avec un compte jetable supprimé ensuite, puis l'essai du mode secours ; ne pas toucher à `~/fablab-suite`.
+
 ## 2026-12-20 — Comptes Keycloak clairs dans le GUI (interface 2.62, helper v46)
 
 **Objectif** : après « Réparer » puis « Démarrer » sur `servlefchr`, la console s'ouvrait sur `http://192.168.1.65:8080` mais Steven ne pouvait pas s'y connecter : le GUI n'affichait que le mot de passe du compte partagé `admin` (realm `fabsuite`), alors que la console `master` demande le compte technique `kcadmin`, dont le mot de passe n'était que dans `~/fablab-suite/keycloak/config.json` sur le serveur.

@@ -47,9 +47,8 @@ APP_CONTAINERS = (
     ("fabinventory", "FabInventory"),
 )
 
-# FabHome, FabTrack et PretGo sont branchées sur Keycloak. Keycloak ne porte
-# aucun rôle : aucun groupe administrateur n'est requis. FabBoard et
-# FabInventory ne sont pas encore branchées.
+# Les cinq applications sont branchées sur Keycloak. Keycloak ne porte aucun
+# rôle : aucun groupe administrateur n'est requis.
 OIDC_REQUIRED = (
     "FABSUITE_OIDC_ISSUER",
     "FABHOME_OIDC_CLIENT_ID",
@@ -61,6 +60,12 @@ OIDC_REQUIRED = (
     "PRETGO_OIDC_CLIENT_ID",
     "PRETGO_OIDC_CLIENT_SECRET",
     "PRETGO_OIDC_REDIRECT_URL",
+    "FABBOARD_OIDC_CLIENT_ID",
+    "FABBOARD_OIDC_CLIENT_SECRET",
+    "FABBOARD_OIDC_REDIRECT_URL",
+    "FABINVENTORY_OIDC_CLIENT_ID",
+    "FABINVENTORY_OIDC_CLIENT_SECRET",
+    "FABINVENTORY_OIDC_REDIRECT_URL",
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")

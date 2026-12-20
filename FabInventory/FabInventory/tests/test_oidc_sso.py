@@ -231,7 +231,20 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         # la révoque pas et l'espace /admin répond.
         self.assertEqual(self.client.get("/admin/").status_code, 200)
 
+        # L'audit de connexion est écrit avec l'auteur issu de la session OIDC.
+        with app.app_context():
+            lignes = get_db().execute(
+                "SELECT username, identifiant, target_label, summary FROM audit_log "
+                "WHERE action = 'login_sso'"
+            ).fetchall()
+        self.assertEqual(len(lignes), 1)
+        self.assertEqual(lignes[0]["username"], "Alice Fablab")
+        self.assertEqual(lignes[0]["identifiant"], "utilisateur-1")
+        self.assertEqual(lignes[0]["target_label"], "utilisateur-1")
+        self.assertIn("FabDesk", lignes[0]["summary"])
+
     def test_identite_lue_par_current_identity(self):
+        from app import _auteur_trace
         from fabsuite_core.identity import current_identity
 
         self._activer_sso()
@@ -247,16 +260,26 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
 
             flask_session.update(self._session())
             identite = current_identity()
+            auteur = _auteur_trace()
         self.assertEqual(identite.source, "sso")
         self.assertEqual(identite.identifiant, "utilisateur-1")
         self.assertEqual(identite.nom, "Alice Fablab")
+        self.assertEqual(auteur, ("utilisateur-1", "Alice Fablab"))
 
     # ── Refus : jamais le formulaire local, jamais de boucle ───────────────
 
     def _refus(self, chemin="/oidc/callback?code=c&state=etat-ok"):
+        self._activer_sso()
+        sso_mode.definir_sonde(lambda config: True)
+        sso_mode.reinitialiser_cache()
+        sso_mode.etat_actuel(attendre=True)
         response = self.client.get(chemin)
-        self.assertEqual(response.status_code, 200)
-        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 302)
+        location = self._localiser(response)
+        self.assertIn("sso_error=", location)
+        page = self.client.get(location)
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
         self.assertIn("La connexion SSO n'a pas abouti", html)
         self.assertNotIn("<form", html)
         self.assertIn("/oidc/login", html)
@@ -293,13 +316,17 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self._faux_verificateur(_claims(nonce="autre-nonce"))
         self._refus()
 
-    def test_compte_hors_groupe_admin_refuse(self):
+    def test_compte_hors_groupe_admin_accepte(self):
+        # Keycloak ne porte aucun rôle : tout compte valide du realm ouvre la
+        # session, comme dans FabHome, FabTrack, PretGo et FabBoard.
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
         self._faux_verificateur(_claims(nonce="nonce-ok", groupes=()))
-        self._refus()
-        self.assertFalse(self._session().get("admin_logged_in"))
+        response = self.client.get("/oidc/callback?code=c&state=etat-ok")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin/")
+        self.assertTrue(self._session().get("admin_logged_in"))
 
     # ── Déconnexion ────────────────────────────────────────────────────────
 

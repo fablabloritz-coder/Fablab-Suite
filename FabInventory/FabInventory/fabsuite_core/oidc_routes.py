@@ -86,9 +86,9 @@ def _url_avec_nonce(url, nonce):
     return f"{url}{separateur}{urlencode({'nonce': nonce})}"
 
 
-def _refus(code):
+def _refus(code, login_endpoint="fabsuite_admin.login"):
     """Retour à la page de connexion avec un message fixe et lisible."""
-    return redirect(url_for("fabsuite_admin.login", sso_error=code))
+    return redirect(url_for(login_endpoint, sso_error=code))
 
 
 def _audit(event, **champs):
@@ -139,7 +139,7 @@ def _ouvrir_session(identite, extras=None):
     )
 
 
-def create_oidc_blueprint(*, app_label="", on_login=None):
+def create_oidc_blueprint(*, app_label="", on_login=None, login_endpoint="fabsuite_admin.login"):
     """Construit le plan OIDC commun pour une application.
 
     ``app_label`` ne sert qu'aux journaux. ``on_login`` reçoit l'identité
@@ -168,7 +168,7 @@ def create_oidc_blueprint(*, app_label="", on_login=None):
         url = oidc.url_autorisation(config, state, defi)
         if not url:
             logger.error("OIDC %s : URL d'autorisation indisponible", label)
-            return _refus("indisponible")
+            return _refus("indisponible", login_endpoint)
 
         session[_CLE_STATE] = state
         session[_CLE_NONCE] = nonce
@@ -194,29 +194,29 @@ def create_oidc_blueprint(*, app_label="", on_login=None):
         if request.args.get("error"):
             logger.warning("OIDC %s : connexion refusée par le fournisseur", label)
             _audit("oidc_login_refused", reason="fournisseur")
-            return _refus("refus")
+            return _refus("refus", login_endpoint)
 
         fourni = request.args.get("state", "")
         if not state or not fourni or not hmac.compare_digest(str(state), str(fourni)):
             logger.warning("OIDC %s : state absent ou invalide", label)
             _audit("oidc_login_refused", reason="state")
-            return _refus("state")
+            return _refus("state", login_endpoint)
 
         code = request.args.get("code", "")
         if not code or not verifier:
             logger.warning("OIDC %s : code d'autorisation manquant", label)
             _audit("oidc_login_refused", reason="code")
-            return _refus("refus")
+            return _refus("refus", login_endpoint)
 
         jetons = oidc.echanger_code(config, code, verifier)
         if jetons is None:
             _audit("oidc_login_refused", reason="echange")
-            return _refus("indisponible")
+            return _refus("indisponible", login_endpoint)
 
         revendications = oidc.verifier_id_token(config, jetons.id_token)
         if revendications is None:
             _audit("oidc_login_refused", reason="jeton")
-            return _refus("jeton")
+            return _refus("jeton", login_endpoint)
 
         jeton_nonce = revendications.get("nonce")
         if (
@@ -226,12 +226,12 @@ def create_oidc_blueprint(*, app_label="", on_login=None):
         ):
             logger.warning("OIDC %s : nonce absent ou invalide", label)
             _audit("oidc_login_refused", reason="nonce")
-            return _refus("nonce")
+            return _refus("nonce", login_endpoint)
 
         identite = oidc.identite_depuis_revendications(revendications, config)
         if identite is None:
             _audit("oidc_login_refused", reason="identite")
-            return _refus("jeton")
+            return _refus("jeton", login_endpoint)
         # Keycloak ne porte ni rôle ni droit : aucun groupe n'est exigé.
         identite["username"] = str(
             revendications.get("preferred_username") or ""
@@ -279,7 +279,9 @@ def _bloc_page_connexion():
 def _personnaliser_page_connexion(response):
     """Ajoute le bouton FabDesk à la page de connexion, SSO configuré seulement."""
     # GET et réaffichage après un échec de connexion locale (POST, statut 200).
-    if request.endpoint != "fabsuite_admin.login" or request.method not in ("GET", "POST"):
+    if request.endpoint != current_app.config.get(
+        "FABSUITE_OIDC_LOGIN_ENDPOINT", "fabsuite_admin.login"
+    ) or request.method not in ("GET", "POST"):
         return response
     if response.status_code != 200 or response.direct_passthrough:
         return response
@@ -306,7 +308,9 @@ def _deconnexion_vers_fournisseur(response):
     En mode secours, le fournisseur ne répond pas : la déconnexion locale
     reste locale et ne renvoie pas vers une adresse injoignable.
     """
-    if request.endpoint != "fabsuite_admin.logout":
+    if request.endpoint != current_app.config.get(
+        "FABSUITE_OIDC_LOGOUT_ENDPOINT", "fabsuite_admin.logout"
+    ):
         return response
     if response.status_code not in (301, 302, 303, 307, 308):
         return response
@@ -324,8 +328,27 @@ def _deconnexion_vers_fournisseur(response):
     return response
 
 
-def init_oidc_sso(app, *, app_label="", on_login=None):
-    """Enregistre le SSO après ``init_admin_auth`` (page et logout connus)."""
-    app.register_blueprint(create_oidc_blueprint(app_label=app_label, on_login=on_login))
+def init_oidc_sso(
+    app,
+    *,
+    app_label="",
+    on_login=None,
+    login_endpoint="fabsuite_admin.login",
+    logout_endpoint="fabsuite_admin.logout",
+):
+    """Enregistre le SSO après ``init_admin_auth`` (page et logout connus).
+
+    ``login_endpoint`` et ``logout_endpoint`` permettent à une application qui
+    garde ses routes historiques (FabInventory) de réutiliser le même socle.
+    """
+    app.config["FABSUITE_OIDC_LOGIN_ENDPOINT"] = login_endpoint
+    app.config["FABSUITE_OIDC_LOGOUT_ENDPOINT"] = logout_endpoint
+    app.register_blueprint(
+        create_oidc_blueprint(
+            app_label=app_label,
+            on_login=on_login,
+            login_endpoint=login_endpoint,
+        )
+    )
     app.after_request(_personnaliser_page_connexion)
     app.after_request(_deconnexion_vers_fournisseur)

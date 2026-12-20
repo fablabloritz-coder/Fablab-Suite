@@ -35,7 +35,7 @@
     {% if error %}
     <div class="alert alert-danger small">{{ error }}</div>
     {% endif %}
-    <form method="POST">
+    <form method="post">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url or '' }}">
       <div class="mb-3">

@@ -7194,7 +7194,9 @@ exit 0
                             "ok": False,
                             "error": "Applications à brancher invalides.",
                         }
-                    apps_valides = ("fabhome", "fabtrack", "pretgo")
+                    apps_valides = (
+                        "fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"
+                    )
                     apps = []
                     for valeur in apps_param:
                         app_id = str(valeur or "").strip().lower()
