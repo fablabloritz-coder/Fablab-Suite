@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Raccourci Bureau : lanceur sans BOM et erreur lisible (interface 2.60)
+
+**Objectif** : le clic sur le raccourci Bureau affichait une erreur rouge qui disparaissait aussitôt, juste après la fusion de la PR #448 (interface 2.59, cache 62, helper v45). Le lanceur venait d'ajouter `keycloak/docker-compose.keycloak.yml` dans les fichiers du cache ; l'hypothèse d'un chemin en sous-dossier était à vérifier.
+
+**Trouvé**
+- En reproduisant la commande exacte du raccourci (`[scriptblock]::Create((Invoke-RestMethod '.../beta/run_fabsuite_ssh.ps1')) -Branch beta -Update`) depuis ce poste Windows, l'erreur réelle est une erreur d'analyse PowerShell : `[string]$RepoOwner = ... L'expression d'affectation n'est pas valide`, lignes 2 à 4 du bloc `param`. Le fichier `run_fabsuite_ssh.ps1` sur `beta` commençait par un BOM UTF-8 (`EF BB BF`) ; `Invoke-RestMethod` le conserve dans la chaîne et `[scriptblock]::Create` ne reconnaît plus `param(`. Le même fichier sur `main` n'a pas de BOM.
+- Le téléchargement du fichier dans un sous-dossier du cache (`keycloak/docker-compose.keycloak.yml`), l'empreinte et le manifeste fonctionnent : une fois le script exécuté sans BOM, le cache passe en schéma 62, interface v2.59, 30 fichiers, et `keycloak/docker-compose.keycloak.yml` est bien présent. Le sous-dossier n'était pas la cause de l'erreur rouge.
+- La fenêtre du raccourci se ferme dès que le script échoue : le message rouge n'avait pas le temps d'être lu.
+
+**Fait**
+- `run_fabsuite_ssh.ps1` : BOM UTF-8 retiré (le fichier reste en ASCII pur ; `bêta` est construit avec `[char]0xEA` pour un affichage correct sous Windows PowerShell 5.1 sans BOM). Gestionnaire d'erreur `Show-ErreurLanceur` et `trap` : affiche `[ERREUR] <message>` en rouge puis attend « Appuie sur Entrée pour fermer » quand la sortie n'est pas redirigée ; les tests et appels automatiques ne sont jamais bloqués. Un code retour non nul de Python au lancement du GUI affiche le même message lisible avant de quitter avec ce code.
+- Tests `tests/test_launcher_cache_refresh.py` : fichier de sous-dossier effectivement téléchargé et déclaré dans le manifeste ; lancement fidèle du raccourci via `[scriptblock]::Create((Invoke-RestMethod ...))` ; message clair sans pause si le fichier du sous-dossier est absent ; code retour Python non nul (42) affiché par `[ERREUR]` sans pause en sortie redirigée ; contrôle que le lanceur n'a ni BOM ni caractère non ASCII. Exécutés ici sous Windows PowerShell 5.1 réel (11 tests OK) et sous `pwsh` en CI.
+- Interface `web/index.html` : v2.59 → v2.60 (20/12/2026). Schéma du cache inchangé (62), helper inchangé (v45), aucune des cinq applications modifiée, `main` non touchée.
+
+**Vérifié**
+- Reproduction de l'erreur exacte avant correction ; après correction, `run_fabsuite_ssh.ps1 -Branch beta -Update -RefreshOnly` remplit le cache réel en schéma 62 / v2.59 (puis v2.60 après fusion) avec le fichier `keycloak/docker-compose.keycloak.yml` ; tests sous Windows PowerShell 5.1 : `test_launcher_cache_refresh` 11 OK, `test_launcher_canal` + `test_launcher_cache_modules` 34 OK (1 ignoré), `test_simple_setup -k MiseEnRoute` 65 OK ; ruff et `py_compile`.
+
+**Limites**
+- La pause interactive n'a pas été vue dans une vraie fenêtre de raccourci : elle est testée par le code et par la sortie redirigée qui, elle, ne bloque pas. Le lancement réel du raccourci après fusion reste à confirmer par Steven.
+
 ## 2026-12-20 — Keycloak s'installe depuis son propre compose (interface 2.59)
 
 **Objectif** : le clic « Installer » de la carte Keycloak échouait sur le serveur avec « no such service: keycloak-db ». La carte lançait `docker compose ... up keycloak keycloak-db` dans le dossier de la suite installée, dont le `docker-compose.yml` stable ne contient pas ces services (ajoutés seulement sur la bêta). Le module était bien copié, mais le fichier Docker de la cible ne connaissait pas ces services.

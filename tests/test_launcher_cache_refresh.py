@@ -35,6 +35,11 @@ class _Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def guess_type(self, path):
+        if str(path).endswith(".ps1"):
+            return "text/plain"
+        return super().guess_type(path)
+
 
 def index_html(version, extra=""):
     return (
@@ -108,7 +113,7 @@ class RafraichissementCacheTest(unittest.TestCase):
     def base(self, canal):
         return f"http://127.0.0.1:{self.port}/{canal}"
 
-    def lancer(self, canal="main", base=None, update=True):
+    def lancer(self, canal="main", base=None, update=True, exiger_succes=True):
         branche = "beta" if canal == "beta" else "main"
         commande = [
             PWSH,
@@ -135,9 +140,10 @@ class RafraichissementCacheTest(unittest.TestCase):
             timeout=120,
             env=env,
         )
-        self.assertEqual(
-            resultat.returncode, 0, resultat.stdout + resultat.stderr
-        )
+        if exiger_succes:
+            self.assertEqual(
+                resultat.returncode, 0, resultat.stdout + resultat.stderr
+            )
         return resultat
 
     def manifeste(self):
@@ -219,6 +225,103 @@ class RafraichissementCacheTest(unittest.TestCase):
             (self.cache / "web" / "index.html").read_text(encoding="utf-8"),
         )
 
+    def test_fichier_dans_sous_dossier_du_cache_est_telecharge(self):
+        resultat = self.lancer("beta")
+        self.assertIn(
+            "Telechargement: keycloak/docker-compose.keycloak.yml", resultat.stdout
+        )
+        chemin = self.cache / "keycloak" / "docker-compose.keycloak.yml"
+        self.assertTrue(chemin.is_file())
+        self.assertEqual(
+            chemin.read_text(encoding="utf-8"),
+            "beta:keycloak/docker-compose.keycloak.yml\n",
+        )
+        self.assertEqual(self.manifeste()["schema_version"], 62)
+        self.assertEqual(self.manifeste()["file_count"], len(self.fichiers))
+
+    def test_raccourci_scriptblock_accepte_le_lanceur_sans_bom(self):
+        # Le raccourci Bureau execute le script brut via [scriptblock]::Create.
+        # Un BOM UTF-8 au debut du script casse le bloc param : ce test suit
+        # exactement ce chemin, sans passer par -File.
+        self.ecrire_fichier(
+            "beta", "run_fabsuite_ssh.ps1", SCRIPT.read_text(encoding="utf-8")
+        )
+        url = f"{self.base('beta')}/run_fabsuite_ssh.ps1"
+        commande = [
+            PWSH,
+            "-NoProfile",
+            "-Command",
+            (
+                f"& ([scriptblock]::Create((Invoke-RestMethod '{url}'))) "
+                f"-Branch beta -RawBase '{self.base('beta')}' -Update -RefreshOnly"
+            ),
+        ]
+        env = os.environ.copy()
+        env["LOCALAPPDATA"] = str(self.localappdata)
+        env["PATH"] = ""
+        resultat = subprocess.run(
+            commande,
+            cwd=str(self.tmp),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        self.assertEqual(
+            resultat.returncode, 0, resultat.stdout + resultat.stderr
+        )
+        self.assertTrue(
+            (self.cache / "keycloak" / "docker-compose.keycloak.yml").is_file()
+        )
+        self.assertEqual(self.manifeste()["schema_version"], 62)
+
+    @unittest.skipIf(os.name == "nt", "script python factice POSIX")
+    def test_code_retour_python_non_nul_affiche_erreur_sans_pause(self):
+        self.lancer("beta")
+        fakebin = self.tmp / "fakebin"
+        fakebin.mkdir()
+        faux_python = fakebin / "python"
+        faux_python.write_text("#!/bin/sh\nexit 42\n", encoding="utf-8")
+        faux_python.chmod(0o755)
+        env = os.environ.copy()
+        env["LOCALAPPDATA"] = str(self.localappdata)
+        env["PATH"] = str(fakebin)
+        commande = [
+            PWSH,
+            "-NoProfile",
+            "-File",
+            str(SCRIPT),
+            "-Branch",
+            "beta",
+            "-RawBase",
+            self.base("beta"),
+            "-Update",
+        ]
+        resultat = subprocess.run(
+            commande,
+            cwd=str(self.tmp),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        self.assertEqual(resultat.returncode, 42)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertIn("[ERREUR]", sortie)
+        self.assertIn("code 42", sortie)
+        self.assertNotIn("Appuie sur Entree", sortie)
+
+    def test_fichier_sous_dossier_absent_message_clair_sans_pause(self):
+        (self.webroot / "beta" / "keycloak" / "docker-compose.keycloak.yml").unlink()
+        resultat = self.lancer("beta", exiger_succes=False)
+        self.assertNotEqual(resultat.returncode, 0)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertIn("[ERREUR]", sortie)
+        self.assertIn("keycloak/docker-compose.keycloak.yml", sortie)
+        self.assertIn("telechargement impossible", sortie)
+        # Sortie redirigee : le lanceur ne doit jamais attendre une touche.
+        self.assertNotIn("Appuie sur Entree", sortie)
+
     def test_verification_distante_impossible_garde_le_cache(self):
         self.lancer("beta")
         avant = self.manifeste()
@@ -230,6 +333,23 @@ class RafraichissementCacheTest(unittest.TestCase):
         self.assertIn("Verification distante impossible", resultat.stdout)
         self.assertNotIn("Mise a jour du cache GUI", resultat.stdout)
         self.assertEqual(self.manifeste(), avant)
+
+
+class LanceurSansBomTest(unittest.TestCase):
+    def test_lanceur_sans_bom_et_ascii_pour_scriptblock(self):
+        raw = SCRIPT.read_bytes()
+        self.assertFalse(
+            raw.startswith(b"\xef\xbb\xbf"),
+            "Le lanceur ne doit pas commencer par un BOM UTF-8 : "
+            "[scriptblock]::Create casse alors le bloc param.",
+        )
+        raw.decode("ascii")
+        texte = raw.decode("utf-8")
+        self.assertIn("Show-ErreurLanceur", texte)
+        self.assertIn("Le GUI s'est arrete", texte)
+        self.assertIn("trap {", texte)
+        self.assertIn("[Console]::IsOutputRedirected", texte)
+        self.assertIn("Read-Host", texte)
 
 
 if __name__ == "__main__":
