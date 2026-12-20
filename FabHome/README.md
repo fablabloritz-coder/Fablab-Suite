@@ -230,7 +230,7 @@ Répertoire de référence des humains de la FabLab Suite, réservé aux adminis
 - **Fiches** : une ligne par personne avec identifiant stable `h-0001`, `h-0002`... jamais réutilisé ni modifié. Une fiche n'est jamais supprimée : un départ passe en `archive`.
 - **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`. Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
 - **Types** : table `annuaire_types` avec un code stable et un libellé modifiable (ajout et renommage dans `/annuaire/types`). Types initiaux : `eleve`, `enseignant`, `personnel`, `externe`, `responsable` (Responsable, parents d'élèves), `preparateur` (Préparateur, fabmanagers). La migration ajoute les types manquants sans toucher aux types existants ni aux libellés renommés. Pour l'import, les anciens noms `parent` et `fabmanager` correspondent à `responsable` et `preparateur` si aucun type ne porte déjà ce code ou ce libellé ; les fichiers déjà importés gardent leur type.
-- **Année scolaire** : une seule année active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. La date de début est réglable (1er septembre par défaut) et la date de fin en découle (la veille de cette date l'année suivante, soit le 31 août par défaut). Le changement d'année est automatique à cette date et une date mal réglée se corrige dans les deux sens. Aucune fiche n'est archivée automatiquement : l'archivage reste coché et validé par l'admin. Un rappel discret de rentrée s'affiche à partir de la date de début ; il peut être masqué pour l'année et revient à la rentrée suivante. L'année n'est pas une colonne du CSV.
+- **Année scolaire** : une seule année active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. La date de début est réglable (1er septembre par défaut) et la date de fin en découle (la veille de cette date l'année suivante, soit le 31 août par défaut). Le changement d'année est automatique à cette date et une date mal réglée se corrige dans les deux sens. Aucune fiche n'est archivée automatiquement : l'archivage reste coché et validé par l'admin. Un rappel discret de rentrée s'affiche à partir de la date de début ; il peut être acquitté pour l'année sans aucun import CSV et revient à la rentrée suivante. Une case à cocher sur `/annuaire/annee` active ou désactive ce rappel pour tout l'Annuaire (réglage gardé en base, activé par défaut) : décoché, le bandeau ne s'affiche plus ; réactivé, il revient si l'année active n'est pas acquittée. L'année n'est pas une colonne du CSV.
 - **Import CSV** (`/annuaire/import`) : séparateur point-virgule ou virgule détecté, UTF-8, en-tête complet. Essai à blanc sans aucune écriture, rapport ligne par ligne, puis validation. Arrivées, changements, départs proposés en archive, conflits à trancher ; blocages : en-tête manquant/renommé, nom vide, `acces` ou `statut` hors liste, type inconnu. Gabarit téléchargeable (`/annuaire/import/gabarit`) : en-tête complet et un exemple par type configuré, mis à jour à chaque ajout ou renommage de type ; réimporté tel quel, il passe l'essai à blanc.
 - **Lecture par les autres apps (à brancher plus tard)** : `annuaire.get_humains_for_apps()` ou `GET /api/annuaire/humains`. Recopier `type_code` et `type_libelle` dans les journaux/prêts pour garder le type de l'époque en cas de renommage.
 
@@ -308,6 +308,15 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.48.0 — 2026-12-20
+
+#### Annuaire : rappel de rentrée réglable et acquittement sans import
+
+- Rappel de rentrée : l'acquittement pour l'année active ne demande aucun import CSV et l'Annuaire reste entièrement utilisable ; un test verrouille ce fonctionnement.
+- Case à cocher sur /annuaire/annee pour activer ou désactiver le rappel de rentrée. Réglage gardé en base avec les autres réglages de l'Annuaire, activé par défaut : décoché, le bandeau ne s'affiche plus ; réactivé, il revient si l'année active n'est pas acquittée.
+
+---
 
 ### v1.47.0 — 2026-12-20
 

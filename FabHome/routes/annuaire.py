@@ -211,6 +211,13 @@ def annee():
             return redirect(url_for(
                 'annuaire.annee',
                 ok='Rappel de rentrée réaffiché.'))
+        elif action == 'rappel_reglage':
+            enabled = '1' in request.form.getlist('rappel_actif')
+            annuaire.set_reminder_enabled(enabled)
+            return redirect(url_for(
+                'annuaire.annee',
+                ok='Rappel de rentrée activé.' if enabled
+                else 'Rappel de rentrée désactivé.'))
         else:
             error = 'Action inconnue.'
     return render_template(

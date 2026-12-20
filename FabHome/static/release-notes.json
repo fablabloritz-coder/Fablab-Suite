@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.48.0",
+      "date": "2026-12-20",
+      "title": "Annuaire : rappel de rentrée réglable et acquittement sans import",
+      "notes": [
+        "Rappel de rentrée : l'acquittement pour l'année active ne demande aucun import CSV et l'Annuaire reste entièrement utilisable ; un test verrouille ce fonctionnement.",
+        "Case à cocher sur /annuaire/annee pour activer ou désactiver le rappel de rentrée. Réglage gardé en base avec les autres réglages de l'Annuaire, activé par défaut : décoché, le bandeau ne s'affiche plus ; réactivé, il revient si l'année active n'est pas acquittée."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.48.0"
+    },
+    {
       "version": "1.47.0",
       "date": "2026-12-20",
       "title": "Annuaire : carte d'accès, nouveaux types, année automatique et gabarit CSV",
@@ -10,8 +20,7 @@
         "Année scolaire automatique : date de début réglable (1er septembre par défaut), date de fin calculée (31 août par défaut), changement automatique sans bouton « Passer à », correction dans les deux sens, historique conservé et archivage uniquement manuel et validé.",
         "Rappel de rentrée discret et non bloquant à partir de la date de début, masquable pour l'année active et de retour à la rentrée suivante.",
         "Import CSV : gabarit dynamique téléchargeable qui suit les types configurés (en-tête et exemple par type, dont Responsable et Préparateur) ; réimporté tel quel, il passe l'essai à blanc."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.47.0"
+      ]
     },
     {
       "version": "1.46.0",
