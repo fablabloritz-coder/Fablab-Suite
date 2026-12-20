@@ -349,6 +349,18 @@ def _origine_application(uri: str) -> str:
     return f"{parties.scheme}://{parties.netloc}/"
 
 
+def _origines_depuis_uris(uris) -> list[str]:
+    """Origines dédupliquées d'une liste d'URL (retour ou déconnexion)."""
+    origines: list[str] = []
+    for uri in uris or []:
+        if not isinstance(uri, str):
+            continue
+        origine = _origine_application(uri)
+        if origine and origine not in origines:
+            origines.append(origine)
+    return origines
+
+
 def urls_deconnexion(env: dict[str, str]) -> dict[str, list[str]]:
     """URL de retour après déconnexion fournisseur, par client.
 
@@ -357,12 +369,7 @@ def urls_deconnexion(env: dict[str, str]) -> dict[str, list[str]]:
     """
     resultat: dict[str, list[str]] = {}
     for app_id, uris in urls_retour(env).items():
-        origines: list[str] = []
-        for uri in uris:
-            origine = _origine_application(uri)
-            if origine and origine not in origines:
-                origines.append(origine)
-        resultat[app_id] = origines
+        resultat[app_id] = _origines_depuis_uris(uris)
     return resultat
 
 
@@ -988,10 +995,16 @@ class GestionnaireKeycloak:
                 if isinstance(uri, str) and uri and uri not in uris:
                     uris.append(uri)
             client["redirect_uris"] = uris
+            # Les origines déjà déclarées (URL de retour, par exemple les
+            # ports bêta quand le Keycloak est partagé avec le stable) restent
+            # autorisées après déconnexion, en plus de l'environnement courant.
             deconnexion = list(attendus_deconnexion[app_id])
-            for uri in client.get("post_logout_redirect_uris") or []:
-                if isinstance(uri, str) and uri and uri not in deconnexion:
-                    deconnexion.append(uri)
+            for origine in _origines_depuis_uris(
+                list(client.get("redirect_uris") or [])
+                + list(client.get("post_logout_redirect_uris") or [])
+            ):
+                if origine not in deconnexion:
+                    deconnexion.append(origine)
             client["post_logout_redirect_uris"] = deconnexion
         config["shared_admin"] = {
             "username": ADMIN_PARTAGE,
@@ -1110,9 +1123,14 @@ class GestionnaireKeycloak:
         for app_id, _, _ in APP_PORTS:
             client = (config.get("clients") or {}).get(app_id) or {}
             client_id = client.get("client_id") or app_id
-            deconnexion = client.get("post_logout_redirect_uris") or (
-                urls_deconnexion(self.env()).get(app_id) or []
-            )
+            deconnexion = list(client.get("post_logout_redirect_uris") or [])
+            for origine in _origines_depuis_uris(
+                list(client.get("redirect_uris") or [])
+            ):
+                if origine not in deconnexion:
+                    deconnexion.append(origine)
+            if not deconnexion:
+                deconnexion = urls_deconnexion(self.env()).get(app_id, [])
             payload = {
                 "clientId": client_id,
                 "enabled": True,
