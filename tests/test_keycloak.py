@@ -467,6 +467,31 @@ class EtatActionsTests(BaseTests):
             attributs.get("post.logout.redirect.uris", "").split("##"),
         )
 
+    def test_reparation_garde_les_origines_beta_deja_declarees(self):
+        self.installer()
+        # Keycloak partagé avec le stable : les redirect_uris bêta sont déjà
+        # présentes, mais l'environnement lu (celui du stable) ne les connaît
+        # pas. Réparer doit garder leurs origines pour la déconnexion.
+        config = self.gestion.charger_config()
+        config["clients"]["fabhome"]["redirect_uris"].append(
+            "http://192.168.1.65:3101/oidc/callback"
+        )
+        config["clients"]["fabhome"].pop("post_logout_redirect_uris", None)
+        self.gestion.sauver_config(config)
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse["ok"])
+        attributs = self.http.clients["fabhome"]["attributes"]
+        uris = attributs.get("post.logout.redirect.uris", "").split("##")
+        self.assertIn("http://192.168.1.65:3101/", uris)
+        self.assertIn("https://fabhome.lycee.example/", uris)
+        self.assertIn(
+            "http://192.168.1.65:3101/",
+            self.gestion.charger_config()["clients"]["fabhome"][
+                "post_logout_redirect_uris"
+            ],
+        )
+
     def test_reparation_reapplique_config_console_et_garde_issuer(self):
         self.installer()
         ancien = self.gestion.compose_file.read_text(encoding="utf-8")
