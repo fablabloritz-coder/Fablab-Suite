@@ -2,7 +2,7 @@
 
 Toute la mécanique OIDC vit dans ``fabsuite_core/oidc_routes.py``, identique
 dans les cinq applications. Ce fichier ne fait que rattacher, en lecture seule,
-la fiche de l'Annuaire dont le courriel correspond au compte Keycloak.
+la fiche de l'Annuaire liée à l'identifiant stable (sub) du compte Keycloak.
 """
 
 import logging
@@ -13,21 +13,31 @@ from fabsuite_core.oidc_routes import init_oidc_sso as _init_oidc_sso
 logger = logging.getLogger(__name__)
 
 
+def _sans_fiche():
+    """Marqueurs de session : compte Keycloak sans personne rattachée."""
+    return {
+        "oidc_annuaire_rattache": False,
+        "oidc_profil": "",
+        "oidc_profil_nom": "",
+    }
+
+
 def _rattacher_annuaire(identite, revendications):
-    """Lit la fiche Annuaire liée au courriel ; aucun droit n'est écrit."""
+    """Lit la fiche Annuaire liée au sub du compte ; aucun droit n'est écrit."""
     try:
         import annuaire
 
-        fiche = annuaire.find_humain_pour_compte_keycloak(identite.get("email"))
+        fiche = annuaire.find_humain_pour_compte_keycloak(identite.get("sub"))
     except Exception:
         logger.warning("OIDC FabHome : rattachement Annuaire indisponible", exc_info=True)
-        return None
+        return _sans_fiche()
     if not fiche:
-        return None
+        return _sans_fiche()
     return {
         "oidc_fiche_id": fiche.get("id"),
         "oidc_profil": fiche.get("profil_code") or "",
         "oidc_profil_nom": fiche.get("profil_nom") or "",
+        "oidc_annuaire_rattache": True,
     }
 
 

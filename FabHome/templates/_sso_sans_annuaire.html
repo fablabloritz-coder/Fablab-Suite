@@ -1,0 +1,7 @@
+{% if sso_sans_annuaire %}
+<div class="alert alert-warning mx-3 mt-3" role="alert" data-sso-sans-annuaire>
+    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <strong>Compte Keycloak sans personne rattachée : aucun profil, aucun droit.</strong>
+    Ce compte n'est lié à aucune personne de l'Annuaire. Demandez à un administrateur de faire le rattachement dans l'Annuaire ; le compte local de secours reste disponible si Keycloak ne répond pas.
+</div>
+{% endif %}

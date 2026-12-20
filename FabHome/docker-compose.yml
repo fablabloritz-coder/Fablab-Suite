@@ -11,6 +11,9 @@ services:
       - ${FABHOME_DATA_PATH:-./data}:/app/data
       - ${FABHOME_ICONS_PATH:-./icons}:/app/static/icons
       - ${FABSUITE_ADMIN_DIR:-../suite-admin}:/suite-admin
+      # Configuration Keycloak en lecture seule (config.json 0600 cote hote) :
+      # FabHome lit la liste des comptes via l'API Admin, sans jamais ecrire.
+      - ${FABSUITE_KEYCLOAK_DIR:-../keycloak}:/keycloak:ro
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
@@ -57,6 +60,13 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${FABHOME_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # Comptes Keycloak en lecture seule (API Admin). Mode simule pour les
+      # tests et le developpement sans vrai Keycloak.
+      FABSUITE_KEYCLOAK_CONFIG: /keycloak/config.json
+      FABSUITE_KEYCLOAK_COMPTES_MODE: ${FABSUITE_KEYCLOAK_COMPTES_MODE:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER:-}
+      FABSUITE_KEYCLOAK_TIMEOUT: ${FABSUITE_KEYCLOAK_TIMEOUT:-3}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

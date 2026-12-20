@@ -33,12 +33,13 @@ URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
 
-def _claims(nonce="nonce-ok", groupes=()):
+def _claims(nonce="nonce-ok", groupes=(), sub="utilisateur-1",
+            username="alice", email="alice@example.org"):
     return {
-        "sub": "utilisateur-1",
+        "sub": sub,
         "name": "Alice Fablab",
-        "preferred_username": "alice",
-        "email": "alice@example.org",
+        "preferred_username": username,
+        "email": email,
         "groups": list(groupes),
         "nonce": nonce,
     }
@@ -395,7 +396,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertNotIn("oidc_fiche_id", session)
 
-    def test_callback_rattache_la_fiche_annuaire_par_courriel_en_lecture_seule(self):
+    def test_callback_rattache_la_fiche_annuaire_par_compte_en_lecture_seule(self):
         self._activer_sso()
         human_id, errors = self.annuaire.create_humain(
             {
@@ -412,9 +413,12 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         profil_code = profils[0]["code"] if profils else ""
         if profil_code:
             self.annuaire.set_human_profil(human_id, profil_code)
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                human_id, "sub-rattache", "alice"), "")
         self._preparer_callback()
         self._faux_echange()
-        self._faux_verificateur(_claims())
+        self._faux_verificateur(_claims(sub="sub-rattache"))
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
@@ -422,10 +426,12 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         session = self._session()
         self.assertEqual(session["oidc_fiche_id"], human_id)
         self.assertEqual(session["oidc_profil"], profil_code)
+        self.assertTrue(session["oidc_annuaire_rattache"])
         # La fiche et ses droits n'ont pas été modifiés par la connexion.
         fiche = self.annuaire.get_humain(human_id)
         self.assertEqual(fiche["courriel"], "ALICE@example.org")
         self.assertEqual(fiche["profil_code"], profil_code)
+        self.assertEqual(fiche["keycloak_sub"], "sub-rattache")
 
     def test_courriel_partage_ne_rattache_aucune_fiche(self):
         self._activer_sso()
@@ -446,7 +452,45 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
         self.assertEqual(self._localiser(response), "/admin")
-        self.assertNotIn("oidc_fiche_id", self._session())
+        session = self._session()
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertEqual(session.get("oidc_profil"), "")
+        self.assertFalse(session.get("oidc_annuaire_rattache"))
+
+    def test_compte_sans_personne_rattachee_n_a_ni_profil_ni_droit_et_avertit(self):
+        self._activer_sso()
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Fablab",
+                "prenom": "Alice",
+                "courriel": "alice@example.org",
+                "type": "enseignant",
+                "acces": "sso",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        self.annuaire.set_human_profil(human_id, "administrateur")
+        # Même avec un courriel identique, aucun rattachement implicite :
+        # seul un compte explicitement lié par son sub donne un profil.
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(
+            sub="compte-sans-personne", username="alice"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertEqual(session.get("oidc_profil"), "")
+        self.assertFalse(session.get("oidc_annuaire_rattache"))
+        page = self.client.get("/annuaire")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("data-sso-sans-annuaire", texte)
+        self.assertIn("aucun profil, aucun droit", texte.lower())
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()

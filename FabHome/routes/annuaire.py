@@ -8,15 +8,20 @@ garde administrateur, à adapter lors du branchement inter-apps).
 
 from __future__ import annotations
 
+import logging
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 import annuaire
+import keycloak_comptes
 import models
 from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 from routes.launcher import _theme, _theme_preference
 
 bp = Blueprint('annuaire', __name__)
+logger = logging.getLogger(__name__)
 
 
 def _current_year():
@@ -41,6 +46,84 @@ def _base_context(**extra):
     }
     context.update(extra)
     return context
+
+
+def _etat_comptes_keycloak(force=False):
+    """Liste Keycloak + état des rattachements, sans jamais bloquer l'écran."""
+    try:
+        etat = keycloak_comptes.lire_comptes(force=force)
+    except Exception:
+        logger.warning(
+            "Annuaire : lecture des comptes Keycloak impossible", exc_info=True)
+        etat = {
+            'etat': 'indisponible',
+            'comptes': [],
+            'message': keycloak_comptes.MESSAGE_INJOIGNABLE,
+            'modifiable': False,
+            'source': '',
+        }
+    etat = dict(etat)
+    humains = annuaire.list_humains()
+    par_sub = {h.get('keycloak_sub'): h for h in humains
+               if h.get('keycloak_sub')}
+    comptes = []
+    for brut in etat.get('comptes') or []:
+        compte = dict(brut)
+        lien = par_sub.get(compte.get('sub'))
+        compte['rattache_id'] = lien['id'] if lien else ''
+        compte['rattache_nom'] = (
+            f"{lien['nom']} {lien['prenom']}".strip() if lien else '')
+        comptes.append(compte)
+    etat['comptes'] = comptes
+    etat['sans_personne'] = (
+        [c for c in comptes if not c['rattache_id']]
+        if etat.get('etat') == 'ok' else [])
+    return etat
+
+
+def _compte_depuis_saisie(comptes, saisie):
+    cible = str(saisie or '').strip()
+    if not cible:
+        return None
+    cible_fold = cible.casefold()
+    for compte in comptes or ():
+        if (compte.get('sub') == cible
+                or str(compte.get('username') or '').casefold() == cible_fold):
+            return compte
+    return None
+
+
+def _next_annuaire():
+    """Destination interne après un rattachement (jamais une URL externe)."""
+    candidat = (request.form.get('next') or '').strip()
+    if (not candidat or '\\' in candidat or '//' in candidat
+            or not (candidat == '/annuaire'
+                    or candidat.startswith('/annuaire/'))):
+        return url_for('annuaire.index')
+    parties = urlsplit(candidat)
+    if parties.scheme or parties.netloc:
+        return url_for('annuaire.index')
+    return candidat
+
+
+def _redirect_annuaire(next_url, cle, message):
+    parties = urlsplit(next_url)
+    query = [(k, v) for k, v in parse_qsl(
+        parties.query, keep_blank_values=True) if k != cle]
+    query.append((cle, message))
+    cible = urlunsplit((
+        '', '', parties.path or url_for('annuaire.index'),
+        urlencode(query), ''))
+    return redirect(cible)
+
+
+def _sections_droits(details):
+    sections = []
+    for droit in details:
+        if not sections or sections[-1]['nom'] != droit['section_nom']:
+            sections.append({'nom': droit['section_nom'], 'actions': []})
+        sections[-1]['actions'].append(droit)
+    return sections
 
 
 def _form_values(source, human=None):
@@ -80,7 +163,10 @@ def index():
             counts=annuaire.count_humains_by_status(),
             filters={'q': q, 'type': type_code, 'classe': classe,
                      'statut': statut},
+            comptes_keycloak=_etat_comptes_keycloak(),
+            next_url=request.full_path.rstrip('?'),
             message=(request.args.get('ok') or '').strip(),
+            error=(request.args.get('err') or '').strip(),
         ))
 
 
@@ -90,12 +176,76 @@ def detail(human_id):
     human = annuaire.get_humain(human_id)
     if not human:
         abort(404)
+    etat_comptes = _etat_comptes_keycloak()
+    compte_trouve = None
+    if human.get('keycloak_sub') and etat_comptes.get('etat') == 'ok':
+        compte_trouve = next(
+            (c for c in etat_comptes.get('comptes') or []
+             if c.get('sub') == human.get('keycloak_sub')), None)
+    compte_absent = (bool(human.get('keycloak_sub'))
+                     and etat_comptes.get('etat') == 'ok'
+                     and compte_trouve is None)
+    details_droits = annuaire.get_human_rights_details(human_id)
     return render_template(
         'annuaire_fiche.html',
         **_base_context(
             human=human,
+            droits_humain=details_droits,
+            sections_droits=_sections_droits(details_droits),
+            comptes_keycloak=etat_comptes,
+            compte_keycloak_absent=compte_absent,
+            next_url=request.path,
             message=(request.args.get('ok') or '').strip(),
+            error=(request.args.get('err') or '').strip(),
         ))
+
+
+@bp.route('/annuaire/personne/<human_id>/compte-keycloak', methods=['POST'])
+@admin_required
+def compte_keycloak(human_id):
+    """Rattache ou détache le compte Keycloak d'une fiche (jamais Keycloak)."""
+    human = annuaire.get_humain(human_id)
+    if not human:
+        abort(404)
+    action = (request.form.get('action') or '').strip()
+    next_url = _next_annuaire()
+    etat = _etat_comptes_keycloak(force=True)
+    if etat.get('etat') != 'ok' or not etat.get('modifiable'):
+        return _redirect_annuaire(
+            next_url, 'err',
+            "Keycloak injoignable : le rattachement et le détachement sont "
+            "désactivés. Aucune modification n'a été enregistrée.")
+    nom = f"{human['nom']} {human['prenom']}".strip()
+    if action == 'rattacher':
+        compte = _compte_depuis_saisie(
+            etat.get('comptes') or [], request.form.get('compte', ''))
+        if not compte:
+            return _redirect_annuaire(
+                next_url, 'err',
+                'Compte Keycloak introuvable : choisissez un compte dans '
+                'la liste.')
+        erreur = annuaire.set_human_compte_keycloak(
+            human_id, compte.get('sub', ''), compte.get('username', ''))
+        if erreur:
+            return _redirect_annuaire(next_url, 'err', erreur)
+        return _redirect_annuaire(
+            next_url, 'ok',
+            f"Compte Keycloak « {compte.get('username', '')} » rattaché à "
+            f"{nom}. Le profil et les droits de la personne n'ont pas été "
+            "modifiés.")
+    if action == 'detacher':
+        if not human.get('keycloak_sub'):
+            return _redirect_annuaire(
+                next_url, 'err',
+                'Aucun compte Keycloak rattaché à cette personne.')
+        erreur = annuaire.set_human_compte_keycloak(human_id, '', '')
+        if erreur:
+            return _redirect_annuaire(next_url, 'err', erreur)
+        return _redirect_annuaire(
+            next_url, 'ok',
+            "Compte Keycloak détaché : cette personne n'a plus de compte "
+            "SSO rattaché. Son profil et ses droits ne changent pas.")
+    return _redirect_annuaire(next_url, 'err', 'Action inconnue.')
 
 
 @bp.route('/annuaire/ajouter', methods=['GET', 'POST'])
@@ -468,9 +618,13 @@ def api_humain_droits(human_id):
     human = annuaire.get_humain(human_id)
     if not human:
         return jsonify(error='Fiche introuvable'), 404
+    details = annuaire.get_human_rights_details(human_id)
     return jsonify(
         humain_id=human_id,
         profil_code=human.get('profil_code') or '',
         profil_nom=human.get('profil_nom') or '',
         droits=annuaire.get_human_rights(human_id),
+        droits_details=details,
+        keycloak_sub=human.get('keycloak_sub') or '',
+        keycloak_username=human.get('keycloak_username') or '',
     )

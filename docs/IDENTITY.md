@@ -169,7 +169,8 @@ logique d'environnement que le reste de la suite. Pour FabHome, FabTrack, PretGo
 FabBoard et FabInventory, les cinq applications branchées sur Keycloak,
 `..._ADMIN_GROUP` est vide : Keycloak ne porte aucun rôle et tout compte du
 realm ouvre la session ; pour FabHome, la fiche et le profil de l'Annuaire sont
-rattachés en lecture seule par courriel, FabInventory trace l'auteur de ses
+rattachés en lecture seule par le compte Keycloak explicitement lié (`sub`), un
+compte sans personne rattachée n'ayant ni profil ni droit ; FabInventory trace l'auteur de ses
 écritures et de son audit depuis la session (`sub` et nom affiché), et le
 compte local reste le secours quand le fournisseur ne répond pas. Les règles
 OIDC elles-mêmes vivent dans un seul module partagé,

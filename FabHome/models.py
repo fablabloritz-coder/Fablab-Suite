@@ -18,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026122002
+FABHOME_SCHEMA_VERSION = 2026122003
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -232,6 +232,8 @@ def init_db():
             telephone   TEXT NOT NULL DEFAULT '',
             note        TEXT NOT NULL DEFAULT '',
             profil_code TEXT NOT NULL DEFAULT '',
+            keycloak_sub TEXT NOT NULL DEFAULT '',
+            keycloak_username TEXT NOT NULL DEFAULT '',
             cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (type_code) REFERENCES annuaire_types(code)
@@ -589,6 +591,24 @@ def init_db():
             "TEXT NOT NULL DEFAULT ''")
     conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_humains_profil '
                  'ON annuaire_humains(profil_code)')
+    # Rattachement au compte Keycloak : l'identifiant stable (sub) est unique
+    # parmi les fiches rattachées ; un compte ne pointe jamais sur deux
+    # personnes. Les chaînes vides (personnes sans compte) restent libres.
+    if 'keycloak_sub' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN keycloak_sub "
+            "TEXT NOT NULL DEFAULT ''")
+    if 'keycloak_username' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN keycloak_username "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_annuaire_humains_keycloak_username '
+        'ON annuaire_humains(keycloak_username)')
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS '
+        'idx_annuaire_humains_keycloak_sub_unique '
+        "ON annuaire_humains(keycloak_sub) WHERE keycloak_sub <> ''")
     conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_profils_droits_action '
                  'ON annuaire_profils_droits(action)')
     if not conn.execute(
