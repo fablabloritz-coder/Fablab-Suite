@@ -129,7 +129,7 @@ Examples:
   ./fabsuite-ubuntu.sh keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password
   ./fabsuite-ubuntu.sh keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs
   ./fabsuite-ubuntu.sh keycloak-external --url URL --realm REALM --client-id ID --secret-stdin
-  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://192.168.1.65:8080/realms/fabsuite
+  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://<hote>:8080/realms/fabsuite
   ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
