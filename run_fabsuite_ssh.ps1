@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$RepoOwner = "fablabloritz-coder",
     [string]$RepoName = "Fablab-Suite",
     [string]$Branch = "main",
@@ -8,6 +8,21 @@
 )
 
 $ErrorActionPreference = "Stop"
+
+function Show-ErreurLanceur {
+    param([string]$Message)
+    Write-Host "[ERREUR] $Message" -ForegroundColor Red
+    # Dans la fenetre du raccourci Bureau, garder le message lisible : sans
+    # pause, la fenetre se ferme des que le script s'arrete. Les tests et les
+    # appels automatises (sortie redirigee) ne sont jamais bloques.
+    if (-not [Console]::IsOutputRedirected) {
+        try {
+            Read-Host "Appuie sur Entree pour fermer" | Out-Null
+        }
+        catch {
+        }
+    }
+}
 
 function Write-Info {
     param([string]$Message)
@@ -66,7 +81,7 @@ function Resolve-PythonCommand {
     throw "Python introuvable. Installe Python 3 puis relance."
 }
 
-# Version de l'interface lue dans un `web/index.html` : « interface v2.50 ».
+# Version de l'interface lue dans un `web/index.html` : "interface v2.50".
 # Deux nombres separes, jamais une comparaison de texte : 2.100 > 2.99.
 function Convert-InterfaceVersion {
     param([string]$Text)
@@ -370,6 +385,11 @@ function Ensure-LocalWorkspace {
     return ""
 }
 
+trap {
+    Show-ErreurLanceur $_.Exception.Message
+    exit 1
+}
+
 # Compat TLS pour certains environnements Windows PowerShell 5.1.
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -387,7 +407,7 @@ else {
     $rawBase = $RawBase.TrimEnd("/")
 }
 $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
-$channelLabel = if ($launchChannel -eq "beta") { "bêta" } else { "stable" }
+$channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
 $cacheSchemaVersion = 62
 
 $requiredFiles = @(
@@ -587,7 +607,7 @@ try {
     $pythonCmd = Resolve-PythonCommand
 }
 catch {
-    Write-Host "[ERREUR] $($_.Exception.Message)" -ForegroundColor Red
+    Show-ErreurLanceur $_.Exception.Message
     exit 1
 }
 

@@ -411,6 +411,24 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.60 (2026-12-20)
+
+Le raccourci Bureau ne s'arrête plus sur une erreur de lecture au démarrage.
+Le script `run_fabsuite_ssh.ps1` était enregistré avec un BOM UTF-8 sur `beta`
+alors que le lanceur du raccourci lit le script brut puis le transmet à
+`[scriptblock]::Create` : le BOM cassait le bloc `param`, PowerShell affichait
+une erreur rouge et la fenêtre se fermait avant d'avoir pu la lire. Le BOM est
+retiré et le script reste en ASCII pur (le libellé `bêta` est construit par
+code), comme sur `main`. Les erreurs du lanceur passent désormais par un
+gestionnaire commun : message `[ERREUR] ...` en rouge, puis attente « Appuie
+sur Entrée pour fermer » dans la fenêtre du raccourci ; les sorties redirigées
+(tests, automatisation) ne sont jamais bloquées. Le téléchargement du fichier
+placé dans un sous-dossier du cache (`keycloak/docker-compose.keycloak.yml`) est
+couvert par un test sous PowerShell réel, ainsi que l'appel exact du raccourci
+via `[scriptblock]::Create` et le message clair si ce fichier est absent.
+L'interface passe en v2.60 (20/12/2026) ; le schéma du cache reste 62. Aucune
+des cinq applications ne change.
+
 ### Interface du GUI — v2.59 (2026-12-20)
 
 Keycloak s'installe désormais depuis son propre fichier compose,
