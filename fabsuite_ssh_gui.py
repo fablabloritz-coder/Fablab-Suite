@@ -3302,16 +3302,6 @@ class FabSuiteBackend:
         if force_module:
             etat = self._remote_helper_state(remote_dir)
             self._upload_backup_module(remote_dir, etat.get("module_path") or None)
-            try:
-                local_kc = self._resolve_local_installer_file("fabsuite_keycloak.py")
-                if local_kc.exists():
-                    self._upload_module(
-                        "fabsuite_keycloak.py",
-                        f"{remote_dir}/fabsuite_keycloak.py",
-                        "Module Keycloak",
-                    )
-            except Exception as exc:
-                self._log(f"Module Keycloak non envoye : {exc}")
         else:
             self._ensure_remote_backup_module(remote_dir)
         self._log(f"Helper source local: {helper}")
@@ -6436,7 +6426,17 @@ exit 0
                 sortie = (process.stdout or "") + (process.stderr or "")
                 return self._parse_keycloak_output(sortie, process.returncode)
             self._require_connection()
-            self._ensure_remote_helper_ready()
+            remote_dir = self._ensure_remote_helper_ready()
+            try:
+                local_kc = self._resolve_local_installer_file("fabsuite_keycloak.py")
+                if local_kc.exists():
+                    self._upload_module(
+                        "fabsuite_keycloak.py",
+                        f"{remote_dir}/fabsuite_keycloak.py",
+                        "Module Keycloak",
+                    )
+            except Exception as exc:
+                self._log(f"Module Keycloak non envoye : {exc}")
             commande = self._helper_command(action, extra_args=extra_args)
             kwargs = {
                 "timeout_sec": HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT),
