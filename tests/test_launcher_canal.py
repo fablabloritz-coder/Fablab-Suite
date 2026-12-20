@@ -1,4 +1,4 @@
-"""Tests du raccourci Bureau et du canal du lanceur (interface 2.58).
+"""Tests du raccourci Bureau et du canal du lanceur (interface 2.59).
 
 Le raccourci cree par le GUI doit lancer le helper du canal installe : la
 branche `beta` quand la beta est installee, `main` sinon. Il detecte aussi un
@@ -39,7 +39,7 @@ def props_lanceur(url, branche="", dossier=HOME, cible="powershell.exe", update=
     }
 
 
-def ecrire_cache(dossier, canal, version="2.58", contenu=None, empreinte=None):
+def ecrire_cache(dossier, canal, version="2.59", contenu=None, empreinte=None):
     base = Path(dossier)
     (base / "web" / "js").mkdir(parents=True, exist_ok=True)
     texte = contenu if contenu is not None else f"interface v{version}"
@@ -52,7 +52,7 @@ def ecrire_cache(dossier, canal, version="2.58", contenu=None, empreinte=None):
     ):
         (base / rel).write_text("", encoding="utf-8")
     manifeste = {
-        "schema_version": 61,
+        "schema_version": 62,
         "raw_base": (
             "https://raw.githubusercontent.com/fablabloritz-coder/"
             f"Fablab-Suite/{'beta' if canal == 'beta' else 'main'}"
@@ -293,7 +293,7 @@ class CacheEtReparationTest(unittest.TestCase):
             etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
             self.assertFalse(etat["needs_repair"], etat)
             self.assertTrue(etat["matches_channel"])
-            self.assertEqual(etat["version"], "2.58")
+            self.assertEqual(etat["version"], "2.59")
 
     def test_cache_sans_version_lue_depuis_index(self):
         with tempfile.TemporaryDirectory() as dossier:
@@ -303,7 +303,7 @@ class CacheEtReparationTest(unittest.TestCase):
             donnees.pop("version", None)
             manifeste.write_text(json.dumps(donnees), encoding="utf-8")
             etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-        self.assertEqual(etat["version"], "2.58")
+        self.assertEqual(etat["version"], "2.59")
         self.assertFalse(etat["needs_repair"])
 
     def test_empreinte_differente_signalee(self):
@@ -324,7 +324,7 @@ class CacheEtReparationTest(unittest.TestCase):
             self.assertTrue(ancien["needs_repair"])
             self.assertEqual(ancien["reason"], "schema")
 
-            donnees["schema_version"] = 61
+            donnees["schema_version"] = 62
             manifeste.write_text(json.dumps(donnees), encoding="utf-8")
             (Path(dossier) / "fabsuite_ssh_gui.py").unlink()
             incomplet = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")

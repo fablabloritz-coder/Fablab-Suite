@@ -1,4 +1,4 @@
-"""Tests du rafraichissement du cache du lanceur par canal (schema 61).
+"""Tests du rafraichissement du cache du lanceur par canal (schema 62).
 
 Le lanceur compare, a chaque lancement marque `-Update` (le raccourci du
 Bureau) ou porteur d'une version et d'une empreinte, la version et l'empreinte
@@ -146,7 +146,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         )
 
     def test_presence_pwsh_et_script(self):
-        self.assertIn("$cacheSchemaVersion = 61", self.script_text)
+        self.assertIn("$cacheSchemaVersion = 62", self.script_text)
         self.assertIn("[switch]$RefreshOnly", self.script_text)
         self.assertIn("if ($RefreshOnly)", self.script_text)
 
@@ -154,7 +154,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         resultat = self.lancer("main")
         self.assertIn("Mise a jour du cache GUI", resultat.stdout)
         manifeste = self.manifeste()
-        self.assertEqual(manifeste["schema_version"], 61)
+        self.assertEqual(manifeste["schema_version"], 62)
         self.assertEqual(manifeste["channel"], "stable")
         self.assertEqual(manifeste["version"], "2.58")
         self.assertEqual(manifeste["raw_base"], self.base("main"))

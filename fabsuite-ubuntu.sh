@@ -44,7 +44,7 @@ KEYCLOAK_CLIENT_ID=""
 KEYCLOAK_VERSION_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-20-keycloak-v44"
+HELPER_VERSION="2026-12-20-keycloak-v45"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -4613,12 +4613,14 @@ keycloak_install_dir() {
 }
 
 keycloak_script_path() {
-  local candidat="$(keycloak_install_dir)/fabsuite_keycloak.py"
-  if [[ -f "$candidat" ]]; then
-    printf '%s' "$candidat"
-  else
+  # Le module envoye par le GUI dans le dossier du helper (SCRIPT_DIR) gagne :
+  # il porte le compose Keycloak autonome, meme si le depot installe n'a pas
+  # encore ete mis a jour.
+  if [[ -f "${SCRIPT_DIR}/fabsuite_keycloak.py" ]]; then
     printf '%s' "${SCRIPT_DIR}/fabsuite_keycloak.py"
+    return 0
   fi
+  printf '%s' "$(keycloak_install_dir)/fabsuite_keycloak.py"
 }
 
 keycloak_base_dir() {
@@ -4695,6 +4697,7 @@ run_keycloak() {
 # sauvegarde des cinq applications continue.
 run_keycloak_backup_export() {
   local script base
+  local -a args
   script="$(keycloak_script_path)"
   base="$(keycloak_base_dir)"
   [[ -f "$script" ]] || return 0
@@ -4702,7 +4705,11 @@ run_keycloak_backup_export() {
   if grep -q '"external"' "${base}/config.json" 2>/dev/null; then
     return 0
   fi
-  if ! python3 "$script" --base "$base" backup-export --dest "${base}/backup" >/tmp/fabsuite-keycloak-export.log 2>&1; then
+  args=(--base "$base")
+  if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+    args+=(--env-file "$ENV_FILE")
+  fi
+  if ! python3 "$script" "${args[@]}" backup-export --dest "${base}/backup" >/tmp/fabsuite-keycloak-export.log 2>&1; then
     echo "[backup] ATTENTION: export Keycloak incomplet (base ou realm) : $(tail -n 1 /tmp/fabsuite-keycloak-export.log 2>/dev/null || true)"
   fi
   rm -f /tmp/fabsuite-keycloak-export.log

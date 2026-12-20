@@ -411,6 +411,31 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.59 (2026-12-20)
+
+Keycloak s'installe désormais depuis son propre fichier compose,
+`keycloak/docker-compose.keycloak.yml`, livré dans le cache du lanceur (schéma
+62) et copié sur le serveur par le GUI avec `fabsuite_keycloak.py`. Le module
+Keycloak n'utilise plus le `docker-compose.yml` de la suite : la carte
+« Connexion (Keycloak) » fonctionne donc sur un serveur stable comme sur un
+serveur bêta, même quand le compose de la suite ne contient pas encore les
+services `keycloak` et `keycloak-db`. Avant chaque démarrage, le module vérifie
+que son compose déclare bien ces deux services ; s'il manque ou s'il est
+incomplet, il le repose lui-même et l'explique dans le message du GUI. Une
+erreur Docker de type « no such service » est traduite en phrase claire. Le
+réseau `fabsuite`, les volumes nommés `keycloak_db` et `keycloak_data` et les
+noms `fabsuite-keycloak-db` et `fabsuite-keycloak` restent compatibles avec une
+installation bêta existante. Le projet compose dédié `fabsuite-keycloak` et
+l'absence de `--remove-orphans` garantissent que les conteneurs des cinq
+applications ne sont jamais visés. D'anciens conteneurs Keycloak d'un autre
+projet sont repris : le module lit leurs volumes réels (par exemple
+`fablab-suite-beta_keycloak_db`), les inscrit dans `keycloak/.env` et recrée
+les conteneurs sur ces volumes sans toucher aux données. Le helper préfère le module
+envoyé par le GUI dans son dossier. L'installation reste complète depuis le
+GUI, avec le mot de passe `admin` affiché une seule fois ; état, réparation,
+sauvegarde, restauration, mise à jour et bascule vers un Keycloak existant
+continuent de marcher. Les cinq applications ne changent pas.
+
 ### Interface du GUI — v2.58 (2026-12-20)
 
 Le raccourci du Bureau suit le canal installé sur le serveur : la bêta quand
@@ -1614,5 +1639,5 @@ Le repo est préparé pour une publication propre :
 
 ## Keycloak du lanceur
 
-Le centre de contrôle installe et entretient son propre Keycloak (aucun service extérieur) : conteneurs `keycloak` et `keycloak-db` (PostgreSQL) sur le réseau `fabsuite`, profil Compose `keycloak`, volumes nommés `keycloak_db` et `keycloak_data` conservés aux mises à jour. La carte « Connexion (Keycloak) » du mode avancé pilote l'état (arrêté, en démarrage, prêt, erreur), l'installation et la réinstallation, le démarrage et l'arrêt, la réparation, le changement du mot de passe du compte partagé (affiché une seule fois), la sauvegarde et la restauration (base et realm), la mise à jour, le journal récent et la bascule vers un Keycloak existant. Le realm `fabsuite` porte un client par application (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`), avec secrets conservés et URL de retour HTTP locales ou HTTPS si `FABSUITE_DOMAINE` est réglé. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune application n'est branchée et le mode local reste le secours. Commandes de secours : `./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external`. Documentation : `docs/KEYCLOAK.md`.
+Le centre de contrôle installe et entretient son propre Keycloak (aucun service extérieur) : conteneurs `keycloak` et `keycloak-db` (PostgreSQL) sur le réseau `fabsuite`, son propre fichier compose `keycloak/docker-compose.keycloak.yml` (copié par le GUI avec le module et reposé par le module s'il manque ou ne déclare pas `keycloak` et `keycloak-db`), profil Compose `keycloak`, volumes `keycloak_db` et `keycloak_data` par défaut (noms des volumes existants repris dans `keycloak/.env` pour une installation bêta antérieure), conservés aux mises à jour. La carte « Connexion (Keycloak) » du mode avancé pilote l'état (arrêté, en démarrage, prêt, erreur), l'installation et la réinstallation, le démarrage et l'arrêt, la réparation, le changement du mot de passe du compte partagé (affiché une seule fois), la sauvegarde et la restauration (base et realm), la mise à jour, le journal récent et la bascule vers un Keycloak existant. Le realm `fabsuite` porte un client par application (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`), avec secrets conservés et URL de retour HTTP locales ou HTTPS si `FABSUITE_DOMAINE` est réglé. Keycloak gère seulement les comptes et mots de passe : les profils restent dans FabHome, les personnes extérieures dans l'Annuaire ; aucune application n'est branchée et le mode local reste le secours. Commandes de secours : `./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external`. Documentation : `docs/KEYCLOAK.md`.
 

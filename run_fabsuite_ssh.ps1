@@ -388,7 +388,7 @@ else {
 }
 $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 $channelLabel = if ($launchChannel -eq "beta") { "bêta" } else { "stable" }
-$cacheSchemaVersion = 61
+$cacheSchemaVersion = 62
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -403,6 +403,7 @@ $requiredFiles = @(
     "suite_entretien.py",
     "suite_admin.py",
     "fabsuite_keycloak.py",
+    "keycloak/docker-compose.keycloak.yml",
     "fabsuite_tls.py",
     "suite_cleanup.py",
     "fabsuite-ubuntu.env.example",
