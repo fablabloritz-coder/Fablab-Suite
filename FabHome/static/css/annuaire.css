@@ -42,6 +42,55 @@ body.ann-page.lz-theme-dark {
     margin: 16px 32px 0;
 }
 
+.ann-reminder {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 14px 32px 0;
+    padding: 9px 12px;
+    border: 1px solid var(--lz-border);
+    border-left: 3px solid #75c4ed;
+    border-radius: 10px;
+    background: var(--lz-surface);
+    color: var(--lz-text);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.ann-reminder > i {
+    margin-top: 2px;
+    color: var(--ann-accent-fort);
+}
+
+.ann-reminder p {
+    flex: 1;
+    margin: 0;
+}
+
+.ann-reminder a {
+    color: var(--ann-accent-fort);
+    font-weight: 600;
+}
+
+.ann-reminder form {
+    margin: 0;
+}
+
+.ann-reminder-close {
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--lz-muted);
+    line-height: 1;
+}
+
+.ann-reminder-close:hover,
+.ann-reminder-close:focus {
+    background: var(--lz-tint);
+    color: var(--lz-text);
+}
+
 .ann-main {
     padding-bottom: 24px;
 }
@@ -546,6 +595,47 @@ body.ann-page.lz-theme-dark .ann-badge--acces-sso {
     max-width: 320px;
 }
 
+.ann-year-form input[type="date"] {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--lz-border);
+    border-radius: 10px;
+    background: var(--lz-bg);
+    color: var(--lz-text);
+    font-family: var(--lz-font-body);
+    font-size: 14px;
+}
+
+.ann-year-end {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 360px;
+    padding: 12px 14px;
+    border: 1px solid var(--lz-border);
+    border-radius: 12px;
+    background: var(--lz-bg);
+}
+
+.ann-year-end strong {
+    font-family: var(--lz-font-heading);
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.ann-template-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 14px;
+}
+
+.ann-template-bar .ann-hint {
+    flex: 1 1 320px;
+    margin: 0;
+}
+
 .ann-archive-proposal {
     margin: 0;
     padding: 12px 14px;
@@ -650,7 +740,8 @@ body.ann-page.lz-theme-dark .ann-line-warning {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .ann-flash {
+    .ann-flash,
+    .ann-reminder {
         margin-left: 20px;
         margin-right: 20px;
     }

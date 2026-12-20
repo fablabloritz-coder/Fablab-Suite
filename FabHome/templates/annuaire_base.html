@@ -52,6 +52,27 @@
             </nav>
         </header>
 
+        {% if rappel_annee and rappel_annee.visible %}
+        <div class="ann-reminder" role="status">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <p><strong>Rentrée {{ rappel_annee.annee }} :</strong>
+                la base a peut-être besoin d'une mise à jour (arrivées, départs,
+                changements de classe en début d'année, parfois plus tard).
+                <a href="{{ url_for('annuaire.annee') }}">Voir l'année scolaire</a>
+            </p>
+            <form method="post" action="{{ url_for('annuaire.annee') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="masquer_rappel">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button class="ann-reminder-close" type="submit"
+                        aria-label="Masquer le rappel pour cette année"
+                        title="Masquer pour cette année">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
         {% if message is defined and message %}
         <p class="lz-flash lz-flash--ok ann-flash" role="status">
             <i class="bi bi-check2-circle" aria-hidden="true"></i> {{ message }}</p>

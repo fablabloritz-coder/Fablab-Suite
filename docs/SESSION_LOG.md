@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — L'Annuaire : accès, types, année automatique et gabarit CSV (FabHome 1.47.0)
+
+**Objectif** : retours de Steven sur l'Annuaire de la bêta FabHome 1.46.0 : carte d'accès visible admin, types Responsable et Préparateur, année scolaire automatique avec dates réglables et rappel de rentrée, gabarit CSV dynamique.
+
+**Fait**
+- Carte « Annuaire » sur l'accueil FabHome pour les admins, avec le même composant que les cartes d'apps (`_tool_card.html`) : icône, forme, accent et version FabHome ; lien interne, pas d'onglet d'app séparé. Rien pour les visiteurs.
+- Types par défaut : `responsable` (Responsable) et `preparateur` (Préparateur) ajoutés aux quatre existants. Migration idempotente dans `models.init_db` : seuls les codes manquants sont ajoutés, sans modifier les libellés renommés ni dupliquer un libellé déjà présent sous un autre code. Anciens noms CSV `parent` et `fabmanager` résolus vers `responsable` et `preparateur` seulement si aucun type ne porte déjà ce code ou ce libellé ; les fiches existantes gardent leur `type_code`.
+- Année scolaire (`/annuaire/annee`) : date de début récurrente réglable (1er septembre par défaut), date de fin calculée (veille de la date l'année suivante, 31 août par défaut). Le changement d'année est automatique à cette date, sans bouton « Passer à » ; corriger la date fonctionne dans les deux sens et conserve l'historique des classes. Aucune fiche n'est archivée automatiquement : un formulaire séparé permet de cocher et valider l'archivage. Rappel de rentrée discret et non bloquant sur les écrans de l'Annuaire, masquable pour l'année active et réaffiché à la nouvelle année. Schéma FabHome `2026122001`.
+- Import CSV : route `GET /annuaire/import/gabarit` et bouton « Télécharger le gabarit CSV ». Le gabarit suit les types configurés (en-tête complet, un exemple par type, y compris Responsable et Préparateur, classe seulement pour élève). Réimporté tel quel, il passe l'essai à blanc sans blocage. Anciens noms signalés sur l'écran d'import.
+- Tests : `FabHome/tests/test_annuaire.py` et `test_launcher.py` (carte admin) complétés.
+- Version FabHome `1.47.0`, notes, changelog et README à jour.
+
+**Vérifié**
+- Tests Annuaire + politique d'accès verts, tests lanceur verts, contrats racine 25 verts, ruff OK, CI de la PR à confirmer avant fusion.
+- Captures Playwright avant/après sur serveurs locaux temporaires.
+
+**Limites**
+- Les autres applications ne lisent toujours pas l'Annuaire ; `acces` ne donne aucun droit réel.
+- Vérification sur la bêta déployée `servlefchr:3101` à faire par Steven après reconstruction.
+
+---
+
 ## 2026-12-19 — L'Annuaire dans FabHome (FabHome 1.46.0)
 
 **Objectif** : créer dans FabHome le répertoire de référence des humains de la FabLab Suite, avec import CSV sécurisé, types éditables, année scolaire et historique des classes, sans toucher aux autres applications.

@@ -399,6 +399,32 @@ def _tool_status(app):
         status, models.LAUNCHPAD_UNKNOWN_STATUS)
 
 
+def _annuaire_tool(settings):
+    """Carte d'accès à l'Annuaire, page de FabHome réservée aux admins.
+
+    Même composant et même style que les cartes des apps de la Suite, mais
+    lien interne (pas un onglet d'app séparé) et version de FabHome.
+    """
+    style = _tool_background(settings, 'annuaire', {})
+    return {
+        'app_id': 'annuaire',
+        'registered_id': None,
+        'name': 'Annuaire',
+        'description': 'Répertoire des humains de la FabLab Suite',
+        'icon': 'bi-journal-address',
+        'url': url_for('annuaire.index'),
+        'version': f'v{APP_VERSION}',
+        'online': True,
+        'status_label': 'Admin',
+        'status_tone': 'info',
+        'settings_url': '',
+        'accent': '#75c4ed',
+        'accent_fort': '#0369a1',
+        'internal': True,
+        **style,
+    }
+
+
 def _tools(settings, apps):
     registered = {
         (app.get('app_id') or '').strip(): app
@@ -471,6 +497,8 @@ def home():
     # bandeau de l'accueil.
     suite_apps = models.get_suite_apps()
     tools = _tools(settings, suite_apps)
+    if is_admin:
+        tools = tools + [_annuaire_tool(settings)]
     return render_template(
         'launcher.html',
         theme=_theme(settings),

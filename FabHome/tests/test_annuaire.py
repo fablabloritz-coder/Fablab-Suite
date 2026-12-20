@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import date
+from unittest.mock import patch
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -99,21 +101,24 @@ class AnnuaireTests(unittest.TestCase):
         return len(self.annuaire.list_humains())
 
     def _add_types_exemple(self):
-        self.annuaire.add_type('Parent')
         self.annuaire.add_type('Partage')
 
     # ── Types ──────────────────────────────────────────────────
 
     def test_types_par_defaut_ajout_et_renommage_code_stable(self):
         types = self.annuaire.list_types()
-        self.assertEqual([t['code'] for t in types][:4],
-                         ['eleve', 'enseignant', 'personnel', 'externe'])
+        self.assertEqual(
+            [t['code'] for t in types],
+            ['eleve', 'enseignant', 'personnel', 'externe',
+             'responsable', 'preparateur'])
         self.assertEqual(types[0]['libelle'], 'Élève')
+        self.assertEqual(types[4]['libelle'], 'Responsable')
+        self.assertEqual(types[5]['libelle'], 'Préparateur')
 
-        code, error = self.annuaire.add_type('Parent')
-        self.assertEqual(code, 'parent')
+        code, error = self.annuaire.add_type('Bénévole')
+        self.assertEqual(code, 'benevole')
         self.assertEqual(error, '')
-        code2, _ = self.annuaire.add_type('Parent')
+        code2, _ = self.annuaire.add_type('Bénévole')
         self.assertIsNone(code2)
         _, error = self.annuaire.add_type('   ')
         self.assertTrue(error)
@@ -122,6 +127,32 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(self.annuaire.rename_type('eleve', 'Élèves'), '')
         eleve = self.annuaire.get_type('eleve')
         self.assertEqual(eleve['libelle'], 'Élèves')
+
+    def test_migration_ajoute_les_types_manquants_sans_toucher_aux_existants(self):
+        conn = self.models.get_db()
+        conn.execute("UPDATE annuaire_types SET libelle='Élèves' WHERE code='eleve'")
+        conn.execute("DELETE FROM annuaire_types WHERE code IN ('responsable','preparateur')")
+        conn.commit()
+        conn.close()
+        self.models.init_db()
+        types = {t['code']: t['libelle']
+                 for t in self.annuaire.list_types()}
+        self.assertEqual(types['eleve'], 'Élèves')
+        self.assertEqual(types['responsable'], 'Responsable')
+        self.assertEqual(types['preparateur'], 'Préparateur')
+
+        # Un libellé déjà présent sous un autre code n'est pas dupliqué.
+        conn = self.models.get_db()
+        conn.execute("DELETE FROM annuaire_types WHERE code='responsable'")
+        conn.execute("UPDATE annuaire_types SET libelle='Responsable' WHERE code='externe'")
+        conn.commit()
+        conn.close()
+        self.models.init_db()
+        types = {t['code']: t['libelle']
+                 for t in self.annuaire.list_types()}
+        self.assertNotIn('responsable', types)
+        self.assertEqual(types['externe'], 'Responsable')
+        self.assertEqual(types['preparateur'], 'Préparateur')
 
     def test_type_inconnu_bloque_l_ajout_manuel(self):
         human_id, errors = self.annuaire.create_humain({
@@ -202,6 +233,7 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(humans['h-0005']['nom'], 'Comptoir prêts')
         self.assertEqual(humans['h-0005']['prenom'], '')
         self.assertEqual(humans['h-0005']['type_code'], 'partage')
+        self.assertEqual(humans['h-0006']['type_code'], 'responsable')
         self.assertEqual(humans['h-0004']['note'], 'plombier référent')
         # Courriel partagé et courriels vides acceptés.
         self.assertEqual(humans['h-0002']['courriel'], 'paul.martin@exemple.fr')
@@ -209,10 +241,31 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(humans['h-0003']['courriel'], '')
         self.assertEqual(humans['h-0005']['classe'], '')
 
+    def test_anciens_noms_parent_et_fabmanager_correspondent_aux_nouveaux_types(self):
+        csv_text = self._csv([
+            self._row('h-0001', nom='Parent', prenom='Test', type_='parent'),
+            self._row('h-0002', nom='Fab', prenom='Manager', type_='fabmanager'),
+        ])
+        report = self.annuaire.analyze_import(csv_text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['types_inconnus'], [])
+        self.annuaire.apply_import(csv_text)
+        humans = {h['id']: h for h in self.annuaire.list_humains()}
+        self.assertEqual(humans['h-0001']['type_code'], 'responsable')
+        self.assertEqual(humans['h-0002']['type_code'], 'preparateur')
+
+        # Si l'admin a déjà créé un type parent, l'ancien code garde la main.
+        code, error = self.annuaire.add_type('Parent')
+        self.assertEqual(code, 'parent', error)
+        report = self.annuaire.analyze_import(self._csv([
+            self._row('h-0003', nom='Ancien', prenom='Parent', type_='parent')]))
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['lines'][0]['data']['type_code'], 'parent')
+
     def test_types_manquants_signales_pour_l_ajout_guide(self):
         report = self.annuaire.analyze_import(EXEMPLE)
         self.assertFalse(report['ok'])
-        self.assertEqual(report['types_inconnus'], ['parent', 'partage'])
+        self.assertEqual(report['types_inconnus'], ['partage'])
         # Après ajout explicite des types, l'essai à blanc passe.
         for label in report['types_inconnus']:
             code, error = self.annuaire.add_type(label)
@@ -369,55 +422,122 @@ class AnnuaireTests(unittest.TestCase):
 
     # ── Année scolaire et historique ───────────────────────────
 
-    def test_annee_scolaire_reglage_historique_et_archive(self):
-        info = self.annuaire.get_school_year_info()
-        annee = info['annee']
-        suivante = info['suivante']
-        self.assertRegex(annee, r'^\d{4}-\d{4}$')
-        self.assertRegex(suivante, r'^\d{4}-\d{4}$')
+    def test_annee_automatique_dates_historique_et_archive_manuelle(self):
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 8, 20)):
+            info = self.annuaire.get_school_year_info()
+            self.assertEqual(info['annee'], '2025-2026')
+            self.assertEqual(info['date_debut'], '2025-09-01')
+            self.assertEqual(info['date_fin'], '2026-08-31')
+            self.assertEqual(info['date_debut_label'], '1er septembre 2025')
+            self.assertEqual(info['date_fin_label'], '31 août 2026')
+            eleve, _ = self.annuaire.create_humain({
+                'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+                'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+            parti, _ = self.annuaire.create_humain({
+                'nom': 'Dupont', 'prenom': 'Marie', 'type': 'enseignant',
+                'acces': 'admin', 'statut': 'actif'})
 
-        eleve, _ = self.annuaire.create_humain({
-            'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
-            'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
-        parti, _ = self.annuaire.create_humain({
-            'nom': 'Dupont', 'prenom': 'Marie', 'type': 'enseignant',
-            'acces': 'admin', 'statut': 'actif'})
-
-        ok, error = self.annuaire.set_school_year(annee)
-        self.assertFalse(ok)
-        self.assertTrue(error)
-        ok, error = self.annuaire.set_school_year('n-importe-quoi')
-        self.assertFalse(ok)
-        self.assertTrue(error)
-
-        ok, error = self.annuaire.set_school_year(suivante,
-                                                  archive_ids=[parti])
-        self.assertTrue(ok, error)
-        self.assertEqual(self.annuaire.get_school_year_info()['annee'],
-                         suivante)
-        self.assertEqual(
-            self.annuaire.get_humain(parti)['statut'], 'archive')
-        self.assertEqual(
-            self.annuaire.get_humain(eleve)['statut'], 'actif')
-
-        # L'ancienne année garde la classe d'origine.
-        history = self.annuaire.get_humain(eleve)['historique']
-        old = next(h for h in history if h['annee_scolaire'] == annee)
-        self.assertEqual(old['classe'], '2GT3')
-        self.assertEqual(old['type_libelle'], 'Élève')
+        # Au 1er septembre, l'année change toute seule et rien n'est archivé.
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 9, 1)):
+            info = self.annuaire.get_school_year_info()
+            self.assertEqual(info['annee'], '2026-2027')
+            self.assertEqual(self.annuaire.get_humain(parti)['statut'], 'actif')
+            self.assertEqual(self.annuaire.get_humain(eleve)['statut'], 'actif')
+            history = self.annuaire.get_humain(eleve)['historique']
+            old = next(h for h in history if h['annee_scolaire'] == '2025-2026')
+            self.assertEqual(old['classe'], '2GT3')
+            self.assertEqual(old['type_libelle'], 'Élève')
 
         # Renommer le type ne change pas le libellé de l'historique ancien.
         self.annuaire.rename_type('eleve', 'Élèves')
         history = self.annuaire.get_humain(eleve)['historique']
-        old = next(h for h in history if h['annee_scolaire'] == annee)
+        old = next(h for h in history if h['annee_scolaire'] == '2025-2026')
         self.assertEqual(old['type_libelle'], 'Élève')
+
+        # L'archivage reste un choix explicite de l'admin.
+        self.assertEqual(self.annuaire.archive_humains([parti]), 1)
+        self.assertEqual(self.annuaire.get_humain(parti)['statut'], 'archive')
+        self.assertEqual(self.annuaire.get_humain(eleve)['statut'], 'actif')
+
+    def test_date_de_debut_corrigeable_dans_les_deux_sens(self):
+        ok, error = self.annuaire.set_school_year_dates('pas-une-date')
+        self.assertFalse(ok)
+        self.assertTrue(error)
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 9, 15)):
+            self.assertEqual(
+                self.annuaire.get_school_year_info()['annee'], '2026-2027')
+            # Date mal réglée au 1er octobre : on revient à 2025-2026.
+            ok, error = self.annuaire.set_school_year_dates('2026-10-01')
+            self.assertTrue(ok, error)
+            info = self.annuaire.get_school_year_info()
+            self.assertEqual(info['annee'], '2025-2026')
+            self.assertEqual(info['date_debut'], '2025-10-01')
+            self.assertEqual(info['date_fin'], '2026-09-30')
+            # Correction inverse : aucune action irréversible.
+            ok, error = self.annuaire.set_school_year_dates('2026-09-01')
+            self.assertTrue(ok, error)
+            info = self.annuaire.get_school_year_info()
+            self.assertEqual(info['annee'], '2026-2027')
+            self.assertEqual(info['date_fin'], '2027-08-31')
+
+    def test_correction_de_date_n_ecrase_pas_l_historique_d_une_annee_terminee(self):
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 6, 15)):
+            eleve, _ = self.annuaire.create_humain({
+                'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+                'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 9, 16)):
+            # Passage automatique en 2026-2027, puis modification dans la
+            # nouvelle année : l'ancienne année garde 2GT3.
+            self.assertEqual(
+                self.annuaire.get_school_year_info()['annee'], '2026-2027')
+            self.annuaire.update_humain(eleve, {
+                'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+                'classe': '1G2', 'acces': 'aucun', 'statut': 'actif'})
+            # Date mal réglée au 1er octobre : retour temporaire en 2025-2026.
+            ok, error = self.annuaire.set_school_year_dates('2026-10-01')
+            self.assertTrue(ok, error)
+            self.assertEqual(
+                self.annuaire.get_school_year_info()['annee'], '2025-2026')
+            # Correction au 1er septembre : l'historique 2025-2026 reste 2GT3
+            # et 2026-2027 garde la modification 1G2.
+            ok, error = self.annuaire.set_school_year_dates('2026-09-01')
+            self.assertTrue(ok, error)
+            self.assertEqual(
+                self.annuaire.get_school_year_info()['annee'], '2026-2027')
+            history = {h['annee_scolaire']: h['classe']
+                       for h in self.annuaire.get_humain(eleve)['historique']}
+            self.assertEqual(history['2025-2026'], '2GT3')
+            self.assertEqual(history['2026-2027'], '1G2')
+
+    def test_rappel_de_rentree_visible_masquable_et_reversible(self):
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 12, 20)):
+            reminder = self.annuaire.get_year_reminder()
+            self.assertTrue(reminder['visible'])
+            self.assertEqual(reminder['annee'], '2026-2027')
+            self.assertEqual(self.annuaire.dismiss_year_reminder(), '2026-2027')
+            self.assertFalse(self.annuaire.get_year_reminder()['visible'])
+            self.annuaire.show_year_reminder()
+            self.assertTrue(self.annuaire.get_year_reminder()['visible'])
+            # Masqué pour 2026-2027, il revient pour la nouvelle année.
+            self.annuaire.dismiss_year_reminder()
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2027, 9, 1)):
+            reminder = self.annuaire.get_year_reminder()
+            self.assertEqual(reminder['annee'], '2027-2028')
+            self.assertTrue(reminder['visible'])
 
     # ── Écrans et API ──────────────────────────────────────────
 
     def test_ecrans_et_api_reserves_admin(self):
         for path in ('/annuaire', '/annuaire/ajouter', '/annuaire/types',
                      '/annuaire/annee', '/annuaire/import',
-                     '/api/annuaire/humains'):
+                     '/annuaire/import/gabarit', '/api/annuaire/humains'):
             with self.subTest(path=path):
                 response = self.anon.get(path)
                 self.assertIn(response.status_code, (302, 401))
@@ -472,8 +592,15 @@ class AnnuaireTests(unittest.TestCase):
                             for t in self.annuaire.list_types()))
 
         annee = self.admin.post('/annuaire/annee', data={
-            'annee': self.annuaire.get_school_year_info()['suivante']})
+            'action': 'dates', 'date_debut': '2026-09-01'})
         self.assertEqual(annee.status_code, 302)
+
+        year_page = self.admin.get('/annuaire/annee').get_data(as_text=True)
+        self.assertIn('Date de début de l\'année scolaire', year_page)
+        self.assertIn('Date de fin (calculée)', year_page)
+        self.assertIn('Notification de rentrée', year_page)
+        self.assertIn('Archiver les fiches cochées', year_page)
+        self.assertNotIn('Passer à 20', year_page)
 
     def test_import_via_ecran_essai_puis_validation(self):
         # Sur une base neuve, le bouton d'ajout des types manquants débloque
@@ -481,7 +608,7 @@ class AnnuaireTests(unittest.TestCase):
         preview_blocked = self.admin.post('/annuaire/import', data={
             'action': 'preview', 'csv_text': EXEMPLE})
         self.assertEqual(preview_blocked.status_code, 200)
-        self.assertIn('Ajouter parent, partage à la liste des types',
+        self.assertIn('Ajouter partage à la liste des types',
                       preview_blocked.get_data(as_text=True))
         self.assertEqual(self._count_humains(), 0)
         added = self.admin.post('/annuaire/import', data={
@@ -489,7 +616,7 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(added.status_code, 200)
         self.assertIn('Type(s) ajouté(s)', added.get_data(as_text=True))
         self.assertEqual(self._count_humains(), 0)
-        self.assertTrue(any(t['code'] == 'parent'
+        self.assertTrue(any(t['code'] == 'partage'
                             for t in self.annuaire.list_types()))
         upload = (io.BytesIO(EXEMPLE.encode('utf-8')), 'annuaire.csv')
         preview = self.admin.post('/annuaire/import', data={
@@ -524,6 +651,71 @@ class AnnuaireTests(unittest.TestCase):
         self.assertIn('été écrit', body_apply)
         self.assertNotIn('Import appliqué', body_apply)
         self.assertEqual(self._count_humains(), 0)
+
+    def test_ecran_rappel_discret_et_archivage_manuel(self):
+        with patch.object(self.annuaire, '_today',
+                          return_value=date(2026, 12, 20)):
+            body = self.admin.get('/annuaire').get_data(as_text=True)
+            self.assertIn('Rentrée 2026-2027', body)
+            self.assertIn('peut-être besoin', body)
+            dismiss = self.admin.post('/annuaire/annee', data={
+                'action': 'masquer_rappel', 'next': '/annuaire'})
+            self.assertEqual(dismiss.status_code, 302)
+            body = self.admin.get('/annuaire').get_data(as_text=True)
+            self.assertNotIn('Rentrée 2026-2027', body)
+            page = self.admin.get('/annuaire/annee').get_data(as_text=True)
+            self.assertIn('rappel masqué', page)
+            self.assertIn('Réafficher le rappel', page)
+            show = self.admin.post('/annuaire/annee', data={
+                'action': 'afficher_rappel'})
+            self.assertEqual(show.status_code, 302)
+            self.assertIn('Rentrée 2026-2027',
+                          self.admin.get('/annuaire').get_data(as_text=True))
+
+            first, _ = self.annuaire.create_humain({
+                'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+                'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+            second, _ = self.annuaire.create_humain({
+                'nom': 'Dupont', 'prenom': 'Marie', 'type': 'enseignant',
+                'acces': 'aucun', 'statut': 'actif'})
+            archived = self.admin.post('/annuaire/annee', data={
+                'action': 'archiver', 'archiver': [first]})
+            self.assertEqual(archived.status_code, 302)
+            self.assertEqual(
+                self.annuaire.get_humain(first)['statut'], 'archive')
+            self.assertEqual(
+                self.annuaire.get_humain(second)['statut'], 'actif')
+            empty = self.admin.post('/annuaire/annee', data={
+                'action': 'archiver'})
+            self.assertEqual(empty.status_code, 200)
+            self.assertIn('Cochez au moins une fiche',
+                          empty.get_data(as_text=True))
+
+    def test_gabarit_csv_dynamique_telecharge_et_reimporte(self):
+        self.annuaire.add_type('Bénévole')
+        self.annuaire.rename_type('eleve', 'Élèves')
+        denied = self.anon.get('/annuaire/import/gabarit')
+        self.assertIn(denied.status_code, (302, 401))
+        response = self.admin.get('/annuaire/import/gabarit')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response.headers['Content-Type'])
+        self.assertIn('attachment', response.headers['Content-Disposition'])
+        self.assertIn('gabarit-annuaire.csv',
+                      response.headers['Content-Disposition'])
+        text = response.data.decode('utf-8-sig')
+        self.assertEqual(text.splitlines()[0], HEADER)
+        for label in ('Élèves', 'Enseignant', 'Personnel', 'Externe',
+                      'Responsable', 'Préparateur', 'Bénévole'):
+            self.assertIn(f';{label};', text)
+        self.assertNotIn(';Élève;', text)
+        report = self.annuaire.analyze_import(text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['errors'], [])
+        self.assertEqual(report['counts']['erreur'], 0)
+        self.assertEqual(report['counts']['ajout'], 7)
+        self.assertEqual(report['delimiter'], ';')
+        page = self.admin.get('/annuaire/import').get_data(as_text=True)
+        self.assertIn('Télécharger le gabarit CSV', page)
 
     def test_contrat_lecture_pour_les_apps(self):
         self.annuaire.create_humain({

@@ -1,29 +1,88 @@
 {% extends "annuaire_base.html" %}
 {% block title %}Année scolaire{% endblock %}
 {% block heading %}Année scolaire{% endblock %}
-{% block lede %}Une seule année pour tout l'Annuaire, réglée une fois par an. L'historique des classes est conservé et aucune fiche n'est supprimée.{% endblock %}
+{% block lede %}L'année active suit automatiquement la date de début réglée. Corrigez la date à tout moment : rien n'est supprimé et l'historique des classes est conservé.{% endblock %}
 
 {% block content %}
 <section class="lz-admin-block ann-block">
     <div class="ann-year-current">
         <span class="ann-year-cap">Année scolaire active</span>
         <strong class="ann-year-value">{{ info.annee }}</strong>
+        <span class="ann-sub">Du {{ info.date_debut_label }} au {{ info.date_fin_label }}</span>
     </div>
-    {% if info.suivante %}
     <form class="ann-year-form" method="post" action="{{ url_for('annuaire.annee') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="dates">
         <div class="lz-field">
-            <label for="ann-year">Nouvelle année scolaire</label>
-            <input id="ann-year" name="annee" type="text" maxlength="9"
-                   value="{{ info.suivante }}" required
-                   pattern="\d{4}-\d{4}" placeholder="{{ info.suivante }}">
-            <p class="ann-hint">Format 20XX-20XX, postérieure à {{ info.annee }}.</p>
+            <label for="ann-date-debut">Date de début de l'année scolaire</label>
+            <input id="ann-date-debut" name="date_debut" type="date"
+                   value="{{ info.date_debut }}" required data-ann-date-start>
+            <p class="ann-hint">Cette date revient chaque année (par défaut le 1er septembre).
+                Le changement d'année se fait tout seul à cette date.</p>
         </div>
+        <div class="ann-year-end">
+            <span class="ann-year-cap">Date de fin (calculée)</span>
+            <strong id="ann-date-fin" data-ann-date-end>{{ info.date_fin_label }}</strong>
+            <span class="ann-hint">La veille de la date de début l'année suivante : 31 août par défaut.</span>
+        </div>
+        <div class="ann-actions">
+            <button class="btn btn-primary" type="submit">
+                <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                Enregistrer les dates
+            </button>
+        </div>
+    </form>
+    {% if error %}
+    <p class="ann-errors ann-errors--inline" role="alert">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ error }}</p>
+    {% endif %}
+</section>
 
-        {% if info.actifs %}
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Notification de rentrée</h2>
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        À partir du {{ info.date_debut_label }}, un bandeau discret prévient que la base a peut-être
+        besoin d'une mise à jour. Il informe seulement : il ne bloque aucune action.
+        Le rappel revient automatiquement à chaque nouvelle année scolaire.
+    </p>
+    <p class="ann-muted">
+        État pour {{ info.annee }} :
+        <strong>{% if info.reminder_dismissed %}rappel masqué{% else %}rappel affiché{% endif %}</strong>.
+    </p>
+    {% if info.reminder_dismissed %}
+    <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.annee') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="afficher_rappel">
+        <button class="btn btn-sm btn-outline-secondary" type="submit">
+            <i class="bi bi-bell" aria-hidden="true"></i> Réafficher le rappel
+        </button>
+    </form>
+    {% else %}
+    <form class="ann-inline-form" method="post" action="{{ url_for('annuaire.annee') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="masquer_rappel">
+        <input type="hidden" name="next" value="{{ url_for('annuaire.annee') }}">
+        <button class="btn btn-sm btn-outline-secondary" type="submit">
+            <i class="bi bi-bell-slash" aria-hidden="true"></i> Masquer le rappel pour {{ info.annee }}
+        </button>
+    </form>
+    {% endif %}
+</section>
+
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Archivage des fiches</h2>
+    <p class="ann-note">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        Les fiches ne sont jamais archivées automatiquement. Cochez celles qui ne reviennent pas,
+        puis validez : elles passent en <strong>archive</strong> sans être supprimées.
+    </p>
+    {% if info.actifs %}
+    <form class="ann-year-form" method="post" action="{{ url_for('annuaire.annee') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="archiver">
         <fieldset class="ann-archive-proposal">
-            <legend>Fiches qui ne reviennent pas (optionnel)</legend>
-            <p class="ann-hint">Cochez les fiches actives à proposer en <strong>archive</strong> pour la nouvelle année. Elles ne sont jamais supprimées et restent citées dans les vieux prêts et journaux.</p>
+            <legend>Fiches actives à archiver</legend>
             <div class="ann-check-list">
                 {% for human in info.actifs %}
                 <label class="ann-check">
@@ -34,21 +93,15 @@
                 {% endfor %}
             </div>
         </fieldset>
-        {% endif %}
-
         <div class="ann-actions">
-            <button class="btn btn-primary" type="submit">
-                <i class="bi bi-calendar-check" aria-hidden="true"></i>
-                Passer à {{ info.suivante }}
+            <button class="btn btn-outline-secondary" type="submit">
+                <i class="bi bi-archive" aria-hidden="true"></i>
+                Archiver les fiches cochées
             </button>
         </div>
     </form>
     {% else %}
-    <p class="ann-muted">L'année active n'a pas un format reconnu ; contactez un administrateur.</p>
-    {% endif %}
-    {% if error %}
-    <p class="ann-errors ann-errors--inline" role="alert">
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ error }}</p>
+    <p class="ann-muted">Aucune fiche active à archiver.</p>
     {% endif %}
 </section>
 

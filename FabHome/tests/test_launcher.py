@@ -1079,7 +1079,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('MODE ÉDITION', body.upper())
         self.assertIn('href="/outils"', body)
         self.assertIn('href="/raccourcis"', body)
-        self.assertEqual(body.count('launchpad-app-item'), 4)
+        # 4 apps de la Suite + la carte Annuaire réservée aux admins.
+        self.assertEqual(body.count('launchpad-app-item'), 5)
         self.assertNotIn('Pronote vie scolaire', body)
 
         normal = self._home(client=self.admin)
@@ -1133,6 +1134,25 @@ class FabHomeLauncherTests(unittest.TestCase):
         for app in self.models.get_suite_apps():
             if (app.get('app_id') or '') == app_id:
                 self.models.delete_suite_app(app['id'])
+
+    def test_carte_annuaire_visible_seulement_pour_l_admin(self):
+        from routes import APP_VERSION
+
+        body = self._home(client=self.admin)
+        card = body.split('data-tool-app="annuaire"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('launchpad-app', card)
+        self.assertIn('launchpad-app-link', card)
+        self.assertIn('href="/annuaire"', card)
+        self.assertIn('aria-label="Ouvrir Annuaire"', card)
+        self.assertIn('bi-journal-address', card)
+        self.assertIn(f'v{APP_VERSION}', card)
+        self.assertNotIn('fabsuite-annuaire', card)
+        self.assertNotIn('data-suite-tab="annuaire"', card)
+        self.assertIn('Admin', card)
+
+        anonyme = self._home()
+        self.assertNotIn('data-tool-app="annuaire"', anonyme)
+        self.assertNotIn('aria-label="Ouvrir Annuaire"', anonyme)
 
     def test_les_quatre_outils_sont_des_cartes_photo(self):
         body = self._home()

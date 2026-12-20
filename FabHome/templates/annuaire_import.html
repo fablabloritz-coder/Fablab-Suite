@@ -25,6 +25,18 @@
 
 <section class="lz-admin-block ann-block">
     <h2 class="lz-admin-title">Fichier CSV</h2>
+    <div class="ann-template-bar">
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{{ url_for('annuaire.import_template') }}" download>
+            <i class="bi bi-download" aria-hidden="true"></i>
+            Télécharger le gabarit CSV
+        </a>
+        <p class="ann-hint">Le gabarit suit les types configurés dans l'Annuaire :
+            en-tête complet et un exemple par type. Supprimez ou remplacez les lignes d'exemple.
+            Types reconnus : {% for item in types %}<code>{{ item.libelle }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+            Anciens noms reconnus si absent : <code>parent</code> → Responsable, <code>fabmanager</code> → Préparateur.
+        </p>
+    </div>
     <form class="lz-form ann-import-form" method="post" action="{{ url_for('annuaire.import_csv') }}"
           enctype="multipart/form-data">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

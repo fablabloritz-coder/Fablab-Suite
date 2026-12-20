@@ -225,13 +225,13 @@ ce fichier.
 
 ## L'Annuaire
 
-Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`, lien « Annuaire » dans le mode édition du lanceur).
+Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`). Une carte « Annuaire » du même composant que les apps de la Suite apparaît sur l'accueil pour les admins ; l'Annuaire reste une page de FabHome, avec la version de FabHome.
 
 - **Fiches** : une ligne par personne avec identifiant stable `h-0001`, `h-0002`... jamais réutilisé ni modifié. Une fiche n'est jamais supprimée : un départ passe en `archive`.
 - **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`. Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
-- **Types** : table `annuaire_types` avec un code stable et un libellé modifiable (ajout et renommage dans `/annuaire/types`). Types initiaux : `eleve`, `enseignant`, `personnel`, `externe`.
-- **Année scolaire** : une seule valeur active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. L'année n'est pas une colonne du CSV.
-- **Import CSV** (`/annuaire/import`) : séparateur point-virgule ou virgule détecté, UTF-8, en-tête complet. Essai à blanc sans aucune écriture, rapport ligne par ligne, puis validation. Arrivées, changements, départs proposés en archive, conflits à trancher ; blocages : en-tête manquant/renommé, nom vide, `acces` ou `statut` hors liste, type inconnu.
+- **Types** : table `annuaire_types` avec un code stable et un libellé modifiable (ajout et renommage dans `/annuaire/types`). Types initiaux : `eleve`, `enseignant`, `personnel`, `externe`, `responsable` (Responsable, parents d'élèves), `preparateur` (Préparateur, fabmanagers). La migration ajoute les types manquants sans toucher aux types existants ni aux libellés renommés. Pour l'import, les anciens noms `parent` et `fabmanager` correspondent à `responsable` et `preparateur` si aucun type ne porte déjà ce code ou ce libellé ; les fichiers déjà importés gardent leur type.
+- **Année scolaire** : une seule année active pour tout l'Annuaire (`/annuaire/annee`), avec historique des classes par année dans `annuaire_historique_classes`. La date de début est réglable (1er septembre par défaut) et la date de fin en découle (la veille de cette date l'année suivante, soit le 31 août par défaut). Le changement d'année est automatique à cette date et une date mal réglée se corrige dans les deux sens. Aucune fiche n'est archivée automatiquement : l'archivage reste coché et validé par l'admin. Un rappel discret de rentrée s'affiche à partir de la date de début ; il peut être masqué pour l'année et revient à la rentrée suivante. L'année n'est pas une colonne du CSV.
+- **Import CSV** (`/annuaire/import`) : séparateur point-virgule ou virgule détecté, UTF-8, en-tête complet. Essai à blanc sans aucune écriture, rapport ligne par ligne, puis validation. Arrivées, changements, départs proposés en archive, conflits à trancher ; blocages : en-tête manquant/renommé, nom vide, `acces` ou `statut` hors liste, type inconnu. Gabarit téléchargeable (`/annuaire/import/gabarit`) : en-tête complet et un exemple par type configuré, mis à jour à chaque ajout ou renommage de type ; réimporté tel quel, il passe l'essai à blanc.
 - **Lecture par les autres apps (à brancher plus tard)** : `annuaire.get_humains_for_apps()` ou `GET /api/annuaire/humains`. Recopier `type_code` et `type_libelle` dans les journaux/prêts pour garder le type de l'époque en cas de renommage.
 
 ## Icônes
@@ -308,6 +308,18 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.47.0 — 2026-12-20
+
+#### Annuaire : carte d'accès, nouveaux types, année automatique et gabarit CSV
+
+- Carte « Annuaire » sur l'accueil FabHome, visible par les admins seulement, avec le même composant que les cartes des apps de la Suite ; l'Annuaire reste une page de FabHome avec sa version.
+- Deux types par défaut en plus : Responsable (parents d'élèves) et Préparateur (fabmanagers). Migration idempotente qui ajoute les types manquants sans toucher aux types créés ou renommés ; anciens noms CSV parent et fabmanager reconnus vers Responsable et Préparateur si absent.
+- Année scolaire automatique : date de début réglable (1er septembre par défaut), date de fin calculée (31 août par défaut), changement automatique sans bouton « Passer à », correction dans les deux sens, historique conservé et archivage uniquement manuel et validé.
+- Rappel de rentrée discret et non bloquant à partir de la date de début, masquable pour l'année active et de retour à la rentrée suivante.
+- Import CSV : gabarit dynamique téléchargeable qui suit les types configurés (en-tête et exemple par type, dont Responsable et Préparateur) ; réimporté tel quel, il passe l'essai à blanc.
+
+---
 
 ### v1.46.0 — 2026-12-19
 
