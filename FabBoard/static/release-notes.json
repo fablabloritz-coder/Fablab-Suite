@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.41.0",
+      "date": "2026-12-20",
+      "title": "Missions : tampon retiré, logo proportionnel, détails visibles dans tous les filtres",
+      "notes": [
+        "Tampon « NOUVEAU » : supprimé complètement (HTML, CSS, JS, tests). Aucune trace dans le DOM, les styles ou les scripts, en Pundus comme en Classique.",
+        "Logo Missions : le rond sombre et le picto (drapeau) grandissent ensemble avec le slider de 0,50 à 3,00, en tuile étroite, en tuile large et en plein écran, en clair et en sombre ; le picto occupe 70 % du rond.",
+        "Widget Missions : les détails d'une mission (commentaire/description, note de la dernière étape, auteur) s'affichent dans tous les filtres (Toutes, service externe, sans service externe, filtre par service, missions en retard) et en tuile étroite ; les missions épinglées restent visibles dans chaque filtre.",
+        "Style Classique identique au pixel ; captures Playwright avant/après, mesures et tests dans artifacts/fabboard-beta-341/."
+      ],
+      "url": "fabboard-v3.41.0"
+    },
+    {
       "version": "3.40.0",
       "date": "2026-12-19",
       "title": "Tampon NOUVEAU dans l'en-tête Missions, grille chaude centrée et picto météo agrandi",

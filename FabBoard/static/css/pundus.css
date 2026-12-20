@@ -828,8 +828,36 @@ body.dashboard-tv.pundus .widget-fabtrack-missions .mission-retard {
     flex: 0 0 auto;
 }
 body.dashboard-tv.pundus .widget-fabtrack-missions .mission-category-dot,
-body.dashboard-tv.pundus .widget-fabtrack-missions .mission-epingle,
-body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-pied { display: none !important; }
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-epingle { display: none !important; }
+/* Auteur de la dernière étape : visible dans toutes les vues et tous les
+   filtres (tuile étroite ou large, plein écran), nom complet compris. */
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-pied {
+    display: flex !important;
+    align-items: center !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    margin-top: calc(2px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-auteur {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    min-width: 0;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(10px * var(--ws, 1)) !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+}
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-auteur-nom {
+    color: var(--p-ink) !important;
+    font-weight: 700 !important;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv.pundus .widget-fabtrack-missions .mission-chaud-auteur .bi {
+    font-size: 1em !important;
+    opacity: 0.8;
+}
 body.dashboard-tv.pundus .widget-fabtrack-missions .mission-titre {
     margin: 2px 0 0 0 !important;
     color: var(--p-ink) !important;
@@ -2647,15 +2675,6 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     gap: 10px !important;
     padding: 13px 16px 10px !important;
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi {
-    width: 25px !important;
-    height: 25px !important;
-    flex: 0 0 25px !important;
-}
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi::before {
-    width: 17px !important;
-    height: 17px !important;
-}
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-titre {
     font-size: calc(16px * var(--ws, 1)) !important;
 }
@@ -2961,10 +2980,22 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     overflow-wrap: anywhere !important;
     max-width: none !important;
 }
-/* En tuile, la description du tableau est masquée pour que les lignes
-   tiennent en hauteur (le plein écran la garde). */
+/* En tuile, la description du tableau reste visible elle aussi : aucun
+   filtre ne doit perdre le commentaire d'une mission. Le corps du tableau
+   défile verticalement si les lignes dépassent (voir plus bas). */
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-table .desc {
-    display: none !important;
+    display: block !important;
+    max-width: none !important;
+    margin-top: 1px !important;
+    color: var(--p-ink) !important;
+    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
+    font-size: calc(10.5px * var(--ws, 1)) !important;
+    line-height: 1.08 !important;
+    opacity: 0.78 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-table td:nth-child(4) {
     flex: 0 0 auto !important;
@@ -3025,20 +3056,11 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     color: var(--p-tile) !important;
 }
 /* Tuile étroite (< 760 px, ex. 515×281 ou 371×422) : en-tête compact,
-   trois cartes chaudes sur une ligne, reste en lignes courtes sans
-   description ni étape ni catégorie pour tenir en hauteur. */
+   trois cartes chaudes sur une ligne et reste en lignes courtes ; les
+   détails (description, étape, auteur) restent visibles dans tous les filtres. */
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-widget-entete {
     gap: 10px !important;
     padding: 13px 16px 10px !important;
-}
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-widget-entete > .bi {
-    width: 22px !important;
-    height: 22px !important;
-    flex: 0 0 22px !important;
-}
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-widget-entete > .bi::before {
-    width: 15px !important;
-    height: 15px !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-widget-titre {
     font-size: calc(14px * var(--ws, 1)) !important;
@@ -3100,12 +3122,32 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     font-size: calc(12.5px * var(--ws, 1)) !important;
     line-height: 1.02 !important;
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-banniere .mission-desc,
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-banniere .mission-etape,
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table .desc,
+/* Tuile étroite : tous les détails d'une mission restent visibles, quel que
+   soit le filtre actif (description, étape, auteur, catégorie). */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-banniere .mission-desc {
+    display: block !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-banniere .mission-etape {
+    display: flex !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table .desc {
+    display: block !important;
+    max-width: none !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere !important;
+}
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table td:nth-child(3),
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table td:nth-child(5) {
-    display: none !important;
+    display: block !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table .titre {
     font-size: calc(11.5px * var(--ws, 1)) !important;

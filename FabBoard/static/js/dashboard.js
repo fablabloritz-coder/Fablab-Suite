@@ -678,7 +678,7 @@ async function displayCurrentSlide() {
     // Mettre à jour l'horloge immédiatement
     updateClock();
 
-    // Pundus : décors animés (cadran, sablier, cachet, buse, rayons, bornes
+    // Pundus : décors animés (cadran, sablier, buse, rayons, bornes
     // d'échelle) et arrivée des tuiles et des cadres.
     if (window.PundusAnim && window.PundusAnim.actif()) window.PundusAnim.rejouerArrivee();
 }

@@ -13,7 +13,6 @@
     const mqReduit = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     const etat = {
         compteurs: {},
-        chaudes: {},
     };
     let enCours = false;
     let observateur = null;
@@ -52,9 +51,6 @@
             if (w.style.getPropertyValue('--ws-dem') !== attendu) {
                 if (attendu === '') w.style.removeProperty('--ws-dem');
                 else w.style.setProperty('--ws-dem', attendu);
-            }
-            if (w.classList.contains('anim-taille-petite') !== (v <= 0.65)) {
-                w.classList.toggle('anim-taille-petite', v <= 0.65);
             }
         });
     }
@@ -232,44 +228,10 @@
     }
 
     /* --------------------------------------------------------------------
-       5. MISSIONS : cachet sur la mission chaude, point sur les retards
+       5. MISSIONS : point sur les retards
        -------------------------------------------------------------------- */
     function initMissions() {
         document.querySelectorAll('#dashboard-container .widget-fabtrack-missions').forEach((w) => {
-            const premier = w.querySelector('.mission-chaud-banniere');
-            const entete = w.querySelector('.missions-widget-entete');
-            w.querySelectorAll('.anim-cachet').forEach((c) => {
-                // Le cachet vit dans l'en-tête du widget, jamais dans une carte,
-                // et disparaît s'il n'y a plus de mission chaude.
-                if (!premier || !entete || c.parentNode !== entete) c.remove();
-            });
-            if (premier && entete) {
-                let cachet = Array.from(entete.children).find((c) => c.classList.contains('anim-cachet')) || null;
-                const neuf = !cachet;
-                if (!cachet) {
-                    cachet = document.createElement('span');
-                    cachet.className = 'anim-cachet';
-                    cachet.setAttribute('aria-hidden', 'true');
-                    cachet.innerHTML = 'NOUVEAU';
-                    // Dans l'en-tête du widget, à droite du titre : hors du
-                    // flux des cartes, il ne recouvre jamais leur contenu.
-                    entete.appendChild(cachet);
-                }
-                const titre = premier.querySelector('.mission-titre');
-                const ident = titre ? titre.textContent.trim() : '';
-                const cle = w.id || 'missions';
-                const change = etat.chaudes[cle] !== ident;
-                etat.chaudes[cle] = ident;
-                if (neuf) {
-                    // Cachet visible dès le premier rendu (ou après réécriture du widget).
-                    cachet.classList.add('anim-actif');
-                } else if (change) {
-                    // Nouvelle mission chaude : le cachet se repose.
-                    cachet.classList.remove('anim-actif');
-                    void cachet.offsetWidth;
-                    cachet.classList.add('anim-actif');
-                }
-            }
             w.querySelectorAll('.mission-retard').forEach((pill) => {
                 if (pill.querySelector('.anim-point-retard') || pill.closest('.missions-filtres-services')) return;
                 const point = document.createElement('span');
@@ -397,7 +359,7 @@
 
     /* --------------------------------------------------------------------
        Arrivée sur une diapo : cadres tracés + tuiles posées, barres qui
-       poussent (répartition), lignes tracées + cachet (Missions).
+       poussent (répartition), lignes tracées (Missions).
        -------------------------------------------------------------------- */
     function rejouerArrivee() {
         if (!actif()) return;
@@ -418,11 +380,6 @@
             w.classList.remove('anim-arrivee');
             void w.offsetWidth;
             w.classList.add('anim-arrivee');
-        });
-        g.querySelectorAll('.widget-fabtrack-missions .anim-cachet.anim-actif').forEach((c) => {
-            c.classList.remove('anim-actif');
-            void c.offsetWidth;
-            c.classList.add('anim-actif');
         });
         clearTimeout(rejouerArrivee._timer);
         rejouerArrivee._timer = setTimeout(() => {
@@ -453,7 +410,6 @@
         calque.removeAttribute('id');
         calque.setAttribute('aria-hidden', 'true');
         calque.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
-        calque.querySelectorAll('.anim-cachet.anim-actif').forEach((n) => n.classList.remove('anim-actif'));
         calque.style.zIndex = '60';
         calque.style.pointerEvents = 'none';
         calqueEnCours = calque;

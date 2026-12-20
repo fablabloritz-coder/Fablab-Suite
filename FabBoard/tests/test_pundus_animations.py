@@ -74,10 +74,8 @@ class PundusAnimationsCssTest(unittest.TestCase):
         # Plus aucun plafond par widget ni plafond plein écran : tout le slider agit.
         self.assertNotRegex(self.css, r'--anim-ws-max\s*:\s*[0-9]')
         self.assertNotIn('--anim-ws-max: 1;', self.css)
-        # Les décors animés restent bornés à 1,5 ; le cachet NOUVEAU reste borné
-        # dans l'en-tête du widget pour tenir de 0,50 à 3,00.
+        # Les décors animés restent bornés à 1,5.
         self.assertIn('--anim-k: min(var(--ws), 1.5);', self.css)
-        self.assertIn('width: clamp(18px, calc(34px * var(--ws, 1)), 44px);', self.css)
 
     def test_missions_interieur_suit_le_slider(self):
         for regle in (
@@ -96,45 +94,87 @@ class PundusAnimationsCssTest(unittest.TestCase):
         ):
             self.assertIn(attendu, pundus)
 
-    def test_cachet_dans_l_entete_du_widget_hors_des_cartes(self):
-        # Le cachet est un enfant de l'en-tête du widget Missions (à droite du
-        # titre), hors du flux des cartes chaudes : il ne pousse ni ne recouvre
-        # jamais titre, description, étape ou pastille d'une mission.
-        bloc = _sans_commentaires(self.css)
-        regle = re.search(
-            r'body\.dashboard-tv\.pundus \.dashboard-grid \.widget-fabtrack-missions '
-            r'\.missions-widget-entete > \.anim-cachet \{([^}]*)\}',
-            bloc,
-        )
-        self.assertIsNotNone(regle, 'règle du cachet dans l\'en-tête du widget absente')
-        corps = regle.group(1)
-        for attendu in (
-            'position: static !important;',
-            'flex: 0 0 auto;',
-            'width: clamp(18px, calc(34px * var(--ws, 1)), 44px);',
-            'height: clamp(18px, calc(34px * var(--ws, 1)), 44px);',
-            'margin: 0 0 0 auto;',
-            'border: clamp(1.5px, calc(2.5px * var(--ws, 1)), 3px) solid #b32f2d;',
-            'font-size: clamp(4.5px, calc(6.2px * var(--ws, 1)), 8.5px);',
-            'rotate: -8deg;',
-        ):
-            self.assertIn(attendu, corps)
-        # Plus de cachet dans l'en-tête d'une carte chaude, ni de position absolue.
-        self.assertNotRegex(bloc, r'mission-chaud-entete\s*>\s*\.anim-cachet')
-        self.assertNotRegex(bloc, r'\.anim-cachet \{[^}]*position: absolute')
-        self.assertNotIn('right: 15px', bloc)
-        self.assertNotIn('bottom: 9px', bloc)
-        # L'en-tête du widget peut passer à la ligne si nécessaire.
-        self.assertRegex(
-            bloc,
-            r'\.widget-fabtrack-missions \.missions-widget-entete \{\s*flex-wrap: wrap;\s*\}',
-        )
+    def test_aucun_cachet_nouveau_dans_styles_js_ou_templates(self):
+        # Le tampon « NOUVEAU » est abandonné : aucun résidu de style, de script
+        # ni de balisage, dans aucun thème.
         js = ANIM_JS.read_text(encoding='utf-8')
-        self.assertIn("const entete = w.querySelector('.missions-widget-entete');", js)
-        self.assertIn('entete.appendChild(cachet);', js)
-        # Sans mission chaude, le cachet est retiré de l'en-tête.
-        self.assertIn('if (!premier || !entete || c.parentNode !== entete) c.remove();', js)
-        self.assertNotIn("premier.querySelector('.mission-chaud-entete')", js)
+        dashboard_js = DASHBOARD_JS.read_text(encoding='utf-8')
+        self.assertNotIn('anim-cachet', self.css)
+        self.assertNotIn('anim-cachet-appuie', self.css)
+        self.assertNotIn('anim-cachet', js)
+        self.assertNotIn('NOUVEAU', js)
+        self.assertNotIn('cachet', js.lower())
+        self.assertNotIn('cachet', dashboard_js.lower())
+        for chemin in (APP / 'templates').rglob('*.html'):
+            texte = chemin.read_text(encoding='utf-8')
+            self.assertNotIn('anim-cachet', texte, chemin.name)
+            self.assertNotIn('cachet', texte.lower(), chemin.name)
+        self.assertNotIn('cachet', PUNDUS_CSS.read_text(encoding='utf-8').lower())
+
+    def test_logo_missions_rond_et_picto_grandissent_ensemble(self):
+        # Le rond sombre et le picto (drapeau) suivent --ws ensemble : le picto
+        # occupe 70 % du rond en largeur et en hauteur, en tuile et en plein
+        # écran, à toutes les tailles du slider (0,50 à 3,00).
+        bloc = _sans_commentaires(self.css)
+        for selecteur in (
+            r'body\.dashboard-tv\.pundus \.dashboard-grid \.dashboard-widget\[data-widget-code="fabtrack_missions"\]:not\(\[data-vh-variant="plein"\]\) \.missions-widget-entete > \.bi',
+            r'body\.dashboard-tv\.pundus \.dashboard-grid \.dashboard-widget\[data-vh-variant="plein"\]\[data-widget-code="fabtrack_missions"\] \.missions-widget-entete > \.bi',
+        ):
+            regle = re.search(selecteur + r' \{([^}]*)\}', bloc)
+            self.assertIsNotNone(regle, 'règle du rond Missions absente')
+            self.assertRegex(regle.group(1), r'width: calc\(clamp\([^)]+\) \* var\(--ws, 1\)\) !important;')
+            self.assertRegex(regle.group(1), r'height: calc\(clamp\([^)]+\) \* var\(--ws, 1\)\) !important;')
+            regle_picto = re.search(selecteur + r'::before \{([^}]*)\}', bloc)
+            self.assertIsNotNone(regle_picto, 'règle du picto Missions absente')
+            self.assertIn('width: 70% !important;', regle_picto.group(1))
+            self.assertIn('height: 70% !important;', regle_picto.group(1))
+        # Plus de taille fixe en pixels pour le logo Missions dans pundus.css :
+        # ni dans la tuile, ni dans la tuile étroite, ni en plein écran.
+        pundus = _sans_commentaires(PUNDUS_CSS.read_text(encoding='utf-8'))
+        for interdit in (
+            '.missions-widget-entete > .bi {\n    width: 25px !important;',
+            '.missions-etroit .missions-widget-entete > .bi {\n    width: 22px !important;',
+            '.missions-widget-entete > .bi::before {\n    width: 17px !important;',
+            '.missions-etroit .missions-widget-entete > .bi::before {\n    width: 15px !important;',
+        ):
+            self.assertNotIn(interdit, pundus)
+
+    def test_details_missions_visibles_dans_toutes_les_vues(self):
+        # Description, étape et auteur ne sont masqués par aucune règle Pundus,
+        # y compris en tuile étroite et en mode groupé par service.
+        css = _sans_commentaires(self.css)
+        pundus = _sans_commentaires(PUNDUS_CSS.read_text(encoding='utf-8'))
+        self.assertIn('.mission-chaud-pied {\n    display: flex !important;', pundus)
+        self.assertIn(
+            '.mission-chaud-banniere .mission-chaud-pied {\n    display: flex !important;\n}',
+            css,
+        )
+        for selecteur in (
+            r'missions-etroit \.mission-chaud-banniere \.mission-desc \{[^}]*display: block !important;',
+            r'missions-etroit \.mission-chaud-banniere \.mission-etape \{[^}]*display: flex !important;',
+            r'missions-etroit \.missions-table \.desc \{[^}]*display: block !important;',
+        ):
+            self.assertRegex(pundus, selecteur)
+        # Tuile large : la description du tableau est visible elle aussi.
+        self.assertRegex(
+            pundus,
+            r':not\(\[data-vh-variant="plein"\]\) \.missions-table \.desc \{[^}]*display: block !important;',
+        )
+        self.assertNotRegex(
+            pundus,
+            r':not\(\[data-vh-variant="plein"\]\) \.missions-table \.desc \{[^}]*display: none',
+        )
+        # Aucune taille (y compris ≤ 0,65) ne masque la colonne « Dernière étape ».
+        self.assertNotRegex(
+            css,
+            r'anim-taille-petite[^{]*\.missions-table (?:th|td):nth-child\(5\)[^{]*\{[^}]*display: none',
+        )
+        self.assertNotIn(
+            '.missions-etroit .mission-chaud-banniere .mission-desc,\n'
+            'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .mission-chaud-banniere .mission-etape,\n'
+            'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-etroit .missions-table .desc',
+            pundus,
+        )
 
     def test_grille_missions_chaudes_centre_et_n_occupe_que_ses_colonnes(self):
         # Tuile étroite : 2 missions chaudes sur 2 colonnes (plus de tiers vide
@@ -158,9 +198,14 @@ class PundusAnimationsCssTest(unittest.TestCase):
             self.assertIn(attendu, anim)
         self.assertNotRegex(pundus, r'missions-etroit \.missions-chaudes--2,\s*body[^{]*\{\s*grid-template-columns: repeat\(3')
 
-    def test_lecture_condensee_sous_065(self):
-        self.assertIn('.anim-taille-petite', self.css)
-        self.assertIn('nth-child(5)', self.css)
+    def test_etape_visible_sous_065(self):
+        # À 0,50 comme au-delà, la colonne « Dernière étape » n'est jamais
+        # masquée par une règle de lecture condensée.
+        css = _sans_commentaires(self.css)
+        self.assertNotRegex(
+            css,
+            r'anim-taille-petite[^{]*\.missions-table (?:th|td):nth-child\(5\)[^{]*\{[^}]*display: none',
+        )
 
     def test_mouvements_conditionnes_a_prefers_reduced_motion(self):
         self.assertIn('@media (prefers-reduced-motion: no-preference)', self.css)
@@ -174,7 +219,7 @@ class PundusAnimationsCssTest(unittest.TestCase):
     def test_bouton_animations_reduites_fige_et_garde_les_etats(self):
         reduit = self.css[self.css.index('body.dashboard-tv.pundus.anim-reduit'):]
         self.assertIn('animation: none !important', reduit)
-        self.assertRegex(reduit, r'\.anim-cachet\.anim-actif \{ opacity: 0\.86 !important; \}')
+        self.assertRegex(reduit, r'\.anim-point-retard::after \{ display: none; \}')
 
     def test_meteo_trois_etats(self):
         for classe in ('.anim-meteo-soleil', '.anim-meteo-nuage', '.anim-meteo-pluie'):
