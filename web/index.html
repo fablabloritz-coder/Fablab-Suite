@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.62 &middot; 20/12/2026</span>
+      <span class="simple-version">interface v2.63 &middot; 20/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.62 &middot; 20/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.63 &middot; 20/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -560,7 +560,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.62</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.63</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -848,7 +848,7 @@
                 Keycloak g&egrave;re seulement les comptes et les mots de passe des utilisateurs des applications&nbsp;: il ne d&eacute;finit aucun droit. FabHome garde les profils &agrave; cases &agrave; cocher, l'Annuaire garde les personnes ext&eacute;rieures.
               </p>
               <p class="maintenance-note" id="keycloakHonesty">
-                Les cinq applications ne sont pas encore branch&eacute;es sur Keycloak&nbsp;: le mode local et le compte de secours restent inchang&eacute;s.
+                FabHome est branch&eacute; sur Keycloak&nbsp;: Keycloak ne fournit que le compte et le mot de passe, les droits fins restent dans l'Annuaire de FabHome. Les quatre autres applications ne sont pas encore branch&eacute;es&nbsp;: leur mode local reste inchang&eacute;. En cas de panne de Keycloak, le compte local de secours de FabHome prend le relais automatiquement.
               </p>
               <p class="keycloak-message" id="keycloakMessage">Lecture de l'&eacute;tat&hellip;</p>
               <div class="keycloak-meta">
@@ -920,6 +920,23 @@
                 </table>
                 <p class="maintenance-note mt-1">Les secrets sont conserv&eacute;s sur le serveur (fichier r&eacute;serv&eacute; &agrave; l'administrateur) et ne sont jamais r&eacute;affich&eacute;s.</p>
               </details>
+
+              <div class="keycloak-app-env mt-2" id="keycloakAppEnvZone">
+                <label class="maintenance-stat-label" for="keycloakIssuer">&Eacute;metteur OIDC pour FabHome (issuer)</label>
+                <div class="row g-2 align-items-end mt-1">
+                  <div class="col-12 col-lg-8">
+                    <input class="form-control form-control-sm" id="keycloakIssuer" type="text"
+                           placeholder="http://192.168.1.65:8080/realms/fabsuite" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-12 col-lg-4">
+                    <button class="btn btn-outline-primary btn-sm w-100" type="button" id="keycloakAppEnv"
+                            data-help="Enregistre l'&eacute;metteur OIDC choisi, le client FabHome et son secret c&ocirc;t&eacute; serveur, puis r&egrave;gle le realm pour que la redirection locale fonctionne. Sans secret affich&eacute; ni journalis&eacute;.">Brancher FabHome</button>
+                  </div>
+                </div>
+                <p class="maintenance-note" id="keycloakAppEnvNote">
+                  Par d&eacute;faut l'&eacute;metteur local du serveur (IP et port, sans DNS public) permet un essai r&eacute;el aujourd'hui. Pour passer &agrave; l'URL publique, saisis https://keycloak.&lt;domaine&gt;/realms/fabsuite puis clique sur Brancher FabHome : le frontendUrl du realm suit, sans toucher au code. Red&eacute;marre ensuite FabHome.
+                </p>
+              </div>
 
               <details class="keycloak-external mt-2" id="keycloakExternalZone">
                 <summary>Basculer vers un Keycloak existant</summary>

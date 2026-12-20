@@ -740,6 +740,7 @@ HELPER_TIMEOUTS = {
     "keycloak-backup": 600,
     "keycloak-start": 300,
     "keycloak-stop": 180,
+    "keycloak-app-env": 120,
 }
 HELPER_TIMEOUT_DEFAUT = 180
 
@@ -765,6 +766,7 @@ HELPER_CAPACITES_RECENTES = {
     "keycloak-update": "la mise à jour de Keycloak",
     "keycloak-logs": "le journal de Keycloak",
     "keycloak-external": "la bascule vers un Keycloak existant",
+    "keycloak-app-env": "le branchement de FabHome sur Keycloak",
 }
 
 # Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
@@ -6988,6 +6990,7 @@ exit 0
         "update": "keycloak-update",
         "logs": "keycloak-logs",
         "external": "keycloak-external",
+        "app_env": "keycloak-app-env",
         "status": "keycloak-status",
     }
 
@@ -7115,6 +7118,12 @@ exit 0
                 ).strip()
                 if hote:
                     reponse["console_url"] = f"http://{hote}:{port}"
+                    realm = str(reponse.get("realm") or "fabsuite")
+                    # Émetteur local par défaut, utilisable aujourd'hui sans
+                    # DNS ni certificat publics (ex. http://192.168.1.65:8080/...).
+                    reponse["issuer_local"] = (
+                        f"http://{hote}:{port}/realms/{realm}"
+                    )
         return reponse
 
     def keycloak_action(self, action, params=None):
@@ -7158,6 +7167,27 @@ exit 0
                     ],
                     stdin_data=secret + "\n",
                 )
+            elif action == "app_env":
+                issuer = str(params.get("issuer") or "").strip()
+                redirect_url = str(params.get("redirect_url") or "").strip()
+                if not issuer.startswith(("http://", "https://")):
+                    return {
+                        "ok": False,
+                        "error": "Émetteur OIDC invalide : il doit commencer par http:// ou https://.",
+                    }
+                if any(c in issuer for c in " \t\r\n") or len(issuer) > 300:
+                    return {"ok": False, "error": "Émetteur OIDC invalide."}
+                if redirect_url and (
+                    not redirect_url.startswith(("http://", "https://"))
+                    or any(c in redirect_url for c in " \t\r\n")
+                ):
+                    return {"ok": False, "error": "URL de retour invalide."}
+                extra = ["--issuer", issuer]
+                if redirect_url:
+                    extra += ["--redirect-url", redirect_url]
+                reponse = self._keycloak_appel(
+                    self.KEYCLOAK_ACTIONS[action], extra
+                )
             else:
                 extra = []
                 if action == "update":
@@ -7186,6 +7216,7 @@ exit 0
                 "restore": "Keycloak restauré depuis la sauvegarde.",
                 "update": "Keycloak mis à jour.",
                 "external": "Bascule vers le Keycloak existant enregistrée.",
+                "app_env": "FabHome branché sur Keycloak (redémarre FabHome pour appliquer).",
             }
             self._log(messages.get(action, "Action Keycloak terminée."))
         else:

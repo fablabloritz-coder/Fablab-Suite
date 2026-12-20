@@ -9,7 +9,9 @@ Points d'intégration :
 - ``/oidc/login`` et ``/oidc/callback`` : parcours authorization_code + PKCE
   S256 ; ``state``, ``nonce`` et ``code_verifier`` restent en session ;
 - l'ID token est vérifié par ``fabsuite_core.oidc`` puis l'identité est mappée ;
-  seuls les membres du groupe admin ouvrent la session d'administration ;
+  Keycloak ne porte aucun rôle : tout compte valide ouvre la session FabHome.
+  La fiche de l'Annuaire rattachée par son courriel est lue en lecture seule
+  (identifiant, profil) ; les profils à cases restent seuls maîtres des droits ;
 - quand le SSO est configuré, un bouton apparaît sur la page de connexion et la
   déconnexion renvoie d'abord vers le fournisseur ;
 - sans ``FABSUITE_OIDC_*``, aucun bouton, aucune route (404) et la déconnexion
@@ -49,7 +51,6 @@ _MESSAGES_SSO = {
     "nonce": "La réponse de FabDesk ne correspond pas à cette demande. Réessayez.",
     "jeton": "La réponse de FabDesk n'a pas pu être vérifiée. Réessayez ou utilisez la connexion locale.",
     "indisponible": "Le service FabDesk est momentanément indisponible. Réessayez ou utilisez la connexion locale.",
-    "non_admin": "Ce compte FabDesk n'a pas les droits d'administration de FabHome.",
     "refus": "La connexion FabDesk a été interrompue ou refusée.",
 }
 
@@ -105,8 +106,8 @@ def _audit(event, **champs):
     journal.record(event, **payload)
 
 
-def _ouvrir_session(identite):
-    """Ouvre la session d'administration existante pour une identité SSO admin."""
+def _ouvrir_session(identite, humain=None):
+    """Ouvre la session FabHome pour un compte Keycloak valide."""
     store = current_app.extensions.get("fabsuite_auth")
     version = store.session_version() if store is not None else 0
 
@@ -118,13 +119,28 @@ def _ouvrir_session(identite):
     # fenêtre de 30 minutes, puis se reverrouillent.
     session["admin_unlocked_at"] = time.time()
     session["admin_role"] = "admin"
-    session["admin_username"] = identite["nom"] or identite["sub"]
+    session["admin_username"] = (
+        identite["nom"] or identite.get("username") or identite["sub"]
+    )
     session["session_version"] = version
     # Le mot de passe local n'a pas à être changé pour une session SSO.
     session["must_change_password"] = False
     session["oidc_sub"] = identite["sub"]
     session["oidc_email"] = identite["email"]
-    _audit("oidc_login_success", sub=identite["sub"])
+    if identite.get("username"):
+        session["oidc_username"] = identite["username"]
+    # Rattachement en lecture seule à l'Annuaire : identifiant de fiche et
+    # profil, lus depuis la fiche dont le courriel correspond. Aucun droit
+    # n'est écrit ni modifié ici.
+    if humain:
+        session["oidc_fiche_id"] = humain["id"]
+        session["oidc_profil"] = humain.get("profil_code") or ""
+        session["oidc_profil_nom"] = humain.get("profil_nom") or ""
+    _audit(
+        "oidc_login_success",
+        sub=identite["sub"],
+        fiche=(humain or {}).get("id", ""),
+    )
 
 
 @bp.route("/oidc/login", methods=["GET"])
@@ -211,12 +227,18 @@ def callback():
     if identite is None:
         _audit("oidc_login_refused", reason="identite")
         return _refus("jeton")
-    if not identite["est_admin"]:
-        logger.warning("OIDC FabHome : compte non administrateur refusé")
-        _audit("oidc_login_refused", reason="non_admin")
-        return _refus("non_admin")
+    # Keycloak ne porte ni rôle ni droit : aucun groupe n'est exigé. Le lien
+    # avec l'Annuaire (fiche et profil) est lu en lecture seule par courriel.
+    identite["username"] = str(revendications.get("preferred_username") or "").strip()
+    fiche = None
+    try:
+        import annuaire
 
-    _ouvrir_session(identite)
+        fiche = annuaire.find_humain_pour_compte_keycloak(identite.get("email"))
+    except Exception:
+        logger.warning("OIDC FabHome : rattachement Annuaire indisponible", exc_info=True)
+
+    _ouvrir_session(identite, fiche)
     return redirect(next_url)
 
 
@@ -265,7 +287,11 @@ def _personnaliser_page_connexion(response):
 
 
 def _deconnexion_vers_fournisseur(response):
-    """Quand le SSO est actif, la déconnexion termine aussi la session FabDesk."""
+    """En mode SSO (fournisseur joignable), la déconnexion ferme aussi FabDesk.
+
+    En mode secours, le fournisseur ne répond pas : la déconnexion locale
+    reste locale et ne renvoie pas vers une adresse injoignable.
+    """
     if request.endpoint != "fabsuite_admin.logout":
         return response
     if response.status_code not in (301, 302, 303, 307, 308):
@@ -273,6 +299,10 @@ def _deconnexion_vers_fournisseur(response):
 
     config = oidc.configuration_depuis_env()
     if config is None:
+        return response
+    from fabsuite_core import sso_mode
+
+    if sso_mode.etat_actuel() != sso_mode.STATE_SSO:
         return response
     url = oidc.url_deconnexion(config)
     if url:

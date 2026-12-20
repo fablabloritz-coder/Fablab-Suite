@@ -174,52 +174,72 @@ affiche la version de FabHome (`APP_VERSION`) et celle des apps déjà annoncée
 à la suite ; une app jamais annoncée reste en « — ». Sur téléphone, il tient
 sur une ligne compacte, noms d'apps abrégés.
 
-## Authentification unique FabDesk (OIDC, optionnel)
+## Authentification unique Keycloak (OIDC, optionnel)
 
-FabHome est l'application pilote du SSO de la suite. **Sans variable
-`FABSUITE_OIDC_*`, rien ne change** : seule la connexion locale `admin` existe
-et la page de connexion est identique.
+FabHome est la première application branchée sur Keycloak (realm `fabsuite`,
+client `fabhome`). **Sans variable `FABSUITE_OIDC_*`, rien ne change** : seule
+la connexion locale `admin` existe et la page de connexion est identique.
 
-Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
-sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
-admin défini ouvrent la session d'administration ; les autres sont refusés avec
-un message clair. La connexion locale reste disponible, et la déconnexion
-renvoie d'abord vers FabDesk pour fermer sa session.
+Quand le SSO est configuré et que Keycloak répond :
+
+- la page de connexion locale est masquée et un bouton **« Se connecter avec
+  Keycloak »** (ou le nom du fournisseur) mène au parcours authorization_code
+  avec PKCE `S256` ;
+- **tout compte valide du realm ouvre la session**, sans groupe ni rôle dans
+  Keycloak : Keycloak gère seulement les comptes et mots de passe. Dans cette
+  étape pilote, la session ouvre l'administration FabHome (`admin_logged_in`,
+  comme le compte partagé) ; le profil n'est pas encore utilisé pour restreindre
+  l'accès ;
+- la fiche de l'Annuaire rattachée par le courriel du compte est lue **en
+  lecture seule** (`oidc_fiche_id`, `oidc_profil`) ; les profils à cases et les
+  droits restent dans l'Annuaire de FabHome et ne sont pas modifiés par la
+  connexion ;
+- la déconnexion renvoie vers Keycloak pour fermer sa session.
+
+Quand Keycloak ne répond pas (mode **secours**), le formulaire local et le
+compte de secours `admin` redeviennent disponibles avec le bandeau « Mode
+secours » ; ce repli est automatique, jamais un choix par défaut quand Keycloak
+répond. En mode secours, la déconnexion reste locale.
 
 | Variable | Rôle |
 |---|---|
 | `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
-| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
-| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak |
+| `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC, par exemple `http://192.168.1.65:8080/realms/fabsuite` en essai local ou `https://keycloak.mawheart.fr/realms/fabsuite` en public |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak (`fabhome`) |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
-| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur. Vide, elle est déduite de `FABSUITE_DOMAINE` (`https://fabhome.<domaine>/oidc/callback`) |
-| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+| `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée dans le client Keycloak, par exemple `http://192.168.1.65:3001/oidc/callback` |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Vide pour FabHome : aucun groupe n'est exigé, tout compte du realm est accepté |
+| `FABSUITE_LOCAL_IP` | Hôte local (IP ou nom du serveur) à déclarer dans les URL de retour du realm local, ajouté par « Brancher FabHome » |
 
 Exemple pour un lancement direct (sans Docker) :
 
 ```dotenv
 FABSUITE_OIDC_ENABLED=1
-FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
+FABSUITE_OIDC_ISSUER=http://192.168.1.65:8080/realms/fabsuite
 FABSUITE_OIDC_CLIENT_ID=fabhome
 FABSUITE_OIDC_CLIENT_SECRET=change-me
-FABSUITE_OIDC_REDIRECT_URL=https://fabhome.example.org/oidc/callback
-FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+FABSUITE_OIDC_REDIRECT_URL=http://192.168.1.65:3001/oidc/callback
+FABSUITE_OIDC_ADMIN_GROUP=
 ```
 
-Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
-de redirection déclarées côté Keycloak sont alors à reprendre. Les points de
-terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
-`.well-known/openid-configuration`.
+Le lanceur règle ces valeurs depuis la carte « Connexion (Keycloak) » (champ
+« Émetteur OIDC pour FabHome », bouton « Brancher FabHome ») : l'émetteur est
+enregistré dans `keycloak/config.json`, le `frontendUrl` du realm et les URL de
+retour sont mis à jour, et le secret reste sur le serveur. Pour passer de
+l'essai local à l'URL publique, saisir `https://keycloak.mawheart.fr/realms/fabsuite`
+et recliquer, puis redémarrer FabHome : aucun code à modifier.
 
-Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
-redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
-utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
-dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+Les points de terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
+`.well-known/openid-configuration` de l'émetteur.
+
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256` et URI de
+redirection exacte ci-dessus. Aucun *mapper* de groupes ni rôle n'est nécessaire
+pour FabHome.
 
 Le secret OIDC se place uniquement dans l'environnement de l'application (variables
 exportées, `.env` exporté ou `environment:` Docker), jamais dans le dépôt ni dans la base.
 En Docker, le compose FabHome attend `FABHOME_OIDC_CLIENT_ID` et
-`FABHOME_OIDC_REDIRECT_URL` pour ces deux valeurs, les quatre autres restant communes ; il
+`FABHOME_OIDC_REDIRECT_URL` pour ces deux valeurs, les autres restant communes ; il
 transmet les six variables au service depuis le `.env` fourni au compose. Ne jamais committer
 ce fichier.
 
@@ -310,9 +330,19 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 
 ## Keycloak du lanceur
 
-Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. Aucune application n'est branchée dans cette étape : le mode local et le compte de secours restent inchangés. Détail : `docs/KEYCLOAK.md`.
+Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 (champ d'émetteur OIDC et bouton « Brancher FabHome », essai local par IP puis bascule publique sans toucher au code) ; les quatre autres applications ne sont pas encore branchées et gardent leur mode local. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.51.0 — 2026-12-20
+
+#### Connexion FabHome par Keycloak (OIDC) et compte local de secours
+
+- FabHome se branche sur Keycloak : tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak. Keycloak gère seulement les comptes et mots de passe ; les profils à cases et les droits restent dans l'Annuaire de FabHome, rattachés en lecture seule par courriel (fiche et profil affichés, aucune modification des droits).
+- Carte « Connexion (Keycloak) » du lanceur : champ d'émetteur OIDC (issuer) prérempli avec l'adresse locale du serveur (http://<hôte>:<port>/realms/fabsuite), utilisable aujourd'hui sans DNS ni certificat publics, et bouton « Brancher FabHome » qui enregistre l'émetteur et le client côté serveur, règle le frontendUrl du realm et les URL de retour de l'hôte local, puis écrit l'environnement de FabHome sans afficher ni journaliser le secret. Pour basculer vers https://keycloak.<domaine>/realms/fabsuite, ressaisir l'URL publique et recliquer : aucun code à modifier.
+- En cas de panne de Keycloak, le compte local de secours de FabHome rouvre la page de connexion locale avec le bandeau « Mode secours » ; jamais un choix par défaut quand Keycloak répond. La déconnexion ne renvoie vers Keycloak qu'en mode SSO.
+- Les quatre autres applications ne sont pas branchées dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées.
+
 
 ### v1.50.0 — 2026-12-20
 

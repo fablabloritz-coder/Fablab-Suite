@@ -42,9 +42,11 @@ KEYCLOAK_URL=""
 KEYCLOAK_REALM=""
 KEYCLOAK_CLIENT_ID=""
 KEYCLOAK_VERSION_ARG=""
+KEYCLOAK_ISSUER_ARG=""
+KEYCLOAK_REDIRECT_URL_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-20-keycloak-v46"
+HELPER_VERSION="2026-12-20-keycloak-v47"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -127,6 +129,7 @@ Examples:
   ./fabsuite-ubuntu.sh keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password
   ./fabsuite-ubuntu.sh keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs
   ./fabsuite-ubuntu.sh keycloak-external --url URL --realm REALM --client-id ID --secret-stdin
+  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://<hote>:8080/realms/fabsuite
   ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
@@ -149,7 +152,7 @@ while [[ $# -gt 0 ]]; do
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -287,6 +290,22 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       KEYCLOAK_VERSION_ARG="$2"
+      shift 2
+      ;;
+    --issuer)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --issuer requires a value"
+        exit 1
+      fi
+      KEYCLOAK_ISSUER_ARG="$2"
+      shift 2
+      ;;
+    --redirect-url)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --redirect-url requires a value"
+        exit 1
+      fi
+      KEYCLOAK_REDIRECT_URL_ARG="$2"
       shift 2
       ;;
     --secret-stdin)
@@ -4686,6 +4705,12 @@ run_keycloak() {
   if [[ "$sous" == "update" && -n "$KEYCLOAK_VERSION_ARG" ]]; then
     args+=(--version "$KEYCLOAK_VERSION_ARG")
   fi
+  if [[ "$sous" == "app-env" ]]; then
+    args+=(--issuer "$KEYCLOAK_ISSUER_ARG")
+    if [[ -n "$KEYCLOAK_REDIRECT_URL_ARG" ]]; then
+      args+=(--redirect-url "$KEYCLOAK_REDIRECT_URL_ARG")
+    fi
+  fi
   if [[ "$sous" == "logs" ]]; then
     args+=(--lines 100)
   fi
@@ -5397,7 +5422,7 @@ case "$ACTION" in
   reset-suite-admin)
     run_reset_suite_admin
     ;;
-  keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external)
+  keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env)
     run_keycloak
     ;;
   admin-agent)
