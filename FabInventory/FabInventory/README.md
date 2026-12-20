@@ -338,6 +338,7 @@ liste, sinon un client peut usurper son adresse.
 - FabInventory passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » ; ses routes historiques /admin/login et /admin/logout sont conservées
 - La session OIDC reçoit auth_epoch et last_activity, journalise l'audit login_sso et alimente les traces existantes (created_by / created_by_identifiant, journal d'audit) avec le nom affiché et le sub ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak
 - Variables FABINVENTORY_OIDC_CLIENT_ID, FABINVENTORY_OIDC_CLIENT_SECRET et FABINVENTORY_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe
+- Dépendance requests ajoutée à l'image FabInventory pour l'échange de code OIDC et la vérification des jetons (elle manquait alors que le socle commun l'utilise déjà dans les autres applications)
 
 ---
 
@@ -391,9 +392,9 @@ liste, sinon un client peut usurper son adresse.
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabInventory, actions des masters, de la feuille de route et des demandes d'installation classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
-- Le mot de passe est vérifié avec le compte administrateur en base sans fermer la session ; les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+- Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 
 ---
 

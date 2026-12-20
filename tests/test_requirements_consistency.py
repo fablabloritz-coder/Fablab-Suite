@@ -114,6 +114,24 @@ class RequirementsConsistencyTests(unittest.TestCase):
                     f"(directement ou via un fichier de contraintes)",
                 )
 
+    def test_requests_installe_pour_les_cinq_apps_oidc(self):
+        """Le socle OIDC commun importe requests : chaque image doit l'installer."""
+        for app, path in REQUIREMENTS.items():
+            lignes = [
+                raw.split("#", 1)[0].strip()
+                for raw in path.read_text(encoding="utf-8").splitlines()
+            ]
+            noms = []
+            for ligne in lignes:
+                if not ligne or ligne.startswith(("-c", "--constraint")):
+                    continue
+                noms.append(normalize(re.split(r"[<>=!~\s]", ligne, maxsplit=1)[0]))
+            self.assertIn(
+                "requests",
+                noms,
+                f"{app} : requests absent de requirements.txt",
+            )
+
     def test_conflit_entre_deux_apps_detecte(self):
         """Deux pins divergents, comme Flask 3.1.1 / 3.1.3, sont signalés."""
         with tempfile.TemporaryDirectory() as tmp:

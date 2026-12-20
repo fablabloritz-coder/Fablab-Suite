@@ -2,3 +2,4 @@
 flask
 waitress
 fpdf2==2.9.0
+requests==2.34.2
