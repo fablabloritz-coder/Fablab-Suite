@@ -33,6 +33,7 @@ import unicodedata
 from datetime import date, timedelta
 
 import models
+import annuaire_catalogue
 
 ACCES_VALUES = ('aucun', 'admin', 'partage', 'sso')
 STATUT_VALUES = ('actif', 'archive')
@@ -315,6 +316,322 @@ def rename_type(code, libelle):
         conn.close()
 
 
+# ── Profils et autorisations ──────────────────────────────────
+
+FULL_ACCESS_PROFILE = annuaire_catalogue.FULL_ACCESS_PROFILE_CODE
+ACTION_SECTIONS = annuaire_catalogue.ACTION_SECTIONS
+
+
+def catalogue_actions():
+    """Catalogue stable des actions : section, identifiant, libellé, aide."""
+    labels = dict(annuaire_catalogue.ACTION_SECTIONS)
+    return [
+        {'section': section, 'section_label': labels.get(section, section),
+         'id': action, 'libelle': libelle, 'hint': hint}
+        for section, action, libelle, hint in annuaire_catalogue.ACTION_CATALOG
+    ]
+
+
+def _profil_droits(conn, code):
+    """Droits d'un profil, triés selon le catalogue puis les inconnues."""
+    if code == FULL_ACCESS_PROFILE:
+        return list(annuaire_catalogue.ACTION_IDS)
+    stored = {row['action'] for row in conn.execute(
+        'SELECT action FROM annuaire_profils_droits WHERE profil_code=?',
+        (code,)).fetchall()}
+    ordered = [a for a in annuaire_catalogue.ACTION_IDS if a in stored]
+    ordered.extend(sorted(a for a in stored if a not in annuaire_catalogue.ACTION_BY_ID))
+    return ordered
+
+
+def list_profils():
+    """Liste des profils avec leur nombre de droits et de personnes."""
+    conn = models.get_db()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            'SELECT p.code, p.nom, p.description, p.systeme, p.ordre, '
+            "p.cree_le, p.modifie_le, "
+            '(SELECT COUNT(*) FROM annuaire_profils_droits d '
+            ' WHERE d.profil_code=p.code) AS nb_droits, '
+            '(SELECT COUNT(*) FROM annuaire_humains h '
+            ' WHERE h.profil_code=p.code) AS nb_personnes '
+            'FROM annuaire_profils_autorisations p '
+            'ORDER BY p.ordre, p.nom COLLATE NOCASE, p.code').fetchall()]
+        for row in rows:
+            if row['code'] == FULL_ACCESS_PROFILE:
+                row['nb_droits'] = len(annuaire_catalogue.ACTION_IDS)
+        return rows
+    finally:
+        conn.close()
+
+
+def get_profil(code):
+    """Profil et ses droits (ids d'actions), ou None s'il n'existe pas."""
+    code = _clean(code)
+    conn = models.get_db()
+    try:
+        row = conn.execute(
+            'SELECT code, nom, description, systeme, ordre, cree_le, '
+            'modifie_le FROM annuaire_profils_autorisations WHERE code=?',
+            (code,)).fetchone()
+        if not row:
+            return None
+        profil = dict(row)
+        profil['droits'] = _profil_droits(conn, code)
+        return profil
+    finally:
+        conn.close()
+
+
+def get_profil_sections(code):
+    """Sections du catalogue pour l'écran d'un profil (cases cochées).
+
+    Les droits enregistrés qui ne sont plus au catalogue restent visibles
+    dans une section « Autres actions » : une action future ou retirée ne
+    casse jamais l'écran ni les droits déjà stockés.
+    """
+    profil = get_profil(code)
+    if not profil:
+        return []
+    checked = set(profil['droits'])
+    unknown = sorted(a for a in checked
+                     if a not in annuaire_catalogue.ACTION_BY_ID)
+    sections = []
+    for section_id, section_label in annuaire_catalogue.ACTION_SECTIONS:
+        actions = []
+        for section, action, libelle, hint in annuaire_catalogue.ACTION_CATALOG:
+            if section != section_id:
+                continue
+            actions.append({
+                'id': action, 'libelle': libelle, 'hint': hint,
+                'checked': action in checked, 'inconnue': False,
+            })
+        sections.append({'id': section_id, 'nom': section_label,
+                         'actions': actions})
+    if unknown:
+        sections.append({
+            'id': 'autres', 'nom': 'Autres actions (hors catalogue)',
+            'actions': [{
+                'id': action, 'libelle': action,
+                'hint': 'Action inconnue du catalogue : conservée telle quelle.',
+                'checked': True, 'inconnue': True,
+            } for action in unknown],
+        })
+    return sections
+
+
+def _clean_actions(actions):
+    """Nettoie une liste d'identifiants d'actions (doublons retirés)."""
+    seen, clean = set(), []
+    for action in actions or ():
+        value = _clean(action)
+        if not value or len(value) > 120 or value in seen:
+            continue
+        seen.add(value)
+        clean.append(value)
+    return clean
+
+
+def create_profil(nom, description='', droits=None):
+    """Crée un profil. Renvoie (code, erreur)."""
+    nom = _clean(nom)
+    if not nom:
+        return None, 'Le nom du profil est obligatoire.'
+    conn = models.get_db()
+    try:
+        for row in conn.execute(
+                'SELECT code, nom FROM annuaire_profils_autorisations').fetchall():
+            if _fold(row['nom']) == _fold(nom):
+                return None, f'Le profil « {nom} » existe déjà.'
+        base = _slug(nom)
+        code = base
+        n = 2
+        while conn.execute(
+                'SELECT 1 FROM annuaire_profils_autorisations WHERE code=?',
+                (code,)).fetchone():
+            code = f'{base}_{n}'
+            n += 1
+        ordre = conn.execute(
+            'SELECT COALESCE(MAX(ordre), -1) + 1 '
+            'FROM annuaire_profils_autorisations'
+        ).fetchone()[0]
+        conn.execute(
+            'INSERT INTO annuaire_profils_autorisations '
+            '(code, nom, description, systeme, ordre) VALUES (?, ?, ?, 0, ?)',
+            (code, nom, _clean(description), ordre))
+        # Seules les actions connues du catalogue sont retenues à la création.
+        for action in _clean_actions(droits):
+            if action in annuaire_catalogue.ACTION_BY_ID:
+                conn.execute(
+                    'INSERT OR IGNORE INTO annuaire_profils_droits '
+                    '(profil_code, action) VALUES (?, ?)', (code, action))
+        conn.commit()
+        return code, ''
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def update_profil(code, nom, description, droits):
+    """Met à jour nom, description et droits. Renvoie un message d'erreur."""
+    code = _clean(code)
+    nom = _clean(nom)
+    if not nom:
+        return 'Le nom du profil est obligatoire.'
+    conn = models.get_db()
+    try:
+        row = conn.execute(
+            'SELECT code, systeme FROM annuaire_profils_autorisations '
+            'WHERE code=?', (code,)).fetchone()
+        if not row:
+            return 'Profil introuvable.'
+        for other in conn.execute(
+                'SELECT code, nom FROM annuaire_profils_autorisations '
+                'WHERE code<>?', (code,)).fetchall():
+            if _fold(other['nom']) == _fold(nom):
+                return f'Le profil « {nom} » existe déjà.'
+        conn.execute(
+            'UPDATE annuaire_profils_autorisations SET nom=?, description=?, '
+            'modifie_le=CURRENT_TIMESTAMP WHERE code=?',
+            (nom, _clean(description), code))
+        if code == FULL_ACCESS_PROFILE:
+            # L'Administrateur garde toujours tous les droits du catalogue.
+            conn.execute(
+                'DELETE FROM annuaire_profils_droits WHERE profil_code=?',
+                (code,))
+            for action in annuaire_catalogue.ACTION_IDS:
+                conn.execute(
+                    'INSERT OR IGNORE INTO annuaire_profils_droits '
+                    '(profil_code, action) VALUES (?, ?)', (code, action))
+        else:
+            existing_unknown = {
+                r['action'] for r in conn.execute(
+                    'SELECT action FROM annuaire_profils_droits '
+                    'WHERE profil_code=?', (code,)).fetchall()
+                if r['action'] not in annuaire_catalogue.ACTION_BY_ID}
+            allowed = set(annuaire_catalogue.ACTION_IDS) | existing_unknown
+            chosen = [a for a in _clean_actions(droits) if a in allowed]
+            conn.execute(
+                'DELETE FROM annuaire_profils_droits WHERE profil_code=?',
+                (code,))
+            for action in chosen:
+                conn.execute(
+                    'INSERT OR IGNORE INTO annuaire_profils_droits '
+                    '(profil_code, action) VALUES (?, ?)', (code, action))
+        conn.commit()
+        return ''
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def delete_profil(code):
+    """Supprime un profil non système et non attribué. Renvoie l'erreur."""
+    code = _clean(code)
+    conn = models.get_db()
+    try:
+        row = conn.execute(
+            'SELECT code, nom, systeme FROM annuaire_profils_autorisations '
+            'WHERE code=?', (code,)).fetchone()
+        if not row:
+            return 'Profil introuvable.'
+        if row['systeme']:
+            return 'Profil système : il ne peut pas être supprimé.'
+        used = conn.execute(
+            'SELECT COUNT(*) FROM annuaire_humains WHERE profil_code=?',
+            (code,)).fetchone()[0]
+        if used:
+            return (f'Ce profil est utilisé par {used} personne(s). '
+                    'Réassignez-les avant de le supprimer.')
+        conn.execute(
+            'DELETE FROM annuaire_profils_droits WHERE profil_code=?',
+            (code,))
+        conn.execute(
+            'DELETE FROM annuaire_profils_autorisations WHERE code=?',
+            (code,))
+        conn.commit()
+        return ''
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def set_human_profil(human_id, profil_code):
+    """Donne ou retire (code vide) le profil d'une personne.
+
+    Code vide = aucun profil, aucun droit. Renvoie un message d'erreur.
+    """
+    profil_code = _clean(profil_code)
+    conn = models.get_db()
+    try:
+        if not conn.execute(
+                'SELECT 1 FROM annuaire_humains WHERE id=?', (human_id,)
+        ).fetchone():
+            return 'Fiche introuvable.'
+        if profil_code and not conn.execute(
+                'SELECT 1 FROM annuaire_profils_autorisations WHERE code=?',
+                (profil_code,)).fetchone():
+            return f'Profil inconnu : « {profil_code} ».'
+        conn.execute(
+            'UPDATE annuaire_humains SET profil_code=?, '
+            'modifie_le=CURRENT_TIMESTAMP WHERE id=?',
+            (profil_code, human_id))
+        conn.commit()
+        return ''
+    finally:
+        conn.close()
+
+
+def list_humains_du_profil(profil_code):
+    """Personnes qui portent ce profil (triées par nom)."""
+    conn = models.get_db()
+    try:
+        return [dict(r) for r in conn.execute(
+            _HUMAN_SELECT + 'WHERE h.profil_code=? '
+            'ORDER BY h.nom COLLATE NOCASE, h.prenom COLLATE NOCASE, h.id',
+            (_clean(profil_code),)).fetchall()]
+    finally:
+        conn.close()
+
+
+def get_human_rights(human_id):
+    """Contrat de lecture : liste des droits d'une personne.
+
+    Une fiche sans profil, ou dont le profil n'existe plus, n'a aucun droit.
+    """
+    conn = models.get_db()
+    try:
+        row = conn.execute(
+            'SELECT h.profil_code FROM annuaire_humains h WHERE h.id=?',
+            (human_id,)).fetchone()
+        if not row or not row['profil_code']:
+            return []
+        code = row['profil_code']
+        if not conn.execute(
+                'SELECT 1 FROM annuaire_profils_autorisations WHERE code=?',
+                (code,)).fetchone():
+            return []
+        return _profil_droits(conn, code)
+    finally:
+        conn.close()
+
+
+def has_right(human_id, action):
+    """Contrat de lecture : cette personne a-t-elle ce droit ?"""
+    return _clean(action) in get_human_rights(human_id)
+
+
+def get_profils_for_apps():
+    """Contrat de lecture : profils et leurs droits pour les futures apps."""
+    return [get_profil(item['code']) for item in list_profils()]
+
+
 # ── Humains ───────────────────────────────────────────────────
 
 def _allocate_human_id(conn):
@@ -396,6 +713,16 @@ def validate_humain(data, conn):
         errors.append(
             f'Valeur de statut invalide : « {statut} » (attendu : actif ou archive).')
     clean['statut'] = statut
+    raw_profil = ''
+    if 'profil' in data or 'profil_code' in data:
+        raw_profil = _clean(data.get('profil')
+                            if 'profil' in data else data.get('profil_code'))
+    if raw_profil and not conn.execute(
+            'SELECT 1 FROM annuaire_profils_autorisations WHERE code=?',
+            (raw_profil,)).fetchone():
+        errors.append(
+            f'Profil inconnu : « {raw_profil} ». Choisissez un profil de la liste.')
+    clean['profil_code'] = raw_profil
     # La classe n'a de sens que pour un élève (code stable 'eleve').
     if clean['type_code'] and clean['type_code'] != DEFAULT_TYPE_CODE:
         clean['classe'] = ''
@@ -434,9 +761,10 @@ def _record_history(conn, human_id, annee=None, freeze=False):
 
 
 _HUMAN_SELECT = (
-    'SELECT h.*, t.libelle AS type_libelle '
+    'SELECT h.*, t.libelle AS type_libelle, p.nom AS profil_nom '
     'FROM annuaire_humains h '
     'LEFT JOIN annuaire_types t ON t.code=h.type_code '
+    'LEFT JOIN annuaire_profils_autorisations p ON p.code=h.profil_code '
 )
 
 
@@ -527,10 +855,12 @@ def create_humain(data):
         conn.execute(
             'INSERT INTO annuaire_humains '
             '(id, nom, prenom, courriel, type_code, classe, acces, statut, '
-            'telephone, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'telephone, note, profil_code) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             (human_id, clean['nom'], clean['prenom'], clean['courriel'],
              clean['type_code'], clean['classe'], clean['acces'],
-             clean['statut'], clean['telephone'], clean['note']))
+             clean['statut'], clean['telephone'], clean['note'],
+             clean.get('profil_code', '')))
         _record_history(conn, human_id)
         conn.commit()
         return human_id, []
@@ -545,20 +875,26 @@ def update_humain(human_id, data):
     """Modifie une fiche existante. L'identifiant n'est jamais modifié."""
     conn = models.get_db()
     try:
-        if not conn.execute(
-                'SELECT 1 FROM annuaire_humains WHERE id=?', (human_id,)
-        ).fetchone():
+        existing = conn.execute(
+            'SELECT profil_code FROM annuaire_humains WHERE id=?',
+            (human_id,)).fetchone()
+        if not existing:
             return False, ['Fiche introuvable.']
-        clean, errors = validate_humain(data, conn)
+        payload = dict(data)
+        if 'profil' not in payload and 'profil_code' not in payload:
+            # Un appelant qui ne parle pas du profil ne l'efface pas.
+            payload['profil_code'] = existing['profil_code']
+        clean, errors = validate_humain(payload, conn)
         if errors:
             return False, errors
         conn.execute(
             'UPDATE annuaire_humains SET nom=?, prenom=?, courriel=?, '
             'type_code=?, classe=?, acces=?, statut=?, telephone=?, note=?, '
-            'modifie_le=CURRENT_TIMESTAMP WHERE id=?',
+            'profil_code=?, modifie_le=CURRENT_TIMESTAMP WHERE id=?',
             (clean['nom'], clean['prenom'], clean['courriel'],
              clean['type_code'], clean['classe'], clean['acces'],
-             clean['statut'], clean['telephone'], clean['note'], human_id))
+             clean['statut'], clean['telephone'], clean['note'],
+             clean['profil_code'], human_id))
         _record_history(conn, human_id)
         conn.commit()
         return True, []

@@ -229,6 +229,7 @@ FABHOME_ACCESS_ROUTES = {
     'annuaire.edit': 'fabhome.profiles.manage',
     'annuaire.types': 'fabhome.profiles.manage',
     'annuaire.annee': 'fabhome.profiles.manage',
+    'annuaire.profils': 'fabhome.profiles.manage',
     'annuaire.import_csv': 'fabhome.config.import_icon',
 }
 
