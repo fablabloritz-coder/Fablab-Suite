@@ -331,6 +331,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.25.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabInventory : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
 ### v2.24.0 — 2026-12-20
 
 #### Connexion FabDesk (OIDC) commune, audit et traces d'auteur

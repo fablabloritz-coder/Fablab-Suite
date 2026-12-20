@@ -35,6 +35,18 @@ body.ann-page.lz-theme-dark {
     background: rgba(255, 255, 255, 0.12);
 }
 
+.ann-nav .ann-kc-console {
+    border: 1px solid rgba(117, 196, 237, 0.55);
+    color: #75c4ed;
+}
+
+.ann-nav .ann-kc-console:hover,
+.ann-nav .ann-kc-console:focus {
+    border-color: #75c4ed;
+    color: #ffffff;
+    background: rgba(117, 196, 237, 0.16);
+}
+
 .ann-flash {
     display: flex;
     align-items: center;

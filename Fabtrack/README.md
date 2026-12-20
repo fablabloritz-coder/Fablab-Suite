@@ -666,6 +666,15 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 
 <!-- changelog:start -->
 
+### v2.33.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabTrack : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
 ### v2.32.0 — 2026-12-20
 
 #### Connexion FabDesk (Keycloak) et attribution des missions
@@ -674,6 +683,8 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
 - Compte local `admin` limité au mode secours quand Keycloak ne répond pas (bandeau « Mode secours ») ; déconnexion vers FabDesk seulement en état `sso`.
 - Missions : quand le SSO est configuré, le sélecteur manuel de préparateur est masqué et les nouvelles étapes portent le nom lisible du compte Keycloak (`auteur_nom`, `identite_cle`, `identite_nom`) ; les anciennes étapes ne sont jamais réécrites. Sans SSO, comportement inchangé.
 - Profils, cases à cocher et postes de comptoir inchangés ; le centre de contrôle branche FabHome, FabTrack et PretGo d'un seul geste.
+
+---
 
 ### v2.31.0 — 2026-12-19
 

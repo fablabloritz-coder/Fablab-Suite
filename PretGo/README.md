@@ -1028,6 +1028,15 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.40.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- PretGo : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
 ### v1.39.0 — 2026-12-20
 
 #### Connexion FabDesk (Keycloak) et trace d'auteur des prêts
@@ -1036,6 +1045,8 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 - Compte local `admin` limité au mode secours quand Keycloak ne répond pas (bandeau « Mode secours ») ; déconnexion vers FabDesk seulement en état `sso`.
 - Prêts : la trace d'auteur (`modifie_par_cle`, `modifie_par_nom`, colonnes de poste) est écrite dès la création puis à chaque modification, retour ou prolongation avec le nom lisible du compte Keycloak ; les anciennes lignes ne sont jamais réécrites.
 - Profils, cases à cocher et postes de comptoir inchangés ; le centre de contrôle branche FabHome, FabTrack et PretGo d'un seul geste.
+
+---
 
 ### v1.38.5 — 2026-12-17
 

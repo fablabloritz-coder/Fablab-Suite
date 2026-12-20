@@ -524,14 +524,53 @@ class FabHomeOidcSsoTests(unittest.TestCase):
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
         self._activer_sso()
         self._sonde(True)
-        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        appels = {}
+
+        def url_deconnexion(config, **kwargs):
+            appels.update(kwargs)
+            return URL_DECONNEXION + "?retour=app"
+
+        self._patch("url_deconnexion", side_effect=url_deconnexion)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
+            sess["oidc_id_token"] = "id-token-simule"
 
         response = self.client.get("/admin/logout")
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertEqual(self._localiser(response), URL_DECONNEXION + "?retour=app")
+        self.assertEqual(appels.get("id_token_hint"), "id-token-simule")
+        self.assertEqual(
+            appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
+        )
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_json_renvoie_l_url_avec_retour_dans_l_app(self):
+        self._activer_sso()
+        self._sonde(True)
+        appels = {}
+
+        def url_deconnexion(config, **kwargs):
+            appels.update(kwargs)
+            return URL_DECONNEXION + "?retour=json"
+
+        self._patch("url_deconnexion", side_effect=url_deconnexion)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["oidc_id_token"] = "id-token-json"
+
+        response = self.client.get(
+            "/admin/logout",
+            headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        donnees = response.get_json()
+        self.assertEqual(donnees.get("sso_logout_url"), URL_DECONNEXION + "?retour=json")
+        self.assertEqual(appels.get("id_token_hint"), "id-token-json")
+        self.assertEqual(
+            appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
+        )
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_en_mode_secours_reste_locale(self):

@@ -671,6 +671,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.43.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabBoard : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
 ### v3.42.0 — 2026-12-20
 
 #### Connexion FabDesk (OIDC) commune et mode secours

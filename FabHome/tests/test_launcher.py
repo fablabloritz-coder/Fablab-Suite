@@ -1053,6 +1053,21 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertNotIn('lz-connexion', body)
         self.assertNotIn('fs-profil-barre', body)
 
+    def test_raccourci_console_keycloak_reserve_a_l_admin(self):
+        with patch('keycloak_comptes.url_console',
+                   return_value='http://192.168.1.65:8080'):
+            body = html.unescape(
+                self.admin.get('/').get_data(as_text=True))
+        self.assertIn('Console Keycloak', body)
+        self.assertIn('lz-kc-console', body)
+        self.assertIn('href="http://192.168.1.65:8080"', body)
+        self.assertIn('target="_blank"', body)
+        self.assertIn('rel="noopener noreferrer"', body)
+
+        anonyme = self._home()
+        self.assertNotIn('Console Keycloak', anonyme)
+        self.assertNotIn('lz-kc-console', anonyme)
+
     def test_bouton_edition_reserve_a_l_admin(self):
         body = self._home(client=self.admin)
         self.assertIn('data-lz-edit-toggle', body)

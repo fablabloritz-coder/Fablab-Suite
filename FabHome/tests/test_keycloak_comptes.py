@@ -109,6 +109,28 @@ class KeycloakComptesTests(unittest.TestCase):
             [("f-1", "fichier")],
         )
 
+    def test_url_console_depuis_issuer_configure_et_env_public(self):
+        with tempfile.TemporaryDirectory(prefix="fabhome-kc-") as tmp:
+            chemin = self._config(tmp, {
+                "issuer": "http://192.168.1.65:8080/realms/fabsuite",
+                "realm": "fabsuite",
+            })
+            self.assertEqual(
+                keycloak_comptes.url_console(), "http://192.168.1.65:8080"
+            )
+            # L'issuer actif de l'application est suivi en priorité.
+            os.environ["FABSUITE_OIDC_ISSUER"] = (
+                "https://keycloak.lycee.example/realms/fabsuite"
+            )
+            self.assertEqual(
+                keycloak_comptes.url_console(), "https://keycloak.lycee.example"
+            )
+            os.environ.pop("FABSUITE_OIDC_ISSUER", None)
+            os.environ["FABSUITE_KEYCLOAK_CONFIG"] = chemin
+            with open(chemin, "w", encoding="utf-8") as handle:
+                json.dump({"realm": "fabsuite"}, handle)
+            self.assertEqual(keycloak_comptes.url_console(), "")
+
     def test_http_pagination_lecture_seule_et_sans_secret(self):
         with tempfile.TemporaryDirectory(prefix="fabhome-kc-") as tmp:
             self._config(tmp)

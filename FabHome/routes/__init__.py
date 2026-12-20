@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.52.0"
+APP_VERSION = "1.53.0"
 
 
 def get_current_profile_id():
@@ -93,3 +93,16 @@ def register_blueprints(app):
                 session.get("oidc_sub") and not session.get("oidc_fiche_id")
             )
         }
+
+    # Raccourci vers la console Keycloak : réservé à une session admin.
+    @app.context_processor
+    def _injecter_console_keycloak():
+        if not session.get("admin_logged_in"):
+            return {"console_keycloak_url": ""}
+        try:
+            import keycloak_comptes
+
+            url = keycloak_comptes.url_console()
+        except Exception:
+            url = ""
+        return {"console_keycloak_url": url}
