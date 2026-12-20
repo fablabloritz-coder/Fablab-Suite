@@ -248,8 +248,17 @@ class PundusRessourcesTest(unittest.TestCase):
         bloc = (base + ' .missions-etroit .missions-chaudes--3 {')
         regle = self.css.split(bloc, 1)[1].split('}', 1)[0]
         self.assertIn('repeat(3, minmax(0, 1fr))', regle)
-        self.assertIn(base + ' .missions-etroit .missions-table .desc,', self.css)
-        self.assertIn(base + ' .missions-etroit .missions-table td:nth-child(5) {', self.css)
+        # Les détails restent visibles en tuile étroite : description,
+        # catégorie et dernière étape.
+        bloc = base + ' .missions-etroit .missions-table .desc {'
+        regle = self.css.split(bloc, 1)[1].split('}', 1)[0]
+        self.assertIn('display: block !important', regle)
+        bloc = (
+            base + ' .missions-etroit .missions-table td:nth-child(3),\n'
+            + base + ' .missions-etroit .missions-table td:nth-child(5) {'
+        )
+        regle = self.css.split(bloc, 1)[1].split('}', 1)[0]
+        self.assertIn('display: block !important', regle)
         # Le plein écran garde sa grille de cartes et son tableau (hors :not).
         self.assertIn(
             'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'

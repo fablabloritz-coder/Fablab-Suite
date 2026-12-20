@@ -18,8 +18,7 @@
    plafond ni plancher intermédiaire ne neutralise le slider.
    - --anim-k : échelle des éléments animés décoratifs (cadran, sablier,
      rayons, gouttes, buse, points, trait de feutre), bornée à 1,5 pour que
-     ces décors ne débordent pas ; le cachet NOUVEAU des Missions reste borné
-     dans l'en-tête du widget (18 à 44 px) pour tenir de 0,50 à 3,00.
+     ces décors ne débordent pas.
    À 1,00 (valeur par défaut), rien ne change.
    ========================================================================== */
 body.dashboard-tv.pundus .dashboard-widget {
@@ -32,13 +31,8 @@ body.dashboard-tv.pundus .dashboard-widget {
    ne pas croiser le nom de l'imprimante quand le texte grandit. */
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="imprimantes"] .widget-imprimantes { --anim-k: min(var(--ws, 1), 1); }
 
-/* Missions, tailles basses (demande ≤ 0,65) : lecture condensée.
-   La colonne « Dernière étape » est masquée pour laisser respirer Mission,
-   Service, Catégorie, État et Retard ; le texte reste au plancher lisible. */
-body.dashboard-tv.pundus .dashboard-widget.anim-taille-petite[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-table th:nth-child(5),
-body.dashboard-tv.pundus .dashboard-widget.anim-taille-petite[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-table td:nth-child(5) {
-    display: none !important;
-}
+/* Missions, tailles basses (≤ 0,65) : plus aucune colonne n'est masquée ;
+   la dernière étape (et son auteur) reste visible à toutes les échelles. */
 
 /* Le calque de sortie d'une transition est une copie statique du plateau :
    aucune animation CSS ne doit redémarrer dedans (fadeIn des widgets, etc.). */
@@ -101,7 +95,7 @@ body.dashboard-tv.pundus .widget-compteurs .anim-chiffre { display: inline-block
 /* ---------- 4. RÉPARTITION : barres qui poussent à l'arrivée ---------- */
 body.dashboard-tv.pundus .widget-fabtrack-stats .type-bar-fill { transform-origin: left center; }
 
-/* ---------- 5. MISSIONS : cachet, point de retard, lignes tracées ---------- */
+/* ---------- 5. MISSIONS : point de retard, lignes tracées ---------- */
 /* La cellule est le conteneur de requête : marges et icône suivent l'échelle
    réelle de la tuile (cqw / cqh), comme le remplissage proportionnel du plateau. */
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_missions"] {
@@ -114,13 +108,19 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     padding: 13px 16px 10px !important;
     gap: 10px !important;
 }
+/* Logo Missions : le rond et le picto (drapeau) grandissent ensemble avec le
+   slider. Le picto occupe 70 % du rond en largeur et en hauteur, donc le
+   rapport reste constant de 0,50 à 3,00, en tuile étroite, tuile large et
+   plein écran, en clair comme en sombre. */
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi {
     width: calc(clamp(30px, 8.6cqh, 44px) * var(--ws, 1)) !important;
     height: calc(clamp(30px, 8.6cqh, 44px) * var(--ws, 1)) !important;
     flex: 0 0 auto !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-widget-entete > .bi::before {
-    font-size: calc(clamp(16px, 4.6cqh, 24px) * var(--ws, 1)) !important;
+    width: 70% !important;
+    height: 70% !important;
+    font-size: 0 !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-vh-variant="plein"]) .missions-corps {
     padding: 1.5cqh 4.2cqw 2.6cqh 4.2cqw !important;
@@ -149,7 +149,9 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     border-radius: 9px !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-entete > .bi::before {
-    font-size: calc(clamp(16px, 2.6cqh, 24px) * var(--ws, 1)) !important;
+    width: 70% !important;
+    height: 70% !important;
+    font-size: 0 !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .missions-widget-titre {
     font-size: calc(19px * var(--ws, 1)) !important;
@@ -280,6 +282,10 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
     font-size: calc(12.5px * var(--ws, 1)) !important;
     line-height: 1.1 !important;
+}
+/* Auteur visible aussi en plein écran (verre-halo.css masque le pied). */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"] .mission-chaud-banniere .mission-chaud-pied {
+    display: flex !important;
 }
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plein"][data-widget-code="fabtrack_missions"] .mission-chaud-banniere .mission-avatar {
     width: calc(18px * var(--ws, 1)) !important;
@@ -503,41 +509,6 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-vh-variant="plei
     color: var(--p-ink) !important;
     opacity: 0.6;
 }
-/* Cachet « NOUVEAU » : posé discrètement dans l'en-tête du widget Missions,
-   à droite du titre, hors du flux des cartes chaudes. Il ne pousse ni ne
-   recouvre jamais le contenu d'une mission (titre, description, étape,
-   pastilles), y compris avec un titre long, en tuile étroite ou large et en
-   plein écran. Sa taille reste compacte et bornée sur toute la plage du
-   slider (0,50 à 3,00). */
-body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .missions-widget-entete {
-    flex-wrap: wrap;
-}
-body.dashboard-tv.pundus .dashboard-grid .widget-fabtrack-missions .missions-widget-entete > .anim-cachet {
-    position: static !important;
-    flex: 0 0 auto;
-    width: clamp(18px, calc(34px * var(--ws, 1)), 44px);
-    height: clamp(18px, calc(34px * var(--ws, 1)), 44px);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 0 0 auto;
-    border: clamp(1.5px, calc(2.5px * var(--ws, 1)), 3px) solid #b32f2d;
-    border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%;
-    color: #b32f2d;
-    background: rgba(245, 236, 212, 0.55);
-    font-family: "Shantell Sans", sans-serif;
-    font-size: clamp(4.5px, calc(6.2px * var(--ws, 1)), 8.5px);
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    line-height: 1.05;
-    text-align: center;
-    text-transform: uppercase;
-    rotate: -8deg;
-    opacity: 0;
-    pointer-events: none;
-    z-index: 5 !important;
-}
-body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86; }
 body.dashboard-tv.pundus .widget-fabtrack-missions .anim-point-retard {
     display: inline-block;
     position: relative;
@@ -820,9 +791,6 @@ body.dashboard-tv.pundus .widget-activites .activite-item.anim-nouvelle .activit
     body.dashboard-tv.pundus .widget-fabtrack-stats.anim-arrivee .type-row:nth-child(4) .type-count { animation-delay: 320ms; }
 
     /* 5. Missions */
-    body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif {
-        animation: anim-cachet-appuie 340ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
-    }
     body.dashboard-tv.pundus .widget-fabtrack-missions .anim-point-retard {
         animation: anim-point-respire 2.8s ease-in-out infinite;
     }
@@ -934,7 +902,6 @@ body.dashboard-tv.pundus .anim-calque-sortie {
     body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-couche { transform: scaleX(1); }
     body.dashboard-tv.pundus .widget-imprimantes .anim-buse .anim-buse-tete { transform: none; }
     body.dashboard-tv.pundus .widget-fabtrack-missions .anim-point-retard::after { display: none; }
-    body.dashboard-tv.pundus .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86 !important; }
     body.dashboard-tv.pundus .widget-activites .activite-item.anim-nouvelle .activite-titre::after { transform: scaleX(1); }
 }
 
@@ -956,7 +923,6 @@ body.dashboard-tv.pundus.anim-reduit .widget-imprimantes .anim-buse .anim-buse-c
 body.dashboard-tv.pundus.anim-reduit .widget-imprimantes .anim-buse .anim-buse-tete { transform: none; }
 body.dashboard-tv.pundus.anim-reduit .widget-timer .anim-sablier .anim-sable-grain { opacity: 0.75; }
 body.dashboard-tv.pundus.anim-reduit .widget-fabtrack-missions .anim-point-retard::after { display: none; }
-body.dashboard-tv.pundus.anim-reduit .widget-fabtrack-missions .anim-cachet.anim-actif { opacity: 0.86 !important; }
 body.dashboard-tv.pundus.anim-reduit .widget-activites .activite-item.anim-nouvelle .activite-titre::after { transform: scaleX(1); }
 
 /* ==========================================================================
@@ -983,11 +949,6 @@ body.dashboard-tv.pundus.anim-reduit .widget-activites .activite-item.anim-nouve
 @keyframes anim-compte-arrive {
     from { opacity: 0; translate: 0 5px; }
     to { opacity: 1; translate: 0 0; }
-}
-@keyframes anim-cachet-appuie {
-    0% { opacity: 0; scale: 1.4; rotate: 2deg; }
-    70% { opacity: 0.92; scale: 0.96; rotate: -9deg; }
-    100% { opacity: 0.86; scale: 1; rotate: -8deg; }
 }
 @keyframes anim-point-respire {
     0%, 100% { scale: 1; opacity: 0.75; }
@@ -1063,13 +1024,4 @@ body.dashboard-tv.pundus.anim-reduit .widget-activites .activite-item.anim-nouve
 @keyframes anim-tuile-pose {
     from { opacity: 0; translate: 0 6px; scale: 0.97; }
     to { opacity: 1; translate: 0 0; scale: 1; }
-}
-
-/* ---------- Cachet en plein écran Missions : même contrat que la tuile ---------- */
-body.dashboard-tv.pundus .dashboard-widget[data-vh-variant="plein"] .anim-cachet.anim-actif { opacity: 0.86; }
-body.dashboard-tv.pundus.anim-reduit .dashboard-widget[data-vh-variant="plein"] .anim-cachet.anim-actif { opacity: 0.86 !important; }
-@media (prefers-reduced-motion: no-preference) {
-    body.dashboard-tv.pundus .dashboard-widget[data-vh-variant="plein"] .anim-cachet.anim-actif {
-        animation: anim-cachet-appuie 340ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
-    }
 }

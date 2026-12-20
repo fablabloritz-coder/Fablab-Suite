@@ -654,6 +654,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.41.0 — 2026-12-20
+
+#### Missions : tampon retiré, logo proportionnel, détails visibles dans tous les filtres
+
+- Tampon « NOUVEAU » : supprimé complètement (HTML, CSS, JS, tests). Aucune trace dans le DOM, les styles ou les scripts, en Pundus comme en Classique.
+- Logo Missions : le rond sombre et le picto (drapeau) grandissent ensemble avec le slider de 0,50 à 3,00, en tuile étroite, en tuile large et en plein écran, en clair et en sombre ; le picto occupe 70 % du rond.
+- Widget Missions : les détails d'une mission (commentaire/description, note de la dernière étape, auteur) s'affichent dans tous les filtres (Toutes, service externe, sans service externe, filtre par service, missions en retard) et en tuile étroite ; les missions épinglées restent visibles dans chaque filtre.
+- Style Classique identique au pixel ; captures Playwright avant/après, mesures et tests dans artifacts/fabboard-beta-341/.
+
+---
+
 ### v3.40.0 — 2026-12-19
 
 #### Tampon NOUVEAU dans l'en-tête Missions, grille chaude centrée et picto météo agrandi
@@ -715,7 +726,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 - Animations Pundus validées par Steven portées sur les vrais widgets : cadran d'horloge et bascule de la minute, sablier et pulsation du timer, chiffres des compteurs, barres de répartition, cachet et point de retard des Missions, buse qui dépose le filament sur chaque imprimante en cours (remplace la vapeur), soleil qui tourne, nuage qui dérive et gouttes sous la pluie, arrivée de ligne et trait des activités, arrivée des tuiles et des cadres.
 - Météo : marges dynamiques (icône et animation dégagées du coin haut gauche, textes dégagés du bas) et trois états Ensoleillé, Nuageux, Pluie alimentés par les vraies données du tableau ; l'icône et l'animation suivent l'état.
 - Missions : en-tête à marges dynamiques et fond translucide une ligne sur deux dans « Le reste des missions », en tuile et en plein écran, sombre et clair, avec l'accent de catégorie.
-- Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,10, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.
+- Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,00, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.
 - Transitions de diapositives réglables dans Paramètres : fondu enchaîné par défaut (comme la maquette), glissement, papier tourné ou aucune ; le style Classique garde son fondu d'origine.
 - Nouveau réglage « Animations réduites » dans Paramètres, en plus de la préférence système prefers-reduced-motion : aucune animation en cours, états finaux lisibles (cachet, sablier, cadran, buse) ; animations en transform et opacité pour ménager le SoC d'une TV ; style Classique identique au pixel.
 
@@ -804,7 +815,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 - Horloge : date sobre « jeudi 17 décembre » en minuscules sans année, option date masquée sans trou, heure serveur unique getServerNow() dès le premier affichage, 12 h avec AM/PM discret.
 - Timer : affichage compact automatique débrayable (jours + heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes + secondes sous 1 h), chiffres agrandis, échéance « Terminé depuis … » ou message personnalisé au lieu des zéros.
 - Missions : bannière chaude unique colorée par service avec « En retard X j » et auteur, rotation des missions chaudes (nombre 1 à 3 conservé), filtre par service en pastilles défilantes, filtre externe et thème clair/sombre conservés.
-- Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; la rotation des missions chaudes continue, elle, même sur une slide fixe (seul un onglet masqué la suspend) ; page conservée au rafraîchissement, zones débordantes vérifiées.
+- Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; page conservée au rafraîchissement, zones débordantes vérifiées.
 - PrêtGo reste masqué par défaut ; tests et captures Playwright avant/après.
 
 ---
@@ -837,7 +848,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Widget Missions en disposition G et thème Clair/Sombre
 
 - Widget Missions : bandeau adaptatif de 1 à 3 missions chaudes (Épinglées + Mix : retard ou échéance à 7 jours, échéance à 30 jours, Urgente, Haute ; égalités départagées par retard, urgence puis ordre de la liste) et tableau compact Mission, Catégorie, État, Dernière étape, Retard, sans doublon, missions terminées exclues.
-- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css (étendus à tous les widgets en 3.27.0). Guideline : docs/STYLE-FABSUITE.md §11.
+- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css, appliqués au seul widget Missions. Guideline : docs/STYLE-FABSUITE.md §11.
 - Slides : le déverrouillage admin de 30 minutes n'est plus redemandé à chaque ajout, modification, réordonnancement ou suppression ; les requêtes en attente après une confirmation rejouent sans nouveau dialogue.
 - Socle partagé : plus de faux refus CSRF après connexion admin sur un brouillon restauré ; copies alignées.
 
@@ -885,7 +896,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabBoard, actions des diapos, médias, sources et du thème classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
 - Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 
