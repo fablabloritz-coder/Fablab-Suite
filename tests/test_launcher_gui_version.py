@@ -235,23 +235,27 @@ class ChoixInterfaceTest(unittest.TestCase):
         self.assertEqual(self.infos_lancement()["canal"], "beta")
         self.assertEqual(self.infos_lancement()["version"], "2.45")
 
-    def test_copie_locale_beta_gagne_sur_cache_stable_meme_version(self):
-        # Meme numero 2.58 sur les deux canaux : la copie locale beta doit
-        # gagner sur un cache stable, sinon la bêta serait masquee. Le cache
-        # est servi par la branche beta (pas de telechargement) mais son
-        # manifeste se dit stable : seul le canal doit trancher.
-        self.ecrire_cache("2.58", branch="beta", channel="stable")
-        self.ecrire_local("2.58", branch="beta")
+    def test_copie_locale_stable_meme_version_ignoree_pour_beta(self):
+        # Meme numero 2.58 sur les deux canaux : la copie locale stable doit
+        # etre ignoree pour la bêta. Le canal passe avant le numero, sinon la
+        # version stable masquerait la version beta.
+        self.ecrire_cache("2.58", branch="beta")
+        self.ecrire_local("2.58", branch="main")
         resultat = self.lancer(branch="beta")
 
-        self.assertEqual(self.gui_lance(), str(self.tmp / "fabsuite_ssh_gui.py"))
+        self.assertEqual(self.gui_lance(), str(self.cache / "fabsuite_ssh_gui.py"))
         self.assertIn(
-            "Cache du canal stable ignore : copie locale du canal beta utilisee.",
+            "Copie locale du canal stable ignoree pour le canal beta : cache utilise.",
             resultat.stdout,
         )
         self.assertEqual(
             self.infos_lancement(),
-            {"canal": "beta", "source": "local", "version": "2.58", "ignoree": ""},
+            {
+                "canal": "beta",
+                "source": "cache",
+                "version": "2.58",
+                "ignoree": "2.58 (stable)",
+            },
         )
 
     def test_cache_beta_gagne_sur_copie_locale_stable(self):
