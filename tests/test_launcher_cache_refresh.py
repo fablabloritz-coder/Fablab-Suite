@@ -281,9 +281,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         fakebin = self.tmp / "fakebin"
         fakebin.mkdir()
         faux_python = fakebin / "python"
-        faux_python.write_text("#!/bin/sh
-exit 42
-", encoding="utf-8")
+        faux_python.write_text("#!/bin/sh\nexit 42\n", encoding="utf-8")
         faux_python.chmod(0o755)
         env = os.environ.copy()
         env["LOCALAPPDATA"] = str(self.localappdata)
