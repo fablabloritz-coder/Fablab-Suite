@@ -290,6 +290,9 @@ class PretGoClientContractTests(unittest.TestCase):
         self.assertNotIn("jeton-secret", str(result.to_dict()))
 
 
+# Verrou SHA256 du socle de routes OIDC commun aux cinq applications.
+OIDC_ROUTES_SHA256 = "05ded0af63bdfed9bf9fcdf941029126aaf16b069a0bd9f461b3a5f82e2b190c"
+
 OIDC_API = (
     "configuration_depuis_env",
     "configuration_fournisseur",
@@ -313,6 +316,18 @@ def oidc_module(app: str):
 
 class OidcModuleContractTests(unittest.TestCase):
     """Le module OIDC est présent, identique et importable dans chaque app."""
+
+    def test_oidc_routes_present_et_verrouille_dans_les_cinq_copies(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                path = ROOT / app / "fabsuite_core" / "oidc_routes.py"
+                self.assertTrue(path.is_file(), f"{app}/fabsuite_core/oidc_routes.py manquant")
+                empreinte = hashlib.sha256(path.read_bytes()).hexdigest()
+                self.assertEqual(
+                    empreinte,
+                    OIDC_ROUTES_SHA256,
+                    f"{app}/fabsuite_core/oidc_routes.py diverge du verrou SHA256",
+                )
 
     def test_oidc_present_dans_les_cinq_copies(self):
         reference = (ROOT / APPS[0] / "fabsuite_core" / "oidc.py").read_bytes()

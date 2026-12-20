@@ -1,9 +1,9 @@
 """Keycloak de la FabLab Suite, installe et pilote par le centre de controle.
 
-Le module ne branche aucune des cinq applications : il installe Keycloak dans
-des conteneurs dedies (Keycloak + PostgreSQL), cree le realm ``fabsuite`` avec
-un client par application, genere les secrets et les conserve dans
-``keycloak/config.json`` (0600), et expose des actions simples au helper
+Le module installe Keycloak dans des conteneurs dedies (Keycloak + PostgreSQL),
+cree le realm ``fabsuite`` avec un client par application, genere les secrets
+et les conserve dans ``keycloak/config.json`` (0600), branche les cinq
+applications sur le realm local et expose des actions simples au helper
 ``fabsuite-ubuntu.sh`` et au GUI.
 
 Regles :
@@ -74,16 +74,20 @@ CHEMIN_RETOUR = "/oidc/callback"
 CONFIG_FILE = "config.json"
 REALM_FILE = "realm-export.json"
 BACKUP_DIR = "backup"
-APPS_BRANCHEES = ("fabhome", "fabtrack", "pretgo")
+APPS_BRANCHEES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 APPS_ENV_PREFIXES = {
     "fabhome": "FABHOME",
     "fabtrack": "FABTRACK",
     "pretgo": "PRETGO",
+    "fabboard": "FABBOARD",
+    "fabinventory": "FABINVENTORY",
 }
 NOMS_APPLICATIONS = {
     "fabhome": "FabHome",
     "fabtrack": "FabTrack",
     "pretgo": "PretGo",
+    "fabboard": "FabBoard",
+    "fabinventory": "FabInventory",
 }
 APP_PORTS = (
     ("fabhome", "FABHOME_PORT", "3001"),
@@ -1503,7 +1507,7 @@ class GestionnaireKeycloak:
 
     @staticmethod
     def _normaliser_applications(apps) -> tuple[str, ...]:
-        """Applications à brancher : fabhome, fabtrack et pretgo par défaut."""
+        """Applications à brancher : les cinq applications par défaut."""
         if apps is None:
             return APPS_BRANCHEES
         if isinstance(apps, str):
@@ -1530,7 +1534,7 @@ class GestionnaireKeycloak:
     def configurer_applications(
         self, issuer: str, redirect_url: str = "", apps=None
     ) -> dict:
-        """Branche FabHome, FabTrack et PretGo sur ce Keycloak.
+        """Branche FabHome, FabTrack, PretGo, FabBoard et FabInventory sur ce Keycloak.
 
         L'émetteur est enregistré dans ``config.json`` et appliqué au realm
         local (``attributes.frontendUrl``) : c'est lui qui décide de l'URL
@@ -1563,8 +1567,9 @@ class GestionnaireKeycloak:
             if len(applications) != 1:
                 raise KeycloakError(
                     "Bascule externe : un seul client est enregistré. Utilise le "
-                    "Keycloak local pour FabHome, FabTrack et PretGo, ou branche "
-                    "une seule application (--apps fabhome par exemple).",
+                    "Keycloak local pour FabHome, FabTrack, PretGo, FabBoard et "
+                    "FabInventory, ou branche une seule application "
+                    "(--apps fabhome par exemple).",
                     code=2,
                 )
             realm_externe = str(externe.get("realm") or "").strip()

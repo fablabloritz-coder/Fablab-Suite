@@ -163,6 +163,23 @@ Sans jeton, FabBoard démarre normalement, écrit un avertissement dans le
 journal et affiche les widgets Tournée du jour / Menu de la semaine en état
 indisponible ; les autres widgets et le dashboard continuent de fonctionner.
 
+#### Connexion unique FabDesk (OIDC)
+
+FabBoard partage le socle OIDC commun (`fabsuite_core/oidc_routes.py`) :
+`/oidc/login` (PKCE S256, `state`, `nonce`), `/oidc/callback`, session,
+déconnexion vers le fournisseur, bandeau « Mode secours » et connexion locale
+de secours quand Keycloak ne répond pas. Sans configuration OIDC complète, le
+mode local reste inchangé et les routes `/oidc/*` répondent 404.
+
+En Docker, le service reçoit `FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`,
+`FABSUITE_OIDC_CLIENT_ID` (depuis `FABBOARD_OIDC_CLIENT_ID`),
+`FABSUITE_OIDC_CLIENT_SECRET` (depuis `FABBOARD_OIDC_CLIENT_SECRET`, avec repli
+sur `FABSUITE_OIDC_CLIENT_SECRET`) et `FABSUITE_OIDC_REDIRECT_URL` (depuis
+`FABBOARD_OIDC_REDIRECT_URL`). Le bouton « Brancher les applications » du
+lanceur règle ces valeurs côté serveur, sans afficher ni journaliser le secret.
+FabBoard n'a aucune colonne d'auteur ou de « modifié par » : aucune n'est
+inventée.
+
 #### Mise a jour / arret / relance (procedures precises)
 
 ##### A. FabBoard seul (docker-compose individuel)
@@ -653,6 +670,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.42.0 — 2026-12-20
+
+#### Connexion FabDesk (OIDC) commune et mode secours
+
+- FabBoard passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » avec connexion locale de secours quand Keycloak ne répond pas
+- Tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak ; aucun droit ni colonne d'auteur n'est inventé pour FabBoard
+- Variables FABBOARD_OIDC_CLIENT_ID, FABBOARD_OIDC_CLIENT_SECRET et FABBOARD_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe
+
+---
 
 ### v3.41.0 — 2026-12-20
 

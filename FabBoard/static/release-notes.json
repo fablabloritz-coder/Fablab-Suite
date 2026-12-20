@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.42.0",
+      "date": "2026-12-20",
+      "title": "Connexion FabDesk (OIDC) commune et mode secours",
+      "notes": [
+        "FabBoard passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » avec connexion locale de secours quand Keycloak ne répond pas",
+        "Tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak ; aucun droit ni colonne d'auteur n'est inventé pour FabBoard",
+        "Variables FABBOARD_OIDC_CLIENT_ID, FABBOARD_OIDC_CLIENT_SECRET et FABBOARD_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.42.0"
+    },
+    {
       "version": "3.41.0",
       "date": "2026-12-20",
       "title": "Missions : tampon retiré, logo proportionnel, détails visibles dans tous les filtres",

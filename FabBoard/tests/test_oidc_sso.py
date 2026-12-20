@@ -379,7 +379,9 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=nonce", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
-    def test_callback_non_admin_refuse(self):
+    def test_callback_compte_sans_groupe_admin_accepte(self):
+        # Keycloak ne porte aucun rôle : tout compte valide du realm ouvre la
+        # session, comme dans FabHome, FabTrack et PretGo.
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
@@ -387,10 +389,12 @@ class FabBoardOidcSsoTests(unittest.TestCase):
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
-        self.assertIn("sso_error=non_admin", self._localiser(response))
-        self.assertNotIn("admin_logged_in", self._session())
-        message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("administration de FabBoard", message)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["oidc_sub"], "utilisateur-1")
+        self.assertEqual(session["admin_role"], "admin")
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
@@ -422,7 +426,14 @@ class FabBoardOidcSsoTests(unittest.TestCase):
     # ── Déconnexion ────────────────────────────────────────────────────────
 
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
+        from fabsuite_core import sso_mode
+
         self._activer_sso()
+        sso_mode.definir_sonde(lambda config: True)
+        sso_mode.reinitialiser_cache()
+        self.addCleanup(sso_mode.definir_sonde, None)
+        self.addCleanup(sso_mode.reinitialiser_cache)
+        self.assertEqual(sso_mode.etat_actuel(attendre=True), sso_mode.STATE_SSO)
         self._patch("url_deconnexion", return_value=URL_DECONNEXION)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True

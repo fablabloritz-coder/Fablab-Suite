@@ -1104,9 +1104,10 @@ async function refreshKeycloak(force = false) {
     noteIssuer.textContent =
       "Émetteur actuel du realm : " + (actuel || "non réglé") +
       (defaut ? " · défaut local : " + defaut : "") +
-      ". Brancher les applications enregistre l'émetteur, les clients FabHome, FabTrack et PretGo " +
-      "et leurs secrets côté serveur, règle le frontendUrl du realm, puis redémarre les applications " +
-      "pour appliquer. En cas de panne de Keycloak, le compte local de secours prend le relais.";
+      ". Brancher les applications enregistre l'émetteur, les clients FabHome, FabTrack, PretGo, " +
+      "FabBoard et FabInventory, et leurs secrets côté serveur, règle le frontendUrl du realm, " +
+      "puis redémarre les applications pour appliquer. En cas de panne de Keycloak, le compte local " +
+      "de secours prend le relais.";
   }
 }
 
@@ -1323,8 +1324,12 @@ function initKeycloak() {
       }
       if (keycloakModeCourant === null) await refreshKeycloak(true);
       const externe = keycloakModeCourant === "externe";
-      const apps = externe ? ["fabhome"] : ["fabhome", "fabtrack", "pretgo"];
-      const cible = externe ? "FabHome (client externe unique)" : "FabHome, FabTrack et PretGo";
+      const apps = externe
+        ? ["fabhome"]
+        : ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"];
+      const cible = externe
+        ? "FabHome (client externe unique)"
+        : "FabHome, FabTrack, PretGo, FabBoard et FabInventory";
       if (!window.confirm(`Brancher ${cible} sur Keycloak avec l'émetteur ${issuer} ? Le realm et les environnements seront mis à jour.`)) return;
       const reponse = await lancerKeycloak(
         "app_env",
@@ -4649,6 +4654,12 @@ const HEALTH_CONFIG = {
       { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
       { key: "PRETGO_OIDC_CLIENT_SECRET", label: "PretGo \u2014 secret client", type: "password" },
       { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "http://192.168.1.65:5000/oidc/callback" },
+      { key: "FABBOARD_OIDC_CLIENT_ID", label: "FabBoard \u2014 identifiant client", placeholder: "fabboard" },
+      { key: "FABBOARD_OIDC_CLIENT_SECRET", label: "FabBoard \u2014 secret client", type: "password" },
+      { key: "FABBOARD_OIDC_REDIRECT_URL", label: "FabBoard \u2014 URL de retour", placeholder: "http://192.168.1.65:5580/oidc/callback" },
+      { key: "FABINVENTORY_OIDC_CLIENT_ID", label: "FabInventory \u2014 identifiant client", placeholder: "fabinventory" },
+      { key: "FABINVENTORY_OIDC_CLIENT_SECRET", label: "FabInventory \u2014 secret client", type: "password" },
+      { key: "FABINVENTORY_OIDC_REDIRECT_URL", label: "FabInventory \u2014 URL de retour", placeholder: "http://192.168.1.65:5590/oidc/callback" },
     ],
   },
 };
