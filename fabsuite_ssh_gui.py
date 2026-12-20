@@ -1,6 +1,7 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
 import base64
+import hashlib
 import ipaddress
 import json
 import importlib
@@ -476,6 +477,206 @@ ICONE_FABSUITE_B64 = (
 )
 
 DEFAULT_REMOTE_DIR = "~/fabsuite-installer"
+LAUNCHER_RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite"
+
+
+def canal_lanceur_normalise(canal):
+    """Nom de canal sûr : `beta` ou `stable` (repli stable)."""
+    return "beta" if str(canal or "").strip().lower() == "beta" else "stable"
+
+
+def branche_pour_canal(canal):
+    """Branche GitHub du canal : `beta` pour la bêta, `main` pour le stable."""
+    return "beta" if canal_lanceur_normalise(canal) == "beta" else "main"
+
+
+def nom_canal_lanceur(canal):
+    """Libellé lisible du canal."""
+    return "bêta" if canal_lanceur_normalise(canal) == "beta" else "stable"
+
+
+def url_script_lanceur(canal):
+    """URL du script lancé par le raccourci du Bureau pour ce canal."""
+    return f"{LAUNCHER_RAW_BASE}/{branche_pour_canal(canal)}/run_fabsuite_ssh.ps1"
+
+
+def message_raccourci(raisons, canal, attendu):
+    """Phrase claire qui explique pourquoi le raccourci ne suit pas le canal."""
+    if not raisons:
+        return ""
+    morceaux = []
+    if "canal" in raisons:
+        source = nom_canal_lanceur(canal) if canal in ("beta", "stable") else "inconnu"
+        morceaux.append(
+            f"il ouvre le canal {source} au lieu du canal {nom_canal_lanceur(attendu)}"
+        )
+    if "dossier" in raisons:
+        morceaux.append("il pointe vers un autre dossier ou un ancien script")
+    if "cible" in raisons:
+        morceaux.append("sa cible n'est pas PowerShell")
+    if "script" in raisons:
+        morceaux.append("le script du lanceur est introuvable dans ses arguments")
+    if "mise_a_jour" in raisons:
+        morceaux.append("il ne demande pas la mise à jour du lanceur")
+    return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
+
+
+def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
+    """Analyse pure des propriétés d'un `.lnk` (testable sans Windows).
+
+    Rend le canal réel, le script visé et les écarts avec le raccourci attendu
+    pour le canal installé : autre canal, autre dossier ou ancien script local.
+    """
+    attendu = canal_lanceur_normalise(canal_attendu)
+    prop = proprietes if isinstance(proprietes, dict) else {}
+    cible = str(prop.get("TargetPath") or "").strip()
+    arguments = str(prop.get("Arguments") or "").strip()
+    travail = str(prop.get("WorkingDirectory") or "").strip().rstrip("\\/")
+
+    raisons = []
+    script = ""
+    trouve = re.search(
+        r"(https?://[^\s'\"()]+run_fabsuite_ssh\.ps1|[A-Za-z]:\\[^\s'\"]*run_fabsuite_ssh\.ps1|\\\\[^\s'\"]*run_fabsuite_ssh\.ps1)",
+        arguments,
+        re.IGNORECASE,
+    )
+    if trouve:
+        script = trouve.group(1)
+
+    canal = ""
+    branche_url = re.search(r"/(main|beta)/run_fabsuite_ssh\.ps1", script, re.IGNORECASE)
+    if branche_url:
+        canal = canal_lanceur_normalise(branche_url.group(1))
+    else:
+        arg_branche = re.search(
+            r"-Branch\s+['\"]?(main|beta|stable)['\"]?", arguments, re.IGNORECASE
+        )
+        if arg_branche:
+            canal = canal_lanceur_normalise(arg_branche.group(1))
+
+    attendu_url = url_script_lanceur(attendu)
+    dossier_ok = bool(script) and (
+        script.replace("\\", "/").rstrip("/").lower() == attendu_url.lower()
+    )
+    if not script:
+        raisons.append("script")
+    elif not dossier_ok:
+        raisons.append("dossier")
+    if cible:
+        nom_cible = Path(cible.replace("\\", "/")).name.lower()
+        if nom_cible not in ("powershell.exe", "pwsh.exe"):
+            raisons.append("cible")
+    attendu_dir = str(dossier_attendu or "").rstrip("\\/").lower()
+    if travail and attendu_dir and travail.lower() != attendu_dir:
+        if "dossier" not in raisons:
+            raisons.append("dossier")
+    if "-update" not in arguments.lower():
+        raisons.append("mise_a_jour")
+    if canal != attendu:
+        raisons.append("canal")
+
+    raisons = list(dict.fromkeys(raisons))
+    return {
+        "checked": True,
+        "channel": canal,
+        "shortcut_channel": canal,
+        "expected_channel": attendu,
+        "channel_label": nom_canal_lanceur(attendu),
+        "channel_ok": canal == attendu,
+        "script": script,
+        "expected_script": attendu_url,
+        "folder_ok": dossier_ok,
+        "working_directory": travail,
+        "update_flag": "-update" in arguments.lower(),
+        "reasons": raisons,
+        "needs_repair": bool(raisons),
+        "reason": raisons[0] if raisons else "",
+        "repair_label": "Réparer le raccourci",
+        "message": message_raccourci(raisons, canal, attendu),
+    }
+
+
+def analyser_cache_lanceur(dossier, canal_attendu):
+    """Lit le manifeste du cache du lanceur et le compare au canal installé."""
+    attendu = canal_lanceur_normalise(canal_attendu)
+    base = Path(dossier) if dossier else None
+    manifeste = (base / "cache-manifest.json") if base else None
+    etat = {
+        "path": str(base) if base else "",
+        "exists": bool(manifeste and manifeste.is_file()),
+        "channel": "",
+        "version": "",
+        "expected_channel": attendu,
+        "channel_label": nom_canal_lanceur(attendu),
+        "matches_channel": False,
+        "needs_repair": False,
+        "reason": "",
+        "message": "",
+        "repair_label": "Réparer le cache",
+    }
+    if not etat["exists"]:
+        etat["needs_repair"] = True
+        etat["reason"] = "absent"
+        etat["message"] = "Le cache du lanceur est absent."
+        return etat
+    try:
+        donnees = json.loads(manifeste.read_text(encoding="utf-8-sig"))
+    except Exception:
+        donnees = None
+    if not isinstance(donnees, dict):
+        etat["needs_repair"] = True
+        etat["reason"] = "illisible"
+        etat["message"] = "Le cache du lanceur est illisible."
+        return etat
+
+    brut = str(donnees.get("raw_base") or "")
+    canal = str(donnees.get("channel") or "").strip().lower()
+    if canal not in ("beta", "stable"):
+        if brut.rstrip("/").endswith("/beta"):
+            canal = "beta"
+        elif brut.rstrip("/").endswith("/main"):
+            canal = "stable"
+        else:
+            canal = ""
+    version = str(donnees.get("version") or "").strip()
+    index = base / "web" / "index.html"
+    if index.is_file():
+        try:
+            texte = index.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            texte = ""
+        trouve = re.search(r"interface\s+v(\d+\.\d+)", texte)
+        if trouve and not version:
+            version = trouve.group(1)
+        empreinte = str(donnees.get("interface_sha256") or "").strip().lower()
+        if empreinte:
+            try:
+                reelle = hashlib.sha256(index.read_bytes()).hexdigest()
+            except OSError:
+                reelle = ""
+            if reelle and reelle != empreinte:
+                etat.update(
+                    channel=canal,
+                    version=version,
+                    matches_channel=canal == attendu,
+                    needs_repair=True,
+                    reason="empreinte",
+                    message="Le cache du lanceur ne correspond plus à son empreinte.",
+                )
+                return etat
+
+    etat.update(channel=canal, version=version, matches_channel=canal == attendu)
+    if canal != attendu:
+        source = nom_canal_lanceur(canal) if canal in ("beta", "stable") else "inconnu"
+        etat.update(
+            needs_repair=True,
+            reason="canal",
+            message=(
+                f"Le cache du lanceur vient du canal {source} au lieu du canal "
+                f"{nom_canal_lanceur(attendu)}."
+            ),
+        )
+    return etat
 # Delais des actions du helper (secondes) : backup/install/update sont longs.
 HELPER_TIMEOUTS = {
     "prepare-host": 900,
@@ -1108,6 +1309,18 @@ class FabSuiteBackend:
         @eel.expose
         def create_desktop_shortcut():
             return self.create_desktop_shortcut()
+
+        @eel.expose
+        def launcher_channel_status():
+            return self.launcher_channel_status()
+
+        @eel.expose
+        def repair_launcher_cache():
+            return self.repair_launcher_cache()
+
+        @eel.expose
+        def repair_launcher_helper():
+            return self.repair_launcher_helper()
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -4738,13 +4951,103 @@ exit 0
     def _raccourci_path(self):
         return self._dossier_bureau() / "FabLab Suite.lnk"
 
+    def _canal_raccourci(self):
+        """Canal que le raccourci du Bureau doit lancer.
+
+        La bêta quand elle est installée sur le serveur (dernier `beta_status`),
+        le stable sinon. Sans serveur, le canal du lanceur ou stable.
+        """
+        serveur = getattr(self, "_raccourci_canal_serveur", "")
+        if serveur in ("beta", "stable"):
+            return serveur
+        env = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip().lower()
+        if env == "beta":
+            return "beta"
+        return "stable"
+
+    def _cache_gui_dossier(self):
+        local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
+        base = Path(local_appdata) if local_appdata else Path.home() / "AppData" / "Local"
+        return base / "FabSuite" / "ssh-gui"
+
+    @staticmethod
+    def _lire_raccourci_windows(chemin):
+        """Propriétés du `.lnk` lues par Windows ; None si illisible."""
+        if platform.system() != "Windows":
+            return None
+
+        def ps(valeur):
+            return "'" + str(valeur).replace("'", "''") + "'"
+
+        script = (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            f"$lnk = $ws.CreateShortcut({ps(str(chemin))})\n"
+            "[pscustomobject]@{TargetPath=$lnk.TargetPath; Arguments=$lnk.Arguments; "
+            "WorkingDirectory=$lnk.WorkingDirectory} | ConvertTo-Json -Compress\n"
+        )
+        try:
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            if proc.returncode != 0:
+                return None
+            texte = (proc.stdout or "").strip()
+            if not texte:
+                return None
+            donnees = json.loads(texte)
+            if not isinstance(donnees, dict):
+                return None
+            return {
+                "TargetPath": str(donnees.get("TargetPath") or ""),
+                "Arguments": str(donnees.get("Arguments") or ""),
+                "WorkingDirectory": str(donnees.get("WorkingDirectory") or ""),
+            }
+        except Exception:
+            return None
+
     def desktop_shortcut_status(self):
         chemin = self._raccourci_path()
-        return {
+        canal = self._canal_raccourci()
+        existe = chemin.is_file()
+        etat = {
             "available": platform.system() == "Windows",
-            "exists": chemin.is_file(),
+            "exists": existe,
             "path": str(chemin),
+            "channel": canal,
+            "channel_label": nom_canal_lanceur(canal),
+            "expected_script": url_script_lanceur(canal),
+            "needs_repair": False,
+            "reasons": [],
+            "reason": "",
+            "message": "",
+            "repair_label": "Réparer le raccourci",
         }
+        if etat["available"] and existe:
+            try:
+                taille = chemin.stat().st_size
+            except OSError:
+                taille = 0
+            if taille <= 0:
+                etat["check_error"] = "Le raccourci n'a pas pu être lu."
+                return etat
+            proprietes = self._lire_raccourci_windows(chemin)
+            if proprietes is None:
+                etat["check_error"] = "Le raccourci n'a pas pu être lu."
+                return etat
+            analyse = analyser_raccourci_lanceur(proprietes, canal, str(Path.home()))
+            etat.update(analyse)
+        return etat
 
     @staticmethod
     def _icone_fabsuite_bytes():
@@ -4793,15 +5096,18 @@ exit 0
             return None
 
     @staticmethod
-    def _script_raccourci(chemin, icone=None):
-        """Script PowerShell qui cree ou met a jour le meme raccourci."""
-        url = (
-            "https://raw.githubusercontent.com/fablabloritz-coder/"
-            "Fablab-Suite/main/run_fabsuite_ssh.ps1"
-        )
+    def _script_raccourci(chemin, icone=None, canal="stable"):
+        """Script PowerShell qui cree ou met a jour le raccourci du canal."""
+        branche = branche_pour_canal(canal)
+        url = url_script_lanceur(canal)
+        option_branche = " -Branch beta" if branche == "beta" else ""
         arguments = (
             '-NoProfile -ExecutionPolicy Bypass -Command "& '
-            "([scriptblock]::Create((Invoke-RestMethod '" + url + "'))) -Update\""
+            "([scriptblock]::Create((Invoke-RestMethod '"
+            + url
+            + "')))"
+            + option_branche
+            + ' -Update"'
         )
 
         def ps(valeur):
@@ -4832,9 +5138,10 @@ exit 0
             }
         chemin = self._raccourci_path()
         icone = self._ecrire_icone_fabsuite()
+        canal = self._canal_raccourci()
         try:
             chemin.parent.mkdir(parents=True, exist_ok=True)
-            script = self._script_raccourci(chemin, icone)
+            script = self._script_raccourci(chemin, icone, canal)
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
                 [
@@ -4861,7 +5168,201 @@ exit 0
                 "error": "Windows n'a pas pu créer le raccourci."
                 + (f" {detail}" if detail else ""),
             }
-        return {"ok": True, "path": str(chemin)}
+        return {"ok": True, "path": str(chemin), "channel": canal}
+
+    def launcher_channel_status(self):
+        """Verification au demarrage : raccourci, cache et helper du canal.
+
+        Sans serveur ni connexion, seul le local est lu et la reponse reste
+        valide : le GUI ne bloque jamais son demarrage.
+        """
+        if not getattr(self, "_raccourci_canal_serveur", ""):
+            # Le canal attendu suit l'installation beta du serveur : on le lit
+            # ici si aucun etat precedent ne l'a encore fait.
+            try:
+                if not self._is_local_mode():
+                    self.beta_status()
+            except Exception:
+                pass
+        canal = self._canal_raccourci()
+        try:
+            raccourci = self.desktop_shortcut_status()
+        except Exception as exc:
+            raccourci = {
+                "available": False,
+                "exists": False,
+                "channel": canal,
+                "channel_label": nom_canal_lanceur(canal),
+                "needs_repair": False,
+                "reasons": [],
+                "reason": "",
+                "message": "",
+                "check_error": str(exc)[:160],
+            }
+        try:
+            cache = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
+        except Exception as exc:
+            cache = {
+                "exists": False,
+                "channel": "",
+                "version": "",
+                "expected_channel": canal,
+                "matches_channel": False,
+                "needs_repair": False,
+                "reason": "",
+                "message": "",
+                "path": "",
+                "error": str(exc)[:160],
+            }
+        local_version = ""
+        try:
+            local_version = self._local_helper_version()
+        except Exception:
+            local_version = ""
+        helper = {
+            "checked": False,
+            "needs_repair": False,
+            "remote_version": "",
+            "local_version": local_version,
+            "reason": "",
+            "message": "",
+        }
+        try:
+            if not self._is_local_mode():
+                self._require_connection()
+                etat = self._remote_helper_state(self._resolve_remote_dir())
+                distante = str(etat.get("helper_version") or "")
+                helper["checked"] = True
+                helper["remote_version"] = distante
+                if local_version and self._helper_version_obsolete(distante, local_version):
+                    helper["needs_repair"] = True
+                    helper["reason"] = "obsolete"
+                    helper["message"] = (
+                        f"Le helper du serveur ({distante or 'version inconnue'}) ne "
+                        f"correspond pas au canal {nom_canal_lanceur(canal)} "
+                        f"(attendu : {local_version})."
+                    )
+        except Exception as exc:
+            helper["error"] = str(exc)[:160]
+
+        problemes = []
+        if raccourci.get("needs_repair"):
+            problemes.append("shortcut")
+        if cache.get("needs_repair"):
+            problemes.append("cache")
+        if helper.get("needs_repair"):
+            problemes.append("helper")
+        return {
+            "ok": True,
+            "expected_channel": canal,
+            "channel_label": nom_canal_lanceur(canal),
+            "shortcut": raccourci,
+            "cache": cache,
+            "helper": helper,
+            "needs_repair": bool(problemes),
+            "problems": problemes,
+        }
+
+    def repair_launcher_cache(self):
+        """Recharge le cache du lanceur depuis le canal installé, sans terminal."""
+        canal = self._canal_raccourci()
+        if platform.system() != "Windows":
+            return {
+                "ok": False,
+                "error": "La réparation du cache n'est disponible que sur Windows.",
+            }
+        branche = branche_pour_canal(canal)
+        url = url_script_lanceur(canal)
+        script = (
+            "$ErrorActionPreference = 'Stop'; "
+            f"& ([scriptblock]::Create((Invoke-RestMethod '{url}'))) "
+            f"-Branch {branche} -Update -RefreshOnly"
+        )
+        try:
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le cache n'a pas pu être réparé : {exc}",
+            }
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[-240:]
+            return {
+                "ok": False,
+                "error": "Le cache n'a pas pu être réparé."
+                + (f" {detail}" if detail else ""),
+            }
+        etat = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
+        if etat.get("needs_repair"):
+            return {
+                "ok": False,
+                "error": etat.get("message")
+                or "Le cache ne correspond toujours pas au canal installé.",
+                "cache": etat,
+            }
+        return {
+            "ok": True,
+            "channel": canal,
+            "message": (
+                f"Cache du lanceur remis à jour depuis le canal {nom_canal_lanceur(canal)}."
+            ),
+            "cache": etat,
+        }
+
+    def repair_launcher_helper(self):
+        """Envoie le helper du canal installé quand celui du serveur est ancien."""
+        try:
+            if self._is_local_mode():
+                return {
+                    "ok": False,
+                    "error": "Le helper se met à jour en mode Serveur SSH.",
+                }
+            self._require_connection()
+            remote_dir = self._resolve_remote_dir()
+            etat = self._remote_helper_state(remote_dir)
+            local = self._local_helper_version()
+            distante = str(etat.get("helper_version") or "")
+            if not self._helper_version_obsolete(distante, local):
+                return {
+                    "ok": True,
+                    "message": "Le helper du serveur correspond déjà au canal installé.",
+                    "remote_version": distante,
+                    "local_version": local,
+                }
+            if not etat.get("remote_writable"):
+                return {
+                    "ok": False,
+                    "error": "Le dossier du helper n'est pas modifiable sur le serveur.",
+                }
+            self._upload_helper_script_only(remote_dir)
+            self._ensure_remote_backup_module(remote_dir)
+            apres = self._remote_helper_state(remote_dir)
+            return {
+                "ok": True,
+                "message": (
+                    f"Helper du serveur mis à jour ({apres.get('helper_version') or local})."
+                ),
+                "remote_version": str(apres.get("helper_version") or ""),
+                "local_version": local,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le helper n'a pas pu être mis à jour : {exc}",
+            }
 
     @staticmethod
     def _note_beta_a_cote(etat, actif):
@@ -5800,6 +6301,11 @@ exit 0
                 valeurs[cle.strip()] = valeur.strip()
         if code != 0 and not valeurs.get("beta_dir"):
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
+        # Le raccourci du Bureau suit le canal installe : beta si elle est
+        # installee sur le serveur, stable sinon.
+        self._raccourci_canal_serveur = (
+            "beta" if valeurs.get("beta_installed") == "1" else "stable"
+        )
         return {
             "beta_dir": valeurs.get("beta_dir", ""),
             "stable_dir": valeurs.get("stable_dir", ""),

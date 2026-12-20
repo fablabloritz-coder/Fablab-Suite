@@ -107,7 +107,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.57", self.html)
+        self.assertIn("interface v2.58", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -238,6 +238,27 @@ class MiseEnRouteJsTest(unittest.TestCase):
 
     def test_raccourci_absent_sur_non_windows(self):
         self.assertFalse(self.mesures["raccourciNonWindows"]["visible"])
+
+    def test_raccourci_mauvais_canal_propose_reparation(self):
+        etat = self.mesures["raccourciAReparer"]
+        self.assertTrue(etat["visible"])
+        self.assertEqual(etat["bouton"], "Réparer le raccourci")
+        self.assertIn("canal", etat["texte"])
+
+    def test_verification_canal_affiche_les_ecarts(self):
+        etat = self.mesures["canalVerifie"]
+        self.assertTrue(etat["visible"])
+        self.assertIn("bêta", etat["titre"])
+        self.assertIn("raccourci du Bureau", etat["lignes"])
+        self.assertIn("cache du lanceur", etat["lignes"])
+        self.assertTrue(etat["boutonRaccourci"])
+        self.assertTrue(etat["boutonCache"])
+        self.assertTrue(etat["boutonHelperCache"])
+
+    def test_reparation_cache_affiche_le_resultat(self):
+        etat = self.mesures["canalRepare"]
+        self.assertIn("suit le canal installé", etat["titre"])
+        self.assertIn("Cache du lanceur remis à jour", etat["resultat"])
 
     def test_plus_tard_masque_et_memorise(self):
         etat = self.mesures["raccourciPlusTard"]

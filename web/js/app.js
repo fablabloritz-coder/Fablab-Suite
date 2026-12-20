@@ -235,10 +235,156 @@ function set_connection_status(text, connected) {
   // chaque connexion. Sans connexion, le bouton reste inactif.
   refreshSimpleSetup();
   refreshShortcutProposal();
+  refreshChannelCheck();
 }
 
 const SHORTCUT_KEY = "fabsuite.raccourciPropose";
 let shortcutBusy = false;
+
+/* ─── Verification du canal du lanceur (raccourci, cache, helper) ───
+   Au demarrage et a chaque changement de session, le backend compare le
+   raccourci du Bureau, le cache local et le helper distant au canal installe.
+   Un ecart s'affiche en clair, avec un bouton qui repare sans terminal. */
+let channelCheckBusy = false;
+let channelCheckMessage = "";
+
+const CHANNEL_CHECK_BLOCKS = [
+  {
+    zone: "simpleChannelCheck",
+    title: "simpleChannelCheckTitle",
+    list: "simpleChannelCheckList",
+    result: "simpleChannelCheckResult",
+    buttons: {
+      shortcut: "simpleShortcutRepair",
+      cache: "simpleCacheRepair",
+      helper: "simpleHelperRepair",
+    },
+  },
+  {
+    zone: "channelCheckAvance",
+    title: "channelCheckAvanceTitle",
+    list: "channelCheckAvanceList",
+    result: "channelCheckAvanceResult",
+    buttons: {
+      shortcut: "channelCheckRepairShortcut",
+      cache: "channelCheckRepairCache",
+      helper: "channelCheckRepairHelper",
+    },
+  },
+];
+
+function renderChannelCheck(etat) {
+  const canal = etat && etat.channel_label ? String(etat.channel_label) : "";
+  const raccourci = (etat && etat.shortcut) || {};
+  const cache = (etat && etat.cache) || {};
+  const helper = (etat && etat.helper) || {};
+  const lignes = [];
+  if (raccourci.needs_repair) {
+    lignes.push({
+      code: "shortcut",
+      texte:
+        raccourci.message ||
+        "Le raccourci du Bureau ne suit pas le canal installé.",
+    });
+  }
+  if (cache.needs_repair) {
+    lignes.push({
+      code: "cache",
+      texte: cache.message || "Le cache du lanceur ne suit pas le canal installé.",
+    });
+  }
+  if (helper.needs_repair) {
+    lignes.push({
+      code: "helper",
+      texte:
+        helper.message || "Le helper du serveur ne correspond pas au canal installé.",
+    });
+  }
+  CHANNEL_CHECK_BLOCKS.forEach(bloc => {
+    const zone = document.getElementById(bloc.zone);
+    if (!zone) return;
+    if (!lignes.length && !channelCheckMessage) {
+      zone.classList.add("d-none");
+      return;
+    }
+    const titre = document.getElementById(bloc.title);
+    if (titre) {
+      titre.textContent = lignes.length
+        ? `Le lanceur ne suit pas le canal installé (${canal}).`
+        : `Le lanceur suit le canal installé (${canal}).`;
+    }
+    const liste = document.getElementById(bloc.list);
+    if (liste) {
+      liste.innerHTML = "";
+      lignes.forEach(ligne => {
+        const item = document.createElement("li");
+        item.textContent = ligne.texte;
+        liste.appendChild(item);
+      });
+    }
+    Object.keys(bloc.buttons).forEach(code => {
+      const bouton = document.getElementById(bloc.buttons[code]);
+      if (!bouton) return;
+      const actif = lignes.some(ligne => ligne.code === code);
+      bouton.classList.toggle("d-none", !actif);
+      bouton.disabled = false;
+    });
+    const resultat = document.getElementById(bloc.result);
+    if (resultat) resultat.textContent = channelCheckMessage;
+    zone.classList.remove("d-none");
+  });
+}
+
+async function refreshChannelCheck(garderMessage = false) {
+  if (!garderMessage) channelCheckMessage = "";
+  if (typeof eel === "undefined" || typeof eel.launcher_channel_status !== "function") return;
+  let etat = null;
+  try {
+    etat = await eel.launcher_channel_status()();
+  } catch (e) {
+    etat = null;
+  }
+  if (!etat || etat.ok === false) {
+    renderChannelCheck(null);
+    return;
+  }
+  renderChannelCheck(etat);
+}
+
+async function reparerCanalLanceur(code) {
+  if (channelCheckBusy) return;
+  channelCheckBusy = true;
+  channelCheckMessage = "";
+  CHANNEL_CHECK_BLOCKS.forEach(bloc => {
+    const resultat = document.getElementById(bloc.result);
+    if (resultat) resultat.textContent = "Réparation en cours…";
+  });
+  let reponse = null;
+  try {
+    if (code === "shortcut") {
+      reponse = await eel.create_desktop_shortcut()();
+    } else if (code === "cache") {
+      reponse = await eel.repair_launcher_cache()();
+    } else if (code === "helper") {
+      reponse = await eel.repair_launcher_helper()();
+    }
+  } catch (e) {
+    reponse = { ok: false, error: String(e) };
+  }
+  channelCheckBusy = false;
+  if (reponse && reponse.ok) {
+    channelCheckMessage =
+      reponse.message ||
+      (code === "shortcut"
+        ? "Le raccourci du Bureau est réparé."
+        : "C'est réparé.");
+  } else {
+    channelCheckMessage =
+      (reponse && reponse.error) || "La réparation n'a pas pu être faite.";
+  }
+  await refreshChannelCheck(true);
+}
+
 
 function masquerRaccourci() {
   const bloc = document.getElementById("simpleShortcut");
@@ -267,7 +413,18 @@ function refreshShortcutProposal() {
       }
       const bouton = document.getElementById("simpleShortcutCreate");
       const texte = document.getElementById("simpleShortcutText");
-      if (etat.exists) {
+      if (etat.exists && etat.needs_repair) {
+        if (texte) {
+          texte.textContent =
+            etat.message ||
+            "Le raccourci du bureau ne suit pas le canal installé. Tu peux le réparer.";
+        }
+        if (bouton) {
+          bouton.textContent = "Réparer le raccourci";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      } else if (etat.exists) {
         if (texte) {
           texte.textContent =
             "Le raccourci est déjà sur le bureau. Tu peux le mettre à jour.";
@@ -1754,6 +1911,9 @@ function appliquerInfosLancement(state) {
   const source = String(donnees.launch_source || "").trim();
   const ignoree = String(donnees.launch_local_ignored || "").trim();
   simpleLaunchSource = source;
+  // La version affichee distingue le canal : un numero identique sur main et
+  // sur beta ne peut plus faire croire que la bonne interface est chargee.
+  const canalAffiche = simpleLaunchChannel || "";
   if (note) {
     if (!version && !source && !ignoree) {
       note.textContent = "";
@@ -1762,12 +1922,23 @@ function appliquerInfosLancement(state) {
       let texte = version
         ? `Interface ${version} utilisée`
         : "Interface du cache utilisée";
+      if (version && canalAffiche) texte += ` · ${canalAffiche}`;
       if (source === "cache") texte += " (cache du lanceur)";
       else if (source === "local") texte += " (dossier local)";
       if (ignoree) texte += ` — copie locale ${ignoree} ignorée`;
       note.textContent = texte + ".";
       note.classList.remove("d-none");
     }
+  }
+  if (version && typeof document.querySelectorAll === "function") {
+    const libelle = canalAffiche
+      ? `interface v${version} · ${canalAffiche}`
+      : `interface v${version}`;
+    document.querySelectorAll(".simple-version").forEach(el => {
+      el.textContent = libelle;
+    });
+    const badge = document.getElementById("sidebarVersion");
+    if (badge) badge.textContent = canalAffiche ? `v${version} ${canalAffiche}` : `v${version}`;
   }
   renderSimpleChannel();
 }
@@ -7322,6 +7493,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const shortcutLaterBtn = document.getElementById("simpleShortcutLater");
   if (shortcutLaterBtn) shortcutLaterBtn.addEventListener("click", plusTardRaccourci);
+  [
+    ["simpleShortcutRepair", "shortcut"],
+    ["simpleCacheRepair", "cache"],
+    ["simpleHelperRepair", "helper"],
+    ["channelCheckRepairShortcut", "shortcut"],
+    ["channelCheckRepairCache", "cache"],
+    ["channelCheckRepairHelper", "helper"],
+  ].forEach(([id, code]) => {
+    const bouton = document.getElementById(id);
+    if (bouton) {
+      bouton.addEventListener("click", () => reparerCanalLanceur(code));
+    }
+  });
+  refreshChannelCheck();
   const simpleStatusBtn = document.getElementById("simpleStatusAction");
   if (simpleStatusBtn) {
     simpleStatusBtn.addEventListener("click", () => {

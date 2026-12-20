@@ -30,6 +30,20 @@ let raccourciActuel = {
   path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
 };
 let raccourciCreation = { ok: true, path: raccourciActuel.path };
+let canalActuel = {
+  ok: true,
+  expected_channel: "beta",
+  channel_label: "bêta",
+  shortcut: { needs_repair: false, message: "" },
+  cache: { needs_repair: false, message: "" },
+  helper: { needs_repair: false, message: "" },
+  needs_repair: false,
+  problems: [],
+};
+let reparationCache = {
+  ok: true,
+  message: "Cache du lanceur remis à jour depuis le canal bêta.",
+};
 
 const eel = new Proxy(
   {},
@@ -45,6 +59,15 @@ const eel = new Proxy(
         }
         if (nom === "create_desktop_shortcut") {
           return () => Promise.resolve(raccourciCreation);
+        }
+        if (nom === "launcher_channel_status") {
+          return () => Promise.resolve(canalActuel);
+        }
+        if (nom === "repair_launcher_cache") {
+          return () => Promise.resolve(reparationCache);
+        }
+        if (nom === "repair_launcher_helper") {
+          return () => Promise.resolve({ ok: true, message: "Helper du serveur mis à jour." });
         }
         return () => Promise.resolve({});
       };
@@ -192,9 +215,77 @@ async function main() {
     bouton: getElement("simpleShortcutCreate").textContent,
   };
 
+  // Raccourci qui pointe vers un autre canal : le bouton propose de le reparer.
+  contexte.localStorage.removeItem("fabsuite.raccourciPropose");
+  raccourciActuel = {
+    ...raccourciActuel,
+    exists: true,
+    needs_repair: true,
+    message:
+      "Le raccourci du Bureau ne suit pas le canal installé : il ouvre le canal stable au lieu du canal bêta.",
+  };
+  contexte.refreshShortcutProposal();
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciAReparer = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+    texte: getElement("simpleShortcutText").textContent,
+    bouton: getElement("simpleShortcutCreate").textContent,
+  };
+
+  // Verification du canal : raccourci et cache a reparer, helper a jour.
+  canalActuel = {
+    ok: true,
+    expected_channel: "beta",
+    channel_label: "bêta",
+    shortcut: {
+      needs_repair: true,
+      message:
+        "Le raccourci du Bureau ne suit pas le canal installé : il ouvre le canal stable au lieu du canal bêta.",
+    },
+    cache: {
+      needs_repair: true,
+      message: "Le cache du lanceur vient du canal stable au lieu du canal bêta.",
+    },
+    helper: { needs_repair: false, message: "" },
+    needs_repair: true,
+    problems: ["shortcut", "cache"],
+  };
+  await contexte.refreshChannelCheck();
+  resultat.canalVerifie = {
+    visible: !getElement("simpleChannelCheck").classList.contains("d-none"),
+    titre: getElement("simpleChannelCheckTitle").textContent,
+    lignes: texteDe(getElement("simpleChannelCheckList")),
+    boutonRaccourci: !getElement("simpleShortcutRepair").classList.contains("d-none"),
+    boutonCache: !getElement("simpleCacheRepair").classList.contains("d-none"),
+    boutonHelperCache: getElement("simpleHelperRepair").classList.contains("d-none"),
+  };
+
+  // Reparation du cache en un clic : le resultat s'affiche et l'ecart disparait.
+  canalActuel = {
+    ok: true,
+    expected_channel: "beta",
+    channel_label: "bêta",
+    shortcut: { needs_repair: false, message: "" },
+    cache: { needs_repair: false, message: "" },
+    helper: { needs_repair: false, message: "" },
+    needs_repair: false,
+    problems: [],
+  };
+  await contexte.reparerCanalLanceur("cache");
+  resultat.canalRepare = {
+    titre: getElement("simpleChannelCheckTitle").textContent,
+    resultat: getElement("simpleChannelCheckResult").textContent,
+  };
+
   // Poste non Windows : aucune proposition.
   contexte.localStorage.removeItem("fabsuite.raccourciPropose");
-  raccourciActuel = { ...raccourciActuel, available: false };
+  raccourciActuel = {
+    ...raccourciActuel,
+    available: false,
+    needs_repair: false,
+    message: "",
+  };
   contexte.refreshShortcutProposal();
   await Promise.resolve();
   await Promise.resolve();
@@ -203,7 +294,13 @@ async function main() {
   };
 
   // « Plus tard » masque la proposition et la memorise.
-  raccourciActuel = { ...raccourciActuel, available: true, exists: false };
+  raccourciActuel = {
+    ...raccourciActuel,
+    available: true,
+    exists: false,
+    needs_repair: false,
+    message: "",
+  };
   contexte.refreshShortcutProposal();
   await Promise.resolve();
   await Promise.resolve();
