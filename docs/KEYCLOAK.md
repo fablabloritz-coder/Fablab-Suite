@@ -363,13 +363,18 @@ tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
 réinitialisation du mot de passe de la console via l'API Admin n'a pas été
 exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
 
-Le parcours OIDC complet des cinq applications est couvert par des tests
-simulés (faux fournisseur, sonde de mode) et les écrans de connexion sont
-vérifiés dans les deux états (SSO et secours). L'essai réel sur `servlefchr`
-utilise les URL de retour locales des cinq applications
-(`http://192.168.1.65:3001/oidc/callback` pour FabHome,
-`:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour PretGo,
-`:5580/oidc/callback` pour FabBoard et `:5590/oidc/callback` pour FabInventory) ;
-il vérifie la connexion avec le compte `admin`, le rattachement de la fiche de
-l'Annuaire, l'attribution des étapes, prêts et checklists, et la bascule vers
-l'URL publique.
+Le parcours OIDC des cinq applications est couvert par des tests simulés
+(faux fournisseur, sonde de mode). Sur la bêta de `servlefchr` (ports 5680 et
+5690), un essai réel du 20 décembre 2026 a connecté un compte jetable du realm
+`fabsuite` sur FabBoard et FabInventory : `/admin/login` a redirigé vers
+`/oidc/login`, le callback Keycloak a ouvert la session (`/parametres` sur
+FabBoard, `/admin/` sur FabInventory), la déconnexion a renvoyé vers Keycloak,
+et l'audit `login_sso` de FabInventory a porté le nom affiché et le `sub` du
+compte. Le compte jetable a été supprimé après l'essai. Le mode secours a été
+essayé sur les deux applications pendant un arrêt bref du Keycloak partagé :
+bandeau « Mode secours » et formulaire local affichés, puis retour automatique
+en mode SSO au redémarrage ; les écrans ont été capturés dans un Chromium
+headless. L'essai n'a pas retesté FabHome, FabTrack et PretGo, ni le
+rattachement de la fiche de l'Annuaire, l'attribution des étapes, prêts et
+checklists, le compte `admin` partagé ni la bascule vers l'URL publique : ces
+points restent à vérifier sur la machine.
