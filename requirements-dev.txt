@@ -1,4 +1,4 @@
-ruff==0.17.6
+ruff==0.17.7
 coverage==7.18.0
 # Lecture du fichier Compose dans tests/test_comptoir_install.py.
-PyYAML==6.0.4
+PyYAML==6.0.5
