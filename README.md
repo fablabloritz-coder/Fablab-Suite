@@ -411,6 +411,20 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.61 (2026-12-20)
+
+La console Keycloak s'ouvre désormais sur l'adresse locale affichée par la carte
+(`http://<hôte>:<port>`), avec ou sans domaine réglé. Keycloak ne reçoit plus
+de `KC_HOSTNAME` global quand `FABSUITE_DOMAINE` est réglé : la console et la
+connexion admin restent sur l'adresse demandée, sans dépendre d'un DNS ou d'un
+reverse proxy public. Le realm `fabsuite` reçoit son `frontendUrl` public
+(`https://keycloak.<domaine>`) par l'API Admin : l'émetteur OIDC et les URL de
+retour HTTPS restent les mêmes pour les applications qui seront branchées plus
+tard. La carte explique clairement le cas « domaine réglé » et le bouton
+« Réparer » réapplique la configuration (compose et realm) sur une installation
+existante. L'interface passe en v2.61 (20/12/2026) ; le schéma du cache reste
+62. Aucune des cinq applications ne change.
+
 ### Interface du GUI — v2.60 (2026-12-20)
 
 Le raccourci Bureau ne s'arrête plus sur une erreur de lecture au démarrage.
