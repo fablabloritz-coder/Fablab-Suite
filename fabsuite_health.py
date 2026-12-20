@@ -47,18 +47,14 @@ APP_CONTAINERS = (
     ("fabinventory", "FabInventory"),
 )
 
+# Seule FabHome est branchée sur Keycloak dans cette étape. Keycloak ne porte
+# aucun rôle : aucun groupe administrateur n'est requis. Les paires des autres
+# applications seront ajoutées quand elles seront branchées à leur tour.
 OIDC_REQUIRED = (
     "FABSUITE_OIDC_ISSUER",
     "FABSUITE_OIDC_CLIENT_SECRET",
-    "FABSUITE_OIDC_ADMIN_GROUP",
     "FABHOME_OIDC_CLIENT_ID",
     "FABHOME_OIDC_REDIRECT_URL",
-    "FABTRACK_OIDC_CLIENT_ID",
-    "FABTRACK_OIDC_REDIRECT_URL",
-    "PRETGO_OIDC_CLIENT_ID",
-    "PRETGO_OIDC_REDIRECT_URL",
-    "FABBOARD_OIDC_CLIENT_ID",
-    "FABBOARD_OIDC_REDIRECT_URL",
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")

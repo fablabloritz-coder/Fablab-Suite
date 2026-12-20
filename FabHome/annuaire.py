@@ -632,6 +632,29 @@ def get_profils_for_apps():
     return [get_profil(item['code']) for item in list_profils()]
 
 
+def find_humain_pour_compte_keycloak(courriel):
+    """Fiche active rattachée à un compte Keycloak, en lecture seule.
+
+    Le rapprochement se fait par le courriel (sans tenir compte de la casse
+    ni des accents). Un courriel vide ou porté par plusieurs fiches actives
+    ne rattache personne : aucun choix arbitraire. La fonction ne crée ni ne
+    modifie aucune fiche ni aucun droit.
+    """
+    cible = _fold(courriel)
+    if not cible or '@' not in cible:
+        return None
+    conn = models.get_db()
+    try:
+        rows = conn.execute(
+            _HUMAN_SELECT + "WHERE h.statut='actif' AND h.courriel<>'' "
+            'ORDER BY h.id'
+        ).fetchall()
+        trouves = [dict(r) for r in rows if _fold(r['courriel']) == cible]
+        return trouves[0] if len(trouves) == 1 else None
+    finally:
+        conn.close()
+
+
 # ── Humains ───────────────────────────────────────────────────
 
 def _allocate_human_id(conn):

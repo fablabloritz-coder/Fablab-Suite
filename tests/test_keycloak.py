@@ -222,6 +222,17 @@ class ConfigurationTests(BaseTests):
                 self.assertTrue(all(uri.startswith("http://") for uri in liste))
                 self.assertTrue(any("localhost" in uri for uri in liste))
 
+    def test_hote_local_declare_ajoute_l_url_de_retour(self):
+        env = {"FABSUITE_LOCAL_IP": "192.168.1.65", "FABHOME_PORT": "3001"}
+        urls = kc.urls_retour(env)
+        self.assertIn(
+            "http://192.168.1.65:3001/oidc/callback", urls["fabhome"]
+        )
+        self.assertIn(
+            "http://192.168.1.65:5555/oidc/callback", urls["fabtrack"]
+        )
+        self.assertTrue(all(u.startswith("http://") for u in urls["fabhome"]))
+
 
 class InstallationTests(BaseTests):
     def test_installation_cree_realm_cinq_clients_et_compte_partage(self):
@@ -474,6 +485,131 @@ class EtatActionsTests(BaseTests):
         self.assertNotIn(
             "frontendUrl", self.http.realm_payload.get("attributes", {})
         )
+
+    def test_branchement_fabhome_issuer_local_regle_frontend_url_et_env(self):
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(
+            reponse["issuer"], "http://192.168.1.65:8080/realms/fabsuite"
+        )
+        self.assertEqual(
+            reponse["redirect_url"],
+            "http://192.168.1.65:3001/oidc/callback",
+        )
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "http://192.168.1.65:8080",
+        )
+        fabhome = self.http.clients["fabhome"]
+        self.assertIn(
+            "http://192.168.1.65:3001/oidc/callback", fabhome["redirectUris"]
+        )
+        self.assertEqual(self.http.realm_attributes.get("frontendUrl"), "http://192.168.1.65:8080")
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABSUITE_OIDC_ENABLED"), "1")
+        self.assertEqual(
+            env.get("FABSUITE_OIDC_ISSUER"),
+            "http://192.168.1.65:8080/realms/fabsuite",
+        )
+        self.assertEqual(env.get("FABHOME_OIDC_CLIENT_ID"), "fabhome")
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "http://192.168.1.65:3001/oidc/callback",
+        )
+        self.assertEqual(env.get("FABSUITE_OIDC_ADMIN_GROUP"), "")
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        secret = self.gestion.charger_config()["clients"]["fabhome"]["secret"]
+        self.assertEqual(env.get("FABSUITE_OIDC_CLIENT_SECRET"), secret)
+        self.assertNotIn(secret, json.dumps(reponse))
+        etat = self.gestion.etat()
+        self.assertEqual(etat["issuer"], "http://192.168.1.65:8080/realms/fabsuite")
+        self.assertEqual(etat["issuer_configured"], "http://192.168.1.65:8080")
+        self.assertIn("Émetteur OIDC réglé", etat["console_note"])
+        self.assertIn("frontendUrl", self.http.realm_payload["attributes"])
+        # Bascule vers l'URL publique : même geste, aucun code à changer.
+        reponse_publique = self.gestion.configurer_applications(
+            "https://keycloak.lycee.example/realms/fabsuite"
+        )
+        self.assertTrue(reponse_publique["ok"])
+        self.assertEqual(
+            reponse_publique["redirect_url"],
+            "https://fabhome.lycee.example/oidc/callback",
+        )
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "https://keycloak.lycee.example",
+        )
+        env = self.gestion.env()
+        self.assertEqual(
+            env.get("FABSUITE_OIDC_ISSUER"),
+            "https://keycloak.lycee.example/realms/fabsuite",
+        )
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "https://fabhome.lycee.example/oidc/callback",
+        )
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "")
+        self.assertNotIn(
+            "http://192.168.1.65:3001/oidc/callback",
+            self.gestion.charger_config()["clients"]["fabhome"]["redirect_uris"],
+        )
+        # L'environnement exact écrit par « Brancher FabHome » passe le
+        # contrôle de santé et la mise en route sans exiger les 4 autres apps.
+        import fabsuite_health
+
+        texte_env = self.gestion.env_file.read_text(encoding="utf-8")
+        controle = fabsuite_health._check_oidc(
+            fabsuite_health.parse_env(texte_env), str(self.gestion.env_file)
+        )
+        self.assertEqual(controle["state"], "ok")
+        # Retour à l'essai local : même geste, l'ancien hôte local revient.
+        retour = self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite"
+        )
+        self.assertTrue(retour["ok"])
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "http://192.168.1.65:8080",
+        )
+        self.assertEqual(
+            self.gestion.env().get("FABSUITE_OIDC_ISSUER"),
+            "http://192.168.1.65:8080/realms/fabsuite",
+        )
+        self.assertIn(
+            "http://192.168.1.65:3001/oidc/callback",
+            self.gestion.charger_config()["clients"]["fabhome"]["redirect_uris"],
+        )
+
+    def test_reparer_conserve_une_url_de_retour_ajoutee(self):
+        self.installer()
+        self.sonde[0] = True
+        self.gestion.configurer_applications(
+            "http://192.168.1.65:8080/realms/fabsuite",
+            "http://192.168.1.65:3001/oidc/callback/extra",
+        )
+        self.gestion.reparer()
+        uris = self.gestion.charger_config()["clients"]["fabhome"][
+            "redirect_uris"
+        ]
+        self.assertIn("http://192.168.1.65:3001/oidc/callback/extra", uris)
+        self.assertIn("http://192.168.1.65:3001/oidc/callback", uris)
+
+    def test_branchement_fabhome_issuer_invalide_refuse(self):
+        self.installer()
+        for mauvais in (
+            "pas-une-url",
+            "ftp://192.168.1.65:8080/realms/fabsuite",
+            "http://192.168.1.65:8080/realms/autre",
+            "http://192.168.1.65:8080/realms/fabsuite\nFABSUITE_OIDC_ENABLED=0",
+        ):
+            with self.subTest(mauvais=mauvais):
+                with self.assertRaises(kc.KeycloakError) as ctx:
+                    self.gestion.configurer_applications(mauvais)
+                self.assertEqual(ctx.exception.code, 2)
 
     def test_changement_mot_de_passe_partage_une_seule_fois(self):
         self.installer()
@@ -775,9 +911,11 @@ class ComposeEtHelperTests(unittest.TestCase):
             "keycloak-update",
             "keycloak-logs",
             "keycloak-external",
+            "keycloak-app-env",
         ):
             with self.subTest(action=action):
                 self.assertIn(action, self.helper)
+        self.assertIn("--issuer", self.helper)
         self.assertIn("run_keycloak_backup_export", self.helper)
         self.assertIn('FabSuite|keycloak|', self.helper)
         self.assertIn("--secret-stdin", self.helper)
@@ -1023,8 +1161,12 @@ class GuiCarteTests(unittest.TestCase):
         self.assertIn("Connexion (Keycloak)", self.texte)
         self.assertIn("il ne définit aucun droit", self.texte)
         self.assertIn("FabHome garde les profils", self.texte)
-        self.assertIn("ne sont pas encore branchées", self.texte)
-        self.assertIn("compte de secours restent inchangés", self.texte)
+        self.assertIn("FabHome est branché sur Keycloak", self.texte)
+        self.assertIn("Les quatre autres applications ne sont pas encore branchées", self.texte)
+        self.assertIn("compte local de secours de FabHome", self.texte)
+        self.assertIn("keycloakAppEnv", self.html)
+        self.assertIn("keycloakIssuer", self.html)
+        self.assertIn("app_env", self.js)
 
     def test_champs_et_boutons_presents(self):
         for identifiant in (
@@ -1042,6 +1184,7 @@ class GuiCarteTests(unittest.TestCase):
             "keycloakExternalZone", "keycloakExternalUrl",
             "keycloakExternalRealm", "keycloakExternalClient",
             "keycloakExternalSecret", "keycloakExternalSwitch",
+            "keycloakAppEnvZone", "keycloakIssuer", "keycloakAppEnv",
         ):
             with self.subTest(identifiant=identifiant):
                 self.assertIn(f'id="{identifiant}"', self.html)
@@ -1147,10 +1290,33 @@ class BackendTests(unittest.TestCase):
             uploads,
         )
 
-    def test_state_ajoute_adresse_console_du_serveur(self):
+    def test_state_ajoute_adresse_console_et_issuer_local_du_serveur(self):
         reponse = self.backend.keycloak_state()
         self.assertTrue(reponse["ok"])
         self.assertEqual(reponse["console_url"], "http://192.168.1.50:8080")
+        self.assertEqual(
+            reponse["issuer_local"], "http://192.168.1.50:8080/realms/fabsuite"
+        )
+
+    def test_brancher_fabhome_envoie_issuer_sans_secret(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True,
+            "issuer": "http://192.168.1.50:8080/realms/fabsuite",
+            "redirect_url": "http://192.168.1.50:3001/oidc/callback",
+        })
+        reponse = self.backend.keycloak_action(
+            "app_env", {"issuer": "http://192.168.1.50:8080/realms/fabsuite"}
+        )
+        self.assertTrue(reponse["ok"])
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-app-env", commande)
+        self.assertIn("--issuer http://192.168.1.50:8080/realms/fabsuite", commande)
+        self.assertFalse(kwargs["log_output"])
+
+    def test_brancher_fabhome_refuse_issuer_invalide(self):
+        reponse = self.backend.keycloak_action("app_env", {"issuer": "ftp://x"})
+        self.assertFalse(reponse["ok"])
+        self.assertEqual(self.commandes, [])
 
     def test_state_garde_note_domaine_et_adresse_console_locale(self):
         self.sortie = "[keycloak] JSON: " + json.dumps({

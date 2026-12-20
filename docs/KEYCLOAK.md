@@ -1,8 +1,8 @@
 # Keycloak du lanceur FabLab Suite
 
-Le centre de contrôle installe et entretient son propre Keycloak. Aucune des
-cinq applications n'est encadrée dans cette étape : le mode local et le compte
-de secours restent inchangés.
+Le centre de contrôle installe et entretient son propre Keycloak. **FabHome est
+la première application branchée** (1.51.0) ; les quatre autres applications ne
+sont pas touchées dans cette étape et gardent leur mode local.
 
 ## Règle anti-conflit
 
@@ -19,6 +19,7 @@ Centre de contrôle (GUI du lanceur, mode avancé)
         ▼
 fabsuite_ssh_gui.py ──► helper SSH : fabsuite-ubuntu.sh keycloak-<action>
         │  envoie fabsuite_keycloak.py + keycloak/docker-compose.keycloak.yml
+        │  app-env : émetteur OIDC -> config.json, frontendUrl, URL de retour, env FabHome
         │                       │
         │                       ▼
         │               fabsuite_keycloak.py
@@ -95,15 +96,25 @@ La console Keycloak ne dépend pas du DNS public :
   --hostname-strict=false`, Keycloak utilise l'adresse par laquelle le
   navigateur arrive (IP LAN ou nom local). La carte affiche
   `http://<hôte>:<port>` et ce lien s'ouvre sans DNS ni reverse proxy ;
-- quand `FABSUITE_DOMAINE` est réglé, `fabsuite_keycloak.py` écrit
-  `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>` dans l'environnement et pose
-  `attributes.frontendUrl=https://keycloak.<domaine>` sur le realm `fabsuite`.
-  L'émetteur OIDC (`https://keycloak.<domaine>/realms/fabsuite`) et les URL
-  OIDC de ce realm restent publics, et les URL de retour HTTPS
+- quand un émetteur a été réglé depuis la carte (« Brancher FabHome »),
+  `config.json` garde sa base (`issuer`, par exemple
+  `http://192.168.1.65:8080` ou `https://keycloak.<domaine>`) et
+  `fabsuite_keycloak.py` pose `attributes.frontendUrl` sur cette base, même si
+  `FABSUITE_DOMAINE` est réglé. C'est ce qui permet l'essai réel en local
+  (`http://192.168.1.65:8080/realms/fabsuite`) malgré un domaine public déjà
+  configuré : la découverte `/.well-known/openid-configuration` renvoie alors
+  les points de terminaison locaux, et les redirections restent sur l'hôte
+  utilisé par le navigateur ;
+- si aucun émetteur n'est réglé et que `FABSUITE_DOMAINE` est réglé,
+  `fabsuite_keycloak.py` écrit `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>`
+  dans l'environnement et pose `attributes.frontendUrl=https://keycloak.<domaine>`
+  sur le realm `fabsuite`. L'émetteur OIDC
+  (`https://keycloak.<domaine>/realms/fabsuite`) et les URL OIDC de ce realm
+  restent publics, et les URL de retour HTTPS
   `https://<app>.<domaine>/oidc/callback` restent enregistrées. La console et
   la connexion admin du realm `master` restent, elles, sur l'adresse locale ;
-- sans domaine, aucun `frontendUrl` n'est posé : les URL OIDC suivent
-  l'adresse locale utilisée par les applications ;
+- sans domaine et sans émetteur réglé, aucun `frontendUrl` n'est posé : les URL
+  OIDC suivent l'adresse locale utilisée par les applications ;
 - l'état signale `config_a_reappliquer` si le compose contient encore
   l'ancien `KC_HOSTNAME` global (marqué obsolète) ou si le conteneur Keycloak
   tourne encore avec un `KC_HOSTNAME` non vide ;
@@ -115,6 +126,71 @@ Le cas « domaine réglé » est expliqué dans la carte : la console s'ouvre en
 local, l'émetteur OIDC et les URL de retour HTTPS sont conservés. Si la
 configuration date de l'ancien compose, la carte demande de cliquer sur
 « Réparer ».
+
+### Revenir en arrière (frontendUrl)
+
+- Pour repasser de l'essai local à l'URL publique : ressaisir
+  `https://keycloak.<domaine>/realms/fabsuite` dans le champ d'émetteur de la
+  carte et cliquer sur « Brancher FabHome », puis redémarrer FabHome. Aucun
+  code ne change.
+- Pour revenir à l'émetteur local : ressaisir l'émetteur local prérempli et
+  recliquer.
+- Pour retirer complètement la surcharge : supprimer la clé `issuer` de
+  `keycloak/config.json` puis cliquer sur « Réparer ». `frontendUrl` reprend
+  alors la règle par défaut (domaine public s'il est réglé, sinon aucun).
+- Le compose conserve `start-dev --hostname-strict=false` : `frontendUrl` ne
+  bloque pas la console locale sur `http://<hôte>:<port>`.
+
+## Brancher FabHome sur Keycloak (OIDC)
+
+La carte « Connexion (Keycloak) » (mode avancé) contient le champ **« Émetteur
+OIDC pour FabHome (issuer) »** et le bouton **« Brancher FabHome »**.
+
+- Le champ est prérempli avec l'émetteur local du serveur
+  (`http://<hôte>:<port>/realms/fabsuite`, par exemple
+  `http://192.168.1.65:8080/realms/fabsuite`) : l'essai réel fonctionne
+  aujourd'hui sans DNS ni certificat publics.
+- Le bouton valide l'émetteur (`http://` ou `https://`, chemin
+  `/realms/<realm>`), l'enregistre dans `config.json`, ajoute l'hôte local à
+  `FABSUITE_LOCAL_IP`, déclare les URL de retour de cet hôte dans le client
+  `fabhome` (`http://<hôte>:3001/oidc/callback`), met à jour `frontendUrl` du
+  realm en réconciliant les clients, puis écrit dans l'environnement du serveur :
+  `FABSUITE_OIDC_ENABLED=1`, `FABSUITE_OIDC_ISSUER`,
+  `FABSUITE_OIDC_CLIENT_SECRET` (lu dans `config.json`, jamais renvoyé au GUI
+  ni journalisé), `FABSUITE_OIDC_ADMIN_GROUP=` (vide),
+  `FABHOME_OIDC_CLIENT_ID=fabhome`, `FABHOME_OIDC_REDIRECT_URL` et
+  `FABSUITE_LOCAL_IP`.
+- Avec l'URL publique (`https://keycloak.<domaine>/realms/fabsuite`), l'URL de
+  retour devient `https://fabhome.<domaine>/oidc/callback` quand un domaine est
+  réglé ; sinon l'URL locale est utilisée.
+- Redémarrer ensuite FabHome (bouton de redémarrage de la suite ou
+  `docker compose`).
+
+Règles appliquées côté FabHome :
+
+- Keycloak ne porte **aucun droit, rôle ou groupe** : tout compte valide du
+  realm `fabsuite` ouvre la session FabHome ; `FABSUITE_OIDC_ADMIN_GROUP` reste
+  vide et n'est pas exigé. Dans cette étape pilote, la session ouvre
+  l'administration FabHome (`admin_logged_in`, comme le compte partagé) ; le
+  profil de l'Annuaire ne restreint pas encore l'accès, il est rattaché pour la
+  suite.
+- La fiche de l'Annuaire est rattachée **en lecture seule** par le courriel du
+  compte (courriel normalisé, uniquement si une seule fiche active correspond).
+  La session garde `oidc_sub`, `oidc_email`, `oidc_username`, `oidc_fiche_id`,
+  `oidc_profil` et `oidc_profil_nom`. Les profils à cases et les droits ne sont
+  jamais modifiés par la connexion. Le contrôle de santé et la mise en route ne
+  demandent plus que les quatre valeurs de FabHome (émetteur, secret, client,
+  retour) : ni groupe administrateur, ni les paires des applications non
+  branchées.
+- Le compte local `admin` de FabHome est un **compte de secours** : il ne
+  s'ouvre que si Keycloak ne répond pas (état `secours` de
+  `fabsuite_core/sso_mode.py`, bandeau « Mode secours »). Quand Keycloak répond,
+  la page de connexion locale est masquée et il n'est jamais un choix par défaut.
+- La déconnexion ne renvoie vers Keycloak qu'en état `sso` ; en mode secours,
+  elle reste locale pour ne pas bloquer l'utilisateur.
+- Le compte partagé `admin` du realm `fabsuite` reste le compte des applications.
+- Les routes publiques de FabHome ne changent pas. Les quatre autres
+  applications ne sont pas branchées.
 
 ## Comptes : console d'administration et compte partagé
 
@@ -157,6 +233,7 @@ par les boutons de la carte.
 | Mettre à jour | Télécharge la version d'image demandée et redémarre en gardant les volumes |
 | Journal récent | Affiche les dernières lignes du conteneur Keycloak |
 | Basculer | Enregistre un Keycloak existant (URL, realm, client, secret envoyé par stdin, jamais journalisé) |
+| Brancher FabHome | Enregistre l'émetteur OIDC saisi (local par défaut ou public), règle `frontendUrl`, les URL de retour de l'hôte local et l'environnement de FabHome, sans afficher le secret ; redémarrer FabHome ensuite |
 
 ## Realm et clients
 
@@ -166,7 +243,9 @@ par les boutons de la carte.
   `keycloak/config.json` (droits 0600), jamais réaffichés.
 - URL de retour locales en HTTP sur les ports actuels
   (`http://localhost:<port>/oidc/callback` et `http://127.0.0.1:<port>/oidc/callback`),
-  plus `https://<app>.<domaine>/oidc/callback` quand `FABSUITE_DOMAINE` est réglé.
+  plus `http://<FABSUITE_LOCAL_IP>:<port>/oidc/callback` pour l'essai par l'IP ou
+  le nom du serveur, plus `https://<app>.<domaine>/oidc/callback` quand
+  `FABSUITE_DOMAINE` est réglé.
 - Compte partagé des applications : `admin` dans le realm `fabsuite`. Son mot
   de passe n'est jamais écrit sur le disque ; il ne sert pas à la console.
 - Compte de la console d'administration : `kcadmin` dans le realm `master`,
@@ -191,6 +270,8 @@ par les boutons de la carte.
 printf '%s\n' "$SECRET" | ./fabsuite-ubuntu.sh keycloak-external \
   --url https://keycloak.exemple.org --realm fabsuite \
   --client-id fabhome --secret-stdin
+./fabsuite-ubuntu.sh keycloak-app-env \
+  --issuer http://192.168.1.65:8080/realms/fabsuite
 ```
 
 Codes de sortie : `0` succès, `2` Docker ou arguments ou configuration
@@ -219,3 +300,11 @@ le compte `kcadmin` et `console_admin.password` de `config.json` (jeton obtenu),
 tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
 réinitialisation du mot de passe de la console via l'API Admin n'a pas été
 exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
+
+Pour le branchement de FabHome, le parcours OIDC complet est couvert par des
+tests simulés (faux fournisseur, sonde de mode) et l'écran de connexion a été
+vérifié dans les deux états (SSO et secours) sur un état simulé. **Aucun essai
+n'a été fait contre le vrai conteneur Keycloak de `servlefchr`** : la connexion
+réelle avec le compte `admin`, le retour de Keycloak vers
+`http://192.168.1.65:3001/oidc/callback`, le rattachement de la fiche de
+l'Annuaire et la bascule vers l'URL publique restent à tester sur la machine.

@@ -20,7 +20,6 @@ if _APP_DIR not in sys.path:
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
 REDIRECT_URL = "https://fabhome.example/oidc/callback"
-ADMIN_GROUP = "fablab-admins"
 
 ENV_SSO = {
     "FABSUITE_OIDC_ENABLED": "1",
@@ -28,17 +27,17 @@ ENV_SSO = {
     "FABSUITE_OIDC_CLIENT_ID": "fabhome",
     "FABSUITE_OIDC_CLIENT_SECRET": "secret-de-test",
     "FABSUITE_OIDC_REDIRECT_URL": REDIRECT_URL,
-    "FABSUITE_OIDC_ADMIN_GROUP": ADMIN_GROUP,
 }
 
 URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
 
-def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
+def _claims(nonce="nonce-ok", groupes=()):
     return {
         "sub": "utilisateur-1",
         "name": "Alice Fablab",
+        "preferred_username": "alice",
         "email": "alice@example.org",
         "groups": list(groupes),
         "nonce": nonce,
@@ -69,6 +68,12 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         from routes import oidc as sso_module
 
         cls.sso = sso_module
+        import annuaire as annuaire_module
+
+        cls.annuaire = annuaire_module
+        from fabsuite_core import sso_mode as sso_mode_module
+
+        cls.sso_mode = sso_mode_module
 
     @classmethod
     def tearDownClass(cls):
@@ -85,6 +90,21 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess.clear()
         self.appels = {}
+        # Par défaut, fournisseur simulé injoignable : mode secours, le
+        # formulaire local reste affiché. Les tests SSO choisissent leur sonde.
+        self._sonde(False)
+
+    def _sonde(self, repond=True):
+        self.sso_mode.definir_sonde(lambda config: repond)
+        self.sso_mode.reinitialiser_cache()
+        # Remplit le cache comme le ferait une requête précédente.
+        self.sso_mode.etat_actuel(attendre=True)
+        self.addCleanup(self.sso_mode.definir_sonde, None)
+        self.addCleanup(self.sso_mode.reinitialiser_cache)
+
+    def tearDown(self):
+        self.sso_mode.definir_sonde(None)
+        self.sso_mode.reinitialiser_cache()
 
     def _env(self, valeurs):
         patcher = mock.patch.dict(os.environ, valeurs)
@@ -187,7 +207,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         )
         self.assertIn("nonce=" + session["oidc_nonce"], self._localiser(response))
         self.assertEqual(captures["config"].client_id, "fabhome")
-        self.assertEqual(captures["config"].admin_group, ADMIN_GROUP)
+        self.assertEqual(captures["config"].admin_group, "")
 
     def test_login_ignore_un_next_externe(self):
         self._activer_sso()
@@ -300,6 +320,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
+        self.assertEqual(session["oidc_username"], "alice")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -358,18 +379,74 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=nonce", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
-    def test_callback_non_admin_refuse(self):
+    def test_callback_accepte_un_compte_sans_groupe_keycloak(self):
+        """Keycloak ne porte aucun rôle : un compte valide ouvre la session."""
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
-        self._faux_verificateur(_claims(groupes=("fablab-membres",)))
+        self._faux_verificateur(_claims(groupes=("quelconque",)))
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
-        self.assertIn("sso_error=non_admin", self._localiser(response))
-        self.assertNotIn("admin_logged_in", self._session())
-        message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("administration de FabHome", message)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["oidc_sub"], "utilisateur-1")
+        self.assertNotIn("oidc_fiche_id", session)
+
+    def test_callback_rattache_la_fiche_annuaire_par_courriel_en_lecture_seule(self):
+        self._activer_sso()
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Fablab",
+                "prenom": "Alice",
+                "courriel": "ALICE@example.org",
+                "type": "enseignant",
+                "acces": "sso",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        profils = self.annuaire.list_profils()
+        profil_code = profils[0]["code"] if profils else ""
+        if profil_code:
+            self.annuaire.set_human_profil(human_id, profil_code)
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertEqual(session["oidc_fiche_id"], human_id)
+        self.assertEqual(session["oidc_profil"], profil_code)
+        # La fiche et ses droits n'ont pas été modifiés par la connexion.
+        fiche = self.annuaire.get_humain(human_id)
+        self.assertEqual(fiche["courriel"], "ALICE@example.org")
+        self.assertEqual(fiche["profil_code"], profil_code)
+
+    def test_courriel_partage_ne_rattache_aucune_fiche(self):
+        self._activer_sso()
+        for _ in range(2):
+            self.annuaire.create_humain(
+                {
+                    "nom": "Partage",
+                    "courriel": "alice@example.org",
+                    "type": "externe",
+                    "acces": "aucun",
+                    "statut": "actif",
+                }
+            )
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        self.assertNotIn("oidc_fiche_id", self._session())
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
@@ -402,6 +479,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
         self._activer_sso()
+        self._sonde(True)
         self._patch("url_deconnexion", return_value=URL_DECONNEXION)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
@@ -410,6 +488,19 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_en_mode_secours_reste_locale(self):
+        self._activer_sso()
+        self._sonde(False)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_locale_sans_sso(self):

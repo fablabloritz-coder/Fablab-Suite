@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.51.0",
+      "date": "2026-12-20",
+      "title": "Connexion FabHome par Keycloak (OIDC) et compte local de secours",
+      "notes": [
+        "FabHome se branche sur Keycloak : tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak. Keycloak gère seulement les comptes et mots de passe ; les profils à cases et les droits restent dans l'Annuaire de FabHome, rattachés en lecture seule par courriel (fiche et profil affichés, aucune modification des droits).",
+        "Carte « Connexion (Keycloak) » du lanceur : champ d'émetteur OIDC (issuer) prérempli avec l'adresse locale du serveur (http://<hôte>:<port>/realms/fabsuite), utilisable aujourd'hui sans DNS ni certificat publics, et bouton « Brancher FabHome » qui enregistre l'émetteur et le client côté serveur, règle le frontendUrl du realm et les URL de retour de l'hôte local, puis écrit l'environnement de FabHome sans afficher ni journaliser le secret. Pour basculer vers https://keycloak.<domaine>/realms/fabsuite, ressaisir l'URL publique et recliquer : aucun code à modifier.",
+        "En cas de panne de Keycloak, le compte local de secours de FabHome rouvre la page de connexion locale avec le bandeau « Mode secours » ; jamais un choix par défaut quand Keycloak répond. La déconnexion ne renvoie vers Keycloak qu'en mode SSO.",
+        "Les quatre autres applications ne sont pas branchées dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.51.0"
+    },
+    {
       "version": "1.50.0",
       "date": "2026-12-20",
       "title": "Lanceur : Keycloak installé et piloté depuis le centre de contrôle",

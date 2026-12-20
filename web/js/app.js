@@ -1090,6 +1090,21 @@ async function refreshKeycloak(force = false) {
   if (realm && !realm.value && reponse.mode === "externe") realm.value = reponse.realm || "";
   const client = document.getElementById("keycloakExternalClient");
   if (client && !client.value && reponse.mode === "externe") client.value = reponse.client_id || "";
+  const issuer = document.getElementById("keycloakIssuer");
+  if (issuer && !issuer.value) {
+    issuer.value = reponse.issuer_local || reponse.issuer || "";
+  }
+  const noteIssuer = document.getElementById("keycloakAppEnvNote");
+  if (noteIssuer && reponse.mode !== "externe") {
+    const actuel = reponse.issuer || reponse.issuer_local || "";
+    const defaut = reponse.issuer_local || "";
+    noteIssuer.textContent =
+      "Émetteur actuel du realm : " + (actuel || "non réglé") +
+      (defaut ? " · défaut local : " + defaut : "") +
+      ". Brancher FabHome enregistre l'émetteur, le client et son secret côté serveur, " +
+      "règle le frontendUrl du realm, puis redémarre FabHome pour appliquer. " +
+      "En cas de panne de Keycloak, le compte local de secours prend le relais.";
+  }
 }
 
 async function lancerKeycloak(action, params = {}, libelle = "") {
@@ -1291,6 +1306,34 @@ function initKeycloak() {
   if (logs) logs.addEventListener("click", keycloakLogs);
   const externe = document.getElementById("keycloakExternalSwitch");
   if (externe) externe.addEventListener("click", keycloakExterne);
+  const brancher = document.getElementById("keycloakAppEnv");
+  if (brancher) {
+    brancher.addEventListener("click", async () => {
+      const champ = document.getElementById("keycloakIssuer");
+      const issuer = (champ?.value || "").trim();
+      if (!issuer || !/^https?:\/\//i.test(issuer)) {
+        show_alert(
+          "Émetteur invalide",
+          "Saisis l'émetteur OIDC complet, par exemple http://192.168.1.65:8080/realms/fabsuite."
+        );
+        return;
+      }
+      if (!window.confirm(`Brancher FabHome sur Keycloak avec l'émetteur ${issuer} ? Le realm et l'environnement de FabHome seront mis à jour.`)) return;
+      const reponse = await lancerKeycloak(
+        "app_env",
+        { issuer },
+        "Branchement de FabHome"
+      );
+      if (reponse && reponse.ok) {
+        show_alert(
+          "FabHome branché sur Keycloak",
+          (reponse.message || "Émetteur enregistré.") +
+            "\n\nCompte admin partagé : admin (realm fabsuite). Compte local de secours : " +
+            "utilisé seulement si Keycloak ne répond pas."
+        );
+      }
+    });
+  }
 }
 
 /* ─── Postes de comptoir (interface avancée) ─── */
@@ -4589,17 +4632,10 @@ const HEALTH_CONFIG = {
     modes: true,
     domainField: true,
     fields: [
-      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "https://auth.exemple.org/realms/fablab" },
+      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "http://192.168.1.65:8080/realms/fabsuite" },
       { key: "FABSUITE_OIDC_CLIENT_SECRET", label: "Secret client OIDC", type: "password" },
-      { key: "FABSUITE_OIDC_ADMIN_GROUP", label: "Groupe administrateur", placeholder: "fablab-admins" },
       { key: "FABHOME_OIDC_CLIENT_ID", label: "FabHome \u2014 identifiant client", placeholder: "fabhome" },
-      { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "https://fabhome.exemple.org/oidc/callback" },
-      { key: "FABTRACK_OIDC_CLIENT_ID", label: "Fabtrack \u2014 identifiant client", placeholder: "fabtrack" },
-      { key: "FABTRACK_OIDC_REDIRECT_URL", label: "Fabtrack \u2014 URL de retour", placeholder: "https://fabtrack.exemple.org/oidc/callback" },
-      { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
-      { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "https://pretgo.exemple.org/oidc/callback" },
-      { key: "FABBOARD_OIDC_CLIENT_ID", label: "FabBoard \u2014 identifiant client", placeholder: "fabboard" },
-      { key: "FABBOARD_OIDC_REDIRECT_URL", label: "FabBoard \u2014 URL de retour", placeholder: "https://fabboard.exemple.org/oidc/callback" },
+      { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "http://192.168.1.65:3001/oidc/callback" },
     ],
   },
 };
