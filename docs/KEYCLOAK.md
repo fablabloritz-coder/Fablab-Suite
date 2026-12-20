@@ -87,6 +87,33 @@ Ainsi la carte « Connexion (Keycloak) » fonctionne sur un serveur stable dont
 le compose ne contient pas encore Keycloak, comme sur un serveur bêta qui les
 contient déjà.
 
+## Console locale et hostname public
+
+La console Keycloak ne dépend pas du DNS public :
+
+- le compose ne fixe plus de `KC_HOSTNAME` global. Avec `start-dev
+  --hostname-strict=false`, Keycloak utilise l'adresse par laquelle le
+  navigateur arrive (IP LAN ou nom local). La carte affiche
+  `http://<hôte>:<port>` et ce lien s'ouvre sans DNS ni reverse proxy ;
+- quand `FABSUITE_DOMAINE` est réglé, `fabsuite_keycloak.py` écrit
+  `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>` dans l'environnement et pose
+  `attributes.frontendUrl=https://keycloak.<domaine>` sur le realm `fabsuite`.
+  L'émetteur OIDC (`https://keycloak.<domaine>/realms/fabsuite`) et les URL
+  OIDC de ce realm restent publics, et les URL de retour HTTPS
+  `https://<app>.<domaine>/oidc/callback` restent enregistrées. La console et
+  la connexion admin du realm `master` restent, elles, sur l'adresse locale ;
+- sans domaine, aucun `frontendUrl` n'est posé : les URL OIDC suivent
+  l'adresse locale utilisée par les applications ;
+- le bouton « Réparer » repose le compose s'il contient encore l'ancien
+  `KC_HOSTNAME` global (marqué obsolète), recrée le conteneur Keycloak avec
+  `docker compose up -d`, réécrit l'environnement et ré-applique `frontendUrl`,
+  les clients et les URL de retour. Les mots de passe ne changent pas.
+
+Le cas « domaine réglé » est expliqué dans la carte : la console s'ouvre en
+local, l'émetteur OIDC et les URL de retour HTTPS sont conservés. Si la
+configuration date de l'ancien compose, la carte demande de cliquer sur
+« Réparer ».
+
 ## Ce que fait la carte « Connexion (Keycloak) »
 
 | Commande GUI | Effet |
@@ -95,7 +122,7 @@ contient déjà.
 | Installer | Démarre Keycloak et PostgreSQL, crée le realm `fabsuite`, les cinq clients et le compte `admin`, puis affiche **une seule fois** son mot de passe |
 | Réinstaller | Recrée les conteneurs sans supprimer les volumes ni les secrets |
 | Démarrer / Arrêter | Démarre ou arrête les deux conteneurs |
-| Réparer | Vérifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe |
+| Réparer | Réapplique la configuration de la console locale (sans DNS public) et le `frontendUrl` du realm, puis vérifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe |
 | Changer le mot de passe partagé | Génère un nouveau mot de passe pour `admin`, affiché une seule fois |
 | Sauvegarder | Exporte la base PostgreSQL (`base.sql`) et le realm (`realm-export.json`) dans la sauvegarde de la suite |
 | Restaurer | Rejoue la base puis le realm depuis la sauvegarde de la suite |
@@ -150,5 +177,9 @@ et rejoue la base dans PostgreSQL puis vérifie le realm et les clients.
 Les tests racine simulent le moteur Docker, l'API REST Keycloak et la sonde
 HTTP. Aucun test n'a tourné contre un vrai conteneur Keycloak ni contre un vrai
 PostgreSQL : l'installation réelle, la console Keycloak, le mot de passe affiché
-une seule fois, les URL de retour, le compose propre sur une vraie cible stable
-et la restauration réelle demandent une machine Docker.
+une seule fois, les URL de retour, le `frontendUrl` du realm, le compose propre
+sur une vraie cible stable et la restauration réelle demandent une machine
+Docker. Sur `servlefchr`, la configuration réelle a été lue en lecture seule :
+`FABSUITE_DOMAINE=mawheart.fr` et `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`
+et `http://127.0.0.1:8080/` répondait par une redirection vers
+`https://keycloak.mawheart.fr/admin/` avant la réparation.

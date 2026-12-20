@@ -87,6 +87,8 @@ ENV_KEYS = (
     "KEYCLOAK_DB_PASSWORD",
     "KEYCLOAK_ADMIN_USERNAME",
     "KEYCLOAK_ADMIN_PASSWORD",
+    # Base publique du realm fabsuite (frontendUrl / issuer OIDC). La console
+    # n'utilise plus cette valeur : elle reste sur l'adresse locale demandee.
     "KEYCLOAK_HOSTNAME",
     "KEYCLOAK_REALM",
 )
@@ -171,7 +173,9 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      # Pas de KC_HOSTNAME global : la console et la connexion admin restent
+      # sur l'adresse demandee (IP ou nom local), sans dependre du DNS public.
+      # Le realm fabsuite recoit son frontendUrl public via l'API Admin.
       TZ: ${TZ:-Europe/Paris}
     volumes:
       - keycloak_data:/opt/keycloak/data
@@ -219,6 +223,20 @@ def compose_contient_services(texte: str) -> bool:
         re.search(r"(?m)^\s{2}keycloak-db:\s*$", contenu)
         and re.search(r"(?m)^\s{2}keycloak:\s*$", contenu)
     )
+
+
+def compose_keycloak_a_jour(texte: str) -> bool:
+    """Vrai si le compose est complet et n'impose pas de KC_HOSTNAME global.
+
+    L'ancien compose fixait ``KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}`` avec le nom
+    public : la console locale redirigeait alors vers un DNS absent. Le nouveau
+    compose laisse Keycloak resoudre l'adresse de la console sur la requete et
+    le module pose le frontendUrl public seulement sur le realm fabsuite.
+    """
+    contenu = str(texte or "")
+    if not compose_contient_services(contenu):
+        return False
+    return not re.search(r"(?m)^\s*KC_HOSTNAME:\s*", contenu)
 
 
 # ─── Fonctions pures ────────────────────────────────────────────────────────
@@ -300,6 +318,18 @@ def urls_retour(env: dict[str, str]) -> dict[str, list[str]]:
 
 def domaine_public(env: dict[str, str]) -> str:
     return (env.get("FABSUITE_DOMAINE", "") or env.get("TLS_DOMAIN", "")).strip()
+
+
+def hostname_public_keycloak(env: dict[str, str]) -> str:
+    """Base publique du realm fabsuite (issuer OIDC), ou chaine vide.
+
+    Elle ne sert plus de KC_HOSTNAME global : la console locale ne depend pas
+    de ce nom public. Quand un domaine est regle, le realm fabsuite recoit
+    ``attributes.frontendUrl`` avec cette base pour garder le meme issuer et
+    les memes URL OIDC que les applications attendront plus tard.
+    """
+    domaine = domaine_public(env)
+    return f"https://keycloak.{domaine}" if domaine else ""
 
 
 # ─── Acces reseau (injectable pour les tests) ───────────────────────────────
@@ -473,9 +503,13 @@ class GestionnaireKeycloak:
                 texte = destination.read_text(encoding="utf-8")
             except OSError:
                 texte = ""
-            if compose_contient_services(texte):
+            if compose_keycloak_a_jour(texte):
                 return destination
-            raison = "incomplet"
+            raison = (
+                "obsolete (KC_HOSTNAME public impose)"
+                if compose_contient_services(texte)
+                else "incomplet"
+            )
         contenu = ""
         destination_resolue = destination.resolve() if destination.exists() else None
         for candidat in self._sources_compose():
@@ -484,7 +518,7 @@ class GestionnaireKeycloak:
             try:
                 if candidat.is_file():
                     texte = candidat.read_text(encoding="utf-8")
-                    if compose_contient_services(texte):
+                    if compose_keycloak_a_jour(texte):
                         contenu = texte
                         break
             except OSError:
@@ -640,6 +674,38 @@ class GestionnaireKeycloak:
             )
 
     # ── Etat ──
+    def _compose_impose_hostname_public(self) -> bool:
+        """Vrai si le compose installe impose encore un KC_HOSTNAME global."""
+        try:
+            texte = self.compose_file.read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return compose_contient_services(texte) and not compose_keycloak_a_jour(
+            texte
+        )
+
+    @staticmethod
+    def _note_console(env: dict[str, str], realm: str, a_reappliquer: bool) -> str:
+        hostname = hostname_public_keycloak(env)
+        if not hostname:
+            return (
+                "Aucun domaine réglé : la console et les URL OIDC utilisent "
+                "l'adresse locale du serveur."
+            )
+        issuer = f"{hostname}/realms/{realm}"
+        if a_reappliquer:
+            return (
+                f"Domaine réglé : clique sur Réparer pour séparer la console "
+                f"locale du nom public {hostname}. L'émetteur OIDC du realm "
+                f"{realm} restera {issuer} et les URL de retour HTTPS sont "
+                "conservées."
+            )
+        return (
+            "Domaine réglé : la console s'ouvre en local, sans dépendre du DNS "
+            f"public. L'émetteur OIDC du realm {realm} reste {issuer} et les "
+            "URL de retour HTTPS sont conservées."
+        )
+
     def etat(self) -> dict:
         config = self.charger_config()
         env = self.env()
@@ -656,17 +722,32 @@ class GestionnaireKeycloak:
                 "port": "",
                 "version": config.get("version", ""),
                 "domaine": domaine_public(env),
+                "hostname_public": "",
+                "issuer": "",
+                "console_note": (
+                    "Keycloak existant utilisé : la console est son URL publique."
+                ),
+                "config_a_reappliquer": False,
                 "clients": [],
                 "message": "Keycloak existant utilise (bascule externe).",
             }
+        hostname_public = hostname_public_keycloak(env)
+        realm = config.get("realm", REALM_DEFAUT)
+        a_reappliquer = self._compose_impose_hostname_public()
         base_info = {
             "mode": "local",
             "installe": bool(config.get("clients")),
             "port": self.port(),
             "version": config.get("version", ""),
-            "realm": config.get("realm", REALM_DEFAUT),
+            "realm": realm,
             "console_url": "",
             "domaine": domaine_public(env),
+            "hostname_public": hostname_public,
+            "issuer": (
+                f"{hostname_public}/realms/{realm}" if hostname_public else ""
+            ),
+            "console_note": self._note_console(env, realm, a_reappliquer),
+            "config_a_reappliquer": a_reappliquer,
             "clients": self._clients_publics(config, env),
             "message": "",
         }
@@ -727,10 +808,16 @@ class GestionnaireKeycloak:
                 "message": "Keycloak est arrete.",
             }
         if self.probe(f"{self._url_interne()}/realms/{base_info['realm']}"):
+            message = "Keycloak repond."
+            if hostname_public and a_reappliquer:
+                message += (
+                    " Le domaine est regle mais l'ancienne configuration impose "
+                    "encore le nom public : clique sur Reparer."
+                )
             return {
                 **base_info,
                 "etat": "pret",
-                "message": "Keycloak repond.",
+                "message": message,
             }
         return {
             **base_info,
@@ -792,7 +879,7 @@ class GestionnaireKeycloak:
         }
         self.sauver_config(config)
         domaine = domaine_public(env)
-        hostname = f"https://keycloak.{domaine}" if domaine else ""
+        hostname = hostname_public_keycloak(env)
         port = (env.get("KEYCLOAK_PORT") or PORT_DEFAUT).strip()
         valeurs = {
             "KEYCLOAK_IMAGE": (
@@ -853,12 +940,25 @@ class GestionnaireKeycloak:
         config = self.charger_config()
         realm = config.get("realm") or REALM_DEFAUT
         token = self._token(config)
-        code, _ = self._admin(token, "GET", f"/{urllib.parse.quote(realm)}")
+        code, realm_existant = self._admin(
+            token, "GET", f"/{urllib.parse.quote(realm)}"
+        )
+        attributs = (
+            dict(realm_existant.get("attributes") or {})
+            if code in (200, 204) and isinstance(realm_existant, dict)
+            else {}
+        )
+        hostname_public = hostname_public_keycloak(self.env())
+        if hostname_public:
+            attributs["frontendUrl"] = hostname_public
+        else:
+            attributs.pop("frontendUrl", None)
         payload_realm = {
             "realm": realm,
             "enabled": True,
             "displayName": "FabLab Suite",
             "sslRequired": "none",
+            "attributes": attributs,
         }
         if code == 404:
             code, reponse = self._admin(token, "POST", "", payload_realm)
@@ -1114,10 +1214,26 @@ class GestionnaireKeycloak:
         self._attendre_pret()
         # Le compte partage existe deja en base : aucun mot de passe change.
         self.reconcilier()
+        env = self.env()
+        hostname_public = hostname_public_keycloak(env)
+        realm = config["realm"]
+        message = (
+            "Keycloak réparé : realm, clients et URL de retour vérifiés. "
+            "La console s'ouvre via l'adresse locale de la carte, sans DNS public."
+        )
+        issuer = f"{hostname_public}/realms/{realm}" if hostname_public else ""
+        if issuer:
+            message += (
+                f" Émetteur OIDC conservé : {issuer} ; URL de retour HTTPS "
+                "conservées."
+            )
         return self._avec_note_compose({
             "ok": True,
-            "message": "Keycloak repare : realm, clients et URL de retour verifies.",
-            "realm": config["realm"],
+            "message": message,
+            "realm": realm,
+            "hostname_public": hostname_public,
+            "issuer": issuer,
+            "console_note": self._note_console(env, realm, False),
             "clients": [a for a, _, _ in APP_PORTS],
             "log": _derniere_ligne(sortie),
         })

@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.60 &middot; 20/12/2026</span>
+      <span class="simple-version">interface v2.61 &middot; 20/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.60 &middot; 20/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.61 &middot; 20/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -560,7 +560,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.60</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.61</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -856,6 +856,7 @@
                 <span>Console&nbsp;: <strong id="keycloakConsole">&mdash;</strong></span>
                 <span>Realm&nbsp;: <strong id="keycloakRealm">fabsuite</strong></span>
               </div>
+              <p class="maintenance-note keycloak-console-note" id="keycloakConsoleNote"></p>
 
               <div class="keycloak-actions mt-2">
                 <button class="btn btn-success btn-sm" type="button" id="keycloakInstall"
@@ -867,7 +868,7 @@
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakStop"
                         data-help="Arr&ecirc;te les conteneurs Keycloak et sa base, sans supprimer les donn&eacute;es.">Arr&ecirc;ter</button>
                 <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakRepair"
-                        data-help="V&eacute;rifie le realm, les cinq clients, les URL de retour et les secrets, sans changer les mots de passe.">R&eacute;parer</button>
+                        data-help="R&eacute;applique la configuration de la console locale (sans DNS public), v&eacute;rifie le realm, les cinq clients, l'&eacute;metteur OIDC, les URL de retour et les secrets, sans changer les mots de passe.">R&eacute;parer</button>
                 <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakResetPassword"
                         data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte admin partag&eacute;, affich&eacute; une seule fois.">Changer le mot de passe partag&eacute;</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakBackup"

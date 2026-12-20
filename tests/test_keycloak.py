@@ -99,6 +99,7 @@ class FakeHttp:
         self.appels = []
         self.mot_de_passe_partage = ""
         self.realm_payload = {}
+        self.realm_attributes = {}
 
     def __call__(self, method, url, headers=None, data=None):
         self.appels.append((method, url, data))
@@ -109,12 +110,19 @@ class FakeHttp:
         if url.endswith("/admin/realms") and method == "POST":
             self.realm_existe = True
             self.realm_payload = data
+            self.realm_attributes = dict(data.get("attributes") or {})
             return 201, {}
         if url.endswith("/admin/realms/fabsuite"):
             if method == "GET":
-                return (200, {"realm": "fabsuite"}) if self.realm_existe else (404, {})
+                if not self.realm_existe:
+                    return 404, {}
+                return 200, {
+                    "realm": "fabsuite",
+                    "attributes": dict(self.realm_attributes),
+                }
             if method == "PUT":
                 self.realm_payload = data
+                self.realm_attributes = dict(data.get("attributes") or {})
                 return 204, {}
         if "/clients?clientId=" in url and method == "GET":
             client_id = url.split("clientId=", 1)[1]
@@ -239,6 +247,47 @@ class InstallationTests(BaseTests):
         self.assertTrue(all("--env-file" in c for c in commandes if " compose " in c))
         self.assertEqual(self.http.realm_payload.get("sslRequired"), "none")
 
+    def test_domaine_garde_issuer_public_et_urls_de_retour_sans_hostname_global(self):
+        self.installer()
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "https://keycloak.lycee.example",
+        )
+        fabtrack = self.http.clients["fabtrack"]
+        self.assertIn(
+            "https://fabtrack.lycee.example/oidc/callback",
+            fabtrack["redirectUris"],
+        )
+        self.assertIn(
+            "http://localhost:5555/oidc/callback", fabtrack["redirectUris"]
+        )
+        etat = self.gestion.etat()
+        self.assertEqual(
+            etat["issuer"], "https://keycloak.lycee.example/realms/fabsuite"
+        )
+        self.assertEqual(
+            etat["hostname_public"], "https://keycloak.lycee.example"
+        )
+        self.assertFalse(etat["config_a_reappliquer"])
+        self.assertIn("console s'ouvre en local", etat["console_note"])
+        self.assertIn("URL de retour HTTPS", etat["console_note"])
+        compose = self.gestion.compose_file.read_text(encoding="utf-8")
+        self.assertNotIn("KC_HOSTNAME:", compose)
+
+    def test_sans_domaine_aucun_frontend_url_et_console_locale(self):
+        (self.install / ".env").write_text(
+            "FABTRACK_PORT=5555\n", encoding="utf-8"
+        )
+        self.installer()
+        self.assertNotIn("frontendUrl", self.http.realm_attributes)
+        self.assertNotIn(
+            "frontendUrl", self.http.realm_payload.get("attributes", {})
+        )
+        etat = self.gestion.etat()
+        self.assertEqual(etat["issuer"], "")
+        self.assertEqual(etat["hostname_public"], "")
+        self.assertIn("Aucun domaine", etat["console_note"])
+
     def test_deux_installations_conservent_les_secrets_existants(self):
         self.installer()
         premier = self.gestion.charger_config()
@@ -347,6 +396,45 @@ class EtatActionsTests(BaseTests):
         self.assertTrue(reponse["ok"])
         self.assertEqual(len(reponse["clients"]), 5)
         self.assertEqual(self.http.mot_de_passe_partage, ancien)
+
+    def test_reparation_reapplique_config_console_et_garde_issuer(self):
+        self.installer()
+        ancien = self.gestion.compose_file.read_text(encoding="utf-8")
+        obsolete = ancien.replace(
+            "      KC_PROXY_HEADERS: xforwarded\n",
+            "      KC_PROXY_HEADERS: xforwarded\n"
+            "      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}\n",
+        )
+        self.assertIn("KC_HOSTNAME:", obsolete)
+        self.gestion.compose_file.write_text(obsolete, encoding="utf-8")
+        etat = self.gestion.etat()
+        self.assertTrue(etat["config_a_reappliquer"])
+        self.assertIn("Réparer", etat["console_note"])
+        self.runner.commandes.clear()
+        self.sonde[0] = True
+        reponse = self.gestion.reparer()
+        self.assertTrue(reponse["ok"])
+        self.assertTrue(reponse.get("compose_placed"))
+        self.assertNotIn(
+            "KC_HOSTNAME:",
+            self.gestion.compose_file.read_text(encoding="utf-8"),
+        )
+        self.assertIn("obsolete", reponse["message"])
+        self.assertEqual(
+            reponse["issuer"], "https://keycloak.lycee.example/realms/fabsuite"
+        )
+        self.assertIn("Émetteur OIDC conservé", reponse["message"])
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertTrue(any(" up -d keycloak-db keycloak" in c for c in commandes))
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "https://keycloak.lycee.example",
+        )
+        fabtrack = self.http.clients["fabtrack"]
+        self.assertIn(
+            "https://fabtrack.lycee.example/oidc/callback",
+            fabtrack["redirectUris"],
+        )
 
     def test_changement_mot_de_passe_partage_une_seule_fois(self):
         self.installer()
@@ -462,6 +550,7 @@ class ComposeEtHelperTests(unittest.TestCase):
                 self.assertIn(attendu, self.compose)
         self.assertIn("keycloak_db:", self.compose.split("volumes:", 1)[-1])
         self.assertIn("keycloak_data:", self.compose.split("volumes:", 1)[-1])
+        self.assertNotIn("KC_HOSTNAME:", self.compose)
 
     def test_compose_propre_keycloak_complet_et_independant(self):
         texte = COMPOSE_KEYCLOAK.read_text(encoding="utf-8")
@@ -494,6 +583,15 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertNotIn("fabtrack:", texte)
         self.assertIn("fabsuite-keycloak", kc.PROJET_COMPOSE)
         self.assertNotEqual(kc.PROJET_COMPOSE, "fabsuite")
+        self.assertNotIn("KC_HOSTNAME:", texte)
+        self.assertNotIn("KC_HOSTNAME:", kc.COMPOSE_KEYCLOAK_CONTENU)
+        obsolete = texte.replace(
+            "      KC_PROXY_HEADERS: xforwarded\n",
+            "      KC_PROXY_HEADERS: xforwarded\n"
+            "      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}\n",
+        )
+        self.assertFalse(kc.compose_keycloak_a_jour(obsolete))
+        self.assertTrue(kc.compose_keycloak_a_jour(texte))
 
     def test_lanceur_livre_le_compose_keycloak_dans_le_cache(self):
         script = LAUNCHER.read_text(encoding="utf-8-sig")
@@ -756,6 +854,9 @@ class GuiCarteTests(unittest.TestCase):
         self.assertLess(debut_simple, debut_avance)
         self.assertGreater(position, debut_avance)
         self.assertNotIn('id="keycloakCard"', self.html[debut_simple:debut_avance])
+        self.assertIn('id="keycloakConsoleNote"', self.html)
+        self.assertIn("console_note", self.js)
+        self.assertIn("keycloakConsoleNote", self.js)
 
     def test_textes_et_regle_anti_conflit(self):
         self.assertIn("Connexion (Keycloak)", self.texte)
@@ -867,6 +968,25 @@ class BackendTests(unittest.TestCase):
         reponse = self.backend.keycloak_state()
         self.assertTrue(reponse["ok"])
         self.assertEqual(reponse["console_url"], "http://192.168.1.50:8080")
+
+    def test_state_garde_note_domaine_et_adresse_console_locale(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True, "etat": "pret", "mode": "local",
+            "port": "8080", "realm": "fabsuite", "clients": [],
+            "domaine": "mawheart.fr",
+            "hostname_public": "https://keycloak.mawheart.fr",
+            "issuer": "https://keycloak.mawheart.fr/realms/fabsuite",
+            "console_note": "Domaine réglé : la console s'ouvre en local.",
+            "config_a_reappliquer": False,
+        })
+        reponse = self.backend.keycloak_state()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["console_url"], "http://192.168.1.50:8080")
+        self.assertEqual(
+            reponse["issuer"], "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertIn("console s'ouvre en local", reponse["console_note"])
+        self.assertFalse(reponse["config_a_reappliquer"])
 
     def test_install_envoie_la_commande_helper(self):
         self.sortie = "[keycloak] JSON: " + json.dumps({

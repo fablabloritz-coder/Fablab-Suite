@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Console Keycloak accessible sans DNS public (interface 2.61)
+
+**Objectif** : après l'installation de Keycloak sur `servlefchr`, la console affichée par le GUI (`http://192.168.1.65:8080`) redirigeait vers `https://keycloak.mawheart.fr`, introuvable car les DNS `*.mawheart.fr` étaient retirés. Le domaine réglé (`FABSUITE_DOMAINE=mawheart.fr`) fixait `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`, donc `KC_HOSTNAME` global dans le compose Keycloak : la console et la connexion admin suivaient ce nom public, sans DNS ni reverse proxy.
+
+**Trouvé**
+- Lecture seule de `servlefchr` : `~/fabsuite-installer/fabsuite-ubuntu.env` contient `FABSUITE_DOMAINE='mawheart.fr'`, `KEYCLOAK_PORT=8080` et `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr` ; `~/fablab-suite/keycloak/docker-compose.keycloak.yml` contient encore `KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}` ; `curl http://127.0.0.1:8080/` répond `302 Location: https://keycloak.mawheart.fr/admin/` et la découverte OIDC du realm `fabsuite` annonce l'issuer `https://keycloak.mawheart.fr/realms/fabsuite`. Aucune modification n'a été faite sur le serveur.
+- Avec Keycloak 26.0, `KC_HOSTNAME` global fixe aussi la découverte OIDC et la connexion de la console (le realm `master` utilise l'URL frontend). `KC_HOSTNAME_ADMIN` seul ne suffit donc pas : la page de connexion admin utilise encore l'URL frontend publique.
+
+**Fait**
+- `fabsuite_keycloak.py` et `keycloak/docker-compose.keycloak.yml` (ainsi que le compose racine) : suppression du `KC_HOSTNAME` global. Keycloak reste en `start-dev --hostname-strict=false` et résout la console et la connexion admin sur l'adresse demandée par le navigateur (IP LAN ou nom local), sans DNS public. Nouvelle vérification `compose_keycloak_a_jour` : un compose qui contient encore `KC_HOSTNAME:` est jugé obsolète et reposé avant toute action.
+- Le realm `fabsuite` reçoit désormais `attributes.frontendUrl=https://keycloak.<domaine>` via l'API Admin quand `FABSUITE_DOMAINE` est réglé (et l'attribut est retiré sans domaine). L'issuer `https://keycloak.mawheart.fr/realms/fabsuite` et les URL de retour HTTPS `https://<app>.<domaine>/oidc/callback` sont conservés ; les URL locales restent aussi enregistrées. `KEYCLOAK_HOSTNAME` reste dans l'environnement comme base publique du realm, mais n'est plus imposé à tout Keycloak.
+- État et GUI : `etat()` renvoie `hostname_public`, `issuer`, `console_note` et `config_a_reappliquer`. La carte affiche une note claire dans les deux cas (domaine réglé : console locale, émetteur OIDC et URL de retour conservés ; sans domaine : adresse locale) et demande de cliquer sur « Réparer » si l'ancien compose est encore en place. Le bouton « Réparer » réapplique le compose, recrée le conteneur (`up -d`), réécrit l'environnement et met à jour le realm sans changer les mots de passe. `keycloak_state()` continue d'afficher l'adresse locale `http://<hôte>:<port>` de la connexion GUI.
+- Tests `tests/test_keycloak.py` : compose sans `KC_HOSTNAME` global, compose obsolète reposé, `frontendUrl` avec domaine, absence de `frontendUrl` sans domaine, issuer et URL de retour HTTPS conservés, réparation d'une installation cassée, note et champs d'état, note affichée par le JS, backend. Interface `web/index.html` : v2.60 → v2.61 (20/12/2026), schéma du cache inchangé (62), helper inchangé (v45).
+
+**Vérifié**
+- `tests/test_keycloak.py` : 55 tests OK ; `py_compile`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`. Aucun test réel contre un conteneur Keycloak 26.0 ni aucune modification du serveur `servlefchr`.
+
+**Limites**
+- Le comportement réel de Keycloak 26.0 avec `attributes.frontendUrl` et sans `KC_HOSTNAME` global n'a pas été exécuté ici (pas de machine Docker disponible) ; il s'appuie sur le code source Keycloak 26.0. Après fusion, Steven doit mettre à jour le GUI puis cliquer sur « Réparer » dans la carte Keycloak pour appliquer la correction sur `servlefchr`.
+
 ## 2026-12-20 — Raccourci Bureau : lanceur sans BOM et erreur lisible (interface 2.60)
 
 **Objectif** : le clic sur le raccourci Bureau affichait une erreur rouge qui disparaissait aussitôt, juste après la fusion de la PR #448 (interface 2.59, cache 62, helper v45). Le lanceur venait d'ajouter `keycloak/docker-compose.keycloak.yml` dans les fichiers du cache ; l'hypothèse d'un chemin en sous-dossier était à vérifier.
