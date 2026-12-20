@@ -59,7 +59,7 @@ CONTAINER_DB = "fabsuite-keycloak-db"
 IMAGE_KC_DEFAUT = "quay.io/keycloak/keycloak:26.0"
 IMAGE_DB_DEFAUT = "postgres:16-alpine"
 PORT_DEFAUT = "8080"
-PROJET_COMPOSE = "fabsuite"
+PROJET_COMPOSE = "fabsuite-keycloak"
 RESEAU_DOCKER = "fabsuite"
 VOLUME_DB = "keycloak_db"
 VOLUME_DATA = "keycloak_data"
@@ -104,14 +104,17 @@ COMPOSE_KEYCLOAK_CONTENU = """# ════════════════
 # les services Keycloak.
 #
 # Piloté uniquement par fabsuite_keycloak.py (carte « Connexion
-# (Keycloak) » du centre de contrôle). Noms de conteneurs, réseau et
-# volumes restent ceux de la suite :
+# (Keycloak) » du centre de contrôle). Projet compose distinct
+# (fabsuite-keycloak) pour ne jamais toucher aux conteneurs des cinq
+# applications. Noms de conteneurs, réseau et volumes restent ceux
+# de la suite :
 #   - réseau Docker : fabsuite
-#   - volumes nommés : keycloak_db, keycloak_data
+#   - volumes nommés : keycloak_db, keycloak_data (ou noms repris d'une
+#     installation beta existante via keycloak/.env)
 #   - conteneurs : fabsuite-keycloak-db, fabsuite-keycloak
 # Les volumes survivent aux mises à jour et aux réinstallations.
 
-name: fabsuite
+name: fabsuite-keycloak
 
 services:
   keycloak-db:
@@ -190,10 +193,14 @@ networks:
     external: true
 
 volumes:
+  # Noms explicites : keycloak_db et keycloak_data par defaut. Si une
+  # installation beta existante utilisait des volumes prefixes par l'ancien
+  # projet compose, le module renseigne KEYCLOAK_DB_VOLUME et
+  # KEYCLOAK_DATA_VOLUME dans keycloak/.env pour retrouver ses donnees.
   keycloak_db:
-    name: keycloak_db
+    name: ${KEYCLOAK_DB_VOLUME:-keycloak_db}
   keycloak_data:
-    name: keycloak_data
+    name: ${KEYCLOAK_DATA_VOLUME:-keycloak_data}
 """
 
 
@@ -546,6 +553,7 @@ class GestionnaireKeycloak:
         les conteneurs recreees par le compose Keycloak les retrouvent.
         """
         migre = False
+        anciens = []
         for nom, service in ((CONTAINER_DB, SERVICE_DB), (CONTAINER_KC, SERVICE_KC)):
             code, projet = self._docker(
                 "inspect",
@@ -566,6 +574,32 @@ class GestionnaireKeycloak:
             )
             if code != 0 or str(service_lu or "").strip() != service:
                 continue
+            anciens.append((nom, service))
+        if not anciens:
+            return False
+        # Reprend les volumes reellement montes par les anciens conteneurs :
+        # sur une installation beta, ils sont prefixes par l'ancien projet
+        # compose. Les donnees restent ainsi en place.
+        volumes = {}
+        for nom, service in anciens:
+            if service == SERVICE_DB:
+                destination = "/var/lib/postgresql/data"
+                cle = "KEYCLOAK_DB_VOLUME"
+            else:
+                destination = "/opt/keycloak/data"
+                cle = "KEYCLOAK_DATA_VOLUME"
+            gabarit = (
+                "{{range .Mounts}}{{if eq .Destination \""
+                + destination
+                + "\"}}{{.Name}}{{end}}{{end}}"
+            )
+            code, monte = self._docker("inspect", "--format", gabarit, nom)
+            nom_volume = str(monte or "").strip()
+            if code == 0 and nom_volume:
+                volumes[cle] = nom_volume
+        if volumes:
+            ecrire_env(self.env_file, volumes)
+        for nom, _service in anciens:
             code, _ = self._docker("rm", "-f", nom)
             if code == 0:
                 migre = True
@@ -582,6 +616,7 @@ class GestionnaireKeycloak:
 
     def _compose(self, *arguments: str, stdin: str | None = None):
         self.assurer_compose_keycloak()
+        self._assurer_reseau_fabsuite()
         commande = ["docker", "compose", "-f", str(self.compose_file)]
         if self.env_file.is_file():
             commande += ["--env-file", str(self.env_file)]
@@ -988,8 +1023,12 @@ class GestionnaireKeycloak:
         self._reset_note_compose()
         self._verifier_docker()
         config = self._preparer(reinstall=reinstall)
+        self._migrer_conteneurs_keycloak()
         if reinstall:
-            self._compose("down", "--remove-orphans")
+            # Le projet est distinct (fabsuite-keycloak) et aucune option ne
+            # supprime les orphelins : les conteneurs des cinq applications ne
+            # doivent jamais etre vises.
+            self._compose("down")
         code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
@@ -1024,6 +1063,7 @@ class GestionnaireKeycloak:
         self._verifier_docker()
         if not self.charger_config().get("clients"):
             return self.installer(reinstall=False)
+        self._migrer_conteneurs_keycloak()
         code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
@@ -1040,6 +1080,7 @@ class GestionnaireKeycloak:
     def arreter(self) -> dict:
         self._reset_note_compose()
         self._verifier_docker()
+        self._migrer_conteneurs_keycloak()
         code, sortie = self._compose("stop", SERVICE_KC, SERVICE_DB)
         if code != 0:
             raise KeycloakError(
@@ -1055,6 +1096,7 @@ class GestionnaireKeycloak:
         self._reset_note_compose()
         self._verifier_docker()
         config = self._preparer()
+        self._migrer_conteneurs_keycloak()
         code, sortie = self._up(SERVICE_DB, SERVICE_KC)
         if code != 0:
             raise KeycloakError(
@@ -1102,6 +1144,7 @@ class GestionnaireKeycloak:
             config["version"] = version
             self.sauver_config(config)
         self._preparer()
+        self._migrer_conteneurs_keycloak()
         code, sortie = self._compose("pull", SERVICE_KC, SERVICE_DB)
         if code != 0:
             raise KeycloakError(
@@ -1180,6 +1223,8 @@ class GestionnaireKeycloak:
                 "skipped": True,
                 "message": "Keycloak externe : rien a sauvegarder localement.",
             }
+        if self._migrer_conteneurs_keycloak():
+            self._up(SERVICE_DB, SERVICE_KC)
         cible = Path(dest).expanduser() if dest else self.base / BACKUP_DIR
         cible.mkdir(parents=True, exist_ok=True)
         realm = config.get("realm") or REALM_DEFAUT
@@ -1247,6 +1292,7 @@ class GestionnaireKeycloak:
                 "Sauvegarde Keycloak incomplete : base.sql et realm-export.json absents.",
                 code=2,
             )
+        self._migrer_conteneurs_keycloak()
         if base_sql.is_file():
             self._compose("stop", SERVICE_KC)
             code, sortie = self._up(SERVICE_DB)

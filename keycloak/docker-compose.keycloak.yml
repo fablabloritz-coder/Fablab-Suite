@@ -7,14 +7,17 @@
 # les services Keycloak.
 #
 # Piloté uniquement par fabsuite_keycloak.py (carte « Connexion
-# (Keycloak) » du centre de contrôle). Noms de conteneurs, réseau et
-# volumes restent ceux de la suite :
+# (Keycloak) » du centre de contrôle). Projet compose distinct
+# (fabsuite-keycloak) pour ne jamais toucher aux conteneurs des cinq
+# applications. Noms de conteneurs, réseau et volumes restent ceux
+# de la suite :
 #   - réseau Docker : fabsuite
-#   - volumes nommés : keycloak_db, keycloak_data
+#   - volumes nommés : keycloak_db, keycloak_data (ou noms repris d'une
+#     installation beta existante via keycloak/.env)
 #   - conteneurs : fabsuite-keycloak-db, fabsuite-keycloak
 # Les volumes survivent aux mises à jour et aux réinstallations.
 
-name: fabsuite
+name: fabsuite-keycloak
 
 services:
   keycloak-db:
@@ -93,7 +96,11 @@ networks:
     external: true
 
 volumes:
+  # Noms explicites : keycloak_db et keycloak_data par defaut. Si une
+  # installation beta existante utilisait des volumes prefixes par l'ancien
+  # projet compose, le module renseigne KEYCLOAK_DB_VOLUME et
+  # KEYCLOAK_DATA_VOLUME dans keycloak/.env pour retrouver ses donnees.
   keycloak_db:
-    name: keycloak_db
+    name: ${KEYCLOAK_DB_VOLUME:-keycloak_db}
   keycloak_data:
-    name: keycloak_data
+    name: ${KEYCLOAK_DATA_VOLUME:-keycloak_data}

@@ -61,12 +61,23 @@ au lieu d'être affichée brute.
 
 Compatibilité avec une installation bêta existante :
 
-- réseau Docker `fabsuite` (déclaré externe ; créé par le module s'il manque) ;
-- volumes nommés explicites `keycloak_db` et `keycloak_data` ;
+- projet Compose distinct `fabsuite-keycloak`, sans jamais utiliser
+  `--remove-orphans` : les conteneurs des cinq applications ne sont jamais
+  visés ;
+- réseau Docker `fabsuite` (déclaré externe ; créé par le module s'il manque,
+  y compris pour les actions arrêt, sauvegarde, restauration ou mise à jour) ;
+- volumes explicites `keycloak_db` et `keycloak_data` par défaut
+  (`${KEYCLOAK_DB_VOLUME:-keycloak_db}` et
+  `${KEYCLOAK_DATA_VOLUME:-keycloak_data}`) ;
 - conteneurs `fabsuite-keycloak-db` et `fabsuite-keycloak` ;
 - si des conteneurs Keycloak d'un autre projet compose existent déjà, le
-  module les retire sans toucher aux volumes, puis redémarre les mêmes
-  conteneurs sur les volumes nommés.
+  module lit les volumes réellement montés (souvent préfixés par l'ancien
+  projet, par exemple `fablab-suite-beta_keycloak_db`), inscrit ces noms dans
+  `keycloak/.env` (`KEYCLOAK_DB_VOLUME`, `KEYCLOAK_DATA_VOLUME`), retire les
+  anciens conteneurs sans toucher aux volumes, puis recrée les mêmes
+  conteneurs sur ces volumes. Les données et les comptes existants sont
+  conservés. La reprise est faite au démarrage, à la réparation, à la mise à
+  jour, à la restauration, à la sauvegarde et à l'arrêt.
 
 Ainsi la carte « Connexion (Keycloak) » fonctionne sur un serveur stable dont
 le compose ne contient pas encore Keycloak, comme sur un serveur bêta qui les

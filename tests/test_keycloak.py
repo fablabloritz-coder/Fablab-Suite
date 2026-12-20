@@ -43,6 +43,7 @@ class FakeRunner:
         self.sql_restores = []
         self.network_ok = True
         self.labeles = {}
+        self.montages = {}
 
     def __call__(self, commande, stdin=None, cwd=None):
         self.commandes.append((list(commande), stdin, cwd))
@@ -69,6 +70,12 @@ class FakeRunner:
                     if "com.docker.compose.service" in gabarit:
                         return 0, labels.get("com.docker.compose.service", "")
                     return 0, ""
+                if ".Mounts" in gabarit:
+                    nom = commande[-1]
+                    return 0, self.montages.get(nom, "")
+                if self.inspect_code != 0:
+                    return self.inspect_code, "No such object: fabsuite-keycloak"
+                return 0, json.dumps(self.state)
             if self.inspect_code != 0:
                 return self.inspect_code, "No such object: fabsuite-keycloak"
             return 0, json.dumps(self.state)
@@ -460,7 +467,7 @@ class ComposeEtHelperTests(unittest.TestCase):
         texte = COMPOSE_KEYCLOAK.read_text(encoding="utf-8")
         self.assertEqual(texte.strip(), kc.COMPOSE_KEYCLOAK_CONTENU.strip())
         for attendu in (
-            "name: fabsuite",
+            "name: fabsuite-keycloak",
             "keycloak-db:",
             "keycloak:",
             "container_name: fabsuite-keycloak-db",
@@ -480,11 +487,13 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertIn("external: true", reseau)
         volumes = texte[texte.rindex("\nvolumes:"):]
         self.assertIn("keycloak_db:", volumes)
-        self.assertIn("name: keycloak_db", volumes)
+        self.assertIn("name: ${KEYCLOAK_DB_VOLUME:-keycloak_db}", volumes)
         self.assertIn("keycloak_data:", volumes)
-        self.assertIn("name: keycloak_data", volumes)
+        self.assertIn("name: ${KEYCLOAK_DATA_VOLUME:-keycloak_data}", volumes)
         self.assertNotIn("fabhome:", texte)
         self.assertNotIn("fabtrack:", texte)
+        self.assertIn("fabsuite-keycloak", kc.PROJET_COMPOSE)
+        self.assertNotEqual(kc.PROJET_COMPOSE, "fabsuite")
 
     def test_lanceur_livre_le_compose_keycloak_dans_le_cache(self):
         script = LAUNCHER.read_text(encoding="utf-8-sig")
@@ -513,6 +522,11 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertIn("run_keycloak_backup_export", self.helper)
         self.assertIn('FabSuite|keycloak|', self.helper)
         self.assertIn("--secret-stdin", self.helper)
+
+    def test_reinstallation_n_utilise_pas_remove_orphans(self):
+        source = (ROOT / "fabsuite_keycloak.py").read_text(encoding="utf-8")
+        self.assertNotIn('"down", "--remove-orphans"', source)
+        self.assertIn('self._compose("down")', source)
 
 
 class ComposeAutonomeTests(BaseTests):
@@ -619,6 +633,7 @@ class ComposeAutonomeTests(BaseTests):
         self.assertIn("n'a pas pu etre pose", str(ctx.exception))
 
     def test_reprise_d_anciens_conteneurs_d_un_autre_projet(self):
+        # Installation beta existante : ancien projet compose, volumes prefixes.
         self.runner.labeles = {
             "fabsuite-keycloak": {
                 "com.docker.compose.project": "fablab-suite-beta",
@@ -629,29 +644,57 @@ class ComposeAutonomeTests(BaseTests):
                 "com.docker.compose.service": "keycloak-db",
             },
         }
-        origine = self.runner.__call__
-        etat = {"up": 0}
-
-        def runner(commande, stdin=None, cwd=None):
-            if "compose" in commande and "up" in commande:
-                etat["up"] += 1
-                if etat["up"] == 1:
-                    self.runner.commandes.append((list(commande), stdin, cwd))
-                    return (
-                        1,
-                        "Conflict. The container name \"/fabsuite-keycloak\" "
-                        "is already in use by container \"abc\".",
-                    )
-            return origine(commande, stdin=stdin, cwd=cwd)
-
-        self.gestion.runner = runner
+        self.runner.montages = {
+            "fabsuite-keycloak-db": "fablab-suite-beta_keycloak_db",
+            "fabsuite-keycloak": "fablab-suite-beta_keycloak_data",
+        }
         reponse = self.installer()
         self.assertTrue(reponse.get("ok"))
-        self.assertEqual(etat["up"], 2)
         commandes = [" ".join(c[0]) for c in self.runner.commandes]
         self.assertIn("docker rm -f fabsuite-keycloak", commandes)
         self.assertIn("docker rm -f fabsuite-keycloak-db", commandes)
         self.assertFalse(any("volume rm" in c for c in commandes))
+        env = self.gestion.env()
+        self.assertEqual(env.get("KEYCLOAK_DB_VOLUME"), "fablab-suite-beta_keycloak_db")
+        self.assertEqual(
+            env.get("KEYCLOAK_DATA_VOLUME"), "fablab-suite-beta_keycloak_data"
+        )
+
+    def test_pull_et_sauvegarde_migrent_les_anciens_conteneurs(self):
+        self.installer()
+        self.runner.labeles = {
+            "fabsuite-keycloak": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak",
+            },
+            "fabsuite-keycloak-db": {
+                "com.docker.compose.project": "fablab-suite-beta",
+                "com.docker.compose.service": "keycloak-db",
+            },
+        }
+        self.runner.montages = {}
+        self.runner.commandes.clear()
+        self.sonde[0] = True
+        reponse = self.gestion.exporter_sauvegarde()
+        self.assertTrue(reponse.get("ok"))
+        commandes = [" ".join(c[0]) for c in self.runner.commandes]
+        self.assertIn("docker rm -f fabsuite-keycloak", commandes)
+        self.assertTrue(any(" up -d keycloak-db keycloak" in c for c in commandes))
+        self.assertTrue(any("pg_dump" in c for c in commandes))
+
+    def test_compose_propre_ne_touche_jamais_aux_conteneurs_des_apps(self):
+        # Projet distinct + aucun --remove-orphans dans tout le module.
+        source = (ROOT / "fabsuite_keycloak.py").read_text(encoding="utf-8")
+        self.assertIn('PROJET_COMPOSE = "fabsuite-keycloak"', source)
+        self.assertNotIn("--remove-orphans", source)
+        (self.install / "docker-compose.yml").write_text(
+            COMPOSE.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        self.installer()
+        self.assertTrue(self.gestion.reparer().get("ok"))
+        self.assertFalse(
+            any("down" in c[0] and "remove-orphans" in c[0] for c in self.runner.commandes)
+        )
 
 
 class GuiCarteTests(unittest.TestCase):
