@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.47.0",
+      "date": "2026-12-20",
+      "title": "Annuaire : carte d'accès, nouveaux types, année automatique et gabarit CSV",
+      "notes": [
+        "Carte « Annuaire » sur l'accueil FabHome, visible par les admins seulement, avec le même composant que les cartes des apps de la Suite ; l'Annuaire reste une page de FabHome avec sa version.",
+        "Deux types par défaut en plus : Responsable (parents d'élèves) et Préparateur (fabmanagers). Migration idempotente qui ajoute les types manquants sans toucher aux types créés ou renommés ; anciens noms CSV parent et fabmanager reconnus vers Responsable et Préparateur si absent.",
+        "Année scolaire automatique : date de début réglable (1er septembre par défaut), date de fin calculée (31 août par défaut), changement automatique sans bouton « Passer à », correction dans les deux sens, historique conservé et archivage uniquement manuel et validé.",
+        "Rappel de rentrée discret et non bloquant à partir de la date de début, masquable pour l'année active et de retour à la rentrée suivante.",
+        "Import CSV : gabarit dynamique téléchargeable qui suit les types configurés (en-tête et exemple par type, dont Responsable et Préparateur) ; réimporté tel quel, il passe l'essai à blanc."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.47.0"
+    },
+    {
       "version": "1.46.0",
       "date": "2026-12-19",
       "title": "L'Annuaire des humains de la FabLab Suite",
@@ -9,8 +22,7 @@
         "Import CSV avec détection du séparateur point-virgule ou virgule, essai à blanc sans écriture, rapport ligne par ligne et validation : arrivées, changements, départs proposés en archive (jamais supprimés), conflits à trancher, blocages d'en-tête ou de ligne ; courriel vide ou partagé accepté, nom en double signalé.",
         "Stockage en base FabHome (tables annuaire_humains, annuaire_types, annuaire_annees, annuaire_historique_classes) avec contrat de lecture pour les futures applications ; le champ acces est enregistré et éditable mais ne donne encore aucun droit réel dans les autres apps.",
         "Tests automatiques des règles d'import, conflits, blocages, courriel partagé, départs en archive, type inconnu et changement de classe."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.46.0"
+      ]
     },
     {
       "version": "1.45.5",

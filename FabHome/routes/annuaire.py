@@ -8,7 +8,7 @@ garde administrateur, à adapter lors du branchement inter-apps).
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 import annuaire
 import models
@@ -37,6 +37,7 @@ def _base_context(**extra):
         'acces_labels': annuaire.ACCES_LABELS,
         'statut_values': annuaire.STATUT_VALUES,
         'statut_labels': annuaire.STATUT_LABELS,
+        'rappel_annee': annuaire.get_year_reminder(),
     }
     context.update(extra)
     return context
@@ -178,13 +179,40 @@ def types():
 def annee():
     error = ''
     if request.method == 'POST':
-        archive_ids = request.form.getlist('archiver')
-        ok, error = annuaire.set_school_year(
-            request.form.get('annee', ''), archive_ids=archive_ids)
-        if ok:
+        action = request.form.get('action', 'dates')
+        if action == 'dates':
+            ok, error = annuaire.set_school_year_dates(
+                request.form.get('date_debut', ''))
+            if ok:
+                annee_active = annuaire.get_school_year_info()['annee']
+                return redirect(url_for(
+                    'annuaire.annee',
+                    ok=f'Dates enregistrées. Année active : {annee_active}. '
+                       'L\'historique des classes est conservé.'))
+        elif action == 'archiver':
+            archive_ids = request.form.getlist('archiver')
+            if not archive_ids:
+                error = 'Cochez au moins une fiche active à archiver.'
+            else:
+                count = annuaire.archive_humains(archive_ids)
+                if count:
+                    return redirect(url_for(
+                        'annuaire.annee',
+                        ok=f'{count} fiche(s) archivée(s).'))
+                error = 'Aucune fiche active sélectionnée.'
+        elif action == 'masquer_rappel':
+            annuaire.dismiss_year_reminder()
+            next_path = request.form.get('next', '')
+            if not next_path.startswith('/annuaire'):
+                next_path = url_for('annuaire.index')
+            return redirect(next_path)
+        elif action == 'afficher_rappel':
+            annuaire.show_year_reminder()
             return redirect(url_for(
                 'annuaire.annee',
-                ok='Année scolaire mise à jour. L\'historique est conservé.'))
+                ok='Rappel de rentrée réaffiché.'))
+        else:
+            error = 'Action inconnue.'
     return render_template(
         'annuaire_annee.html',
         **_base_context(
@@ -192,6 +220,21 @@ def annee():
             error=error,
             message=(request.args.get('ok') or '').strip(),
         ))
+
+
+@bp.route('/annuaire/import/gabarit')
+@admin_required
+def import_template():
+    """Téléchargement du gabarit CSV adapté aux types configurés."""
+    text = annuaire.generate_csv_template()
+    return Response(
+        ('\ufeff' + text).encode('utf-8'),
+        mimetype='text/csv; charset=utf-8',
+        headers={
+            'Content-Disposition':
+                'attachment; filename="gabarit-annuaire.csv"',
+            'Cache-Control': 'no-store',
+        })
 
 
 @bp.route('/annuaire/import', methods=['GET', 'POST'])
@@ -270,6 +313,7 @@ def import_csv():
             message=message,
             columns=annuaire.CSV_COLUMNS,
             field_labels=annuaire.FIELD_LABELS,
+            types=annuaire.list_types(),
         ))
 
 

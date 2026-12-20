@@ -17,7 +17,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026121901
+FABHOME_SCHEMA_VERSION = 2026122001
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -547,15 +547,36 @@ def init_db():
 
     # Annuaire : types de départ et année scolaire courante (une seule valeur
     # pour tout l'Annuaire). Les libellés restent modifiables dans FabHome.
+    # Migration idempotente : seuls les types manquants sont ajoutés, sans
+    # toucher aux types existants ni aux libellés renommés par l'admin. Un
+    # libellé déjà présent sous un autre code n'est pas dupliqué.
+    def _fold_type(value):
+        import unicodedata
+        text = unicodedata.normalize('NFKD', str(value or ''))
+        text = ''.join(ch for ch in text if not unicodedata.combining(ch))
+        return ' '.join(text.casefold().split())
+
+    existing_codes = set()
+    existing_labels = set()
+    for row in conn.execute(
+            'SELECT code, libelle FROM annuaire_types').fetchall():
+        existing_codes.add(row['code'])
+        existing_labels.add(_fold_type(row['libelle']))
     for ordre, (code, libelle) in enumerate((
         ('eleve', 'Élève'),
         ('enseignant', 'Enseignant'),
         ('personnel', 'Personnel'),
         ('externe', 'Externe'),
+        ('responsable', 'Responsable'),
+        ('preparateur', 'Préparateur'),
     )):
+        if code in existing_codes or _fold_type(libelle) in existing_labels:
+            continue
         conn.execute(
-            'INSERT OR IGNORE INTO annuaire_types (code, libelle, ordre) '
+            'INSERT INTO annuaire_types (code, libelle, ordre) '
             'VALUES (?, ?, ?)', (code, libelle, ordre))
+        existing_codes.add(code)
+        existing_labels.add(_fold_type(libelle))
     today = date.today()
     annee_courante = (
         f'{today.year}-{today.year + 1}' if today.month >= 9

@@ -30,6 +30,7 @@ import io
 import re
 import sqlite3
 import unicodedata
+from datetime import date, timedelta
 
 import models
 
@@ -64,6 +65,21 @@ DEFAULT_TYPES = (
     ('enseignant', 'Enseignant'),
     ('personnel', 'Personnel'),
     ('externe', 'Externe'),
+    ('responsable', 'Responsable'),
+    ('preparateur', 'Préparateur'),
+)
+# Anciens noms du CSV d'origine : reconnus seulement si aucun type ne porte
+# déjà ce code ou ce libellé. Les fichiers déjà importés gardent leur type.
+LEGACY_TYPE_ALIASES = {
+    'parent': 'responsable',
+    'fabmanager': 'preparateur',
+}
+DEFAULT_YEAR_START = (9, 1)
+YEAR_START_KEYS = ('annee_debut_mois', 'annee_debut_jour')
+REMINDER_KEY = 'rappel_vu_annee'
+_MOIS_FR = (
+    'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+    'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 )
 _ID_RE = re.compile(r'^h-(\d{4,})$')
 _YEAR_RE = re.compile(r'^(\d{4})-(\d{4})$')
@@ -88,22 +104,92 @@ def _slug(value):
     return base or 'type'
 
 
-def current_school_year(conn):
-    """Année scolaire active, par ex. ``2026-2027``."""
+def _today():
+    """Date du jour (remplacée dans les tests pour simuler la rentrée)."""
+    return date.today()
+
+
+def _start_date(year, month, day):
+    try:
+        return date(year, month, day)
+    except ValueError:
+        # 29 février d'une année non bissextile : repli au 28 février.
+        if month == 2:
+            return date(year, 2, 28)
+        return date(year, month, 1)
+
+
+def _read_year_start(conn):
+    rows = {row['key']: row['value'] for row in conn.execute(
+        'SELECT key, value FROM annuaire_meta WHERE key IN (?, ?)',
+        YEAR_START_KEYS).fetchall()}
+    try:
+        month = int(rows.get('annee_debut_mois', ''))
+        day = int(rows.get('annee_debut_jour', ''))
+        date(2000, month, day)
+        return month, day
+    except (TypeError, ValueError):
+        return DEFAULT_YEAR_START
+
+
+def _write_meta(conn, key, value):
+    conn.execute(
+        'INSERT INTO annuaire_meta (key, value) VALUES (?, ?) '
+        'ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+        (key, value))
+
+
+def _year_label_for(today, month, day):
+    start_this_year = _start_date(today.year, month, day)
+    start_year = today.year if today >= start_this_year else today.year - 1
+    return f'{start_year}-{start_year + 1}'
+
+
+def _year_bounds(annee, month, day):
+    match = _YEAR_RE.match(str(annee or '').strip())
+    if not match:
+        return None, None
+    start_year = int(match.group(1))
+    start = _start_date(start_year, month, day)
+    next_start = _start_date(start_year + 1, month, day)
+    return start, next_start - timedelta(days=1)
+
+
+def _format_date_fr(value):
+    if not value:
+        return ''
+    day = '1er' if value.day == 1 else str(value.day)
+    return f'{day} {_MOIS_FR[value.month - 1]} {value.year}'
+
+
+def current_school_year(conn, today=None):
+    """Année scolaire active, calculée depuis la date de début réglée.
+
+    Le changement est automatique à la date configurée. Au passage, la photo
+    de l'année qui se termine est inscrite dans l'historique des classes.
+    Aucune fiche n'est archivée ici : l'archivage reste un choix de l'admin.
+    """
+    today = today or _today()
+    month, day = _read_year_start(conn)
+    expected = _year_label_for(today, month, day)
     row = conn.execute(
         'SELECT annee FROM annuaire_annees WHERE active=1 '
         'ORDER BY annee DESC LIMIT 1').fetchone()
-    if row:
-        return row['annee']
-    from datetime import date
-    today = date.today()
-    annee = (f'{today.year}-{today.year + 1}' if today.month >= 9
-             else f'{today.year - 1}-{today.year}')
+    old_year = row['annee'] if row else ''
+    if old_year == expected:
+        return expected
+    if old_year and _YEAR_RE.match(old_year):
+        for human in conn.execute(
+                'SELECT id FROM annuaire_humains').fetchall():
+            # Gel : on n'écrase jamais une ligne déjà enregistrée pour une
+            # année qui se termine (correction de date réversible).
+            _record_history(conn, human['id'], annee=old_year, freeze=True)
+    conn.execute('UPDATE annuaire_annees SET active=0 WHERE active=1')
     conn.execute(
-        'INSERT OR IGNORE INTO annuaire_annees (annee, active) VALUES (?, 1)',
-        (annee,))
-    conn.execute("UPDATE annuaire_annees SET active=1 WHERE annee=?", (annee,))
-    return annee
+        'INSERT INTO annuaire_annees (annee, active) VALUES (?, 1) '
+        'ON CONFLICT(annee) DO UPDATE SET active=1', (expected,))
+    conn.commit()
+    return expected
 
 
 def next_school_year(annee):
@@ -163,6 +249,12 @@ def resolve_type(conn, value):
     for row in rows:
         if _fold(row['libelle']) == target:
             return {'code': row['code'], 'libelle': row['libelle']}
+    alias = LEGACY_TYPE_ALIASES.get(target)
+    if alias:
+        for row in rows:
+            if (_fold(row['code']) == alias
+                    or _fold(row['libelle']) == alias):
+                return {'code': row['code'], 'libelle': row['libelle']}
     return None
 
 
@@ -309,7 +401,7 @@ def validate_humain(data, conn):
     return clean, errors
 
 
-def _record_history(conn, human_id, annee=None):
+def _record_history(conn, human_id, annee=None, freeze=False):
     annee = annee or current_school_year(conn)
     row = conn.execute(
         'SELECT h.classe, h.type_code, t.libelle AS type_libelle '
@@ -317,6 +409,16 @@ def _record_history(conn, human_id, annee=None):
         'LEFT JOIN annuaire_types t ON t.code=h.type_code '
         'WHERE h.id=?', (human_id,)).fetchone()
     if not row:
+        return
+    if freeze:
+        # Année qui se termine : compléter seulement les fiches sans ligne,
+        # sans jamais réécrire un historique déjà figé.
+        conn.execute(
+            'INSERT OR IGNORE INTO annuaire_historique_classes '
+            '(humain_id, annee_scolaire, classe, type_code, type_libelle) '
+            'VALUES (?, ?, ?, ?, ?)',
+            (human_id, annee, row['classe'], row['type_code'],
+             row['type_libelle']))
         return
     conn.execute(
         'INSERT INTO annuaire_historique_classes '
@@ -468,10 +570,70 @@ def update_humain(human_id, data):
 
 # ── Année scolaire et historique ──────────────────────────────
 
-def get_school_year_info():
+def _reminder_state(conn, today, annee):
+    month, day = _read_year_start(conn)
+    start, end = _year_bounds(annee, month, day)
+    if not start:
+        return {'visible': False, 'dismissed': False, 'date_debut': '',
+                'date_fin': '', 'date_debut_label': '',
+                'date_fin_label': ''}
+    row = conn.execute(
+        'SELECT value FROM annuaire_meta WHERE key=?',
+        (REMINDER_KEY,)).fetchone()
+    dismissed = bool(row and row['value'] == annee)
+    return {
+        'visible': today >= start and not dismissed,
+        'dismissed': dismissed,
+        'date_debut': start.isoformat(),
+        'date_fin': end.isoformat(),
+        'date_debut_label': _format_date_fr(start),
+        'date_fin_label': _format_date_fr(end),
+    }
+
+
+def get_year_reminder():
+    """État du rappel de rentrée, pour le bandeau discret des écrans."""
+    conn = models.get_db()
+    try:
+        today = _today()
+        annee = current_school_year(conn, today)
+        state = _reminder_state(conn, today, annee)
+        state['annee'] = annee
+        return state
+    finally:
+        conn.close()
+
+
+def dismiss_year_reminder():
+    """Masque le rappel pour l'année active (réversible sur la page année)."""
     conn = models.get_db()
     try:
         annee = current_school_year(conn)
+        _write_meta(conn, REMINDER_KEY, annee)
+        conn.commit()
+        return annee
+    finally:
+        conn.close()
+
+
+def show_year_reminder():
+    """Réaffiche le rappel de l'année active."""
+    conn = models.get_db()
+    try:
+        conn.execute('DELETE FROM annuaire_meta WHERE key=?', (REMINDER_KEY,))
+        conn.commit()
+        return current_school_year(conn)
+    finally:
+        conn.close()
+
+
+def get_school_year_info():
+    conn = models.get_db()
+    try:
+        today = _today()
+        annee = current_school_year(conn, today)
+        month, day = _read_year_start(conn)
+        reminder = _reminder_state(conn, today, annee)
         annees = [dict(r) for r in conn.execute(
             'SELECT annee, active, ouverte_le FROM annuaire_annees '
             'ORDER BY annee DESC').fetchall()]
@@ -487,6 +649,14 @@ def get_school_year_info():
         return {
             'annee': annee,
             'suivante': next_school_year(annee),
+            'debut_mois': month,
+            'debut_jour': day,
+            'date_debut': reminder['date_debut'],
+            'date_fin': reminder['date_fin'],
+            'date_debut_label': reminder['date_debut_label'],
+            'date_fin_label': reminder['date_fin_label'],
+            'reminder_visible': reminder['visible'],
+            'reminder_dismissed': reminder['dismissed'],
             'annees': annees,
             'historique': history,
             'actifs': actifs,
@@ -495,42 +665,23 @@ def get_school_year_info():
         conn.close()
 
 
-def set_school_year(new_year, archive_ids=()):
-    """Passe à l'année suivante en gardant l'historique des classes.
+def set_school_year_dates(date_debut):
+    """Règle la date de début récurrente ; la date de fin en découle.
 
-    Les fiches de ``archive_ids`` (celles qui ne reviennent pas) passent en
-    ``archive`` ; aucune fiche n'est supprimée.
+    Modifier la date corrige immédiatement l'année active, dans les deux sens :
+    rien n'est supprimé et l'historique des classes est conservé.
     """
-    new_year = _clean(new_year)
+    raw = _clean(date_debut)
+    try:
+        value = date.fromisoformat(raw)
+    except ValueError:
+        return False, 'Date invalide : utilisez le format AAAA-MM-JJ.'
     conn = models.get_db()
     try:
-        old_year = current_school_year(conn)
-        match = _YEAR_RE.match(new_year)
-        if not match or int(match.group(2)) != int(match.group(1)) + 1:
-            return False, 'Année invalide : utilisez le format 20XX-20XX.'
-        if new_year == old_year:
-            return False, f'L\'année {new_year} est déjà l\'année active.'
-        if int(match.group(1)) <= int(old_year[:4]):
-            return False, (f'L\'année doit être postérieure à {old_year}. '
-                           f'Prochaine année attendue : '
-                           f'{next_school_year(old_year)}.')
-        # Figer l'historique de l'année qui se termine pour toutes les fiches.
-        for row in conn.execute(
-                "SELECT id FROM annuaire_humains").fetchall():
-            _record_history(conn, row['id'], annee=old_year)
-        archive_ids = {str(item) for item in (archive_ids or ())}
-        for human_id in archive_ids:
-            conn.execute(
-                "UPDATE annuaire_humains SET statut='archive', "
-                'modifie_le=CURRENT_TIMESTAMP '
-                "WHERE id=? AND statut='actif'", (human_id,))
-        conn.execute(
-            'UPDATE annuaire_annees SET active=0 WHERE active=1')
-        conn.execute(
-            'INSERT INTO annuaire_annees (annee, active) VALUES (?, 1) '
-            'ON CONFLICT(annee) DO UPDATE SET active=1',
-            (new_year,))
+        _write_meta(conn, 'annee_debut_mois', str(value.month))
+        _write_meta(conn, 'annee_debut_jour', str(value.day))
         conn.commit()
+        current_school_year(conn)
         return True, ''
     except sqlite3.Error:
         conn.rollback()
@@ -539,7 +690,61 @@ def set_school_year(new_year, archive_ids=()):
         conn.close()
 
 
+def archive_humains(human_ids):
+    """Archive les fiches cochées par l'admin ; aucune suppression."""
+    ids = [str(item).strip() for item in (human_ids or ()) if str(item).strip()]
+    if not ids:
+        return 0
+    conn = models.get_db()
+    try:
+        archived = 0
+        for human_id in ids:
+            cur = conn.execute(
+                "UPDATE annuaire_humains SET statut='archive', "
+                'modifie_le=CURRENT_TIMESTAMP '
+                "WHERE id=? AND statut='actif'", (human_id,))
+            if cur.rowcount:
+                _record_history(conn, human_id)
+                archived += 1
+        conn.commit()
+        return archived
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 # ── Import CSV ────────────────────────────────────────────────
+
+def generate_csv_template():
+    """Gabarit CSV dynamique : en-tête complet et un exemple par type."""
+    conn = models.get_db()
+    try:
+        types = [dict(r) for r in conn.execute(
+            'SELECT code, libelle FROM annuaire_types '
+            'ORDER BY ordre, libelle').fetchall()]
+    finally:
+        conn.close()
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=';', lineterminator='\r\n')
+    writer.writerow(CSV_COLUMNS)
+    for item in types:
+        row = {
+            'id': '',
+            'nom': f'Exemple {item["libelle"]}',
+            'prenom': 'À remplacer',
+            'courriel': '',
+            'type': item['libelle'],
+            'classe': '2GT3' if item['code'] == DEFAULT_TYPE_CODE else '',
+            'acces': 'aucun',
+            'statut': 'actif',
+            'telephone': '',
+            'note': "Ligne d'exemple : à supprimer ou à remplacer.",
+        }
+        writer.writerow([row[column] for column in CSV_COLUMNS])
+    return out.getvalue()
+
 
 def _detect_delimiter(first_line):
     if first_line.count(';') >= first_line.count(',') and ';' in first_line:
