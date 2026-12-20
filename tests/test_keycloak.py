@@ -103,6 +103,7 @@ class FakeHttp:
         self.users = {}
         self.appels = []
         self.mot_de_passe_partage = ""
+        self.mot_de_passe_console = ""
         self.realm_payload = {}
         self.realm_attributes = {}
 
@@ -141,6 +142,12 @@ class FakeHttp:
                 if client["id"] == uuid:
                     self.clients[client_id] = {**client, **data}
                     return 204, {}
+        if "/admin/realms/master/users?exact=true&username=" in url and method == "GET":
+            username = url.split("username=", 1)[1]
+            return 200, [{"id": "u-master-" + username, "username": username}]
+        if "/admin/realms/master/users/" in url and url.endswith("/reset-password") and method == "PUT":
+            self.mot_de_passe_console = data.get("value", "")
+            return 204, {}
         if "/users?exact=true&username=" in url and method == "GET":
             username = url.split("username=", 1)[1]
             return 200, [self.users[username]] if username in self.users else []
@@ -479,6 +486,126 @@ class EtatActionsTests(BaseTests):
         contenu = self.gestion.config_path.read_text(encoding="utf-8")
         self.assertNotIn(reponse["password"], contenu)
 
+    def test_etat_expose_comptes_console_et_partage_sans_mot_de_passe(self):
+        self.installer()
+        etat = self.gestion.etat()
+        self.assertEqual(etat["console_username"], "kcadmin")
+        self.assertTrue(etat["console_password_configure"])
+        self.assertEqual(etat["shared_username"], "admin")
+        mot_de_passe = self.gestion.charger_config()["console_admin"]["password"]
+        self.assertNotIn(mot_de_passe, json.dumps(etat))
+
+    def test_mot_de_passe_console_lit_config_sans_le_journaliser(self):
+        self.installer()
+        attendu = self.gestion.charger_config()["console_admin"]["password"]
+        reponse = self.gestion.mot_de_passe_console()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["username"], "kcadmin")
+        self.assertEqual(reponse["password"], attendu)
+        self.assertEqual(reponse["password_target"], "console")
+        self.assertIn("realm master", reponse["message"])
+
+    def test_mot_de_passe_console_refuse_bascule_externe(self):
+        self.gestion.basculer_externe(
+            "https://kc.exemple.org", "lycee", "fabhome", "secret-tres-long"
+        )
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.mot_de_passe_console()
+        self.assertIn("externe", str(ctx.exception))
+
+    def test_reinitialisation_mot_de_passe_console_ne_touche_ni_realm_ni_partage(self):
+        self.installer()
+        config_avant = self.gestion.charger_config()
+        ancien_console = config_avant["console_admin"]["password"]
+        ancien_partage = self.http.mot_de_passe_partage
+        secrets_avant = {
+            app: client["secret"] for app, client in self.http.clients.items()
+        }
+        attributs_avant = dict(self.http.realm_attributes)
+        self.runner.commandes.clear()
+        self.http.appels.clear()
+        reponse = self.gestion.reinitialiser_mot_de_passe_console()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["username"], "kcadmin")
+        self.assertEqual(reponse["password_target"], "console")
+        self.assertNotEqual(reponse["password"], ancien_console)
+        self.assertEqual(self.http.mot_de_passe_console, reponse["password"])
+        config_apres = self.gestion.charger_config()
+        self.assertEqual(
+            config_apres["console_admin"]["password"], reponse["password"]
+        )
+        self.assertEqual(
+            self.gestion.env().get("KEYCLOAK_ADMIN_PASSWORD"),
+            reponse["password"],
+        )
+        # Le realm, les clients et le compte partage ne changent pas.
+        self.assertEqual(self.http.mot_de_passe_partage, ancien_partage)
+        self.assertEqual(
+            {app: client["secret"] for app, client in self.http.clients.items()},
+            secrets_avant,
+        )
+        self.assertEqual(self.http.realm_attributes, attributs_avant)
+        appels = [
+            (methode, url, data)
+            for methode, url, data in self.http.appels
+            if "/master/" in url or "/fabsuite" in url
+        ]
+        self.assertTrue(
+            any(
+                methode == "GET" and "/admin/realms/master/users" in url
+                for methode, url, _ in appels
+            )
+        )
+        self.assertTrue(
+            any(
+                methode == "PUT" and "/master/users/" in url
+                and url.endswith("/reset-password")
+                for methode, url, _ in appels
+            )
+        )
+        self.assertFalse(
+            any(
+                (methode in ("POST", "PUT")) and "/fabsuite" in url
+                for methode, url, _ in appels
+            )
+        )
+        # Aucun changment du realm fabsuite par cette action.
+        self.assertFalse(
+            any("compose" in " ".join(c[0]) for c in self.runner.commandes)
+        )
+
+    def test_cli_console_password_rend_le_mot_de_passe(self):
+        import subprocess
+
+        self.gestion.sauver_config({
+            "realm": "fabsuite",
+            "console_admin": {
+                "username": "kcadmin",
+                "password": "console-Secret_456",
+            },
+        })
+        resultat = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "fabsuite_keycloak.py"),
+                "--base",
+                str(self.base),
+                "console-password",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        donnees = json.loads(
+            resultat.stdout.split("[keycloak] JSON: ", 1)[1].splitlines()[0]
+        )
+        self.assertEqual(donnees["username"], "kcadmin")
+        self.assertEqual(donnees["password"], "console-Secret_456")
+        self.assertEqual(donnees["password_target"], "console")
+        self.assertNotIn("console-Secret_456", resultat.stderr)
+        self.assertNotIn("console-Secret_456", str(donnees.get("message", "")))
+
     def test_journal_recent(self):
         self.installer()
         reponse = self.gestion.journal(50)
@@ -641,6 +768,8 @@ class ComposeEtHelperTests(unittest.TestCase):
             "keycloak-stop",
             "keycloak-repair",
             "keycloak-reset-password",
+            "keycloak-console-password",
+            "keycloak-console-reset-password",
             "keycloak-backup",
             "keycloak-restore",
             "keycloak-update",
@@ -907,6 +1036,9 @@ class GuiCarteTests(unittest.TestCase):
             "keycloakVersion", "keycloakLogs", "keycloakStatus",
             "keycloakPasswordZone", "keycloakPasswordValue",
             "keycloakPasswordUser", "keycloakClients", "keycloakLog",
+            "keycloakConsoleUser", "keycloakConsoleBox", "keycloakConsoleBoxUser",
+            "keycloakSharedUser", "keycloakConsoleReveal", "keycloakConsoleCopy",
+            "keycloakConsoleReset", "keycloakConsolePassword",
             "keycloakExternalZone", "keycloakExternalUrl",
             "keycloakExternalRealm", "keycloakExternalClient",
             "keycloakExternalSecret", "keycloakExternalSwitch",
@@ -924,6 +1056,25 @@ class GuiCarteTests(unittest.TestCase):
                 self.assertIn(f'"{action}"', self.js)
         self.assertIn("keycloakExternalSecret", self.js)
         self.assertIn("secretChamp.value = \"\"", self.js)
+
+    def test_comptes_console_et_partage_sans_ambiguite(self):
+        self.assertIn("Console d'administration Keycloak", self.texte)
+        self.assertIn("Compte partagé des applications", self.texte)
+        self.assertIn("Afficher le mot de passe de la console", self.texte)
+        self.assertIn("Réinitialiser le mot de passe de la console", self.texte)
+        self.assertIn("ne se connecte pas à la console", self.texte)
+        for fonction in (
+            "keycloakConsoleReveal",
+            "keycloakConsoleCopy",
+            "keycloakConsoleReset",
+            "keycloakConsolePassword",
+            "console_password",
+            "console_reset_password",
+            "keycloakConsoleUser",
+            "keycloakSharedUser",
+        ):
+            with self.subTest(fonction=fonction):
+                self.assertIn(fonction, self.js)
 
 
 class BackendTests(unittest.TestCase):
@@ -1032,6 +1183,50 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(kwargs["log_output"])
         self.assertEqual(kwargs["timeout_sec"], 900)
         self.assertNotIn("genere-Secret_123", " ".join(self.logs))
+
+    def test_console_password_appelle_le_helper_sans_journaliser(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True,
+            "username": "kcadmin",
+            "password": "console-Secret_123",
+            "password_target": "console",
+        })
+        reponse = self.backend.keycloak_action("console_password", {})
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "console-Secret_123")
+        self.assertEqual(reponse["password_target"], "console")
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-console-password", commande)
+        self.assertFalse(kwargs["log_output"])
+        self.assertNotIn("console-Secret_123", " ".join(self.logs))
+
+    def test_console_reset_password_appelle_le_helper_sans_journaliser(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True,
+            "username": "kcadmin",
+            "password": "console-Nouveau_789",
+            "password_target": "console",
+        })
+        reponse = self.backend.keycloak_action("console_reset_password", {})
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "console-Nouveau_789")
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-console-reset-password", commande)
+        self.assertFalse(kwargs["log_output"])
+        self.assertNotIn("console-Nouveau_789", " ".join(self.logs))
+
+    def test_state_garde_les_comptes_console_et_partage(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True, "etat": "pret", "mode": "local",
+            "port": "8080", "realm": "fabsuite", "clients": [],
+            "console_username": "kcadmin",
+            "console_password_configure": True,
+            "shared_username": "admin",
+        })
+        reponse = self.backend.keycloak_state()
+        self.assertEqual(reponse["console_username"], "kcadmin")
+        self.assertEqual(reponse["shared_username"], "admin")
+        self.assertTrue(reponse["console_password_configure"])
 
     def test_mot_de_passe_partage_n_est_pas_journalise(self):
         self.sortie = "[keycloak] JSON: " + json.dumps({

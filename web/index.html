@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.61 &middot; 20/12/2026</span>
+      <span class="simple-version">interface v2.62 &middot; 20/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,7 +220,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.61 &middot; 20/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.62 &middot; 20/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -560,7 +560,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.61</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.62</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -853,7 +853,9 @@
               <p class="keycloak-message" id="keycloakMessage">Lecture de l'&eacute;tat&hellip;</p>
               <div class="keycloak-meta">
                 <span>Mode&nbsp;: <strong id="keycloakMode">&mdash;</strong></span>
-                <span>Console&nbsp;: <strong id="keycloakConsole">&mdash;</strong></span>
+                <span>Console d'administration Keycloak&nbsp;: <strong id="keycloakConsoleUser">kcadmin</strong></span>
+                <span>Adresse de la console&nbsp;: <strong id="keycloakConsole">&mdash;</strong></span>
+                <span>Compte partag&eacute; des applications&nbsp;: <strong id="keycloakSharedUser">admin</strong></span>
                 <span>Realm&nbsp;: <strong id="keycloakRealm">fabsuite</strong></span>
               </div>
               <p class="maintenance-note keycloak-console-note d-none" id="keycloakConsoleNote"></p>
@@ -870,7 +872,7 @@
                 <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakRepair"
                         data-help="R&eacute;applique la configuration de la console locale (sans DNS public), v&eacute;rifie le realm, les cinq clients, l'&eacute;metteur OIDC, les URL de retour et les secrets, sans changer les mots de passe.">R&eacute;parer</button>
                 <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakResetPassword"
-                        data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte admin partag&eacute;, affich&eacute; une seule fois.">Changer le mot de passe partag&eacute;</button>
+                        data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte admin partag&eacute; des applications, affich&eacute; une seule fois. La console d'administration reste sur le compte kcadmin.">Changer le mot de passe partag&eacute; (admin)</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakBackup"
                         data-help="Exporte la base PostgreSQL et le realm Keycloak dans la sauvegarde de la suite.">Sauvegarder</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakRestore"
@@ -887,11 +889,25 @@
 
               <div class="small text-danger mt-1" id="keycloakStatus" role="status"></div>
 
+              <div class="keycloak-console-box mt-2" id="keycloakConsoleBox">
+                <p class="keycloak-password-user">Mot de passe de la console d'administration (compte <strong id="keycloakConsoleBoxUser">kcadmin</strong>)&nbsp;:</p>
+                <div class="keycloak-actions">
+                  <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakConsoleReveal"
+                          data-help="Affiche le mot de passe du compte kcadmin conserv&eacute; sur le serveur (fichier r&eacute;serv&eacute; &agrave; l'administrateur). Il n'est jamais &eacute;crit dans le journal.">Afficher le mot de passe de la console</button>
+                  <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakConsoleCopy"
+                          data-help="Copie le mot de passe du compte kcadmin dans le presse-papiers.">Copier</button>
+                  <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakConsoleReset"
+                          data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte kcadmin du realm master via l'API Admin, affich&eacute; une seule fois. Le realm fabsuite, les clients et le compte partag&eacute; admin ne changent pas.">R&eacute;initialiser le mot de passe de la console</button>
+                </div>
+                <textarea class="keycloak-password-value mt-1 d-none" id="keycloakConsolePassword" readonly rows="2" spellcheck="false"></textarea>
+                <p class="keycloak-password-hint">Le compte <strong>kcadmin</strong> ouvre la console d'administration Keycloak (realm master). Le compte partag&eacute; <strong>admin</strong> sert aux applications (realm fabsuite) et ne se connecte pas &agrave; la console.</p>
+              </div>
+
               <div class="keycloak-password d-none" id="keycloakPasswordZone">
                 <p class="keycloak-password-title">&#x2713; Mot de passe du compte partag&eacute;, affich&eacute; une seule fois</p>
-                <p class="keycloak-password-user">Compte&nbsp;: <strong id="keycloakPasswordUser">admin</strong></p>
+                <p class="keycloak-password-user">Compte partag&eacute; des applications&nbsp;: <strong id="keycloakPasswordUser">admin</strong></p>
                 <textarea class="keycloak-password-value" id="keycloakPasswordValue" readonly rows="2" spellcheck="false"></textarea>
-                <p class="keycloak-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+                <p class="keycloak-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite. Ce compte sert aux applications, pas &agrave; la console d'administration.</p>
               </div>
 
               <details class="keycloak-clients mt-2">

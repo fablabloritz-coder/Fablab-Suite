@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-20 — Comptes Keycloak clairs dans le GUI (interface 2.62, helper v46)
+
+**Objectif** : après « Réparer » puis « Démarrer » sur `servlefchr`, la console s'ouvrait sur `http://192.168.1.65:8080` mais Steven ne pouvait pas s'y connecter : le GUI n'affichait que le mot de passe du compte partagé `admin` (realm `fabsuite`), alors que la console `master` demande le compte technique `kcadmin`, dont le mot de passe n'était que dans `~/fablab-suite/keycloak/config.json` sur le serveur.
+
+**Trouvé**
+- Lecture seule de `servlefchr` : `config.json` contient `console_admin.username=kcadmin` avec un mot de passe ; la connexion au realm `master` avec `kcadmin` et `console_admin.password` rend un jeton (HTTP 200). `admin` est refusé sur `master` (HTTP 401) : c'est le compte du realm `fabsuite`, pas de la console. Aucune modification du serveur, aucun secret affiché.
+
+**Fait**
+- `fabsuite_keycloak.py` : `etat()` expose `console_username`, `console_password_configure` et `shared_username` (jamais le mot de passe). Nouvelle action `console-password` (`mot_de_passe_console`) : lit `console_admin` dans `config.json` et le rend au GUI à la demande ; nouvelle action `console-reset-password` (`reinitialiser_mot_de_passe_console`) : change le mot de passe de `kcadmin` dans le realm `master` via l'API Admin (`/admin/realms/master/users/<id>/reset-password`), met à jour `config.json` et l'environnement, puis le rend une fois. Le realm `fabsuite`, les cinq clients, leurs secrets et le compte partagé `admin` ne changent pas. Les réponses portent `password_target` (`shared` ou `console`).
+- `fabsuite-ubuntu.sh` (helper v46) et `fabsuite_ssh_gui.py` : nouvelles actions `keycloak-console-password` et `keycloak-console-reset-password`, délais, libellés et messages ; aucun mot de passe journalisé (`log_output=False`).
+- GUI `web/index.html`, `web/js/app.js`, `web/css/app.css` : libellés sans ambiguïté « Console d'administration Keycloak : kcadmin » + « Adresse de la console », et « Compte partagé des applications : admin ». Nouveau bloc console avec « Afficher le mot de passe de la console » (bascule Afficher/Masquer), « Copier » (presse-papiers avec repli sur la sélection) et « Réinitialiser le mot de passe de la console » (confirmation, affichage une seule fois dans le bloc console, pas dans le bloc du compte partagé). Le bloc partagé précise qu'il ne sert pas à la console. Interface v2.62 (20/12/2026), schéma du cache inchangé (62).
+- Documentation : `docs/KEYCLOAK.md` (section « Comptes : console d'administration et compte partagé », tableau, commandes, limites) et `README.md` (entrée v2.62). La lecture de `config.json` au terminal n'est plus nécessaire.
+- Tests `tests/test_keycloak.py` : état avec comptes sans mot de passe, lecture du mot de passe console, refus en mode externe, réinitialisation console sans toucher au realm ni aux clients ni au compte partagé, CLI `console-password`, backend sans journalisation, carte et JS. Fixtures v2.62 et helper v46 ajustées.
+
+**Vérifié**
+- `tests/test_keycloak.py` complet, tests ciblés canaux/interface et sauvegarde, `py_compile`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`, ruff, `git diff --check` ; à confirmer après exécution.
+
+**Limites**
+- La réinitialisation du mot de passe de la console via l'API Admin et l'affichage/copie dans le GUI n'ont pas été exécutés contre un vrai conteneur Keycloak ni cliqués dans le GUI réel ; seuls la connexion `kcadmin`/`admin` en lecture seule sur `servlefchr` et les tests simulés ont tourné. Après fusion, Steven doit relancer le GUI bêta (helper v46), ouvrir la carte Keycloak, cliquer sur « Afficher le mot de passe de la console » ou « Copier », puis ouvrir `http://192.168.1.65:8080` et se connecter avec `kcadmin`.
+
 ## 2026-12-20 — Console Keycloak accessible sans DNS public (interface 2.61)
 
 **Objectif** : après l'installation de Keycloak sur `servlefchr`, la console affichée par le GUI (`http://192.168.1.65:8080`) redirigeait vers `https://keycloak.mawheart.fr`, introuvable car les DNS `*.mawheart.fr` étaient retirés. Le domaine réglé (`FABSUITE_DOMAINE=mawheart.fr`) fixait `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`, donc `KC_HOSTNAME` global dans le compose Keycloak : la console et la connexion admin suivaient ce nom public, sans DNS ni reverse proxy.
