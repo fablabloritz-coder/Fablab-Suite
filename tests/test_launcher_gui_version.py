@@ -70,25 +70,25 @@ class ChoixInterfaceTest(unittest.TestCase):
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
         self.schema = int(schema.group(1))
 
-    def ecrire_cache(self, version, branch="main"):
+    def ecrire_cache(self, version, branch="main", channel=""):
         for rel in self.obligatoires + self.optionnels:
             fichier = self.cache / rel
             fichier.parent.mkdir(parents=True, exist_ok=True)
             fichier.write_text("", encoding="utf-8")
         contenu = f"interface v{version}" if version else "aucune version ici"
         (self.cache / "web" / "index.html").write_text(contenu, encoding="utf-8")
-        (self.cache / "cache-manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": self.schema,
-                    "raw_base": (
-                        "https://raw.githubusercontent.com/fablabloritz-coder/"
-                        f"Fablab-Suite/{branch}"
-                    ),
-                    "file_count": len(self.obligatoires) + len(self.optionnels),
-                }
+        manifeste = {
+            "schema_version": self.schema,
+            "raw_base": (
+                "https://raw.githubusercontent.com/fablabloritz-coder/"
+                f"Fablab-Suite/{branch}"
             ),
-            encoding="utf-8",
+            "file_count": len(self.obligatoires) + len(self.optionnels),
+        }
+        if channel:
+            manifeste["channel"] = channel
+        (self.cache / "cache-manifest.json").write_text(
+            json.dumps(manifeste), encoding="utf-8"
         )
 
     def ecrire_local(self, version, branch=""):
@@ -237,8 +237,10 @@ class ChoixInterfaceTest(unittest.TestCase):
 
     def test_copie_locale_beta_gagne_sur_cache_stable_meme_version(self):
         # Meme numero 2.58 sur les deux canaux : la copie locale beta doit
-        # gagner sur un cache stable, sinon la bêta serait masquee.
-        self.ecrire_cache("2.58", branch="main")
+        # gagner sur un cache stable, sinon la bêta serait masquee. Le cache
+        # est servi par la branche beta (pas de telechargement) mais son
+        # manifeste se dit stable : seul le canal doit trancher.
+        self.ecrire_cache("2.58", branch="beta", channel="stable")
         self.ecrire_local("2.58", branch="beta")
         resultat = self.lancer(branch="beta")
 
