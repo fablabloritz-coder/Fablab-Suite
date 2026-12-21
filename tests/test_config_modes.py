@@ -161,7 +161,7 @@ DRIVER = ROOT / "tests" / "js" / "config_modes_check.js"
 
 @unittest.skipUnless(NODE, "node introuvable : rendu JS de la configuration ignore")
 class ConfigModesRenduTest(unittest.TestCase):
-    """La fenetre reelle affiche les bons champs et ne perd aucune valeur."""
+    """La modale avancee resume les choix et renvoie au mode simple."""
 
     @classmethod
     def setUpClass(cls):
@@ -179,54 +179,36 @@ class ConfigModesRenduTest(unittest.TestCase):
             )
         cls.scenarios = json.loads(proc.stdout)["scenarios"]
 
-    def test_quatre_boutons_un_seul_actif(self):
-        fenetre = self.scenarios["domaine_compte_local"]
+    def test_resume_compte_local_sans_champ_de_saisie(self):
+        fenetre = self.scenarios["resume_local"]
+        self.assertIn("Compte admin local", fenetre["texte"])
+        self.assertIn("Exposition : domaine", fenetre["texte"])
+        self.assertIn("Domaine : mawheart.fr", fenetre["texte"])
+        self.assertEqual(fenetre["boutonsExposition"], 0)
+        self.assertEqual(fenetre["champs"], [])
+        self.assertFalse(fenetre["champDomaine"])
 
-        self.assertEqual(fenetre["boutons"], 4)
-        self.assertEqual(fenetre["actifs"], ["domaine"])
+    def test_resume_compte_pour_tout_le_monde(self):
+        fenetre = self.scenarios["resume_sso"]
+        self.assertIn("Un compte pour tout le monde", fenetre["texte"])
+        self.assertEqual(fenetre["boutonsExposition"], 0)
+        self.assertEqual(fenetre["champs"], [])
 
-    def test_le_champ_domaine_n_apparait_qu_en_mode_domaine(self):
-        fenetre = self.scenarios["bascule_exposition"]
+    def test_resume_illisible_reste_honnete(self):
+        fenetre = self.scenarios["resume_illisible"]
+        self.assertIn("non lue", fenetre["texte"])
+        self.assertIn("aucun", fenetre["texte"])
 
-        self.assertFalse(fenetre["retour_domaine"]["domaineMasque"])
-        self.assertTrue(fenetre["local"]["domaineMasque"])
-        self.assertTrue(fenetre["https_local"]["domaineMasque"])
+    def test_lien_vers_le_mode_simple(self):
+        fenetre = self.scenarios["resume_local"]
+        self.assertEqual(fenetre["lien"], "Changer dans le mode simple")
 
-    def test_un_changement_de_mode_ne_perd_aucune_valeur(self):
-        fenetre = self.scenarios["bascule_exposition"]
-
-        self.assertEqual(fenetre["local"]["domaine"], "mawheart.fr")
-        self.assertEqual(fenetre["https_local"]["domaine"], "mawheart.fr")
-        self.assertEqual(fenetre["retour_domaine"]["domaine"], "mawheart.fr")
-
-    def test_compte_local_masque_les_champs_oidc_sans_les_effacer(self):
-        fenetre = self.scenarios["bascule_connexion"]
-
-        self.assertFalse(fenetre["sso"]["oidcMasque"])
-        self.assertTrue(fenetre["local"]["oidcMasque"])
+    def test_les_autres_reglages_avances_gardent_leurs_champs(self):
+        fenetre = self.scenarios["notify"]
         self.assertEqual(
-            fenetre["retour"]["emitter"], "https://auth.exemple.org/realms/fablab"
+            fenetre["champs"],
+            ["FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL"],
         )
-
-    def test_la_cle_n_est_pas_ecrite_sans_choix_explicite(self):
-        fenetre = self.scenarios["installation_sans_cle"]
-
-        # Installation existante : le domaine renseigne vaut le mode domaine.
-        self.assertEqual(fenetre["ouverture"]["actifs"], ["domaine"])
-        self.assertFalse(fenetre["cleEnvoyee"])
-        self.assertEqual(fenetre["oidc"], "0")
-
-    def test_un_mode_clique_est_ecrit(self):
-        fenetre = self.scenarios["mode_choisi"]
-
-        self.assertEqual(fenetre["exposition"], "https-local")
-        self.assertEqual(fenetre["oidc"], "1")
-
-    def test_le_bouton_domaine_ouvre_la_fenetre_sur_le_mode_domaine(self):
-        fenetre = self.scenarios["bouton_domaine"]
-
-        self.assertEqual(fenetre["actifs"], ["domaine"])
-        self.assertFalse(fenetre["domaineMasque"])
 
 
 if __name__ == "__main__":
