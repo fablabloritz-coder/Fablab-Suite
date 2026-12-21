@@ -93,4 +93,62 @@
             });
         });
     }
+
+    /* Liste de l'Annuaire : confirmation claire avant archivage groupé.
+     * Le formulaire reste natif ; acces.js prend ensuite le relais pour la
+     * fenêtre de mot de passe administrateur si l'action est protégée. */
+    var archiveForm = document.querySelector('[data-ann-archive-form]');
+    var archiveDialog = document.getElementById('ann-archive-dialog');
+    if (archiveForm) {
+        var archiveConfirmed = false;
+        var archiveTrigger = archiveForm.querySelector('[type="submit"]');
+        var submitArchiveForm = function () {
+            try {
+                if (typeof archiveForm.requestSubmit === 'function') {
+                    archiveForm.requestSubmit();
+                } else {
+                    HTMLFormElement.prototype.submit.call(archiveForm);
+                }
+            } finally {
+                // Si la fenêtre de mot de passe est annulée, le prochain clic
+                // doit repasser par la confirmation claire d'archivage.
+                archiveConfirmed = false;
+            }
+        };
+        archiveForm.addEventListener('submit', function (event) {
+            if (event.defaultPrevented || archiveConfirmed) { return; }
+            event.preventDefault();
+            if (archiveDialog && typeof archiveDialog.showModal === 'function') {
+                archiveDialog.showModal();
+                return;
+            }
+            var message = archiveForm.getAttribute('data-ann-archive-confirm') ||
+                'Archiver ces fiches ? Aucune suppression définitive.';
+            if (window.confirm(message)) {
+                archiveConfirmed = true;
+                submitArchiveForm();
+            }
+        });
+        if (archiveDialog) {
+            var archiveCancel = archiveDialog.querySelector('[data-ann-archive-cancel]');
+            var archiveConfirm = archiveDialog.querySelector('[data-ann-archive-confirm]');
+            if (archiveCancel) {
+                archiveCancel.addEventListener('click', function () {
+                    archiveDialog.close();
+                });
+            }
+            if (archiveConfirm) {
+                archiveConfirm.addEventListener('click', function () {
+                    archiveConfirmed = true;
+                    archiveDialog.close();
+                    submitArchiveForm();
+                });
+            }
+            archiveDialog.addEventListener('close', function () {
+                if (!archiveConfirmed && archiveTrigger) {
+                    archiveTrigger.focus();
+                }
+            });
+        }
+    }
 })();

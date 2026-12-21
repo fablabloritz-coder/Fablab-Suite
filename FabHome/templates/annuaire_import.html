@@ -12,6 +12,7 @@
     'conflit': 'Conflit à trancher',
     'erreur': 'Erreur bloquante',
     'depart': 'Départ proposé en archive',
+    'ignore': 'Ignorée (caractère exclu)',
 } %}
 {% set action_badges = {
     'ajout': 'ajout',
@@ -21,10 +22,41 @@
     'conflit': 'conflit',
     'erreur': 'erreur',
     'depart': 'depart',
+    'ignore': 'inchange',
 } %}
 
 <section class="lz-admin-block ann-block">
     <h2 class="lz-admin-title">Fichier CSV</h2>
+    <form class="ann-reminder-setting ann-import-ignore" method="post"
+          action="{{ url_for('annuaire.import_csv') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="regler_ignore">
+        <label class="ann-check ann-reminder-check">
+            <input type="checkbox" name="import_ignore_actif" value="1"
+                   {% if import_ignore.actif %}checked{% endif %}>
+            <span><strong>Ignorer les fiches dont le nom ou le prénom contient ces caractères</strong></span>
+        </label>
+        <label class="ann-import-ignore-chars">
+            <span>Caractères à ignorer</span>
+            <input type="text" name="import_ignore_chars"
+                   value="{{ import_ignore.chars }}" maxlength="40"
+                   spellcheck="false" autocomplete="off"
+                   aria-label="Caractères à ignorer dans le nom ou le prénom">
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">
+            <i class="bi bi-check2" aria-hidden="true"></i>
+            Enregistrer le réglage
+        </button>
+    </form>
+    <p class="ann-hint">
+        Réglage enregistré dans l'Annuaire et appliqué à l'essai à blanc comme à l'import.
+        {% if import_ignore.actif %}
+        <strong>Actif :</strong> une fiche dont le nom ou le prénom contient l'un des caractères
+        <code>{{ import_ignore.chars }}</code> est ignorée (aucune écriture, aucun envoi vers Keycloak).
+        {% else %}
+        <strong>Désactivé :</strong> aucune fiche n'est ignorée selon son nom ou son prénom.
+        {% endif %}
+    </p>
     <div class="ann-template-bar">
         <a class="btn btn-sm btn-outline-secondary"
            href="{{ url_for('annuaire.import_template') }}" download>
@@ -99,6 +131,7 @@
         <span class="ann-chip ann-badge--depart"><strong>{{ report.counts.depart }}</strong> départ(s) en archive</span>
         <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.inchange }}</strong> inchangée(s)</span>
         <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.doublon }}</strong> doublon(s) ignoré(s)</span>
+        <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.ignore }}</strong> ligne(s) ignorée(s) (caractère exclu)</span>
         <span class="ann-chip ann-badge--conflit"><strong>{{ report.counts.conflit }}</strong> conflit(s)</span>
         <span class="ann-chip ann-badge--erreur"><strong>{{ report.counts.erreur }}</strong> erreur(s)</span>
     </div>

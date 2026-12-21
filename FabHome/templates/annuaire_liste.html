@@ -37,6 +37,13 @@
             <input type="search" name="q" value="{{ filters.q }}"
                    placeholder="Rechercher un nom, un prénom, un courriel, une classe, un compte Keycloak…">
         </label>
+        <label class="ann-search ann-search--contient">
+            <span class="visually-hidden">Nom ou prénom contient</span>
+            <i class="bi bi-funnel" aria-hidden="true"></i>
+            <input type="search" name="contient" value="{{ filters.contient }}"
+                   placeholder="Nom ou prénom contient (ex. _, #, *)"
+                   aria-label="Filtrer sur nom et prénom : contient">
+        </label>
         <label>
             <span class="visually-hidden">Type</span>
             <select name="type">
@@ -67,6 +74,55 @@
         <button class="btn btn-sm btn-primary" type="submit">Filtrer</button>
         <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">Réinitialiser</a>
     </form>
+
+    {% if archive_count %}
+    <div class="ann-bulk-archive">
+        <p>
+            <i class="bi bi-archive" aria-hidden="true"></i>
+            <strong>{{ archive_count }} fiche(s) active(s)</strong> correspond{{ 'ent' if archive_count > 1 else '' }}
+            au filtre « contient » <code>{{ filters.contient }}</code>.
+            L'archivage les passe au statut <strong>Archivé</strong>, sans les supprimer et sans rien changer dans Keycloak.
+        </p>
+        <form class="ann-inline-form" method="post"
+              action="{{ url_for('annuaire.archive_filter') }}"
+              data-ann-archive-form
+              data-ann-archive-confirm="Archiver {{ archive_count }} fiche(s) active(s) dont le nom ou le prénom contient « {{ filters.contient }} » ? Elles passent en archive, sans suppression définitive et sans changement Keycloak.">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="q" value="{{ filters.q }}">
+            <input type="hidden" name="contient" value="{{ filters.contient }}">
+            <input type="hidden" name="type" value="{{ filters.type }}">
+            <input type="hidden" name="classe" value="{{ filters.classe }}">
+            <input type="hidden" name="statut" value="{{ filters.statut }}">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">
+                <i class="bi bi-archive" aria-hidden="true"></i>
+                Archiver ces {{ archive_count }} fiche(s)
+            </button>
+        </form>
+    </div>
+    <dialog class="ann-dialog" id="ann-archive-dialog"
+            aria-labelledby="ann-archive-dialog-titre">
+        <div class="ann-dialog-box">
+            <h2 id="ann-archive-dialog-titre">Archiver {{ archive_count }} fiche(s) ?</h2>
+            <p>
+                Vous allez archiver les <strong>{{ archive_count }} fiche(s) active(s)</strong>
+                dont le nom ou le prénom contient <code>{{ filters.contient }}</code>{% if filters.q or filters.type or filters.classe or filters.statut %},
+                avec les autres filtres actifs{% endif %}.
+            </p>
+            <p>
+                Elles passent au statut <strong>Archivé</strong> :
+                <strong>aucune fiche n'est supprimée définitivement</strong>.
+                Le compte Keycloak, le profil et les droits ne changent pas ;
+                rien n'est envoyé à Keycloak.
+            </p>
+            <div class="ann-dialog-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        data-ann-archive-cancel>Annuler</button>
+                <button type="button" class="btn btn-sm btn-danger"
+                        data-ann-archive-confirm>Archiver {{ archive_count }} fiche(s)</button>
+            </div>
+        </div>
+    </dialog>
+    {% endif %}
 
     <p class="ann-note">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
@@ -125,7 +181,7 @@
     <div class="ann-empty">
         <i class="bi bi-journal-address" aria-hidden="true"></i>
         <p><strong>Aucune fiche</strong> ne correspond à cette recherche.</p>
-        {% if not filters.q and not filters.type and not filters.classe and not filters.statut %}
+        {% if not filters.q and not filters.contient and not filters.type and not filters.classe and not filters.statut %}
         <p>Ajoutez une personne à la main ou importez un fichier CSV pour commencer.</p>
         {% endif %}
     </div>

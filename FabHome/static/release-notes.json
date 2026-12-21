@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "1.55.0",
+      "date": "2026-12-21",
+      "title": "Annuaire : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré",
+      "notes": [
+        "Annuaire FabHome : la fenêtre de mot de passe administrateur s'ouvre de nouveau depuis les pages de l'Annuaire (fiche, liste, import), y compris pour rattacher ou détacher un compte Keycloak ; la protection reste active et la session du poste n'est pas coupée.",
+        "Liste de l'Annuaire : champ de filtre « contient » sur le nom et le prénom, littéral (les caractères _, # et * ne sont pas des jokers), avec archivage groupé des fiches actives du filtre après une confirmation claire.",
+        "Archivage seulement : les fiches passent au statut Archivé sans suppression définitive ; le compte Keycloak, le profil et les droits ne changent pas et rien n'est envoyé à Keycloak.",
+        "Import CSV/Pronote : réglage GUI « Ignorer les fiches dont le nom ou le prénom contient ces caractères » (défaut _#* activé), modifiable et enregistré dans l'Annuaire ; les lignes exclues sont comptées et listées, sans écriture, et ne provoquent pas de départ en archive.",
+        "Tests : filtre littéral _, # et *, archivage groupé limité aux fiches affichées, conservation du profil et du compte Keycloak, réglage d'import persistant, fenêtre de mot de passe sur les pages Annuaire ; capture navigateur locale de la fenêtre, du filtre et de la confirmation."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.55.0"
+    },
+    {
       "version": "1.54.0",
       "date": "2026-12-21",
       "title": "Annuaire : import Pronote avec clé Pronote et date de naissance",
