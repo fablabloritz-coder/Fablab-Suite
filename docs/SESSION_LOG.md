@@ -4,6 +4,21 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Convertisseur d'exports Pronote vers l'Annuaire (script racine ; versions apps inchangées)
+
+**Objectif** : convertir les exports Pronote du lycée (élèves, professeurs, personnels) au format d'import de l'Annuaire FabHome sur la bêta, sans rien importer ni modifier de base.
+
+**Fait**
+- `scripts/pronote_annuaire.py` : convertisseur autonome (stdlib) qui repère les colonnes par leur nom (ordre libre, en-tête sur 1 ou 2 lignes, sous-colonnes `Fonction` / `Libellé` / `Genre`, guillemets Pronote), gère UTF-8 BOM, UTF-8, cp1252, latin-1, UTF-16 et les séparateurs `;`, tabulation, `,`. Sortie 12 colonnes (`id` à `note` + `pronote_id` + `date_naissance` en ISO), `;` en UTF-8 BOM, plus un rapport JSON chiffré sans aucune donnée nominative. Conserve les lignes sans `pronote_id`, vide et compte les classes qui contiennent une date, recopie le libellé de fonction des personnels dans la note, reconnaît les lignes d'élèves ajoutées dans l'export Personnels et les dédoublonne par `pronote_id`.
+- `tests/test_pronote_annuaire.py` : 12 tests avec fichiers factices (encodages, séparateurs, en-têtes 1/2 lignes, colonnes réordonnées, classes date, lignes d'élèves dans Personnels, doublons, sans `pronote_id`, absence de donnée dans le rapport, CLI).
+- Conversion sur la bêta : `~/export-pronote/annuaire-import.csv` (3029 lignes : 2581 Élève, 292 Enseignant, 156 Personnel) et `~/export-pronote/rapport-annuaire.json` ; exports bruts copiés puis effacés du PC.
+- Constats sur les exports : colonnes `Identifiant PRONOTE-ENT` et `Né(e) le` présentes ; 3029 lignes avec identifiant Pronote, 0 sans ; dates de naissance 2575 élèves et 172 enseignants, aucune colonne date pour les personnels ; classes 1810 élèves (73 libellés distincts), 105 classes remplacées par une date vidées, 666 classes vides ; 2424 lignes d'élèves identiques dans l'export Personnels dédoublonnées ; 11 groupes même nom+prénom (6 paires d'élèves, 5 paires Enseignant/Personnel), 0 doublon nom+prénom+date renseignée ; 4 adresses partagées (8 lignes) ; 45 prénoms vides ; 25 noms d'enseignants commençant par `_`.
+- Non fait (étape suivante) : `annuaire_humains` n'a pas encore `pronote_id` ni `date_naissance` ; l'import Annuaire actuel refuse ces colonnes, associe par `id` seulement et réécrirait `acces` ; l'Annuaire bêta contient 0 fiche.
+
+**Vérifié** : les 12 tests ciblés passent, `py_compile`, `ruff check` ; rapport et CSV contrôlés sur la bêta (3029 lignes, 12 colonnes, 0 doublon d'identifiant Pronote).
+
+**Prochaine action** : ajouter `pronote_id` et `date_naissance` à `annuaire_humains` et à l'import CSV, puis faire un essai à blanc avant tout import réel.
+
 ## 2026-12-21 — Refonte du GUI : 7 vues, mode simple en 3 étapes, bouton unique connexion (interface v2.66 ; versions apps inchangées)
 
 **Objectif** : implémenter dans le vrai lanceur la refonte validée par Steven (PR #462, `docs/REFONTE_GUI_SSO.md`) : mode avancé à 7 vues rangées, mode simple sans jargon avec un seul bouton qui prépare la suite, le service de connexion, les applications et le premier compte.
