@@ -1,5 +1,34 @@
 # Canal beta FabLab Suite
 
+## Bascule stable ↔ bêta (interface v2.68)
+
+Le mode simple choisit d'abord la version (STABLE ou BÊTA) : les réglages
+(domaine, exposition, connexion) vont dans son propre environnement, jamais
+celui de l'autre. Le domaine bêta proposé est `beta.mawheart.fr` (cinq noms
+`*.beta.mawheart.fr`), DNS `*.beta.mawheart.fr` et routes NPM restant manuels.
+
+La bascule `simple_switch` / `fabsuite_bascule.py` est non destructive : une
+seule version tourne (5 conteneurs + Caddy éventuel), l'autre est arrêtée et
+conservée. Elle sauvegarde les deux versions, arrête la source et la cible,
+copie les bases par sauvegarde SQLite et les uploads/icônes dans le sens
+source → cible (stable → bêta ou bêta → stable), réécrit les URL FabHome vers
+les ports cibles, démarre la cible et contrôle les cinq apps, l'intégrité, les
+compteurs de tables et le marqueur `~/fabsuite-active-channel`. Un numéro de
+schéma plus récent n'est pas un refus : si la source est plus récente que le
+code cible, la structure copiée est comparée à celle que la cible savait lire
+et écrire ; une colonne ou une table en plus est ignorée. Seule une vraie
+incompatibilité (colonne renommée/supprimée, type changé, champ obligatoire
+ajouté sans défaut, table découpée) ou un échec de contrôle déclenche le
+rollback : arrêt cible, restauration de ses données d'avant, relance de la
+source, avec un message qui nomme l'app et la raison. Keycloak reste partagé
+(`~/fablab-suite/keycloak`, realm `fabsuite`).
+
+Pour un premier essai en local (sans DNS ni NPM), choisir une exposition
+locale (« Local (ce serveur seulement) » ou « Réseau, sans chiffrement ») et
+le compte admin local ou le SSO : aucun domaine n'est demandé ni conservé
+pour cette version. Le champ domaine et l'aperçu `beta.mawheart.fr` /
+`*.beta.mawheart.fr` restent disponibles quand « Nom de domaine » est choisi.
+
 Installer une version beta **a cote** du stable, sans jamais toucher au stable.
 Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), vue **Canal beta**
 du menu lateral.

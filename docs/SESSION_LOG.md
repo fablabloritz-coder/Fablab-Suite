@@ -4,6 +4,42 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Bascule : schéma plus récent accepté + parcours local sans domaine (interface v2.68)
+
+**Fait**
+- `fabsuite_bascule.py` : plus de refus sur le seul numéro de schéma. Si la source est plus récente que le code cible, la structure copiée est comparée à celle que la cible savait lire/écrire (`structure_base`, `compatibilite_structure`) : colonnes et tables en plus acceptées ; colonne renommée/supprimée, type changé, colonne `NOT NULL` sans défaut ajoutée ou table découpée refusés après démarrage, avec rollback automatique et message nommant l'app et la raison. La copie se fait toujours de la source vers la cible (stable → bêta ou bêta → stable).
+- `fabsuite_ssh_gui.py` : en exposition `local`, `local-only` ou `https-local`, le worker efface `FABSUITE_DOMAINE` de l'environnement de la version choisie (aucun DNS/NPM requis) ; le champ domaine et l'aperçu `beta.mawheart.fr` / `*.beta.mawheart.fr` restent dans le mode simple quand « Nom de domaine » est choisi.
+- Tests : `tests/test_bascule.py` (schéma 9 lisible → bascule réussie, structure incompatible à numéro égal ou supérieur → rollback + message, cas colonne/type/obligatoire/table) ; `tests/test_simple_setup.py` et `tests/js/simple_setup_check.js` (parcours local bêta compte local et SSO, sans domaine). Captures `docs/captures/simple-v268/05-beta-local-sans-domaine.png` (adresses http locales visibles).
+- Passe de code review : contrôle structurel appliqué dès qu'une base cible d'avant existe (même numéro de schéma), colonne existante devenue obligatoire refusée. Limite connue : une cible neuve sans base d'avant n'a pas de structure de référence, les contrôles apps/intégrité/compteurs s'appliquent seuls.
+- Docs mises à jour : `README.md`, `docs/CANAL_BETA.md`, `docs/MODES-INSTALLATION.md`.
+
+**Vérifié**
+- Tests ciblés bascule/mode simple/pilote JS, `py_compile`, `node --check`, `ruff check`, `git diff --check` ; capture Playwright synthétique locale regardée. Passe de code review effectuée. Aucune action réelle sur servlefchr, DNS, NPM ou Keycloak : bêta 1.55.1 et 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle et parcours local réel sur serveur : non exécutés. Mobile non vérifié.
+
+**Prochaine action** : Steven teste la bascule en local (exposition locale, SSO ou compte local) sans DNS ni NPM.
+
+## 2026-12-21 — Mode simple par version + bascule stable ↔ bêta (interface v2.68)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `simple_plan(canal)` et `simple_install_update(exposition, connexion, canal, domaine)` ciblent l'environnement, le dossier, les conteneurs et le script de la version choisie (`~/fabsuite-installer/fabsuite-ubuntu.env` pour la stable, `~/fablab-suite-beta/.env` pour la bêta). Défaut = version active. `health_save_env(values, canal)` écrit dans le bon env. Le SSO bêta appelle `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file ~/fablab-suite-beta/.env app-env` sans retirer les URL stable. `simple_switch(canal)` et son worker lancent la bascule.
+- `fabsuite_bascule.py` (nouveau) : preflight lecture seule (dossiers, schémas source/cible, intégrité), refus avant tout arrêt si source > cible, sauvegardes des deux versions, arrêt source, copie SQLite `.backup` + uploads/icônes, réécriture URL FabHome, démarrage cible, contrôles (apps/manifeste, intégrité, compteurs, marqueur) et rollback (arrêt cible, restauration de ses données, relance source).
+- `fabsuite_beta.py` : `fusionner_env_beta()` conserve domaine/exposition/SSO/TLS de la bêta lors d'une mise à jour.
+- `web/` : sélecteur STABLE/BÊTA avec cartes installée/active, rappel « Les réglages suivants s'appliquent à : … », champ domaine validé et prévisualisé (DNS/NPM manuels expliqués), bouton unique « Appliquer à la stable/bêta », section et confirmation de bascule, simplification du mode avancé (onglet Bêta en lecture + lien, plus de saisie domaine/SSO dans la modale, boutons de réparation conservés). Interface v2.68.
+- `run_fabsuite_ssh.ps1` : `fabsuite_bascule.py` dans le cache, schéma 64.
+- Tests : `tests/test_bascule.py` (schémas, refus, copie WAL, rollback, fusion env), `tests/test_simple_setup.py` (par version, domaine, isolement, Keycloak bêta, bascule), pilote JS étendu.
+
+**Vérifié**
+- `py_compile`, `node --check`, `ruff check` OK ; tests simples/bascule/cache/GUI/Keycloak/refonte ciblés OK (hors tests shell WSL et tags absents locaux, préexistants).
+- Captures Playwright synthétiques `docs/captures/simple-v268/` : sélecteur stable, bêta avec rappel/domaine/aperçu, confirmation de bascule, résultat. Aucune action sur servlefchr : bêta 1.55.1 et ses 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle, DNS/NPM et Keycloak sur servlefchr : non exécutés (à faire à la main par Steven après validation). Mobile non vérifié. Les tests shell/`bash` locaux échouent sous Windows (WSL sans distribution), préexistant.
+
+**Prochaine action** : Steven valide les six choix (domaine bêta, Keycloak partagé, refus de schéma, une seule version active, copie après sauvegarde, DNS/NPM manuels), puis teste une bascule réelle.
+
 ## 2026-12-21 — Annuaire FabHome : bouton d'archivage des fiches affichées visible au-dessus de la liste (FabHome 1.55.1, bêta uniquement)
 
 **Objectif** : corriger le retour de Steven sur la bêta 1.55.0 — après le filtre « contient », aucune option d'archivage évidente depuis l'Annuaire. Le contrôle existait dans le HTML mais c'était un petit bouton gris placé loin de la liste.

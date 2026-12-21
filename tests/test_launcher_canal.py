@@ -52,7 +52,7 @@ def ecrire_cache(dossier, canal, version="2.59", contenu=None, empreinte=None):
     ):
         (base / rel).write_text("", encoding="utf-8")
     manifeste = {
-        "schema_version": 62,
+        "schema_version": 64,
         "raw_base": (
             "https://raw.githubusercontent.com/fablabloritz-coder/"
             f"Fablab-Suite/{'beta' if canal == 'beta' else 'main'}"
@@ -324,7 +324,7 @@ class CacheEtReparationTest(unittest.TestCase):
             self.assertTrue(ancien["needs_repair"])
             self.assertEqual(ancien["reason"], "schema")
 
-            donnees["schema_version"] = 62
+            donnees["schema_version"] = 64
             manifeste.write_text(json.dumps(donnees), encoding="utf-8")
             (Path(dossier) / "fabsuite_ssh_gui.py").unlink()
             incomplet = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")

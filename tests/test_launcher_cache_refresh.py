@@ -152,7 +152,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         )
 
     def test_presence_pwsh_et_script(self):
-        self.assertIn("$cacheSchemaVersion = 63", self.script_text)
+        self.assertIn("$cacheSchemaVersion = 64", self.script_text)
         self.assertIn("[switch]$RefreshOnly", self.script_text)
         self.assertIn("if ($RefreshOnly)", self.script_text)
 
@@ -160,7 +160,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         resultat = self.lancer("main")
         self.assertIn("Mise a jour du cache GUI", resultat.stdout)
         manifeste = self.manifeste()
-        self.assertEqual(manifeste["schema_version"], 63)
+        self.assertEqual(manifeste["schema_version"], 64)
         self.assertEqual(manifeste["channel"], "stable")
         self.assertEqual(manifeste["version"], "2.58")
         self.assertEqual(manifeste["raw_base"], self.base("main"))
@@ -236,7 +236,7 @@ class RafraichissementCacheTest(unittest.TestCase):
             chemin.read_text(encoding="utf-8"),
             "beta:keycloak/docker-compose.keycloak.yml\n",
         )
-        self.assertEqual(self.manifeste()["schema_version"], 63)
+        self.assertEqual(self.manifeste()["schema_version"], 64)
         self.assertEqual(self.manifeste()["file_count"], len(self.fichiers))
 
     def test_raccourci_scriptblock_accepte_le_lanceur_sans_bom(self):
@@ -273,7 +273,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         self.assertTrue(
             (self.cache / "keycloak" / "docker-compose.keycloak.yml").is_file()
         )
-        self.assertEqual(self.manifeste()["schema_version"], 63)
+        self.assertEqual(self.manifeste()["schema_version"], 64)
 
     @unittest.skipIf(os.name == "nt", "script python factice POSIX")
     def test_code_retour_python_non_nul_affiche_erreur_sans_pause(self):

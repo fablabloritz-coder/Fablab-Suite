@@ -2172,7 +2172,69 @@ function simpleNewestChannel() {
   return "differ";
 }
 
+function renderSimpleCanalCards() {
+  ["stable", "beta"].forEach(canal => {
+    const suffixe = canal === "beta" ? "Beta" : "Stable";
+    const info = simpleChannels && simpleChannels[canal];
+    const active = Boolean(simpleChannels && simpleChannels.active === canal);
+    const carte = document.getElementById("simpleCanalCard-" + canal);
+    if (carte) {
+      carte.classList.toggle("simple-canal-card--active", active);
+      carte.classList.toggle("simple-canal-card--chosen", simpleChoixCanal() === canal);
+    }
+    const badge = document.getElementById("simpleCanal" + suffixe + "Badge");
+    if (badge) {
+      badge.textContent = info ? (active ? "active en ce moment" : "installée") : "non lue";
+      badge.className =
+        "simple-canal-badge" +
+        (active ? " simple-canal-badge--active" : "") +
+        (!info ? " simple-canal-badge--unread" : "");
+    }
+    const etat = document.getElementById("simpleCanal" + suffixe + "Etat");
+    if (etat) {
+      if (!info) etat.textContent = "Installée : non lue";
+      else if (!info.installed) etat.textContent = "Non installée";
+      else etat.textContent = active ? "Installée et active" : "Installée, arrêtée";
+    }
+    const version = document.getElementById("simpleCanal" + suffixe + "Version");
+    if (version) {
+      if (!info) version.textContent = "Version non lue";
+      else if (!info.installed) version.textContent = "Version : aucune";
+      else {
+        const noms = {
+          fabhome: "FabHome",
+          fabtrack: "Fabtrack",
+          pretgo: "PretGo",
+          fabboard: "FabBoard",
+          fabinventory: "FabInventory",
+        };
+        const versions = info.versions || {};
+        const apps = Object.keys(noms)
+          .filter(id => versions[id])
+          .map(id => `${noms[id]} ${versions[id]}`);
+        const morceaux = [];
+        if (apps.length) morceaux.push(apps.join(" · "));
+        else if (info.version) morceaux.push("version " + info.version);
+        if (info.commit) morceaux.push(info.commit);
+        if (info.date) morceaux.push(info.date);
+        version.textContent = morceaux.length ? morceaux.join(" · ") : "Version non lue";
+      }
+    }
+  });
+  const rappel = document.getElementById("simpleTargetReminder");
+  if (rappel) {
+    const canal = simpleChoixCanal();
+    rappel.innerHTML = "";
+    rappel.appendChild(document.createTextNode("Les réglages suivants s'appliquent à : "));
+    const fort = document.createElement("strong");
+    fort.textContent = simpleNomCanal(canal);
+    rappel.appendChild(fort);
+    rappel.className = "simple-target-reminder simple-target-reminder--" + canal;
+  }
+}
+
 function renderSimpleVersions() {
+  renderSimpleCanalCards();
   const texteActif = document.getElementById("simpleActiveText");
   const point = document.getElementById("simpleActiveDot");
   const compare = document.getElementById("simpleCompare");
@@ -3349,6 +3411,39 @@ let simplePlanLoaded = false;
 let simpleChoixTouche = false;
 let simpleRunning = false;
 let simpleProgressSeen = [];
+let simpleCanalChoisi = "";
+
+function simpleNomCanal(canal) {
+  return canal === "beta" ? "BÊTA" : "STABLE";
+}
+
+function simpleLibelleCanal(canal) {
+  return canal === "beta" ? "la bêta" : "la stable";
+}
+
+function simpleChoixCanal() {
+  const beta = document.getElementById("simpleCanalBeta");
+  const stable = document.getElementById("simpleCanalStable");
+  if (beta && beta.checked) return "beta";
+  if (stable && stable.checked) return "stable";
+  if (simpleCanalChoisi) return simpleCanalChoisi;
+  if (simplePlan && simplePlan.ok && simplePlan.canal) return simplePlan.canal;
+  return simpleChannels && simpleChannels.active === "beta" ? "beta" : "stable";
+}
+
+function simpleSetCanal(canal) {
+  const valeur = canal === "beta" ? "beta" : "stable";
+  simpleCanalChoisi = valeur;
+  const beta = document.getElementById("simpleCanalBeta");
+  const stable = document.getElementById("simpleCanalStable");
+  if (beta) beta.checked = valeur === "beta";
+  if (stable) stable.checked = valeur === "stable";
+}
+
+function simpleChoixDomaine() {
+  const entree = document.getElementById("simpleDomaine");
+  return entree ? String(entree.value || "").trim() : "";
+}
 
 function simpleChoixExposition() {
   const trouve = Object.keys(SIMPLE_EXPOSITION_IDS).find(valeur => {
@@ -3382,9 +3477,14 @@ function simpleSetChoix(exposition, connexion) {
 
 function simpleChoixChanges(plan) {
   if (!plan || !plan.ok) return false;
+  const domaineChange =
+    simpleChoixExposition() === "domaine" &&
+    simpleChoixDomaine() !== String(plan.domaine || "").trim();
   return (
     simpleChoixExposition() !== plan.exposition ||
-    simpleChoixConnexion() !== plan.connexion
+    simpleChoixConnexion() !== plan.connexion ||
+    domaineChange ||
+    simpleChoixCanal() !== (plan.canal || "stable")
   );
 }
 
@@ -3454,59 +3554,120 @@ function renderSimpleReadiness() {
   });
 }
 
+function renderSimpleDomaine(estBeta) {
+  const bloc = document.getElementById("simpleDomaineBloc");
+  if (!bloc) return;
+  const visible = simpleChoixExposition() === "domaine";
+  bloc.classList.toggle("d-none", !visible);
+  const aideBeta = document.getElementById("simpleDomaineAideBeta");
+  if (aideBeta) aideBeta.classList.toggle("d-none", !estBeta);
+  const entree = document.getElementById("simpleDomaine");
+  if (entree) {
+    entree.placeholder = estBeta ? "beta.mawheart.fr" : "mawheart.fr";
+  }
+  const saisie = simpleChoixDomaine();
+  const erreur = saisie ? domaineErreur(saisie) : "";
+  const zoneErreur = document.getElementById("simpleDomaineErreur");
+  if (zoneErreur) {
+    zoneErreur.textContent = erreur || "";
+    zoneErreur.classList.toggle("d-none", !erreur);
+  }
+  const apercu = document.getElementById("simpleDomaineApercu");
+  if (apercu) {
+    apercu.innerHTML = "";
+    if (visible && saisie && !erreur) {
+      domaineAdresses(domaineNormalise(saisie)).forEach(([nom, url]) => {
+        const ligne = document.createElement("div");
+        ligne.className = "simple-domain-line";
+        ligne.textContent = `${nom} : ${url}`;
+        apercu.appendChild(ligne);
+      });
+    }
+  }
+}
+
+function renderSimpleSwitch(canal, estBeta, connecte) {
+  const bloc = document.getElementById("simpleSwitch");
+  if (!bloc) return;
+  const plan = simplePlan;
+  const actif = plan && plan.ok ? plan.active || "" : "";
+  const montre = Boolean(
+    connecte && plan && plan.ok && plan.installed && actif && actif !== canal
+  );
+  bloc.classList.toggle("d-none", !montre);
+  if (!montre) return;
+  const texte = document.getElementById("simpleSwitchText");
+  if (texte) {
+    texte.textContent = estBeta
+      ? "La bêta est installée mais ce n'est pas elle qui tourne en ce moment. Tu peux basculer sur la bêta : la stable sera arrêtée et conservée."
+      : "La bêta tourne en ce moment. Tu peux revenir à la stable : la bêta sera arrêtée et conservée.";
+  }
+  const bouton = document.getElementById("simpleSwitchButton");
+  if (bouton) {
+    bouton.textContent = estBeta ? "Basculer sur la bêta" : "Revenir à la stable";
+    bouton.dataset.canal = canal;
+  }
+}
+
 function renderSimpleSetup() {
   const bouton = document.getElementById("simpleInstallUpdate");
   const note = document.getElementById("simpleSetupNote");
   const hint = document.getElementById("simpleRunHint");
   const ssoTexte = document.getElementById("simpleSsoText");
   const plan = simplePlan;
+  const canal = simpleChoixCanal();
+  const estBeta = canal === "beta";
+  const nomCanal = simpleNomCanal(canal);
+  const libelleCanal = simpleLibelleCanal(canal);
   const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
   const sso = simpleChoixConnexion() === "sso";
   const pret = simpleConnexionPrete(plan);
+  renderSimpleCanalCards();
+  renderSimpleDomaine(estBeta);
+  renderSimpleSwitch(canal, estBeta, connecte);
+  // Le certificat HTTPS local est réservé à la stable.
+  const httpsLocal = document.getElementById("simpleExpoHttpsLocal");
+  if (httpsLocal) {
+    httpsLocal.disabled = estBeta;
+    if (estBeta && httpsLocal.checked) {
+      const domaine = document.getElementById("simpleExpoDomaine");
+      if (domaine) domaine.checked = true;
+    }
+  }
 
   if (ssoTexte) {
     ssoTexte.textContent =
       "Une seule connexion pour les cinq applications. Le premier compte est créé automatiquement, et le compte admin local reste l'issue de secours.";
   }
 
-  let libelle = sso
-    ? "\u2B07 Installer et préparer la connexion"
-    : "Installer / Mettre à jour";
+  const nomBouton = estBeta ? "la bêta" : "la stable";
+  let libelle = `\u2B07 Appliquer à ${nomBouton}`;
   let actif = false;
   let texteHint = "";
+  const updateDispo = Boolean(plan && plan.ok && (plan.update_available || plan.remote_error));
   if (simpleRunning) {
-    libelle = "Installation en cours…";
+    libelle = "Application en cours…";
   } else if (!connecte) {
-    libelle = sso ? "\u2B07 Installer et préparer la connexion" : "Installer / Mettre à jour";
-  } else if (sso) {
-    if (!plan.installed) {
-      libelle = "\u2B07 Installer et préparer la connexion";
-      actif = true;
-      texteHint = "Les applications vont redémarrer, comptez une minute.";
-    } else if (plan.update_available || plan.remote_error) {
-      libelle = "Mettre à jour et préparer la connexion";
-      actif = true;
-      texteHint = "Les applications vont redémarrer, comptez une minute.";
-    } else if (simpleChoixChanges(plan) || !pret) {
-      libelle = "Préparer la connexion";
-      actif = true;
-      texteHint = "Les applications vont redémarrer, comptez une minute.";
-    } else {
-      libelle = "\u2713 Tout est prêt";
-      texteHint = "La connexion et le premier compte sont prêts.";
-    }
+    libelle = `\u2B07 Appliquer à ${nomBouton}`;
   } else if (!plan.installed) {
-    libelle = "Installer la suite";
+    libelle = estBeta ? "\u2B07 Installer la bêta" : "\u2B07 Installer la suite";
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
-  } else if (plan.update_available || plan.remote_error) {
-    libelle = "Mettre à jour la suite";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (updateDispo) {
+    libelle = estBeta ? "Mettre à jour la bêta" : "Mettre à jour la suite";
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (sso && !pret) {
+    libelle = `Appliquer à ${nomBouton}`;
+    actif = true;
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
   } else if (simpleChoixChanges(plan)) {
-    libelle = "Appliquer les choix";
+    libelle = `Appliquer à ${nomBouton}`;
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (sso) {
+    libelle = "\u2713 Tout est prêt";
+    texteHint = "La connexion et le premier compte sont prêts.";
   } else {
     libelle = "Tout est à jour";
   }
@@ -3525,14 +3686,16 @@ function renderSimpleSetup() {
       texte = "L'état du serveur n'a pas pu être lu. Réessaie dans un instant.";
       ko = true;
     } else if (!plan.installed) {
-      texte = "Rien n'est encore installé sur ce serveur.";
+      texte = estBeta
+        ? "La bêta n'est pas encore installée sur ce serveur."
+        : "Rien n'est encore installé sur ce serveur.";
     } else if (plan.update_available) {
       texte = "Une version plus récente est disponible.";
     } else if (plan.remote_error) {
       texte = "La version distante n'a pas pu être vérifiée : tu peux quand même mettre à jour.";
       ko = true;
     } else {
-      texte = "La suite est à jour.";
+      texte = estBeta ? "La bêta est à jour." : "La suite est à jour.";
     }
     if (plan && plan.ok && plan.state_mismatch && plan.state_mismatch_message) {
       texte += " " + plan.state_mismatch_message;
@@ -3556,14 +3719,52 @@ async function refreshSimpleSetup() {
     renderSimpleSetup();
     return;
   }
+  // Sans choix explicite, le backend renvoie la version active : c'est elle
+  // qui devient le choix par défaut dans les cartes.
+  const canalDemande = simpleCanalChoisi;
   try {
-    simplePlan = await eel.simple_plan()();
+    simplePlan = await eel.simple_plan(canalDemande)();
   } catch (e) {
     simplePlan = { error: String(e) };
   }
-  if (simplePlan && simplePlan.ok && !simplePlanLoaded && !simpleChoixTouche) {
-    simpleSetChoix(simplePlan.exposition, simpleConnexionSuggeree(simplePlan));
-    simplePlanLoaded = true;
+  if (simplePlan && simplePlan.ok) {
+    if (!simpleCanalChoisi && simplePlan.canal) {
+      simpleSetCanal(simplePlan.canal);
+    }
+    const canal = simplePlan.canal || simpleChoixCanal();
+    if (simplePlan.channels) {
+      const lire = nom => {
+        const info = simplePlan.channels[nom] || {};
+        const ancien = simpleChannels && simpleChannels[nom] ? simpleChannels[nom] : {};
+        return {
+          installed: Boolean(info.installed),
+          active: Boolean(info.active),
+          commit: info.commit || "",
+          date: info.date || "",
+          version: info.version || "",
+          versions: info.versions || {},
+          localSeulement: ancien.localSeulement || 0,
+        };
+      };
+      simpleChannels = {
+        active: simplePlan.active || simplePlan.actif || "stable",
+        stable: lire("stable"),
+        beta: lire("beta"),
+      };
+      renderSimpleVersions();
+    }
+    if (!simplePlanLoaded && !simpleChoixTouche) {
+      let expo = simplePlan.exposition;
+      let conn = simpleConnexionSuggeree(simplePlan);
+      if (canal === "beta" && expo === "https-local") expo = "domaine";
+      simpleSetChoix(expo, conn);
+      const entree = document.getElementById("simpleDomaine");
+      if (entree) {
+        const enregistre = String(simplePlan.domaine || "").trim();
+        entree.value = enregistre || (canal === "beta" ? "beta.mawheart.fr" : "");
+      }
+      simplePlanLoaded = true;
+    }
   }
   renderSimpleSetup();
   renderSimpleAddresses();
@@ -3855,6 +4056,24 @@ async function runSimpleInstallUpdate() {
   if (simpleRunning) return;
   const exposition = simpleChoixExposition();
   const connexion = simpleChoixConnexion();
+  const canal = simpleChoixCanal();
+  const estBeta = canal === "beta";
+  const nomCanal = simpleNomCanal(canal);
+  const domaine = exposition === "domaine" ? simpleChoixDomaine() : "";
+  if (exposition === "domaine" && !domaine) {
+    const zone = document.getElementById("simpleDomaineErreur");
+    const entree = document.getElementById("simpleDomaine");
+    if (zone) {
+      zone.textContent = "Écris le nom de domaine public, par exemple mawheart.fr ou beta.mawheart.fr.";
+      zone.classList.remove("d-none");
+    }
+    if (entree && entree.focus) entree.focus();
+    return;
+  }
+  if (exposition === "domaine" && domaine && domaineErreur(domaine)) {
+    renderSimpleDomaine(estBeta);
+    return;
+  }
   const plan = simplePlan;
   const vaRedemarrer =
     !plan ||
@@ -3864,9 +4083,10 @@ async function runSimpleInstallUpdate() {
     simpleChoixChanges(plan) ||
     (connexion === "sso" && !simpleConnexionPrete(plan));
   if (vaRedemarrer) {
+    const cible = estBeta ? "la bêta" : "la stable";
     const message = connexion === "sso"
-      ? "La suite installe et branche le service de connexion, prépare le premier compte, puis redémarre les applications (une minute).\n\nContinuer ?"
-      : "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?";
+      ? `Les réglages s'appliquent à ${cible} uniquement. Le service de connexion est préparé, puis les applications de ${cible} redémarrent (une minute).\n\nContinuer ?`
+      : `Les réglages s'appliquent à ${cible} uniquement. Comptez une minute : personne ne pourra s'en servir pendant ce temps. L'autre version n'est pas modifiée.\n\nContinuer ?`;
     const ok = await confirmDialog("Les applications vont redémarrer", message);
     if (!ok) return;
   }
@@ -3881,7 +4101,7 @@ async function runSimpleInstallUpdate() {
   renderSimpleSetup();
 
   try {
-    const reponse = await eel.simple_install_update(exposition, connexion)();
+    const reponse = await eel.simple_install_update(exposition, connexion, canal, domaine)();
     if (reponse && reponse.ok === false) {
       simpleRunning = false;
       afficherSimpleResultat(reponse);
@@ -3897,6 +4117,53 @@ async function runSimpleInstallUpdate() {
     });
     renderSimpleSetup();
   }
+}
+
+async function runSimpleSwitch() {
+  if (simpleRunning) return;
+  const cible = simpleChoixCanal();
+  const versBeta = cible === "beta";
+  const message = versBeta
+    ? "La stable va être sauvegardée puis arrêtée, ses données copiées vers la bêta, et la bêta démarrera. La stable est conservée : tu pourras revenir.\n\nBasculer sur la bêta ?"
+    : "La bêta va être sauvegardée puis arrêtée, ses données copiées vers la stable, et la stable démarrera. La bêta est conservée : tu pourras revenir.\n\nRevenir à la stable ?";
+  const ok = await confirmDialog(
+    versBeta ? "Basculer sur la bêta" : "Revenir à la stable",
+    message
+  );
+  if (!ok) return;
+  simpleRunning = true;
+  simpleProgressSeen = [];
+  const liste = document.getElementById("simpleProgressSteps");
+  if (liste) liste.innerHTML = "";
+  const resultat = document.getElementById("simpleResult");
+  if (resultat) resultat.classList.add("d-none");
+  afficherSimpleProgress({ pourcentage: 0, texte: "Préparation de la bascule…", etape: "depart" });
+  renderSimpleSetup();
+  try {
+    const reponse = await eel.simple_switch(cible)();
+    if (reponse && reponse.ok === false) {
+      simpleRunning = false;
+      afficherSimpleResultat(reponse);
+      renderSimpleSetup();
+    }
+  } catch (e) {
+    simpleRunning = false;
+    afficherSimpleResultat({
+      ok: false,
+      titre: "La bascule n'a pas pu démarrer",
+      message: "Le centre de contrôle n'a pas répondu.",
+      action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+    });
+    renderSimpleSetup();
+  }
+}
+
+function ouvrirReglagesModeSimple(cible) {
+  setInterfaceMode(false, true);
+  setTimeout(() => {
+    const bloc = document.getElementById(cible || "simpleSetup");
+    if (bloc && bloc.scrollIntoView) bloc.scrollIntoView({ block: "start" });
+  }, 50);
 }
 
 eel.expose(simple_progress);
@@ -5545,19 +5812,42 @@ function openHealthConfig(mode, options) {
   expositionTouched = false;
 
   if (config.modes) {
-    appendModeChooser(zone);
-    appendCustomTlsField(zone);
+    // Le choix de la connexion, de l'exposition et du domaine se fait
+    // désormais dans le mode simple, par version. Ici : résumé en lecture et
+    // lien vers le mode simple ; les réparations restent en mode avancé.
+    const resume = document.createElement("div");
+    resume.className = "health-config-field";
+    resume.id = "healthConfigSimpleSummary";
+    const titre = document.createElement("div");
+    titre.className = "health-config-key";
+    const etat = lastHealthReport && !lastHealthReport.env_error ? lastHealthReport : null;
+    const lignes = [];
+    lignes.push("Connexion : " + (etat && etat.oidc_enabled ? "Un compte pour tout le monde" : "Compte admin local"));
+    lignes.push("Exposition : " + ((etat && etat.exposition) || "non lue"));
+    lignes.push("Domaine : " + ((etat && etat.domaine) || "aucun"));
+    titre.textContent = lignes.join(" · ");
+    const lien = document.createElement("button");
+    lien.type = "button";
+    lien.className = "btn btn-outline-primary btn-sm mt-2";
+    lien.id = "healthConfigGoSimple";
+    lien.textContent = "Changer dans le mode simple";
+    lien.addEventListener("click", () => {
+      const modale = document.getElementById("healthConfigModal");
+      if (modale && bootstrap.Modal) {
+        const instance = bootstrap.Modal.getInstance(modale);
+        if (instance) instance.hide();
+      }
+      ouvrirReglagesModeSimple("simpleSetup");
+    });
+    resume.append(titre, lien);
+    zone.appendChild(resume);
+    getModal("healthConfigModal").show();
+    return;
   }
 
   // Les champs OIDC vivent dans un bloc : « Compte local » le masque sans
   // retirer les valeurs deja saisies.
   let cible = zone;
-  if (config.modes) {
-    cible = document.createElement("div");
-    cible.id = "healthConfigOidcFields";
-    cible.className = "health-mode-block";
-    zone.appendChild(cible);
-  }
 
   config.fields.forEach(champ => {
     const groupe = document.createElement("div");
@@ -7825,6 +8115,43 @@ document.addEventListener("DOMContentLoaded", () => {
       el.addEventListener("change", () => {
         simpleMarquerChoixTouche();
         renderSimpleSetup();
+      });
+    }
+  });
+  ["simpleCanalStable", "simpleCanalBeta"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleCanalChoisi = el.value === "beta" ? "beta" : "stable";
+        simplePlanLoaded = false;
+        simpleChoixTouche = false;
+        const entree = document.getElementById("simpleDomaine");
+        if (entree) entree.value = "";
+        refreshSimpleSetup();
+      });
+    }
+  });
+  const simpleDomaineInput = document.getElementById("simpleDomaine");
+  if (simpleDomaineInput) {
+    simpleDomaineInput.addEventListener("input", () => {
+      simpleMarquerChoixTouche();
+      renderSimpleSetup();
+    });
+  }
+  const simpleSwitchBtn = document.getElementById("simpleSwitchButton");
+  if (simpleSwitchBtn) {
+    simpleSwitchBtn.addEventListener("click", runSimpleSwitch);
+  }
+  ["betaGoSimple", "keycloakGoSimple"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("click", () => {
+        const modale = document.getElementById("healthConfigModal");
+        if (modale && bootstrap.Modal) {
+          const instance = bootstrap.Modal.getInstance(modale);
+          if (instance) instance.hide();
+        }
+        ouvrirReglagesModeSimple(id === "betaGoSimple" ? "simpleVersionTitle" : "simpleSetup");
       });
     }
   });

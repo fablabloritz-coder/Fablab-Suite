@@ -315,6 +315,19 @@ La carte sépare clairement les deux comptes :
 Aucune lecture de `config.json` au terminal n'est nécessaire : tout se fait
 par les boutons de la carte.
 
+## Mode simple par version (interface v2.68)
+
+Keycloak reste unique et partagé (`~/fablab-suite/keycloak`, realm `fabsuite`,
+5 clients, émetteur `https://keycloak.mawheart.fr/realms/fabsuite`). Le mode
+simple branche les applications de la version choisie : pour la bêta il appelle
+`fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file
+~/fablab-suite-beta/.env app-env ...`. Les secrets sont écrits dans le `.env`
+bêta seulement et les URL de retour/déconnexion bêta s'ajoutent aux cinq
+clients sans retirer celles de la stable. « Compte admin local » ne coupe
+OIDC que pour la version choisie. La modale avancée ne saisit plus domaine,
+exposition ni SSO (résumé en lecture + lien vers le mode simple) ; les boutons
+de réparation Keycloak restent disponibles.
+
 ## Mode simple : un seul bouton (interface v2.66)
 
 Le mode simple pose trois étapes sans jargon. Le choix « Un compte pour tout le

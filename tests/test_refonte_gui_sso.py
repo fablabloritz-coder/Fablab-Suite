@@ -66,9 +66,7 @@ MATRICE = (
     "restart-container",
     "open-fabhome",
     "open-pretgo",
-    # Installation et canal bêta
-    "action_install_beta",
-    "action_back_to_stable",
+    # Installation
     "action_upload_files",
     "action_cleanup_safe",
     "action_prepare_host",
@@ -251,7 +249,9 @@ class MenuEtVuesTest(unittest.TestCase):
         self.assertIn('id="guiDomaineCard"', installation)
         self.assertIn('data-health-action="configure-domaine"', installation)
         self.assertIn('id="betaPane"', installation)
-        self.assertIn('data-action="action_install_beta"', installation)
+        self.assertIn('id="betaGoSimple"', installation)
+        self.assertNotIn('data-action="action_install_beta"', installation)
+        self.assertNotIn('data-action="action_back_to_stable"', installation)
         self.assertNotIn('data-health-action="configure-domaine"', connexion + sauvegardes + alertes + entretien + journal)
 
         # Connexion : service de connexion, comptes de secours, postes.
@@ -295,17 +295,12 @@ class MenuEtVuesTest(unittest.TestCase):
         self.assertIn("&#x26A1; D&eacute;bloquer", journal)
 
     def test_un_seul_bouton_beta_et_bonne_aide(self):
-        self.assertEqual(self.html.count('data-action="action_install_beta"'), 1)
+        self.assertNotIn('data-action="action_install_beta"', self.html)
+        self.assertNotIn('data-action="action_back_to_stable"', self.html)
         beta = bloc(self.html, "betaPane", 'id="view-connexion"')
-        self.assertIn("action_install_beta", beta)
-        bouton = self.html[
-            self.html.index('data-action="action_install_beta"') : self.html.index(
-                "action_back_to_stable"
-            )
-        ]
-        self.assertIn("Installer ou mettre &agrave; jour la b&ecirc;ta", bouton)
-        self.assertIn("branche beta", bouton)
-        self.assertNotIn("code de main", bouton)
+        self.assertIn("betaGoSimple", beta)
+        self.assertIn("Changer de version dans le mode simple", beta)
+        self.assertIn("mode simple", beta)
 
     def test_boutons_uniques_pour_alertes_et_domaine(self):
         for selecteur in (
@@ -394,9 +389,10 @@ class ModeSimpleTroisEtapesTest(unittest.TestCase):
 
     def test_trois_etapes_numerotees(self):
         setup = html_module.unescape(self._setup())
-        self.assertIn("1. Comment la suite est-elle jointe ?", setup)
-        self.assertIn("2. Comment se connecter ?", setup)
-        self.assertIn("3. Ce que le bouton prépare", setup)
+        self.assertIn("2. Comment la suite est-elle jointe ?", setup)
+        self.assertIn("3. Comment se connecter ?", setup)
+        self.assertIn("4. Ce que le bouton prépare", setup)
+        self.assertIn("Les réglages suivants s'appliquent à :", html_module.unescape(self._simple()))
 
     def test_compte_unique_est_le_choix_par_defaut(self):
         setup = self._setup()
@@ -447,7 +443,10 @@ class ModeSimpleTroisEtapesTest(unittest.TestCase):
             simple.index('class="simple-foot"'),
         ]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("Versions installées", simple)
+        self.assertIn("Quelle version veux-tu régler", simple)
+        self.assertLess(
+            simple.index('id="simpleSwitch"'), simple.index('id="simpleSetup"')
+        )
 
     def test_css_de_la_refonte(self):
         for repere in (
@@ -462,7 +461,7 @@ class ModeSimpleTroisEtapesTest(unittest.TestCase):
             "#292d30",
         ):
             self.assertIn(repere, self.css, repere)
-        self.assertIn("interface v2.67", self.html)
+        self.assertIn("interface v2.68", self.html)
         self.assertIn("21/12/2026", self.html)
 
 

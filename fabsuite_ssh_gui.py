@@ -522,7 +522,7 @@ def message_raccourci(raisons, canal, attendu):
     return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
 
 
-CACHE_SCHEMA_LANCEUR = 62
+CACHE_SCHEMA_LANCEUR = 64
 CACHE_CORE_FILES = (
     "fabsuite_ssh_gui.py",
     "fabsuite-ubuntu.sh",
@@ -1331,12 +1331,16 @@ class FabSuiteBackend:
             self.action_update()
 
         @eel.expose
-        def simple_plan():
-            return self.simple_plan()
+        def simple_plan(canal=None):
+            return self.simple_plan(canal)
 
         @eel.expose
-        def simple_install_update(exposition, connexion):
-            return self.simple_install_update(exposition, connexion)
+        def simple_install_update(exposition, connexion, canal=None, domaine=""):
+            return self.simple_install_update(exposition, connexion, canal, domaine)
+
+        @eel.expose
+        def simple_switch(canal):
+            return self.simple_switch(canal)
 
         @eel.expose
         def simple_open_url(url):
@@ -5591,8 +5595,69 @@ exit 0
             }
         return parse_ecart_version(sortie, code)
 
-    def simple_plan(self):
-        """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
+    @staticmethod
+    def _simple_canal_demande(canal):
+        """Canal explicite, ou vide si l'appelant n'a rien choisi."""
+        valeur = str(canal or "").strip().lower()
+        return valeur if valeur in ("stable", "beta") else ""
+
+    @classmethod
+    def _simple_target_channel(cls, canal, etat):
+        """Canal visé par une action du mode simple.
+
+        Un canal explicite (`stable` ou `beta`) gagne toujours. Sans choix
+        (ancien appel), on garde la règle historique : la bêta seulement si
+        elle est installée et que la stable manque.
+        """
+        explicite = cls._simple_canal_demande(canal)
+        if explicite:
+            return explicite
+        if etat.get("beta_installed") and not etat.get("stable_installed"):
+            return "beta"
+        return "stable"
+
+    @staticmethod
+    def _simple_channel_label(canal):
+        return "la bêta" if canal == "beta" else "la stable"
+
+    def _simple_beta_dir(self, etat=None):
+        etat = etat or {}
+        dossier = str(etat.get("beta_dir") or "").strip()
+        if dossier:
+            return dossier
+        racine = str(getattr(self, "remote_home", "") or "").rstrip("/")
+        if not racine:
+            racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+        return f"{racine}/fablab-suite-beta"
+
+    def _simple_env_path(self, canal="stable", etat=None):
+        """Fichier d'environnement de la version visée, jamais celui de l'autre."""
+        if self._simple_canal_demande(canal) == "beta":
+            return f"{self._simple_beta_dir(etat)}/.env"
+        return self._health_env_path(self._resolve_remote_dir())
+
+    def _simple_read_env(self, canal="stable", etat=None):
+        chemin = self._simple_env_path(canal, etat)
+        return parse_env(self._read_remote_text(chemin))
+
+    @staticmethod
+    def _simple_channels_info(etat):
+        """Etat des deux canaux pour les cartes de choix du mode simple."""
+        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        canaux = {}
+        for canal in ("stable", "beta"):
+            canaux[canal] = {
+                "installed": bool(etat.get(f"{canal}_installed")),
+                "active": canal == actif,
+                "commit": str(etat.get(f"{canal}_commit") or ""),
+                "date": str(etat.get(f"{canal}_date") or ""),
+                "version": str(etat.get(f"{canal}_version") or ""),
+                "versions": dict(etat.get(f"{canal}_versions") or {}),
+            }
+        return actif, canaux
+
+    def simple_plan(self, canal=None):
+        """Etat lu sur le serveur pour la version choisie : exposition, SSO."""
         if self._is_local_mode():
             return {"error": "La mise en route se fait en mode Serveur SSH."}
         try:
@@ -5604,12 +5669,23 @@ exit 0
         if etat.get("error"):
             return {"error": etat["error"]}
 
+        active, channels = self._simple_channels_info(etat)
+        explicite = self._simple_canal_demande(canal)
+        if explicite:
+            canal_cible = explicite
+        elif channels[active]["installed"]:
+            canal_cible = active
+        elif channels["stable"]["installed"]:
+            canal_cible = "stable"
+        elif channels["beta"]["installed"]:
+            canal_cible = "beta"
+        else:
+            canal_cible = "stable"
+        env_path = self._simple_env_path(canal_cible, etat)
         env = {}
         env_error = ""
         try:
-            texte = self._read_remote_text(
-                self._health_env_path(self._resolve_remote_dir())
-            )
+            texte = self._read_remote_text(env_path)
             env = parse_env(texte)
         except Exception as exc:
             env_error = str(exc)
@@ -5624,15 +5700,9 @@ exit 0
         manquantes = [
             cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
         ]
-        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
-        installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
-        # Version installee : celle du dossier de la suite (`~/fablab-suite`).
-        # Une beta qui tourne a cote ne la remplace pas : lire la beta faisait
-        # afficher sa version comme « installee » et masquait un stable en
-        # retard. La beta n'est le canal lu que si le stable n'existe pas.
-        canal_lu = (
-            "beta" if (etat.get("beta_installed") and not etat.get("stable_installed")) else "stable"
-        )
+        actif = canal_cible
+        installe = bool(etat.get(f"{canal_cible}_installed"))
+        canal_lu = canal_cible
         local_commit = str(
             etat.get("stable_commit" if canal_lu == "stable" else "beta_commit") or ""
         ).strip()
@@ -5693,11 +5763,15 @@ exit 0
         except Exception as exc:
             remote_error = str(exc)
 
-        tls = self.simple_https_local_status() if installe else {
-            "available": False,
-            "configured": False,
-            "enabled": False,
-        }
+        tls = (
+            self.simple_https_local_status()
+            if installe and canal_cible == "stable"
+            else {
+                "available": False,
+                "configured": False,
+                "enabled": False,
+            }
+        )
         # Service de connexion et applications : etat reel, pour le
         # recapitulatif du mode simple. Une lecture en echec ne casse pas le
         # plan : elle dit simplement « pas encore pret ».
@@ -5719,7 +5793,13 @@ exit 0
             "ok": True,
             "installed": installe,
             "tls": tls,
-            "active": actif,
+            "active": active,
+            "actif": actif,
+            "canal": canal_cible,
+            "canal_label": self._simple_channel_label(canal_cible),
+            "channels": channels,
+            "env_path": env_path,
+            "domaine": str(env.get(adresses.ENV_DOMAINE, "")).strip(),
             "installed_channel": canal_lu,
             "installed_commit": local_commit,
             "beta_commit": beta_commit,
@@ -5752,10 +5832,11 @@ exit 0
             "env_error": env_error,
         }
 
-    def simple_install_update(self, exposition, connexion):
-        """Un seul geste : choix, fichiers, audit, puis install ou update."""
+    def simple_install_update(self, exposition, connexion, canal=None, domaine=""):
+        """Un seul geste, appliqué à la version choisie uniquement."""
         exposition = str(exposition or "").strip().lower()
         connexion = str(connexion or "").strip().lower()
+        domaine = str(domaine or "").strip()
         if exposition not in self.SIMPLE_EXPOSITIONS:
             return {
                 "ok": False,
@@ -5791,23 +5872,54 @@ exit 0
             }
 
         try:
-            env = parse_env(
-                self._read_remote_text(
-                    self._health_env_path(self._resolve_remote_dir())
-                )
-            )
+            etat = self.beta_status()
+        except Exception:
+            etat = {}
+        canal_cible = self._simple_target_channel(canal, etat or {})
+        try:
+            env = self._simple_read_env(canal_cible, etat or {})
         except Exception:
             env = {}
 
-        if exposition == "domaine" and not str(
-            env.get(adresses.ENV_DOMAINE, "")
-        ).strip():
+        if canal_cible == "beta" and exposition == "https-local":
+            return {
+                "ok": False,
+                "titre": "Option réservée à la stable",
+                "message": "Le certificat HTTPS local est réservé à la stable. Pour la bêta, choisis « Nom de domaine ».",
+                "action": "Choisis une autre façon de joindre la bêta, puis réessaie.",
+            }
+        if domaine:
+            erreur_domaine = adresses.erreur_domaine(domaine)
+            if erreur_domaine:
+                return {
+                    "ok": False,
+                    "titre": "Nom de domaine invalide",
+                    "message": erreur_domaine,
+                    "action": "Corrige le nom de domaine, puis réessaie.",
+                }
+            domaine = adresses.normaliser_domaine(domaine)
+        if exposition == "domaine" and not (
+            domaine or str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        ):
             return {
                 "ok": False,
                 "titre": "Nom de domaine manquant",
-                "message": "Le mode « Nom de domaine » demande un nom public.",
-                "action": "Renseigne le domaine dans l'interface avancée "
-                "(Centre de contrôle → configuration), puis reviens.",
+                "message": f"Le mode « Nom de domaine » demande un nom public pour {self._simple_channel_label(canal_cible)}.",
+                "action": "Écris le nom de domaine (par exemple mawheart.fr ou beta.mawheart.fr), puis réessaie.",
+            }
+
+        active = "beta" if int((etat or {}).get("beta_containers") or 0) > 0 else "stable"
+        if (
+            canal_cible != active
+            and (etat or {}).get(f"{canal_cible}_installed")
+        ):
+            nom = "la bêta" if canal_cible == "beta" else "la stable"
+            nom_active = "la bêta" if active == "beta" else "la stable"
+            return {
+                "ok": False,
+                "titre": "Version inactive",
+                "message": f"{nom} n'est pas la version active : {nom_active} tourne en ce moment.",
+                "action": "Utilise d'abord « Basculer sur la bêta » ou « Revenir à la stable », puis applique les réglages.",
             }
 
         # « Un compte pour tout le monde » n'est plus refuse quand le service
@@ -5825,7 +5937,80 @@ exit 0
         self._simple_flow_active = True
         self._run_async(
             "Installer / mettre à jour",
-            lambda: self._simple_install_update_worker(exposition, connexion),
+            lambda: self._simple_install_update_worker(
+                exposition, connexion, canal_cible, domaine
+            ),
+        )
+        return {"ok": True, "started": True}
+
+    def simple_switch(self, canal):
+        """Bascule stable <-> bêta depuis le mode simple, sans perte."""
+        cible = self._simple_canal_demande(canal)
+        if not cible:
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis la stable ou la bêta.",
+                "action": "Sélectionne une version, puis réessaie.",
+            }
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La bascule se fait sur un serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue):
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La connexion au serveur n'est pas ouverte.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            etat = self.beta_status()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "titre": "État du serveur illisible",
+                "message": str(exc),
+                "action": "Réessaie dans un instant.",
+            }
+        if etat.get("error"):
+            return {
+                "ok": False,
+                "titre": "État du serveur illisible",
+                "message": str(etat["error"]),
+                "action": "Réessaie dans un instant.",
+            }
+        if not etat.get(f"{cible}_installed"):
+            return {
+                "ok": False,
+                "titre": "Version non installée",
+                "message": f"{self._simple_channel_label(cible)} n'est pas installée sur ce serveur.",
+                "action": "Installe-la d'abord avec le bouton de mise en route.",
+            }
+        active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        if active == cible:
+            return {
+                "ok": False,
+                "titre": "Version déjà active",
+                "message": f"{self._simple_channel_label(cible)} est déjà la version active.",
+                "action": "Choisis l'autre version pour basculer.",
+            }
+        if self._action_running:
+            return {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+        self._simple_flow_active = True
+        self._run_async(
+            "Changer de version",
+            lambda: self._simple_switch_worker(cible),
         )
         return {"ok": True, "started": True}
 
@@ -6031,7 +6216,61 @@ exit 0
                 )
         return message, action
 
-    def _simple_preparer_connexion(self):
+    def _simple_keycloak_app_env(self, canal, issuer, apps):
+        """Branche les cinq apps sur Keycloak, dans l'environnement du canal choisi.
+
+        Pour la bêta, le module Keycloak partagé écrit ses secrets uniquement
+        dans `~/fablab-suite-beta/.env` et ajoute ses URL de retour aux clients
+        sans retirer celles de la stable.
+        """
+        if canal != "beta":
+            return self.keycloak_action(
+                "app_env", {"issuer": issuer, "apps": apps}
+            ) or {}
+        try:
+            self._require_connection()
+            etat = self.beta_status()
+            remote_dir = self._ensure_remote_helper_ready()
+            for local_name, remote_rel, label in (
+                ("fabsuite_keycloak.py", "fabsuite_keycloak.py", "Module Keycloak"),
+                (f"keycloak/{COMPOSE_KEYCLOAK_FILE}", f"keycloak/{COMPOSE_KEYCLOAK_FILE}", "Compose Keycloak"),
+            ):
+                local_kc = self._resolve_local_installer_file(local_name)
+                if local_kc.exists():
+                    self._upload_module(local_name, f"{remote_dir}/{remote_rel}", label)
+            env_beta = self._simple_env_path("beta", etat)
+            dossier_stable = str(etat.get("stable_dir") or "").strip()
+            base = f"{dossier_stable}/keycloak" if dossier_stable else f"{self._resolve_remote_dir()}/keycloak"
+            script = f"{remote_dir}/fabsuite_keycloak.py"
+            commande = (
+                f"cd {shlex.quote(remote_dir)} && python3 {shlex.quote(script)} "
+                f"--base {shlex.quote(base)} --env-file {shlex.quote(env_beta)} "
+                f"app-env --issuer {shlex.quote(issuer)} "
+                f"--apps {shlex.quote(','.join(apps))}"
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=HELPER_TIMEOUTS.get("keycloak-app-env", 120), log_output=False
+            )
+            reponse = self._parse_keycloak_output(sortie, code)
+            if isinstance(reponse, dict):
+                reponse["command"] = commande
+            return reponse
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _simple_beta_action(self, action, timeout_sec=300):
+        """Lance une action de `fabsuite_beta.sh` (start, stop, backup)."""
+        script = self._beta_remote_script()
+        code, sortie = self._beta_run(script, action, timeout_sec=timeout_sec)
+        if code != 0:
+            raise RuntimeError(
+                self._beta_echec_texte(sortie)
+                if hasattr(self, "_beta_echec_texte")
+                else (sortie or "").strip()[:300]
+            )
+        return sortie
+
+    def _simple_preparer_connexion(self, canal="stable"):
         """Prépare le service de connexion et branche les cinq applications.
 
         Enchaînement : état réel, installation ou démarrage ou réparation,
@@ -6097,11 +6336,7 @@ exit 0
         )
         if not issuer:
             try:
-                env = parse_env(
-                    self._read_remote_text(
-                        self._health_env_path(self._resolve_remote_dir())
-                    )
-                )
+                env = self._simple_read_env(canal)
                 issuer = str(env.get("FABSUITE_OIDC_ISSUER") or "").strip()
             except Exception:
                 issuer = ""
@@ -6114,9 +6349,7 @@ exit 0
             "On relie les applications au service de connexion…",
             "applications",
         )
-        reponse = self.keycloak_action(
-            "app_env", {"issuer": issuer, "apps": apps}
-        ) or {}
+        reponse = self._simple_keycloak_app_env(canal, issuer, apps) or {}
         if not reponse.get("ok"):
             detail = str(reponse.get("error") or "")
             if detail:
@@ -6130,11 +6363,7 @@ exit 0
             else tuple(OIDC_REQUIRED)
         )
         try:
-            env = parse_env(
-                self._read_remote_text(
-                    self._health_env_path(self._resolve_remote_dir())
-                )
-            )
+            env = self._simple_read_env(canal)
         except Exception:
             env = {}
         if not (
@@ -6148,10 +6377,13 @@ exit 0
             )
         self._simple_progress(
             84,
-            "On redémarre les applications pour activer le compte unique…",
+            f"On redémarre les applications de la {'bêta' if canal == 'beta' else 'stable'} pour activer le compte unique…",
             "redemarrage",
         )
-        self._run_operation_via_core(Operation.RESTART)
+        if canal == "beta":
+            self._simple_beta_action("start", timeout_sec=300)
+        else:
+            self._run_operation_via_core(Operation.RESTART)
         compte_existant = not mot_de_passe
         username = str(kc.get("shared_username") or "admin") or "admin"
         compte = {"utilisateur": username, "nouveau": not compte_existant}
@@ -6172,17 +6404,29 @@ exit 0
             )
         return {"resume": resume, "compte": compte}
 
-    def _simple_install_update_worker(self, exposition, connexion):
-        """Ordre impose : choix, fichiers, audit, puis install ou update."""
+    def _simple_install_update_worker(self, exposition, connexion, canal=None, domaine=""):
+        """Ordre impose : choix, fichiers, audit, puis install ou update.
+
+        Toutes les écritures et actions visent le canal choisi. L'autre canal
+        n'est ni modifié ni redémarré.
+        """
         try:
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            actif = self._simple_target_channel(canal, etat)
+            est_beta = actif == "beta"
+            canal_explicite = bool(self._simple_canal_demande(canal))
+            libelle_canal = "la bêta" if est_beta else "la stable"
+
+            def sauver(valeurs):
+                if est_beta and canal_explicite:
+                    return self.health_save_env(valeurs, actif)
+                return self.health_save_env(valeurs)
             self._simple_progress(4, "On enregistre vos choix…", "choix")
             env_avant = {}
             try:
-                env_avant = parse_env(
-                    self._read_remote_text(
-                        self._health_env_path(self._resolve_remote_dir())
-                    )
-                )
+                env_avant = self._simple_read_env(actif, etat)
             except Exception:
                 pass
             exposition_avant, _ = deduce_exposition(env_avant)
@@ -6194,17 +6438,21 @@ exit 0
                 EXPOSITION_KEY: exposition,
                 "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
             }
-            if exposition == "https-local":
-                # Pas de domaine : le certificat local remplace le certificat
-                # public. Les deux modes ne se cumulent jamais.
+            if exposition == "domaine" and domaine:
+                valeurs[adresses.ENV_DOMAINE] = domaine
+            if exposition in ("local", "local-only", "https-local"):
+                # Pas de domaine public en local (ni en HTTPS local) : un
+                # ancien domaine ne doit pas rester actif ni déclencher DNS
+                # ou NPM. Les modes ne se cumulent jamais.
                 valeurs[adresses.ENV_DOMAINE] = ""
+            if exposition == "https-local":
                 hote = (
                     self._registration_host_for_server()
                     or self.state.get("host", "")
                 ).strip()
                 if hote:
                     valeurs["TLS_HOST"] = hote
-            resultat = self.health_save_env(valeurs)
+            resultat = sauver(valeurs)
             if resultat.get("error"):
                 raise RuntimeError(resultat["error"])
 
@@ -6216,17 +6464,7 @@ exit 0
             self._simple_progress(32, "On vérifie le serveur…", "audit")
             self._audit_worker()
 
-            etat = self.beta_status()
-            if etat.get("error"):
-                raise RuntimeError(etat["error"])
-            actif = (
-                "beta"
-                if (etat.get("beta_installed") and not etat.get("stable_installed"))
-                else "stable"
-            )
-            installe = bool(
-                etat.get("stable_installed") or etat.get("beta_installed")
-            )
+            installe = bool(etat.get(f"{actif}_installed"))
             # Ecart avec la branche distante : un fetch explicite, uniquement
             # ici (une mise a jour), pour que la lecture d'etat reste sans
             # ecriture. Sans lecture, l'ecart est inconnu : on ne dit pas « a
@@ -6267,42 +6505,63 @@ exit 0
             # phrase, « deja a jour » parle d'une autre version que celle du
             # dossier de la suite.
             note_beta = self._note_beta_a_cote(etat, actif)
-            choix_change = (exposition != exposition_avant) or (
-                (connexion == "sso") != oidc_avant
+            domaine_change = bool(
+                exposition == "domaine"
+                and domaine
+                and domaine != str(env_avant.get(adresses.ENV_DOMAINE, "")).strip()
+            )
+            choix_change = (
+                (exposition != exposition_avant)
+                or ((connexion == "sso") != oidc_avant)
+                or domaine_change
             )
 
             if not installe:
-                self._simple_progress(50, "On installe la suite…", "suite")
-                self._install_worker()
-                resume = "La suite est installée."
-            elif ecart != 0:
-                self._simple_progress(50, "On met à jour la suite…", "suite")
-                if actif == "beta":
-                    # Serveur sans stable : la beta installee est la suite.
+                self._simple_progress(50, f"On installe {'la bêta' if est_beta else 'la suite'}…", "suite")
+                if est_beta:
                     self._install_beta_worker()
+                    if canal_explicite and not getattr(self, "_beta_install_ok", False):
+                        raise RuntimeError("La bêta n'a pas pu être installée.")
+                    resultat = sauver(valeurs)
+                    if resultat.get("error"):
+                        raise RuntimeError(resultat["error"])
+                else:
+                    self._install_worker()
+                resume = f"{'La bêta est installée' if est_beta else 'La suite est installée'}."
+            elif ecart != 0:
+                self._simple_progress(50, f"On met à jour {'la bêta' if est_beta else 'la suite'}…", "suite")
+                if est_beta:
+                    self._install_beta_worker()
+                    if canal_explicite and not getattr(self, "_beta_install_ok", False):
+                        raise RuntimeError("La bêta n'a pas pu être mise à jour.")
+                    # La mise à jour régénère l'environnement : on remet les
+                    # réglages choisis pour la bêta (domaine, exposition, SSO).
+                    resultat = sauver(valeurs)
+                    if resultat.get("error"):
+                        raise RuntimeError(resultat["error"])
                 else:
                     self._update_worker()
                 if ecart is None:
                     resume = (
-                        "La suite a été mise à jour. La version disponible "
+                        f"{'La bêta' if est_beta else 'La suite'} a été mise à jour. La version disponible "
                         "n'a pas pu être lue avant la mise à jour."
                     )
                 else:
-                    resume = "La suite a été mise à jour."
+                    resume = f"{'La bêta' if est_beta else 'La suite'} a été mise à jour."
                     if reperes:
                         resume += f" Avant : {reperes}."
-                if note_beta:
+                if note_beta and not est_beta:
                     resume += " " + note_beta
             else:
-                self._simple_progress(50, "La suite est déjà à jour.", "suite")
-                resume = "La suite était déjà à jour."
+                self._simple_progress(50, f"{'La bêta' if est_beta else 'La suite'} est déjà à jour.", "suite")
+                resume = f"{'La bêta' if est_beta else 'La suite'} était déjà à jour."
                 if reperes:
                     resume = (
-                        "La suite est déjà à jour. "
+                        f"{'La bêta' if est_beta else 'La suite'} est déjà à jour. "
                         + _premiere_majuscule(reperes)
                         + "."
                     )
-                if note_beta:
+                if note_beta and not est_beta:
                     resume += " " + note_beta
                 if choix_change and connexion != "sso":
                     # Le choix « Un compte pour tout le monde » redémarre
@@ -6310,20 +6569,26 @@ exit 0
                     # inutile de redémarrer deux fois.
                     self._simple_progress(
                         78,
-                        "On redémarre les applications pour appliquer vos choix…",
+                        f"On redémarre les applications de {libelle_canal} pour appliquer vos choix…",
                         "redemarrage",
                     )
-                    self._run_operation_via_core(Operation.RESTART)
+                    if est_beta:
+                        self._simple_beta_action("start", timeout_sec=300)
+                    else:
+                        self._run_operation_via_core(Operation.RESTART)
                     resume = "Vos choix sont appliqués."
 
             compte = {}
             if connexion == "sso":
-                resultat_connexion = self._simple_preparer_connexion()
+                if est_beta and canal_explicite:
+                    resultat_connexion = self._simple_preparer_connexion(actif)
+                else:
+                    resultat_connexion = self._simple_preparer_connexion()
                 resume += " " + resultat_connexion["resume"]
                 compte = resultat_connexion["compte"]
 
             action = ""
-            if exposition == "https-local":
+            if exposition == "https-local" and not est_beta:
                 self._simple_progress(
                     88,
                     "On fabrique le certificat local et on l'installe…",
@@ -6331,7 +6596,7 @@ exit 0
                 )
                 message, action = self._simple_enable_https_local()
                 resume += " " + message
-            elif exposition_avant == "https-local":
+            elif exposition_avant == "https-local" and not est_beta:
                 # Retour a HTTP : Caddy s'arrete, les ports HTTP restent ouverts.
                 try:
                     self._run_helper_action_capture(
@@ -6349,11 +6614,128 @@ exit 0
                     "admin / 1234, puis choisis ton propre mot de passe."
                 )
 
+            resume += f" Réglages appliqués à {libelle_canal} uniquement."
             self._simple_progress(100, "C'est prêt.", "fin")
             self._simple_done(True, "C'est prêt", resume, action, compte=compte)
         except Exception as exc:
             message, action = self._simple_failure(exc)
             self._simple_done(False, "L'action n'a pas abouti", message, action)
+            raise
+
+    def _simple_switch_worker(self, cible):
+        """Exécute la bascule sur le serveur via `fabsuite_bascule.py`."""
+        try:
+            self._require_connection()
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            if active == cible:
+                raise RuntimeError(
+                    f"{self._simple_channel_label(cible)} est déjà la version active."
+                )
+            source = active
+            dossier_stable = str(etat.get("stable_dir") or "").strip()
+            dossier_beta = str(etat.get("beta_dir") or "").strip()
+            if not dossier_stable or not dossier_beta:
+                raise RuntimeError("Les dossiers stable et bêta n'ont pas pu être lus.")
+            self._beta_remote_script()
+            remote_dir = self._ensure_remote_helper_ready()
+            local_bascule = self._resolve_local_installer_file("fabsuite_bascule.py")
+            if not local_bascule.exists():
+                raise RuntimeError("fabsuite_bascule.py est absent de l'installation locale.")
+            self._upload_module(
+                "fabsuite_bascule.py", f"{remote_dir}/fabsuite_bascule.py", "Module de bascule"
+            )
+            env_stable = self._simple_env_path("stable", etat)
+            env_beta = self._simple_env_path("beta", etat)
+            dossiers = {"stable": dossier_stable, "beta": dossier_beta}
+            envs = {"stable": env_stable, "beta": env_beta}
+            home = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+            marqueur = f"{home}/fabsuite-active-channel"
+            racine_etat = f"{home}/.fabsuite-bascule"
+            commande = (
+                f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
+                f"python3 {shlex.quote(remote_dir + '/fabsuite_bascule.py')} basculer "
+                f"--source {source} --cible {cible} "
+                f"--dossier-source {shlex.quote(dossiers[source])} "
+                f"--dossier-cible {shlex.quote(dossiers[cible])} "
+                f"--env-source {shlex.quote(envs[source])} "
+                f"--env-cible {shlex.quote(envs[cible])} "
+                f"--scripts-dir {shlex.quote(remote_dir)} "
+                f"--marqueur {shlex.quote(marqueur)} "
+                f"--racine-etat {shlex.quote(racine_etat)}"
+            )
+            sudo_pass, sudo_source = self._mot_de_passe_sudo()
+            if sudo_pass:
+                commande = (
+                    f"SUDO_PASSWORD={shlex.quote(sudo_pass)} "
+                    + ("FABSUITE_SUDO_SOURCE=compte " if sudo_source == "compte" else "")
+                    + commande
+                )
+            self._simple_progress(
+                25,
+                f"On prépare le passage sur {self._simple_channel_label(cible)} (sauvegardes et contrôles)…",
+                "bascule",
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=1800, log_output=True
+            )
+            resultat = {}
+            for ligne in (sortie or "").splitlines():
+                if ligne.strip().startswith("[bascule] JSON: "):
+                    try:
+                        resultat = json.loads(
+                            ligne.strip()[len("[bascule] JSON: ") :]
+                        )
+                    except ValueError:
+                        resultat = {}
+            if not resultat:
+                resultat = {
+                    "ok": False,
+                    "message": (
+                        "La bascule n'a pas rendu de résultat lisible. "
+                        "Vérifie le journal avant de continuer."
+                    ),
+                    "detail": "\n".join((sortie or "").splitlines()[-4:]),
+                }
+            if code != 0 and resultat.get("ok"):
+                resultat["ok"] = False
+            if resultat.get("ok"):
+                resume = str(resultat.get("message") or "La bascule est terminée.")
+                try:
+                    plan = self.simple_plan(cible) or {}
+                    adresses_txt = plan.get("addresses") or []
+                    if isinstance(adresses_txt, dict):
+                        adresses_txt = [
+                            {"nom": nom, "url": url}
+                            for nom, url in adresses_txt.items()
+                        ]
+                    lignes = "\n".join(
+                        f"{item.get('nom', '')} : {item.get('url', '')}"
+                        for item in adresses_txt
+                        if isinstance(item, dict) and item.get("url")
+                    )
+                    if lignes:
+                        resume += "\n\n" + lignes
+                except Exception:
+                    pass
+                self._simple_progress(100, "C'est prêt.", "fin")
+                self._simple_done(True, "Version changée", resume)
+            else:
+                detail = str(resultat.get("detail") or "")
+                if detail:
+                    self._log("[bascule] " + detail[:300])
+                self._simple_progress(100, "La bascule n'a pas abouti.", "fin")
+                self._simple_done(
+                    False,
+                    "La bascule n'a pas abouti",
+                    str(resultat.get("message") or "La bascule a échoué."),
+                    "Vérifie le journal, puis réessaie. Les sauvegardes automatiques sont conservées.",
+                )
+        except Exception as exc:
+            message, action = self._simple_failure(exc)
+            self._simple_done(False, "La bascule n'a pas abouti", message, action)
             raise
 
     # ─── Canal beta (branche beta, dossier separe) ───
@@ -6469,6 +6851,7 @@ exit 0
 
     def _install_beta_worker(self, depuis_main=False):
         self._require_connection()
+        self._beta_install_ok = False
         try:
             script = self._beta_remote_script()
             faits = self._beta_preflight(script)
@@ -6490,6 +6873,7 @@ exit 0
         if fabsuite_beta.beta_deja_a_jour(faits, branche):
             # La beta existe deja, sur la bonne branche et au bon commit :
             # ne rien reconstruire, le dire, et laisser les donnees en place.
+            self._beta_install_ok = True
             self._show_alert(
                 "Bêta déjà à jour", fabsuite_beta.message_beta_a_jour(faits)
             )
@@ -6526,6 +6910,15 @@ exit 0
 
         self._log("Canal beta : écriture de l'environnement beta...")
         contenu = fabsuite_beta.beta_env(env_stable, dossier, branche)
+        # Conserve le domaine, l'exposition et le SSO déjà choisis pour la bêta.
+        try:
+            ancien_beta = self._exec_remote_capture(
+                f"cat {shlex.quote(dossier + '/.env')}", timeout_sec=30, log_output=False
+            )
+            if ancien_beta[0] == 0 and ancien_beta[1]:
+                contenu = fabsuite_beta.fusionner_env_beta(contenu, ancien_beta[1])
+        except Exception:
+            pass
         self._write_beta_env(dossier, contenu)
 
         self._log("Canal beta : copie des données puis démarrage des services...")
@@ -6544,6 +6937,7 @@ exit 0
             self.state.get("host", ""), ports
         )
         lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
+        self._beta_install_ok = True
         self._show_alert(
             "Bêta installée",
             f"La beta tourne dans {dossier}, sur les ports du stable + 100,\n"
@@ -6617,6 +7011,12 @@ exit 0
             'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
+            'for couple in "fabhome:FabHome/routes/__init__.py" "fabtrack:Fabtrack/routes/__init__.py" "pretgo:PretGo/routes/__init__.py" "fabboard:FabBoard/routes/__init__.py" "fabinventory:FabInventory/FabInventory/app.py"; do '
+            'id=${couple%%:*}; rel=${couple#*:}; '
+            'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$stable/$rel" 2>/dev/null | head -n 1); '
+            'printf "stable_app_%s=%s\\n" "$id" "$v"; '
+            'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$beta/$rel" 2>/dev/null | head -n 1); '
+            'printf "beta_app_%s=%s\\n" "$id" "$v"; done; '
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
             # Dates et ecarts lus dans les deux copies deja presentes. Aucune
@@ -6655,7 +7055,19 @@ exit 0
         self._raccourci_canal_serveur = (
             "beta" if valeurs.get("beta_installed") == "1" else "stable"
         )
+        stable_apps = {
+            app: valeurs.get(f"stable_app_{app}", "")
+            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+        }
+        beta_apps = {
+            app: valeurs.get(f"beta_app_{app}", "")
+            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+        }
         return {
+            "stable_versions": stable_apps,
+            "beta_versions": beta_apps,
+            "stable_version": stable_apps.get("fabhome", ""),
+            "beta_version": beta_apps.get("fabhome", ""),
             "beta_dir": valeurs.get("beta_dir", ""),
             "stable_dir": valeurs.get("stable_dir", ""),
             "beta_commit": valeurs.get("beta_commit", ""),
@@ -13788,8 +14200,8 @@ exit 0
         finally:
             sftp.close()
 
-    def health_save_env(self, values):
-        """Ecrit uniquement les cles whitelistees du centre de controle."""
+    def health_save_env(self, values, canal="stable"):
+        """Ecrit uniquement les cles whitelistees, dans l'env du canal choisi."""
         if self._is_local_mode():
             return {
                 "error": "L'enregistrement de configuration est disponible "
@@ -13859,7 +14271,14 @@ exit 0
         except Exception as exc:
             return {"error": f"Impossible de preparer l'ecriture : {exc}"}
 
-        chemin = self._health_env_path(remote_dir)
+        if self._simple_canal_demande(canal) == "beta":
+            try:
+                etat_canal = self.beta_status()
+            except Exception:
+                etat_canal = {}
+            chemin = self._simple_env_path("beta", etat_canal or {})
+        else:
+            chemin = self._health_env_path(remote_dir)
         try:
             contenu = self._read_remote_text(chemin)
         except FileNotFoundError:
