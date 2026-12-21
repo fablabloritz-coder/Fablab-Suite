@@ -24,6 +24,7 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 HEADER = 'id;nom;prenom;courriel;type;classe;acces;statut;telephone;note'
+HEADER_12 = HEADER + ';pronote_id;date_naissance'
 EXEMPLE = """id;nom;prenom;courriel;type;classe;acces;statut;telephone;note
 h-0001;Dupont;Marie;marie.dupont@exemple.fr;enseignant;;admin;actif;;
 h-0002;Martin;Paul;paul.martin@exemple.fr;eleve;2GT3;aucun;actif;;
@@ -110,6 +111,29 @@ class AnnuaireTests(unittest.TestCase):
 
     def _add_types_exemple(self):
         self.annuaire.add_type('Partage')
+
+    def _row_etendu(self, human_id='', nom='Dupont', prenom='Marie',
+                    courriel='marie@exemple.fr', type_='enseignant',
+                    classe='', acces='aucun', statut='actif',
+                    telephone='', note='', pronote_id='',
+                    date_naissance=''):
+        return self._row(
+            human_id, nom, prenom, courriel, type_, classe, acces, statut,
+            telephone, note) + [pronote_id, date_naissance]
+
+    def _csv_etendu(self, rows, delimiter=';'):
+        lines = [delimiter.join(HEADER_12.split(';'))]
+        for row in rows:
+            lines.append(delimiter.join(str(cell) for cell in row))
+        return '\n'.join(lines) + '\n'
+
+    def _set_pronote_id(self, human_id, pronote_id='', date_naissance=''):
+        conn = self.models.get_db()
+        conn.execute(
+            'UPDATE annuaire_humains SET pronote_id=?, date_naissance=? '
+            'WHERE id=?', (pronote_id, date_naissance, human_id))
+        conn.commit()
+        conn.close()
 
     # ── Types ──────────────────────────────────────────────────
 
@@ -351,6 +375,7 @@ class AnnuaireTests(unittest.TestCase):
         parti, _ = self.annuaire.create_humain({
             'nom': 'Dupont', 'prenom': 'Marie', 'type': 'enseignant',
             'acces': 'admin', 'statut': 'actif'})
+        self._set_pronote_id(parti, 'P-PARTI-1')
         csv_text = self._csv([
             self._row(eleve, nom='Martin', prenom='Paul',
                       courriel='marie@exemple.fr', type_='eleve',
@@ -803,6 +828,316 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(report['delimiter'], ';')
         page = self.admin.get('/annuaire/import').get_data(as_text=True)
         self.assertIn('Télécharger le gabarit CSV', page)
+        self.assertIn('pronote_id', page)
+        self.assertIn('date_naissance', page)
+
+    def test_import_lit_pronote_id_et_date_naissance_iso(self):
+        csv_text = self._csv_etendu([
+            self._row_etendu(nom='Fictif', prenom='Alice', courriel='',
+                             type_='eleve', classe='2GT3',
+                             pronote_id='P-TEST-1',
+                             date_naissance='2008-09-01'),
+            self._row_etendu(nom='Fictif', prenom='Bob', type_='enseignant',
+                             pronote_id='P-TEST-2', date_naissance=''),
+        ])
+        report = self.annuaire.analyze_import(csv_text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['ajout'], 2)
+        self.assertEqual(self._count_humains(), 0)
+        applied = self.annuaire.apply_import(csv_text)
+        self.assertTrue(applied['applied'])
+        humans = {h['pronote_id']: h for h in self.annuaire.list_humains()}
+        self.assertEqual(set(humans), {'P-TEST-1', 'P-TEST-2'})
+        self.assertEqual(humans['P-TEST-1']['date_naissance'], '2008-09-01')
+        self.assertEqual(humans['P-TEST-1']['classe'], '2GT3')
+        self.assertEqual(humans['P-TEST-2']['date_naissance'], '')
+        rows = {r['pronote_id']: r
+                for r in self.annuaire.get_humains_for_apps()}
+        self.assertEqual(rows['P-TEST-1']['date_naissance'], '2008-09-01')
+
+    def test_import_refuse_date_invalide_et_doublon_pronote_id_fichier(self):
+        bad_date = self._csv_etendu([
+            self._row_etendu(nom='Date', prenom='Fausse', type_='externe',
+                             pronote_id='P-DATE-1',
+                             date_naissance='01/09/2008'),
+            self._row_etendu(nom='Date', prenom='Impossible', type_='externe',
+                             pronote_id='P-DATE-2',
+                             date_naissance='2008-02-30'),
+        ])
+        report = self.annuaire.analyze_import(bad_date)
+        self.assertFalse(report['ok'])
+        self.assertEqual(report['counts']['erreur'], 2)
+        self.assertTrue(any('Date de naissance invalide' in msg
+                            for line in report['lines']
+                            for msg in line['messages']))
+        applied = self.annuaire.apply_import(bad_date)
+        self.assertFalse(applied['applied'])
+        self.assertEqual(self._count_humains(), 0)
+
+        double = self._csv_etendu([
+            self._row_etendu(nom='Double', prenom='Un', type_='externe',
+                             pronote_id='P-DOUBLE-1'),
+            self._row_etendu(nom='Double', prenom='Deux', type_='externe',
+                             pronote_id='P-DOUBLE-1'),
+        ])
+        report = self.annuaire.analyze_import(double)
+        self.assertFalse(report['ok'])
+        self.assertEqual(report['counts']['erreur'], 2)
+        self.assertEqual(report['counts']['ajout'], 0)
+        for line in report['lines']:
+            self.assertEqual(line['action'], 'erreur')
+            joined = ' '.join(line['messages'])
+            self.assertIn('Identifiant Pronote en double', joined)
+            self.assertNotIn('P-DOUBLE-1', joined)
+        applied = self.annuaire.apply_import(double)
+        self.assertFalse(applied['applied'])
+        self.assertEqual(self._count_humains(), 0)
+
+    def test_mise_a_jour_par_pronote_id_et_second_import_idempotent(self):
+        initial = self._csv_etendu([
+            self._row_etendu(nom='Fictif', prenom='Alice', courriel='',
+                             type_='eleve', classe='2GT3',
+                             pronote_id='P-MAJ-1',
+                             date_naissance='2008-09-01'),
+            self._row_etendu(nom='Fictif', prenom='Bob', courriel='',
+                             type_='enseignant', pronote_id='P-MAJ-2',
+                             date_naissance='1980-04-15'),
+        ])
+        applied = self.annuaire.apply_import(initial)
+        self.assertTrue(applied['applied'])
+        avant = {h['pronote_id']: h['id']
+                 for h in self.annuaire.list_humains()}
+        self.assertEqual(len(avant), 2)
+
+        # Second import identique : aucune création, aucun doublon.
+        report = self.annuaire.analyze_import(initial)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['ajout'], 0)
+        self.assertEqual(report['counts']['modification'], 0)
+        self.assertEqual(report['counts']['inchange'], 2)
+        self.assertEqual(report['counts']['depart'], 0)
+        self.assertEqual(report['counts']['conflit'], 0)
+        self.assertEqual(report['counts']['erreur'], 0)
+        applied = self.annuaire.apply_import(initial)
+        self.assertTrue(applied['applied'])
+        self.assertEqual(self._count_humains(), 2)
+        self.assertEqual(
+            {h['pronote_id']: h['id']
+             for h in self.annuaire.list_humains()},
+            avant)
+
+        # Mise à jour par pronote_id (id CSV vide) : même fiche, classe changée.
+        modifie = self._csv_etendu([
+            self._row_etendu(nom='Fictif', prenom='Alice',
+                             courriel='alice.fictive@example.test',
+                             type_='eleve', classe='1G2',
+                             pronote_id='P-MAJ-1',
+                             date_naissance='2008-09-01'),
+            self._row_etendu(nom='Fictif', prenom='Bob', courriel='',
+                             type_='enseignant', pronote_id='P-MAJ-2',
+                             date_naissance='1980-04-15'),
+        ])
+        report = self.annuaire.analyze_import(modifie)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['modification'], 1)
+        self.assertEqual(report['counts']['inchange'], 1)
+        self.assertEqual(report['counts']['ajout'], 0)
+        self.assertEqual(report['counts']['depart'], 0)
+        change = report['changements'][0]
+        self.assertEqual(change['id'], avant['P-MAJ-1'])
+        fields = {c['champ']: (c['avant'], c['apres'])
+                  for c in change['changes']}
+        self.assertEqual(fields['classe'], ('2GT3', '1G2'))
+        self.assertEqual(fields['courriel'],
+                         ('', 'alice.fictive@example.test'))
+        applied = self.annuaire.apply_import(modifie)
+        self.assertTrue(applied['applied'])
+        self.assertEqual(self._count_humains(), 2)
+        fiches = {h['pronote_id']: h for h in self.annuaire.list_humains()}
+        self.assertEqual(fiches['P-MAJ-1']['id'], avant['P-MAJ-1'])
+        self.assertEqual(fiches['P-MAJ-1']['classe'], '1G2')
+        self.assertEqual(fiches['P-MAJ-1']['courriel'],
+                         'alice.fictive@example.test')
+
+        # Ancien CSV sans les deux colonnes, avec l'id : la clé Pronote et la
+        # date de naissance déjà connues ne sont pas effacées.
+        sans_colonnes = self._csv([
+            self._row(avant['P-MAJ-1'], nom='Fictif', prenom='Alice',
+                      courriel='alice.fictive@example.test', type_='eleve',
+                      classe='1G2', note='maj'),
+            self._row(avant['P-MAJ-2'], nom='Fictif', prenom='Bob',
+                      courriel='', type_='enseignant'),
+        ])
+        report = self.annuaire.analyze_import(sans_colonnes)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['modification'], 1)
+        self.assertEqual(report['counts']['depart'], 0)
+        applied = self.annuaire.apply_import(sans_colonnes)
+        self.assertTrue(applied['applied'])
+        fiches = {h['id']: h for h in self.annuaire.list_humains()}
+        fiche = fiches[avant['P-MAJ-1']]
+        self.assertEqual(fiche['pronote_id'], 'P-MAJ-1')
+        self.assertEqual(fiche['date_naissance'], '2008-09-01')
+        self.assertEqual(fiche['note'], 'maj')
+        self.assertEqual(fiches[avant['P-MAJ-2']]['pronote_id'], 'P-MAJ-2')
+        self.assertEqual(
+            fiches[avant['P-MAJ-2']]['date_naissance'], '1980-04-15')
+
+    def test_fiche_sans_pronote_id_jamais_proposee_en_archive(self):
+        manuel, _ = self.annuaire.create_humain({
+            'nom': 'Manuel', 'prenom': 'SansCle', 'type': 'enseignant',
+            'acces': 'admin', 'statut': 'actif'})
+        avec_cle, _ = self.annuaire.create_humain({
+            'nom': 'Connu', 'prenom': 'AvecCle', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self._set_pronote_id(avec_cle, 'P-CLE-1', '1985-06-07')
+        parti_cle, _ = self.annuaire.create_humain({
+            'nom': 'Parti', 'prenom': 'Pronote', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        self._set_pronote_id(parti_cle, 'P-CLE-2', '1984-05-06')
+        csv_text = self._csv_etendu([self._row_etendu(
+            nom='Connu', prenom='AvecCle', courriel='',
+            type_='enseignant', pronote_id='P-CLE-1',
+            date_naissance='1985-06-07')])
+        report = self.annuaire.analyze_import(csv_text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['depart'], 1)
+        self.assertEqual([d['id'] for d in report['departs']], [parti_cle])
+        applied = self.annuaire.apply_import(csv_text)
+        self.assertTrue(applied['applied'])
+        self.assertEqual(
+            self.annuaire.get_humain(manuel)['statut'], 'actif')
+        self.assertEqual(
+            self.annuaire.get_humain(avec_cle)['statut'], 'actif')
+        self.assertEqual(
+            self.annuaire.get_humain(parti_cle)['statut'], 'archive')
+
+    def test_import_ne_touche_pas_acces_profil_ni_keycloak(self):
+        protege, _ = self.annuaire.create_humain({
+            'nom': 'Protege', 'prenom': 'Test', 'type': 'enseignant',
+            'courriel': 'avant@example.test', 'acces': 'admin',
+            'statut': 'actif'})
+        self._set_pronote_id(protege, 'P-PROT-1', '1975-03-04')
+        self.assertEqual(
+            self.annuaire.set_human_profil(protege, 'lecteur'), '')
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                protege, 'sub-protege', 'protege'), '')
+        csv_text = self._csv_etendu([self._row_etendu(
+            nom='Protege', prenom='Test', courriel='apres@example.test',
+            type_='enseignant', acces='aucun', pronote_id='P-PROT-1',
+            date_naissance='1975-03-04')])
+        report = self.annuaire.analyze_import(csv_text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['modification'], 1)
+        champs = {c['champ']
+                  for c in report['changements'][0]['changes']}
+        self.assertNotIn('acces', champs)
+        applied = self.annuaire.apply_import(csv_text)
+        self.assertTrue(applied['applied'])
+        fiche = self.annuaire.get_humain(protege)
+        self.assertEqual(fiche['courriel'], 'apres@example.test')
+        self.assertEqual(fiche['acces'], 'admin')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+        self.assertEqual(fiche['keycloak_sub'], 'sub-protege')
+        self.assertEqual(fiche['keycloak_username'], 'protege')
+
+        # Un CSV qui ne diffère que par acces ne déclenche aucun changement.
+        meme = self._csv_etendu([self._row_etendu(
+            nom='Protege', prenom='Test', courriel='apres@example.test',
+            type_='enseignant', acces='aucun', pronote_id='P-PROT-1',
+            date_naissance='1975-03-04')])
+        report = self.annuaire.analyze_import(meme)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['modification'], 0)
+        self.assertEqual(report['counts']['inchange'], 1)
+
+    def test_migration_pronote_id_date_naissance_sans_perte(self):
+        tmp = tempfile.mkdtemp(prefix='fabhome-annuaire-mig-pronote-')
+        old_path = self.models.DB_PATH
+        legacy = os.path.join(tmp, 'legacy.db')
+        try:
+            conn = sqlite3.connect(legacy)
+            conn.executescript('''
+                CREATE TABLE annuaire_types (
+                    code TEXT PRIMARY KEY,
+                    libelle TEXT NOT NULL,
+                    ordre INTEGER NOT NULL DEFAULT 0,
+                    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO annuaire_types (code, libelle, ordre)
+                    VALUES ('enseignant', 'Enseignant', 0);
+                CREATE TABLE annuaire_humains (
+                    id TEXT PRIMARY KEY,
+                    nom TEXT NOT NULL,
+                    prenom TEXT NOT NULL DEFAULT '',
+                    courriel TEXT NOT NULL DEFAULT '',
+                    type_code TEXT NOT NULL,
+                    classe TEXT NOT NULL DEFAULT '',
+                    acces TEXT NOT NULL DEFAULT 'aucun',
+                    statut TEXT NOT NULL DEFAULT 'actif',
+                    telephone TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    cree_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    modifie_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO annuaire_humains
+                    (id, nom, prenom, courriel, type_code, acces)
+                    VALUES ('h-0001', 'Ancien', 'Admin',
+                            'ancien@example.test', 'enseignant', 'admin');
+            ''')
+            conn.commit()
+            conn.close()
+            self.models.DB_PATH = legacy
+            self.models.init_db()
+            conn = self.models.get_db()
+            colonnes = [r[1] for r in conn.execute(
+                'PRAGMA table_info(annuaire_humains)').fetchall()]
+            self.assertIn('pronote_id', colonnes)
+            self.assertIn('date_naissance', colonnes)
+            index = {r['name']: r for r in conn.execute(
+                'PRAGMA index_list(annuaire_humains)').fetchall()}
+            cible = index.get('idx_annuaire_humains_pronote_id_unique')
+            self.assertIsNotNone(cible)
+            self.assertEqual(cible['unique'], 1)
+            self.assertEqual(cible['partial'], 1)
+            conn.execute(
+                "UPDATE annuaire_humains SET pronote_id=?, "
+                "date_naissance=? WHERE id='h-0001'",
+                ('P-MIG-1', '1990-01-02'))
+            conn.commit()
+            conn.close()
+            self.models.init_db()
+            human = self.annuaire.get_humain('h-0001')
+            self.assertEqual(human['nom'], 'Ancien')
+            self.assertEqual(human['courriel'], 'ancien@example.test')
+            self.assertEqual(human['acces'], 'admin')
+            self.assertEqual(human['pronote_id'], 'P-MIG-1')
+            self.assertEqual(human['date_naissance'], '1990-01-02')
+            conn = self.models.get_db()
+            conn.execute(
+                "INSERT INTO annuaire_humains "
+                "(id, nom, prenom, type_code, pronote_id) "
+                "VALUES ('h-0002', 'Autre', 'Test', 'enseignant', "
+                "'P-MIG-2')")
+            conn.execute(
+                "INSERT INTO annuaire_humains "
+                "(id, nom, prenom, type_code, pronote_id) "
+                "VALUES ('h-0003', 'Vide', 'Test', 'enseignant', '')")
+            conn.execute(
+                "INSERT INTO annuaire_humains "
+                "(id, nom, prenom, type_code, pronote_id) "
+                "VALUES ('h-0004', 'Vide2', 'Test', 'enseignant', '')")
+            conn.commit()
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE annuaire_humains SET pronote_id='P-MIG-2' "
+                    "WHERE id='h-0003'")
+            conn.rollback()
+            conn.close()
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmp, ignore_errors=True)
 
     # ── Profils et autorisations ───────────────────────────────
 

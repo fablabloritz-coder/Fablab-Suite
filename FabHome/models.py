@@ -18,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026122003
+FABHOME_SCHEMA_VERSION = 2026122101
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -231,6 +231,8 @@ def init_db():
                         CHECK (statut IN ('actif', 'archive')),
             telephone   TEXT NOT NULL DEFAULT '',
             note        TEXT NOT NULL DEFAULT '',
+            pronote_id  TEXT NOT NULL DEFAULT '',
+            date_naissance TEXT NOT NULL DEFAULT '',
             profil_code TEXT NOT NULL DEFAULT '',
             keycloak_sub TEXT NOT NULL DEFAULT '',
             keycloak_username TEXT NOT NULL DEFAULT '',
@@ -609,6 +611,20 @@ def init_db():
         'CREATE UNIQUE INDEX IF NOT EXISTS '
         'idx_annuaire_humains_keycloak_sub_unique '
         "ON annuaire_humains(keycloak_sub) WHERE keycloak_sub <> ''")
+    # Clé Pronote et date de naissance : migration additive, les fiches
+    # existantes gardent une clé vide (plusieurs vides restent autorisées).
+    if 'pronote_id' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN pronote_id "
+            "TEXT NOT NULL DEFAULT ''")
+    if 'date_naissance' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN date_naissance "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS '
+        'idx_annuaire_humains_pronote_id_unique '
+        "ON annuaire_humains(pronote_id) WHERE pronote_id <> ''")
     conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_profils_droits_action '
                  'ON annuaire_profils_droits(action)')
     if not conn.execute(

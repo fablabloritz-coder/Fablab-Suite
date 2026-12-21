@@ -565,6 +565,7 @@ def import_csv():
             error=error,
             message=message,
             columns=annuaire.CSV_COLUMNS,
+            optional_columns=annuaire.OPTIONAL_CSV_COLUMNS,
             field_labels=annuaire.FIELD_LABELS,
             types=annuaire.list_types(),
         ))

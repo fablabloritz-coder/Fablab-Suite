@@ -4,6 +4,21 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Annuaire FabHome : import Pronote avec clé Pronote et date de naissance, essai à blanc (FabHome 1.54.0)
+
+**Objectif** : permettre à l'Annuaire bêta d'importer `annuaire-import.csv` (12 colonnes) sans perdre la clé Pronote, avec migration additive et essai à blanc sur une copie de la base bêta, sans écriture dans la vraie base.
+
+**Fait**
+- `FabHome/models.py` (schéma 2026122101) : colonnes `pronote_id` et `date_naissance` dans `annuaire_humains` (création et migration additive `ALTER TABLE` sans perte), index unique partiel `idx_annuaire_humains_pronote_id_unique` sur `pronote_id` non vide.
+- `FabHome/annuaire.py` : colonnes facultatives `pronote_id` et `date_naissance` acceptées en plus des 10 colonnes obligatoires ; validation de `date_naissance` au format ISO `AAAA-MM-JJ` et refus des `pronote_id` en double dans le fichier (messages sans recopier les valeurs) ; association par `id` prioritaire puis par `pronote_id` ; conservation de la clé et de la date existantes si le CSV ne les fournit pas ; conflits si clé différente ou déjà portée par une autre fiche ; `acces`, `profil_code` et colonnes Keycloak retirés de la comparaison et de l'UPDATE ; une fiche sans `pronote_id` n'est jamais proposée en départ.
+- Écran `/annuaire/import` : colonnes facultatives et règles d'association, de préservation et de blocage affichées.
+- Tests `FabHome/tests/test_annuaire.py` : 6 nouveaux tests (import des deux colonnes, date invalide et doublon Pronote dans le fichier, mise à jour par `pronote_id` et second import idempotent, fiche sans `pronote_id` jamais archivée, préservation `acces`/profil/Keycloak, migration d'une base ancienne et index unique partiel) ; test de départ existant adapté. Total 47 tests OK.
+- Essai à blanc sur `servlefchr` : copie cohérente en lecture seule de la vraie base bêta, migration et import simulés sur la copie uniquement, puis copie supprimée. Diff chiffré sans aucune donnée nominative dans `~/export-pronote/diff-import.json` : 3029 ajouts (2581 Élève, 292 Enseignant, 156 Personnel), 0 modification, 0 conflit, 0 erreur, 0 départ, 0 doublon ; 42 lignes avec avertissement non bloquant (38 noms en double, 8 courriels partagés). Sur la copie, import simulé : 3029 fiches et 3029 `pronote_id` uniques ; second import identique : 3029 inchangées, 0 ajout. Vraie base bêta intacte (empreintes et schéma identiques, 0 fiche, pas de nouvelles colonnes).
+
+**Vérifié** : 47 tests `test_annuaire.py`, 12 tests `test_pronote_annuaire.py`, `py_compile` et `ruff check` OK ; diff relu sans PII ; vraie base bêta non modifiée après l'essai ; capture Playwright de `/annuaire/import` sur une instance locale temporaire (v1.54.0) : colonnes facultatives et règles visibles, mise en page correcte à 1440 px.
+
+**Prochaine action** : après fusion sur `beta`, déployer la bêta puis valider l'import réel du CSV (ou corriger d'abord les noms en double et courriels partagés signalés dans l'essai à blanc).
+
 ## 2026-12-21 — Convertisseur d'exports Pronote vers l'Annuaire (script racine ; versions apps inchangées)
 
 **Objectif** : convertir les exports Pronote du lycée (élèves, professeurs, personnels) au format d'import de l'Annuaire FabHome sur la bêta, sans rien importer ni modifier de base.

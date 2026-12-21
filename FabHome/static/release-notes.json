@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.54.0",
+      "date": "2026-12-21",
+      "title": "Annuaire : import Pronote avec clé Pronote et date de naissance",
+      "notes": [
+        "Annuaire FabHome : annuaire_humains reçoit pronote_id et date_naissance (migration additive sans perte, index unique partiel sur pronote_id non vide, schéma 2026122101). Les champs propres à FabHome et Keycloak (acces, profil_code, keycloak_sub) ne sont jamais écrasés par un import.",
+        "Import CSV de l'Annuaire : colonnes facultatives pronote_id et date_naissance acceptées en plus du gabarit à 10 colonnes ; date validée au format ISO AAAA-MM-JJ et identifiant Pronote en double dans le fichier refusé, avec des messages qui ne recopient jamais les valeurs.",
+        "Association à l'import : par id prioritaire quand il est rempli, sinon par pronote_id ; les clés et dates déjà connues sont conservées quand le CSV ne les fournit pas, une fiche sans pronote_id n'est jamais proposée en archive, et un conflit de pronote_id n'écrase rien.",
+        "Écran d'import : colonnes facultatives et règles d'association, de blocage et de préservation affichées ; tests unittest sur l'import des deux colonnes, la mise à jour par pronote_id, l'idempotence, les fiches sans pronote_id et la migration."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.54.0"
+    },
+    {
       "version": "1.53.0",
       "date": "2026-12-20",
       "title": "Console Keycloak admin, déconnexion avec retour dans l'app et Keycloak en français",
