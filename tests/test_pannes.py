@@ -131,8 +131,14 @@ class SimpleWorkerTest(unittest.TestCase):
         )
         self.done = []
         self.backend._simple_done = (
-            lambda ok, titre, message, action="": self.done.append(
-                {"ok": ok, "titre": titre, "message": message, "action": action}
+            lambda ok, titre, message, action="", compte=None: self.done.append(
+                {
+                    "ok": ok,
+                    "titre": titre,
+                    "message": message,
+                    "action": action,
+                    "compte": compte,
+                }
             )
         )
 
@@ -274,7 +280,7 @@ class SimpleWorkerTest(unittest.TestCase):
 
         self.assertIn("disque", resultat["message"].lower())
         self.assertIn("plein", resultat["message"].lower())
-        self.assertIn("Nettoyage", resultat["action"])
+        self.assertIn("Entretien", resultat["action"])
         self.assertIn("Aucune donnée", resultat["action"])
 
     def test_l_heure_saute_et_le_certificat_est_refuse(self):

@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Refonte du GUI : 7 vues, mode simple en 3 étapes, bouton unique connexion (interface v2.66 ; versions apps inchangées)
+
+**Objectif** : implémenter dans le vrai lanceur la refonte validée par Steven (PR #462, `docs/REFONTE_GUI_SSO.md`) : mode avancé à 7 vues rangées, mode simple sans jargon avec un seul bouton qui prépare la suite, le service de connexion, les applications et le premier compte.
+
+**Fait**
+- Mode avancé : sept vues dans l'ordre **Santé, Installation, Connexion, Sauvegardes, Alertes, Entretien, Journal**. Santé redevient une vue de synthèse (liens `→ Ouvrir …` vers les vues dédiées, sans doublon dans une ligne) et renvoie vers Installation, Sauvegardes, Connexion, Alertes ou Entretien. Canal bêta fusionné dans Installation (onglet **Bêta**), un seul bouton « Installer ou mettre à jour la bêta » (branche `beta` dans l'aide et la confirmation), cartes Phase 1/2 supprimées au profit de la frise 1→8. Une seule action par chose : Domaine public dans Installation, acquittement des alertes dans Alertes, sauvegarde/restauration de la connexion dans Sauvegardes, comptes et postes dans Connexion, entretien/espace/nettoyage/dossiers dans Entretien, terminal complet dans Journal (`🧹 Effacer`, `⚡ Débloquer`). `healthJournalCard` et l'aperçu de journal de Santé sont supprimés.
+- Mode simple : trois étapes numérotées, choix « Un compte pour tout le monde (recommandé) » coché par défaut et toujours sélectionnable, sans jargon visible ; récapitulatif `Service de connexion`, `Applications branchées`, `Premier compte` (✓ / ○) ; le bouton unique s'adapte (« Installer et préparer la connexion », « Mettre à jour et préparer la connexion », « Préparer la connexion », « Tout est prêt »).
+- Backend : `simple_plan()` expose `keycloak_ready`, `apps_connected`, `first_account_ready`, `keycloak_etat/mode/message`, `connexion_suggeree` (SSO sur serveur neuf), `first_account_username`. `_simple_preparer_connexion()` enchaîne état réel, installation/démarrage/réparation de Keycloak, branchement des cinq applications, redémarrage, puis rend le premier compte ; le mot de passe créé n'est affiché qu'une fois (bloc compte de `afficherSimpleResultat`) et n'est jamais journalisé. En cas d'échec, message simple + action, compte admin local de secours toujours cité. `simple_install_update()` accepte `sso` sans prérequis OIDC préalable.
+- Tests et outillage : `tests/test_refonte_gui_sso.py` (7 vues, une seule action par chose, matrice complète des actions, mode simple 3 étapes), adaptations des tests ciblés (`test_simple_setup`, `test_health_center`, `test_simple_repairs`, `test_beta_channel`, `test_interface_ids`, `test_keycloak`, `test_maintenance_panel`, `test_ssh_gui_backup`, `tests/js/health_check.js` et `simple_setup_check.js`). Outils de captures : `tools/gui_capture/capture_refonte_reelle.py` (vrai `web/`, sans maquette) et `capture_refonte_gui.py` complété.
+- Checks du commit de boot-garde-fou `c206601` : les quatre checks hors `unittest (racine)` sont verts ; les échecs racine sont corrigés côté tests (schéma de cache 63 dans `test_launcher_cache_refresh`, arguments `-Branch`/`-RawBase` dans `test_launcher_python_command` pour que la copie locale gagne sur `beta`, stubs `_ensure_remote_demarrage_module` dans `test_ssh_gui_backup`, faux `docker` répondant à `info` et `ps` dans `test_suite_backup`).
+- Documentation : README racine (section interface v2.66), `docs/KEYCLOAK.md` (mode simple et bouton unique ; carte dans Connexion ; sauvegarde dans Sauvegardes), `docs/captures/refonte-gui/README.md` et captures `docs/captures/refonte-gui/reel/`.
+
+**Vérifié**
+- Tests ciblés locaux (Windows, `PYTHONUTF8=1 PYTHONPATH=tests`) : 439 tests passés sauf les cas d'environnement connus (`bash` WSL cassé, chemins Windows, tags git locaux absents) ; `node --check web/js/app.js`, `tests/js/simple_setup_check.js`, `tests/js/health_check.js`, `py_compile` et `git diff --check` verts ; générateurs de notes et de changelogs `--check` verts pour les cinq apps (aucune app modifiée).
+- Captures Playwright du vrai GUI (`capture_refonte_reelle.py`) : vérification OK (7 vues, 3 ✓ / 3 ○, liens de Santé, une action par chose) ; captures dans `docs/captures/refonte-gui/reel/`.
+- `docs/REFONTE_GUI_SSO.md` : les 36 actions de la matrice sont présentes et couvertes par `test_refonte_gui_sso.py`.
+
+**Non vérifié localement** : clics réels sur le serveur `servlefchr` (déploiement bêta après fusion), tests shell nécessitant `bash` POSIX et `pwsh` (CI Linux), animations, navigation clavier, mobile et modales.
+
+**Prochaine action** : fusionner dans `beta` quand la CI est verte, mettre à jour la bêta de `servlefchr` (`fabsuite_beta.sh prepare` puis `start`), puis faire essayer à Steven le bouton unique et les sept vues depuis son navigateur.
+
 ## 2026-12-21 — Garde-fou des deux moteurs Docker, bêta qui redémarre, contrôle de démarrage (helper v50, cache lanceur 63 ; versions apps inchangées)
 
 **Objectif** : sur `servlefchr`, deux moteurs Docker (apt et snap) pouvaient servir de vieilles images après un redémarrage ; la bêta ne repartait pas seule ; un contrôle devait signaler clairement une ancienne image.

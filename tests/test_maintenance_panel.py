@@ -446,16 +446,18 @@ class MaintenanceHelperReadonlyTest(unittest.TestCase):
 
 
 class MaintenanceMarkupTest(unittest.TestCase):
-    def test_carte_est_dans_sante_et_sans_action_destructive(self):
+    def test_carte_est_dans_entretien_et_sans_action_destructive(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         debut = html.index('id="maintenanceCard"')
-        fin = html.index("<!-- Journal replie -->", debut)
+        fin = html.index('id="cleanupCard"', debut)
         section = html[debut:fin]
 
-        # La refonte range la carte dans la vue Sante, avec les cartes de
-        # synthese ; elle ne vit plus sous la phase Monitoring de l'onglet SSH.
-        self.assertLess(html.index('id="view-sante"'), debut)
-        self.assertLess(debut, html.index('id="view-installation"'))
+        # La refonte range l'entretien et l'espace dans la vue Entretien ;
+        # la carte ne vit plus sous la phase Monitoring de l'onglet SSH.
+        debut_entretien = html.index('id="view-entretien"')
+        self.assertLess(debut_entretien, debut)
+        self.assertLess(debut, html.index('id="view-journal"'))
+        self.assertLess(debut, fin)
         self.assertIn("maintenanceRefresh", section)
         self.assertIn("Applications", section)
         self.assertIn("Timers", section)

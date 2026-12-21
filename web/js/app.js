@@ -28,27 +28,9 @@ function log_append(text, tag) {
 }
 
 function renderJournalPreview() {
-  const pre = document.getElementById("journalPreview");
-  const hint = document.getElementById("journalHint");
-  if (hint) {
-    hint.textContent = logLines.length ? `${logLines.length} ligne(s)` : "Aucune ligne";
-  }
   // Le mode simple lit les memes lignes, sans seconde source de journal.
+  // La vue Journal affiche le terminal complet ; Sante n'a plus d'apercu.
   renderSimpleJournal();
-  if (!pre) return;
-  pre.innerHTML = "";
-  if (!logLines.length) {
-    pre.textContent = "Aucune ligne.";
-    return;
-  }
-  logLines.slice(-8).forEach(entree => {
-    const ligne = document.createElement("span");
-    ligne.className = "log-line " + entree.tag.replace(/_/g, "-");
-    ligne.textContent = entree.text;
-    pre.appendChild(ligne);
-    pre.appendChild(document.createTextNode("\n"));
-  });
-  pre.scrollTop = pre.scrollHeight;
 }
 
 // Boutons actifs seulement en mode Serveur SSH et une fois connecte.
@@ -142,7 +124,7 @@ function set_action_running(label) {
   // Fin d'action : le journal de sante est relu pour montrer le resultat
   // (conteneur relance, snapshot cree, timer installe) sans clic supplementaire.
   if (!actionLabel && sshConnected) refreshHealthPanel();
-  if (!actionLabel && sshConnected && currentView === "beta") refreshBetaStatus();
+  if (!actionLabel && sshConnected && currentView === "installation") refreshBetaStatus();
 }
 
 async function cancelCurrentAction() {
@@ -946,10 +928,10 @@ async function deleteCleanupSelection() {
 const VIEW_TITLES = {
   sante: "Sant\u00e9",
   installation: "Installation",
+  connexion: "Connexion",
   sauvegardes: "Sauvegardes",
   alertes: "Alertes",
-  nettoyage: "Nettoyage",
-  beta: "Canal b\u00eata",
+  entretien: "Entretien",
   journal: "Journal",
 };
 
@@ -969,11 +951,8 @@ function showView(name) {
   const zone = document.getElementById("viewContainer");
   if (zone) zone.scrollTop = 0;
   closeSidebar();
-  if (name === "beta") {
-    if (!lastHealthReport && sshConnected) refreshHealthPanel();
-    refreshBetaStatus();
-  }
-  if (name === "nettoyage" && !cleanupInventory && sshConnected) refreshCleanupInventory();
+  if (name === "installation" && sshConnected) refreshBetaStatus();
+  if (name === "entretien" && !cleanupInventory && sshConnected) refreshCleanupInventory();
   if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
   if (name === "alertes" && sshConnected) {
     refreshNotificationState();
@@ -982,8 +961,12 @@ function showView(name) {
     refreshSimpleBackupAlerts();
   }
   if (name === "sante") {
+    if (!lastHealthReport && sshConnected) refreshHealthPanel();
+  }
+  if (name === "connexion") {
     refreshPostes();
     refreshKeycloak();
+    if (typeof refreshSuiteAdminState === "function") refreshSuiteAdminState();
   }
 }
 
@@ -3401,44 +3384,113 @@ function simpleChoixChanges(plan) {
   );
 }
 
+function simpleConnexionPrete(plan) {
+  return Boolean(
+    plan &&
+      plan.ok &&
+      plan.keycloak_ready &&
+      plan.apps_connected &&
+      plan.first_account_ready !== false
+  );
+}
+
+// Sur un serveur neuf, « Un compte pour tout le monde » est proposé même si
+// l'ancien plan ne portait pas encore `connexion_suggeree`.
+function simpleConnexionSuggeree(plan) {
+  if (!plan || !plan.ok) return "sso";
+  if (plan.connexion_suggeree) return plan.connexion_suggeree;
+  return plan.installed === false ? "sso" : (plan.connexion || "local");
+}
+
+function renderSimpleReadiness() {
+  const plan = simplePlan;
+  const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
+  const sso = simpleChoixConnexion() === "sso";
+  const lignes = [
+    {
+      rangee: "readyService",
+      ico: "readyServiceIco",
+      etat: "readyServiceState",
+      pret: connecte && sso && Boolean(plan.keycloak_ready),
+      ok: sso
+        ? (plan && (plan.keycloak_etat === "pret" || plan.keycloak_ready)
+            ? "prêt"
+            : "à installer")
+        : "non utilisé",
+      non: sso ? "à installer" : "compte local",
+    },
+    {
+      rangee: "readyApps",
+      ico: "readyAppsIco",
+      etat: "readyAppsState",
+      pret: connecte && sso && Boolean(plan.apps_connected),
+      ok: "branchées",
+      non: "à relier",
+    },
+    {
+      rangee: "readyAccount",
+      ico: "readyAccountIco",
+      etat: "readyAccountState",
+      pret: connecte && sso && Boolean(plan.first_account_ready),
+      ok: "prêt",
+      non: "à créer",
+    },
+  ];
+  lignes.forEach(ligne => {
+    const pret = Boolean(ligne.pret);
+    const ico = document.getElementById(ligne.ico);
+    if (ico) ico.textContent = pret ? "\u2713" : "\u25CB";
+    const etat = document.getElementById(ligne.etat);
+    if (etat) etat.textContent = pret ? ligne.ok : ligne.non;
+    const rangee = document.getElementById(ligne.rangee);
+    if (rangee) {
+      rangee.classList.toggle("simple-readiness-row--ok", pret);
+      rangee.classList.toggle("simple-readiness-row--ko", !pret);
+    }
+  });
+}
+
 function renderSimpleSetup() {
   const bouton = document.getElementById("simpleInstallUpdate");
   const note = document.getElementById("simpleSetupNote");
   const hint = document.getElementById("simpleRunHint");
-  const ssoRadio = document.getElementById("simpleSsoRadio");
   const ssoTexte = document.getElementById("simpleSsoText");
   const plan = simplePlan;
   const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
-  const ssoDispo = Boolean(plan && plan.ok && plan.sso_available);
+  const sso = simpleChoixConnexion() === "sso";
+  const pret = simpleConnexionPrete(plan);
 
-  if (ssoRadio) {
-    ssoRadio.disabled = !ssoDispo;
-    if (!ssoDispo && ssoRadio.checked) {
-      ssoRadio.checked = false;
-      const local = document.getElementById("simpleAuthLocal");
-      if (local) local.checked = true;
-    }
-  }
   if (ssoTexte) {
-    if (!sshConnected) {
-      ssoTexte.textContent =
-        "Disponible après la connexion au serveur. Le compte admin local reste l'issue de secours.";
-    } else if (ssoDispo) {
-      ssoTexte.textContent =
-        "Une seule connexion pour toutes les applications, avec le compte du lycée.";
-    } else {
-      ssoTexte.textContent =
-        "Pas encore disponible sur ce serveur : le SSO n'est pas configuré. Le compte admin local reste disponible.";
-    }
+    ssoTexte.textContent =
+      "Une seule connexion pour les cinq applications. Le premier compte est créé automatiquement, et le compte admin local reste l'issue de secours.";
   }
 
-  let libelle = "Installer / Mettre à jour";
+  let libelle = sso
+    ? "\u2B07 Installer et préparer la connexion"
+    : "Installer / Mettre à jour";
   let actif = false;
   let texteHint = "";
   if (simpleRunning) {
     libelle = "Installation en cours…";
   } else if (!connecte) {
-    libelle = "Installer / Mettre à jour";
+    libelle = sso ? "\u2B07 Installer et préparer la connexion" : "Installer / Mettre à jour";
+  } else if (sso) {
+    if (!plan.installed) {
+      libelle = "\u2B07 Installer et préparer la connexion";
+      actif = true;
+      texteHint = "Les applications vont redémarrer, comptez une minute.";
+    } else if (plan.update_available || plan.remote_error) {
+      libelle = "Mettre à jour et préparer la connexion";
+      actif = true;
+      texteHint = "Les applications vont redémarrer, comptez une minute.";
+    } else if (simpleChoixChanges(plan) || !pret) {
+      libelle = "Préparer la connexion";
+      actif = true;
+      texteHint = "Les applications vont redémarrer, comptez une minute.";
+    } else {
+      libelle = "\u2713 Tout est prêt";
+      texteHint = "La connexion et le premier compte sont prêts.";
+    }
   } else if (!plan.installed) {
     libelle = "Installer la suite";
     actif = true;
@@ -3489,6 +3541,7 @@ function renderSimpleSetup() {
     note.textContent = texte;
     note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
   }
+  renderSimpleReadiness();
   renderSimpleHttpsLocal();
 }
 
@@ -3505,7 +3558,7 @@ async function refreshSimpleSetup() {
     simplePlan = { error: String(e) };
   }
   if (simplePlan && simplePlan.ok && !simplePlanLoaded && !simpleChoixTouche) {
-    simpleSetChoix(simplePlan.exposition, simplePlan.connexion);
+    simpleSetChoix(simplePlan.exposition, simpleConnexionSuggeree(simplePlan));
     simplePlanLoaded = true;
   }
   renderSimpleSetup();
@@ -3750,6 +3803,48 @@ function afficherSimpleResultat(donnees) {
     action.textContent = "À faire : " + resultat.action;
     zone.appendChild(action);
   }
+  const compte = resultat.compte && typeof resultat.compte === "object" ? resultat.compte : null;
+  if (ok && compte && compte.utilisateur) {
+    const bloc = document.createElement("div");
+    bloc.className = "simple-result-account";
+    const ligne = document.createElement("p");
+    ligne.className = "simple-result-account-user";
+    ligne.textContent = "Identifiant : " + compte.utilisateur;
+    bloc.appendChild(ligne);
+    if (compte.mot_de_passe) {
+      const alerte = document.createElement("p");
+      alerte.className = "simple-result-account-warn";
+      alerte.textContent = "Mot de passe du premier compte, affiché une seule fois : note-le maintenant.";
+      const champ = document.createElement("textarea");
+      champ.className = "simple-result-account-value";
+      champ.readOnly = true;
+      champ.rows = 2;
+      champ.spellcheck = false;
+      champ.value = String(compte.mot_de_passe);
+      champ.textContent = String(compte.mot_de_passe);
+      const copier = document.createElement("button");
+      copier.type = "button";
+      copier.className = "btn btn-outline-secondary btn-sm";
+      copier.textContent = "Copier";
+      copier.addEventListener("click", () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(String(compte.mot_de_passe)).then(() => {
+            copier.textContent = "Copié";
+            setTimeout(() => {
+              copier.textContent = "Copier";
+            }, 1600);
+          }).catch(() => {});
+        }
+      });
+      bloc.append(alerte, champ, copier);
+    } else {
+      const deja = document.createElement("p");
+      deja.className = "simple-result-account-note";
+      deja.textContent = "Le compte existant est conservé : utilise son mot de passe habituel.";
+      bloc.appendChild(deja);
+    }
+    zone.appendChild(bloc);
+  }
 }
 
 async function runSimpleInstallUpdate() {
@@ -3762,12 +3857,13 @@ async function runSimpleInstallUpdate() {
     !plan.ok ||
     !plan.installed ||
     plan.update_available ||
-    simpleChoixChanges(plan);
+    simpleChoixChanges(plan) ||
+    (connexion === "sso" && !simpleConnexionPrete(plan));
   if (vaRedemarrer) {
-    const ok = await confirmDialog(
-      "Les applications vont redémarrer",
-      "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?"
-    );
+    const message = connexion === "sso"
+      ? "La suite installe et branche le service de connexion, prépare le premier compte, puis redémarre les applications (une minute).\n\nContinuer ?"
+      : "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?";
+    const ok = await confirmDialog("Les applications vont redémarrer", message);
     if (!ok) return;
   }
 
@@ -4829,17 +4925,27 @@ function renderHealthReport(rapport) {
 
     const boutons = document.createElement("div");
     boutons.className = "health-buttons";
+    const liensVus = new Set();
     (controle.buttons || []).forEach(def => {
+      const lien = HEALTH_VIEW_LINKS[def.id];
+      if (lien && liensVus.has(lien[0])) return;
       const bouton = document.createElement("button");
       bouton.type = "button";
       bouton.className =
         "btn btn-sm " + (def.danger ? "btn-outline-danger" : "btn-outline-primary") +
         " health-action-btn";
-      bouton.dataset.healthAction = def.id;
-      bouton.dataset.healthArg = def.arg || "";
-      bouton.dataset.healthConfirm = def.confirm || "";
-      if (def.confirm) bouton.dataset.confirm = def.confirm;
-      bouton.textContent = def.label;
+      if (lien) {
+        // Santé est une vue de synthèse : l'action vit dans sa vue dédiée.
+        liensVus.add(lien[0]);
+        bouton.dataset.viewTarget = lien[0];
+        bouton.textContent = "\u2192 " + lien[1];
+      } else {
+        bouton.dataset.healthAction = def.id;
+        bouton.dataset.healthArg = def.arg || "";
+        bouton.dataset.healthConfirm = def.confirm || "";
+        if (def.confirm) bouton.dataset.confirm = def.confirm;
+        bouton.textContent = def.label;
+      }
       boutons.appendChild(bouton);
     });
 
@@ -5987,10 +6093,42 @@ async function saveHealthConfig() {
   if (healthConfigMode === "notify") refreshNotificationState();
 }
 
+// Actions qui existent dans leur vue dédiée : dans Santé, un lien y mène
+// au lieu de dupliquer le bouton (matrice de docs/REFONTE_GUI_SSO.md).
+const HEALTH_VIEW_LINKS = {
+  backup: ["sauvegardes", "Ouvrir Sauvegardes"],
+  verify: ["sauvegardes", "Ouvrir Sauvegardes"],
+  quarantine: ["sauvegardes", "Ouvrir Sauvegardes"],
+  "pull-offsite": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "choose-offsite-dir": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "disable-offsite-task": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "install-backup-timer": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "install-verify-timer": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "configure-notify": ["alertes", "Ouvrir Alertes"],
+  "notify-test": ["alertes", "Ouvrir Alertes"],
+  install: ["installation", "Ouvrir Installation"],
+  audit: ["installation", "Ouvrir Installation"],
+  "repair-env": ["installation", "Ouvrir Installation"],
+  "configure-oidc": ["connexion", "Ouvrir Connexion"],
+  "configure-domaine": ["installation", "Ouvrir Installation"],
+};
+
+function healthActionView(action) {
+  return HEALTH_VIEW_LINKS[action] ? HEALTH_VIEW_LINKS[action][0] : "";
+}
+
 async function runHealthAction(bouton) {
   const action = bouton.dataset.healthAction;
   const arg = bouton.dataset.healthArg || "";
   const confirmation = bouton.dataset.healthConfirm;
+  const vueAction = healthActionView(action);
+  if (
+    typeof bouton.closest === "function" &&
+    bouton.closest("#view-sante") &&
+    vueAction
+  ) {
+    showView(vueAction);
+  }
   if (confirmation) {
     const ok = await confirmDialog("Confirmation", confirmation);
     if (!ok) return;
@@ -6844,8 +6982,9 @@ async function dispatchAction(action, btn) {
   // Canal beta : dossier separe, ports +100, copie de la base du stable.
   if (action === "action_install_beta") {
     const ok = await confirmDialog(
-      "Installer la bêta",
-      "Installer le code de main dans $HOME/fablab-suite-beta ?\n\n" +
+      "Installer ou mettre à jour la bêta",
+      "Installer ou mettre à jour le code de la branche beta dans " +
+        "$HOME/fablab-suite-beta ?\n\n" +
         "La bêta a sa propre copie de la base (prise maintenant) et ses " +
         "propres ports (+100). Le stable, ses données et ses services ne " +
         "sont pas touchés.\n\nLes applications beta afficheront un bandeau " +
@@ -7112,7 +7251,7 @@ function renderSuiteAdmin() {
     const bouton = carte.querySelector("[data-suite-admin-reset]");
     if (note) {
       note.textContent = suiteAdminInfo.sso
-        ? "Le SSO est actif : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
+        ? "La connexion unique est active : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
         : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas.";
     }
     if (bouton) bouton.disabled = !sshConnected;
@@ -7373,6 +7512,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Tab switching
   document.querySelectorAll('#deployTabs button[data-bs-toggle="tab"]').forEach(tab => {
     tab.addEventListener("shown.bs.tab", e => {
+      if (e.target.id === "betaTab") {
+        if (sshConnected) {
+          refreshBetaStatus();
+          refreshHealthPanel();
+        }
+        return;
+      }
       currentMode = e.target.dataset.mode;
       eel.set_state("run_mode", currentMode);
       refreshModeUI();
@@ -7392,11 +7538,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("#mainNav [data-view]").forEach(bouton => {
     bouton.addEventListener("click", () => showView(bouton.dataset.view));
   });
-  document.querySelectorAll("[data-view-target]").forEach(lien => {
-    lien.addEventListener("click", evenement => {
-      evenement.preventDefault();
-      showView(lien.dataset.viewTarget);
-    });
+  document.addEventListener("click", evenement => {
+    const lien = evenement.target.closest("[data-view-target]");
+    if (!lien) return;
+    evenement.preventDefault();
+    showView(lien.dataset.viewTarget);
   });
   const sidebarToggle = document.getElementById("sidebarToggle");
   if (sidebarToggle) {
@@ -7407,18 +7553,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const sidebarBackdrop = document.getElementById("sidebarBackdrop");
   if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeSidebar);
-  const journalToggle = document.getElementById("journalToggle");
-  if (journalToggle) {
-    journalToggle.addEventListener("click", () => {
-      const corps = document.getElementById("journalBody");
-      if (!corps) return;
-      const ouvert = !corps.classList.contains("d-none");
-      corps.classList.toggle("d-none", ouvert);
-      journalToggle.setAttribute("aria-expanded", String(!ouvert));
-      journalToggle.classList.toggle("journal-toggle--open", !ouvert);
-      if (!ouvert) renderJournalPreview();
-    });
-  }
   initKeycloak();
   const posteRefresh = document.getElementById("posteRefresh");
   if (posteRefresh) posteRefresh.addEventListener("click", () => refreshPostes(true));

@@ -927,7 +927,7 @@ class GuiBetaTest(unittest.TestCase):
     def test_les_deux_boutons_existent(self):
         self.assertIn('data-action="action_install_beta"', self.html)
         self.assertIn('data-action="action_back_to_stable"', self.html)
-        self.assertIn("Installer la b", self.html)
+        self.assertIn("Installer ou mettre &agrave; jour la b&ecirc;ta", self.html)
         self.assertIn("Revenir au stable", self.html)
 
     def test_les_actions_sont_exposees(self):
@@ -943,7 +943,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.65<", self.html)
+        self.assertIn(">v2.66<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)

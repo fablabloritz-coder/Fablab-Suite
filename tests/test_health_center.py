@@ -855,10 +855,12 @@ class HealthRenderTest(unittest.TestCase):
     def test_chaque_blocage_a_son_bouton_dans_le_rendu(self):
         sauvegarde = self.lignes["backup"]
         self.assertIn("health-row--blocked", sauvegarde["className"])
-        actions = [b["action"] for b in sauvegarde["buttons"]]
-        self.assertIn("backup", actions)
+        actions = [b.get("action") for b in sauvegarde["buttons"]]
+        # Santé renvoie vers Sauvegardes au lieu de dupliquer l'action.
+        self.assertNotIn("backup", actions)
+        self.assertIn("sauvegardes", [b["vue"] for b in sauvegarde["buttons"]])
         self.assertIn("update-no-backup", actions)
-        derogation = next(b for b in sauvegarde["buttons"] if b["action"] == "update-no-backup")
+        derogation = next(b for b in sauvegarde["buttons"] if b.get("action") == "update-no-backup")
         self.assertTrue(derogation["danger"])
         self.assertIn("confirmation", derogation["confirm"].lower())
 
@@ -870,9 +872,10 @@ class HealthRenderTest(unittest.TestCase):
     def test_attention_a_aussi_son_bouton(self):
         self.assertIn("health-row--attention", self.lignes["timer-backup"]["className"])
         self.assertEqual(
-            self.lignes["timer-backup"]["buttons"][0]["action"],
-            "install-backup-timer",
+            self.lignes["timer-backup"]["buttons"][0]["vue"],
+            "sauvegardes",
         )
+        self.assertIsNone(self.lignes["timer-backup"]["buttons"][0].get("action"))
 
     def test_information_n_a_pas_de_bouton(self):
         self.assertIn("health-row--info", self.lignes["resources"]["className"])
@@ -979,19 +982,25 @@ class MoteurDockerGuiTest(unittest.TestCase):
 
 
 class BoutonDomainePublicTest(unittest.TestCase):
-    """Le bouton « Domaine public » de l'onglet Sante ouvre le champ du domaine."""
+    """Le bouton « Domaine public » vit dans Installation et ouvre le champ."""
 
     @classmethod
     def setUpClass(cls):
         cls.html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         cls.js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
 
-    def test_bouton_dans_la_vue_sante(self):
-        debut = self.html.index('id="view-sante"')
-        corps = self.html[debut : self.html.index('id="view-installation"')]
+    def test_bouton_dans_la_vue_installation(self):
+        debut = self.html.index('id="view-installation"')
+        corps = self.html[debut : self.html.index('id="view-connexion"')]
 
         self.assertIn('data-health-action="configure-domaine"', corps)
         self.assertIn("Domaine public", corps)
+        self.assertIn('id="guiDomaineCard"', corps)
+        # Une seule action par chose : le bouton n'est plus duplique dans Sante.
+        sante = self.html[
+            self.html.index('id="view-sante"') : self.html.index('id="view-installation"')
+        ]
+        self.assertNotIn('data-health-action="configure-domaine"', sante)
 
     def test_le_clic_ouvre_la_fenetre_sur_le_champ(self):
         debut = self.js.index('case "configure-domaine":')

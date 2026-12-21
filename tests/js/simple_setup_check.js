@@ -164,6 +164,17 @@ function lignesAdresses() {
   }));
 }
 
+function lignesReadiness() {
+  return [
+    ["readyServiceIco", "readyServiceState"],
+    ["readyAppsIco", "readyAppsState"],
+    ["readyAccountIco", "readyAccountState"],
+  ].map(([ico, etat]) => ({
+    ico: getElement(ico).textContent,
+    etat: getElement(etat).textContent,
+  }));
+}
+
 async function appliquerPlan(plan) {
   planActuel = plan;
   await contexte.refreshSimpleSetup();
@@ -173,6 +184,7 @@ async function appliquerPlan(plan) {
     ssoDisabled: Boolean(getElement("simpleSsoRadio").disabled),
     ssoTexte: getElement("simpleSsoText").textContent,
     choix: etatChoix(),
+    readiness: lignesReadiness(),
   };
 }
 
@@ -447,6 +459,45 @@ async function main() {
     choix: etatChoix(),
   };
 
+  // Compte unique deja pret : les trois lignes sont cochees, le bouton
+  // n'annonce plus rien a preparer.
+  getElement("simpleExpoDomaine").checked = false;
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = false;
+  getElement("simpleSsoRadio").checked = true;
+  resultat.compteUniquePret = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "sso",
+    connexion_suggeree: "sso",
+    sso_available: true,
+    keycloak_ready: true,
+    keycloak_etat: "pret",
+    apps_connected: true,
+    first_account_ready: true,
+  });
+
+  // Serveur neuf en compte unique : le bouton unique installe la suite puis
+  // prepare le service de connexion et le premier compte.
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = false;
+  getElement("simpleSsoRadio").checked = true;
+  resultat.compteUniqueASso = await appliquerPlan({
+    ok: true,
+    installed: false,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    connexion_suggeree: "sso",
+    sso_available: false,
+    keycloak_ready: false,
+    keycloak_etat: "arrete",
+    apps_connected: false,
+    first_account_ready: false,
+  });
+
   // Progression : texte, pourcentage, barre et etapes.
   contexte.simple_progress({
     etape: "fichiers",
@@ -482,6 +533,27 @@ async function main() {
     message: getElement("simpleResult").children[1].textContent,
   };
 
+  // Fin reussie avec le premier compte : le mot de passe n'est affiche qu'ici.
+  contexte.simple_done({
+    ok: true,
+    titre: "C'est prêt",
+    message: "La connexion est prête.",
+    action: "",
+    compte: {
+      utilisateur: "admin",
+      mot_de_passe: "Secret42",
+      nouveau: true,
+    },
+  });
+  const blocCompte = getElement("simpleResult").children[2];
+  resultat.compteResultat = {
+    className: getElement("simpleResult").className,
+    utilisateur: blocCompte ? blocCompte.children[0].textContent : "",
+    alerte: blocCompte && blocCompte.children[1] ? blocCompte.children[1].textContent : "",
+    motDePasse: blocCompte && blocCompte.children[2] ? blocCompte.children[2].value : "",
+    bouton: blocCompte && blocCompte.children[3] ? blocCompte.children[3].textContent : "",
+  };
+
   // Fin en echec : une phrase et une action, jamais un code brut.
   contexte.simple_done({
     ok: false,
@@ -506,7 +578,11 @@ async function main() {
     sso_available: false,
   };
   await contexte.refreshSimpleSetup();
+  getElement("simpleExpoLocalOnly").checked = false;
+  getElement("simpleExpoLocal").checked = false;
+  getElement("simpleExpoDomaine").checked = false;
   getElement("simpleExpoHttpsLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
   getElement("simpleAuthLocal").checked = true;
   const promesse = contexte.runSimpleInstallUpdate();
   getElement("confirmOk").declencher("click");

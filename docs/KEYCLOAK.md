@@ -293,7 +293,38 @@ La carte sépare clairement les deux comptes :
 Aucune lecture de `config.json` au terminal n'est nécessaire : tout se fait
 par les boutons de la carte.
 
-## Ce que fait la carte « Connexion (Keycloak) »
+## Mode simple : un seul bouton (interface v2.66)
+
+Le mode simple pose trois étapes sans jargon. Le choix « Un compte pour tout le
+monde (recommandé) » est coché par défaut ; il correspond à Keycloak et au
+compte partagé des cinq applications. Le récapitulatif montre trois lignes :
+**Service de connexion**, **Applications branchées** et **Premier compte**.
+
+Le bouton unique (« Installer et préparer la connexion », « Mettre à jour et
+préparer la connexion », « Préparer la connexion » ou « Tout est prêt »)
+enchaîne côté serveur :
+
+1. installation ou mise à jour de la suite si besoin ;
+2. installation, démarrage et réparation de Keycloak et de sa base PostgreSQL ;
+3. branchement des cinq applications (émetteur OIDC, secrets et URL de retour
+   côté serveur, puis redémarrage de la suite) ;
+4. création du premier compte administrateur dans le realm `fabsuite`, ou
+   réutilisation du compte admin partagé `admin` s'il existe déjà.
+
+`simple_plan()` indique `keycloak_ready`, `apps_connected`,
+`first_account_ready`, le nom du premier compte et l'état du service de
+connexion. Le mot de passe d'un compte nouvellement créé n'est affiché qu'une
+fois dans la fenêtre de résultat (bouton **Copier**), puis effacé ; il n'est
+jamais écrit dans le journal. Si une étape échoue, le message dit en français
+simple ce qui a bloqué et quoi faire, sans jargon. Le compte admin local de
+chaque application reste l'issue de secours : la suite reste utilisable même
+si le service de connexion ne démarre pas.
+
+## Ce que fait la carte « Service de connexion (Keycloak) » (vue Connexion)
+
+La carte est rangée dans la vue **Connexion** du mode avancé. Les boutons
+**Sauvegarder** et **Restaurer** de la connexion sont dans la vue
+**Sauvegardes** (carte « Sauvegarde de la connexion »).
 
 | Commande GUI | Effet |
 | --- | --- |

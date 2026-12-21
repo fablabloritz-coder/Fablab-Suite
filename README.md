@@ -411,6 +411,42 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.66 (2026-12-21)
+
+La refonte validée de la PR #462 (`docs/REFONTE_GUI_SSO.md`) est en place dans
+le vrai lanceur. Le mode avancé garde sept vues, dans l'ordre **Santé,
+Installation, Connexion, Sauvegardes, Alertes, Entretien, Journal** : Santé
+redevient une vue de synthèse et renvoie vers la vue dédiée au lieu de
+dupliquer ses boutons ; le canal bêta est fusionné dans Installation (onglet
+**Bêta**) avec un seul bouton « Installer ou mettre à jour la bêta », dont
+l'aide cite la branche `beta` ; les cartes Phase 1/2 sont remplacées par la
+frise d'installation. Une seule action par chose : Domaine public dans
+Installation, acquittement des alertes dans Alertes, sauvegarde et restauration
+de la connexion dans Sauvegardes, comptes et postes dans Connexion, entretien,
+espace et dossiers dans Entretien, terminal complet dans Journal. Les 36
+actions de la matrice sont conservées.
+
+En mode simple, trois étapes sans jargon : « Un compte pour tout le monde
+(recommandé) » est coché par défaut et le choix n'est plus grisé. Le
+récapitulatif affiche trois lignes (Service de connexion, Applications
+branchées, Premier compte). Le bouton unique (« Installer et préparer la
+connexion », ou « Mettre à jour et préparer la connexion » / « Préparer la
+connexion ») enchaîne l'installation ou la mise à jour de la suite si besoin,
+l'installation et le démarrage de Keycloak, le branchement des cinq
+applications, puis la création du premier compte ou la réutilisation du compte
+admin partagé ; le mot de passe créé n'est affiché qu'une fois et jamais
+journalisé. En cas d'échec, un message en français simple dit ce qui a bloqué
+et quoi faire, et le compte admin local reste disponible comme issue de
+secours. Le backend expose `simple_plan()` enrichi (`keycloak_ready`,
+`apps_connected`, `first_account_ready`) et `_simple_preparer_connexion()`.
+
+L'interface passe en v2.66 (21/12/2026) ; le schéma du cache reste 63, le
+helper reste v50. Aucune des cinq applications ne change. Les contrôles
+`unittest (racine)` du commit `c206601` sont corrigés côté tests (schéma 63,
+branche `beta` du lanceur, stubs Docker et contrôle de démarrage) et un test
+dédié `tests/test_refonte_gui_sso.py` couvre les sept vues et la matrice des
+actions.
+
 ### Interface du GUI — v2.62 (2026-12-20)
 
 La carte Keycloak distingue clairement les deux comptes. « Console

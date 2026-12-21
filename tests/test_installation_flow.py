@@ -115,7 +115,7 @@ class InstallationFlowTest(unittest.TestCase):
         texte = texte_html(self.flow)
         self.assertIn("Préparation commune", texte)
         self.assertIn("stable et à la bêta", texte)
-        self.assertIn("Canal bêta", texte)
+        self.assertIn("onglet « Bêta »", texte)
         self.assertIn("canal stable", texte)
 
     def test_infobulle_au_clavier_et_etape_suivante(self):

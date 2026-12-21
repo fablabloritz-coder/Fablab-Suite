@@ -853,6 +853,8 @@ class UpdateSnapshotTest(unittest.TestCase):
         (faux_bin / "docker").write_text(
             "#!/usr/bin/env bash\n"
             'if [[ "$1" == "compose" && "$2" == "version" ]]; then exit 0; fi\n'
+            'if [[ "$1" == "info" ]]; then echo "24.0"; exit 0; fi\n'
+            'if [[ "$1" == "-H" && "$3" == "ps" ]]; then exit 0; fi\n'
             "exit 1\n",
             encoding="utf-8",
         )
