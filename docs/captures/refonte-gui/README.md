@@ -27,3 +27,31 @@ mkdir -p /tmp/fabsuite-beta-web
 git archive e4720663 web | tar -x -C /tmp/fabsuite-beta-web
 python3 tools/gui_capture/capture_refonte_gui.py --web-dir /tmp/fabsuite-beta-web/web
 ```
+
+## Captures du vrai GUI refondu (interface v2.66)
+
+Le dossier `reel/` contient les captures du vrai dossier `web/` de la branche
+`beta` après la refonte, sans couche de maquette : `capture_refonte_reelle.py`
+sert `web/` tel quel avec le même jeu de données simulé et vérifie le DOM réel
+(sept vues dans l'ordre, un seul bouton bêta, un seul acquittement d'alerte,
+un seul bouton Domaine public, cartes rangées, aucun identifiant dupliqué,
+mode simple sans jargon, récapitulatif 3 ✓ / 3 ○, liens de Santé).
+
+| Fichier | Contenu |
+|---|---|
+| `reel/simple-pret.png` | Mode simple, bêta prête : Service de connexion ✓, Applications branchées ✓, Premier compte ✓ |
+| `reel/simple-a-preparer.png` | Mode simple, serveur neuf : trois ○ et bouton « Installer et préparer la connexion » |
+| `reel/avance-01-sante.png` | Santé, vue de synthèse et liens vers les vues dédiées |
+| `reel/avance-02-installation.png` | Installation > Serveur SSH, domaine public et frise 1→8 |
+| `reel/avance-03-installation-beta.png` | Installation > onglet Bêta, bouton unique |
+| `reel/avance-04-connexion.png` | Connexion : service de connexion, comptes de secours, postes |
+| `reel/avance-05-sauvegardes.png` | Sauvegardes, dont la sauvegarde de la connexion |
+| `reel/avance-06-alertes.png` | Alertes et acquittement |
+| `reel/avance-07-entretien.png` | Entretien : entretien, espace, nettoyage, dossiers |
+| `reel/avance-08-journal.png` | Journal, terminal complet |
+
+Régénérer les captures et la vérification du vrai GUI :
+
+```bash
+python3 tools/gui_capture/capture_refonte_reelle.py
+```

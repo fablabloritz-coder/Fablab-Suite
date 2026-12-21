@@ -3116,3 +3116,148 @@ html.mode-avance .app-shell { display: flex; }
 .channel-check-btn.d-none { display: none; }
 .channel-check-result { margin: 6px 0 0; font-size: 0.85rem; color: #1e6b3a; }
 .channel-check-result:empty { display: none; }
+
+/* ═══ REFONTE GUI v2.66 — 7 vues et mode simple en 3 étapes ═══
+   Mêmes jetons que le mode simple : encre #292d30, accent #75c4ed,
+   mouvement 120 à 160 ms. Chaque code couleur est doublé d'un symbole. */
+.gui-view-head {
+  margin: 0 0 12px;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--card-border);
+}
+.gui-view-head h2 {
+  margin: 0 0 4px;
+  color: #292d30;
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.gui-view-head p {
+  margin: 0;
+  color: #55606a;
+  font-size: 0.87rem;
+  line-height: 1.45;
+}
+.gui-block-title {
+  margin: 14px 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid #75c4ed;
+  color: #292d30;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.gui-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.gui-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.gui-quick-link {
+  padding: 5px 11px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: #292d30;
+  font-size: 0.83rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.gui-quick-link:hover,
+.gui-quick-link:focus-visible {
+  border-color: #75c4ed;
+  background: #f4fafd;
+  outline: none;
+}
+
+/* Mode simple : les quatre modes de mise en route sur deux colonnes. */
+.simple-choice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.simple-choice-cards > .simple-choice-legend {
+  grid-column: 1 / -1;
+}
+.simple-choice-cards .simple-choice { margin: 0; }
+
+/* Récapitulatif des trois étapes avant le bouton unique. */
+.simple-readiness {
+  margin: 12px 0 0;
+  padding: 11px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+.simple-readiness-title {
+  margin: 0 0 6px;
+  color: #292d30;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.simple-readiness-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.simple-readiness-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: #292d30;
+  font-size: 0.87rem;
+}
+.simple-readiness-ico {
+  flex: 0 0 18px;
+  color: #55606a;
+  font-weight: 700;
+  text-align: center;
+}
+.simple-readiness-label { flex: 1 1 auto; }
+.simple-readiness-state {
+  color: #55606a;
+  font-size: 0.82rem;
+  transition: color 140ms ease;
+}
+.simple-readiness-row--ok .simple-readiness-ico,
+.simple-readiness-row--ok .simple-readiness-state { color: #1e6b3a; }
+.simple-readiness-row--ko .simple-readiness-ico { color: #8a6d1f; }
+
+/* Mot de passe du premier compte : affiché une seule fois, jamais stocké. */
+.simple-result-account {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #b9dfc8;
+  border-left: 4px solid #1e6b3a;
+  border-radius: 8px;
+  background: #f4fbf6;
+}
+.simple-result-account-user { margin: 0 0 4px; color: #292d30; font-weight: 600; }
+.simple-result-account-warn { margin: 0 0 6px; color: #7a5600; font-size: 0.84rem; }
+.simple-result-account-value {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.96rem;
+}
+.simple-result-account-note { margin: 0; color: #33495a; font-size: 0.84rem; }
+
+@media (max-width: 700px) {
+  .simple-choice-cards { grid-template-columns: 1fr; }
+  .gui-view-head h2 { font-size: 1.02rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gui-quick-link,
+  .simple-readiness-state { transition: none; }
+}

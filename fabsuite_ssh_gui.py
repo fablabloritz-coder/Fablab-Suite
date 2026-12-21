@@ -4795,17 +4795,23 @@ exit 0
             pass
 
     @staticmethod
-    def _simple_done(ok, titre, message, action=""):
-        """Resultat final, en une phrase et une action. Jamais un code brut."""
+    def _simple_done(ok, titre, message, action="", compte=None):
+        """Resultat final, en une phrase et une action. Jamais un code brut.
+
+        `compte` porte le premier compte utilisable, et son mot de passe
+        uniquement quand il vient d'etre cree (affiche une seule fois, jamais
+        journalise).
+        """
+        charge = {
+            "ok": bool(ok),
+            "titre": titre,
+            "message": message,
+            "action": action,
+        }
+        if isinstance(compte, dict) and compte:
+            charge["compte"] = compte
         try:
-            eel.simple_done(
-                {
-                    "ok": bool(ok),
-                    "titre": titre,
-                    "message": message,
-                    "action": action,
-                }
-            )()
+            eel.simple_done(charge)()
         except Exception:
             pass
 
@@ -4819,7 +4825,23 @@ exit 0
                 "Saisis le mot de passe administrateur dans le champ « Sudo » de "
                 "la section Avancé, puis réessaie.",
             )
-        if isinstance(exc, (NonConnecte, ConnexionSSHPerdue)) or "connexion" in texte:
+        if (
+            "service de connexion" in texte
+            or "premier compte" in texte
+            or "compte administrateur" in texte
+        ):
+            return (
+                str(exc),
+                "Le compte admin local reste l'issue de secours : il permet "
+                "toujours de se connecter. Pour réessayer, ouvre l'interface "
+                "avancée, vue Connexion, vérifie l'état du service puis "
+                "relance « Installer et préparer la connexion ».",
+            )
+        if (
+            isinstance(exc, (NonConnecte, ConnexionSSHPerdue))
+            or "connexion au serveur" in texte
+            or "connexion ssh" in texte
+        ):
             return (
                 "La connexion au serveur a été coupée.",
                 "Vérifie le réseau, reconnecte-toi, puis réessaie.",
@@ -4854,7 +4876,7 @@ exit 0
         ):
             return (
                 "Le disque du serveur est plein : l'écriture s'est arrêtée.",
-                "Libère de la place dans le mode avancé, onglet Nettoyage, "
+                "Libère de la place dans le mode avancé, vue Entretien, "
                 "puis clique sur « Revérifier ». Aucune donnée n'a été supprimée.",
             )
         if (
@@ -5676,6 +5698,23 @@ exit 0
             "configured": False,
             "enabled": False,
         }
+        # Service de connexion et applications : etat reel, pour le
+        # recapitulatif du mode simple. Une lecture en echec ne casse pas le
+        # plan : elle dit simplement « pas encore pret ».
+        kc = {}
+        try:
+            kc = self.keycloak_state() or {}
+        except Exception as exc:
+            kc = {"ok": False, "error": str(exc)}
+        keycloak_ready = bool(kc.get("ok") and kc.get("etat") == "pret")
+        clefs_apps = (
+            tuple(cle for cle in OIDC_REQUIRED if cle.startswith("FABHOME_"))
+            if str(kc.get("mode") or "") == "externe"
+            else tuple(OIDC_REQUIRED)
+        )
+        apps_connected = bool(
+            oidc and all(str(env.get(cle, "")).strip() for cle in clefs_apps)
+        )
         return {
             "ok": True,
             "installed": installe,
@@ -5698,8 +5737,18 @@ exit 0
             "exposition": exposition,
             "addresses": self.simple_addresses(env, exposition),
             "connexion": "sso" if oidc else "local",
+            "connexion_suggeree": "sso" if (oidc or not installe) else "local",
             "sso_available": not manquantes,
             "sso_missing": manquantes,
+            "keycloak_ready": keycloak_ready,
+            "keycloak_etat": str(kc.get("etat") or ""),
+            "keycloak_mode": str(kc.get("mode") or "local"),
+            "keycloak_message": str(kc.get("message") or kc.get("error") or ""),
+            "apps_connected": apps_connected,
+            "first_account_ready": keycloak_ready,
+            "first_account_username": str(
+                kc.get("shared_username") or "admin"
+            ),
             "env_error": env_error,
         }
 
@@ -5719,7 +5768,10 @@ exit 0
                 "ok": False,
                 "titre": "Choix incomplet",
                 "message": "Choisis comment on se connecte.",
-                "action": "Sélectionne le compte admin local ou le SSO, puis réessaie.",
+                "action": (
+                    "Sélectionne le compte admin local ou « Un compte pour "
+                    "tout le monde », puis réessaie."
+                ),
             }
         if self._is_local_mode():
             return {
@@ -5758,18 +5810,9 @@ exit 0
                 "(Centre de contrôle → configuration), puis reviens.",
             }
 
-        if connexion == "sso":
-            manquantes = [
-                cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
-            ]
-            if manquantes:
-                return {
-                    "ok": False,
-                    "titre": "SSO pas encore disponible",
-                    "message": "Le SSO n'est pas configuré sur ce serveur.",
-                    "action": "Choisis « Compte admin local ». Pour activer le SSO, "
-                    "renseigne-le dans l'interface avancée, puis reviens.",
-                }
+        # « Un compte pour tout le monde » n'est plus refuse quand le service
+        # de connexion n'est pas pret : le worker l'installe, le branche et
+        # cree (ou reutilise) le premier compte.
 
         if self._action_running:
             return {
@@ -5988,6 +6031,145 @@ exit 0
                 )
         return message, action
 
+    def _simple_preparer_connexion(self):
+        """Prépare le service de connexion et branche les cinq applications.
+
+        Enchaînement : état réel, installation ou démarrage ou réparation,
+        branchement des applications, redémarrage. Rend le premier compte,
+        avec son mot de passe seulement s'il vient d'être créé (affiché une
+        seule fois, jamais journalisé). Les erreurs sont traduites en phrase
+        simple, sans jargon ; le détail brut reste dans le journal.
+        """
+        self._simple_progress(
+            62, "On prépare le service de connexion…", "connexion"
+        )
+        try:
+            kc = self.keycloak_state() or {}
+        except Exception as exc:
+            kc = {"ok": False, "error": str(exc)}
+        pret = bool(kc.get("ok") and kc.get("etat") == "pret")
+        mot_de_passe = ""
+        etat = str(kc.get("etat") or "").strip().lower()
+        if not pret:
+            if not bool(kc.get("installe")):
+                action = "install"
+                libelle = "installation"
+            elif etat == "arrete":
+                action = "start"
+                libelle = "démarrage"
+            else:
+                action = "repair"
+                libelle = "réparation"
+            reponse = self.keycloak_action(action) or {}
+            if not reponse.get("ok"):
+                detail = str(reponse.get("error") or "")
+                if detail:
+                    self._log("[connexion] " + detail[:300])
+                raise RuntimeError(
+                    "Le service de connexion n'a pas pu être préparé "
+                    f"(étape : {libelle})."
+                )
+            if action == "install":
+                mot_de_passe = str(reponse.get("password") or "")
+            try:
+                kc = self.keycloak_state() or {}
+            except Exception as exc:
+                kc = {"ok": False, "error": str(exc)}
+            if not (kc.get("ok") and kc.get("etat") == "pret"):
+                detail = str(kc.get("message") or kc.get("error") or "")
+                if detail:
+                    self._log("[connexion] " + detail[:300])
+                raise RuntimeError(
+                    "Le service de connexion n'est pas prêt après l'étape : "
+                    f"{libelle}."
+                )
+        mode_externe = str(kc.get("mode") or "") == "externe"
+        apps = (
+            ["fabhome"]
+            if mode_externe
+            else ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
+        )
+        issuer = (
+            str(kc.get("issuer_local") or "").strip()
+            or str(kc.get("issuer") or "").strip()
+        )
+        if not issuer:
+            try:
+                env = parse_env(
+                    self._read_remote_text(
+                        self._health_env_path(self._resolve_remote_dir())
+                    )
+                )
+                issuer = str(env.get("FABSUITE_OIDC_ISSUER") or "").strip()
+            except Exception:
+                issuer = ""
+        if not issuer:
+            raise RuntimeError(
+                "Le service de connexion n'a pas donné son adresse aux applications."
+            )
+        self._simple_progress(
+            74,
+            "On relie les applications au service de connexion…",
+            "applications",
+        )
+        reponse = self.keycloak_action(
+            "app_env", {"issuer": issuer, "apps": apps}
+        ) or {}
+        if not reponse.get("ok"):
+            detail = str(reponse.get("error") or "")
+            if detail:
+                self._log("[connexion] " + detail[:300])
+            raise RuntimeError(
+                "Les applications n'ont pas pu être reliées au service de connexion."
+            )
+        clefs = (
+            tuple(cle for cle in OIDC_REQUIRED if cle.startswith("FABHOME_"))
+            if mode_externe
+            else tuple(OIDC_REQUIRED)
+        )
+        try:
+            env = parse_env(
+                self._read_remote_text(
+                    self._health_env_path(self._resolve_remote_dir())
+                )
+            )
+        except Exception:
+            env = {}
+        if not (
+            str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower()
+            in ("1", "true", "yes", "on")
+            and all(str(env.get(cle, "")).strip() for cle in clefs)
+        ):
+            raise RuntimeError(
+                "Les applications ne sont pas encore reliées au service de "
+                "connexion."
+            )
+        self._simple_progress(
+            84,
+            "On redémarre les applications pour activer le compte unique…",
+            "redemarrage",
+        )
+        self._run_operation_via_core(Operation.RESTART)
+        compte_existant = not mot_de_passe
+        username = str(kc.get("shared_username") or "admin") or "admin"
+        compte = {"utilisateur": username, "nouveau": not compte_existant}
+        resume = (
+            "La connexion est prête : les cinq applications partagent le "
+            f"compte « {username} »."
+        )
+        if mot_de_passe:
+            compte["mot_de_passe"] = mot_de_passe
+            resume += (
+                " Le mot de passe de ce premier compte est affiché ci-dessous, "
+                "une seule fois : note-le maintenant."
+            )
+        else:
+            resume += (
+                " Le compte existant est conservé : utilise son mot de passe "
+                "habituel."
+            )
+        return {"resume": resume, "compte": compte}
+
     def _simple_install_update_worker(self, exposition, connexion):
         """Ordre impose : choix, fichiers, audit, puis install ou update."""
         try:
@@ -6120,7 +6302,10 @@ exit 0
                     )
                 if note_beta:
                     resume += " " + note_beta
-                if choix_change:
+                if choix_change and connexion != "sso":
+                    # Le choix « Un compte pour tout le monde » redémarre
+                    # juste après, dans la préparation de la connexion :
+                    # inutile de redémarrer deux fois.
                     self._simple_progress(
                         78,
                         "On redémarre les applications pour appliquer vos choix…",
@@ -6128,6 +6313,12 @@ exit 0
                     )
                     self._run_operation_via_core(Operation.RESTART)
                     resume = "Vos choix sont appliqués."
+
+            compte = {}
+            if connexion == "sso":
+                resultat_connexion = self._simple_preparer_connexion()
+                resume += " " + resultat_connexion["resume"]
+                compte = resultat_connexion["compte"]
 
             action = ""
             if exposition == "https-local":
@@ -6157,7 +6348,7 @@ exit 0
                 )
 
             self._simple_progress(100, "C'est prêt.", "fin")
-            self._simple_done(True, "C'est prêt", resume, action)
+            self._simple_done(True, "C'est prêt", resume, action, compte=compte)
         except Exception as exc:
             message, action = self._simple_failure(exc)
             self._simple_done(False, "L'action n'a pas abouti", message, action)

@@ -96,8 +96,23 @@ class ResolveurPythonTest(unittest.TestCase):
         env["LOCALAPPDATA"] = str(self.localappdata)
         env["PATH"] = str(self.bin)
         env["ARGS_LOG"] = str(self.args_log)
+        # Le canal lance doit suivre la branche du depot : sur une copie de
+        # `beta`, le lanceur ecarte sinon la copie locale au profit du cache.
+        head = ROOT / ".git" / "HEAD"
+        branche = "main"
+        if head.is_file() and "refs/heads/beta" in head.read_text(encoding="utf-8"):
+            branche = "beta"
         resultat = subprocess.run(
-            [PWSH, "-NoProfile", "-File", str(SCRIPT)],
+            [
+                PWSH,
+                "-NoProfile",
+                "-File",
+                str(SCRIPT),
+                "-Branch",
+                branche,
+                "-RawBase",
+                RAW_BASE,
+            ],
             cwd=str(ROOT),
             capture_output=True,
             text=True,

@@ -166,6 +166,7 @@ const lignes = liste.children.map(ligne => ({
   cause: (ligne.children[1] && ligne.children[1].children[0] && ligne.children[1].children[0].textContent) || "",
   buttons: (ligne.children[2] ? ligne.children[2].children : []).map(bouton => ({
     action: bouton.dataset.healthAction,
+    vue: bouton.dataset.viewTarget || "",
     arg: bouton.dataset.healthArg,
     label: bouton.textContent,
     danger: /btn-outline-danger/.test(bouton.className),

@@ -1436,12 +1436,17 @@ class GuiCarteTests(unittest.TestCase):
         self.assertLess(debut_simple, debut_avance)
         self.assertGreater(position, debut_avance)
         self.assertNotIn('id="keycloakCard"', self.html[debut_simple:debut_avance])
+        # La refonte place la carte dans la vue Connexion et comptes.
+        debut_connexion = self.html.index('id="view-connexion"')
+        fin_connexion = self.html.index('id="view-sauvegardes"', debut_connexion)
+        self.assertGreater(position, debut_connexion)
+        self.assertLess(position, fin_connexion)
         self.assertIn('id="keycloakConsoleNote"', self.html)
         self.assertIn("console_note", self.js)
         self.assertIn("keycloakConsoleNote", self.js)
 
     def test_textes_et_regle_anti_conflit(self):
-        self.assertIn("Connexion (Keycloak)", self.texte)
+        self.assertIn("Service de connexion (Keycloak)", self.texte)
         self.assertIn("il ne définit aucun droit", self.texte)
         self.assertIn("FabHome garde l'Annuaire", self.texte)
         self.assertIn(

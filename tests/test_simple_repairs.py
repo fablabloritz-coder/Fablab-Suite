@@ -1769,7 +1769,7 @@ class AlertesSauvegardeMarkupTest(unittest.TestCase):
 
     def test_section_avec_case_decochee_et_trois_choix(self):
         debut = self.html.index('id="simpleBackupAlerts"')
-        fin = self.html.index('id="simpleAlert"', debut)
+        fin = self.html.index('</section>', debut)
         bloc = self.html[debut:fin]
 
         self.assertIn('id="simpleNotifyEnabled"', bloc)
@@ -1791,7 +1791,7 @@ class AlertesSauvegardeMarkupTest(unittest.TestCase):
 
     def test_connexion_visible_en_mode_simple(self):
         debut = self.html.index('id="simpleConnection"')
-        fin = self.html.index('id="simpleAlert"', debut)
+        fin = self.html.index('</section>', debut)
         bloc = self.html[debut:fin]
         self.assertIn('id="simpleConnectionHost"', bloc)
         self.assertIn('id="simpleConnectionKey"', bloc)

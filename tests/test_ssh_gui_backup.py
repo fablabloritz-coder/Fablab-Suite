@@ -4178,6 +4178,11 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         ]
         self.sftp = _SftpLocal()
         self.backend._open_sftp = lambda: self.sftp
+        # Le controle de demarrage a son propre test ; ici, seul le couple
+        # helper + module de sauvegarde est mesure.
+        self.backend._ensure_remote_demarrage_module = (
+            lambda dossier: f"{dossier}/fabsuite_demarrage.py"
+        )
         self.backend._log = lambda message: None
 
     def tearDown(self):
@@ -4860,6 +4865,9 @@ class HelperAutoUpdateTest(unittest.TestCase):
         )
         self.backend._ensure_remote_backup_module = (
             lambda dossier: f"{dossier}/suite_backup.py"
+        )
+        self.backend._ensure_remote_demarrage_module = (
+            lambda dossier: f"{dossier}/fabsuite_demarrage.py"
         )
         self.etat = {
             "helper_exists": True,

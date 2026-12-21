@@ -24,7 +24,6 @@ import argparse
 import http.server
 import json
 import re
-import socket
 import sys
 import threading
 from pathlib import Path
@@ -124,10 +123,15 @@ PLAN_BETA = {
     "update_available": False,
     "exposition": "local",
     "connexion": "sso",
+    "connexion_suggeree": "sso",
     "sso_available": True,
     "keycloak_ready": True,
+    "keycloak_etat": "pret",
+    "keycloak_mode": "local",
+    "keycloak_message": "Keycloak répond : les 5 applications sont branchées.",
     "apps_connected": True,
     "first_account_ready": True,
+    "first_account_username": "admin",
     "addresses": ADRESSES_BETA,
 }
 PLAN_FRAIS = {
@@ -136,10 +140,15 @@ PLAN_FRAIS = {
     "update_available": False,
     "exposition": "local",
     "connexion": "local",
+    "connexion_suggeree": "sso",
     "sso_available": False,
     "keycloak_ready": False,
+    "keycloak_etat": "",
+    "keycloak_mode": "local",
+    "keycloak_message": "",
     "apps_connected": False,
     "first_account_ready": False,
+    "first_account_username": "admin",
     "addresses": [],
 }
 KEYCLOAK_BETA = {
@@ -336,12 +345,6 @@ def etats_backend() -> dict:
     }
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 def servir(web_dir: Path, port: int) -> http.server.ThreadingHTTPServer:
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
@@ -441,7 +444,7 @@ def main() -> int:
         return 2
 
     OUT.mkdir(parents=True, exist_ok=True)
-    port = _free_port()
+    port = base._free_port()
     serveur = servir(web_dir, port)
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}/index.html"
