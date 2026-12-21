@@ -17,13 +17,15 @@ action imperative.
 - Documentation : README racine (section interface v2.66), `docs/KEYCLOAK.md` (mode simple et bouton unique ; carte dans Connexion ; sauvegarde dans Sauvegardes), `docs/captures/refonte-gui/README.md` et captures `docs/captures/refonte-gui/reel/`.
 
 **Vérifié**
+- CI de la PR #463 vers `beta` entièrement verte : `unittest (racine)` (les échecs de `c206601` sont corrigés), `unittest FabInventory`, `Cinq scénarios Playwright`, `Script PowerShell (pwsh)`, CodeQL, `Parc 500 PC et budgets`. PR fusionnée dans `beta` au commit `d73eae9` (rien sur `main`).
 - Tests ciblés locaux (Windows, `PYTHONUTF8=1 PYTHONPATH=tests`) : 439 tests passés sauf les cas d'environnement connus (`bash` WSL cassé, chemins Windows, tags git locaux absents) ; `node --check web/js/app.js`, `tests/js/simple_setup_check.js`, `tests/js/health_check.js`, `py_compile` et `git diff --check` verts ; générateurs de notes et de changelogs `--check` verts pour les cinq apps (aucune app modifiée).
-- Captures Playwright du vrai GUI (`capture_refonte_reelle.py`) : vérification OK (7 vues, 3 ✓ / 3 ○, liens de Santé, une action par chose) ; captures dans `docs/captures/refonte-gui/reel/`.
+- Bêta `servlefchr` mise à jour : `fabsuite_beta.sh preflight`, `prepare` (commit `d73eae9e`), `start` ; les cinq ports bêta 3101, 5655, 5100, 5680 et 5690 répondent 200, les conteneurs bêta sont sains. Stable intacte : commit `0cad7f7`, cinq ports 3001, 5555, 5000, 5580 et 5590 en 200, conteneurs stables non recréés ; Keycloak non modifié.
+- Captures Playwright du vrai GUI déployé (`capture_refonte_reelle.py --web-dir <copie web de ~/fablab-suite-beta>`) : vérification OK (7 vues, 3 ✓ / 3 ○, liens de Santé, une action par chose) ; captures dans `docs/captures/refonte-gui/reel/`.
 - `docs/REFONTE_GUI_SSO.md` : les 36 actions de la matrice sont présentes et couvertes par `test_refonte_gui_sso.py`.
 
-**Non vérifié localement** : clics réels sur le serveur `servlefchr` (déploiement bêta après fusion), tests shell nécessitant `bash` POSIX et `pwsh` (CI Linux), animations, navigation clavier, mobile et modales.
+**Non vérifié** : exécution réelle du bouton unique sur `servlefchr` (le parcours est couvert par les tests simulés ; un essai réel modifie Keycloak et redémarre les applications bêta, laissé à Steven), animations, navigation clavier, mobile et modales (non testés).
 
-**Prochaine action** : fusionner dans `beta` quand la CI est verte, mettre à jour la bêta de `servlefchr` (`fabsuite_beta.sh prepare` puis `start`), puis faire essayer à Steven le bouton unique et les sept vues depuis son navigateur.
+**Prochaine action** : Steven ouvre le GUI bêta depuis son navigateur, essaie le bouton unique du mode simple et les sept vues, puis signale ce qui bloque.
 
 ## 2026-12-21 — Garde-fou des deux moteurs Docker, bêta qui redémarre, contrôle de démarrage (helper v50, cache lanceur 63 ; versions apps inchangées)
 
