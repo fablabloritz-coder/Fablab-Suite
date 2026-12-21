@@ -41,6 +41,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -108,9 +109,13 @@ ENV_KEYS = (
     "KEYCLOAK_DB_PASSWORD",
     "KEYCLOAK_ADMIN_USERNAME",
     "KEYCLOAK_ADMIN_PASSWORD",
-    # Base publique du realm fabsuite (frontendUrl / issuer OIDC). La console
-    # n'utilise plus cette valeur : elle reste sur l'adresse locale demandee.
+    # Nom public du realm fabsuite (KC_HOSTNAME, issuer OIDC et endpoints).
     "KEYCLOAK_HOSTNAME",
+    # Adresse locale de la console d'administration (KC_HOSTNAME_ADMIN).
+    "KEYCLOAK_HOSTNAME_ADMIN",
+    # Dernière valeur dérivée automatiquement : permet de distinguer une
+    # surcharge manuelle de l'adresse locale et de suivre un changement d'IP.
+    "KEYCLOAK_HOSTNAME_ADMIN_AUTO",
     "KEYCLOAK_REALM",
 )
 
@@ -194,9 +199,10 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      # Pas de KC_HOSTNAME global : la console et la connexion admin restent
-      # sur l'adresse demandee (IP ou nom local), sans dependre du DNS public.
-      # Le realm fabsuite recoit son frontendUrl public via l'API Admin.
+      # Nom public du realm (issuer OIDC et endpoints) et adresse locale de la
+      # console : le reverse proxy termine HTTPS et transmet X-Forwarded-*.
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}
       TZ: ${TZ:-Europe/Paris}
     volumes:
       - keycloak_data:/opt/keycloak/data
@@ -247,17 +253,24 @@ def compose_contient_services(texte: str) -> bool:
 
 
 def compose_keycloak_a_jour(texte: str) -> bool:
-    """Vrai si le compose est complet et n'impose pas de KC_HOSTNAME global.
+    """Vrai si le compose porte le nom public et l'adresse locale de console.
 
-    L'ancien compose fixait ``KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}`` avec le nom
-    public : la console locale redirigeait alors vers un DNS absent. Le nouveau
-    compose laisse Keycloak resoudre l'adresse de la console sur la requete et
-    le module pose le frontendUrl public seulement sur le realm fabsuite.
+    Le nom public vient de ``KEYCLOAK_HOSTNAME`` (déduit du domaine réglé dans
+    le lanceur) : Keycloak annonce alors les endpoints OIDC et les jetons sur
+    l'URL publique derrière le reverse proxy. ``KC_HOSTNAME_ADMIN`` garde la
+    console d'administration sur l'adresse locale du serveur.
     """
     contenu = str(texte or "")
     if not compose_contient_services(contenu):
         return False
-    return not re.search(r"(?m)^\s*KC_HOSTNAME:\s*", contenu)
+    return bool(
+        re.search(r"(?m)^\s*KC_HOSTNAME:\s*\$\{KEYCLOAK_HOSTNAME:-\}\s*$", contenu)
+        and re.search(
+            r"(?m)^\s*KC_HOSTNAME_ADMIN:\s*\$\{KEYCLOAK_HOSTNAME_ADMIN:-\}\s*$",
+            contenu,
+        )
+        and re.search(r"(?m)^\s*KC_PROXY_HEADERS:\s*xforwarded\s*$", contenu)
+    )
 
 
 # ─── Fonctions pures ────────────────────────────────────────────────────────
@@ -314,6 +327,41 @@ def ecrire_env(chemin: Path, valeurs: dict[str, str]) -> None:
     os.replace(tmp, chemin)
 
 
+def url_retour_oidc_publique(
+    app_id: str, domaine: str, chemin: str = CHEMIN_RETOUR
+) -> str:
+    """URL de retour HTTPS publique, même sans module ``fabsuite_adresses``.
+
+    Le repli reprend exactement la normalisation de
+    ``fabsuite_adresses.url_retour_oidc`` (schéma, port, chemin et préfixe
+    ``fabsuite.`` retirés) pour produire la même URL que la source unique.
+    """
+    if adresses is not None:
+        return adresses.url_retour_oidc(app_id, domaine, chemin)
+    base = str(domaine or "").strip().lower()
+    if "://" in base:
+        base = base.split("://", 1)[1]
+    for separateur in ("/", "?", "#", ":"):
+        base = base.split(separateur, 1)[0]
+    base = base.rstrip(".")
+    if not base or len(base) > 253:
+        return ""
+    libelles = base.split(".")
+    if len(libelles) < 2 or all(l.isdigit() for l in libelles):
+        return ""
+    if not all(
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", l) for l in libelles
+    ):
+        return ""
+    if base == "fabsuite" or base.startswith("fabsuite."):
+        base = base[len("fabsuite"):].lstrip(".")
+    if not base:
+        return ""
+    nom = base if base == app_id or base.startswith(app_id + ".") else f"{app_id}.{base}"
+    suffixe = "/" + str(chemin or "").lstrip("/") if chemin else ""
+    return f"https://{nom}{suffixe}"
+
+
 def urls_retour(env: dict[str, str]) -> dict[str, list[str]]:
     """URL de retour OIDC par client : HTTP local et HTTPS si domaine reglé."""
     resultat: dict[str, list[str]] = {}
@@ -330,8 +378,8 @@ def urls_retour(env: dict[str, str]) -> dict[str, list[str]]:
                 uri_hote = f"http://{hote_local}:{port}{CHEMIN_RETOUR}"
                 if uri_hote not in uris:
                     uris.append(uri_hote)
-        if adresses is not None and domaine:
-            publique = adresses.url_retour_oidc(app_id, domaine, CHEMIN_RETOUR)
+        if domaine:
+            publique = url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
             if publique and publique not in uris:
                 uris.append(publique)
         resultat[app_id] = uris
@@ -378,15 +426,75 @@ def domaine_public(env: dict[str, str]) -> str:
 
 
 def hostname_public_keycloak(env: dict[str, str]) -> str:
-    """Base publique du realm fabsuite (issuer OIDC), ou chaine vide.
+    """Base publique de Keycloak (KC_HOSTNAME et issuer OIDC), ou chaine vide.
 
-    Elle ne sert plus de KC_HOSTNAME global : la console locale ne depend pas
-    de ce nom public. Quand un domaine est regle, le realm fabsuite recoit
-    ``attributes.frontendUrl`` avec cette base pour garder le meme issuer et
-    les memes URL OIDC que les applications attendront plus tard.
+    Elle est déduite du domaine réglé dans le lanceur (``FABSUITE_DOMAINE`` ou
+    ``TLS_DOMAIN``). Keycloak l'utilise comme nom public derrière le reverse
+    proxy et le realm fabsuite garde le même ``frontendUrl``.
     """
     domaine = domaine_public(env)
     return f"https://keycloak.{domaine}" if domaine else ""
+
+
+def _ip_locale_serveur() -> str:
+    """Adresse IP locale du serveur, sans émettre de paquet réseau."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sonde:
+            sonde.connect(("192.0.2.1", 80))
+            adresse = str(sonde.getsockname()[0] or "").strip()
+        if adresse and not adresse.startswith("127."):
+            return adresse
+    except OSError:
+        pass
+    return ""
+
+
+def _hote_admin_derive(env: dict[str, str]) -> str:
+    """Hôte local de la console, sans la surcharge manuelle.
+
+    Ordre : ``FABSUITE_LOCAL_IP``, IP locale du serveur, puis ``TLS_HOST``
+    seulement s'il désigne un hôte local (IP ou nom court), jamais un nom
+    public. Retourne une chaîne vide si aucun hôte local n'est disponible.
+    """
+    candidat = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+    if candidat and candidat.lower() not in ("localhost", "127.0.0.1"):
+        return candidat
+    hote = _ip_locale_serveur()
+    if hote:
+        return hote
+    tls = str(env.get("TLS_HOST") or "").strip()
+    if not tls or tls.lower() in ("localhost", "127.0.0.1"):
+        return ""
+    if "." not in tls:
+        return tls
+    try:
+        socket.inet_aton(tls)
+    except OSError:
+        return ""
+    return tls
+
+
+def hostname_admin_keycloak(env: dict[str, str]) -> str:
+    """Adresse locale de la console d'administration (KC_HOSTNAME_ADMIN).
+
+    Elle n'est réglée que lorsqu'un nom public existe : sans nom public,
+    Keycloak suit l'adresse de la requête et la console reste dynamique.
+    Une surcharge manuelle ``KEYCLOAK_HOSTNAME_ADMIN`` (URL http(s) différente
+    de la dernière valeur dérivée ``KEYCLOAK_HOSTNAME_ADMIN_AUTO``) est
+    conservée ; sinon l'adresse est recalculée depuis l'hôte local pour suivre
+    un changement de ``FABSUITE_LOCAL_IP`` ou d'IP du serveur.
+    """
+    if not hostname_public_keycloak(env):
+        return ""
+    explicite = str(env.get("KEYCLOAK_HOSTNAME_ADMIN") or "").strip().rstrip("/")
+    auto = str(env.get("KEYCLOAK_HOSTNAME_ADMIN_AUTO") or "").strip().rstrip("/")
+    if explicite.startswith(("http://", "https://")) and explicite != auto:
+        return explicite
+    hote = _hote_admin_derive(env)
+    if not hote:
+        return ""
+    port = str(env.get("KEYCLOAK_PORT") or PORT_DEFAUT).strip()
+    return f"http://{hote}:{port}"
 
 
 # ─── Acces reseau (injectable pour les tests) ───────────────────────────────
@@ -732,7 +840,7 @@ class GestionnaireKeycloak:
 
     # ── Etat ──
     def _compose_impose_hostname_public(self) -> bool:
-        """Vrai si le compose installe impose encore un KC_HOSTNAME global."""
+        """Vrai si le compose installé n'a pas le réglage hostname attendu."""
         try:
             texte = self.compose_file.read_text(encoding="utf-8")
         except OSError:
@@ -741,8 +849,8 @@ class GestionnaireKeycloak:
             texte
         )
 
-    def _conteneur_impose_hostname_public(self) -> bool:
-        """Vrai si le conteneur Keycloak tourne encore avec KC_HOSTNAME non vide."""
+    def _env_conteneur_keycloak(self) -> dict[str, str] | None:
+        """Variables d'environnement du conteneur Keycloak, ou None s'il est absent."""
         code, sortie = self._docker(
             "inspect",
             "--format",
@@ -750,53 +858,71 @@ class GestionnaireKeycloak:
             CONTAINER_KC,
         )
         if code != 0:
-            return False
+            return None
+        valeurs: dict[str, str] = {}
         for ligne in str(sortie or "").splitlines():
-            if ligne.strip().startswith("KC_HOSTNAME="):
-                return bool(ligne.split("=", 1)[1].strip())
-        return False
+            if "=" in ligne:
+                cle, valeur = ligne.split("=", 1)
+                valeurs[cle.strip()] = valeur.strip()
+        return valeurs
 
     def _configuration_a_reappliquer(self) -> bool:
-        return self._compose_impose_hostname_public() or (
-            self._conteneur_impose_hostname_public()
-        )
+        """Vrai si le compose ou le conteneur n'annonce pas l'adresse attendue."""
+        if self._compose_impose_hostname_public():
+            return True
+        actuel = self._env_conteneur_keycloak()
+        if actuel is None:
+            return False
+        env = self.env()
+        hostname = hostname_public_keycloak(env)
+        admin = hostname_admin_keycloak(env)
+        kc_hostname = actuel.get("KC_HOSTNAME", "").strip().rstrip("/")
+        kc_admin = actuel.get("KC_HOSTNAME_ADMIN", "").strip().rstrip("/")
+        if hostname:
+            if kc_hostname != hostname:
+                return True
+            if admin and kc_admin != admin:
+                return True
+            return False
+        return bool(kc_hostname or kc_admin)
 
     @staticmethod
     def _note_console(
         env: dict[str, str], realm: str, a_reappliquer: bool, issuer_configured: str = ""
     ) -> str:
         hostname = hostname_public_keycloak(env)
+        if hostname:
+            issuer = f"{hostname}/realms/{realm}"
+            admin = hostname_admin_keycloak(env)
+            console = (
+                f" Console locale : {admin}."
+                if admin
+                else (
+                    " Hôte local non déduit : règle FABSUITE_LOCAL_IP ou "
+                    "KEYCLOAK_HOSTNAME_ADMIN pour la console locale."
+                )
+            )
+            if a_reappliquer:
+                return (
+                    f"Adresse publique réglée ({hostname}) : clique sur Réparer "
+                    f"pour appliquer l'émetteur OIDC {issuer}.{console} Les URL "
+                    "de retour HTTPS sont conservées."
+                )
+            return (
+                f"Adresse publique réglée : Keycloak s'annonce sur {hostname} "
+                f"(émetteur OIDC {issuer}).{console} Les URL de retour HTTPS "
+                "sont conservées."
+            )
         if issuer_configured:
             issuer = f"{issuer_configured}/realms/{realm}"
-            if hostname and issuer_configured == hostname:
-                retour = (
-                    "Pour revenir à l'essai local, rebranche avec l'émetteur "
-                    "local dans la carte Keycloak (aucun code à modifier)."
-                )
-            else:
-                retour = (
-                    "Pour revenir à l'adresse publique du domaine, rebranche "
-                    "avec l'URL publique dans la carte Keycloak (aucun code à "
-                    "modifier)."
-                )
-            return f"Émetteur OIDC réglé depuis le centre de contrôle : {issuer}. {retour}"
-        if not hostname:
             return (
-                "Aucun domaine réglé : la console et les URL OIDC utilisent "
-                "l'adresse locale du serveur."
-            )
-        issuer = f"{hostname}/realms/{realm}"
-        if a_reappliquer:
-            return (
-                f"Domaine réglé : clique sur Réparer pour séparer la console "
-                f"locale du nom public {hostname}. L'émetteur OIDC du realm "
-                f"{realm} restera {issuer} et les URL de retour HTTPS sont "
-                "conservées."
+                f"Émetteur OIDC réglé depuis le centre de contrôle : {issuer}. "
+                "Pour revenir à l'adresse publique du domaine, règle le domaine "
+                "dans le centre de contrôle puis lance Réparer."
             )
         return (
-            "Domaine réglé : la console s'ouvre en local, sans dépendre du DNS "
-            f"public. L'émetteur OIDC du realm {realm} reste {issuer} et les "
-            "URL de retour HTTPS sont conservées."
+            "Aucun domaine réglé : la console et les URL OIDC utilisent "
+            "l'adresse locale du serveur."
         )
 
     def etat(self) -> dict:
@@ -819,6 +945,7 @@ class GestionnaireKeycloak:
                 "version": config.get("version", ""),
                 "domaine": domaine_public(env),
                 "hostname_public": "",
+                "hostname_admin": "",
                 "issuer": "",
                 "console_note": (
                     "Keycloak existant utilisé : la console est son URL publique."
@@ -840,11 +967,12 @@ class GestionnaireKeycloak:
             "console_url": "",
             "domaine": domaine_public(env),
             "hostname_public": hostname_public,
+            "hostname_admin": hostname_admin_keycloak(env),
             "issuer_configured": issuer_configured,
             "issuer": (
-                f"{issuer_configured}/realms/{realm}"
-                if issuer_configured
-                else (f"{hostname_public}/realms/{realm}" if hostname_public else "")
+                f"{hostname_public}/realms/{realm}"
+                if hostname_public
+                else (f"{issuer_configured}/realms/{realm}" if issuer_configured else "")
             ),
             "console_note": self._note_console(
                 env, realm, a_reappliquer, issuer_configured
@@ -921,8 +1049,8 @@ class GestionnaireKeycloak:
             message = "Keycloak repond."
             if hostname_public and a_reappliquer:
                 message += (
-                    " Le domaine est regle mais l'ancienne configuration impose "
-                    "encore le nom public : clique sur Reparer."
+                    " Le domaine est regle : clique sur Reparer pour appliquer "
+                    "l'adresse publique et la console locale."
                 )
             return {
                 **base_info,
@@ -969,6 +1097,18 @@ class GestionnaireKeycloak:
         config.setdefault("version", IMAGE_KC_DEFAUT.rsplit(":", 1)[-1])
         config["realm"] = config.get("realm") or REALM_DEFAUT
         config.pop("external", None)
+        hostname_public = hostname_public_keycloak(env)
+        if hostname_public:
+            # Le domaine réglé dans le lanceur est la référence : un ancien
+            # émetteur local enregistré lors d'un essai ne doit plus imposer
+            # l'URL locale à la découverte OIDC ni aux jetons.
+            if config.get("issuer") and config["issuer"] != hostname_public:
+                config["issuer"] = hostname_public
+        else:
+            # Un émetteur public déduit du domaine ne doit pas rester bloqué
+            # quand le domaine est retiré du lanceur.
+            if str(config.get("issuer") or "").startswith("https://keycloak."):
+                config.pop("issuer", None)
         console = config.setdefault("console_admin", {})
         console.setdefault("username", ADMIN_CONSOLE_DEFAUT)
         if not console.get("password"):
@@ -1027,6 +1167,15 @@ class GestionnaireKeycloak:
             "KEYCLOAK_ADMIN_USERNAME": console["username"],
             "KEYCLOAK_ADMIN_PASSWORD": console["password"],
             "KEYCLOAK_HOSTNAME": hostname,
+            "KEYCLOAK_HOSTNAME_ADMIN": hostname_admin_keycloak(env),
+            "KEYCLOAK_HOSTNAME_ADMIN_AUTO": (
+                (
+                    f"http://{_hote_admin_derive(env)}:"
+                    f"{port}"
+                )
+                if hostname and _hote_admin_derive(env)
+                else ""
+            ),
             "KEYCLOAK_REALM": config["realm"],
         }
         ecrire_env(self.env_file, valeurs)
@@ -1082,10 +1231,10 @@ class GestionnaireKeycloak:
         )
         issuer_configured = str(config.get("issuer") or "").strip().rstrip("/")
         hostname_public = hostname_public_keycloak(self.env())
-        if issuer_configured:
-            attributs["frontendUrl"] = issuer_configured
-        elif hostname_public:
+        if hostname_public:
             attributs["frontendUrl"] = hostname_public
+        elif issuer_configured:
+            attributs["frontendUrl"] = issuer_configured
         else:
             attributs.pop("frontendUrl", None)
         payload_realm = {
@@ -1374,15 +1523,17 @@ class GestionnaireKeycloak:
         issuer_configured = str(config.get("issuer") or "").strip().rstrip("/")
         message = (
             "Keycloak réparé : realm, clients et URL de retour vérifiés. "
-            "La console s'ouvre via l'adresse locale de la carte, sans DNS public."
+            "La console reste accessible via l'adresse locale du serveur."
         )
-        if issuer_configured:
+        if hostname_public:
+            issuer = f"{hostname_public}/realms/{realm}"
+        elif issuer_configured:
             issuer = f"{issuer_configured}/realms/{realm}"
         else:
-            issuer = f"{hostname_public}/realms/{realm}" if hostname_public else ""
+            issuer = ""
         if issuer:
             message += (
-                f" Émetteur OIDC conservé : {issuer} ; URL de retour conservées."
+                f" Émetteur OIDC appliqué : {issuer} ; URL de retour conservées."
             )
         return self._avec_note_compose({
             "ok": True,
@@ -1677,9 +1828,9 @@ class GestionnaireKeycloak:
                 if not redirect:
                     variable, defaut = ports[app_id]
                     port = str(env.get(variable) or defaut).strip()
-                    if domaine and adresses is not None:
+                    if domaine:
                         redirect = (
-                            adresses.url_retour_oidc(app_id, domaine, CHEMIN_RETOUR)
+                            url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
                             or f"http://{hote}:{port}{CHEMIN_RETOUR}"
                         )
                     else:
@@ -1694,6 +1845,14 @@ class GestionnaireKeycloak:
                 )
             realm = config.get("realm") or REALM_DEFAUT
             base, issuer_norm = self._decouper_issuer(issuer, realm)
+            public_keycloak = hostname_public_keycloak(env)
+            if public_keycloak and base != public_keycloak:
+                raise KeycloakError(
+                    f"Domaine public réglé : Keycloak s'annonce sur {public_keycloak}. "
+                    f"Utilise l'émetteur {public_keycloak}/realms/{realm}, ou retire "
+                    "le domaine pour faire un essai local.",
+                    code=2,
+                )
             clients_cfg = config.get("clients") or {}
             for app_id in applications:
                 client = clients_cfg.get(app_id) or {}
@@ -1705,7 +1864,6 @@ class GestionnaireKeycloak:
                 secrets[app_id] = str(client.get("secret"))
                 clients_ids[app_id] = str(client.get("client_id") or app_id)
             hote_issuer = urllib.parse.urlsplit(base).hostname or ""
-            public_keycloak = hostname_public_keycloak(env)
             if (
                 hote_issuer
                 and hote_issuer not in ("localhost", "127.0.0.1")
@@ -1734,9 +1892,9 @@ class GestionnaireKeycloak:
                 port = str(env.get(variable) or defaut).strip()
                 if redirect and app_id == "fabhome":
                     app_redirect = redirect
-                elif base.startswith("https://") and domaine and adresses is not None:
+                elif base.startswith("https://") and domaine:
                     app_redirect = (
-                        adresses.url_retour_oidc(app_id, domaine, CHEMIN_RETOUR)
+                        url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
                         or f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
                     )
                 else:
@@ -1744,14 +1902,28 @@ class GestionnaireKeycloak:
                         f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
                     )
                 redirects[app_id] = app_redirect
+                client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
                 uris = list(attendues.get(app_id) or [])
-                if app_redirect not in uris:
-                    uris.append(app_redirect)
+                # Conserve les URL déjà déclarées (ports bêta, essai local,
+                # URL ajoutée) pour ne jamais couper un accès existant.
+                for uri in (
+                    [app_redirect]
+                    + list(client_sauve.get("redirect_uris") or [])
+                ):
+                    if isinstance(uri, str) and uri and uri not in uris:
+                        uris.append(uri)
                 deconnexion = list(attendues_deconnexion.get(app_id) or [])
+                anciennes_deco = list(
+                    client_sauve.get("post_logout_redirect_uris") or []
+                )
+                for origine in _origines_depuis_uris(
+                    list(uris) + anciennes_deco
+                ):
+                    if origine and origine not in deconnexion:
+                        deconnexion.append(origine)
                 origine_app = _origine_application(app_redirect)
                 if origine_app and origine_app not in deconnexion:
                     deconnexion.append(origine_app)
-                client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
                 client_sauve["client_id"] = clients_ids[app_id]
                 client_sauve["redirect_uris"] = uris
                 client_sauve["post_logout_redirect_uris"] = deconnexion

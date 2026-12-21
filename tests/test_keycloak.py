@@ -187,7 +187,23 @@ class BaseTests(unittest.TestCase):
         self.sonde[0] = True
         reponse = self.gestion.installer()
         self.assertTrue(reponse.get("ok"), reponse)
+        env = self.gestion.env()
+        self.runner.container_env = [
+            "KC_HOSTNAME=" + env.get("KEYCLOAK_HOSTNAME", ""),
+            "KC_HOSTNAME_ADMIN=" + env.get("KEYCLOAK_HOSTNAME_ADMIN", ""),
+        ]
         return reponse
+
+    def sans_domaine(self):
+        (self.install / ".env").write_text(
+            "FABTRACK_PORT=5555\n", encoding="utf-8"
+        )
+
+    def avec_domaine(self, domaine="lycee.example"):
+        (self.install / ".env").write_text(
+            f"FABSUITE_DOMAINE={domaine}\nFABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
 
 
 class ConfigurationTests(BaseTests):
@@ -214,6 +230,66 @@ class ConfigurationTests(BaseTests):
         self.assertIn(
             "https://fabhome.lycee.example/oidc/callback", urls["fabhome"]
         )
+
+    def test_url_publique_de_retour_sans_module_adresses(self):
+        ancien = kc.adresses
+        kc.adresses = None
+        try:
+            self.assertEqual(
+                kc.url_retour_oidc_publique("fabtrack", "mawheart.fr"),
+                "https://fabtrack.mawheart.fr/oidc/callback",
+            )
+            self.assertEqual(
+                kc.url_retour_oidc_publique("fabhome", "fabsuite.mawheart.fr"),
+                "https://fabhome.mawheart.fr/oidc/callback",
+            )
+            self.assertEqual(
+                kc.url_retour_oidc_publique("pretgo", "pretgo.lycee.example"),
+                "https://pretgo.lycee.example/oidc/callback",
+            )
+            # Même normalisation que la source unique : schéma, port, chemin
+            # et casse sont retirés avant de composer l'URL.
+            self.assertEqual(
+                kc.url_retour_oidc_publique(
+                    "fabhome", "https://MawHeart.fr:443/chemin"
+                ),
+                "https://fabhome.mawheart.fr/oidc/callback",
+            )
+            self.assertEqual(
+                kc.url_retour_oidc_publique("fabhome", "127.0.0.1"), ""
+            )
+        finally:
+            kc.adresses = ancien
+
+    def test_hostname_admin_suit_le_changement_d_hote_local(self):
+        env = {
+            "FABSUITE_DOMAINE": "lycee.example",
+            "FABSUITE_LOCAL_IP": "192.168.1.65",
+            "KEYCLOAK_HOSTNAME_ADMIN": "http://192.168.1.65:8080",
+            "KEYCLOAK_HOSTNAME_ADMIN_AUTO": "http://192.168.1.65:8080",
+        }
+        self.assertEqual(
+            kc.hostname_admin_keycloak(env), "http://192.168.1.65:8080"
+        )
+        env["FABSUITE_LOCAL_IP"] = "192.168.1.70"
+        self.assertEqual(
+            kc.hostname_admin_keycloak(env), "http://192.168.1.70:8080"
+        )
+        # Une surcharge manuelle reste prioritaire.
+        env["KEYCLOAK_HOSTNAME_ADMIN"] = "http://console.example:8443"
+        self.assertEqual(
+            kc.hostname_admin_keycloak(env), "http://console.example:8443"
+        )
+        # Un TLS_HOST public n'est jamais pris pour la console locale.
+        env.pop("FABSUITE_LOCAL_IP")
+        env.pop("KEYCLOAK_HOSTNAME_ADMIN")
+        env["TLS_HOST"] = "suite.lycee.example"
+        ancien = kc._ip_locale_serveur
+        kc._ip_locale_serveur = lambda: ""
+        try:
+            self.assertEqual(kc.hostname_admin_keycloak(env), "")
+        finally:
+            kc._ip_locale_serveur = ancien
 
     def test_sans_domaine_aucune_url_https(self):
         urls = kc.urls_retour({})
@@ -301,7 +377,13 @@ class InstallationTests(BaseTests):
         self.assertIn("https://fabtrack.lycee.example/", deconnexion)
         self.assertIn("http://localhost:5555/", deconnexion)
 
-    def test_domaine_garde_issuer_public_et_urls_de_retour_sans_hostname_global(self):
+    def test_domaine_garde_issuer_public_et_urls_de_retour_avec_hostname_public(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_DOMAINE=lycee.example\n"
+            "FABSUITE_LOCAL_IP=192.168.1.65\n"
+            "FABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
         self.installer()
         self.assertEqual(
             self.http.realm_attributes.get("frontendUrl"),
@@ -322,11 +404,23 @@ class InstallationTests(BaseTests):
         self.assertEqual(
             etat["hostname_public"], "https://keycloak.lycee.example"
         )
+        self.assertEqual(etat["hostname_admin"], "http://192.168.1.65:8080")
         self.assertFalse(etat["config_a_reappliquer"])
-        self.assertIn("console s'ouvre en local", etat["console_note"])
+        self.assertIn("Adresse publique réglée", etat["console_note"])
+        self.assertIn("Console locale", etat["console_note"])
         self.assertIn("URL de retour HTTPS", etat["console_note"])
         compose = self.gestion.compose_file.read_text(encoding="utf-8")
-        self.assertNotIn("KC_HOSTNAME:", compose)
+        self.assertIn("KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}", compose)
+        self.assertIn(
+            "KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}", compose
+        )
+        env = self.gestion.env()
+        self.assertEqual(
+            env.get("KEYCLOAK_HOSTNAME"), "https://keycloak.lycee.example"
+        )
+        self.assertEqual(
+            env.get("KEYCLOAK_HOSTNAME_ADMIN"), "http://192.168.1.65:8080"
+        )
 
     def test_sans_domaine_aucun_frontend_url_et_console_locale(self):
         (self.install / ".env").write_text(
@@ -340,6 +434,7 @@ class InstallationTests(BaseTests):
         etat = self.gestion.etat()
         self.assertEqual(etat["issuer"], "")
         self.assertEqual(etat["hostname_public"], "")
+        self.assertEqual(etat["hostname_admin"], "")
         self.assertIn("Aucun domaine", etat["console_note"])
 
     def test_deux_installations_conservent_les_secrets_existants(self):
@@ -496,11 +591,10 @@ class EtatActionsTests(BaseTests):
         self.installer()
         ancien = self.gestion.compose_file.read_text(encoding="utf-8")
         obsolete = ancien.replace(
-            "      KC_PROXY_HEADERS: xforwarded\n",
-            "      KC_PROXY_HEADERS: xforwarded\n"
-            "      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}\n",
+            "      KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}\n", ""
         )
         self.assertIn("KC_HOSTNAME:", obsolete)
+        self.assertNotIn("KC_HOSTNAME_ADMIN:", obsolete)
         self.gestion.compose_file.write_text(obsolete, encoding="utf-8")
         etat = self.gestion.etat()
         self.assertTrue(etat["config_a_reappliquer"])
@@ -510,15 +604,16 @@ class EtatActionsTests(BaseTests):
         reponse = self.gestion.reparer()
         self.assertTrue(reponse["ok"])
         self.assertTrue(reponse.get("compose_placed"))
-        self.assertNotIn(
-            "KC_HOSTNAME:",
-            self.gestion.compose_file.read_text(encoding="utf-8"),
+        compose_apres = self.gestion.compose_file.read_text(encoding="utf-8")
+        self.assertIn("KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}", compose_apres)
+        self.assertIn(
+            "KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}", compose_apres
         )
         self.assertIn("obsolete", reponse["message"])
         self.assertEqual(
             reponse["issuer"], "https://keycloak.lycee.example/realms/fabsuite"
         )
-        self.assertIn("Émetteur OIDC conservé", reponse["message"])
+        self.assertIn("Émetteur OIDC appliqué", reponse["message"])
         commandes = [" ".join(c[0]) for c in self.runner.commandes]
         self.assertTrue(any(" up -d keycloak-db keycloak" in c for c in commandes))
         self.assertEqual(
@@ -535,14 +630,26 @@ class EtatActionsTests(BaseTests):
         self.installer()
         self.runner.container_env = [
             "KC_HTTP_ENABLED=true",
-            "KC_HOSTNAME=https://keycloak.lycee.example",
+            "KC_HOSTNAME=http://192.168.1.65:8080",
         ]
         etat = self.gestion.etat()
         self.assertTrue(etat["config_a_reappliquer"])
         self.assertIn("Réparer", etat["console_note"])
+        self.runner.container_env = [
+            "KC_HTTP_ENABLED=true",
+            "KC_HOSTNAME=https://keycloak.lycee.example",
+            "KC_HOSTNAME_ADMIN=" + kc.hostname_admin_keycloak(self.gestion.env()),
+        ]
+        self.assertFalse(self.gestion.etat()["config_a_reappliquer"])
 
     def test_retrait_domaine_retire_frontend_url_existant(self):
         self.installer()
+        env = self.gestion.env()
+        self.assertEqual(
+            env.get("KEYCLOAK_HOSTNAME"), "https://keycloak.lycee.example"
+        )
+        admin = kc.hostname_admin_keycloak(env)
+        self.assertTrue(admin.startswith("http://") and admin.endswith(":8080"))
         self.assertEqual(
             self.http.realm_attributes.get("frontendUrl"),
             "https://keycloak.lycee.example",
@@ -553,12 +660,103 @@ class EtatActionsTests(BaseTests):
         self.sonde[0] = True
         reponse = self.gestion.reparer()
         self.assertTrue(reponse["ok"])
+        env = self.gestion.env()
+        self.assertEqual(env.get("KEYCLOAK_HOSTNAME"), "")
+        self.assertEqual(env.get("KEYCLOAK_HOSTNAME_ADMIN"), "")
+        self.assertEqual(env.get("KEYCLOAK_HOSTNAME_ADMIN_AUTO"), "")
         self.assertNotIn("frontendUrl", self.http.realm_attributes)
         self.assertNotIn(
             "frontendUrl", self.http.realm_payload.get("attributes", {})
         )
 
+    def test_changement_ip_locale_met_a_jour_hostname_admin(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_DOMAINE=lycee.example\n"
+            "FABSUITE_LOCAL_IP=192.168.1.65\n"
+            "FABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
+        self.installer()
+        self.assertEqual(
+            self.gestion.env().get("KEYCLOAK_HOSTNAME_ADMIN"),
+            "http://192.168.1.65:8080",
+        )
+        (self.install / ".env").write_text(
+            "FABSUITE_DOMAINE=lycee.example\n"
+            "FABSUITE_LOCAL_IP=192.168.1.70\n"
+            "FABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
+        etat = self.gestion.etat()
+        self.assertEqual(
+            etat["hostname_admin"], "http://192.168.1.70:8080"
+        )
+        self.assertTrue(etat["config_a_reappliquer"])
+        self.sonde[0] = True
+        self.assertTrue(self.gestion.reparer()["ok"])
+        self.assertEqual(
+            self.gestion.env().get("KEYCLOAK_HOSTNAME_ADMIN"),
+            "http://192.168.1.70:8080",
+        )
+
+    def test_installation_migre_un_ancien_emetteur_local_vers_public(self):
+        (self.base / "config.json").write_text(
+            json.dumps({"issuer": "http://192.168.1.65:8080"}),
+            encoding="utf-8",
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.installer()
+        self.assertTrue(reponse["ok"])
+        config = self.gestion.charger_config()
+        self.assertEqual(config.get("issuer"), "https://keycloak.lycee.example")
+        self.assertEqual(
+            self.http.realm_attributes.get("frontendUrl"),
+            "https://keycloak.lycee.example",
+        )
+
+    def test_brancher_public_conserve_les_urls_beta_existantes(self):
+        self.avec_domaine()
+        self.installer()
+        config = self.gestion.charger_config()
+        config["clients"]["fabhome"]["redirect_uris"].extend(
+            [
+                "http://192.168.1.65:3101/oidc/callback",
+                "http://192.168.1.65:3001/oidc/callback",
+            ]
+        )
+        config["clients"]["fabhome"]["post_logout_redirect_uris"].append(
+            "http://192.168.1.65:3101/"
+        )
+        self.gestion.sauver_config(config)
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.lycee.example/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"])
+        fabhome = self.gestion.charger_config()["clients"]["fabhome"]
+        self.assertIn(
+            "https://fabhome.lycee.example/oidc/callback",
+            fabhome["redirect_uris"],
+        )
+        self.assertIn(
+            "http://192.168.1.65:3101/oidc/callback",
+            fabhome["redirect_uris"],
+        )
+        self.assertIn(
+            "http://192.168.1.65:3001/oidc/callback",
+            fabhome["redirect_uris"],
+        )
+        self.assertIn(
+            "http://192.168.1.65:3101/",
+            fabhome["post_logout_redirect_uris"],
+        )
+        self.assertIn(
+            "http://192.168.1.65:3101/oidc/callback",
+            self.http.clients["fabhome"]["redirectUris"],
+        )
+
     def test_branchement_fabhome_issuer_local_regle_frontend_url_et_env(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         reponse = self.gestion.configurer_applications(
@@ -653,6 +851,7 @@ class EtatActionsTests(BaseTests):
         self.assertIn("Émetteur OIDC réglé", etat["console_note"])
         self.assertIn("frontendUrl", self.http.realm_payload["attributes"])
         # Bascule vers l'URL publique : même geste, aucun code à changer.
+        self.avec_domaine()
         reponse_publique = self.gestion.configurer_applications(
             "https://keycloak.lycee.example/realms/fabsuite"
         )
@@ -691,7 +890,9 @@ class EtatActionsTests(BaseTests):
             "https://fabinventory.lycee.example/oidc/callback",
         )
         self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "")
-        self.assertNotIn(
+        # Les URL locales déjà déclarées restent autorisées après la bascule
+        # publique : un accès local ou bêta existant n'est jamais coupé.
+        self.assertIn(
             "http://192.168.1.65:3001/oidc/callback",
             self.gestion.charger_config()["clients"]["fabhome"]["redirect_uris"],
         )
@@ -705,6 +906,7 @@ class EtatActionsTests(BaseTests):
         )
         self.assertEqual(controle["state"], "ok")
         # Retour à l'essai local : même geste, l'ancien hôte local revient.
+        self.sans_domaine()
         retour = self.gestion.configurer_applications(
             "http://192.168.1.65:8080/realms/fabsuite"
         )
@@ -723,6 +925,7 @@ class EtatActionsTests(BaseTests):
         )
 
     def test_reparer_conserve_une_url_de_retour_ajoutee(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         self.gestion.configurer_applications(
@@ -737,6 +940,7 @@ class EtatActionsTests(BaseTests):
         self.assertIn("http://192.168.1.65:3001/oidc/callback", uris)
 
     def test_branchement_apps_limite_et_app_inconnue_refusee(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         reponse = self.gestion.configurer_applications(
@@ -757,6 +961,7 @@ class EtatActionsTests(BaseTests):
         self.assertIn("Application inconnue", str(ctx.exception))
 
     def test_branchement_partiel_fabtrack_seul_ne_touche_pas_fabhome(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         config_avant = self.gestion.charger_config()
@@ -780,6 +985,7 @@ class EtatActionsTests(BaseTests):
         self.assertEqual(self.http.clients["fabtrack"]["secret"], secret_fabtrack)
 
     def test_branchements_partiels_repetes_conservent_les_secrets_de_chacun(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         secrets_avant = {
@@ -836,6 +1042,7 @@ class EtatActionsTests(BaseTests):
         self.assertNotIn("secret-tres-long", json.dumps(reponse))
 
     def test_bascule_externe_apres_branchement_local_desarme_les_autres_apps(self):
+        self.sans_domaine()
         self.installer()
         self.sonde[0] = True
         self.gestion.configurer_applications(
@@ -880,6 +1087,16 @@ class EtatActionsTests(BaseTests):
         self.assertEqual(env.get("FABHOME_OIDC_CLIENT_ID"), "")
         self.assertEqual(env.get("FABSUITE_OIDC_CLIENT_SECRET"), "")
         self.assertEqual(env.get("FABTRACK_OIDC_CLIENT_ID"), "")
+
+    def test_domaine_public_refuse_emetteur_local(self):
+        self.installer()
+        with self.assertRaises(kc.KeycloakError) as ctx:
+            self.gestion.configurer_applications(
+                "http://192.168.1.65:8080/realms/fabsuite"
+            )
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("Domaine public réglé", str(ctx.exception))
+        self.assertIn("essai local", str(ctx.exception))
 
     def test_branchement_fabhome_issuer_invalide_refuse(self):
         self.installer()
@@ -1128,7 +1345,12 @@ class ComposeEtHelperTests(unittest.TestCase):
                 self.assertIn(attendu, self.compose)
         self.assertIn("keycloak_db:", self.compose.split("volumes:", 1)[-1])
         self.assertIn("keycloak_data:", self.compose.split("volumes:", 1)[-1])
-        self.assertNotIn("KC_HOSTNAME:", self.compose)
+        for attendu in (
+            "KC_PROXY_HEADERS: xforwarded",
+            "KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}",
+            "KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}",
+        ):
+            self.assertIn(attendu, self.compose)
 
     def test_compose_propre_keycloak_complet_et_independant(self):
         texte = COMPOSE_KEYCLOAK.read_text(encoding="utf-8")
@@ -1161,12 +1383,15 @@ class ComposeEtHelperTests(unittest.TestCase):
         self.assertNotIn("fabtrack:", texte)
         self.assertIn("fabsuite-keycloak", kc.PROJET_COMPOSE)
         self.assertNotEqual(kc.PROJET_COMPOSE, "fabsuite")
-        self.assertNotIn("KC_HOSTNAME:", texte)
-        self.assertNotIn("KC_HOSTNAME:", kc.COMPOSE_KEYCLOAK_CONTENU)
+        for attendu in (
+            "KC_PROXY_HEADERS: xforwarded",
+            "KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}",
+            "KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}",
+        ):
+            self.assertIn(attendu, texte)
+            self.assertIn(attendu, kc.COMPOSE_KEYCLOAK_CONTENU)
         obsolete = texte.replace(
-            "      KC_PROXY_HEADERS: xforwarded\n",
-            "      KC_PROXY_HEADERS: xforwarded\n"
-            "      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}\n",
+            "      KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}\n", ""
         )
         self.assertFalse(kc.compose_keycloak_a_jour(obsolete))
         self.assertTrue(kc.compose_keycloak_a_jour(texte))
@@ -1444,6 +1669,17 @@ class GuiCarteTests(unittest.TestCase):
         self.assertIn('id="keycloakConsoleNote"', self.html)
         self.assertIn("console_note", self.js)
         self.assertIn("keycloakConsoleNote", self.js)
+
+    def test_prefill_public_et_note_console_locale(self):
+        self.assertIn(
+            "issuer.value = reponse.issuer || reponse.issuer_local", self.js
+        )
+        self.assertIn("reponse.hostname_admin", self.js)
+        self.assertIn("reponse.hostname_public", self.js)
+        self.assertIn("KC_HOSTNAME_ADMIN", self.js)
+        self.assertIn(
+            "la console reste accessible par l'adresse locale", self.texte
+        )
 
     def test_textes_et_regle_anti_conflit(self):
         self.assertIn("Service de connexion (Keycloak)", self.texte)

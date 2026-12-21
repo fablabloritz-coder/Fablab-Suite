@@ -74,9 +74,10 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      # Pas de KC_HOSTNAME global : la console et la connexion admin restent
-      # sur l'adresse demandee (IP ou nom local), sans dependre du DNS public.
-      # Le realm fabsuite recoit son frontendUrl public via l'API Admin.
+      # Nom public du realm (issuer OIDC et endpoints) et adresse locale de la
+      # console : le reverse proxy termine HTTPS et transmet X-Forwarded-*.
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}
       TZ: ${TZ:-Europe/Paris}
     volumes:
       - keycloak_data:/opt/keycloak/data

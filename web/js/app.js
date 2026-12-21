@@ -1078,19 +1078,23 @@ async function refreshKeycloak(force = false) {
   if (client && !client.value && reponse.mode === "externe") client.value = reponse.client_id || "";
   const issuer = document.getElementById("keycloakIssuer");
   if (issuer && !issuer.value) {
-    issuer.value = reponse.issuer_local || reponse.issuer || "";
+    issuer.value = reponse.issuer || reponse.issuer_local || "";
   }
   const noteIssuer = document.getElementById("keycloakAppEnvNote");
   if (noteIssuer && reponse.mode !== "externe") {
     const actuel = reponse.issuer || reponse.issuer_local || "";
     const defaut = reponse.issuer_local || "";
+    const consoleLocale = reponse.hostname_admin ? " · console locale : " + reponse.hostname_admin : "";
     noteIssuer.textContent =
       "Émetteur actuel du realm : " + (actuel || "non réglé") +
-      (defaut ? " · défaut local : " + defaut : "") +
-      ". Brancher les applications enregistre l'émetteur, les clients FabHome, FabTrack, PretGo, " +
-      "FabBoard et FabInventory, et leurs secrets côté serveur, règle le frontendUrl du realm, " +
-      "puis redémarre les applications pour appliquer. En cas de panne de Keycloak, le compte local " +
-      "de secours prend le relais.";
+      (reponse.hostname_public ? " · adresse publique : " + reponse.hostname_public : "") +
+      consoleLocale +
+      (reponse.hostname_public ? "" : (defaut ? " · défaut local : " + defaut : "")) +
+      ". Le domaine public règle automatiquement KC_HOSTNAME (découverte OIDC, jetons et endpoints) " +
+      "et KC_HOSTNAME_ADMIN garde la console locale. Brancher les applications enregistre l'émetteur, " +
+      "les clients FabHome, FabTrack, PretGo, FabBoard et FabInventory, et leurs secrets côté serveur, " +
+      "règle le frontendUrl du realm, puis redémarre les applications pour appliquer. En cas de panne " +
+      "de Keycloak, le compte local de secours prend le relais.";
   }
 }
 

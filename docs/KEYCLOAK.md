@@ -95,56 +95,73 @@ contient déjà.
 
 ## Console locale et hostname public
 
-La console Keycloak ne dépend pas du DNS public :
+Keycloak 26 sépare l'adresse publique (découverte OIDC, jetons, redirections)
+de l'adresse locale de la console d'administration :
 
-- le compose ne fixe plus de `KC_HOSTNAME` global. Avec `start-dev
-  --hostname-strict=false`, Keycloak utilise l'adresse par laquelle le
-  navigateur arrive (IP LAN ou nom local). La carte affiche
-  `http://<hôte>:<port>` et ce lien s'ouvre sans DNS ni reverse proxy ;
-- quand un émetteur a été réglé depuis la carte (« Brancher les applications »),
-  `config.json` garde sa base (`issuer`, par exemple
-  `http://192.168.1.65:8080` ou `https://keycloak.<domaine>`) et
-  `fabsuite_keycloak.py` pose `attributes.frontendUrl` sur cette base, même si
-  `FABSUITE_DOMAINE` est réglé. C'est ce qui permet l'essai réel en local
-  (`http://192.168.1.65:8080/realms/fabsuite`) malgré un domaine public déjà
-  configuré : la découverte `/.well-known/openid-configuration` renvoie alors
-  les points de terminaison locaux, et les redirections restent sur l'hôte
-  utilisé par le navigateur ;
-- si aucun émetteur n'est réglé et que `FABSUITE_DOMAINE` est réglé,
-  `fabsuite_keycloak.py` écrit `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>`
-  dans l'environnement et pose `attributes.frontendUrl=https://keycloak.<domaine>`
-  sur le realm `fabsuite`. L'émetteur OIDC
-  (`https://keycloak.<domaine>/realms/fabsuite`) et les URL OIDC de ce realm
-  restent publics, et les URL de retour HTTPS
-  `https://<app>.<domaine>/oidc/callback` restent enregistrées. La console et
-  la connexion admin du realm `master` restent, elles, sur l'adresse locale ;
-- sans domaine et sans émetteur réglé, aucun `frontendUrl` n'est posé : les URL
-  OIDC suivent l'adresse locale utilisée par les applications ;
-- l'état signale `config_a_reappliquer` si le compose contient encore
-  l'ancien `KC_HOSTNAME` global (marqué obsolète) ou si le conteneur Keycloak
-  tourne encore avec un `KC_HOSTNAME` non vide ;
+- le compose transmet `KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}`,
+  `KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}` et
+  `KC_PROXY_HEADERS: xforwarded`. Derrière le reverse proxy (NPM, Let's
+  Encrypt), NPM termine HTTPS et transmet `X-Forwarded-*` ;
+- quand `FABSUITE_DOMAINE` (ou `TLS_DOMAIN`) est réglé dans le lanceur, le
+  domaine est la référence : le module écrit
+  `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>`, `frontendUrl` du realm
+  `fabsuite` vaut cette URL publique et l'émetteur OIDC est
+  `https://keycloak.<domaine>/realms/fabsuite`. La découverte publique et les
+  jetons annoncent uniquement l'URL HTTPS publique ;
+- `KEYCLOAK_HOSTNAME_ADMIN` garde la console locale (`http://<hôte>:<port>`,
+  par exemple `http://192.168.1.65:8080`). L'hôte est recalculé depuis
+  `FABSUITE_LOCAL_IP`, puis l'IP locale du serveur, puis `TLS_HOST` seulement
+  s'il désigne un hôte local (une adresse publique n'est jamais reprise) ; il
+  peut être fixé explicitement par `KEYCLOAK_HOSTNAME_ADMIN`. La dernière
+  valeur dérivée est mémorisée dans `KEYCLOAK_HOSTNAME_ADMIN_AUTO` pour
+  qu'une surcharge manuelle reste prioritaire et qu'un changement de
+  `FABSUITE_LOCAL_IP` ou d'IP serveur soit suivi. La console et la connexion
+  admin du realm `master` restent donc accessibles par l'adresse locale, sans
+  DNS ni reverse proxy ; la page de connexion publique reste, elle, servie
+  par `https://keycloak.<domaine>` ; si aucun hôte local n'est déduit, la note
+  le signale au lieu d'affirmer une console locale ;
+- si un ancien `config.json` garde un émetteur local alors que le domaine est
+  réglé, « Réparer » (et l'installation) le remplace par l'émetteur public ;
+  « Brancher les applications » refuse un émetteur local différent quand un
+  domaine public est réglé (message clair : retirer le domaine pour un essai
+  local) ;
+- sans domaine et sans `KEYCLOAK_HOSTNAME`, les deux variables sont vides et
+  Keycloak suit l'adresse utilisée par le navigateur (découverte dynamique
+  locale). Un émetteur local enregistré lors de l'essai local reste possible
+  sans domaine ;
+- les URL de retour des cinq clients gardent les URL locales déjà déclarées
+  (`localhost`, `127.0.0.1`, ports bêta) et ajoutent
+  `https://<app>.<domaine>/oidc/callback` ainsi que l'origine publique de
+  déconnexion `https://<app>.<domaine>/`. Les URL locales ne sont jamais
+  supprimées ;
+- l'état signale `config_a_reappliquer` si le compose ou le conteneur Keycloak
+  n'a pas les `KC_HOSTNAME` / `KC_HOSTNAME_ADMIN` attendus (ancien compose ou
+  conteneur lancé avant la correction) ;
 - le bouton « Réparer » repose le compose, recrée le conteneur Keycloak avec
   `docker compose up -d`, réécrit l'environnement et ré-applique `frontendUrl`,
   les clients et les URL de retour. Les mots de passe ne changent pas.
 
-Le cas « domaine réglé » est expliqué dans la carte : la console s'ouvre en
-local, l'émetteur OIDC et les URL de retour HTTPS sont conservés. Si la
-configuration date de l'ancien compose, la carte demande de cliquer sur
-« Réparer ».
+Le cas « domaine réglé » est expliqué dans la carte : l'adresse publique est
+réglée, la console locale reste sur `http://<hôte>:<port>`, l'émetteur OIDC et
+les URL de retour HTTPS sont conservés. Si le conteneur tourne encore avec
+l'ancienne configuration, la carte demande de cliquer sur « Réparer ».
 
 ### Revenir en arrière (frontendUrl)
 
-- Pour repasser de l'essai local à l'URL publique : ressaisir
-  `https://keycloak.<domaine>/realms/fabsuite` dans le champ d'émetteur de la
-  carte et cliquer sur « Brancher les applications », puis redémarrer les cinq
-  applications. Aucun code ne change.
-- Pour revenir à l'émetteur local : ressaisir l'émetteur local prérempli et
-  recliquer.
+- Pour passer de l'essai local à l'URL publique : régler le domaine dans le
+  lanceur (ou saisir `https://keycloak.<domaine>/realms/fabsuite` dans le champ
+  d'émetteur de la carte), cliquer sur « Réparer » ou « Brancher les
+  applications », puis redémarrer les cinq applications. Aucun code ne change.
+- Pour revenir à l'essai local : retirer `FABSUITE_DOMAINE` du lanceur (ou vider
+  `KEYCLOAK_HOSTNAME`), puis ressaisir l'émetteur local prérempli et recliquer
+  sur « Brancher les applications ». Un émetteur public déduit du domaine est
+  retiré de `config.json` par « Réparer » quand le domaine disparaît.
 - Pour retirer complètement la surcharge : supprimer la clé `issuer` de
   `keycloak/config.json` puis cliquer sur « Réparer ». `frontendUrl` reprend
   alors la règle par défaut (domaine public s'il est réglé, sinon aucun).
-- Le compose conserve `start-dev --hostname-strict=false` : `frontendUrl` ne
-  bloque pas la console locale sur `http://<hôte>:<port>`.
+- Le compose conserve `start-dev --hostname-strict=false` : `frontendUrl` et
+  `KC_HOSTNAME` n'empêchent pas la console locale sur `http://<hôte>:<port>`
+  grâce à `KC_HOSTNAME_ADMIN`.
 
 ## Brancher les cinq applications sur Keycloak (OIDC)
 
@@ -152,18 +169,23 @@ La carte « Connexion (Keycloak) » (mode avancé) contient le champ **« Émett
 OIDC pour les cinq applications (issuer) »** et le bouton **« Brancher les
 applications »**.
 
-- Le champ est prérempli avec l'émetteur local du serveur
+- Le champ est prérempli avec l'émetteur résolu :
+  `https://keycloak.<domaine>/realms/fabsuite` quand un domaine public est
+  réglé dans le lanceur, sinon l'émetteur local du serveur
   (`http://<hôte>:<port>/realms/fabsuite`, par exemple
-  `http://192.168.1.65:8080/realms/fabsuite`) : l'essai réel fonctionne
-  aujourd'hui sans DNS ni certificat publics.
+  `http://192.168.1.65:8080/realms/fabsuite`) pour l'essai réel sans DNS ni
+  certificat publics.
 - Le bouton valide l'émetteur (`http://` ou `https://`, chemin
-  `/realms/<realm>`), l'enregistre dans `config.json`, ajoute l'hôte local à
-  `FABSUITE_LOCAL_IP`, déclare les URL de retour de cet hôte dans les cinq
-  clients (`http://<hôte>:3001/oidc/callback` pour FabHome,
-  `:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour PretGo,
-  `:5580/oidc/callback` pour FabBoard et `:5590/oidc/callback` pour
-  FabInventory), met à jour `frontendUrl` du realm en réconciliant les clients,
-  puis écrit dans l'environnement du serveur : `FABSUITE_OIDC_ENABLED=1`,
+  `/realms/<realm>`), l'enregistre dans `config.json`. Pour un essai local, il
+  ajoute l'hôte local à `FABSUITE_LOCAL_IP` et déclare les URL de retour de
+  cet hôte dans les cinq clients (`http://<hôte>:3001/oidc/callback` pour
+  FabHome, `:5555/oidc/callback` pour FabTrack, `:5000/oidc/callback` pour
+  PretGo, `:5580/oidc/callback` pour FabBoard et `:5590/oidc/callback` pour
+  FabInventory) ; avec un domaine public, il vide `FABSUITE_LOCAL_IP` de
+  l'environnement mais conserve toutes les URL de retour déjà déclarées dans
+  `config.json` (locales, bêta, ajoutées) en plus des URL HTTPS publiques. Il
+  met à jour `frontendUrl` du realm en réconciliant les clients, puis écrit
+  dans l'environnement du serveur : `FABSUITE_OIDC_ENABLED=1`,
   `FABSUITE_OIDC_ISSUER`, `FABSUITE_OIDC_CLIENT_SECRET` (repli FabHome, jamais
   renvoyé au GUI ni journalisé), `FABSUITE_OIDC_ADMIN_GROUP=` (vide), les paires
   client / secret / retour `FABHOME_OIDC_*`, `FABTRACK_OIDC_*`,
@@ -332,7 +354,7 @@ La carte est rangée dans la vue **Connexion** du mode avancé. Les boutons
 | Installer | Démarre Keycloak et PostgreSQL, crée le realm `fabsuite`, les cinq clients et le compte `admin`, puis affiche **une seule fois** son mot de passe |
 | Réinstaller | Recrée les conteneurs sans supprimer les volumes ni les secrets |
 | Démarrer / Arrêter | Démarre ou arrête les deux conteneurs |
-| Réparer | Réapplique la configuration de la console locale (sans DNS public), le `frontendUrl` du realm, la localisation française du realm et les URL de retour et de déconnexion des cinq clients, puis vérifie les secrets, sans changer les mots de passe |
+| Réparer | Réapplique le compose (`KC_HOSTNAME`, `KC_HOSTNAME_ADMIN`, `KC_PROXY_HEADERS`), recrée le conteneur si besoin, règle le `frontendUrl` du realm (public si domaine réglé), la localisation française et les URL de retour et de déconnexion des cinq clients (locales + publiques), puis vérifie les secrets, sans changer les mots de passe |
 | Changer le mot de passe partagé (admin) | Génère un nouveau mot de passe pour `admin` (applications), affiché une seule fois ; la console reste sur `kcadmin` |
 | Afficher / Copier le mot de passe de la console | Lit le mot de passe de `kcadmin` dans `config.json` sur le serveur et l'affiche ou le copie, sans journaliser |
 | Réinitialiser le mot de passe de la console | Change le mot de passe de `kcadmin` (realm `master`) via l'API Admin, l'affiche une seule fois, sans toucher au realm `fabsuite`, aux clients ni au compte partagé |
@@ -425,6 +447,23 @@ le compte `kcadmin` et `console_admin.password` de `config.json` (jeton obtenu),
 tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
 réinitialisation du mot de passe de la console via l'API Admin n'a pas été
 exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
+
+Le 21 décembre 2026, la configuration réelle de `servlefchr` a été vérifiée après
+réparation : Keycloak 26.0.8 lancé avec `KC_HOSTNAME=https://keycloak.mawheart.fr`,
+`KC_HOSTNAME_ADMIN=http://192.168.1.65:8080` et `KC_PROXY_HEADERS=xforwarded` ;
+la découverte publique et locale annonce l'émetteur public
+`https://keycloak.mawheart.fr/realms/fabsuite` et des points de terminaison HTTPS ;
+la page de connexion publique (client `fabhome`, PKCE, URL de retour publique)
+répond 200 ; la console locale `/` → `/admin/` → `/admin/master/console/`
+répond 200 ; les cinq clients déclarent l'URL de retour publique et l'origine
+publique de déconnexion en plus des URL locales et bêta ; les cinq apps bêta
+ont été relancées avec `FABSUITE_OIDC_ISSUER=https://keycloak.mawheart.fr/realms/fabsuite`
+et redirigent `/oidc/login` vers Keycloak public, tout en répondant 200 sur leurs
+ports locaux ; les cinq conteneurs stables n'ont pas été recréés. Ce même 21
+décembre, un ancien compose sans `KC_HOSTNAME_ADMIN` était encore détecté comme
+obsolète par le module et corrigé par « Réparer ». La soumission réelle d'un mot
+de passe sur la page de connexion publique et le parcours SSO complet des apps
+stables restent à faire par Steven.
 
 Le parcours OIDC des cinq applications est couvert par des tests simulés
 (faux fournisseur, sonde de mode). Sur la bêta de `servlefchr` (ports 5680 et

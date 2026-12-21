@@ -4,6 +4,29 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Keycloak s'annonce sur son URL publique, console locale conservée (interface v2.67 ; versions apps inchangées)
+
+**Objectif** : corriger la découverte OIDC qui annonçait encore `http://192.168.1.65:8080/realms/fabsuite` malgré le HTTPS public `https://keycloak.mawheart.fr`, garder la console locale et les apps bêta fonctionnelles, déclarer les URL de retour publiques des cinq clients.
+
+**Fait**
+- `fabsuite_keycloak.py` : réglages Keycloak 26 « hostname v2 » — `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>`, `KEYCLOAK_HOSTNAME_ADMIN=http://<hôte_local>:<port>` (déduit de `FABSUITE_LOCAL_IP`, de l'IP locale du serveur puis de `TLS_HOST` seulement s'il est local, ou fixé explicitement ; la valeur dérivée est suivie dans `KEYCLOAK_HOSTNAME_ADMIN_AUTO` pour qu'un changement d'IP soit pris en compte), `KC_PROXY_HEADERS=xforwarded` ; le domaine réglé dans le lanceur est la référence : `frontendUrl` et `config["issuer"]` publics, un ancien émetteur local enregistré est remplacé par l'émetteur public à l'installation/réparation, et « Brancher les applications » refuse un émetteur local différent quand un domaine public est réglé. Retrait du domaine : l'émetteur public déduit est retiré de `config.json` et les deux variables d'hôte de l'environnement sont vidées. « Brancher les applications » fusionne les URL de retour et origines de déconnexion déjà déclarées (bêta, local, ajoutées) au lieu de les écraser. L'état détecte un compose ou un conteneur Keycloak sans les bons `KC_HOSTNAME` / `KC_HOSTNAME_ADMIN` et demande « Réparer » ; la note affiche l'adresse publique et la console locale (ou signale si l'hôte local n'est pas déduit).
+- `fabsuite_ssh_gui.py` : le mode simple (« Préparer la connexion ») choisit l'émetteur résolu par le backend (public quand le domaine est réglé), avec repli sur l'émetteur local seulement s'il n'y a pas d'émetteur réglé ; il n'envoie plus l'émetteur local qui était refusé avec un domaine public.
+- `keycloak/docker-compose.keycloak.yml`, `docker-compose.yml` et `COMPOSE_KEYCLOAK_CONTENU` : `KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}`, `KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}` et `KC_PROXY_HEADERS: xforwarded`.
+- `web/js/app.js`, `web/index.html` : préremplissage de l'émetteur avec l'émetteur public (`reponse.issuer || reponse.issuer_local`), note mise à jour, interface v2.67.
+- `tests/test_keycloak.py` et `tests/test_simple_setup.py` : tests complets OK (dont `url_retour_oidc_publique` sans module `fabsuite_adresses`, l'hôte admin local et son suivi d'IP, le refus de l'émetteur local avec domaine, la migration d'émetteur, la détection conteneur, le retrait du domaine, la conservation des URL bêta par « Brancher les applications » et le choix de l'émetteur public par le mode simple).
+- `docs/KEYCLOAK.md` : section « Console locale et hostname public », retour arrière et ligne « Réparer » mises à jour ; résultats réels du 21 décembre ajoutés.
+
+**Vérifié sur `servlefchr` (réel)**
+- Réparation via `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file ~/fabsuite-installer/fabsuite-ubuntu.env repair` (sauvegardes dans `~/kc-backup-public`, supprimées après contrôle) : conteneur recréé avec `KC_HOSTNAME=https://keycloak.mawheart.fr`, `KC_HOSTNAME_ADMIN=http://192.168.1.65:8080`, `KC_PROXY_HEADERS=xforwarded` ; `config.json` `issuer` public ; realm `fabsuite` `frontendUrl=https://keycloak.mawheart.fr`.
+- Découverte publique : `issuer`, `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`, `jwks_uri`, `end_session_endpoint` tous sur `https://keycloak.mawheart.fr/realms/fabsuite/...`. Découverte locale : même émetteur public (jetons cohérents). Page de connexion publique (`client_id=fabhome`, PKCE, retour `https://fabhome.mawheart.fr/oidc/callback`) : 200, titre « Se connecter à FabLab Suite », champs utilisateur/mot de passe et formulaire pointant sur `https://keycloak.mawheart.fr`. Capture Playwright : `~/export-pronote/capture-keycloak-login-public.png`.
+- Console locale : `http://192.168.1.65:8080/` → `/admin/` → `/admin/master/console/` en 200 ; `/realms/fabsuite/.well-known/openid-configuration` en 200.
+- Cinq clients (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`) : `https://<app>.mawheart.fr/oidc/callback` et `https://<app>.mawheart.fr/` (déconnexion) ajoutés, URL locales et bêta conservées. Les cinq apps publiques `https://<app>.mawheart.fr/` répondent 200 (stables en mode local, non activées SSO).
+- Apps bêta : `FABSUITE_OIDC_ISSUER=https://keycloak.mawheart.fr/realms/fabsuite` dans `~/fablab-suite-beta/.env`, seuls les cinq conteneurs bêta recréés ; ports 3101, 5655, 5100, 5680, 5690 en 200 et `/oidc/login` redirige vers `https://keycloak.mawheart.fr/...`. Les cinq conteneurs stables n'ont pas été touchés (mêmes heures de démarrage).
+
+**Non vérifié** : soumission réelle d'un compte sur la page de connexion publique, parcours SSO complet des apps stables (SSO non activé sur le stable, non touché), clic réel dans le GUI du lanceur (le backend et le JS sont couverts par les tests ; la réparation a été lancée avec le même module que le bouton).
+
+**Prochaine action** : fusionner la PR vers `beta`, puis Steven vérifie la page publique depuis un navigateur externe et branche le stable sur l'émetteur public quand il le souhaite (réglage déjà prérempli dans le GUI).
+
 ## 2026-12-21 — FabTrack : table de correspondance vers l'Annuaire et écran d'arbitrage (versions apps inchangées)
 
 **Objectif** : construire une table FabTrack → Annuaire FabHome (`referent_id`/`preparateur_id` → `h-XXXX`) sans modifier aucune donnée FabTrack, avec lecture par la table, repli par nom tant que la table n'est pas validée, écran d'arbitrage sans terminal et rapport dépersonnalisé des cas à trancher.
