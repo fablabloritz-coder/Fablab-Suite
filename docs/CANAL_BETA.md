@@ -1,5 +1,22 @@
 # Canal beta FabLab Suite
 
+## Bascule stable ↔ bêta (interface v2.68)
+
+Le mode simple choisit d'abord la version (STABLE ou BÊTA) : les réglages
+(domaine, exposition, connexion) vont dans son propre environnement, jamais
+celui de l'autre. Le domaine bêta proposé est `beta.mawheart.fr` (cinq noms
+`*.beta.mawheart.fr`), DNS `*.beta.mawheart.fr` et routes NPM restant manuels.
+
+La bascule `simple_switch` / `fabsuite_bascule.py` est non destructive : une
+seule version tourne (5 conteneurs + Caddy éventuel), l'autre est arrêtée et
+conservée. Avant tout arrêt, elle vérifie les schémas (source > code cible :
+refus propre), sauvegarde les deux versions, arrête la source, copie les bases
+par sauvegarde SQLite et les uploads/icônes, réécrit les URL FabHome vers les
+ports cibles, démarre la cible et contrôle les cinq apps, l'intégrité, les
+compteurs de tables et le marqueur `~/fabsuite-active-channel`. En cas d'échec
+après démarrage : arrêt cible, restauration de ses données d'avant, relance de
+la source. Keycloak reste partagé (`~/fablab-suite/keycloak`, realm `fabsuite`).
+
 Installer une version beta **a cote** du stable, sans jamais toucher au stable.
 Le canal se pilote depuis le GUI (`fabsuite_ssh_gui.py`), vue **Canal beta**
 du menu lateral.

@@ -1,5 +1,12 @@
 # Modes d'installation
 
+> **Mode simple par version (interface v2.68)** : le choix STABLE/BÊTA en tête
+du mode simple oriente toutes les actions vers l'environnement de cette seule
+version (`~/fabsuite-installer/fabsuite-ubuntu.env` ou
+`~/fablab-suite-beta/.env`). Le domaine se saisit dans le mode simple ; la
+bascule stable ↔ bêta est un geste séparé, non destructif et refusé si les
+données source sont plus récentes que le code cible. Voir `docs/CANAL_BETA.md`.
+
 Installer la suite ne demande pas de choisir « un type d'installation ». Deux
 questions séparées se posent, et se combinent librement :
 

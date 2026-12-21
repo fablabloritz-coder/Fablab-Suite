@@ -410,7 +410,7 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # Libelle "beta" accentue construit par code : le script reste ASCII pur,
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
-$cacheSchemaVersion = 63
+$cacheSchemaVersion = 64
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -420,6 +420,7 @@ $requiredFiles = @(
     "fabsuite_offsite.py",
     "fabsuite_beta.py",
     "fabsuite_beta.sh",
+    "fabsuite_bascule.py",
     "fabsuite-ubuntu.sh",
     "suite_backup.py",
     "suite_entretien.py",

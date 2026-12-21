@@ -33,8 +33,6 @@ ACTIONS_GARDEES = (
     "action_update",
     "action_backup",
     "action_install",
-    "action_install_beta",
-    "action_back_to_stable",
     "action_restart",
     "action_cleanup_safe",
     "action_restore",

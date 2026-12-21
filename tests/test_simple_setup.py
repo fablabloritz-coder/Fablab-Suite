@@ -80,7 +80,21 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("checked", bloc.split('value="local-only"', 1)[1][:40])
         self.assertIn("checked", bloc.split('value="sso"', 1)[1][:40])
         self.assertIn("Un compte pour tout le monde", html_module.unescape(bloc))
-        self.assertIn("3. Ce que le bouton", html_module.unescape(bloc))
+        self.assertIn("4. Ce que le bouton", html_module.unescape(bloc))
+        self.assertIn("2. Comment la suite est-elle jointe", html_module.unescape(bloc))
+        self.assertIn("3. Comment se connecter", html_module.unescape(bloc))
+        for identifiant in (
+            "simpleCanalStable",
+            "simpleCanalBeta",
+            "simpleTargetReminder",
+            "simpleDomaine",
+            "simpleSwitchButton",
+        ):
+            self.assertIn(identifiant, self.html)
+        self.assertLess(
+            self.html.index('id="simpleCanalStable"'),
+            self.html.index('id="simpleSetup"'),
+        )
         for ligne in ("Service de connexion", "Applications branchées", "Premier compte"):
             self.assertIn(ligne, html_module.unescape(bloc))
 
@@ -117,7 +131,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.67", self.html)
+        self.assertIn("interface v2.68", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -146,7 +160,7 @@ class MiseEnRouteJsTest(unittest.TestCase):
 
     def test_rien_installe_propose_installer(self):
         etat = self.mesures["rienInstalle"]
-        self.assertEqual(etat["bouton"]["texte"], "Installer la suite")
+        self.assertEqual(etat["bouton"]["texte"], "\u2B07 Installer la suite")
         self.assertFalse(etat["bouton"]["disabled"])
         self.assertIn("Rien n'est encore installé", etat["note"])
         self.assertEqual(etat["choix"], {"exposition": "local", "connexion": "local"})
@@ -175,7 +189,7 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertEqual(self.mesures["ssoChoisi"]["choix"]["connexion"], "sso")
         self.assertEqual(
             self.mesures["ssoChoisi"]["bouton"]["texte"],
-            "Préparer la connexion",
+            "Appliquer à la stable",
         )
 
     def test_compte_unique_pret_affiche_les_trois_coches(self):
@@ -195,7 +209,7 @@ class MiseEnRouteJsTest(unittest.TestCase):
     def test_serveur_neuf_propose_le_bouton_unique(self):
         etat = self.mesures["compteUniqueASso"]
         self.assertEqual(etat["choix"]["connexion"], "sso")
-        self.assertEqual(etat["bouton"]["texte"], "\u2B07 Installer et préparer la connexion")
+        self.assertEqual(etat["bouton"]["texte"], "\u2B07 Installer la suite")
         self.assertFalse(etat["bouton"]["disabled"])
         self.assertEqual(
             [ligne["ico"] for ligne in etat["readiness"]],
@@ -211,7 +225,7 @@ class MiseEnRouteJsTest(unittest.TestCase):
 
     def test_changer_un_choix_propose_appliquer(self):
         etat = self.mesures["choixModifie"]
-        self.assertEqual(etat["bouton"]["texte"], "Appliquer les choix")
+        self.assertEqual(etat["bouton"]["texte"], "Appliquer à la stable")
         self.assertIn("redémarrer", etat["hint"])
         self.assertEqual(etat["choix"]["exposition"], "domaine")
 
@@ -234,7 +248,28 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertIn("À faire :", echec["action"])
 
     def test_appel_eel_avec_les_deux_choix(self):
-        self.assertEqual(self.mesures["appel"], ["https-local", "local"])
+        self.assertEqual(
+            self.mesures["appel"], ["https-local", "local", "stable", ""]
+        )
+
+    def test_choix_beta_rappel_cible_et_domaine(self):
+        etat = self.mesures["canalBeta"]
+        self.assertEqual(etat["choix"], "beta")
+        self.assertIn("BÊTA", etat["rappel"])
+        self.assertEqual(etat["bouton"]["texte"], "Appliquer à la bêta")
+        self.assertIn("fabhome.beta.mawheart.fr", etat["apercu"])
+        self.assertTrue(etat["apercu"].count("beta.mawheart.fr") >= 5)
+        self.assertTrue(etat["basculeVisible"])
+        self.assertEqual(etat["basculeBouton"], "Basculer sur la bêta")
+
+    def test_appel_eel_envoie_le_canal_et_le_domaine(self):
+        self.assertEqual(
+            self.mesures["appelBeta"],
+            ["domaine", "local", "beta", "beta.mawheart.fr"],
+        )
+
+    def test_bascule_envoie_le_canal(self):
+        self.assertEqual(self.mesures["bascule"]["appel"], ["beta"])
 
     def test_cinq_adresses_dans_l_ordre(self):
         adresses = self.mesures["adresses"]
@@ -418,7 +453,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             beta_commit="8b4a2c0",
             stable_commit="e924639",
         )
-        plan = backend.simple_plan()
+        plan = backend.simple_plan("stable")
         self.assertEqual(plan["installed_channel"], "stable")
         self.assertEqual(plan["installed_commit"], "e924639")
         self.assertTrue(plan["update_available"])
@@ -563,7 +598,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         resultat = backend.simple_install_update("domaine", "local")
         self.assertFalse(resultat["ok"])
         self.assertIn("domaine", resultat["titre"].lower())
-        self.assertIn("interface avancée", resultat["action"])
+        self.assertIn("domaine", resultat["action"].lower())
 
     def test_exposition_inconnue_refusee(self):
         backend = self._backend()
@@ -1235,6 +1270,243 @@ class EcartVersionDepotsReelsTest(unittest.TestCase):
         )
         self.assertIsNone(verif["ecart"])
         self.assertTrue(verif["erreur"])
+
+
+class ModeSimpleParVersionTest(unittest.TestCase):
+    """Chaque version a son environnement, ses réglages et sa bascule."""
+
+    def _backend(self):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        backend.state = {"run_mode": "ssh", "host": "192.168.1.50"}
+        backend._action_running = False
+        backend._is_local_mode = lambda: False
+        backend._require_connection = lambda: None
+        backend._resolve_remote_dir = lambda: "/home/fablab/fabsuite-installer"
+        backend.lus = []
+        backend.ecrits = {}
+
+        def lire(chemin):
+            backend.lus.append(chemin)
+            return backend.ecrits.get(
+                chemin,
+                "FABSUITE_EXPOSITION='local'\nFABSUITE_DOMAIN=beta.mawheart.fr\nFABSUITE_OIDC_ENABLED='0'\n",
+            )
+
+        backend._read_remote_text = lire
+        backend._write_remote_env = lambda chemin, contenu: backend.ecrits.__setitem__(
+            chemin, contenu
+        )
+        backend.keycloak_state = lambda: {
+            "ok": True,
+            "etat": "arrete",
+            "installe": False,
+            "mode": "local",
+            "message": "",
+            "issuer": "",
+            "issuer_local": "",
+            "shared_username": "admin",
+        }
+        backend.beta_status = lambda: {
+            "stable_installed": True,
+            "beta_installed": True,
+            "beta_containers": 0,
+            "beta_dir": "/home/fablab/fablab-suite-beta",
+            "stable_dir": "/home/fablab/fablab-suite",
+            "beta_commit": "bbbbbbb",
+            "stable_commit": "aaaaaaa",
+            "beta_version": "1.55.1",
+            "stable_version": "1.45.5",
+            "beta_date": "2026-12-20",
+            "stable_date": "2026-12-01",
+            "beta_local_seulement": 0,
+            "stable_local_seulement": 0,
+            "error": "",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (0, "aaaaaaa")
+        return backend
+
+    def test_plan_beta_lit_l_env_beta_et_les_deux_versions(self):
+        backend = self._backend()
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"])
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["canal_label"], "la bêta")
+        self.assertEqual(plan["env_path"], "/home/fablab/fablab-suite-beta/.env")
+        self.assertIn("/home/fablab/fablab-suite-beta/.env", backend.lus)
+        self.assertEqual(plan["channels"]["beta"]["version"], "1.55.1")
+        self.assertEqual(plan["channels"]["stable"]["version"], "1.45.5")
+        self.assertTrue(plan["channels"]["stable"]["active"])
+        self.assertFalse(plan["channels"]["beta"]["active"])
+
+    def test_plan_defaut_sur_la_version_active(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        plan = backend.simple_plan()
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["active"], "beta")
+        self.assertTrue(plan["channels"]["beta"]["active"])
+
+    def test_domaine_beta_refuse_si_beta_inactive(self):
+        backend = self._backend()
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("pas la version active", resultat["message"])
+        self.assertIn("Basculer", resultat["action"])
+
+    def test_domaine_beta_applique_au_bon_env(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lance = []
+        backend._run_async = lambda label, cible: lance.append((label, cible))
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertTrue(resultat["started"])
+        self.assertEqual(len(lance), 1)
+        self.assertIn("beta.mawheart.fr", backend.simple_addresses(
+            {"FABSUITE_DOMAINE": "beta.mawheart.fr"}, "domaine"
+        )[0]["url"])
+
+    def test_domaine_invalide_refuse(self):
+        backend = self._backend()
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "http://pas un domaine"
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("domaine", resultat["titre"].lower())
+
+    def test_https_local_refuse_pour_la_beta(self):
+        backend = self._backend()
+        resultat = backend.simple_install_update("https-local", "local", "beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("stable", resultat["message"].lower())
+
+    def test_health_save_env_beta_ecrit_dans_l_env_beta(self):
+        backend = self._backend()
+        resultat = backend.health_save_env(
+            {"FABSUITE_EXPOSITION": "domaine", "FABSUITE_DOMAINE": "beta.mawheart.fr"},
+            "beta",
+        )
+        self.assertNotIn("error", resultat)
+        chemin_beta = "/home/fablab/fablab-suite-beta/.env"
+        self.assertIn(chemin_beta, backend.ecrits)
+        self.assertIn("FABSUITE_DOMAINE='beta.mawheart.fr'", backend.ecrits[chemin_beta])
+        stable_path = "/home/fablab/fabsuite-installer/fabsuite-ubuntu.env"
+        self.assertNotIn(stable_path, backend.ecrits)
+
+    def _worker_beta(self):
+        backend = self._backend()
+        ordre = []
+        fins = []
+        enregistre = []
+        backend._simple_progress = lambda pct, texte, etape="": None
+        backend._simple_done = lambda ok, titre, message, action="", compte=None: fins.append(
+            (ok, message)
+        )
+        backend.health_save_env = lambda valeurs, canal="stable": (
+            enregistre.append((valeurs, canal)) or {}
+        )
+        backend._action_upload_files_worker = lambda: ordre.append("fichiers")
+        backend._audit_worker = lambda: ordre.append("audit")
+        backend._update_worker = lambda: ordre.append("update-stable")
+        backend._install_worker = lambda: ordre.append("install-stable")
+        backend._install_beta_worker = lambda *a, **k: ordre.append("beta-install")
+        backend._run_operation_via_core = lambda op: ordre.append("restart-stable")
+        backend._simple_beta_action = lambda action, timeout_sec=300: ordre.append(
+            "beta-" + action
+        )
+        backend._ecart_avec_origine = lambda dossier, branche: {
+            "branche": branche,
+            "ecart": 0,
+            "installe_commit": "bbbbbbb",
+            "installe_date": "2026-12-20",
+            "disponible_commit": "bbbbbbb",
+            "disponible_date": "2026-12-20",
+            "erreur": "",
+        }
+        backend._log = lambda texte: None
+        return backend, ordre, fins, enregistre
+
+    def test_worker_beta_enregistre_domaine_sur_beta_et_redemarre_beta(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend._simple_install_update_worker(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertIn(
+            (
+                {
+                    "FABSUITE_EXPOSITION": "domaine",
+                    "FABSUITE_OIDC_ENABLED": "0",
+                    "FABSUITE_DOMAINE": "beta.mawheart.fr",
+                },
+                "beta",
+            ),
+            enregistre,
+        )
+        self.assertIn("beta-start", ordre)
+        self.assertNotIn("restart-stable", ordre)
+        self.assertNotIn("update-stable", ordre)
+        self.assertTrue(fins[-1][0])
+        self.assertIn("bêta", fins[-1][1])
+
+    def test_worker_stable_ne_touche_pas_la_beta(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend._simple_install_update_worker("local", "local", "stable", "")
+        self.assertEqual(enregistre[0][1], "stable")
+        self.assertNotIn("beta-start", ordre)
+        self.assertNotIn("beta-install", ordre)
+
+    def test_bascule_refusee_si_cible_non_installee(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_installed"] = False
+        backend.beta_status = lambda: etat
+        resultat = backend.simple_switch("beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("pas installée", resultat["message"])
+
+    def test_bascule_refusee_si_deja_active(self):
+        backend = self._backend()
+        resultat = backend.simple_switch("stable")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("déjà", resultat["message"])
+
+    def test_bascule_lance_le_worker(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lance = []
+        backend._run_async = lambda label, cible: lance.append(cible)
+        resultat = backend.simple_switch("stable")
+        self.assertTrue(resultat["started"])
+        self.assertEqual(lance[0].__name__, "<lambda>")
+
+    def test_keycloak_beta_ecrit_dans_env_beta_sans_url_stable(self):
+        backend = self._backend()
+        backend._ensure_remote_helper_ready = lambda: "/home/fablab/fabsuite-installer"
+        backend._resolve_local_installer_file = lambda nom: Path("/absent", nom)
+        commandes = []
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande) or (0, '[keycloak] JSON: {"ok": true}')
+        )
+        reponse = backend._simple_keycloak_app_env(
+            "beta", "https://keycloak.mawheart.fr/realms/fabsuite",
+            ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"],
+        )
+        self.assertTrue(reponse["ok"])
+        commande = commandes[-1]
+        self.assertIn("--base /home/fablab/fablab-suite/keycloak", commande)
+        self.assertIn("--env-file /home/fablab/fablab-suite-beta/.env", commande)
+        self.assertIn("app-env", commande)
 
 
 if __name__ == "__main__":

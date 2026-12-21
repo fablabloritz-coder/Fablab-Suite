@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.67 &middot; 21/12/2026</span>
+      <span class="simple-version">interface v2.68 &middot; 21/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,17 +220,36 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.67 &middot; 21/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.68 &middot; 21/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
 
     <main class="simple-main">
 
-      <!-- Quelle version est active, et laquelle des deux est la plus récente.
-           Le mode simple informe seulement : changer de canal reste une action
-           de l'interface avancée. -->
-      <section class="simple-versions" aria-label="Versions installées">
+      <!-- Étape 1 : choisir la version visée. Le choix oriente tous les
+           réglages situés en dessous et la bascule de version active. -->
+      <section class="simple-versions" aria-label="Choix de la version">
+        <h2 class="simple-versions-title" id="simpleVersionTitle">1. Quelle version veux-tu régler ?</h2>
+        <div class="simple-canal-cards" role="radiogroup" aria-labelledby="simpleVersionTitle">
+          <label class="simple-canal-card" id="simpleCanalCard-stable">
+            <input type="radio" name="simpleCanal" value="stable" id="simpleCanalStable" checked>
+            <span class="simple-canal-body">
+              <span class="simple-canal-name">STABLE <span class="simple-canal-badge" id="simpleCanalStableBadge">non lue</span></span>
+              <span class="simple-canal-state" id="simpleCanalStableEtat">Installée : non lue</span>
+              <span class="simple-canal-meta" id="simpleCanalStableVersion">Version non lue</span>
+            </span>
+          </label>
+          <label class="simple-canal-card" id="simpleCanalCard-beta">
+            <input type="radio" name="simpleCanal" value="beta" id="simpleCanalBeta">
+            <span class="simple-canal-body">
+              <span class="simple-canal-name">BÊTA <span class="simple-canal-badge" id="simpleCanalBetaBadge">non lue</span></span>
+              <span class="simple-canal-state" id="simpleCanalBetaEtat">Installée : non lue</span>
+              <span class="simple-canal-meta" id="simpleCanalBetaVersion">Version non lue</span>
+            </span>
+          </label>
+        </div>
+        <p class="simple-target-reminder" id="simpleTargetReminder" aria-live="polite">Les réglages suivants s'appliquent à : <strong>STABLE</strong></p>
         <p class="simple-active">
           <span class="simple-active-label">Version active en ce moment :</span>
           <span class="simple-active-dot" id="simpleActiveDot" aria-hidden="true">&#x25CF;</span>
@@ -239,6 +258,14 @@
         <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
         <p class="simple-gap" id="simpleGap"></p>
         <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
+      <!-- Bascule non destructive : une seule version tourne à la fois. -->
+      <section class="simple-switch d-none" id="simpleSwitch" aria-labelledby="simpleSwitchTitle">
+        <h2 class="simple-switch-title" id="simpleSwitchTitle">Changer de version active</h2>
+        <p class="simple-switch-text" id="simpleSwitchText"></p>
+        <button type="button" class="btn btn-primary simple-switch-button" id="simpleSwitchButton">Basculer sur la bêta</button>
+        <p class="simple-switch-note">Les deux versions sont sauvegardées avant le changement. La version arrêtée garde son code et ses données : tu peux revenir en arrière.</p>
       </section>
 
       <!-- Connexion au serveur en mode simple : l'adresse et la clé du poste
@@ -277,12 +304,12 @@
       <section class="simple-setup" id="simpleSetup" aria-labelledby="simpleSetupTitle">
         <div class="simple-setup-head">
           <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
-          <p class="simple-setup-lead">Trois étapes claires : la mise en route, la connexion, puis le premier compte. Un seul bouton fait tout le reste.</p>
+          <p class="simple-setup-lead">Choisis d'abord la version en haut, puis comment la joindre et s'y connecter. Un seul bouton applique les réglages à cette version uniquement.</p>
           <p class="simple-setup-tip" id="simpleSetupTip"><strong>Conseil :</strong> pour un FabLab, choisis « Chiffré (HTTPS local) ». Les autres postes y accèdent par le réseau, et le mot de passe ne circule pas en clair.</p>
         </div>
 
         <fieldset class="simple-choice-group simple-choice-cards">
-          <legend class="simple-choice-legend">1. Comment la suite est-elle jointe ?</legend>
+          <legend class="simple-choice-legend">2. Comment la suite est-elle jointe ?</legend>
           <label class="simple-choice">
             <input type="radio" name="simpleExposition" value="local-only" id="simpleExpoLocalOnly" checked>
             <span class="simple-choice-body">
@@ -317,8 +344,20 @@
           </details>
         </fieldset>
 
+        <div class="simple-domain d-none" id="simpleDomaineBloc">
+          <label class="simple-domain-label" for="simpleDomaine">Nom de domaine public</label>
+          <input type="text" class="form-control simple-domain-input" id="simpleDomaine" placeholder="mawheart.fr" autocomplete="off" spellcheck="false">
+          <p class="simple-domain-help" id="simpleDomaineAide">Écris seulement le nom, sans http:// ni /.</p>
+          <div class="simple-domain-preview" id="simpleDomaineApercu" aria-live="polite"></div>
+          <p class="simple-domain-error d-none" id="simpleDomaineErreur" role="alert"></p>
+          <details class="simple-domain-more d-none" id="simpleDomaineAideBeta">
+            <summary>DNS et certificat pour la bêta</summary>
+            <p>Pour <strong>beta.mawheart.fr</strong>, crée un enregistrement DNS <code>*.beta.mawheart.fr</code> (ou les cinq noms) vers l'IP publique, puis cinq routes dans NPM vers les ports 3101, 5655, 5100, 5680 et 5690. Le domaine stable et ses routes ne changent pas.</p>
+          </details>
+        </div>
+
         <fieldset class="simple-choice-group simple-choice-cards">
-          <legend class="simple-choice-legend">2. Comment se connecter ?</legend>
+          <legend class="simple-choice-legend">3. Comment se connecter ?</legend>
           <label class="simple-choice" id="simpleSsoChoice">
             <input type="radio" name="simpleConnexion" value="sso" id="simpleSsoRadio" checked>
             <span class="simple-choice-body">
@@ -336,7 +375,7 @@
         </fieldset>
 
         <div class="simple-readiness" id="simpleReadiness" aria-live="polite">
-          <p class="simple-readiness-title">3. Ce que le bouton pr&eacute;pare</p>
+          <p class="simple-readiness-title">4. Ce que le bouton pr&eacute;pare</p>
           <ul class="simple-readiness-list">
             <li class="simple-readiness-row" id="readyService"><span class="simple-readiness-ico" id="readyServiceIco" aria-hidden="true">&#x25CB;</span><span class="simple-readiness-label">Service de connexion</span><span class="simple-readiness-state" id="readyServiceState">&agrave; installer</span></li>
             <li class="simple-readiness-row" id="readyApps"><span class="simple-readiness-ico" id="readyAppsIco" aria-hidden="true">&#x25CB;</span><span class="simple-readiness-label">Applications branch&eacute;es</span><span class="simple-readiness-state" id="readyAppsState">&agrave; relier</span></li>
@@ -347,7 +386,7 @@
         <p class="simple-setup-note" id="simpleSetupNote" aria-live="polite"></p>
 
         <div class="simple-run">
-          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">&#x2B07; Installer et pr&eacute;parer la connexion</button>
+          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">&#x2B07; Appliquer &agrave; la stable</button>
           <span class="simple-run-hint" id="simpleRunHint"></span>
         </div>
 
@@ -571,7 +610,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.67</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.68</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -954,8 +993,10 @@
               </div>
 
               <div class="row g-2 mt-2">
-                <div class="col"><button class="btn btn-outline-info btn-sm w-100 action-btn ssh-btn" data-action="action_install_beta" data-help="Installe ou met &agrave; jour le code de la branche beta dans $HOME/fablab-suite-beta, sur les ports du stable + 100, avec une copie de la base. Le stable n'est pas modifi&eacute;.">&#x2B07; Installer ou mettre &agrave; jour la b&ecirc;ta</button></div>
-                <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_back_to_stable" data-help="Arrete la beta et relance le stable. Les donnees de la beta sont conservees.">&#x21A9; Revenir au stable</button></div>
+                <div class="col-12">
+                  <p class="maintenance-note mb-2">Choisir la version active, installer ou mettre &agrave; jour, et r&eacute;gler le domaine ou la connexion se font dans le mode simple.</p>
+                  <button class="btn btn-outline-info btn-sm ssh-btn" type="button" id="betaGoSimple">Changer de version dans le mode simple</button>
+                </div>
               </div>
 
               <div class="maintenance-section mt-3">
@@ -1061,20 +1102,15 @@
               </details>
 
               <div class="keycloak-app-env mt-2" id="keycloakAppEnvZone">
-                <label class="maintenance-stat-label" for="keycloakIssuer">&Eacute;metteur OIDC pour les cinq applications (issuer)</label>
-                <div class="row g-2 align-items-end mt-1">
-                  <div class="col-12 col-lg-8">
-                    <input class="form-control form-control-sm" id="keycloakIssuer" type="text"
-                           placeholder="http://192.168.1.65:8080/realms/fabsuite" autocomplete="off" spellcheck="false">
-                  </div>
-                  <div class="col-12 col-lg-4">
-                    <button class="btn btn-outline-primary btn-sm w-100" type="button" id="keycloakAppEnv"
-                            data-help="Enregistre l'&eacute;metteur OIDC choisi, les clients FabHome, FabTrack, PretGo, FabBoard et FabInventory et leur secret c&ocirc;t&eacute; serveur, puis r&egrave;gle le realm et les URL de retour pour que la redirection locale fonctionne. Sans secret affich&eacute; ni journalis&eacute;.">Brancher les applications</button>
-                  </div>
-                </div>
                 <p class="maintenance-note" id="keycloakAppEnvNote">
-                  D&egrave;s qu'un domaine public est r&eacute;gl&eacute; dans le lanceur, Keycloak s'annonce sur https://keycloak.&lt;domaine&gt; (d&eacute;couverte OIDC, jetons et endpoints) et la console reste accessible par l'adresse locale. Le bouton R&eacute;parer applique ce r&eacute;glage. Sans domaine, l'&eacute;metteur local du serveur reste utilis&eacute;. Brancher les applications enregistre l'&eacute;metteur, les clients et leurs secrets c&ocirc;t&eacute; serveur, r&egrave;gle le frontendUrl du realm et les URL de retour. Red&eacute;marre ensuite FabHome, FabTrack, PretGo, FabBoard et FabInventory.
+                  Le branchement des applications sur le service de connexion se fait d&eacute;sormais dans le mode simple, pour la version choisie (stable ou b&ecirc;ta). Les boutons R&eacute;parer restent disponibles pour le secours. Keycloak reste unique et partag&eacute; : les URL des deux versions restent d&eacute;clar&eacute;es, et la console reste accessible par l'adresse locale.
                 </p>
+                <button class="btn btn-outline-primary btn-sm mt-1" type="button" id="keycloakGoSimple">R&eacute;gler la connexion dans le mode simple</button>
+                <div class="d-none" id="keycloakLegacyAppEnv" aria-hidden="true">
+                  <label for="keycloakIssuer">&Eacute;metteur OIDC pour les cinq applications (issuer)</label>
+                  <input id="keycloakIssuer" type="text">
+                  <button type="button" id="keycloakAppEnv">Brancher les applications</button>
+                </div>
               </div>
 
               <details class="keycloak-external mt-2" id="keycloakExternalZone">

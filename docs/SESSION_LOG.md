@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Mode simple par version + bascule stable ↔ bêta (interface v2.68)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `simple_plan(canal)` et `simple_install_update(exposition, connexion, canal, domaine)` ciblent l'environnement, le dossier, les conteneurs et le script de la version choisie (`~/fabsuite-installer/fabsuite-ubuntu.env` pour la stable, `~/fablab-suite-beta/.env` pour la bêta). Défaut = version active. `health_save_env(values, canal)` écrit dans le bon env. Le SSO bêta appelle `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file ~/fablab-suite-beta/.env app-env` sans retirer les URL stable. `simple_switch(canal)` et son worker lancent la bascule.
+- `fabsuite_bascule.py` (nouveau) : preflight lecture seule (dossiers, schémas source/cible, intégrité), refus avant tout arrêt si source > cible, sauvegardes des deux versions, arrêt source, copie SQLite `.backup` + uploads/icônes, réécriture URL FabHome, démarrage cible, contrôles (apps/manifeste, intégrité, compteurs, marqueur) et rollback (arrêt cible, restauration de ses données, relance source).
+- `fabsuite_beta.py` : `fusionner_env_beta()` conserve domaine/exposition/SSO/TLS de la bêta lors d'une mise à jour.
+- `web/` : sélecteur STABLE/BÊTA avec cartes installée/active, rappel « Les réglages suivants s'appliquent à : … », champ domaine validé et prévisualisé (DNS/NPM manuels expliqués), bouton unique « Appliquer à la stable/bêta », section et confirmation de bascule, simplification du mode avancé (onglet Bêta en lecture + lien, plus de saisie domaine/SSO dans la modale, boutons de réparation conservés). Interface v2.68.
+- `run_fabsuite_ssh.ps1` : `fabsuite_bascule.py` dans le cache, schéma 64.
+- Tests : `tests/test_bascule.py` (schémas, refus, copie WAL, rollback, fusion env), `tests/test_simple_setup.py` (par version, domaine, isolement, Keycloak bêta, bascule), pilote JS étendu.
+
+**Vérifié**
+- `py_compile`, `node --check`, `ruff check` OK ; tests simples/bascule/cache/GUI/Keycloak/refonte ciblés OK (hors tests shell WSL et tags absents locaux, préexistants).
+- Captures Playwright synthétiques `docs/captures/simple-v268/` : sélecteur stable, bêta avec rappel/domaine/aperçu, confirmation de bascule, résultat. Aucune action sur servlefchr : bêta 1.55.1 et ses 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle, DNS/NPM et Keycloak sur servlefchr : non exécutés (à faire à la main par Steven après validation). Mobile non vérifié. Les tests shell/`bash` locaux échouent sous Windows (WSL sans distribution), préexistant.
+
+**Prochaine action** : Steven valide les six choix (domaine bêta, Keycloak partagé, refus de schéma, une seule version active, copie après sauvegarde, DNS/NPM manuels), puis teste une bascule réelle.
+
 ## 2026-12-21 — Annuaire FabHome : bouton d'archivage des fiches affichées visible au-dessus de la liste (FabHome 1.55.1, bêta uniquement)
 
 **Objectif** : corriger le retour de Steven sur la bêta 1.55.0 — après le filtre « contient », aucune option d'archivage évidente depuis l'Annuaire. Le contrôle existait dans le HTML mais c'était un petit bouton gris placé loin de la liste.

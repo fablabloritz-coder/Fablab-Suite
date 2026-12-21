@@ -81,6 +81,69 @@ CLEFS_REMPLACEES = (
 )
 
 
+# Réglages propres à la bêta qui survivent à une mise à jour du code : une
+# mise à jour régénère l'environnement depuis la stable, mais ne doit pas
+# effacer le domaine, l'exposition ni le SSO déjà choisis pour la bêta.
+CLEFS_PRESERVEES_BETA = (
+    "FABSUITE_EXPOSITION",
+    "FABSUITE_DOMAINE",
+    "FABSUITE_BIND_IP",
+    "FABSUITE_OIDC_ENABLED",
+    "FABSUITE_OIDC_ISSUER",
+    "FABSUITE_OIDC_ADMIN_GROUP",
+    "FABSUITE_OIDC_CLIENT_SECRET",
+    "TLS_HOST",
+    "TLS_DOMAIN",
+    "TLS_CERT_FILE",
+    "TLS_KEY_FILE",
+)
+
+
+def fusionner_env_beta(genere, existant):
+    """Remet dans l'environnement régénéré les réglages déjà choisis.
+
+    Seules les clés gérées par le mode simple (exposition, domaine, SSO,
+    certificat) et les clés OIDC des applications sont reprises de l'ancien
+    fichier bêta. Ports, chemins de données et secrets de session restent
+    ceux que le générateur vient de calculer : ils ne peuvent pas être écrasés
+    par une ancienne copie.
+    """
+    ancien = parse_env(existant)
+    if not ancien:
+        return genere
+    reprises = {}
+    for cle, valeur in ancien.items():
+        if cle in CLEFS_PRESERVEES_BETA or cle.endswith("_OIDC_CLIENT_ID") \
+                or cle.endswith("_OIDC_CLIENT_SECRET") \
+                or cle.endswith("_OIDC_REDIRECT_URL"):
+            reprises[cle] = valeur
+    if not reprises:
+        return genere
+    lignes = []
+    vues = set()
+    for ligne in (genere or "").splitlines():
+        depouillee = ligne.strip()
+        cle = ""
+        if depouillee and not depouillee.startswith("#") and "=" in depouillee:
+            cle = depouillee.split("=", 1)[0].strip()
+        if cle in reprises:
+            lignes.append(f"{cle}={_literal_env(reprises[cle])}")
+            vues.add(cle)
+        else:
+            lignes.append(ligne.rstrip("\r"))
+    for cle, valeur in reprises.items():
+        if cle not in vues:
+            lignes.append(f"{cle}={_literal_env(valeur)}")
+    return "\n".join(lignes) + "\n"
+
+
+def _literal_env(valeur):
+    texte = str(valeur if valeur is not None else "")
+    if texte and all(c.isalnum() or c in "_-./:" for c in texte):
+        return texte
+    return "'" + texte.replace("'", "'\\''") + "'"
+
+
 def parse_env(texte):
     """Valeurs `CLE=valeur` d'un fichier d'environnement (sans commentaires)."""
     valeurs = {}

@@ -411,6 +411,34 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.68 (2026-12-21)
+
+Le mode simple commence par le choix de la version, STABLE ou BÊTA (cartes
+installée/active, version des cinq apps, commit et date). Le choix par défaut
+est la version active et un rappel permanent indique la cible des réglages.
+Chaque version garde son propre environnement : la stable écrit dans
+`~/fabsuite-installer/fabsuite-ubuntu.env`, la bêta dans
+`~/fablab-suite-beta/.env`. Le domaine se saisit directement dans le mode
+simple (prérempli, validé, aperçu des cinq adresses ; `beta.mawheart.fr`
+donnera `fabhome.beta.mawheart.fr`, etc.), et le bouton unique applique les
+réglages à la version choisie uniquement. Le branchement Keycloak de la bêta
+appelle `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file
+~/fablab-suite-beta/.env app-env` : les secrets vont dans le `.env` bêta et
+les URL bêta s'ajoutent aux clients sans retirer celles de la stable.
+
+Nouvelle bascule non destructive stable ↔ bêta (`fabsuite_bascule.py`) :
+contrôle des schémas avant tout arrêt (refus si la source est plus récente que
+le code cible), sauvegardes automatiques des deux versions, arrêt de la
+source, copie SQLite (`.backup`, WAL géré) et des uploads/icônes, réécriture
+des tuiles FabHome, démarrage de la cible puis contrôles (5 apps, manifeste,
+intégrité, compteurs de tables, marqueur `~/fabsuite-active-channel`). En cas
+d'échec après démarrage : arrêt cible, restauration de ses données d'avant,
+relance de la source. DNS et NPM restent manuels. Le mode avancé simplifié
+retire les boutons d'installation/retour bêta et la saisie domaine/SSO de la
+modale (résumé en lecture + lien vers le mode simple), en gardant les boutons
+de réparation. Schéma du cache lanceur 63 → 64 (`fabsuite_bascule.py`),
+helper inchangé (v50), applications inchangées.
+
 ### Interface du GUI — v2.67 (2026-12-21)
 
 Keycloak s'annonce sur son URL publique dès qu'un domaine est réglé dans le
