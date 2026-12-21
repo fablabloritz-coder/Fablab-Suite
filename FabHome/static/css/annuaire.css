@@ -206,6 +206,87 @@ body.ann-page.lz-theme-dark {
     outline: none;
 }
 
+.ann-search--contient {
+    flex: 0 1 290px;
+}
+
+.ann-bulk-archive {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--lz-border);
+    border-left: 3px solid #75c4ed;
+    border-radius: 10px;
+    background: var(--ann-accent-tint);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.ann-bulk-archive p {
+    flex: 1 1 340px;
+    margin: 0;
+}
+
+.ann-bulk-archive p > i {
+    margin-right: 6px;
+    color: var(--ann-accent-fort);
+}
+
+.ann-bulk-archive code {
+    color: var(--ann-accent-fort);
+}
+
+.ann-dialog {
+    width: calc(100% - 32px);
+    max-width: 500px;
+    padding: 0;
+    border: 1px solid var(--lz-border);
+    border-radius: 14px;
+    background: var(--lz-surface);
+    color: var(--lz-text);
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.35);
+}
+
+.ann-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.ann-dialog-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px;
+}
+
+.ann-dialog-box h2 {
+    margin: 0;
+    font-family: var(--lz-font-heading);
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.ann-dialog-box p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.ann-dialog-box code {
+    color: var(--ann-accent-fort);
+}
+
+.ann-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+}
+
 .ann-filters input:focus,
 .ann-filters select:focus,
 .ann-inline-form input:focus,
@@ -717,6 +798,36 @@ body.ann-page.lz-theme-dark .ann-badge--acces-sso {
 .ann-reminder-setting .btn {
     transition: background-color 140ms ease, border-color 140ms ease,
         color 140ms ease, box-shadow 140ms ease;
+}
+
+.ann-import-ignore {
+    margin: 10px 0 8px;
+}
+
+.ann-import-ignore-chars {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--lz-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ann-import-ignore-chars input {
+    width: 110px;
+    padding: 7px 9px;
+    border: 1px solid var(--lz-border);
+    border-radius: 8px;
+    background: var(--lz-bg);
+    color: var(--lz-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.ann-import-ignore-chars input:focus {
+    outline: none;
+    border-color: var(--lz-brand-accent);
+    box-shadow: 0 0 0 3px var(--lz-focus-ring);
 }
 
 .ann-subtitle {

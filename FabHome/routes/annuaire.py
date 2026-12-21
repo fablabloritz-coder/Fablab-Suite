@@ -146,11 +146,16 @@ def _form_values(source, human=None):
 @admin_required
 def index():
     q = request.args.get('q', '')
+    contient = request.args.get('contient', '')
     type_code = request.args.get('type', '')
     classe = request.args.get('classe', '')
     statut = request.args.get('statut', '')
     humains = annuaire.list_humains(
-        q=q, type_code=type_code, classe=classe, statut=statut)
+        q=q, type_code=type_code, classe=classe, statut=statut,
+        contient=contient)
+    archive_count = (sum(1 for human in humains
+                         if human.get('statut') == 'actif')
+                     if contient.strip() else 0)
     types = annuaire.list_types()
     type_labels = {item['code']: item['libelle'] for item in types}
     return render_template(
@@ -161,13 +166,53 @@ def index():
             type_labels=type_labels,
             classes=annuaire.list_classes(),
             counts=annuaire.count_humains_by_status(),
-            filters={'q': q, 'type': type_code, 'classe': classe,
-                     'statut': statut},
+            filters={'q': q, 'contient': contient, 'type': type_code,
+                     'classe': classe, 'statut': statut},
+            archive_count=archive_count,
             comptes_keycloak=_etat_comptes_keycloak(),
             next_url=request.full_path.rstrip('?'),
             message=(request.args.get('ok') or '').strip(),
             error=(request.args.get('err') or '').strip(),
         ))
+
+
+@bp.route('/annuaire/archiver-filtre', methods=['POST'])
+@admin_required
+def archive_filter():
+    """Archive les fiches actives du filtre « contient » (jamais supprimer)."""
+    q = (request.form.get('q') or '').strip()
+    contient = (request.form.get('contient') or '').strip()
+    type_code = (request.form.get('type') or '').strip()
+    classe = (request.form.get('classe') or '').strip()
+    statut = (request.form.get('statut') or '').strip()
+    params = {'q': q, 'contient': contient, 'type': type_code,
+              'classe': classe, 'statut': statut}
+    params = {key: value for key, value in params.items() if value}
+    if not contient:
+        return redirect(url_for(
+            'annuaire.index',
+            err="Le filtre « contient » est vide : aucune fiche n'a été "
+                'archivée.',
+            **params))
+    humains = annuaire.list_humains(
+        q=q, type_code=type_code, classe=classe, statut=statut,
+        contient=contient)
+    ids = [human['id'] for human in humains
+           if human.get('statut') == 'actif']
+    if not ids:
+        return redirect(url_for(
+            'annuaire.index',
+            err="Aucune fiche active ne correspond au filtre « contient » : "
+                "aucune fiche n'a été archivée.",
+            **params))
+    count = annuaire.archive_humains(ids)
+    return redirect(url_for(
+        'annuaire.index',
+        ok=(f'{count} fiche(s) active(s) archivée(s). Aucune suppression '
+            "définitive : elles restent dans l'Annuaire avec le statut "
+            'Archivé. Le compte Keycloak, le profil et les droits sont '
+            "inchangés ; rien n'est envoyé à Keycloak."),
+        **params))
 
 
 @bp.route('/annuaire/personne/<human_id>')
@@ -495,10 +540,30 @@ def import_template():
 def import_csv():
     report = None
     csv_text = ''
-    error = ''
-    message = ''
+    error = (request.args.get('err') or '').strip()
+    message = (request.args.get('ok') or '').strip()
     if request.method == 'POST':
         action = request.form.get('action', 'preview')
+        if action == 'regler_ignore':
+            reglage_actif = '1' in request.form.getlist(
+                'import_ignore_actif')
+            reglage_err = annuaire.set_import_ignore_settings(
+                reglage_actif, request.form.get('import_ignore_chars', ''))
+            if reglage_err:
+                return redirect(url_for('annuaire.import_csv',
+                                        err=reglage_err))
+            reglage = annuaire.get_import_ignore_settings()
+            if reglage['actif']:
+                ok_msg = (
+                    'Réglage enregistré : les fiches dont le nom ou le prénom '
+                    f"contient « {reglage['chars']} » seront ignorées à "
+                    "l'essai à blanc et à l'import. Aucune écriture n'a été "
+                    'faite.')
+            else:
+                ok_msg = (
+                    'Réglage enregistré : aucune fiche ignorée selon son nom '
+                    "ou son prénom. Aucune écriture n'a été faite.")
+            return redirect(url_for('annuaire.import_csv', ok=ok_msg))
         csv_text = request.form.get('csv_text', '')
         upload = request.files.get('csv_file')
         if upload and upload.filename:
@@ -519,6 +584,10 @@ def import_csv():
                         f"{report['counts']['ajout']} ajout(s), "
                         f"{report['counts']['modification']} modification(s), "
                         f"{report['counts']['depart']} départ(s) en archive.")
+                    if report['counts'].get('ignore'):
+                        message += (
+                            f" {report['counts']['ignore']} ligne(s) ignorée(s) "
+                            '(nom ou prénom avec un caractère exclu).')
                     if report['counts']['conflit']:
                         message += (
                             f" {report['counts']['conflit']} conflit(s) non "
@@ -568,6 +637,7 @@ def import_csv():
             optional_columns=annuaire.OPTIONAL_CSV_COLUMNS,
             field_labels=annuaire.FIELD_LABELS,
             types=annuaire.list_types(),
+            import_ignore=annuaire.get_import_ignore_settings(),
         ))
 
 

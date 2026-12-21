@@ -84,6 +84,9 @@ DEFAULT_YEAR_START = (9, 1)
 YEAR_START_KEYS = ('annee_debut_mois', 'annee_debut_jour')
 REMINDER_KEY = 'rappel_vu_annee'
 REMINDER_ENABLED_KEY = 'rappel_actif'
+IMPORT_IGNORE_CHARS_KEY = 'import_ignore_chars'
+IMPORT_IGNORE_ACTIVE_KEY = 'import_ignore_actif'
+DEFAULT_IMPORT_IGNORE_CHARS = '_#*'
 _MOIS_FR = (
     'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
     'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
@@ -894,8 +897,12 @@ def get_humain(human_id, conn=None):
             conn.close()
 
 
-def list_humains(q='', type_code='', classe='', statut=''):
-    """Liste filtrée des humains, avec le libellé courant de leur type."""
+def list_humains(q='', type_code='', classe='', statut='', contient=''):
+    """Liste filtrée des humains, avec le libellé courant de leur type.
+
+    ``contient`` filtre uniquement sur le nom et le prénom, en texte littéral
+    (les caractères ``_``, ``#`` et ``*`` ne sont pas des jokers).
+    """
     conn = models.get_db()
     try:
         clauses, params = [], []
@@ -921,7 +928,15 @@ def list_humains(q='', type_code='', classe='', statut=''):
         if clauses:
             sql += 'WHERE ' + ' AND '.join(clauses) + ' '
         sql += 'ORDER BY h.nom COLLATE NOCASE, h.prenom COLLATE NOCASE, h.id'
-        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        needle = _fold(contient)
+        if needle:
+            rows = [
+                row for row in rows
+                if needle in _fold(row.get('nom'))
+                or needle in _fold(row.get('prenom'))
+            ]
+        return rows
     finally:
         conn.close()
 
@@ -1100,6 +1115,66 @@ def set_reminder_enabled(enabled):
         conn.close()
 
 
+def _import_ignore_settings(conn):
+    """Réglage d'import : actif par défaut, caractères ``_#*`` par défaut."""
+    active_row = conn.execute(
+        'SELECT value FROM annuaire_meta WHERE key=?',
+        (IMPORT_IGNORE_ACTIVE_KEY,)).fetchone()
+    chars_row = conn.execute(
+        'SELECT value FROM annuaire_meta WHERE key=?',
+        (IMPORT_IGNORE_CHARS_KEY,)).fetchone()
+    active = not active_row or active_row['value'] != '0'
+    chars = (DEFAULT_IMPORT_IGNORE_CHARS if chars_row is None
+             else str(chars_row['value'] or ''))
+    return active, chars
+
+
+def get_import_ignore_settings():
+    """Option d'import : ignorer les noms/prénoms contenant ces caractères."""
+    conn = models.get_db()
+    try:
+        active, chars = _import_ignore_settings(conn)
+        return {'actif': active, 'chars': chars}
+    finally:
+        conn.close()
+
+
+def set_import_ignore_settings(active, chars):
+    """Enregistre le réglage d'import. Renvoie un message d'erreur éventuel."""
+    # Les espaces saisis pour séparer « _ # * » ne sont pas des caractères
+    # à ignorer : sans ce nettoyage, presque tous les noms seraient exclus.
+    raw = ''.join(char for char in str(chars or '') if not char.isspace())
+    if len(raw) > 40:
+        return 'Trop de caractères à ignorer (40 au maximum).'
+    raw = ''.join(dict.fromkeys(raw))
+    if active and not raw:
+        return ("Indiquez au moins un caractère à ignorer, ou décochez "
+                "l'option.")
+    conn = models.get_db()
+    try:
+        _write_meta(conn, IMPORT_IGNORE_ACTIVE_KEY, '1' if active else '0')
+        _write_meta(conn, IMPORT_IGNORE_CHARS_KEY, raw)
+        conn.commit()
+        return ''
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _ignore_par_caractere(nom, prenom, chars):
+    """Renvoie le premier caractère ignoré trouvé dans le nom ou le prénom."""
+    if not chars:
+        return ''
+    for valeur in (nom, prenom):
+        texte = str(valeur or '').casefold()
+        for char in chars:
+            if char and char.casefold() in texte:
+                return char
+    return ''
+
+
 def get_school_year_info():
     conn = models.get_db()
     try:
@@ -1239,11 +1314,13 @@ def _new_report():
         'departs': [],
         'conflits': [],
         'ignorees': [],
+        'ignorees_caractere': [],
         'erreurs': [],
         'avertissements': [],
         'types_inconnus': [],
         'counts': {'ajout': 0, 'modification': 0, 'inchange': 0,
-                   'conflit': 0, 'erreur': 0, 'depart': 0, 'doublon': 0},
+                   'conflit': 0, 'erreur': 0, 'depart': 0, 'doublon': 0,
+                   'ignore': 0},
     }
 
 
@@ -1282,8 +1359,13 @@ def _diff_fields(existing, clean):
     return changes
 
 
-def analyze_import(text):
-    """Essai à blanc : compare le CSV à la base sans aucune écriture."""
+def analyze_import(text, ignore_chars=None, ignore_enabled=None):
+    """Essai à blanc : compare le CSV à la base sans aucune écriture.
+
+    Le réglage enregistré d'ignorance par caractères (nom ou prénom) est
+    appliqué par défaut ; ``ignore_chars``/``ignore_enabled`` permettent de
+    le remplacer ponctuellement.
+    """
     report = _new_report()
     text = str(text or '').lstrip('\ufeff')
     if not text.strip():
@@ -1334,6 +1416,12 @@ def analyze_import(text):
             pid = str(row.get('pronote_id') or '').strip()
             if pid:
                 existing_by_pronote[pid] = row
+        if ignore_enabled is None or ignore_chars is None:
+            conf_active, conf_chars = _import_ignore_settings(conn)
+            if ignore_enabled is None:
+                ignore_enabled = conf_active
+            if ignore_chars is None:
+                ignore_chars = conf_chars
         valid_entries = []
         matched_ids = set()
         for row_number, fields in enumerate(reader, start=2):
@@ -1367,6 +1455,27 @@ def analyze_import(text):
             entry['id'] = raw['id']
             entry['nom'] = raw['nom']
             entry['prenom'] = raw['prenom']
+            if ignore_enabled:
+                matched_char = _ignore_par_caractere(
+                    raw['nom'], raw['prenom'], ignore_chars or '')
+                if matched_char:
+                    entry['action'] = 'ignore'
+                    entry['messages'].append(
+                        f'Nom ou prénom contient « {matched_char} » : ligne '
+                        "ignorée (réglage import), rien n'est écrit.")
+                    entry['data'] = {
+                        'nom': raw['nom'], 'prenom': raw['prenom'],
+                        'classe': raw.get('classe', ''),
+                    }
+                    report['ignorees_caractere'].append(entry)
+                    # Une fiche déjà en base dont la ligne est ignorée ne doit
+                    # jamais être proposée en départ à cause de ce filtre.
+                    if raw['id'] and raw['id'] in existing:
+                        matched_ids.add(raw['id'])
+                    pid = raw.get('pronote_id', '')
+                    if pid and pid in existing_by_pronote:
+                        matched_ids.add(existing_by_pronote[pid]['id'])
+                    continue
             clean = {}
             errors = []
             if not raw['nom']:
@@ -1685,6 +1794,7 @@ def analyze_import(text):
             'depart': len(report['departs']),
             'doublon': sum(1 for e in report['ignorees']
                            if e['action'] == 'doublon'),
+            'ignore': len(report['ignorees_caractere']),
         }
         report['types_inconnus'] = sorted(
             {value for value in report['types_inconnus'] if value},
@@ -1695,9 +1805,10 @@ def analyze_import(text):
         conn.close()
 
 
-def apply_import(text):
+def apply_import(text, ignore_chars=None, ignore_enabled=None):
     """Analyse puis applique le CSV après validation. Rien si bloquant."""
-    report = analyze_import(text)
+    report = analyze_import(
+        text, ignore_chars=ignore_chars, ignore_enabled=ignore_enabled)
     if not report['ok']:
         report['applied'] = False
         return report

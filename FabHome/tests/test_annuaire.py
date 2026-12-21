@@ -1530,6 +1530,299 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(
             self.admin.get('/api/annuaire/humains/h-9999').status_code, 404)
 
+    # ── Filtre « contient », archivage groupé et import filtré ─
+
+    def test_pages_annuaire_chargent_la_fenetre_mot_de_passe_admin(self):
+        human, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        with self.admin.session_transaction() as session:
+            session.pop('admin_unlocked_at', None)
+        try:
+            for path in ('/annuaire', f'/annuaire/personne/{human}',
+                         '/annuaire/import', '/annuaire/annee'):
+                with self.subTest(path=path):
+                    page = self.admin.get(path)
+                    body = page.get_data(as_text=True)
+                    self.assertEqual(page.status_code, 200)
+                    self.assertIn('acces.js', body)
+                    self.assertIn('acces.css', body)
+
+            preflight = self.admin.get(
+                '/acces-admin/api/verifier',
+                query_string={
+                    'path': f'/annuaire/personne/{human}/compte-keycloak',
+                    'method': 'POST',
+                }).get_json()
+            self.assertTrue(preflight['requires_password'])
+            self.assertEqual(preflight['action_id'],
+                             'fabhome.profiles.manage')
+        finally:
+            with self.admin.session_transaction() as session:
+                session['admin_unlocked_at'] = time.time()
+
+    def test_filtre_contient_nom_prenom_litteral(self):
+        deja_archive, _ = self.annuaire.create_humain({
+            'nom': 'Ancien_Nom', 'prenom': 'Archive',
+            'type': 'enseignant', 'acces': 'aucun', 'statut': 'actif'})
+        self.annuaire.archive_humains([deja_archive])
+        ids = {}
+        for key, nom, prenom in (
+                ('underscore', 'Dupont_Invité', 'Jean'),
+                ('diese', 'Martin', 'Paul#2'),
+                ('etoile', 'Leroy', 'Élève*'),
+                ('normal', 'Normal', 'Alice')):
+            ids[key], errors = self.annuaire.create_humain({
+                'nom': nom, 'prenom': prenom, 'type': 'enseignant',
+                'acces': 'aucun', 'statut': 'actif'})
+            self.assertEqual(errors, [])
+
+        self.assertEqual(
+            {h['id'] for h in self.annuaire.list_humains(contient='_')},
+            {deja_archive, ids['underscore']})
+        self.assertEqual(
+            {h['id'] for h in self.annuaire.list_humains(contient='#')},
+            {ids['diese']})
+        self.assertEqual(
+            {h['id'] for h in self.annuaire.list_humains(contient='*')},
+            {ids['etoile']})
+        # Le filtre est littéral et limité au nom et au prénom.
+        self.assertEqual(
+            self.annuaire.list_humains(contient='%'), [])
+        self.assertEqual(
+            {h['id'] for h in self.annuaire.list_humains(
+                contient='dupont_invite')},
+            {ids['underscore']})
+        self.assertEqual(
+            self.annuaire.list_humains(contient='enseignant'), [])
+
+        page = self.admin.get('/annuaire', query_string={'contient': '_'})
+        body = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('name="contient"', body)
+        self.assertIn('value="_"', body)
+        self.assertIn('Dupont_Invité', body)
+        self.assertIn('Ancien_Nom', body)
+        self.assertNotIn('Normal', body)
+        self.assertIn('Archiver ces 1 fiche(s)', body)
+        self.assertIn('ann-archive-dialog', body)
+        self.assertIn("aucune fiche n'est supprimée définitivement", body)
+
+    def test_archivage_groupe_du_filtre_contient_sans_suppression(self):
+        premier, _ = self.annuaire.create_humain({
+            'nom': 'Dupont_Invité', 'prenom': 'Jean',
+            'type': 'enseignant', 'courriel': 'jean@example.test',
+            'acces': 'admin', 'statut': 'actif'})
+        self.assertEqual(
+            self.annuaire.set_human_profil(premier, 'lecteur'), '')
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                premier, 'sub-groupe', 'jean'), '')
+        second, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul_2', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        deja_archive, _ = self.annuaire.create_humain({
+            'nom': 'Ancien_Nom', 'prenom': 'Archive',
+            'type': 'enseignant', 'acces': 'aucun', 'statut': 'actif'})
+        self.annuaire.archive_humains([deja_archive])
+        intact, _ = self.annuaire.create_humain({
+            'nom': 'Normal', 'prenom': 'Alice', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        autre_underscore, _ = self.annuaire.create_humain({
+            'nom': 'Autre_Cible', 'prenom': 'Zoé', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+
+        page = self.admin.get('/annuaire', query_string={'contient': '_'})
+        body = page.get_data(as_text=True)
+        self.assertIn('Archiver ces 3 fiche(s)', body)
+        self.assertIn('Vous allez archiver', body)
+        self.assertIn("aucune fiche n'est supprimée définitivement", body)
+        self.assertIn("rien n'est envoyé à Keycloak", body)
+
+        anonyme = self.anon.post('/annuaire/archiver-filtre',
+                                 data={'contient': '_'})
+        self.assertIn(anonyme.status_code, (302, 401))
+        self.assertEqual(
+            self.annuaire.get_humain(premier)['statut'], 'actif')
+
+        vide = self.admin.post('/annuaire/archiver-filtre',
+                               data={'contient': '   '})
+        self.assertEqual(vide.status_code, 302)
+        self.assertIn('err=', vide.headers['Location'])
+        self.assertEqual(self.annuaire.get_humain(premier)['statut'], 'actif')
+
+        # Avec q + contient, seules les fiches visibles sont archivées.
+        filtre = self.admin.get('/annuaire', query_string={
+            'q': 'Martin', 'contient': '_'})
+        self.assertIn('Archiver ces 1 fiche(s)',
+                      filtre.get_data(as_text=True))
+        cible = self.admin.post(
+            '/annuaire/archiver-filtre',
+            data={'q': 'Martin', 'contient': '_'})
+        self.assertEqual(cible.status_code, 302)
+        self.assertIn('ok=', cible.headers['Location'])
+        self.assertIn('q=Martin', cible.headers['Location'])
+        self.assertIn('contient=_', cible.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(second)['statut'], 'archive')
+        self.assertEqual(
+            self.annuaire.get_humain(premier)['statut'], 'actif')
+        self.assertEqual(
+            self.annuaire.get_humain(autre_underscore)['statut'], 'actif')
+
+        archive = self.admin.post('/annuaire/archiver-filtre',
+                                  data={'contient': '_'})
+        self.assertEqual(archive.status_code, 302)
+        self.assertIn('ok=', archive.headers['Location'])
+        self.assertIn('contient=_', archive.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(premier)['statut'], 'archive')
+        self.assertEqual(
+            self.annuaire.get_humain(second)['statut'], 'archive')
+        self.assertEqual(
+            self.annuaire.get_humain(autre_underscore)['statut'], 'archive')
+        self.assertEqual(
+            self.annuaire.get_humain(deja_archive)['statut'], 'archive')
+        self.assertEqual(self.annuaire.get_humain(intact)['statut'], 'actif')
+
+        # Archivage seulement : aucune suppression, compte/profil conservés.
+        self.assertEqual(self._count_humains(), 5)
+        fiche = self.annuaire.get_humain(premier)
+        self.assertEqual(fiche['keycloak_sub'], 'sub-groupe')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+
+        encore = self.admin.post('/annuaire/archiver-filtre',
+                                 data={'contient': '_'})
+        self.assertEqual(encore.status_code, 302)
+        self.assertIn('err=', encore.headers['Location'])
+        self.assertEqual(self._count_humains(), 5)
+
+    def test_import_ignore_caracteres_et_reglage_gui_sans_keycloak(self):
+        existant, _ = self.annuaire.create_humain({
+            'nom': 'Ancien_Nom', 'prenom': 'Test',
+            'courriel': 'keep@example.test', 'type': 'enseignant',
+            'acces': 'admin', 'statut': 'actif'})
+        self._set_pronote_id(existant, 'P-EXIST-UNDER', '1980-01-01')
+        self.assertEqual(
+            self.annuaire.set_human_profil(existant, 'lecteur'), '')
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                existant, 'sub-keep', 'keep'), '')
+
+        csv_text = self._csv_etendu([
+            self._row_etendu(nom='Nouveau_Truc', prenom='Alice',
+                             type_='enseignant', pronote_id='P-NEW-1'),
+            self._row_etendu(nom='Propre', prenom='Bob#2',
+                             type_='enseignant', pronote_id='P-NEW-2'),
+            self._row_etendu(nom='Etoile', prenom='*',
+                             type_='enseignant', pronote_id='P-NEW-3'),
+            self._row_etendu(nom='Ancien_Nom', prenom='Test',
+                             courriel='keep@example.test',
+                             type_='enseignant', pronote_id='P-EXIST-UNDER',
+                             date_naissance='1980-01-01'),
+            self._row_etendu(nom='Valide', prenom='Paul',
+                             type_='enseignant', pronote_id='P-GOOD'),
+        ])
+        report = self.annuaire.analyze_import(csv_text)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(report['counts']['ignore'], 4)
+        self.assertEqual(report['counts']['ajout'], 1)
+        self.assertEqual(report['counts']['modification'], 0)
+        self.assertEqual(report['counts']['depart'], 0)
+        self.assertEqual(len(report['ignorees_caractere']), 4)
+        self.assertTrue(all(entry['action'] == 'ignore'
+                            for entry in report['ignorees_caractere']))
+        self.assertEqual(self._count_humains(), 1)
+
+        applied = self.annuaire.apply_import(csv_text)
+        self.assertTrue(applied['applied'])
+        humains = {h['pronote_id']: h
+                   for h in self.annuaire.list_humains()}
+        self.assertEqual(set(humains), {'P-EXIST-UNDER', 'P-GOOD'})
+        fiche = humains['P-EXIST-UNDER']
+        self.assertEqual(fiche['statut'], 'actif')
+        self.assertEqual(fiche['keycloak_sub'], 'sub-keep')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+        self.assertEqual(humains['P-GOOD']['nom'], 'Valide')
+
+        # Réglage par défaut dans le GUI.
+        reglage = self.annuaire.get_import_ignore_settings()
+        self.assertTrue(reglage['actif'])
+        self.assertEqual(reglage['chars'], '_#*')
+        page = self.admin.get('/annuaire/import').get_data(as_text=True)
+        self.assertIn('name="import_ignore_actif"', page)
+        self.assertIn('name="import_ignore_chars"', page)
+        self.assertIn('value="_#*"', page)
+        self.assertIn('Ignorer les fiches dont le nom ou le prénom contient',
+                      page)
+
+        # Le GUI change les caractères : @ ignoré, _ redevient accepté.
+        change = self.admin.post('/annuaire/import', data={
+            'action': 'regler_ignore', 'import_ignore_actif': '1',
+            'import_ignore_chars': '@'})
+        self.assertEqual(change.status_code, 302)
+        self.assertIn('ok=', change.headers['Location'])
+        reglage = self.annuaire.get_import_ignore_settings()
+        self.assertEqual((reglage['actif'], reglage['chars']),
+                         (True, '@'))
+
+        # Les espaces de séparation « _ # * » ne deviennent pas un caractère
+        # ignoré : seuls les caractères saisis comptent.
+        espaces = self.admin.post('/annuaire/import', data={
+            'action': 'regler_ignore', 'import_ignore_actif': '1',
+            'import_ignore_chars': '_ # *'})
+        self.assertEqual(espaces.status_code, 302)
+        reglage = self.annuaire.get_import_ignore_settings()
+        self.assertEqual((reglage['actif'], reglage['chars']),
+                         (True, '_#*'))
+        rapport_espace = self.annuaire.analyze_import(self._csv_etendu([
+            self._row_etendu(nom='Nom Avec Espace', prenom='Paul',
+                             type_='enseignant', pronote_id='P-ESPACE'),
+        ]))
+        self.assertEqual(rapport_espace['counts']['ignore'], 0)
+        self.assertEqual(rapport_espace['counts']['ajout'], 1)
+
+        # Retour au réglage @ pour la suite du scénario.
+        change = self.admin.post('/annuaire/import', data={
+            'action': 'regler_ignore', 'import_ignore_actif': '1',
+            'import_ignore_chars': '@'})
+        self.assertEqual(change.status_code, 302)
+        self.assertIn('ok=', change.headers['Location'])
+        reglage = self.annuaire.get_import_ignore_settings()
+        self.assertEqual((reglage['actif'], reglage['chars']),
+                         (True, '@'))
+        csv2 = self._csv_etendu([
+            self._row_etendu(nom='Arobase@Nom', prenom='Alice',
+                             type_='enseignant', pronote_id='P-AT'),
+            self._row_etendu(nom='Nouveau_Truc', prenom='Alice',
+                             type_='enseignant', pronote_id='P-UNDER-OK'),
+        ])
+        report2 = self.annuaire.analyze_import(csv2)
+        self.assertTrue(report2['ok'], report2['errors'])
+        self.assertEqual(report2['counts']['ignore'], 1)
+        self.assertEqual(report2['counts']['ajout'], 1)
+
+        # Option décochée : plus aucune ligne ignorée par caractère.
+        off = self.admin.post('/annuaire/import', data={
+            'action': 'regler_ignore', 'import_ignore_chars': '@'})
+        self.assertEqual(off.status_code, 302)
+        self.assertFalse(
+            self.annuaire.get_import_ignore_settings()['actif'])
+        report3 = self.annuaire.analyze_import(csv2)
+        self.assertTrue(report3['ok'], report3['errors'])
+        self.assertEqual(report3['counts']['ignore'], 0)
+        self.assertEqual(report3['counts']['ajout'], 2)
+        self.assertEqual(self._count_humains(), 2)
+
+        # Option active sans caractère : refus clair, réglage inchangé.
+        vide = self.admin.post('/annuaire/import', data={
+            'action': 'regler_ignore', 'import_ignore_actif': '1',
+            'import_ignore_chars': '  '})
+        self.assertEqual(vide.status_code, 302)
+        self.assertIn('err=', vide.headers['Location'])
+        self.assertFalse(
+            self.annuaire.get_import_ignore_settings()['actif'])
+
     # ── Comptes Keycloak rattachés aux fiches ─────────────────
 
     def _env_keycloak_simule(self, comptes=None):

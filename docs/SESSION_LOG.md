@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Annuaire FabHome : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré (FabHome 1.55.0, bêta uniquement)
+
+**Objectif** : débloquer le rattachement d'un compte Keycloak depuis `/annuaire/personne/<id>/compte-keycloak` en rouvrant la fenêtre de mot de passe admin sans couper la session, ajouter le filtre « contient » nom/prénom avec archivage groupé confirmé, et un réglage GUI d'import ignorant les fiches dont le nom ou le prénom contient `_`, `#` ou `*`.
+
+**Fait**
+- `FabHome/templates/annuaire_base.html` : ajout de `acces.css` et `acces.js` du socle `fabsuite_core` (cause du cul-de-sac : le script n'était pas chargé sur les pages de l'Annuaire). La protection par mot de passe administrateur est conservée (`annuaire.compte_keycloak` et nouvelle route `annuaire.archive_filter` mappées sur `fabhome.profiles.manage`).
+- `FabHome/annuaire.py` : `list_humains(..., contient='')` filtre littéral (sans jokers SQL) sur le nom ou le prénom via `_fold` ; réglage persistant dans `annuaire_meta` (`import_ignore_actif` défaut `1`, `import_ignore_chars` défaut `_#*`), espaces de séparation retirés à l'enregistrement, `_ignore_par_caractere` teste nom et prénom séparément ; `analyze_import`/`apply_import` appliquent l'option, comptent les lignes ignorées (`counts.ignore`, `ignorees_caractere`, action `ignore`) sans écriture ni proposition de départ.
+- `FabHome/routes/annuaire.py` + `FabHome/app.py` : filtre `contient` et compteur `archive_count` dans `index` ; route POST `/annuaire/archiver-filtre` qui réapplique tous les filtres affichés (`q`, `contient`, type, classe, statut) et archive seulement les fiches actives correspondantes (`archive_humains`, statut `archive`, aucun appel Keycloak) ; action POST `regler_ignore` sur `/annuaire/import`.
+- `FabHome/templates/annuaire_liste.html`, `annuaire_import.html`, `static/js/annuaire.js`, `static/css/annuaire.css` : champ « Nom ou prénom contient », bandeau d'archivage groupé, dialogue `<dialog>` de confirmation clair (aucune suppression définitive, profil/Keycloak intacts), remise à zéro de la confirmation après annulation du mot de passe, formulaire et libellés du réglage d'import.
+- `FabHome/tests/test_annuaire.py` : 4 tests ajoutés (pages Annuaire chargent la fenêtre admin, filtre littéral `_`/`#`/`*`, archivage groupé limité aux fiches affichées dont `q` + `contient`, import ignoré avec réglage GUI persistant). Version FabHome 1.55.0, notes et changelog régénérés (`--max-entries 0`, historique complet conservé), captures dans `docs/captures/annuaire-beta/`.
+
+**Vérifié**
+- Tests ciblés : `test_annuaire` + `test_access_policy` + `test_admin_writes` + `test_adresses` 71 OK ; `tests.test_release_notes` 3 OK ; `py_compile`, `ruff check`, `node --check`, `git diff --check`, `release_notes_gen --check`, `changelog_gen --check` OK.
+- Suite FabHome complète : 429 tests, 7 échecs d'environnement préexistants sous Windows (5 sockets agent Unix de `test_password_suite`, port occupé `test_tls_access`, santé `test_api`), sans rapport avec le diff.
+- Revue de code `freebuff_auditor` faite et défauts corrigés : prise en compte de `q` dans l'archivage groupé, nettoyage des espaces dans les caractères ignorés, confirmation redemandée après annulation du mot de passe, test `q` + `contient`.
+- Parcours navigateur réel Chrome headless/Playwright sur instance locale temporaire (v1.55.0, base et données synthétiques, Keycloak simulé) : clic Rattacher → fenêtre « Mot de passe administrateur demandé » → confirmation → flash de succès et compte `alice` rattaché ; `/annuaire?contient=_` → une seule fiche, dialogue de confirmation puis annulation ; annulation de la fenêtre de mot de passe suivie d'un nouveau clic → confirmation redemandée ; page `/annuaire/import` avec `_#*` coché. Captures `docs/captures/annuaire-beta/01..06` contrôlées visuellement (v1.55.0).
+
+**Non vérifié** : déploiement et parcours sur la bêta réelle (`192.168.1.65`, h-2961 et vraie base) pas encore faits au moment de la rédaction ; aperçu mobile non testé ; cas JavaScript désactivé (le repli `confirmation_requise.html` reste un message statique avec retour arrière, sans champ mot de passe).
+
+**Prochaine action** : fusionner la PR vers `beta`, déployer la bêta, puis Steven teste le rattachement de `h-2961` par la fenêtre, le filtre `_`/`#`/`*` avec archivage groupé après confirmation, et le réglage d'import `_#*`.
+
 ## 2026-12-21 — Keycloak s'annonce sur son URL publique, console locale conservée (interface v2.67 ; versions apps inchangées)
 
 **Objectif** : corriger la découverte OIDC qui annonçait encore `http://192.168.1.65:8080/realms/fabsuite` malgré le HTTPS public `https://keycloak.mawheart.fr`, garder la console locale et les apps bêta fonctionnelles, déclarer les URL de retour publiques des cinq clients.
