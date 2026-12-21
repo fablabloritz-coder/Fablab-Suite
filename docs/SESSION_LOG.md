@@ -17,12 +17,12 @@ action imperative.
 
 **Vérifié**
 - `tests/test_demarrage.py` : 18 OK ; `test_health_center` OK hors test shell préexistant WSL sans distribution ; `ruff check` OK ; `bash -n` sur les deux scripts OK ; `test_launcher_cache_modules` et `test_launcher_cache_refresh` OK.
-- Sur `servlefchr` (lecture seule, copie temporaire du module) : `fabsuite_demarrage.py` déclare stable et bêta correctes — stable FabHome 1.45.5, Fabtrack 2.30.0, PretGo 1.38.5, FabBoard 3.30.0, FabInventory 2.23.5 sur les ports 3001/5555/5000/5580/5590 ; bêta FabHome 1.53.0, Fabtrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 sur 3101/5655/5100/5680/5690 ; toutes sur `unix:///run/snap.docker/docker.sock`, code de sortie 0.
+- Sur `servlefchr` : commit `39a5532` déployé dans `~/fablab-suite-beta`, helper v50 + `fabsuite_demarrage.py` copiés dans `~/fabsuite-installer`, bêta relancée par `fabsuite_beta.sh start` (cinq conteneurs recréés, `restart=always`, tous `healthy`). Vérification `fabsuite_demarrage.py` (texte et JSON, code 0) : stable FabHome 1.45.5, Fabtrack 2.30.0, PretGo 1.38.5, FabBoard 3.30.0, FabInventory 2.23.5 sur 3001/5555/5000/5580/5590 ; bêta FabHome 1.53.0, Fabtrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 sur 3101/5655/5100/5680/5690 ; toutes sur `unix:///run/snap.docker/docker.sock`. Stable intacte (`unless-stopped`, `healthy`) ; aucun ancien conteneur de la suite sur le moteur apt. `https://beta.mawheart.fr/` et `https://fabhome.mawheart.fr/` en 200.
 - Sur `servlefchr`, test fonctionnel avec faux `docker` et sockets UNIX temporaires : la bêta retire `fabhome-beta` de l'autre moteur puis démarre ; un conteneur `intrus` sur le port 5100 est refusé (code 2) ; le helper stable refuse de démarrer FabHome quand `intrus` tient 13001 et retire les doublons de l'autre moteur.
 
 **Limites**
-- Le redémarrage réel de `servlefchr` (reboot) n'a pas pu être déclenché sans droits root : `restart: always` est posé et vérifié par lecture de configuration, le test après reboot reste à faire par Steven.
-- Les tests racine qui lancent `bash` sous Windows échouent ici (relais WSL sans distribution), limite d'environnement déjà connue.
+- Le redémarrage réel de `servlefchr` (reboot) n'a pas pu être déclenché via SSH : `systemctl reboot` répond « Interactive authentication required ». `restart: always` est posé et vérifié sur les cinq conteneurs bêta, le test après reboot reste à faire par Steven.
+- Les tests racine qui lancent `bash` sous Windows échouent ici (relais WSL sans distribution), limite d'environnement déjà connue ; les tests fonctionnels POSIX ci-dessus ont été joués sur `servlefchr`.
 
 **Prochaine action** : Steven lance `sudo reboot` sur `servlefchr`, puis vérifie avec `python3 ~/fabsuite-installer/fabsuite_demarrage.py --env-file ~/fabsuite-installer/fabsuite-ubuntu.env --beta-env-file ~/fablab-suite-beta/.env` que les cinq apps stable et les cinq apps bêta répondent avec la bonne version.
 
