@@ -4,6 +4,22 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — FabTrack : table de correspondance vers l'Annuaire et écran d'arbitrage (versions apps inchangées)
+
+**Objectif** : construire une table FabTrack → Annuaire FabHome (`referent_id`/`preparateur_id` → `h-XXXX`) sans modifier aucune donnée FabTrack, avec lecture par la table, repli par nom tant que la table n'est pas validée, écran d'arbitrage sans terminal et rapport dépersonnalisé des cas à trancher.
+
+**Fait**
+- `Fabtrack/correspondance_annuaire.py` : normalisation des noms (accents, casse, ordre, espaces collés), rapprochement unique par nom complet + rôle compatible, cas ambigus ou incomplets jamais rattachés automatiquement, décisions manuelles, table JSON déterministe sans aucun nom (`schema`, empreintes Annuaire et référentiels, décisions, entrées triées, compteurs, validation), CLI `--fabtrack-db` / `--annuaire-db` ou `--annuaire` (JSON/CSV) vers table + rapport, résolution pour les consommations.
+- `Fabtrack/routes/correspondance_annuaire.py` + `Fabtrack/templates/correspondance_annuaire.html` : page administrateur `/correspondance-annuaire` (compteurs rattachées / à vérifier / non rattachées, import JSON ou CSV, choix d'une fiche candidate, recherche par nom sans affichage du nom, décision, régénération, validation/invalidation, téléchargement du rapport) et API associées protégées par `admin_required` + politique d'accès `fabtrack.ref.manage`.
+- `Fabtrack/routes/api_consommations.py` : `/api/consommations` et `/api/consommations/<id>` exposent `preparateur_annuaire_id`, `referent_annuaire_id` et `referent_annuaire_ids` sans requête SQL supplémentaire ; lecture fail-open si la table locale est illisible, repli par nom sur le snapshot, puis table seule dès qu'elle est validée. La validation vérifie l'absence de cas à vérifier, la fraîcheur de l'Annuaire et celle des référentiels.
+- Tests `Fabtrack/tests/test_correspondance_annuaire.py` : 17 tests (unicité, homonymies, rôles divergents dont préparateur/enseignant et rôle inconnu, noms incomplets, ordre/casse/accents/compact, déterminisme, idempotence, décisions, validation, fraîcheur, repli, table corrompue, multi-référents, CLI sans écriture dans les bases, absence de noms, routes admin/API/CSRF/politique d'accès, consommations).
+- Rapport réel produit sur copies SQLite en lecture seule (puis supprimées) : `~/export-pronote/cas-a-trancher.md` (22 cas : 16 homonymies et 6 rôles divergents) et `~/export-pronote/correspondance-annuaire-fabtrack.json` (416 entrées : 324 rattachées, 22 à vérifier, 70 non rattachées ; aucun champ nominatif). Capture visuelle : `~/export-pronote/capture-correspondance-annuaire.png`.
+- `Fabtrack/README.md` : section Correspondance Annuaire (écran, fichiers locaux, lecture, CLI). Aucune donnée FabTrack, aucun prêt, aucune mission modifiés ; rien sur `main`.
+
+**Vérifié** : 17 tests ciblés et suite FabTrack complète (285 tests, 6 ignorés) OK dans l'image Docker bêta ; revue de code effectuée et défauts corrigés (rôle préparateur, fail-open, fraîcheur); CLI sur copies live sans écriture dans les bases ; rapport contrôlé sans nom ni champ nominatif ; parcours navigateur Chrome (agent-browser) sur instance temporaire avec données synthétiques : import du snapshot, compteurs, choix d'une fiche et régénération (compteurs mis à jour), bouton Régénérer, capture pleine page.
+
+**Prochaine action** : fusionner la PR vers `beta`, puis Steven ouvre `/correspondance-annuaire` sur la bêta, charge l'Annuaire, tranche les 22 cas de `~/export-pronote/cas-a-trancher.md`, régénère et valide la table.
+
 ## 2026-12-21 — Annuaire FabHome : import Pronote avec clé Pronote et date de naissance, essai à blanc (FabHome 1.54.0)
 
 **Objectif** : permettre à l'Annuaire bêta d'importer `annuaire-import.csv` (12 colonnes) sans perdre la clé Pronote, avec migration additive et essai à blanc sur une copie de la base bêta, sans écriture dans la vraie base.

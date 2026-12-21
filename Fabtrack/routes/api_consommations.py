@@ -7,6 +7,8 @@ from models import (get_db, get_historique_seuils_affiche, get_seuils_alerte,
                     get_seuils_alerte_historique, list_school_years,
                     seuil_depuis_historique, set_seuils_alerte)
 from routes.api_reference import rows_to_list, _resolve_nom
+import models
+import correspondance_annuaire as corr_annuaire
 from datetime import datetime, timedelta
 import csv, io
 import logging
@@ -203,6 +205,7 @@ def _serialize_consumption_detail(db, consommation_id):
                    ), ''),
                    COALESCE(r.nom, c.nom_referent)
                ) as referent_nom,
+               r.categorie as referent_categorie,
                COALESCE(mat.nom, c.nom_materiau) as materiau_nom,
                mat.unite as materiau_unite,
                mat.image_path as materiau_image_path
@@ -233,6 +236,7 @@ def _serialize_consumption_detail(db, consommation_id):
     payload['referent_ids'] = [int(ref['referent_id']) for ref in referent_rows if ref['referent_id']]
     if not payload['referent_ids'] and payload.get('referent_id'):
         payload['referent_ids'] = [int(payload['referent_id'])]
+    corr_annuaire.enrichir_consommations([payload], models.DATA_DIR, detail=True)
     return payload
 
 
@@ -858,8 +862,10 @@ def api_get_consommations():
         query += ' ORDER BY c.date_saisie DESC, c.created_at DESC LIMIT ? OFFSET ?'
         params.extend([per_page, (page-1)*per_page])
 
+        lignes = rows_to_list(db.execute(query, params).fetchall())
+        corr_annuaire.enrichir_consommations(lignes, models.DATA_DIR)
         return jsonify({
-            'data': rows_to_list(db.execute(query, params).fetchall()),
+            'data': lignes,
             'total': total, 'page': page, 'per_page': per_page,
             'pages': max(1, (total + per_page - 1) // per_page),
         })

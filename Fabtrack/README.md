@@ -662,6 +662,25 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
   (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
   Le lien d'activation est fourni par le centre de contrôle.
 
+## Correspondance Annuaire
+
+La page **Correspondance** (`/correspondance-annuaire`, réservée à l'administrateur) rapproche les référents et préparateurs FabTrack des fiches stables `h-XXXX` de l'Annuaire FabHome. Le rapprochement se fait uniquement sur les cas uniques et complets : une homonymie, un rôle divergent ou un nom incomplet reste explicitement « à vérifier » ou « non rattaché » et n'est jamais attaché automatiquement.
+
+- **Écran** : charger l'Annuaire au format JSON (`/api/annuaire/humains` de FabHome) ou CSV d'import, consulter les compteurs (rattachées, à vérifier, non rattachées), choisir une fiche `h-XXXX` pour trancher un cas, régénérer la table puis la valider quand il ne reste aucun cas à vérifier. Le bouton « Liste des cas (.md) » télécharge le rapport dépersonnalisé.
+- **Fichiers locaux** : la table `data/correspondance_annuaire.json` ne contient aucun nom (identifiants locaux, identifiants Annuaire, statuts, motifs, empreinte). Le snapshot `data/annuaire_snapshot.json` alimente le rapprochement et reste local, hors dépôt.
+- **Lecture** : les réponses `/api/consommations` et `/api/consommations/<id>` exposent `preparateur_annuaire_id`, `referent_annuaire_id` (et `referent_annuaire_ids` pour le détail). Tant que la table n'est pas validée, un rapprochement unique par nom reste le repli ; une fois validée, seule la table fait foi et les noms ne sont plus utilisés.
+- **Ligne de commande** (sans écriture dans les bases, copies SQLite en lecture seule) :
+
+```bash
+python3 -m correspondance_annuaire \
+  --fabtrack-db /chemin/fabtrack.db \
+  --annuaire-db /chemin/fabhome.db \
+  --table correspondance_annuaire.json \
+  --rapport cas-a-trancher.md
+```
+
+  `--annuaire` accepte aussi un fichier JSON ou CSV à la place de `--annuaire-db`.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->

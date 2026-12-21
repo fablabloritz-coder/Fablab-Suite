@@ -23,6 +23,7 @@ def register_blueprints(app):
     from routes.api_admin import bp as admin_bp
     from routes.api_stock import bp as stock_bp
     from routes.api_missions import bp as missions_bp
+    from routes.correspondance_annuaire import bp as correspondance_bp
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(ref_bp)
@@ -30,6 +31,7 @@ def register_blueprints(app):
     app.register_blueprint(admin_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(missions_bp)
+    app.register_blueprint(correspondance_bp)
 
     # Filtres et helpers Jinja pour le module stock
     app.jinja_env.filters['fmt_qte'] = _fmt_qte

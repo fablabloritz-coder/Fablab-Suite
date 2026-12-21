@@ -130,6 +130,11 @@ FABTRACK_ACCESS_ROUTES = {
     'api_consommations.api_delete_consommation': 'fabtrack.consumption.edit',
     'api_consommations.api_stats_seuils_put': 'fabtrack.custom.settings',
     'api_consommations.api_import_csv': 'fabtrack.import.csv',
+    # Correspondance Annuaire (arbitrage et régénération)
+    'correspondance_annuaire.api_upload_snapshot': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_decision': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_regenerer': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_validation': 'fabtrack.ref.manage',
     # Stock
     'stock.api_stock_add_mouvement': 'fabtrack.stock.movement',
     'stock.api_stock_mouvement_rapide': 'fabtrack.stock.movement',
