@@ -41,6 +41,9 @@ CSV_COLUMNS = (
     'id', 'nom', 'prenom', 'courriel', 'type', 'classe',
     'acces', 'statut', 'telephone', 'note',
 )
+# Colonnes facultatives acceptées en plus du gabarit à 10 colonnes.
+OPTIONAL_CSV_COLUMNS = ('pronote_id', 'date_naissance')
+ALL_CSV_COLUMNS = CSV_COLUMNS + OPTIONAL_CSV_COLUMNS
 # Libellés lisibles pour le rapport d'import et les écrans.
 FIELD_LABELS = {
     'nom': 'Nom',
@@ -52,6 +55,8 @@ FIELD_LABELS = {
     'statut': 'Statut',
     'telephone': 'Téléphone',
     'note': 'Note',
+    'pronote_id': 'Identifiant Pronote',
+    'date_naissance': 'Date de naissance',
 }
 ACCES_LABELS = {
     'aucun': 'Aucun',
@@ -85,6 +90,7 @@ _MOIS_FR = (
 )
 _ID_RE = re.compile(r'^h-(\d{4,})$')
 _YEAR_RE = re.compile(r'^(\d{4})-(\d{4})$')
+_ISO_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
 # ── Utilitaires ───────────────────────────────────────────────
@@ -98,6 +104,18 @@ def _fold(value):
 
 def _clean(value):
     return str(value or '').strip()
+
+
+def _valid_iso_date(value):
+    """Vrai pour une date calendaire ISO ``AAAA-MM-JJ``."""
+    text = _clean(value)
+    if not _ISO_DATE_RE.match(text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _slug(value):
@@ -1235,10 +1253,14 @@ def _add_warning(report, message):
 
 
 def _diff_fields(existing, clean):
-    """Liste des changements entre une fiche en base et une ligne CSV."""
+    """Liste des changements entre une fiche en base et une ligne CSV.
+
+    ``acces``, ``profil_code`` et les colonnes Keycloak appartiennent à
+    FabHome/Keycloak : l'import ne les compare ni ne les écrase jamais.
+    """
     changes = []
-    for field in ('nom', 'prenom', 'courriel', 'classe', 'acces', 'statut',
-                  'telephone', 'note'):
+    for field in ('nom', 'prenom', 'courriel', 'classe', 'statut',
+                  'telephone', 'note', 'pronote_id', 'date_naissance'):
         before = str(existing.get(field) or '')
         after = str(clean.get(field) or '')
         if before != after:
@@ -1284,7 +1306,7 @@ def analyze_import(text):
 
     header_errors = []
     missing = [col for col in CSV_COLUMNS if col not in header]
-    unknown = [col for col in header if col not in CSV_COLUMNS]
+    unknown = [col for col in header if col not in ALL_CSV_COLUMNS]
     duplicates = sorted({col for col in header if header.count(col) > 1})
     if missing:
         header_errors.append(
@@ -1307,8 +1329,13 @@ def analyze_import(text):
         existing_rows = [dict(r) for r in conn.execute(
             _HUMAN_SELECT).fetchall()]
         existing = {row['id']: row for row in existing_rows}
+        existing_by_pronote = {}
+        for row in existing_rows:
+            pid = str(row.get('pronote_id') or '').strip()
+            if pid:
+                existing_by_pronote[pid] = row
         valid_entries = []
-        csv_ids = set()
+        matched_ids = set()
         for row_number, fields in enumerate(reader, start=2):
             if not fields or all(not _clean(cell) for cell in fields):
                 continue
@@ -1335,11 +1362,11 @@ def analyze_import(text):
                 continue
             raw = {col: _clean(fields[index])
                    for index, col in enumerate(header)}
+            for col in OPTIONAL_CSV_COLUMNS:
+                raw.setdefault(col, '')
             entry['id'] = raw['id']
             entry['nom'] = raw['nom']
             entry['prenom'] = raw['prenom']
-            if raw['id']:
-                csv_ids.add(raw['id'])
             clean = {}
             errors = []
             if not raw['nom']:
@@ -1366,6 +1393,10 @@ def analyze_import(text):
                 errors.append(
                     f'Valeur de statut invalide : « {raw["statut"]} » '
                     '(attendu : actif ou archive).')
+            if raw['date_naissance'] and not _valid_iso_date(
+                    raw['date_naissance']):
+                errors.append(
+                    'Date de naissance invalide (attendu : AAAA-MM-JJ).')
             clean.update({
                 'nom': raw['nom'],
                 'prenom': raw['prenom'],
@@ -1375,6 +1406,8 @@ def analyze_import(text):
                 'statut': raw['statut'],
                 'telephone': raw['telephone'],
                 'note': raw['note'],
+                'pronote_id': raw['pronote_id'],
+                'date_naissance': raw['date_naissance'],
             })
             if clean['type_code'] and clean['type_code'] != DEFAULT_TYPE_CODE:
                 if clean['classe']:
@@ -1396,11 +1429,30 @@ def analyze_import(text):
             entry['prenom'] = clean['prenom']
             valid_entries.append(entry)
 
+        # Identifiant Pronote en double dans le fichier : blocage, rien n'est
+        # écrit. Le message ne recopie jamais la valeur de l'identifiant.
+        by_pronote = {}
+        for entry in valid_entries:
+            pid = entry['data'].get('pronote_id', '')
+            if pid:
+                by_pronote.setdefault(pid, []).append(entry)
+        for group in by_pronote.values():
+            if len(group) <= 1:
+                continue
+            lignes = ', '.join(str(item['ligne']) for item in group)
+            for entry in group:
+                entry['action'] = 'erreur'
+                entry['messages'].append(
+                    'Identifiant Pronote en double dans le fichier '
+                    f'(lignes {lignes}) : rien n\'est écrit, rendez chaque '
+                    'identifiant Pronote unique.')
+                report['erreurs'].append(entry)
+
         # Doublons d'identifiant dans le fichier : même ligne = doublon ignoré,
         # contenus différents = conflit, rien n'est écrasé.
         by_id = {}
         for entry in valid_entries:
-            if entry['id']:
+            if entry['id'] and entry['action'] != 'erreur':
                 by_id.setdefault(entry['id'], []).append(entry)
         for csv_id, group in by_id.items():
             if len(group) <= 1:
@@ -1434,35 +1486,93 @@ def analyze_import(text):
             if entry['action'] in ('conflit', 'doublon', 'erreur'):
                 continue
             csv_id = entry['id']
-            if not csv_id:
-                entry['action'] = 'ajout'
-                entry['messages'].append(
-                    'Nouvelle fiche : identifiant attribué automatiquement '
-                    'à la validation.')
-                report['arrivees'].append(entry)
-                continue
-            existing_row = existing.get(csv_id)
+            data = entry['data']
+            pronote_id = data.get('pronote_id', '')
+            existing_row = None
+            matched_by = ''
+            if csv_id:
+                existing_row = existing.get(csv_id)
+                matched_by = 'id'
+            elif pronote_id:
+                existing_row = existing_by_pronote.get(pronote_id)
+                matched_by = 'pronote_id'
+
             if existing_row is None:
-                entry['action'] = 'ajout'
-                entry['id_attribue'] = csv_id
-                entry['messages'].append(
-                    f'Nouvelle fiche avec l\'identifiant fourni {csv_id}.')
+                if pronote_id:
+                    occupant = existing_by_pronote.get(pronote_id)
+                    if occupant is not None:
+                        entry['action'] = 'conflit'
+                        entry['messages'].append(
+                            'Cet identifiant Pronote appartient déjà à une '
+                            'autre fiche : rien n\'est écrasé, tranchez.')
+                        report['conflits'].append(entry)
+                        continue
+                if not csv_id:
+                    entry['action'] = 'ajout'
+                    entry['messages'].append(
+                        'Nouvelle fiche : identifiant attribué automatiquement '
+                        'à la validation.')
+                else:
+                    entry['action'] = 'ajout'
+                    entry['id_attribue'] = csv_id
+                    entry['messages'].append(
+                        f'Nouvelle fiche avec l\'identifiant fourni {csv_id}.')
                 report['arrivees'].append(entry)
                 continue
+
+            matched_ids.add(existing_row['id'])
+            if matched_by == 'pronote_id':
+                entry['id'] = existing_row['id']
+                entry['messages'].append(
+                    f'Fiche {existing_row["id"]} trouvée par l\'identifiant '
+                    'Pronote.')
             same_name = (
-                _fold(existing_row.get('nom')) == _fold(entry['data']['nom'])
-                and _fold(existing_row.get('prenom')) == _fold(entry['data']['prenom'])
+                _fold(existing_row.get('nom')) == _fold(data['nom'])
+                and _fold(existing_row.get('prenom')) == _fold(data['prenom'])
             )
             if not same_name:
+                if matched_by == 'pronote_id':
+                    message = (
+                        'La fiche liée à cet identifiant Pronote porte un '
+                        'autre nom ou prénom : rien n\'est écrasé, tranchez.')
+                else:
+                    message = (
+                        f'L\'identifiant {csv_id} appartient déjà à '
+                        f'{existing_row.get("nom", "")} '
+                        f'{existing_row.get("prenom", "")}'.strip()
+                        + ' : nom ou prénom différent, rien n\'est écrasé, '
+                        'tranchez.')
                 entry['action'] = 'conflit'
-                entry['messages'].append(
-                    f'L\'identifiant {csv_id} appartient déjà à '
-                    f'{existing_row.get("nom", "")} '
-                    f'{existing_row.get("prenom", "")}'.strip()
-                    + ' : nom ou prénom différent, rien n\'est écrasé, tranchez.')
+                entry['messages'].append(message)
                 report['conflits'].append(entry)
                 continue
-            changes = _diff_fields(existing_row, entry['data'])
+            existing_pid = str(
+                existing_row.get('pronote_id') or '').strip()
+            if pronote_id and existing_pid and existing_pid != pronote_id:
+                entry['action'] = 'conflit'
+                entry['messages'].append(
+                    'Un autre identifiant Pronote est déjà enregistré pour '
+                    'cette fiche : rien n\'est écrasé, tranchez.')
+                report['conflits'].append(entry)
+                continue
+            if pronote_id and not existing_pid:
+                occupant = existing_by_pronote.get(pronote_id)
+                if occupant is not None and occupant['id'] != existing_row['id']:
+                    entry['action'] = 'conflit'
+                    entry['messages'].append(
+                        'Cet identifiant Pronote appartient déjà à une autre '
+                        'fiche : rien n\'est écrasé, tranchez.')
+                    report['conflits'].append(entry)
+                    continue
+            # Ne jamais perdre la clé Pronote ni la date déjà connues quand
+            # le CSV ne les fournit pas.
+            if not pronote_id and existing_pid:
+                data['pronote_id'] = existing_pid
+            if (not data.get('date_naissance')
+                    and existing_row.get('date_naissance')):
+                data['date_naissance'] = str(
+                    existing_row.get('date_naissance') or '')
+            changes = _diff_fields(existing_row, data)
             entry['changes'] = changes
             if changes:
                 entry['action'] = 'modification'
@@ -1471,6 +1581,15 @@ def analyze_import(text):
                 entry['action'] = 'inchange'
                 entry['messages'].append('Aucun changement.')
                 report['ignorees'].append(entry)
+
+        # Toute ligne valide qui vise une fiche existante (par id ou par
+        # pronote_id), même en conflit, l'empêche d'être proposée en départ.
+        for entry in valid_entries:
+            if entry['id'] and entry['id'] in existing:
+                matched_ids.add(entry['id'])
+            pid = entry['data'].get('pronote_id', '')
+            if pid and pid in existing_by_pronote:
+                matched_ids.add(existing_by_pronote[pid]['id'])
 
         # Avertissements non bloquants : nom complet en double, courriel
         # partagé ou vide. Les courriels vides/partagés ne bloquent jamais.
@@ -1522,10 +1641,14 @@ def analyze_import(text):
                     f'{entry["data"].get("prenom", "")}) : {message}')
 
         # Départs : fiche active absente du CSV -> proposée en archive.
+        # Une fiche sans pronote_id (saisie manuelle, externe) n'est jamais
+        # proposée en archive par un import.
         for row in existing_rows:
             if row['statut'] != 'actif':
                 continue
-            if row['id'] in csv_ids:
+            if row['id'] in matched_ids:
+                continue
+            if not str(row.get('pronote_id') or '').strip():
                 continue
             entry = {
                 'ligne': None,
@@ -1598,20 +1721,25 @@ def apply_import(text):
             conn.execute(
                 'INSERT INTO annuaire_humains '
                 '(id, nom, prenom, courriel, type_code, classe, acces, '
-                'statut, telephone, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'statut, telephone, note, pronote_id, date_naissance) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 (human_id, data['nom'], data['prenom'], data['courriel'],
                  data['type_code'], data['classe'], data['acces'],
-                 data['statut'], data['telephone'], data['note']))
+                 data['statut'], data['telephone'], data['note'],
+                 data.get('pronote_id', ''), data.get('date_naissance', '')))
             _record_history(conn, human_id)
         for entry in report['changements']:
             data = entry['data']
+            # acces, profil_code et compte Keycloak ne sont jamais écrasés.
             conn.execute(
                 'UPDATE annuaire_humains SET nom=?, prenom=?, courriel=?, '
-                'type_code=?, classe=?, acces=?, statut=?, telephone=?, '
-                'note=?, modifie_le=CURRENT_TIMESTAMP WHERE id=?',
+                'type_code=?, classe=?, statut=?, telephone=?, note=?, '
+                'pronote_id=?, date_naissance=?, '
+                'modifie_le=CURRENT_TIMESTAMP WHERE id=?',
                 (data['nom'], data['prenom'], data['courriel'],
-                 data['type_code'], data['classe'], data['acces'],
-                 data['statut'], data['telephone'], data['note'],
+                 data['type_code'], data['classe'], data['statut'],
+                 data['telephone'], data['note'],
+                 data.get('pronote_id', ''), data.get('date_naissance', ''),
                  entry['id']))
             _record_history(conn, entry['id'])
         for entry in report['departs']:

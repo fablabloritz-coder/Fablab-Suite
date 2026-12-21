@@ -48,8 +48,10 @@
             <label for="ann-csv-text">Ou contenu CSV</label>
             <textarea id="ann-csv-text" name="csv_text" rows="8" spellcheck="false"
                       placeholder="{{ columns|join(';') }}">{{ csv_text }}</textarea>
-            <p class="ann-hint">En-tête attendu (recopié tel quel, toutes les colonnes obligatoires) :
-                <code>{{ columns|join(';') }}</code>. L'année scolaire n'est pas une colonne du CSV.</p>
+            <p class="ann-hint">En-tête obligatoire (recopié tel quel) :
+                <code>{{ columns|join(';') }}</code>. Colonnes facultatives acceptées :
+                <code>{{ optional_columns|join(';') }}</code> (identifiant Pronote stable, date de naissance AAAA-MM-JJ).
+                L'année scolaire n'est pas une colonne du CSV.</p>
         </div>
         <div class="lz-form-actions ann-form-actions">
             <button class="btn btn-primary" type="submit" name="action" value="preview">
@@ -72,10 +74,14 @@
     <p class="ann-note">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
         Blocages : colonne manquante ou renommée dans l'en-tête, nom vide, valeur hors liste pour
-        <code>acces</code> ou <code>statut</code>, type inconnu. Un courriel vide ou partagé ne bloque jamais ;
-        un nom en double est seulement signalé.
+        <code>acces</code> ou <code>statut</code>, type inconnu, date de naissance hors format
+        AAAA-MM-JJ, identifiant Pronote en double dans le fichier. Un courriel vide ou partagé ne
+        bloque jamais ; un nom en double est seulement signalé.
     </p>
     <p class="ann-hint">
+        Association : par <code>id</code> quand il est rempli, sinon par <code>pronote_id</code>.
+        Une fiche sans <code>pronote_id</code> n'est jamais proposée en archive. Sur une fiche
+        existante, <code>acces</code>, le profil et le compte Keycloak ne sont jamais modifiés.
         Conflits : rien n'est jamais écrasé. Corrigez la fiche concernée ou le CSV, puis relancez
         l'essai à blanc pour trancher.
     </p>
