@@ -291,6 +291,18 @@ class ConfigurationTests(BaseTests):
         finally:
             kc._ip_locale_serveur = ancien
 
+    def test_hote_admin_ignore_un_domaine_public_dans_local_ip(self):
+        env = {
+            "FABSUITE_DOMAINE": "lycee.example",
+            "FABSUITE_LOCAL_IP": "keycloak.mawheart.fr",
+        }
+        ancien = kc._ip_locale_serveur
+        kc._ip_locale_serveur = lambda: "192.168.1.65"
+        try:
+            self.assertEqual(kc._hote_admin_derive(env), "192.168.1.65")
+        finally:
+            kc._ip_locale_serveur = ancien
+
     def test_sans_domaine_aucune_url_https(self):
         urls = kc.urls_retour({})
         for app_id, liste in urls.items():
@@ -924,6 +936,120 @@ class EtatActionsTests(BaseTests):
             self.gestion.charger_config()["clients"]["fabhome"]["redirect_uris"],
         )
 
+    def test_brancher_emetteur_public_sans_domaine_utilise_ip_locale(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_EXPOSITION=local\nFABTRACK_PORT=5555\n",
+            encoding="utf-8",
+        )
+        self.installer()
+        ancien = kc._ip_locale_serveur
+        kc._ip_locale_serveur = lambda: "192.168.1.65"
+        self.addCleanup(setattr, kc, "_ip_locale_serveur", ancien)
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"], reponse)
+        self.assertEqual(
+            reponse["issuer"], "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertEqual(
+            reponse["redirect_url"], "http://192.168.1.65:3001/oidc/callback"
+        )
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        self.assertEqual(
+            env.get("FABSUITE_OIDC_ISSUER"),
+            "https://keycloak.mawheart.fr/realms/fabsuite",
+        )
+        attendus = {
+            "fabhome": "http://192.168.1.65:3001/oidc/callback",
+            "fabtrack": "http://192.168.1.65:5555/oidc/callback",
+            "pretgo": "http://192.168.1.65:5000/oidc/callback",
+            "fabboard": "http://192.168.1.65:5580/oidc/callback",
+            "fabinventory": "http://192.168.1.65:5590/oidc/callback",
+        }
+        for app_id, attendu in attendus.items():
+            cle = f"{app_id.upper()}_OIDC_REDIRECT_URL"
+            self.assertEqual(env.get(cle), attendu)
+            self.assertNotIn("keycloak.mawheart.fr", env.get(cle, ""))
+            self.assertIn(attendu, self.http.clients[app_id]["redirectUris"])
+
+    def test_brancher_emetteur_public_corrige_local_ip_et_ports_beta(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_EXPOSITION=local\n"
+            "FABSUITE_LOCAL_IP=keycloak.mawheart.fr\n"
+            "FABHOME_PORT=3101\nFABTRACK_PORT=5655\nPRETGO_PORT=5100\n"
+            "FABBOARD_PORT=5680\nFABINVENTORY_PORT=5690\n",
+            encoding="utf-8",
+        )
+        self.installer()
+        ancien = kc._ip_locale_serveur
+        kc._ip_locale_serveur = lambda: "192.168.1.65"
+        self.addCleanup(setattr, kc, "_ip_locale_serveur", ancien)
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"], reponse)
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        self.assertEqual(
+            env.get("FABSUITE_OIDC_ISSUER"),
+            "https://keycloak.mawheart.fr/realms/fabsuite",
+        )
+        attendus = {
+            "fabhome": "http://192.168.1.65:3101/oidc/callback",
+            "fabtrack": "http://192.168.1.65:5655/oidc/callback",
+            "pretgo": "http://192.168.1.65:5100/oidc/callback",
+            "fabboard": "http://192.168.1.65:5680/oidc/callback",
+            "fabinventory": "http://192.168.1.65:5690/oidc/callback",
+        }
+        for app_id, attendu in attendus.items():
+            cle = f"{app_id.upper()}_OIDC_REDIRECT_URL"
+            self.assertEqual(env.get(cle), attendu)
+            self.assertIn(attendu, self.http.clients[app_id]["redirectUris"])
+
+    def test_brancher_https_local_garde_l_hote_local(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_EXPOSITION=https-local\nTLS_HOST=192.168.1.65\n",
+            encoding="utf-8",
+        )
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"], reponse)
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "http://192.168.1.65:3001/oidc/callback",
+        )
+
+    def test_brancher_local_only_renvoie_vers_la_boucle_locale(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_EXPOSITION=local-only\n",
+            encoding="utf-8",
+        )
+        self.installer()
+        self.sonde[0] = True
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"], reponse)
+        env = self.gestion.env()
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "")
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "http://127.0.0.1:3001/oidc/callback",
+        )
+        self.assertEqual(
+            env.get("FABTRACK_OIDC_REDIRECT_URL"),
+            "http://127.0.0.1:5555/oidc/callback",
+        )
+
     def test_reparer_conserve_une_url_de_retour_ajoutee(self):
         self.sans_domaine()
         self.installer()
@@ -1275,6 +1401,42 @@ class ExterneEtSauvegardeTests(BaseTests):
         self.assertIn("secret-tres-long", contenu)
         if os.name != "nt":
             self.assertEqual(stat.S_IMODE(self.gestion.config_path.stat().st_mode), 0o600)
+
+    def test_brancher_externe_public_sans_domaine_utilise_ip_locale(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_EXPOSITION=local\n"
+            "FABHOME_PORT=3101\nFABTRACK_PORT=5655\nPRETGO_PORT=5100\n"
+            "FABBOARD_PORT=5680\nFABINVENTORY_PORT=5690\n",
+            encoding="utf-8",
+        )
+        ancien = kc._ip_locale_serveur
+        kc._ip_locale_serveur = lambda: "192.168.1.65"
+        self.addCleanup(setattr, kc, "_ip_locale_serveur", ancien)
+        self.assertTrue(
+            self.gestion.basculer_externe(
+                "https://keycloak.mawheart.fr",
+                "fabsuite",
+                "fabhome",
+                "secret-externe",
+            )["ok"]
+        )
+        reponse = self.gestion.configurer_applications(
+            "https://keycloak.mawheart.fr/realms/fabsuite"
+        )
+        self.assertTrue(reponse["ok"], reponse)
+        self.assertEqual(
+            reponse["redirect_url"], "http://192.168.1.65:3101/oidc/callback"
+        )
+        env = self.gestion.env()
+        self.assertEqual(
+            env.get("FABHOME_OIDC_REDIRECT_URL"),
+            "http://192.168.1.65:3101/oidc/callback",
+        )
+        self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
+        self.assertEqual(
+            env.get("FABSUITE_OIDC_ISSUER"),
+            "https://keycloak.mawheart.fr/realms/fabsuite",
+        )
 
     def test_bascule_externe_refuse_les_champs_vides(self):
         for args in (

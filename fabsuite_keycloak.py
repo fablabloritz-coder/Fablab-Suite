@@ -37,6 +37,7 @@ Usage :
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -449,6 +450,82 @@ def _ip_locale_serveur() -> str:
     return ""
 
 
+def _est_hote_local(hote: str) -> bool:
+    """Vrai si l'hôte désigne la machine locale, jamais un domaine public."""
+    texte = str(hote or "").strip().lower().rstrip(".")
+    if not texte:
+        return False
+    if texte in ("localhost", "127.0.0.1", "::1"):
+        return True
+    if texte.startswith("[") and texte.endswith("]"):
+        texte = texte[1:-1]
+    try:
+        ipaddress.ip_address(texte)
+        return True
+    except ValueError:
+        pass
+    if "." not in texte:
+        return True
+    return texte.endswith((".local", ".lan", ".home", ".internal", ".localdomain"))
+
+
+def _hote_local_applications(env: dict[str, str], hote_issuer: str = "") -> str:
+    """Hôte local des applications pour les URL de retour OIDC.
+
+    Ordre : hôte local de l'émetteur (essai par IP ou nom du serveur),
+    ``FABSUITE_LOCAL_IP`` déjà réglé, ``TLS_HOST`` local, puis IP locale du
+    serveur. Un émetteur Keycloak public n'est jamais retenu comme hôte des
+    applications.
+    """
+    issu = str(hote_issuer or "").strip()
+    if (
+        issu
+        and issu.lower() not in ("localhost", "127.0.0.1", "::1")
+        and _est_hote_local(issu)
+    ):
+        return issu
+    candidat = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+    if _est_hote_local(candidat):
+        return candidat
+    tls = str(env.get("TLS_HOST") or "").strip().lower().rstrip(".")
+    if _est_hote_local(tls):
+        return tls
+    ip = _ip_locale_serveur()
+    if ip:
+        return ip
+    if issu and _est_hote_local(issu):
+        return issu
+    return "localhost"
+
+
+def _hote_pour_url(hote: str) -> str:
+    """Hote pret pour une URL (IPv6 entre crochets)."""
+    texte = str(hote or "").strip()
+    if ":" in texte and not (texte.startswith("[") and texte.endswith("]")):
+        return f"[{texte}]"
+    return texte
+
+
+def _config_hote_applications(
+    env: dict[str, str], hote_issuer: str, domaine: str
+) -> tuple[str, str]:
+    """Hote des applications et valeur de FABSUITE_LOCAL_IP.
+
+    Retourne ``("", "")`` en mode domaine public (les retours passent par
+    HTTPS), ``127.0.0.1`` en mode local seulement, et l'hote local du serveur
+    sinon. ``FABSUITE_LOCAL_IP`` ne recoit jamais un domaine public.
+    """
+    if domaine:
+        return "", ""
+    exposition = str(env.get("FABSUITE_EXPOSITION") or "").strip().lower()
+    if exposition == "local-only":
+        return "127.0.0.1", ""
+    hote = _hote_local_applications(env, hote_issuer)
+    if not _est_hote_local(hote) or hote.lower() in ("localhost", "127.0.0.1", "::1"):
+        return hote, ""
+    return hote, hote
+
+
 def _hote_admin_derive(env: dict[str, str]) -> str:
     """Hôte local de la console, sans la surcharge manuelle.
 
@@ -457,7 +534,11 @@ def _hote_admin_derive(env: dict[str, str]) -> str:
     public. Retourne une chaîne vide si aucun hôte local n'est disponible.
     """
     candidat = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
-    if candidat and candidat.lower() not in ("localhost", "127.0.0.1"):
+    if (
+        candidat
+        and _est_hote_local(candidat)
+        and candidat.lower() not in ("localhost", "127.0.0.1", "::1")
+    ):
         return candidat
     hote = _ip_locale_serveur()
     if hote:
@@ -1811,8 +1892,17 @@ class GestionnaireKeycloak:
                     code=2,
                 )
             base = issuer_norm
-            hote = urllib.parse.urlsplit(url_base).hostname or "localhost"
+            hote_issuer = (
+                urllib.parse.urlsplit(url_base).hostname
+                or urllib.parse.urlsplit(issuer_norm).hostname
+                or ""
+            )
             domaine = domaine_public(env)
+            hote_apps, local_ip = _config_hote_applications(
+                env, hote_issuer, domaine
+            )
+            env["FABSUITE_LOCAL_IP"] = local_ip
+            hote_url = _hote_pour_url(hote_apps or hote_issuer or "localhost")
             for app_id in applications:
                 clients_ids[app_id] = client_id_externe
                 secrets[app_id] = secret
@@ -1831,10 +1921,10 @@ class GestionnaireKeycloak:
                     if domaine:
                         redirect = (
                             url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
-                            or f"http://{hote}:{port}{CHEMIN_RETOUR}"
+                            or f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
                         )
                     else:
-                        redirect = f"http://{hote}:{port}{CHEMIN_RETOUR}"
+                        redirect = f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
                 redirects[app_id] = redirect
         else:
             if not config.get("clients"):
@@ -1864,19 +1954,11 @@ class GestionnaireKeycloak:
                 secrets[app_id] = str(client.get("secret"))
                 clients_ids[app_id] = str(client.get("client_id") or app_id)
             hote_issuer = urllib.parse.urlsplit(base).hostname or ""
-            if (
-                hote_issuer
-                and hote_issuer not in ("localhost", "127.0.0.1")
-                and not (public_keycloak and base == public_keycloak)
-            ):
-                # Essai local par l'IP ou le nom du serveur : l'URL de retour
-                # des apps doit être déclarée pour cet hôte.
-                env["FABSUITE_LOCAL_IP"] = hote_issuer
-            elif "FABSUITE_LOCAL_IP" in env:
-                # Retour à l'adresse publique ou à la boucle locale : l'ancien
-                # hôte LAN ne doit pas rester déclaré.
-                env["FABSUITE_LOCAL_IP"] = ""
             domaine = domaine_public(env)
+            hote_apps, local_ip = _config_hote_applications(
+                env, hote_issuer, domaine
+            )
+            env["FABSUITE_LOCAL_IP"] = local_ip
             if redirect_url:
                 redirect = str(redirect_url).strip()
                 if not redirect.startswith(("http://", "https://")) or any(
@@ -1895,12 +1977,11 @@ class GestionnaireKeycloak:
                 elif base.startswith("https://") and domaine:
                     app_redirect = (
                         url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
-                        or f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
+                        or f"http://{_hote_pour_url(hote_issuer or 'localhost')}:{port}{CHEMIN_RETOUR}"
                     )
                 else:
-                    app_redirect = (
-                        f"http://{hote_issuer or 'localhost'}:{port}{CHEMIN_RETOUR}"
-                    )
+                    hote_url = _hote_pour_url(hote_apps or hote_issuer or "localhost")
+                    app_redirect = f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
                 redirects[app_id] = app_redirect
                 client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
                 uris = list(attendues.get(app_id) or [])
@@ -1959,8 +2040,7 @@ class GestionnaireKeycloak:
                 valeurs[f"{prefixe}_OIDC_REDIRECT_URL"] = ""
             if "fabhome" not in applications:
                 valeurs["FABSUITE_OIDC_CLIENT_SECRET"] = ""
-        if not externe.get("url") and "FABSUITE_LOCAL_IP" in env:
-            valeurs["FABSUITE_LOCAL_IP"] = env.get("FABSUITE_LOCAL_IP", "")
+        valeurs["FABSUITE_LOCAL_IP"] = env.get("FABSUITE_LOCAL_IP", "")
         ecrire_env(self.env_file, valeurs)
         noms = [NOMS_APPLICATIONS.get(app_id, app_id) for app_id in applications]
         liste_noms = (

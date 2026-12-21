@@ -426,6 +426,7 @@ class FusionEnvBetaTest(unittest.TestCase):
         existant = (
             "FABSUITE_EXPOSITION='domaine'\n"
             "FABSUITE_DOMAINE='beta.mawheart.fr'\n"
+            "FABSUITE_LOCAL_IP='192.168.1.65'\n"
             "FABSUITE_OIDC_ENABLED='1'\n"
             "FABHOME_OIDC_CLIENT_SECRET='secret-beta'\n"
             "FABHOME_PORT=9999\n"
@@ -434,6 +435,7 @@ class FusionEnvBetaTest(unittest.TestCase):
         fusion = fabsuite_beta.fusionner_env_beta(genere, existant)
         self.assertIn("FABSUITE_DOMAINE=beta.mawheart.fr", fusion)
         self.assertIn("FABSUITE_EXPOSITION=domaine", fusion)
+        self.assertIn("FABSUITE_LOCAL_IP=192.168.1.65", fusion)
         self.assertIn("FABSUITE_OIDC_ENABLED=1", fusion)
         self.assertIn("FABHOME_OIDC_CLIENT_SECRET=secret-beta", fusion)
         self.assertIn("FABHOME_PORT=3101", fusion)
