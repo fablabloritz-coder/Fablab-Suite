@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Annuaire FabHome : bouton d'archivage des fiches affichées visible au-dessus de la liste (FabHome 1.55.1, bêta uniquement)
+
+**Objectif** : corriger le retour de Steven sur la bêta 1.55.0 — après le filtre « contient », aucune option d'archivage évidente depuis l'Annuaire. Le contrôle existait dans le HTML mais c'était un petit bouton gris placé loin de la liste.
+
+**Fait**
+- `FabHome/templates/annuaire_liste.html` : panneau « Archivage groupé » déplacé juste au-dessus de la liste, visible dès que le filtre « contient » est actif, avec bouton `btn-primary` « Archiver les N fiches affichées » (ou « Archiver la fiche affichée »), dialogue de confirmation inchangé et fenêtre de mot de passe admin. Messages explicites si aucune fiche ne correspond (« Aucune fiche à archiver ») ou si les fiches sont déjà archivées. Aide au-dessus de la liste quand « contient » n'est pas actif. Le `<dialog>` redevient un frère du panneau (il était étiré dans le conteneur flex).
+- `FabHome/static/js/annuaire.js` : ne rouvre plus la confirmation quand `acces.js` rejoue l'envoi natif d'une action déjà déverrouillée (`data-fs-acces-envoi="1"`), ce qui évitait l'archivage en boucle chez un admin déjà déverrouillé.
+- `FabHome/static/css/annuaire.css` : styles du panneau, du bouton principal et de l'aide.
+- `FabHome/tests/test_annuaire.py` : libellés mis à jour, test sur la position du panneau au-dessus de la liste et sur les cas sans résultat / déjà archivé.
+- Version FabHome 1.55.1, notes et changelog régénérés (`--max-entries 0`, URLs existantes conservées). PR #470 et #471 fusionnées dans `beta` (commits `df6f530`, `bfa3cb9`), bêta redéployée sur `192.168.1.65:3101` (image FabHome reconstruite). Rien sur `main`, stable non touchée.
+
+**Vérifié**
+- `tests.test_annuaire` 52 OK ; `test_release_notes` 3 OK ; `ruff`, `py_compile`, `node --check`, `release_notes_gen --check`, `changelog_gen --check`, `git diff --check` OK ; 8 checks GitHub verts sur chaque PR.
+- Navigateur local Playwright (données synthétiques) : admin déverrouillé → confirmation → archivage réussi sans boucle ; admin verrouillé → fenêtre de mot de passe → annulation → fiche intacte ; dialogue 210 px.
+- Bêta réelle `192.168.1.65:3101` (FabHome 1.55.1, base réelle 3029 fiches) : `/annuaire?contient=_` en 200 avec 39 lignes, bouton « Archiver les 39 fiches affichées » visible au-dessus de la liste, dialogue de confirmation normal (230 px), fenêtre « Mot de passe administrateur demandé » ouverte puis annulée sans POST ni écriture (`archiver-filtre` non appelé, base restée 3029 actives / 0 archivée). Captures `docs/captures/annuaire-beta/07..09` (données personnelles floutées).
+
+**Non vérifié** : saisie du vrai mot de passe administrateur et clic final d'archivage sur la bêta réelle (non exécuté volontairement pour ne pas archiver 39 fiches réelles) ; compte admin réel utilisé via une session créée côté conteneur pour la lecture seule. Aperçu mobile non testé ; cas JavaScript désactivé (repli statique `confirmation_requise.html` sans champ mot de passe). Le libellé de l'action admin reste « Créer ou supprimer un profil » (mapping existant inchangé).
+
+**Prochaine action** : Steven teste sur la bêta `/annuaire`, filtre `contient` avec `_`, puis clique sur « Archiver les N fiches affichées » au-dessus de la liste.
+
 ## 2026-12-21 — Annuaire FabHome : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré (FabHome 1.55.0, bêta uniquement)
 
 **Objectif** : débloquer le rattachement d'un compte Keycloak depuis `/annuaire/personne/<id>/compte-keycloak` en rouvrant la fenêtre de mot de passe admin sans couper la session, ajouter le filtre « contient » nom/prénom avec archivage groupé confirmé, et un réglage GUI d'import ignorant les fiches dont le nom ou le prénom contient `_`, `#` ou `*`.
