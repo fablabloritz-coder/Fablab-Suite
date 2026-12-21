@@ -28,14 +28,10 @@ import time
 import urllib.request
 from datetime import datetime
 
-APPS = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
-NOMS = {
-    "fabhome": "FabHome",
-    "fabtrack": "Fabtrack",
-    "pretgo": "PretGo",
-    "fabboard": "FabBoard",
-    "fabinventory": "FabInventory",
-}
+import fabsuite_modes as modes
+
+APPS = modes.APP_IDS
+NOMS = dict(modes.APP_LABELS)
 DOSSIERS = {
     "FabHome": "FabHome",
     "Fabtrack": "Fabtrack",
@@ -70,13 +66,7 @@ VERSION_FICHIER = {
     "fabboard": ("FabBoard", "FabBoard/routes/__init__.py"),
     "fabinventory": ("FabInventory", "FabInventory/FabInventory/app.py"),
 }
-PORTS = {
-    "fabhome": ("FABHOME_PORT", 3001),
-    "fabtrack": ("FABTRACK_PORT", 5555),
-    "pretgo": ("PRETGO_PORT", 5000),
-    "fabboard": ("FABBOARD_PORT", 5580),
-    "fabinventory": ("FABINVENTORY_PORT", 5590),
-}
+PORTS = dict(modes.PORTS_PAR_APP)
 TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
 
 
@@ -112,13 +102,7 @@ def dossiers_donnees(dossier, env):
 
 
 def ports_de(env):
-    ports = {}
-    for app, (cle, defaut) in PORTS.items():
-        try:
-            ports[app] = int(str(env.get(cle) or defaut))
-        except (TypeError, ValueError):
-            ports[app] = defaut
-    return ports
+    return modes.ports_apps(env)
 
 
 def _affinite_type(type_declare):

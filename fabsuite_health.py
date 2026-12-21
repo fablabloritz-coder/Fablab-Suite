@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, Iterable
 
 import fabsuite_adresses as adresses
+import fabsuite_modes as modes
 
 
 def pronote_enabled(env=None) -> bool:
@@ -39,13 +40,7 @@ def pronote_enabled(env=None) -> bool:
 
 # Conteneurs attendus, dans l'ordre d'affichage. Le nom Docker peut etre
 # prefixe par le projet compose (`fabsuite-fabhome-1`) : on cherche le motif.
-APP_CONTAINERS = (
-    ("fabhome", "FabHome"),
-    ("fabtrack", "Fabtrack"),
-    ("pretgo", "PretGo"),
-    ("fabboard", "FabBoard"),
-    ("fabinventory", "FabInventory"),
-)
+APP_CONTAINERS = tuple((app["id"], app["label"]) for app in modes.APPS)
 
 # Les cinq applications sont branchées sur Keycloak. Keycloak ne porte aucun
 # rôle : aucun groupe administrateur n'est requis.
@@ -95,24 +90,14 @@ NOTIFY_LIMIT = 200
 # Mode d'exposition choisi dans le centre de controle. Une installation
 # anterieure n'a pas cette cle : le mode est alors deduit de FABSUITE_DOMAINE,
 # sans erreur et sans ecriture.
-EXPOSITION_KEY = "FABSUITE_EXPOSITION"
-EXPOSITION_MODES = ("local-only", "local", "https-local", "domaine")
-EXPOSITION_LABELS = {
-    "local-only": "Local (serveur seulement)",
-    "local": "Réseau local (HTTP)",
-    "https-local": "HTTPS local (certificat maison)",
-    "domaine": "Nom de domaine",
-}
+EXPOSITION_KEY = modes.EXPOSITION_KEY
+EXPOSITION_MODES = modes.EXPOSITIONS
+EXPOSITION_LABELS = dict(modes.EXPOSITION_LABELS)
 
 
 def bind_ip_for_exposition(exposition: str) -> str:
-    """Adresse d'ecoute des ports publies, selon le mode d'exposition.
-
-    `local-only` n'ecoute que sur la boucle locale du serveur : les autres
-    postes du reseau ne joignent plus les applications. Tous les autres modes
-    gardent le comportement historique (toutes les interfaces).
-    """
-    return "127.0.0.1" if (exposition or "").strip().lower() == "local-only" else "0.0.0.0"
+    """Adresse d'ecoute des ports publies, calculee par ``fabsuite_modes``."""
+    return modes.bind_ip_for_exposition(exposition)
 
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
@@ -130,6 +115,9 @@ EDITABLE_ENV_KEYS = (
         "TLS_HOST",
         "TLS_CERT_FILE",
         "TLS_KEY_FILE",
+        # Adresse locale du serveur, ecrite par le mode simple (jamais un
+        # domaine public : controle ci-dessous).
+        "FABSUITE_LOCAL_IP",
     )
 )
 
@@ -174,18 +162,8 @@ def validate_domain_setting(valeur: str) -> str:
 
 
 def validate_exposition_setting(valeur: str) -> str:
-    """Message de refus du mode d'exposition, ou chaine vide s'il convient.
-
-    Une valeur hors liste est refusee, pas remplacee en silence : le fichier
-    d'environnement doit dire exactement le mode choisi.
-    """
-    if (valeur or "").strip().lower() in EXPOSITION_MODES:
-        return ""
-    return (
-        "Mode d'exposition inconnu : choisis « Local (serveur seulement) », "
-        "« Réseau local (HTTP) », « HTTPS local (certificat maison) » ou "
-        "« Nom de domaine »."
-    )
+    """Message de refus du mode d'exposition, ou chaine vide s'il convient."""
+    return modes.valider_exposition(valeur)
 
 
 def validate_tls_host_setting(valeur: str) -> str:
@@ -250,18 +228,8 @@ def validate_tls_path_setting(valeur: str) -> str:
 
 
 def deduce_exposition(env: dict[str, str]) -> tuple[str, bool]:
-    """Mode d'exposition d'un fichier lu, et presence de la cle explicite.
-
-    Sans cle, une installation existante reste lisible : un domaine
-    renseigne vaut le mode « domaine », sinon le mode local. Le second
-    booleen dit si la valeur vient du fichier ou de la deduction.
-    """
-    valeur = (env.get(EXPOSITION_KEY) or "").strip().lower()
-    if valeur in EXPOSITION_MODES:
-        return valeur, True
-    if (env.get(adresses.ENV_DOMAINE) or "").strip():
-        return "domaine", False
-    return "local", False
+    """Mode d'exposition d'un fichier lu, calcule par ``fabsuite_modes``."""
+    return modes.deduce_exposition(env)
 
 
 BACKUP_STALE_DAYS = 7
@@ -942,13 +910,7 @@ def _check_trusted_proxies(
 
 
 # Port local de chaque application quand aucun domaine n'est renseigne.
-PORTS_APP = {
-    "fabhome": ("FABHOME_PORT", 3001),
-    "fabtrack": ("FABTRACK_PORT", 5555),
-    "pretgo": ("PRETGO_PORT", 5000),
-    "fabboard": ("FABBOARD_PORT", 5580),
-    "fabinventory": ("FABINVENTORY_PORT", 5590),
-}
+PORTS_APP = dict(modes.PORTS_PAR_APP)
 
 # Variable Compose qui règle la mémoire de chaque application.
 MEMORY_LIMIT_VARS = {
@@ -1221,11 +1183,7 @@ def _check_containers(
 
 def _adresse_locale(env: dict[str, str], app_id: str, hote: str) -> str:
     """Adresse de repli d'une application : hôte:port, sans domaine."""
-    cle, defaut = PORTS_APP[app_id]
-    port = str(env.get(cle) or "").strip()
-    if not port.isdigit():
-        port = str(defaut)
-    return f"http://{hote or 'localhost'}:{port}"
+    return modes.url_app_locale(env, app_id, hote)
 
 
 def _check_adresses(

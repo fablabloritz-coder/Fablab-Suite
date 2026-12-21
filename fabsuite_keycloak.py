@@ -56,7 +56,9 @@ try:
 except ImportError:  # pragma: no cover - module lance seul
     adresses = None
 
-REALM_DEFAUT = "fabsuite"
+import fabsuite_modes as modes
+
+REALM_DEFAUT = modes.KEYCLOAK_REALM_DEFAUT
 LOCALES_REALM = ("fr",)
 LANGUE_REALM = "fr"
 SEPARATEUR_DECONNEXION = "##"
@@ -66,7 +68,7 @@ CONTAINER_KC = "fabsuite-keycloak"
 CONTAINER_DB = "fabsuite-keycloak-db"
 IMAGE_KC_DEFAUT = "quay.io/keycloak/keycloak:26.0"
 IMAGE_DB_DEFAUT = "postgres:16-alpine"
-PORT_DEFAUT = "8080"
+PORT_DEFAUT = modes.KEYCLOAK_PORT_DEFAUT
 PROJET_COMPOSE = "fabsuite-keycloak"
 RESEAU_DOCKER = "fabsuite"
 VOLUME_DB = "keycloak_db"
@@ -75,32 +77,14 @@ COMPOSE_KEYCLOAK_FILE = "docker-compose.keycloak.yml"
 ADMIN_CONSOLE_DEFAUT = "kcadmin"
 ADMIN_PARTAGE = "admin"
 ADMIN_EMAIL = "admin@fabsuite.local"
-CHEMIN_RETOUR = "/oidc/callback"
+CHEMIN_RETOUR = modes.CHEMIN_RETOUR_OIDC
 CONFIG_FILE = "config.json"
 REALM_FILE = "realm-export.json"
 BACKUP_DIR = "backup"
-APPS_BRANCHEES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
-APPS_ENV_PREFIXES = {
-    "fabhome": "FABHOME",
-    "fabtrack": "FABTRACK",
-    "pretgo": "PRETGO",
-    "fabboard": "FABBOARD",
-    "fabinventory": "FABINVENTORY",
-}
-NOMS_APPLICATIONS = {
-    "fabhome": "FabHome",
-    "fabtrack": "FabTrack",
-    "pretgo": "PretGo",
-    "fabboard": "FabBoard",
-    "fabinventory": "FabInventory",
-}
-APP_PORTS = (
-    ("fabhome", "FABHOME_PORT", "3001"),
-    ("fabtrack", "FABTRACK_PORT", "5555"),
-    ("pretgo", "PRETGO_PORT", "5000"),
-    ("fabboard", "FABBOARD_PORT", "5580"),
-    ("fabinventory", "FABINVENTORY_PORT", "5590"),
-)
+APPS_BRANCHEES = modes.APPS_BRANCHEES
+APPS_ENV_PREFIXES = dict(modes.APPS_ENV_PREFIXES)
+NOMS_APPLICATIONS = dict(modes.NOMS_APPLICATIONS)
+APP_PORTS = modes.APP_PORTS
 ENV_KEYS = (
     "KEYCLOAK_IMAGE",
     "KEYCLOAK_DB_IMAGE",
@@ -331,60 +315,18 @@ def ecrire_env(chemin: Path, valeurs: dict[str, str]) -> None:
 def url_retour_oidc_publique(
     app_id: str, domaine: str, chemin: str = CHEMIN_RETOUR
 ) -> str:
-    """URL de retour HTTPS publique, même sans module ``fabsuite_adresses``.
-
-    Le repli reprend exactement la normalisation de
-    ``fabsuite_adresses.url_retour_oidc`` (schéma, port, chemin et préfixe
-    ``fabsuite.`` retirés) pour produire la même URL que la source unique.
-    """
-    if adresses is not None:
-        return adresses.url_retour_oidc(app_id, domaine, chemin)
-    base = str(domaine or "").strip().lower()
-    if "://" in base:
-        base = base.split("://", 1)[1]
-    for separateur in ("/", "?", "#", ":"):
-        base = base.split(separateur, 1)[0]
-    base = base.rstrip(".")
-    if not base or len(base) > 253:
-        return ""
-    libelles = base.split(".")
-    if len(libelles) < 2 or all(l.isdigit() for l in libelles):
-        return ""
-    if not all(
-        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", l) for l in libelles
-    ):
-        return ""
-    if base == "fabsuite" or base.startswith("fabsuite."):
-        base = base[len("fabsuite"):].lstrip(".")
-    if not base:
-        return ""
-    nom = base if base == app_id or base.startswith(app_id + ".") else f"{app_id}.{base}"
-    suffixe = "/" + str(chemin or "").lstrip("/") if chemin else ""
-    return f"https://{nom}{suffixe}"
+    """URL de retour HTTPS publique, calculee par ``fabsuite_modes``."""
+    return modes.url_retour_publique(app_id, domaine, chemin)
 
 
 def urls_retour(env: dict[str, str]) -> dict[str, list[str]]:
-    """URL de retour OIDC par client : HTTP local et HTTPS si domaine reglé."""
-    resultat: dict[str, list[str]] = {}
-    domaine = env.get("FABSUITE_DOMAINE", "") or env.get("TLS_DOMAIN", "")
-    for app_id, variable, defaut in APP_PORTS:
-        port = (env.get(variable) or defaut).strip()
-        uris = [
-            f"http://localhost:{port}{CHEMIN_RETOUR}",
-            f"http://127.0.0.1:{port}{CHEMIN_RETOUR}",
-        ]
-        for cle_hote in ("TLS_HOST", "FABSUITE_LOCAL_IP"):
-            hote_local = (env.get(cle_hote) or "").strip()
-            if hote_local and hote_local.lower() not in ("localhost", "127.0.0.1"):
-                uri_hote = f"http://{hote_local}:{port}{CHEMIN_RETOUR}"
-                if uri_hote not in uris:
-                    uris.append(uri_hote)
-        if domaine:
-            publique = url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
-            if publique and publique not in uris:
-                uris.append(publique)
-        resultat[app_id] = uris
-    return resultat
+    """URL de retour OIDC par client, calculees par ``fabsuite_modes``."""
+    hote_local = _hote_local_applications(env)
+    return modes.urls_retour_oidc_autorisees(
+        env,
+        hote_local=hote_local,
+        ip_locale=_ip_locale_serveur(),
+    )
 
 
 def _origine_application(uri: str) -> str:
@@ -423,18 +365,12 @@ def urls_deconnexion(env: dict[str, str]) -> dict[str, list[str]]:
 
 
 def domaine_public(env: dict[str, str]) -> str:
-    return (env.get("FABSUITE_DOMAINE", "") or env.get("TLS_DOMAIN", "")).strip()
+    return modes.domaine_public(env)
 
 
 def hostname_public_keycloak(env: dict[str, str]) -> str:
-    """Base publique de Keycloak (KC_HOSTNAME et issuer OIDC), ou chaine vide.
-
-    Elle est déduite du domaine réglé dans le lanceur (``FABSUITE_DOMAINE`` ou
-    ``TLS_DOMAIN``). Keycloak l'utilise comme nom public derrière le reverse
-    proxy et le realm fabsuite garde le même ``frontendUrl``.
-    """
-    domaine = domaine_public(env)
-    return f"https://keycloak.{domaine}" if domaine else ""
+    """Base publique de Keycloak (KC_HOSTNAME et issuer OIDC), ou chaine vide."""
+    return modes.hostname_public_keycloak(env)
 
 
 def _ip_locale_serveur() -> str:
@@ -452,107 +388,33 @@ def _ip_locale_serveur() -> str:
 
 def _est_hote_local(hote: str) -> bool:
     """Vrai si l'hôte désigne la machine locale, jamais un domaine public."""
-    texte = str(hote or "").strip().lower().rstrip(".")
-    if not texte:
-        return False
-    if texte in ("localhost", "127.0.0.1", "::1"):
-        return True
-    if texte.startswith("[") and texte.endswith("]"):
-        texte = texte[1:-1]
-    try:
-        ipaddress.ip_address(texte)
-        return True
-    except ValueError:
-        pass
-    if "." not in texte:
-        return True
-    return texte.endswith((".local", ".lan", ".home", ".internal", ".localdomain"))
+    return modes.est_hote_local(hote)
 
 
 def _hote_local_applications(env: dict[str, str], hote_issuer: str = "") -> str:
-    """Hôte local des applications pour les URL de retour OIDC.
-
-    Ordre : hôte local de l'émetteur (essai par IP ou nom du serveur),
-    ``FABSUITE_LOCAL_IP`` déjà réglé, ``TLS_HOST`` local, puis IP locale du
-    serveur. Un émetteur Keycloak public n'est jamais retenu comme hôte des
-    applications.
-    """
-    issu = str(hote_issuer or "").strip()
-    if (
-        issu
-        and issu.lower() not in ("localhost", "127.0.0.1", "::1")
-        and _est_hote_local(issu)
-    ):
-        return issu
-    candidat = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
-    if _est_hote_local(candidat):
-        return candidat
-    tls = str(env.get("TLS_HOST") or "").strip().lower().rstrip(".")
-    if _est_hote_local(tls):
-        return tls
-    ip = _ip_locale_serveur()
-    if ip:
-        return ip
-    if issu and _est_hote_local(issu):
-        return issu
-    return "localhost"
+    """Hôte local des applications, calcule par ``fabsuite_modes``."""
+    return modes.hote_local_applications(
+        env, hote_issuer=hote_issuer, ip_locale=_ip_locale_serveur()
+    )
 
 
 def _hote_pour_url(hote: str) -> str:
     """Hote pret pour une URL (IPv6 entre crochets)."""
-    texte = str(hote or "").strip()
-    if ":" in texte and not (texte.startswith("[") and texte.endswith("]")):
-        return f"[{texte}]"
-    return texte
+    return modes.hote_pour_url(hote)
 
 
 def _config_hote_applications(
     env: dict[str, str], hote_issuer: str, domaine: str
 ) -> tuple[str, str]:
-    """Hote des applications et valeur de FABSUITE_LOCAL_IP.
-
-    Retourne ``("", "")`` en mode domaine public (les retours passent par
-    HTTPS), ``127.0.0.1`` en mode local seulement, et l'hote local du serveur
-    sinon. ``FABSUITE_LOCAL_IP`` ne recoit jamais un domaine public.
-    """
-    if domaine:
-        return "", ""
-    exposition = str(env.get("FABSUITE_EXPOSITION") or "").strip().lower()
-    if exposition == "local-only":
-        return "127.0.0.1", ""
-    hote = _hote_local_applications(env, hote_issuer)
-    if not _est_hote_local(hote) or hote.lower() in ("localhost", "127.0.0.1", "::1"):
-        return hote, ""
-    return hote, hote
+    """Hote des applications et valeur de FABSUITE_LOCAL_IP (module unique)."""
+    return modes.config_hote_applications(
+        env, hote_issuer=hote_issuer, domaine=domaine, ip_locale=_ip_locale_serveur()
+    )
 
 
 def _hote_admin_derive(env: dict[str, str]) -> str:
-    """Hôte local de la console, sans la surcharge manuelle.
-
-    Ordre : ``FABSUITE_LOCAL_IP``, IP locale du serveur, puis ``TLS_HOST``
-    seulement s'il désigne un hôte local (IP ou nom court), jamais un nom
-    public. Retourne une chaîne vide si aucun hôte local n'est disponible.
-    """
-    candidat = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
-    if (
-        candidat
-        and _est_hote_local(candidat)
-        and candidat.lower() not in ("localhost", "127.0.0.1", "::1")
-    ):
-        return candidat
-    hote = _ip_locale_serveur()
-    if hote:
-        return hote
-    tls = str(env.get("TLS_HOST") or "").strip()
-    if not tls or tls.lower() in ("localhost", "127.0.0.1"):
-        return ""
-    if "." not in tls:
-        return tls
-    try:
-        socket.inet_aton(tls)
-    except OSError:
-        return ""
-    return tls
+    """Hôte local de la console, sans la surcharge manuelle."""
+    return modes.hote_admin_derive(env, ip_locale=_ip_locale_serveur())
 
 
 def hostname_admin_keycloak(env: dict[str, str]) -> str:
@@ -1862,7 +1724,6 @@ class GestionnaireKeycloak:
         prefixes = {
             app_id: prefix.upper() for app_id, prefix in APPS_ENV_PREFIXES.items()
         }
-        ports = {app_id: (variable, defaut) for app_id, variable, defaut in APP_PORTS}
         env = self.env()
         redirects: dict[str, str] = {}
         clients_ids: dict[str, str] = {}
@@ -1898,11 +1759,17 @@ class GestionnaireKeycloak:
                 or ""
             )
             domaine = domaine_public(env)
-            hote_apps, local_ip = _config_hote_applications(
-                env, hote_issuer, domaine
+            hote_local = modes.hote_local_applications(
+                env, hote_issuer=hote_issuer, ip_locale=_ip_locale_serveur()
             )
-            env["FABSUITE_LOCAL_IP"] = local_ip
-            hote_url = _hote_pour_url(hote_apps or hote_issuer or "localhost")
+            modele = modes.resoudre(
+                env,
+                domaine=domaine,
+                hote_local=hote_local,
+                issuer=issuer_norm,
+                realm=config.get("realm") or REALM_DEFAUT,
+            )
+            env["FABSUITE_LOCAL_IP"] = modele["local_ip"]
             for app_id in applications:
                 clients_ids[app_id] = client_id_externe
                 secrets[app_id] = secret
@@ -1916,15 +1783,7 @@ class GestionnaireKeycloak:
                         env.get(f"{prefixe}_OIDC_REDIRECT_URL") or ""
                     ).strip()
                 if not redirect:
-                    variable, defaut = ports[app_id]
-                    port = str(env.get(variable) or defaut).strip()
-                    if domaine:
-                        redirect = (
-                            url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
-                            or f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
-                        )
-                    else:
-                        redirect = f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
+                    redirect = modele["urls_retour_oidc"].get(app_id) or ""
                 redirects[app_id] = redirect
         else:
             if not config.get("clients"):
@@ -1969,19 +1828,21 @@ class GestionnaireKeycloak:
                 redirect = ""
             attendues = urls_retour(env)
             attendues_deconnexion = urls_deconnexion(env)
+            hote_local_modele = modes.hote_local_applications(
+                env, hote_issuer=hote_issuer, ip_locale=_ip_locale_serveur()
+            )
+            modele = modes.resoudre(
+                env,
+                domaine=domaine,
+                hote_local=hote_local_modele,
+                issuer=issuer_norm,
+                realm=realm,
+            )
             for app_id in applications:
-                variable, defaut = ports[app_id]
-                port = str(env.get(variable) or defaut).strip()
                 if redirect and app_id == "fabhome":
                     app_redirect = redirect
-                elif base.startswith("https://") and domaine:
-                    app_redirect = (
-                        url_retour_oidc_publique(app_id, domaine, CHEMIN_RETOUR)
-                        or f"http://{_hote_pour_url(hote_issuer or 'localhost')}:{port}{CHEMIN_RETOUR}"
-                    )
                 else:
-                    hote_url = _hote_pour_url(hote_apps or hote_issuer or "localhost")
-                    app_redirect = f"http://{hote_url}:{port}{CHEMIN_RETOUR}"
+                    app_redirect = modele["urls_retour_oidc"].get(app_id) or ""
                 redirects[app_id] = app_redirect
                 client_sauve = config.setdefault("clients", {}).setdefault(app_id, {})
                 uris = list(attendues.get(app_id) or [])

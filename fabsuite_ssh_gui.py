@@ -24,6 +24,7 @@ from pathlib import Path
 
 import fabsuite_beta
 import fabsuite_adresses as adresses
+import fabsuite_modes as modes
 from urllib.parse import quote
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
@@ -3045,8 +3046,9 @@ class FabSuiteBackend:
     def _registration_host_for_server(self):
         host = ""
         try:
-            if self.client is not None:
-                transport = self.client.get_transport()
+            client = getattr(self, "client", None)
+            if client is not None:
+                transport = client.get_transport()
                 if transport is not None:
                     peer = transport.getpeername()
                     if peer and len(peer) >= 1:
@@ -3054,7 +3056,8 @@ class FabSuiteBackend:
         except Exception:
             host = ""
         if not host:
-            host = self.state.get("host", "").strip()
+            etat = getattr(self, "state", {}) or {}
+            host = str(etat.get("host", "") or "").strip()
         return host
 
     def _is_local_mode(self):
@@ -3378,6 +3381,8 @@ class FabSuiteBackend:
     def _installer_local_files(self):
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
+            self._resolve_local_installer_file("fabsuite_modes.py"),
+            self._resolve_local_installer_file("fabsuite_adresses.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
@@ -4776,12 +4781,16 @@ exit 0
     SIMPLE_EXPOSITIONS = ("local-only", "local", "https-local", "domaine")
 
     # Nom affiche, sous-domaine, cle de port, port HTTP par defaut, port TLS.
-    SIMPLE_APPS = (
-        ("FabHome", "fabhome", "FABHOME_PORT", "3001", "3443"),
-        ("Fabtrack", "fabtrack", "FABTRACK_PORT", "5555", "3444"),
-        ("PretGo", "pretgo", "PRETGO_PORT", "5000", "3445"),
-        ("FabBoard", "fabboard", "FABBOARD_PORT", "5580", "3446"),
-        ("FabInventory", "fabinventory", "FABINVENTORY_PORT", "5590", "3447"),
+    # Source unique : fabsuite_modes.APPS.
+    SIMPLE_APPS = tuple(
+        (
+            app["label"],
+            app["sous_domaine"],
+            app["port_key"],
+            str(app["port"]),
+            str(app["tls_port"]),
+        )
+        for app in modes.APPS
     )
 
     @staticmethod
@@ -4823,6 +4832,12 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if "adresse locale" in texte or "fabsuite_local_ip" in texte:
+            return (
+                "L'adresse locale du serveur n'a pas pu être déterminée.",
+                "Vérifie la connexion au serveur, ou règle une adresse IP locale "
+                "dans l'interface avancée, puis réessaie.",
+            )
         if isinstance(exc, SudoMotDePasseRefuse):
             return (
                 str(exc),
@@ -4926,25 +4941,16 @@ exit 0
             "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
         )
 
-    def simple_addresses(self, env, exposition=None):
-        """Les cinq adresses reelles, selon le mode d'exposition."""
-        if exposition is None:
-            exposition, _ = deduce_exposition(env)
-        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
+    def simple_addresses(self, env, exposition=None, version=None):
+        """Les cinq adresses reelles, calculees par ``fabsuite_modes``."""
         hote = str(self.state.get("host") or "").strip() or "127.0.0.1"
-        lignes = []
-        for nom, sous_domaine, cle_port, port_defaut, port_tls in self.SIMPLE_APPS:
-            port = str(env.get(cle_port, "")).strip() or port_defaut
-            if exposition == "local-only":
-                url = f"http://127.0.0.1:{port}"
-            elif exposition == "domaine" and domaine:
-                url = f"https://{sous_domaine}.{domaine}"
-            elif exposition == "https-local":
-                url = f"https://{hote}:{port_tls}"
-            else:
-                url = f"http://{hote}:{port}"
-            lignes.append({"nom": nom, "url": url, "note": ""})
-        return lignes
+        modele = modes.resoudre(
+            env or {},
+            version=version,
+            exposition=exposition,
+            hote_local=hote,
+        )
+        return modele["adresses"]
 
     @staticmethod
     def simple_open_url(url):
@@ -5697,6 +5703,7 @@ exit 0
             "yes",
             "on",
         )
+        hote_local_plan = self._registration_host_for_server().strip()
         manquantes = [
             cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
         ]
@@ -5781,6 +5788,34 @@ exit 0
         except Exception as exc:
             kc = {"ok": False, "error": str(exc)}
         keycloak_ready = bool(kc.get("ok") and kc.get("etat") == "pret")
+        keycloak_joignable = None
+        if kc.get("ok") is False:
+            keycloak_joignable = False
+        elif kc.get("etat") == "erreur":
+            keycloak_joignable = False
+        modele_plan = modes.resoudre(
+            env,
+            version=canal_cible,
+            exposition=exposition,
+            connexion="sso" if oidc else "local",
+            hote_local=hote_local_plan,
+        )
+        controles_plan = modes.controler(
+            modele_plan,
+            keycloak_joignable=keycloak_joignable,
+            keycloak_message=str(kc.get("message") or kc.get("error") or ""),
+        )
+        if oidc and not keycloak_ready and keycloak_joignable is not False:
+            controles_plan.append(
+                {
+                    "code": "keycloak_a_installer",
+                    "message": (
+                        "Le service de connexion n'est pas encore prêt : il sera "
+                        "installé ou démarré quand tu appliqueras ce mode."
+                    ),
+                    "bloquant": False,
+                }
+            )
         clefs_apps = (
             tuple(cle for cle in OIDC_REQUIRED if cle.startswith("FABHOME_"))
             if str(kc.get("mode") or "") == "externe"
@@ -5815,7 +5850,11 @@ exit 0
             "remote_error": remote_error,
             "local_seulement": ecart,
             "exposition": exposition,
-            "addresses": self.simple_addresses(env, exposition),
+            "addresses": modele_plan["adresses"],
+            "avertissements": [
+                p["message"] for p in controles_plan if not p.get("bloquant")
+            ],
+            "controles": controles_plan,
             "connexion": "sso" if oidc else "local",
             "connexion_suggeree": "sso" if (oidc or not installe) else "local",
             "sso_available": not manquantes,
@@ -5869,6 +5908,13 @@ exit 0
                 "titre": "Serveur non connecté",
                 "message": "La connexion au serveur n'est pas ouverte.",
                 "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        if getattr(self, "_action_running", False):
+            return {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
             }
 
         try:
@@ -5926,12 +5972,73 @@ exit 0
         # de connexion n'est pas pret : le worker l'installe, le branche et
         # cree (ou reutilise) le premier compte.
 
-        if self._action_running:
+        hote_local = self._registration_host_for_server().strip()
+        modele = modes.resoudre(
+            env,
+            version=canal_cible,
+            exposition=exposition,
+            connexion=connexion,
+            domaine=domaine or None,
+            hote_local=hote_local,
+        )
+        keycloak_joignable = None
+        keycloak_message = ""
+        if connexion == "sso":
+            try:
+                kc = self.keycloak_state() or {}
+            except Exception as exc:
+                kc = {"ok": False, "error": str(exc)}
+            if kc.get("ok") is False:
+                keycloak_joignable = False
+            elif kc.get("etat") == "erreur":
+                # Docker indisponible ou conteneur en erreur : le mode simple
+                # ne peut pas preparer le service tant que ce n'est pas regle.
+                keycloak_joignable = False
+            keycloak_message = str(kc.get("message") or kc.get("error") or "")
+        problemes = modes.controler(
+            modele,
+            keycloak_joignable=keycloak_joignable,
+            keycloak_message=keycloak_message,
+        )
+        bloquants = [p for p in problemes if p.get("bloquant")]
+        if bloquants:
+            premier = bloquants[0]
+            if premier["code"] == "hote_local_introuvable":
+                titre = "Adresse locale introuvable"
+                action = (
+                    "Vérifie la connexion au serveur, puis réessaie. Si le "
+                    "problème revient, règle une adresse IP locale dans "
+                    "l'interface avancée."
+                )
+            elif premier["code"] == "keycloak_injoignable":
+                titre = "Service de connexion injoignable"
+                action = (
+                    "Choisis « Compte admin local », ou vérifie que Docker et "
+                    "Keycloak tournent sur le serveur, puis réessaie."
+                )
+            elif premier["code"] in ("domaine_manquant", "domaine_invalide"):
+                titre = (
+                    "Nom de domaine manquant"
+                    if premier["code"] == "domaine_manquant"
+                    else "Nom de domaine invalide"
+                )
+                action = (
+                    "Corrige le nom de domaine (par exemple mawheart.fr ou "
+                    "beta.mawheart.fr), puis réessaie."
+                )
+            elif premier["code"] == "https_local_beta_interdit":
+                titre = "Option réservée à la stable"
+                action = (
+                    "Choisis une autre façon de joindre la bêta, puis réessaie."
+                )
+            else:
+                titre = "Choix incompatibles"
+                action = "Corrige les réglages indiqués, puis réessaie."
             return {
                 "ok": False,
-                "titre": "Action en cours",
-                "message": "Une autre action est déjà en cours.",
-                "action": "Attends la fin, puis réessaie.",
+                "titre": titre,
+                "message": premier["message"],
+                "action": action,
             }
 
         self._simple_flow_active = True
@@ -6233,6 +6340,8 @@ exit 0
             remote_dir = self._ensure_remote_helper_ready()
             for local_name, remote_rel, label in (
                 ("fabsuite_keycloak.py", "fabsuite_keycloak.py", "Module Keycloak"),
+                ("fabsuite_modes.py", "fabsuite_modes.py", "Module des modes"),
+                ("fabsuite_adresses.py", "fabsuite_adresses.py", "Adresses publiques"),
                 (f"keycloak/{COMPOSE_KEYCLOAK_FILE}", f"keycloak/{COMPOSE_KEYCLOAK_FILE}", "Compose Keycloak"),
             ):
                 local_kc = self._resolve_local_installer_file(local_name)
@@ -6330,20 +6439,38 @@ exit 0
         )
         # L'émetteur résolu par le backend suit le domaine public réglé ;
         # l'émetteur local n'est qu'un repli quand aucun émetteur n'est réglé.
-        issuer = (
+        issuer_choisi = (
             str(kc.get("issuer") or "").strip()
             or str(kc.get("issuer_local") or "").strip()
         )
-        if not issuer:
-            try:
-                env = self._simple_read_env(canal)
-                issuer = str(env.get("FABSUITE_OIDC_ISSUER") or "").strip()
-            except Exception:
-                issuer = ""
-        if not issuer:
+        try:
+            env_connexion = self._simple_read_env(canal)
+        except Exception:
+            env_connexion = {}
+        if not issuer_choisi:
+            issuer_choisi = str(
+                env_connexion.get("FABSUITE_OIDC_ISSUER") or ""
+            ).strip()
+        if not issuer_choisi:
             raise RuntimeError(
                 "Le service de connexion n'a pas donné son adresse aux applications."
             )
+        hote_local = self._registration_host_for_server().strip()
+        modele_connexion = modes.resoudre(
+            env_connexion,
+            version=canal,
+            connexion="sso",
+            issuer=issuer_choisi,
+            hote_local=hote_local,
+        )
+        issuer = modele_connexion["emetteur_keycloak"]
+        bloquants = [
+            p
+            for p in modele_connexion["problemes"]
+            if p.get("bloquant") and p.get("code") != "hote_local_introuvable"
+        ]
+        if bloquants:
+            raise RuntimeError(bloquants[0]["message"])
         self._simple_progress(
             74,
             "On relie les applications au service de connexion…",
@@ -6434,24 +6561,16 @@ exit 0
                 env_avant.get("FABSUITE_OIDC_ENABLED", "")
             ).strip().lower() in ("1", "true", "yes", "on")
 
-            valeurs = {
-                EXPOSITION_KEY: exposition,
-                "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
-            }
-            if exposition == "domaine" and domaine:
-                valeurs[adresses.ENV_DOMAINE] = domaine
-            if exposition in ("local", "local-only", "https-local"):
-                # Pas de domaine public en local (ni en HTTPS local) : un
-                # ancien domaine ne doit pas rester actif ni déclencher DNS
-                # ou NPM. Les modes ne se cumulent jamais.
-                valeurs[adresses.ENV_DOMAINE] = ""
-            if exposition == "https-local":
-                hote = (
-                    self._registration_host_for_server()
-                    or self.state.get("host", "")
-                ).strip()
-                if hote:
-                    valeurs["TLS_HOST"] = hote
+            hote_local = self._registration_host_for_server().strip()
+            modele = modes.resoudre(
+                env_avant,
+                version=actif,
+                exposition=exposition,
+                connexion=connexion,
+                domaine=domaine or None,
+                hote_local=hote_local,
+            )
+            valeurs = modes.valeurs_env_gui(modele)
             resultat = sauver(valeurs)
             if resultat.get("error"):
                 raise RuntimeError(resultat["error"])
@@ -6644,9 +6763,20 @@ exit 0
             local_bascule = self._resolve_local_installer_file("fabsuite_bascule.py")
             if not local_bascule.exists():
                 raise RuntimeError("fabsuite_bascule.py est absent de l'installation locale.")
-            self._upload_module(
-                "fabsuite_bascule.py", f"{remote_dir}/fabsuite_bascule.py", "Module de bascule"
-            )
+            for local_name, label in (
+                ("fabsuite_bascule.py", "Module de bascule"),
+                ("fabsuite_modes.py", "Module des modes"),
+            ):
+                local_module = self._resolve_local_installer_file(local_name)
+                if not local_module.exists():
+                    raise RuntimeError(
+                        f"{local_name} est absent de l'installation locale."
+                    )
+                self._upload_module(
+                    local_name,
+                    f"{remote_dir}/{local_name}",
+                    label,
+                )
             env_stable = self._simple_env_path("stable", etat)
             env_beta = self._simple_env_path("beta", etat)
             dossiers = {"stable": dossier_stable, "beta": dossier_beta}
@@ -7704,6 +7834,16 @@ exit 0
                     "fabsuite_keycloak.py",
                     "fabsuite_keycloak.py",
                     "Module Keycloak",
+                ),
+                (
+                    "fabsuite_modes.py",
+                    "fabsuite_modes.py",
+                    "Module des modes",
+                ),
+                (
+                    "fabsuite_adresses.py",
+                    "fabsuite_adresses.py",
+                    "Adresses publiques",
                 ),
                 (
                     f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
@@ -14234,6 +14374,12 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = adresses.normaliser_domaine(texte)
+            elif cle == modes.ENV_LOCAL_IP:
+                if texte and not modes.est_hote_local(texte):
+                    return {
+                        "error": "Adresse locale invalide : écris une adresse IP locale ou un nom de serveur, jamais un nom de domaine public."
+                    }
+                texte = modes.normaliser_hote_local(texte)
             elif cle == EXPOSITION_KEY:
                 erreur = validate_exposition_setting(texte)
                 if erreur:
