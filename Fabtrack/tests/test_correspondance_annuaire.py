@@ -1,0 +1,834 @@
+"""Tests de la correspondance FabTrack → Annuaire.
+
+Jeu de données 100 % synthétique : noms « Alpha », « Beta », etc. La table et
+les rapports ne doivent contenir aucun nom réel ni aucun nom local.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import app as app_module
+import correspondance_annuaire
+import models
+from auth_support import access_headers, login_admin
+
+
+FICHES = [
+    {"id": "h-0001", "nom": "Alpha", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "1A", "date_naissance": "2000-01-01", "statut": "actif"},
+    {"id": "h-0002", "nom": "Beta", "prenom": "Test", "type_code": "personnel",
+     "type_libelle": "Personnel", "classe": "atelier", "date_naissance": "1985-05-05", "statut": "actif"},
+    {"id": "h-0003", "nom": "Gamma", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "2B", "date_naissance": "1990-03-03", "statut": "actif"},
+    {"id": "h-0004", "nom": "Gamma", "prenom": "Test", "type_code": "personnel",
+     "type_libelle": "Personnel", "classe": "2B", "date_naissance": "1990-03-03", "statut": "actif"},
+    {"id": "h-0005", "nom": "Delta", "prenom": "Test", "type_code": "personnel",
+     "type_libelle": "Personnel", "classe": "3C", "date_naissance": "1995-05-05", "statut": "actif"},
+    {"id": "h-0006", "nom": "Epsilon", "prenom": "Jean Luc", "type_code": "personnel",
+     "type_libelle": "Personnel", "classe": "4D", "date_naissance": "1988-08-08", "statut": "actif"},
+    {"id": "h-0007", "nom": "Zeta", "prenom": "", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "5E", "date_naissance": "", "statut": "actif"},
+    {"id": "h-0008", "nom": "Eta", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "6F", "date_naissance": "1980-01-01", "statut": "actif"},
+    {"id": "h-0009", "nom": "Eta", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "7G", "date_naissance": "1982-02-02", "statut": "actif"},
+    {"id": "h-0010", "nom": "Eta", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "8H", "date_naissance": "1983-03-03", "statut": "archive"},
+    {"id": "h-0011", "nom": "Thêta", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "9I", "date_naissance": "2001-01-01", "statut": "actif"},
+    {"id": "h-0012", "nom": "Kappa", "prenom": "Test", "type_code": "enseignant",
+     "type_libelle": "Enseignant", "classe": "10J", "date_naissance": "2003-01-01", "statut": "actif"},
+]
+
+REFERENTIELS = {
+    "referents": [
+        {"id": 1, "nom": "Test Alpha", "categorie": "Professeur", "actif": 1},
+        {"id": 2, "nom": "Test Beta", "categorie": "Agent technique", "actif": 1},
+        {"id": 3, "nom": "Test Gamma", "categorie": "Professeur", "actif": 1},
+        {"id": 4, "nom": "Test Delta", "categorie": "Professeur", "actif": 1},
+        {"id": 5, "nom": "Zeta", "categorie": "Professeur", "actif": 1},
+        {"id": 6, "nom": "Test Absent", "categorie": "Professeur", "actif": 1},
+        {"id": 7, "nom": "JeanLuc Epsilon", "categorie": "Administration", "actif": 1},
+        {"id": 8, "nom": "Test Eta", "categorie": "Professeur", "actif": 1},
+        {"id": 9, "nom": "THÊTA TEST", "categorie": "Professeur", "actif": 1},
+        {"id": 10, "nom": "Test Kappa", "categorie": "Mystère", "actif": 1},
+    ],
+    "preparateurs": [
+        {"id": 1, "nom": "Test Beta", "actif": 1},
+        {"id": 2, "nom": "Test Gamma", "actif": 1},
+        {"id": 3, "nom": "Zeta", "actif": 1},
+        {"id": 4, "nom": "Inconnu Test", "actif": 1},
+        {"id": 5, "nom": "Test Kappa", "actif": 1},
+    ],
+}
+
+
+def _fiches_normalisees():
+    fiches, _ = correspondance_annuaire.normaliser_fiches(FICHES)
+    return fiches
+
+
+def _entrees(table):
+    return {entree["cle"]: entree for entree in table["entrees"]}
+
+
+class CorrespondanceMatchingTests(unittest.TestCase):
+    def setUp(self):
+        self.fiches = _fiches_normalisees()
+        self.table = correspondance_annuaire.construire_table(
+            self.fiches, REFERENTIELS
+        )
+        self.entrees = _entrees(self.table)
+
+    def test_compteurs_et_statuts(self):
+        compteurs = self.table["compteurs"]
+        self.assertEqual(compteurs["total"], {
+            "total": 15, "rattaches": 5, "rattaches_auto": 5,
+            "rattaches_manuel": 0, "a_verifier": 6, "non_rattaches": 4,
+        })
+        self.assertEqual(compteurs["referents"]["rattaches"], 4)
+        self.assertEqual(compteurs["referents"]["a_verifier"], 4)
+        self.assertEqual(compteurs["preparateurs"]["rattaches"], 1)
+        self.assertEqual(compteurs["preparateurs"]["a_verifier"], 2)
+
+    def test_cas_uniques_rattaches_et_rapprochement_normalise(self):
+        self.assertEqual(self.entrees["referent:1"]["annuaire_id"], "h-0001")
+        self.assertEqual(self.entrees["referent:2"]["annuaire_id"], "h-0002")
+        # Accents, casse et ordre des jetons ignorés.
+        self.assertEqual(self.entrees["referent:9"]["annuaire_id"], "h-0011")
+        # Espaces collés/décollés dans le prénom composé.
+        self.assertEqual(self.entrees["referent:7"]["annuaire_id"], "h-0006")
+        self.assertEqual(self.entrees["referent:7"]["source_nom"], "compact")
+        self.assertEqual(self.entrees["preparateur:1"]["annuaire_id"], "h-0002")
+        for cle in ("referent:1", "referent:2", "referent:9", "referent:7", "preparateur:1"):
+            self.assertEqual(self.entrees[cle]["methode"], "auto")
+
+    def test_ambigus_et_incomplets_jamais_rattaches_automatiquement(self):
+        for cle in ("referent:3", "referent:4", "referent:8", "preparateur:2",
+                    "referent:10", "preparateur:5"):
+            entree = self.entrees[cle]
+            self.assertEqual(entree["statut"], "a_verifier", cle)
+            self.assertEqual(entree["annuaire_id"], "", cle)
+            self.assertNotIn(entree["methode"], ("auto", "manuel"), cle)
+        self.assertEqual(self.entrees["preparateur:5"]["motif"], "role_divergent")
+        self.assertEqual(self.entrees["referent:10"]["motif"], "role_divergent")
+        self.assertEqual(self.entrees["referent:3"]["motif"], "homonymie")
+        self.assertEqual(self.entrees["referent:3"]["candidats"], ["h-0003", "h-0004"])
+        self.assertEqual(self.entrees["referent:4"]["motif"], "role_divergent")
+        self.assertEqual(self.entrees["referent:4"]["candidats"], ["h-0005"])
+        self.assertEqual(self.entrees["referent:8"]["candidats"], ["h-0008", "h-0009"])
+        self.assertNotIn("h-0010", self.entrees["referent:8"]["candidats"])
+        for cle in ("referent:5", "referent:6", "preparateur:3", "preparateur:4"):
+            entree = self.entrees[cle]
+            self.assertEqual(entree["statut"], "non_rattache", cle)
+            self.assertEqual(entree["annuaire_id"], "", cle)
+        self.assertEqual(self.entrees["referent:5"]["motif"], "nom_incomplet")
+        self.assertEqual(self.entrees["referent:5"]["candidats"], ["h-0007"])
+        self.assertEqual(self.entrees["referent:6"]["motif"], "absent_annuaire")
+        self.assertEqual(self.entrees["preparateur:3"]["motif"], "nom_incomplet")
+
+    def test_table_stable_et_deterministe(self):
+        self.assertEqual(
+            correspondance_annuaire.serialiser_table(self.table),
+            correspondance_annuaire.serialiser_table(
+                correspondance_annuaire.construire_table(self.fiches, REFERENTIELS)
+            ),
+        )
+        melange = {
+            "referents": list(reversed(REFERENTIELS["referents"])),
+            "preparateurs": list(reversed(REFERENTIELS["preparateurs"])),
+        }
+        self.assertEqual(
+            correspondance_annuaire.serialiser_table(self.table),
+            correspondance_annuaire.serialiser_table(
+                correspondance_annuaire.construire_table(
+                    list(reversed(self.fiches)), melange
+                )
+            ),
+        )
+
+    def test_recherche_fiche_sans_nom_et_ordre_inverse(self):
+        resultats = correspondance_annuaire.rechercher_fiches(
+            self.fiches, "JeanLuc Epsilon"
+        )
+        self.assertEqual([f["id"] for f in resultats], ["h-0006"])
+        self.assertEqual(
+            [f["id"] for f in correspondance_annuaire.rechercher_fiches(
+                self.fiches, "h-0011"
+            )],
+            ["h-0011"],
+        )
+        self.assertEqual(correspondance_annuaire.rechercher_fiches(self.fiches, ""), [])
+
+    def test_table_et_rapport_sans_aucun_nom(self):
+        texte_table = correspondance_annuaire.serialiser_table(self.table)
+        rapport = correspondance_annuaire.generer_rapport_cas(self.table, self.fiches)
+        for nom in ("Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta",
+                    "Eta", "Thêta", "Kappa", "Jean", "Luc", "Test Alpha"):
+            self.assertNotIn(nom, texte_table)
+            self.assertNotIn(nom, rapport)
+        for entree in self.table["entrees"]:
+            self.assertNotIn("nom", entree)
+            self.assertNotIn("prenom", entree)
+        self.assertIn("Référent #3", rapport)
+        self.assertIn("2 fiches Annuaire possibles", rapport)
+        self.assertIn("dates différentes", rapport)
+        self.assertIn("rôle divergent : Professeur → personnel", rapport)
+        self.assertIn("h-0003 · Enseignant · classe 2B", rapport)
+
+    def test_decision_manuelle_puis_validation(self):
+        decisions = {
+            "referent:3": "h-0003",
+            "referent:4": "h-0005",
+            "referent:8": "h-0008",
+            "preparateur:2": "h-0004",
+            "referent:10": "h-0012",
+            "preparateur:5": "h-0012",
+        }
+        with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
+            correspondance_annuaire.definir_validation(
+                dict(self.table), True, self.fiches
+            )
+        resolue = correspondance_annuaire.construire_table(
+            self.fiches, REFERENTIELS, decisions=decisions
+        )
+        entrees = _entrees(resolue)
+        self.assertEqual(entrees["referent:3"]["statut"], "rattache")
+        self.assertEqual(entrees["referent:3"]["motif"], "decision_manuelle")
+        self.assertEqual(entrees["referent:3"]["methode"], "manuel")
+        self.assertEqual(entrees["referent:3"]["annuaire_id"], "h-0003")
+        self.assertEqual(entrees["preparateur:2"]["annuaire_id"], "h-0004")
+        self.assertEqual(resolue["compteurs"]["total"]["a_verifier"], 0)
+        correspondance_annuaire.definir_validation(resolue, True, self.fiches)
+        self.assertTrue(resolue["validee"])
+        # Une décision invalide ou portant sur une fiche inactive est ignorée.
+        propre = correspondance_annuaire.construire_table(
+            self.fiches, REFERENTIELS,
+            decisions={"referent:1": "h-0010", "inconnu:1": "h-0001"},
+        )
+        self.assertEqual(propre["decisions_manuelles"], {})
+        self.assertEqual(_entrees(propre)["referent:1"]["methode"], "auto")
+
+    def test_regeneration_conserve_ou_invalide_la_validation(self):
+        validee = correspondance_annuaire.construire_table(
+            self.fiches, REFERENTIELS,
+            decisions={"referent:3": "h-0003", "referent:4": "h-0005",
+                       "referent:8": "h-0008", "preparateur:2": "h-0004",
+                       "referent:10": "h-0012", "preparateur:5": "h-0012"},
+            validee=True,
+        )
+        inchangee = correspondance_annuaire.regenerer_table(
+            self.fiches, REFERENTIELS, validee
+        )
+        self.assertTrue(inchangee["validee"])
+        self.assertEqual(
+            correspondance_annuaire.serialiser_table(validee),
+            correspondance_annuaire.serialiser_table(inchangee),
+        )
+        decisions_modifiees = dict(validee["decisions_manuelles"])
+        decisions_modifiees["referent:6"] = "h-0011"
+        modifiee = correspondance_annuaire.regenerer_table(
+            self.fiches, REFERENTIELS, validee, decisions=decisions_modifiees
+        )
+        self.assertFalse(modifiee["validee"])
+        self.assertEqual(_entrees(modifiee)["referent:6"]["annuaire_id"], "h-0011")
+        # Changement d'Annuaire : la validation tombe aussi.
+        fiches_plus = self.fiches + [{
+            "id": "h-0099", "nom": "Nouveau", "prenom": "Test",
+            "type_code": "enseignant", "type_libelle": "Enseignant",
+            "classe": "", "annee_naissance": "", "date_renseignee": False,
+            "statut": "actif",
+        }]
+        avec_nouvel_annuaire = correspondance_annuaire.regenerer_table(
+            fiches_plus, REFERENTIELS, validee
+        )
+        self.assertFalse(avec_nouvel_annuaire["validee"])
+        # Changement de référentiel local : la validation tombe aussi et
+        # definir_validation refuse une table devenue périmée.
+        referentiels_modifies = {
+            "referents": [dict(r) for r in REFERENTIELS["referents"]],
+            "preparateurs": [dict(p) for p in REFERENTIELS["preparateurs"]],
+        }
+        referentiels_modifies["referents"][0]["categorie"] = "Administration"
+        with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
+            correspondance_annuaire.definir_validation(
+                dict(validee), True, self.fiches, referentiels=referentiels_modifies
+            )
+        self.assertFalse(
+            correspondance_annuaire.regenerer_table(
+                self.fiches, referentiels_modifies, validee
+            )["validee"]
+        )
+        # Le compteur stocké ne suffit pas : ce sont les entrées réelles qui
+        # décident, et un snapshot absent interdit la validation.
+        with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
+            correspondance_annuaire.definir_validation(
+                dict(validee), True, None, referentiels=REFERENTIELS
+            )
+        entree_falsifiee = json.loads(json.dumps(validee))
+        entree_falsifiee["compteurs"]["total"]["a_verifier"] = 0
+        entree_falsifiee["entrees"][0]["statut"] = "a_verifier"
+        with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
+            correspondance_annuaire.definir_validation(
+                entree_falsifiee, True, self.fiches, referentiels=REFERENTIELS
+            )
+
+    def test_resolution_table_validee_prioritaire_sur_le_nom(self):
+        entrees = [e for e in self.table["entrees"] if e["statut"] == "rattache"]
+        # Table non validée : le nom peut servir de repli pour un id inconnu.
+        repli = correspondance_annuaire.resoudre_personne(
+            "referent", 999, "Test Alpha", "Professeur", self.fiches, self.table
+        )
+        self.assertEqual(repli["annuaire_id"], "h-0001")
+        self.assertEqual(repli["source"], "nom")
+        # Table validée : seuls les identifiants de la table comptent.
+        table_validee = dict(self.table, validee=True)
+        ignore_nom = correspondance_annuaire.resoudre_personne(
+            "referent", 1, "Nom Totalement Different", "Professeur",
+            self.fiches, table_validee,
+        )
+        self.assertEqual(ignore_nom["annuaire_id"], "h-0001")
+        self.assertEqual(ignore_nom["source"], "table")
+        absent_table = correspondance_annuaire.resoudre_personne(
+            "referent", 999, "Test Alpha", "Professeur",
+            self.fiches, table_validee,
+        )
+        self.assertIsNone(absent_table["annuaire_id"])
+        self.assertEqual(absent_table["source"], "table")
+        # Un cas ambigu n'est jamais rattaché, même par repli.
+        ambigu = correspondance_annuaire.resoudre_personne(
+            "referent", 3, "Test Gamma", "Professeur", self.fiches, None
+        )
+        self.assertIsNone(ambigu["annuaire_id"])
+        self.assertEqual(ambigu["statut"], "a_verifier")
+        # Repli par nom sans table (snapshot seul), nom complet unique.
+        sans_table = correspondance_annuaire.resoudre_personne(
+            "referent", 999, "THÊTA TEST", "Professeur", self.fiches, None
+        )
+        self.assertEqual(sans_table["annuaire_id"], "h-0011")
+        self.assertEqual(sans_table["source"], "nom")
+        incomplet = correspondance_annuaire.resoudre_personne(
+            "referent", 5, "Zeta", "Professeur", self.fiches, None
+        )
+        self.assertIsNone(incomplet["annuaire_id"])
+
+    def test_enrichissement_consommations(self):
+        with tempfile.TemporaryDirectory(prefix="fabtrack-corr-enrich-") as tmp:
+            lignes = [{
+                "preparateur_id": 1, "preparateur_nom": "Test Beta",
+                "referent_id": 1, "referent_nom": "Test Alpha",
+                "referent_categorie": "Professeur",
+            }]
+            # Sans fichiers locaux, la réponse reste strictement inchangée.
+            correspondance_annuaire.enrichir_consommations(lignes, tmp)
+            self.assertNotIn("preparateur_annuaire_id", lignes[0])
+            correspondance_annuaire.ecrire_snapshot(
+                correspondance_annuaire.chemin_snapshot(tmp), self.fiches
+            )
+            table = correspondance_annuaire.construire_table(
+                self.fiches, REFERENTIELS, validee=True
+            )
+            correspondance_annuaire.ecrire_table(
+                correspondance_annuaire.chemin_table(tmp), table
+            )
+            enrichies = correspondance_annuaire.enrichir_consommations(lignes, tmp)
+            self.assertEqual(enrichies[0]["preparateur_annuaire_id"], "h-0002")
+            self.assertEqual(enrichies[0]["referent_annuaire_id"], "h-0001")
+            detail = [{
+                "preparateur_id": 1, "preparateur_nom": "Test Beta",
+                "referent_id": 1, "referent_ids": [1, 2], "referent_nom": "A | B",
+                "referent_categorie": "Professeur",
+            }]
+            correspondance_annuaire.enrichir_consommations(detail, tmp, detail=True)
+            self.assertEqual(detail[0]["preparateur_annuaire_id"], "h-0002")
+            self.assertEqual(detail[0]["referent_annuaire_ids"], ["h-0001", "h-0002"])
+            # Table illisible : repli par nom sur le snapshot, sans exception.
+            correspondance_annuaire.chemin_table(tmp).write_text(
+                "{fichier corrompu", encoding="utf-8"
+            )
+            correspondance_annuaire.vider_cache()
+            secours = [{
+                "preparateur_id": 1, "preparateur_nom": "Test Beta",
+                "referent_id": 1, "referent_nom": "Test Alpha",
+                "referent_categorie": "Professeur",
+            }]
+            correspondance_annuaire.enrichir_consommations(secours, tmp)
+            self.assertEqual(secours[0]["referent_annuaire_id"], "h-0001")
+            # Repli par nom des consommations multi-référents (sans table).
+            correspondance_annuaire.chemin_table(tmp).unlink()
+            correspondance_annuaire.vider_cache()
+            multi = [{
+                "preparateur_id": 1, "preparateur_nom": "Test Beta",
+                "referent_id": 2, "referent_ids": [2, 7],
+                "referent_nom": "Test Beta | JeanLuc Epsilon",
+                "referent_categorie": "Administration",
+            }]
+            correspondance_annuaire.enrichir_consommations(multi, tmp, detail=True)
+            self.assertEqual(multi[0]["preparateur_annuaire_id"], "h-0002")
+            self.assertEqual(multi[0]["referent_annuaire_ids"], ["h-0002", "h-0006"])
+            self.assertEqual(multi[0]["referent_annuaire_id"], "h-0002")
+
+    def test_lecture_json_csv_et_inactifs(self):
+        csv_texte = (
+            "id;nom;prenom;type;classe;date_naissance;statut\n"
+            "h-0001;Alpha;Test;Enseignant;1A;2000-01-01;actif\n"
+            "h-0002;Beta;Test;personnel;;;actif\n"
+            "h-0003;Gamma;Test;enseignant;;;archive\n"
+            "sans-id;Ignore;Test;enseignant;;;actif\n"
+        )
+        fiches, ignorees = correspondance_annuaire.lire_annuaire_texte(csv_texte)
+        self.assertEqual([f["id"] for f in fiches], ["h-0001", "h-0002"])
+        self.assertEqual(fiches[0]["type_code"], "enseignant")
+        self.assertEqual(ignorees, 1)
+        json_texte = json.dumps({"humains": FICHES})
+        fiches_json, ignorees_json = correspondance_annuaire.lire_annuaire_texte(json_texte)
+        self.assertEqual(ignorees_json, 0)
+        self.assertEqual(len(fiches_json), 11)  # l'archive h-0010 est exclue
+        with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
+            correspondance_annuaire.lire_annuaire_texte("")
+
+
+class CorrespondanceCliTests(unittest.TestCase):
+    def test_cli_produit_table_et_rapport_sans_modifier_les_bases(self):
+        with tempfile.TemporaryDirectory(prefix="fabtrack-corr-cli-") as tmp:
+            tmp = Path(tmp)
+            fabtrack_db = tmp / "fabtrack.db"
+            conn = sqlite3.connect(fabtrack_db)
+            try:
+                conn.execute(
+                    "CREATE TABLE referents (id INTEGER PRIMARY KEY, nom TEXT, categorie TEXT, actif INTEGER)"
+                )
+                conn.execute(
+                    "CREATE TABLE preparateurs (id INTEGER PRIMARY KEY, nom TEXT, actif INTEGER)"
+                )
+                for ref in REFERENTIELS["referents"]:
+                    conn.execute(
+                        "INSERT INTO referents VALUES (?, ?, ?, ?)",
+                        (ref["id"], ref["nom"], ref["categorie"], ref["actif"]),
+                    )
+                for prep in REFERENTIELS["preparateurs"]:
+                    conn.execute(
+                        "INSERT INTO preparateurs VALUES (?, ?, ?)",
+                        (prep["id"], prep["nom"], prep["actif"]),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+            annuaire_db = tmp / "fabhome.db"
+            conn = sqlite3.connect(annuaire_db)
+            try:
+                conn.execute("CREATE TABLE annuaire_types (code TEXT PRIMARY KEY, libelle TEXT)")
+                conn.execute(
+                    "CREATE TABLE annuaire_humains (id TEXT PRIMARY KEY, nom TEXT, prenom TEXT, "
+                    "type_code TEXT, classe TEXT, date_naissance TEXT, statut TEXT)"
+                )
+                for code, libelle in (("enseignant", "Enseignant"), ("personnel", "Personnel")):
+                    conn.execute("INSERT INTO annuaire_types VALUES (?, ?)", (code, libelle))
+                for fiche in FICHES:
+                    conn.execute(
+                        "INSERT INTO annuaire_humains VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (fiche["id"], fiche["nom"], fiche["prenom"], fiche["type_code"],
+                         fiche["classe"], fiche["date_naissance"], fiche["statut"]),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+            avant_fabtrack = hashlib.sha256(fabtrack_db.read_bytes()).hexdigest()
+            avant_annuaire = hashlib.sha256(annuaire_db.read_bytes()).hexdigest()
+
+            table_path = tmp / "correspondance_annuaire.json"
+            rapport_path = tmp / "cas-a-trancher.md"
+            snapshot_path = tmp / "annuaire_snapshot.json"
+            code = correspondance_annuaire.main([
+                "--fabtrack-db", str(fabtrack_db),
+                "--annuaire-db", str(annuaire_db),
+                "--table", str(table_path),
+                "--rapport", str(rapport_path),
+                "--snapshot", str(snapshot_path),
+            ])
+            self.assertEqual(code, 0)
+            self.assertTrue(table_path.exists())
+            self.assertTrue(rapport_path.exists())
+            self.assertTrue(snapshot_path.exists())
+            self.assertEqual(
+                hashlib.sha256(fabtrack_db.read_bytes()).hexdigest(), avant_fabtrack
+            )
+            self.assertEqual(
+                hashlib.sha256(annuaire_db.read_bytes()).hexdigest(), avant_annuaire
+            )
+            premier = table_path.read_text(encoding="utf-8")
+            table = json.loads(premier)
+            self.assertEqual(table["compteurs"]["total"]["a_verifier"], 6)
+            for nom in ("Alpha", "Beta", "Gamma", "Epsilon", "Thêta"):
+                self.assertNotIn(nom, premier)
+                self.assertNotIn(nom, rapport_path.read_text(encoding="utf-8"))
+            code = correspondance_annuaire.main([
+                "--fabtrack-db", str(fabtrack_db),
+                "--annuaire-db", str(annuaire_db),
+                "--table", str(table_path),
+                "--rapport", str(rapport_path),
+            ])
+            self.assertEqual(code, 0)
+            self.assertEqual(table_path.read_text(encoding="utf-8"), premier)
+
+
+class CorrespondanceApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._orig_data_dir = models.DATA_DIR
+        cls._orig_db_path = models.DB_PATH
+        cls._tmpdir = tempfile.mkdtemp(prefix="fabtrack-corr-api-")
+        models.DATA_DIR = cls._tmpdir
+        models.DB_PATH = os.path.join(cls._tmpdir, "fabtrack_test.db")
+        models.init_db()
+        app_module.app.config.update(TESTING=True)
+        app_module._db_initialized = True
+        cls.app = app_module.app
+
+    @classmethod
+    def tearDownClass(cls):
+        models.DATA_DIR = cls._orig_data_dir
+        models.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        correspondance_annuaire.vider_cache()
+        for nom in (
+            correspondance_annuaire.TABLE_FILENAME,
+            correspondance_annuaire.SNAPSHOT_FILENAME,
+        ):
+            chemin = Path(self._tmpdir) / nom
+            if chemin.exists():
+                chemin.unlink()
+        db = models.get_db()
+        try:
+            db.execute("DELETE FROM consommation_referents")
+            db.execute("DELETE FROM consommations")
+            db.execute("DELETE FROM referents")
+            db.execute("DELETE FROM preparateurs")
+            db.execute("DELETE FROM types_activite")
+            self.prep_id = db.execute(
+                "INSERT INTO preparateurs (nom, actif) VALUES ('Test Beta', 1)"
+            ).lastrowid
+            self.ref_alpha = db.execute(
+                "INSERT INTO referents (nom, categorie, actif) VALUES ('Test Alpha', 'Professeur', 1)"
+            ).lastrowid
+            self.ref_gamma = db.execute(
+                "INSERT INTO referents (nom, categorie, actif) VALUES ('Test Gamma', 'Professeur', 1)"
+            ).lastrowid
+            self.ref_absent = db.execute(
+                "INSERT INTO referents (nom, categorie, actif) VALUES ('Test Absent', 'Professeur', 1)"
+            ).lastrowid
+            self.type_id = db.execute(
+                "INSERT INTO types_activite (nom, actif) VALUES ('Type Test', 1)"
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
+        self.client = self.app.test_client()
+        login_admin(self.client)
+        self.headers = access_headers(self.app, "fabtrack.ref.manage")
+
+    def _snapshot_json(self):
+        return json.dumps({"humains": FICHES})
+
+    def _charger_snapshot(self):
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"nom_fichier": "annuaire.json", "contenu": self._snapshot_json()},
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        return reponse.get_json()["data"]
+
+    def _photo(self):
+        db = models.get_db()
+        try:
+            return {
+                "referents": [dict(r) for r in db.execute("SELECT id, nom, categorie, actif FROM referents ORDER BY id")],
+                "preparateurs": [dict(r) for r in db.execute("SELECT id, nom, actif FROM preparateurs ORDER BY id")],
+                "consommations": [dict(r) for r in db.execute("SELECT id, preparateur_id, referent_id, projet_nom FROM consommations ORDER BY id")],
+            }
+        finally:
+            db.close()
+
+    def test_protection_admin_des_pages_et_ecritures(self):
+        anonyme = self.app.test_client()
+        self.assertEqual(anonyme.get("/correspondance-annuaire").status_code, 302)
+        self.assertEqual(
+            anonyme.get("/api/correspondance-annuaire/etat").status_code, 401
+        )
+        self.assertEqual(
+            anonyme.get("/api/correspondance-annuaire/annuaire?q=Alpha").status_code,
+            401,
+        )
+        for chemin in ("/snapshot", "/decision", "/regenerer", "/validation"):
+            with self.subTest(chemin=chemin):
+                self.assertEqual(
+                    anonyme.post(
+                        "/api/correspondance-annuaire" + chemin, json={}
+                    ).status_code,
+                    401,
+                )
+        page = self.client.get("/correspondance-annuaire")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Correspondance Annuaire", page.get_data(as_text=True))
+        etat = self.client.get("/api/correspondance-annuaire/etat")
+        self.assertEqual(etat.status_code, 200)
+        self.assertFalse(etat.get_json()["data"]["table"]["present"])
+
+    def test_cycle_snapshot_decision_regeneration_validation(self):
+        photo_avant = self._photo()
+        etat = self._charger_snapshot()
+        self.assertTrue(etat["table"]["present"])
+        self.assertTrue(etat["snapshot"]["present"])
+        self.assertEqual(etat["table"]["compteurs"]["total"]["rattaches"], 2)
+        self.assertEqual(etat["table"]["compteurs"]["total"]["a_verifier"], 1)
+        self.assertEqual(etat["table"]["compteurs"]["total"]["non_rattaches"], 1)
+        self.assertFalse(etat["table"]["validee"])
+        table_path = Path(self._tmpdir) / correspondance_annuaire.TABLE_FILENAME
+        self.assertTrue(table_path.exists())
+        contenu_table = table_path.read_text(encoding="utf-8")
+        for nom in ("Alpha", "Beta", "Gamma"):
+            self.assertNotIn(nom, contenu_table)
+            self.assertNotIn(nom, json.dumps(etat))
+
+        # Validation refusée tant qu'il reste un cas à vérifier.
+        refus = self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": True},
+            headers=self.headers,
+        )
+        self.assertEqual(refus.status_code, 400, refus.data)
+        # Décision manuelle sur le cas ambigu.
+        decision = self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"cle": f"referent:{self.ref_gamma}", "annuaire_id": "h-0004"},
+            headers=self.headers,
+        )
+        self.assertEqual(decision.status_code, 200, decision.data)
+        donnees = decision.get_json()["data"]
+        self.assertEqual(donnees["table"]["compteurs"]["total"]["a_verifier"], 0)
+        self.assertEqual(donnees["table"]["compteurs"]["total"]["rattaches"], 3)
+        gamma = [e for e in donnees["entrees"] if e["cle"] == f"referent:{self.ref_gamma}"][0]
+        self.assertEqual(gamma["statut"], "rattache")
+        self.assertEqual(gamma["annuaire_id"], "h-0004")
+        self.assertEqual(gamma["methode"], "manuel")
+
+        # Décisions invalides refusées.
+        for corps in (
+            {"cle": f"referent:{self.ref_gamma}", "annuaire_id": "h-9999"},
+            {"cle": "referent:99999", "annuaire_id": "h-0001"},
+            {"cle": "", "annuaire_id": "h-0001"},
+        ):
+            self.assertEqual(
+                self.client.post(
+                    "/api/correspondance-annuaire/decision",
+                    json=corps, headers=self.headers,
+                ).status_code,
+                400,
+            )
+
+        # Régénération : la décision est conservée.
+        regen = self.client.post(
+            "/api/correspondance-annuaire/regenerer", json={}, headers=self.headers
+        )
+        self.assertEqual(regen.status_code, 200, regen.data)
+        gamma = [e for e in regen.get_json()["data"]["entrees"]
+                 if e["cle"] == f"referent:{self.ref_gamma}"][0]
+        self.assertEqual(gamma["annuaire_id"], "h-0004")
+
+        # Recherche d'une fiche Annuaire : résultat sans aucun nom.
+        recherche = self.client.get("/api/correspondance-annuaire/annuaire?q=Alpha")
+        self.assertEqual(recherche.status_code, 200, recherche.data)
+        resultats = recherche.get_json()["data"]["resultats"]
+        self.assertEqual([r["id"] for r in resultats], ["h-0001"])
+        self.assertNotIn("Alpha", json.dumps(resultats))
+        recherche_id = self.client.get("/api/correspondance-annuaire/annuaire?q=h-0004")
+        self.assertEqual(
+            [r["id"] for r in recherche_id.get_json()["data"]["resultats"]],
+            ["h-0004"],
+        )
+
+        # Un référentiel modifié après la table interdit la validation tant
+        # que la table n'est pas régénérée.
+        db = models.get_db()
+        try:
+            db.execute(
+                "UPDATE referents SET categorie = 'Administration' WHERE id = ?",
+                (self.ref_absent,),
+            )
+            db.commit()
+        finally:
+            db.close()
+        perimee = self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": True},
+            headers=self.headers,
+        )
+        self.assertEqual(perimee.status_code, 400, perimee.data)
+        fresque = self.client.post(
+            "/api/correspondance-annuaire/regenerer", json={}, headers=self.headers
+        )
+        self.assertEqual(fresque.status_code, 200, fresque.data)
+        self.assertTrue(fresque.get_json()["data"]["table"]["referentiels_correspond"])
+
+        # Validation puis lecture par la table uniquement.
+        validation = self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": True},
+            headers=self.headers,
+        )
+        self.assertEqual(validation.status_code, 200, validation.data)
+        self.assertTrue(validation.get_json()["data"]["table"]["validee"])
+        db = models.get_db()
+        try:
+            db.execute(
+                "UPDATE referents SET categorie = 'Professeur' WHERE id = ?",
+                (self.ref_absent,),
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        # Le rapport téléchargeable ne contient aucun nom.
+        rapport = self.client.get("/correspondance-annuaire/rapport.md")
+        self.assertEqual(rapport.status_code, 200)
+        texte_rapport = rapport.get_data(as_text=True)
+        self.assertIn("Cas à vérifier", texte_rapport)
+        self.assertIn("Aucun cas à vérifier", texte_rapport)
+        for nom in ("Alpha", "Beta", "Gamma"):
+            self.assertNotIn(nom, texte_rapport)
+
+        # Aucune table métier FabTrack n'a été modifiée.
+        self.assertEqual(self._photo(), photo_avant)
+
+    def test_invalidation_et_changement_annuaire(self):
+        self._charger_snapshot()
+        self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"cle": f"referent:{self.ref_gamma}", "annuaire_id": "h-0004"},
+            headers=self.headers,
+        )
+        self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": True}, headers=self.headers,
+        )
+        invalidation = self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": False}, headers=self.headers,
+        )
+        self.assertEqual(invalidation.status_code, 200)
+        self.assertFalse(invalidation.get_json()["data"]["table"]["validee"])
+        # Nouvel import d'Annuaire identique : une table non validée reste non validée.
+        etat = self._charger_snapshot()
+        self.assertFalse(etat["table"]["validee"])
+        # Changement d'Annuaire : l'empreinte diffère et un cas manquant réapparaît.
+        humains = json.loads(self._snapshot_json())["humains"]
+        humains.append({
+            "id": "h-0020", "nom": "Nouveau", "prenom": "Test",
+            "type_code": "enseignant", "classe": "", "date_naissance": "1999-01-01",
+            "statut": "actif",
+        })
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"contenu": json.dumps({"humains": humains})},
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        donnees = reponse.get_json()["data"]
+        self.assertTrue(donnees["table"]["present"])
+        self.assertFalse(donnees["table"]["validee"])
+        self.assertTrue(donnees["table"]["snapshot_correspond"])
+        # Une décision antérieure reste conservée après régénération.
+        gamma = [e for e in donnees["entrees"] if e["cle"] == f"referent:{self.ref_gamma}"][0]
+        self.assertEqual(gamma["annuaire_id"], "h-0004")
+
+    def test_table_corrompue_se_regenere_depuis_l_ecran(self):
+        self._charger_snapshot()
+        table_path = Path(self._tmpdir) / correspondance_annuaire.TABLE_FILENAME
+        table_path.write_text("{corrompu", encoding="utf-8")
+        correspondance_annuaire.vider_cache()
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/regenerer", json={}, headers=self.headers
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertTrue(reponse.get_json()["data"]["table"]["present"])
+        table_path.write_text("{corrompu", encoding="utf-8")
+        correspondance_annuaire.vider_cache()
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"contenu": self._snapshot_json()},
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertTrue(reponse.get_json()["data"]["table"]["present"])
+        self.assertEqual(
+            reponse.get_json()["data"]["table"]["compteurs"]["total"]["a_verifier"],
+            1,
+        )
+
+    def test_consommations_lisent_ids_annuaire_et_repli(self):
+        db = models.get_db()
+        try:
+            conso_id = db.execute(
+                "INSERT INTO consommations (date_saisie, preparateur_id, referent_id, "
+                "nom_preparateur, nom_referent, type_activite_id) "
+                "VALUES ('2026-12-21 10:00', ?, ?, 'Test Beta', 'Test Alpha', ?)",
+                (self.prep_id, self.ref_alpha, self.type_id),
+            ).lastrowid
+            db.execute(
+                "INSERT INTO consommation_referents (consommation_id, referent_id, nom_referent, ordre) "
+                "VALUES (?, ?, 'Test Alpha', 0)", (conso_id, self.ref_alpha)
+            )
+            db.commit()
+        finally:
+            db.close()
+        # Avant tout snapshot, la réponse de liste reste inchangée.
+        avant = self.client.get("/api/consommations?per_page=10").get_json()["data"][0]
+        self.assertNotIn("referent_annuaire_id", avant)
+        self.assertNotIn("preparateur_annuaire_id", avant)
+
+        self._charger_snapshot()
+        liste = self.client.get("/api/consommations?per_page=10").get_json()["data"]
+        ligne = [l for l in liste if l["id"] == conso_id][0]
+        self.assertEqual(ligne["referent_annuaire_id"], "h-0001")
+        self.assertEqual(ligne["preparateur_annuaire_id"], "h-0002")
+        detail = self.client.get(f"/api/consommations/{conso_id}").get_json()["data"]
+        self.assertEqual(detail["referent_annuaire_ids"], ["h-0001"])
+        self.assertEqual(detail["referent_annuaire_id"], "h-0001")
+        self.assertEqual(detail["preparateur_annuaire_id"], "h-0002")
+
+        # Une fois la table validée, renommer localement ne change plus l'ID.
+        self.client.post(
+            "/api/correspondance-annuaire/validation",
+            json={"validee": True}, headers=self.headers,
+        )
+        db = models.get_db()
+        try:
+            db.execute(
+                "UPDATE referents SET nom = 'Nom Modifié' WHERE id = ?",
+                (self.ref_alpha,),
+            )
+            db.commit()
+        finally:
+            db.close()
+        detail = self.client.get(f"/api/consommations/{conso_id}").get_json()["data"]
+        self.assertEqual(detail["referent_annuaire_id"], "h-0001")
+
+        # Table corrompue : les consommations restent servies (fail-open).
+        table_path = Path(self._tmpdir) / correspondance_annuaire.TABLE_FILENAME
+        table_path.write_text("{corrompu", encoding="utf-8")
+        correspondance_annuaire.vider_cache()
+        self.assertEqual(self.client.get("/api/consommations?per_page=10").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/consommations/{conso_id}").status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
