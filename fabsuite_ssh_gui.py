@@ -6440,10 +6440,12 @@ exit 0
             }
             if exposition == "domaine" and domaine:
                 valeurs[adresses.ENV_DOMAINE] = domaine
-            if exposition == "https-local":
-                # Pas de domaine : le certificat local remplace le certificat
-                # public. Les deux modes ne se cumulent jamais.
+            if exposition in ("local", "local-only", "https-local"):
+                # Pas de domaine public en local (ni en HTTPS local) : un
+                # ancien domaine ne doit pas rester actif ni déclencher DNS
+                # ou NPM. Les modes ne se cumulent jamais.
                 valeurs[adresses.ENV_DOMAINE] = ""
+            if exposition == "https-local":
                 hote = (
                     self._registration_host_for_server()
                     or self.state.get("host", "")

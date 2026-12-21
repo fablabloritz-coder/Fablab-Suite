@@ -107,9 +107,10 @@ class PreflightTest(BasculeBase):
         self.assertEqual(etat["apps"]["fabhome"]["schema_source"], 5)
         self.assertEqual(etat["apps"]["fabhome"]["schema_cible"], 7)
 
-    def test_source_plus_recente_refusee(self):
-        # La stable passe au schéma 9, la bêta ne comprend que 7 : refus avant
-        # tout arrêt ou copie.
+    def test_source_plus_recente_acceptee_par_le_preflight(self):
+        # La stable passe au schéma 9, la bêta ne comprend que 7 : le numéro
+        # seul n'est plus un refus, la compatibilité réelle est vérifiée
+        # après la copie et le démarrage.
         _ecrire_code(self.stable, {app: 9 for app in SCHEMAS})
         for app, (rel, nom) in DATA_DIRS.items():
             chemin = Path(self.stable, rel, nom)
@@ -117,11 +118,9 @@ class PreflightTest(BasculeBase):
                 chemin.unlink()
             _creer_base(chemin, ["a"], 9, app)
         etat = bascule.preflight(self.config)
-        self.assertFalse(etat["ok"])
-        self.assertTrue(
-            any("plus récentes" in e and "refusée" in e for e in etat["errors"]),
-            etat["errors"],
-        )
+        self.assertTrue(etat["ok"], etat)
+        self.assertEqual(etat["apps"]["fabhome"]["schema_source"], 9)
+        self.assertEqual(etat["apps"]["fabhome"]["schema_cible"], 7)
 
     def test_dossier_source_absent_refuse(self):
         config = dict(self.config, dossier_source=str(self.root / "absent"))
@@ -227,20 +226,111 @@ class BasculerTest(BasculeBase):
         demarrage = next(i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t)
         self.assertLess(arret, demarrage)
 
-    def test_refus_schema_ne_touche_rien(self):
+    def test_schema_plus_recent_mais_lisible_bascule_reussie(self):
+        # La stable est au schéma 9 avec une colonne en plus (facultative) :
+        # la bêta au schéma 7 ignore cette colonne et la bascule réussit.
         _ecrire_code(self.stable, {app: 9 for app in SCHEMAS})
         for app, (rel, nom) in DATA_DIRS.items():
             chemin = Path(self.stable, rel, nom)
             if chemin.exists():
                 chemin.unlink()
-            _creer_base(chemin, ["a"], 9, app)
+            _creer_base(chemin, ["a", "b", "c"], 9, app)
+            conn = sqlite3.connect(chemin)
+            try:
+                conn.execute("ALTER TABLE fiches ADD COLUMN note TEXT")
+                conn.execute("CREATE TABLE journal_plus_recent (id INTEGER PRIMARY KEY)")
+                conn.commit()
+            finally:
+                conn.close()
         journal = []
-        resultat = bascule.basculer(self.config, runner=self._runner(journal))
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "beta")
+        compteurs = self._compteurs(self.beta, "fabhome")
+        self.assertEqual(compteurs["fiches"], 3)
+        self.assertIn("journal_plus_recent", compteurs)
+        # Le numéro plus récent est conservé : la cible ne bloque pas dessus.
+        conn = sqlite3.connect(Path(self.beta, "FabHome/data/fabhome.db"))
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 9)
+            noms = [r[1] for r in conn.execute("PRAGMA table_info(fiches)")]
+        finally:
+            conn.close()
+        self.assertIn("note", noms)
+        self.assertTrue(Path(self.config["marqueur"]).is_file())
+
+    def test_structure_incompatible_avec_meme_numero_de_schema_rollback(self):
+        # Même numéro de schéma (7 des deux côtés) mais colonne renommée :
+        # le contrôle structurel n'est pas conditionné au numéro de schéma.
+        _ecrire_code(self.stable, {app: 7 for app in SCHEMAS})
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.stable, rel, nom)
+            if chemin.exists():
+                chemin.unlink()
+            _creer_base(chemin, ["a", "b", "c"], 7, app)
+        db_fabhome = Path(self.stable, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db_fabhome)
+        try:
+            conn.execute("ALTER TABLE fiches RENAME COLUMN nom TO nom_complet")
+            conn.commit()
+        finally:
+            conn.close()
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
         self.assertFalse(resultat["ok"])
-        self.assertEqual(resultat["etape"], "preflight")
-        self.assertEqual(journal, [])
-        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 1})
+        self.assertIn("FabHome", resultat["message"])
+        self.assertIn("colonne", resultat["message"])
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
         self.assertFalse(Path(self.config["marqueur"]).exists())
+
+    def test_structure_incompatible_rollback_et_message_clair(self):
+        # La stable (schéma 9) a renommé une colonne connue de la bêta :
+        # l'ancienne version ne peut plus lire/écrire la base. La bascule
+        # démarre la cible, le contrôle échoue, puis tout revient en arrière.
+        _ecrire_code(self.stable, {app: 9 for app in SCHEMAS})
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.stable, rel, nom)
+            if chemin.exists():
+                chemin.unlink()
+            _creer_base(chemin, ["a", "b", "c"], 9, app)
+        db_fabhome = Path(self.stable, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db_fabhome)
+        try:
+            conn.execute("ALTER TABLE fiches RENAME COLUMN nom TO nom_complet")
+            conn.commit()
+        finally:
+            conn.close()
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertIn("FabHome", resultat["message"])
+        self.assertIn("colonne", resultat["message"])
+        self.assertIn("nom", resultat["message"])
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
 
     def test_echec_verification_restaure_et_relance_source(self):
         journal = []
@@ -273,6 +363,56 @@ class BasculerTest(BasculeBase):
         self.assertFalse(resultat["ok"])
         self.assertEqual(resultat["etape"], "sauvegarde")
         self.assertFalse(any("stop" in " ".join(c) for c in journal))
+
+
+class CompatibiliteStructureTest(unittest.TestCase):
+    def _structure(self, table="fiches", colonnes=None):
+        return {table: colonnes or {}}
+
+    def test_colonne_et_table_en_plus_acceptees(self):
+        cible = {"fiches": {"id": {"type": "INTEGER", "notnull": False, "defaut": None, "pk": True},
+                               "nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}}}
+        source = {"fiches": dict(cible["fiches"], note={"type": "TEXT", "notnull": False, "defaut": None, "pk": False}),
+                  "journal": {"id": {"type": "INTEGER", "notnull": False, "defaut": None, "pk": True}}}
+        self.assertEqual(bascule.compatibilite_structure(cible, source), [])
+
+    def test_colonne_renommee_refusee(self):
+        cible = {"fiches": {"id": {"type": "INTEGER", "notnull": False, "defaut": None, "pk": True},
+                               "nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}}}
+        source = {"fiches": {"id": cible["fiches"]["id"],
+                               "nom_complet": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}}}
+        erreurs = bascule.compatibilite_structure(cible, source)
+        self.assertTrue(any("nom" in e and "absente" in e for e in erreurs), erreurs)
+
+    def test_type_change_refuse(self):
+        cible = self._structure(colonnes={"nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}})
+        source = self._structure(colonnes={"nom": {"type": "INTEGER", "notnull": False, "defaut": None, "pk": False}})
+        erreurs = bascule.compatibilite_structure(cible, source)
+        self.assertTrue(any("type changé" in e for e in erreurs), erreurs)
+
+    def test_colonne_existante_devenue_obligatoire_refusee(self):
+        cible = self._structure(colonnes={"nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}})
+        source = self._structure(colonnes={"nom": {"type": "TEXT", "notnull": True, "defaut": None, "pk": False}})
+        erreurs = bascule.compatibilite_structure(cible, source)
+        self.assertTrue(any("devenue obligatoire" in e for e in erreurs), erreurs)
+
+    def test_champ_obligatoire_ajoute_refuse(self):
+        cible = self._structure(colonnes={"nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}})
+        source = self._structure(colonnes={
+            "nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False},
+            "code": {"type": "TEXT", "notnull": True, "defaut": None, "pk": False},
+        })
+        erreurs = bascule.compatibilite_structure(cible, source)
+        self.assertTrue(any("code" in e and "obligatoire" in e for e in erreurs), erreurs)
+        # Avec une valeur par défaut, l'ancienne version sait insérer : accepté.
+        source["fiches"]["code"]["defaut"] = "''"
+        self.assertEqual(bascule.compatibilite_structure(cible, source), [])
+
+    def test_table_decoupee_refusee(self):
+        cible = {"fiches": {"nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}}}
+        source = {"fiches_v2": {"nom": {"type": "TEXT", "notnull": False, "defaut": None, "pk": False}}}
+        erreurs = bascule.compatibilite_structure(cible, source)
+        self.assertTrue(any("fiches" in e and "absente" in e for e in erreurs), erreurs)
 
 
 class FusionEnvBetaTest(unittest.TestCase):

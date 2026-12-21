@@ -679,6 +679,92 @@ async function main() {
     bouton: getElement("simpleSwitchButton").textContent,
   };
 
+  // Parcours local de la beta : ni domaine, ni DNS, ni NPM. Le champ domaine
+  // et l'apercu beta.mawheart.fr restent disponibles quand on choisit domaine.
+  contexte.simple_done({ ok: true, titre: "C'est prêt", message: "ok", action: "" });
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    canal: "beta",
+    active: "beta",
+    domaine: "",
+    channels: {
+      stable: { installed: true, active: false },
+      beta: { installed: true, active: true },
+    },
+    addresses: [
+      { nom: "FabHome", url: "http://192.168.1.50:3101", note: "" },
+      { nom: "Fabtrack", url: "http://192.168.1.50:5655", note: "" },
+      { nom: "PretGo", url: "http://192.168.1.50:5100", note: "" },
+      { nom: "FabBoard", url: "http://192.168.1.50:5680", note: "" },
+      { nom: "FabInventory", url: "http://192.168.1.50:5690", note: "" },
+    ],
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "";
+  // En local, le bloc domaine est masque et les adresses sont en http local.
+  ["simpleExpoLocalOnly", "simpleExpoLocal", "simpleExpoHttpsLocal", "simpleExpoDomaine"].forEach(id => {
+    getElement(id).checked = false;
+  });
+  getElement("simpleExpoLocal").checked = true;
+  contexte.renderSimpleSetup();
+  contexte.renderSimpleAddresses();
+  const localBeta = {
+    exposition: contexte.simpleChoixExposition(),
+    connexion: contexte.simpleChoixConnexion(),
+    domaineVisible: !getElement("simpleDomaineBloc").classList.contains("d-none"),
+    domaine: getElement("simpleDomaine").value,
+    rappel: texteDe(getElement("simpleTargetReminder")),
+    bouton: etatBouton(),
+    adresses: lignesAdresses().map(ligne => ligne.url),
+    apercuDomaine: "",
+  };
+  // En choisissant « Nom de domaine », le champ et l'apercu beta restent la.
+  getElement("simpleExpoLocal").checked = false;
+  getElement("simpleExpoDomaine").checked = true;
+  getElement("simpleDomaine").value = "beta.mawheart.fr";
+  contexte.renderSimpleSetup();
+  localBeta.apercuDomaine = texteDe(getElement("simpleDomaineApercu"));
+  resultat.localBeta = localBeta;
+
+  // Clic sur Appliquer en local beta : aucun domaine transmis.
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "domaine",
+    connexion: "local",
+    canal: "beta",
+    active: "beta",
+    domaine: "beta.mawheart.fr",
+    channels: {
+      stable: { installed: true, active: false },
+      beta: { installed: true, active: true },
+    },
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  getElement("simpleExpoDomaine").checked = false;
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "";
+  contexte.renderSimpleSetup();
+  const promesseLocal = contexte.runSimpleInstallUpdate();
+  getElement("confirmOk").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesseLocal;
+  const appelLocal = appels.filter(([nom]) => nom === "simple_install_update").pop();
+  resultat.appelLocalBeta = appelLocal ? appelLocal[1] : null;
+
   console.log(JSON.stringify(resultat));
 }
 

@@ -252,6 +252,22 @@ class MiseEnRouteJsTest(unittest.TestCase):
             self.mesures["appel"], ["https-local", "local", "stable", ""]
         )
 
+    def test_parcours_local_beta_sans_domaine(self):
+        local = self.mesures["localBeta"]
+        self.assertEqual(local["exposition"], "local")
+        self.assertEqual(local["connexion"], "local")
+        self.assertFalse(local["domaineVisible"])
+        self.assertEqual(local["domaine"], "")
+        self.assertIn("BÊTA", local["rappel"])
+        self.assertTrue(local["adresses"])
+        for url in local["adresses"]:
+            self.assertTrue(url.startswith("http://"), local["adresses"])
+            self.assertNotIn("mawheart", url)
+        self.assertIn("fabhome.beta.mawheart.fr", local["apercuDomaine"])
+        self.assertEqual(
+            self.mesures["appelLocalBeta"], ["local", "local", "beta", ""]
+        )
+
     def test_choix_beta_rappel_cible_et_domaine(self):
         etat = self.mesures["canalBeta"]
         self.assertEqual(etat["choix"], "beta")
@@ -670,7 +686,13 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertEqual(ordre, ["fichiers", "audit", "install"])
         self.assertEqual(
             enregistre,
-            [{"FABSUITE_EXPOSITION": "local", "FABSUITE_OIDC_ENABLED": "0"}],
+            [
+                {
+                    "FABSUITE_EXPOSITION": "local",
+                    "FABSUITE_OIDC_ENABLED": "0",
+                    "FABSUITE_DOMAINE": "",
+                }
+            ],
         )
         self.assertEqual(progres[0][1], "choix")
         self.assertEqual(progres[-1], (100, "fin"))
@@ -1489,6 +1511,91 @@ class ModeSimpleParVersionTest(unittest.TestCase):
         resultat = backend.simple_switch("stable")
         self.assertTrue(resultat["started"])
         self.assertEqual(lance[0].__name__, "<lambda>")
+
+    def test_parcours_local_beta_sans_domaine_ni_dns(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = (
+            "FABSUITE_EXPOSITION='local'\n"
+            "FABSUITE_DOMAINE=''\n"
+            "FABSUITE_OIDC_ENABLED='0'\n"
+        )
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"], plan)
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["exposition"], "local")
+        self.assertEqual(plan["domaine"], "")
+        self.assertEqual(plan["connexion"], "local")
+        urls = [ligne["url"] for ligne in plan["addresses"]]
+        self.assertEqual(len(urls), 5)
+        for url in urls:
+            self.assertTrue(url.startswith("http://192.168.1.50:"), urls)
+            self.assertNotIn("mawheart", url)
+
+    def test_parcours_local_beta_compte_local_efface_le_domaine(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = (
+            "FABSUITE_EXPOSITION='domaine'\n"
+            "FABSUITE_DOMAINE='beta.mawheart.fr'\n"
+            "FABSUITE_OIDC_ENABLED='0'\n"
+        )
+        backend._simple_install_update_worker("local", "local", "beta", "")
+        valeurs, canal = enregistre[0]
+        self.assertEqual(canal, "beta")
+        self.assertEqual(valeurs["FABSUITE_EXPOSITION"], "local")
+        self.assertEqual(valeurs["FABSUITE_DOMAINE"], "")
+        self.assertIn("beta-start", ordre)
+        self.assertNotIn("restart-stable", ordre)
+        self.assertTrue(fins[-1][0])
+        self.assertIn("bêta", fins[-1][1])
+
+    def test_plan_local_beta_sso_sans_domaine(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lignes = [
+            "FABSUITE_EXPOSITION='local'",
+            "FABSUITE_DOMAINE=''",
+            "FABSUITE_OIDC_ENABLED='1'",
+        ]
+        lignes += [f"{cle}='valeur'" for cle in fabsuite_ssh_gui.OIDC_REQUIRED]
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = "\n".join(lignes) + "\n"
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"], plan)
+        self.assertEqual(plan["exposition"], "local")
+        self.assertEqual(plan["connexion"], "sso")
+        self.assertTrue(plan["sso_available"])
+        self.assertEqual(plan["domaine"], "")
+        for ligne in plan["addresses"]:
+            self.assertTrue(ligne["url"].startswith("http://192.168.1.50:"))
+            self.assertNotIn("mawheart", ligne["url"])
+
+    def test_parcours_local_beta_sso_sans_domaine(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update("local", "sso", "beta", "")
+        self.assertTrue(resultat["started"], resultat)
+
+        backend, _ordre, fins, enregistre = self._worker_beta()
+        appels = []
+        backend._simple_preparer_connexion = lambda canal="stable": (
+            appels.append(canal)
+            or {"resume": "La connexion est prête.", "compte": {"utilisateur": "admin", "nouveau": False}}
+        )
+        backend._simple_install_update_worker("local", "sso", "beta", "")
+        self.assertEqual(appels, ["beta"])
+        valeurs, canal = enregistre[0]
+        self.assertEqual(canal, "beta")
+        self.assertEqual(valeurs["FABSUITE_EXPOSITION"], "local")
+        self.assertEqual(valeurs["FABSUITE_OIDC_ENABLED"], "1")
+        self.assertEqual(valeurs["FABSUITE_DOMAINE"], "")
+        self.assertTrue(fins[-1][0])
 
     def test_keycloak_beta_ecrit_dans_env_beta_sans_url_stable(self):
         backend = self._backend()

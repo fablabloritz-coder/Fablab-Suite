@@ -4,8 +4,12 @@
 du mode simple oriente toutes les actions vers l'environnement de cette seule
 version (`~/fabsuite-installer/fabsuite-ubuntu.env` ou
 `~/fablab-suite-beta/.env`). Le domaine se saisit dans le mode simple ; la
-bascule stable ↔ bêta est un geste séparé, non destructif et refusé si les
-données source sont plus récentes que le code cible. Voir `docs/CANAL_BETA.md`.
+bascule stable ↔ bêta est un geste séparé, non destructif et contrôlé : un
+schéma source plus récent est accepté s'il reste lisible par la cible (colonnes
+ou tables en plus ignorées), sinon un rollback automatique restaure la cible et
+le message nomme l'app et la raison. En mode local, aucun domaine, DNS ou NPM
+n'est requis ; un ancien domaine est effacé de l'environnement choisi. Voir
+`docs/CANAL_BETA.md`.
 
 Installer la suite ne demande pas de choisir « un type d'installation ». Deux
 questions séparées se posent, et se combinent librement :

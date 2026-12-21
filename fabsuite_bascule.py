@@ -1,10 +1,13 @@
 """Bascule non destructive entre le stable et la bêta.
 
 Le module prépare et exécute le passage d'une version à l'autre sur le
-serveur : contrôle de compatibilité des bases, sauvegardes, arrêt de la
-source, copie des données vers la cible (la source n'est jamais modifiée),
-démarrage de la cible puis vérifications. En cas d'échec après démarrage, la
-cible revient à ses données d'avant et la source est relancée.
+serveur : sauvegardes des deux versions, arrêt, copie des données vers la
+cible (la source n'est jamais modifiée), démarrage de la cible puis
+vérifications. Un numéro de schéma plus récent n'est pas un refus : si la
+source est plus récente que le code cible, la structure copiée est comparée à
+celle que la cible savait lire (tables/colonnes connues, types, colonnes
+obligatoires). En cas d'incompatibilité réelle ou d'échec, la cible revient à
+ses données d'avant et la source est relancée.
 
 Aucune dépendance hors bibliothèque standard : le fichier est envoyé seul par
 le centre de contrôle et lancé avec `python3`.
@@ -116,6 +119,104 @@ def ports_de(env):
         except (TypeError, ValueError):
             ports[app] = defaut
     return ports
+
+
+def _affinite_type(type_declare):
+    """Affinité SQLite d'un type déclaré (règle officielle SQLite)."""
+    t = str(type_declare or "").upper()
+    if "INT" in t:
+        return "INTEGER"
+    if "CHAR" in t or "CLOB" in t or "TEXT" in t:
+        return "TEXT"
+    if "BLOB" in t or not t:
+        return "BLOB"
+    if "REAL" in t or "FLOA" in t or "DOUB" in t:
+        return "REAL"
+    return "NUMERIC"
+
+
+def structure_base(db_path):
+    """Tables et colonnes d'une base : {table: {colonne: infos}}."""
+    if not db_path or not os.path.isfile(db_path):
+        return {}
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        tables = [
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+            if not str(r[0]).startswith("sqlite_")
+        ]
+        structure = {}
+        for table in tables:
+            colonnes = {}
+            for ligne in conn.execute(f'PRAGMA table_info("{table}")').fetchall():
+                # cid, nom, type, notnull, valeur par défaut, clé primaire
+                colonnes[str(ligne[1])] = {
+                    "type": str(ligne[2] or ""),
+                    "notnull": bool(ligne[3]),
+                    "defaut": ligne[4],
+                    "pk": bool(ligne[5]),
+                }
+            structure[table] = colonnes
+        return structure
+    finally:
+        conn.close()
+
+
+def compatibilite_structure(structure_cible, structure_source):
+    """Raisons pour lesquelles l'ancienne version ne peut pas utiliser la base.
+
+    Les tables et colonnes en plus sont acceptées : l'ancienne version les
+    ignore. Sont refusés une table ou une colonne connue de la cible qui a
+    disparu ou été renommée, un type changé, ou une colonne obligatoire
+    ajoutée sans valeur par défaut (l'ancienne version ne sait pas la remplir).
+    """
+    erreurs = []
+    for table, colonnes_cible in (structure_cible or {}).items():
+        if table not in (structure_source or {}):
+            erreurs.append(f"table « {table} » absente (découpée ou renommée)")
+            continue
+        colonnes_source = structure_source[table]
+        for colonne, infos in colonnes_cible.items():
+            if colonne not in colonnes_source:
+                erreurs.append(
+                    f"colonne « {table}.{colonne} » absente (renommée ou supprimée)"
+                )
+                continue
+            aff_cible = _affinite_type(infos.get("type"))
+            aff_source = _affinite_type(colonnes_source[colonne].get("type"))
+            if aff_cible != aff_source:
+                erreurs.append(
+                    f"colonne « {table}.{colonne} » : type changé "
+                    f"({infos.get('type') or 'sans type'} → "
+                    f"{colonnes_source[colonne].get('type') or 'sans type'})"
+                )
+            infos_source = colonnes_source[colonne]
+            if (
+                infos_source.get("notnull")
+                and infos_source.get("defaut") is None
+                and not infos_source.get("pk")
+                and not infos.get("notnull")
+            ):
+                erreurs.append(
+                    f"colonne « {table}.{colonne} » devenue obligatoire "
+                    "(NOT NULL sans valeur par défaut)"
+                )
+        for colonne, infos in colonnes_source.items():
+            if colonne in colonnes_cible:
+                continue
+            if (
+                infos.get("notnull")
+                and infos.get("defaut") is None
+                and not infos.get("pk")
+            ):
+                erreurs.append(
+                    f"colonne « {table}.{colonne} » ajoutée obligatoire "
+                    "(NOT NULL sans valeur par défaut)"
+                )
+    return erreurs
 
 
 def schema_attendu(dossier_code, app):
@@ -266,16 +367,9 @@ def preflight(config):
             erreurs.append(
                 f"{NOMS[app]} : aucune base de données trouvée dans {source_donnees[cle]}."
             )
-        elif attendu is None:
-            erreurs.append(
-                f"{NOMS[app]} : la version de schéma attendue par le code cible n'a pas pu être lue."
-            )
-        elif schema_source is not None and attendu is not None and schema_source > attendu:
-            erreurs.append(
-                f"{NOMS[app]} : les données à basculer sont plus récentes "
-                f"(schéma {schema_source}) que la version cible ne le comprend (schéma {attendu}). "
-                "La bascule est refusée pour ne pas abîmer les bases."
-            )
+        # Un numéro de schéma plus récent n'est pas un refus : la compatibilité
+        # réelle (lecture/écriture par la version cible) est contrôlée après la
+        # copie et le démarrage, et un rollback automatique protège la cible.
     # Espace disque : il faut de quoi copier les données et garder les sauvegardes.
     if not erreurs:
         besoin = sum(_taille_octets(dossiers_donnees(dossier_source, env_source)[cle])
@@ -658,12 +752,22 @@ def basculer(config, runner=None, verifieur=None):
             ok, detail = integrite(base)
             if not ok:
                 erreurs.append(f"{NOMS[app]} : intégrité en échec après copie ({detail})")
-            schema = lire_schema(base, app)
-            attendu = schema_attendu(config["dossier_cible"], app)
-            if schema is not None and attendu is not None and schema < attendu:
-                erreurs.append(
-                    f"{NOMS[app]} : schéma {schema} après démarrage, {attendu} attendu (migration non appliquée)"
+            # Contrôle structurel systématique dès qu'une base cible d'avant
+            # existe : la structure que la cible savait lire/écrire est la
+            # référence, quel que soit le numéro de schéma. Les migrations de
+            # la cible ont déjà tourné (les apps ont répondu) ; les ajouts
+            # sont acceptés, une disparition/transformation cassante est
+            # refusée et déclenche le rollback.
+            ancienne = os.path.join(rollback_dir, cle, os.path.basename(base))
+            if os.path.isfile(ancienne):
+                raisons = compatibilite_structure(
+                    structure_base(ancienne), structure_base(base)
                 )
+                for raison in raisons:
+                    erreurs.append(
+                        f"{NOMS[app]} : la version cible ne peut pas utiliser "
+                        f"la base ({raison})"
+                    )
             avant = compteurs_avant.get((app, os.path.basename(base)))
             if avant is not None:
                 apres = compteurs_tables(base)
@@ -685,12 +789,13 @@ def basculer(config, runner=None, verifieur=None):
             log(f"rollback: arret cible impossible {exc}")
         restaurer_cible(config, rollback_dir)
         relancer_source()
+        raison = erreurs[0]
         return {
             "ok": False,
             "etape": "verification",
             "errors": erreurs,
             "message": (
-                "La vérification après bascule a échoué. "
+                f"La bascule a été annulée : {raison}. "
                 f"{NOM_CHANNEL[cible]} a été arrêtée, ses données d'avant restaurées, "
                 f"et {NOM_CHANNEL[source]} a été relancée. Aucune donnée n'est perdue."
             ),

@@ -4,6 +4,23 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Bascule : schéma plus récent accepté + parcours local sans domaine (interface v2.68)
+
+**Fait**
+- `fabsuite_bascule.py` : plus de refus sur le seul numéro de schéma. Si la source est plus récente que le code cible, la structure copiée est comparée à celle que la cible savait lire/écrire (`structure_base`, `compatibilite_structure`) : colonnes et tables en plus acceptées ; colonne renommée/supprimée, type changé, colonne `NOT NULL` sans défaut ajoutée ou table découpée refusés après démarrage, avec rollback automatique et message nommant l'app et la raison. La copie se fait toujours de la source vers la cible (stable → bêta ou bêta → stable).
+- `fabsuite_ssh_gui.py` : en exposition `local`, `local-only` ou `https-local`, le worker efface `FABSUITE_DOMAINE` de l'environnement de la version choisie (aucun DNS/NPM requis) ; le champ domaine et l'aperçu `beta.mawheart.fr` / `*.beta.mawheart.fr` restent dans le mode simple quand « Nom de domaine » est choisi.
+- Tests : `tests/test_bascule.py` (schéma 9 lisible → bascule réussie, structure incompatible à numéro égal ou supérieur → rollback + message, cas colonne/type/obligatoire/table) ; `tests/test_simple_setup.py` et `tests/js/simple_setup_check.js` (parcours local bêta compte local et SSO, sans domaine). Captures `docs/captures/simple-v268/05-beta-local-sans-domaine.png` (adresses http locales visibles).
+- Passe de code review : contrôle structurel appliqué dès qu'une base cible d'avant existe (même numéro de schéma), colonne existante devenue obligatoire refusée. Limite connue : une cible neuve sans base d'avant n'a pas de structure de référence, les contrôles apps/intégrité/compteurs s'appliquent seuls.
+- Docs mises à jour : `README.md`, `docs/CANAL_BETA.md`, `docs/MODES-INSTALLATION.md`.
+
+**Vérifié**
+- Tests ciblés bascule/mode simple/pilote JS, `py_compile`, `node --check`, `ruff check`, `git diff --check` ; capture Playwright synthétique locale regardée. Passe de code review effectuée. Aucune action réelle sur servlefchr, DNS, NPM ou Keycloak : bêta 1.55.1 et 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle et parcours local réel sur serveur : non exécutés. Mobile non vérifié.
+
+**Prochaine action** : Steven teste la bascule en local (exposition locale, SSO ou compte local) sans DNS ni NPM.
+
 ## 2026-12-21 — Mode simple par version + bascule stable ↔ bêta (interface v2.68)
 
 **Fait**
