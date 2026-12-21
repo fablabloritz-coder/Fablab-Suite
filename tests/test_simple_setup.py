@@ -117,7 +117,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.66", self.html)
+        self.assertIn("interface v2.67", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -945,6 +945,27 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertTrue(resultat["compte"]["nouveau"])
         self.assertIn("une seule fois", resultat["resume"])
         self.assertNotIn("Secret42", " ".join(journaux))
+
+    def test_compte_unique_avec_domaine_public_choisit_emetteur_public(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "pret",
+                "installe": True,
+                "mode": "local",
+                "issuer": "https://keycloak.mawheart.fr/realms/fabsuite",
+                "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+                "hostname_public": "https://keycloak.mawheart.fr",
+                "shared_username": "admin",
+            }
+        ]
+        backend, actions, _ordre, _journaux = self._prep_backend(etats, {})
+        backend._simple_preparer_connexion()
+        self.assertEqual([nom for nom, _ in actions], ["app_env"])
+        self.assertEqual(
+            actions[0][1]["issuer"],
+            "https://keycloak.mawheart.fr/realms/fabsuite",
+        )
 
     def test_compte_unique_reutilise_le_compte_existant(self):
         etats = [

@@ -411,6 +411,20 @@ Les deux canaux occupent des plages de sous-réseaux différents dans
 
 Detail, tableau des ports et procedures de test : `docs/CANAL_BETA.md`.
 
+### Interface du GUI — v2.67 (2026-12-21)
+
+Keycloak s'annonce sur son URL publique dès qu'un domaine est réglé dans le
+lanceur : le compose transmet `KC_HOSTNAME=https://keycloak.<domaine>`,
+`KC_HOSTNAME_ADMIN=http://<hôte_local>:<port>` et `KC_PROXY_HEADERS=xforwarded`.
+La découverte OIDC et les jetons annoncent l'URL HTTPS publique ; la console
+reste accessible en local. Le champ d'émetteur est prérempli avec l'émetteur
+public, la note de la carte affiche l'adresse publique et la console locale, et
+« Réparer » détecte un ancien compose ou conteneur. Les URL de retour publiques
+`https://<app>.<domaine>/oidc/callback` et les origines publiques de
+déconnexion sont ajoutées aux cinq clients sans retirer les URL locales. Le
+schéma du cache reste 63, le helper reste v50. Aucune des cinq applications ne
+change.
+
 ### Interface du GUI — v2.66 (2026-12-21)
 
 La refonte validée de la PR #462 (`docs/REFONTE_GUI_SSO.md`) est en place dans

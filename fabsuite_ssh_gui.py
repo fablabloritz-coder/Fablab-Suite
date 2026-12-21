@@ -6089,9 +6089,11 @@ exit 0
             if mode_externe
             else ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
         )
+        # L'émetteur résolu par le backend suit le domaine public réglé ;
+        # l'émetteur local n'est qu'un repli quand aucun émetteur n'est réglé.
         issuer = (
-            str(kc.get("issuer_local") or "").strip()
-            or str(kc.get("issuer") or "").strip()
+            str(kc.get("issuer") or "").strip()
+            or str(kc.get("issuer_local") or "").strip()
         )
         if not issuer:
             try:
