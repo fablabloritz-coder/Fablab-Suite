@@ -1604,9 +1604,14 @@ class AnnuaireTests(unittest.TestCase):
         self.assertIn('Dupont_Invité', body)
         self.assertIn('Ancien_Nom', body)
         self.assertNotIn('Normal', body)
-        self.assertIn('Archiver ces 1 fiche(s)', body)
+        self.assertIn('Archiver la fiche affichée', body)
         self.assertIn('ann-archive-dialog', body)
         self.assertIn("aucune fiche n'est supprimée définitivement", body)
+        # Le panneau d'archivage est juste au-dessus de la liste.
+        self.assertLess(body.index('ann-bulk-archive'),
+                        body.index('ann-table-wrap'))
+        self.assertGreater(body.index('ann-bulk-archive'),
+                           body.index('name="contient"'))
 
     def test_archivage_groupe_du_filtre_contient_sans_suppression(self):
         premier, _ = self.annuaire.create_humain({
@@ -1634,7 +1639,7 @@ class AnnuaireTests(unittest.TestCase):
 
         page = self.admin.get('/annuaire', query_string={'contient': '_'})
         body = page.get_data(as_text=True)
-        self.assertIn('Archiver ces 3 fiche(s)', body)
+        self.assertIn('Archiver les 3 fiches affichées', body)
         self.assertIn('Vous allez archiver', body)
         self.assertIn("aucune fiche n'est supprimée définitivement", body)
         self.assertIn("rien n'est envoyé à Keycloak", body)
@@ -1654,7 +1659,7 @@ class AnnuaireTests(unittest.TestCase):
         # Avec q + contient, seules les fiches visibles sont archivées.
         filtre = self.admin.get('/annuaire', query_string={
             'q': 'Martin', 'contient': '_'})
-        self.assertIn('Archiver ces 1 fiche(s)',
+        self.assertIn('Archiver la fiche affichée',
                       filtre.get_data(as_text=True))
         cible = self.admin.post(
             '/annuaire/archiver-filtre',
@@ -1696,6 +1701,34 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(encore.status_code, 302)
         self.assertIn('err=', encore.headers['Location'])
         self.assertEqual(self._count_humains(), 5)
+
+    def test_panneau_archivage_visible_sans_resultat_ou_deja_archive(self):
+        # Sans filtre « contient », aucun formulaire d'archivage n'est proposé
+        # mais une aide indique comment l'afficher au-dessus de la liste.
+        page = self.admin.get('/annuaire')
+        body = page.get_data(as_text=True)
+        self.assertIn('ann-archive-hint', body)
+        self.assertNotIn('data-ann-archive-form', body)
+        self.assertIn('Archiver les fiches affichées', body)
+
+        # Filtre « contient » sans résultat : on le dit clairement.
+        vide = self.admin.get('/annuaire', query_string={
+            'contient': 'aucune_chance_de_trouver'})
+        body_vide = vide.get_data(as_text=True)
+        self.assertEqual(vide.status_code, 200)
+        self.assertIn('Aucune fiche à archiver', body_vide)
+        self.assertNotIn('data-ann-archive-form', body_vide)
+
+        # Filtre « contient » dont les seules fiches sont déjà archivées.
+        humain, _ = self.annuaire.create_humain({
+            'nom': 'Ancien_Archive', 'prenom': 'Test',
+            'type': 'enseignant', 'acces': 'aucun', 'statut': 'actif'})
+        self.annuaire.archive_humains([humain])
+        deja = self.admin.get('/annuaire', query_string={'contient': '_'})
+        body_deja = deja.get_data(as_text=True)
+        self.assertIn('Aucune fiche active à archiver', body_deja)
+        self.assertIn('est déjà archivée', body_deja)
+        self.assertNotIn('data-ann-archive-form', body_deja)
 
     def test_import_ignore_caracteres_et_reglage_gui_sans_keycloak(self):
         existant, _ = self.annuaire.create_humain({

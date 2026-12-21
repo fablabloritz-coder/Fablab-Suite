@@ -75,13 +75,26 @@
         <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">Réinitialiser</a>
     </form>
 
-    {% if archive_count %}
-    <div class="ann-bulk-archive">
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Le champ <strong>Accès</strong> (aucun, admin, partage, sso) est enregistré et modifiable,
+        mais il ne donne encore aucun droit réel dans les autres applications de la Suite.
+        Le <strong>compte Keycloak</strong> rattaché donne seulement l'identité SSO ; les droits viennent du <strong>profil</strong>.
+        Un compte Keycloak sans personne rattachée n'a ni profil ni droit.
+    </p>
+
+    {% include '_annuaire_keycloak_etat.html' %}
+    {% include '_annuaire_keycloak_datalist.html' %}
+
+    {% if filters.contient.strip() %}
+    <section class="ann-bulk-archive{% if not archive_count %} ann-bulk-archive--info{% endif %}"
+             role="region" aria-label="Archivage groupé" data-ann-archive-panel>
+        {% if archive_count %}
         <p>
             <i class="bi bi-archive" aria-hidden="true"></i>
-            <strong>{{ archive_count }} fiche(s) active(s)</strong> correspond{{ 'ent' if archive_count > 1 else '' }}
-            au filtre « contient » <code>{{ filters.contient }}</code>.
-            L'archivage les passe au statut <strong>Archivé</strong>, sans les supprimer et sans rien changer dans Keycloak.
+            <strong>{{ archive_count }} fiche{{ 's' if archive_count > 1 else '' }} active{{ 's' if archive_count > 1 else '' }} affichée{{ 's' if archive_count > 1 else '' }}</strong>
+            pour le filtre « contient » <code>{{ filters.contient }}</code>.
+            L'archivage passe ces fiches au statut <strong>Archivé</strong>, sans suppression définitive et sans changement dans Keycloak.
         </p>
         <form class="ann-inline-form" method="post"
               action="{{ url_for('annuaire.archive_filter') }}"
@@ -93,47 +106,61 @@
             <input type="hidden" name="type" value="{{ filters.type }}">
             <input type="hidden" name="classe" value="{{ filters.classe }}">
             <input type="hidden" name="statut" value="{{ filters.statut }}">
-            <button class="btn btn-sm btn-outline-secondary" type="submit">
+            <button class="btn btn-primary ann-bulk-archive-btn" type="submit">
                 <i class="bi bi-archive" aria-hidden="true"></i>
-                Archiver ces {{ archive_count }} fiche(s)
+                {% if archive_count > 1 %}Archiver les {{ archive_count }} fiches affichées{% else %}Archiver la fiche affichée{% endif %}
             </button>
         </form>
-    </div>
-    <dialog class="ann-dialog" id="ann-archive-dialog"
-            aria-labelledby="ann-archive-dialog-titre">
-        <div class="ann-dialog-box">
-            <h2 id="ann-archive-dialog-titre">Archiver {{ archive_count }} fiche(s) ?</h2>
-            <p>
-                Vous allez archiver les <strong>{{ archive_count }} fiche(s) active(s)</strong>
-                dont le nom ou le prénom contient <code>{{ filters.contient }}</code>{% if filters.q or filters.type or filters.classe or filters.statut %},
-                avec les autres filtres actifs{% endif %}.
-            </p>
-            <p>
-                Elles passent au statut <strong>Archivé</strong> :
-                <strong>aucune fiche n'est supprimée définitivement</strong>.
-                Le compte Keycloak, le profil et les droits ne changent pas ;
-                rien n'est envoyé à Keycloak.
-            </p>
-            <div class="ann-dialog-actions">
-                <button type="button" class="btn btn-sm btn-outline-secondary"
-                        data-ann-archive-cancel>Annuler</button>
-                <button type="button" class="btn btn-sm btn-danger"
-                        data-ann-archive-confirm>Archiver {{ archive_count }} fiche(s)</button>
+        <dialog class="ann-dialog" id="ann-archive-dialog"
+                aria-labelledby="ann-archive-dialog-titre">
+            <div class="ann-dialog-box">
+                <h2 id="ann-archive-dialog-titre">
+                    {% if archive_count > 1 %}Archiver les {{ archive_count }} fiches affichées ?{% else %}Archiver la fiche affichée ?{% endif %}
+                </h2>
+                <p>
+                    Vous allez archiver <strong>{{ archive_count }} fiche{{ 's' if archive_count > 1 else '' }} active{{ 's' if archive_count > 1 else '' }}</strong>
+                    dont le nom ou le prénom contient <code>{{ filters.contient }}</code>{% if filters.q or filters.type or filters.classe or filters.statut %},
+                    avec les autres filtres actifs{% endif %}.
+                </p>
+                <p>
+                    Elles passent au statut <strong>Archivé</strong> :
+                    <strong>aucune fiche n'est supprimée définitivement</strong>.
+                    Le compte Keycloak, le profil et les droits ne changent pas ;
+                    rien n'est envoyé à Keycloak.
+                </p>
+                <div class="ann-dialog-actions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                            data-ann-archive-cancel>Annuler</button>
+                    <button type="button" class="btn btn-sm btn-danger"
+                            data-ann-archive-confirm>Confirmer l'archivage</button>
+                </div>
             </div>
-        </div>
-    </dialog>
-    {% endif %}
-
-    <p class="ann-note">
-        <i class="bi bi-info-circle" aria-hidden="true"></i>
-        Le champ <strong>Accès</strong> (aucun, admin, partage, sso) est enregistré et modifiable,
-        mais il ne donne encore aucun droit réel dans les autres applications de la Suite.
-        Le <strong>compte Keycloak</strong> rattaché donne seulement l'identité SSO ; les droits viennent du <strong>profil</strong>.
-        Un compte Keycloak sans personne rattachée n'a ni profil ni droit.
+        </dialog>
+        {% elif humains %}
+        <p>
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <strong>Aucune fiche active à archiver</strong> :
+            {{ humains|length }} fiche{{ 's' if humains|length > 1 else '' }} affichée{{ 's' if humains|length > 1 else '' }}
+            pour le filtre « contient » <code>{{ filters.contient }}</code>
+            {{ 'sont déjà archivées' if humains|length > 1 else 'est déjà archivée' }}.
+        </p>
+        {% else %}
+        <p>
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <strong>Aucune fiche à archiver</strong> : aucune fiche ne correspond
+            au filtre « contient » <code>{{ filters.contient }}</code>.
+        </p>
+        {% endif %}
+    </section>
+    {% else %}
+    <p class="ann-archive-hint">
+        <i class="bi bi-archive" aria-hidden="true"></i>
+        Pour archiver des fiches sans les supprimer : saisissez un nom, un prénom
+        ou un caractère dans le filtre <strong>Nom ou prénom contient</strong>,
+        validez, puis cliquez sur <strong>Archiver les fiches affichées</strong>
+        au-dessus de la liste.
     </p>
-
-    {% include '_annuaire_keycloak_etat.html' %}
-    {% include '_annuaire_keycloak_datalist.html' %}
+    {% endif %}
 
     {% if humains %}
     <div class="ann-table-wrap">
@@ -181,6 +208,9 @@
     <div class="ann-empty">
         <i class="bi bi-journal-address" aria-hidden="true"></i>
         <p><strong>Aucune fiche</strong> ne correspond à cette recherche.</p>
+        {% if filters.contient.strip() %}
+        <p>Aucune fiche à archiver pour le filtre « contient » <code>{{ filters.contient }}</code>.</p>
+        {% endif %}
         {% if not filters.q and not filters.contient and not filters.type and not filters.classe and not filters.statut %}
         <p>Ajoutez une personne à la main ou importez un fichier CSV pour commencer.</p>
         {% endif %}

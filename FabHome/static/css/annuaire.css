@@ -217,13 +217,19 @@ body.ann-page.lz-theme-dark {
     justify-content: space-between;
     gap: 10px 14px;
     margin: 0 0 14px;
-    padding: 10px 12px;
-    border: 1px solid var(--lz-border);
-    border-left: 3px solid #75c4ed;
+    padding: 12px 14px;
+    border: 1px solid var(--lz-brand-accent);
+    border-left: 4px solid #75c4ed;
     border-radius: 10px;
     background: var(--ann-accent-tint);
-    font-size: 13px;
+    font-size: 13.5px;
     line-height: 1.45;
+}
+
+.ann-bulk-archive--info {
+    border-color: var(--lz-border);
+    border-left-color: var(--lz-border-strong);
+    background: var(--lz-tint);
 }
 
 .ann-bulk-archive p {
@@ -238,6 +244,35 @@ body.ann-page.lz-theme-dark {
 
 .ann-bulk-archive code {
     color: var(--ann-accent-fort);
+}
+
+.ann-bulk-archive-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ann-archive-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0 0 12px;
+    color: var(--lz-muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.ann-archive-hint > i {
+    margin-top: 2px;
+    color: var(--ann-accent-fort);
+}
+
+.ann-archive-hint strong {
+    color: var(--lz-text);
 }
 
 .ann-dialog {

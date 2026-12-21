@@ -371,6 +371,17 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.55.1 — 2026-12-21
+
+#### Annuaire : bouton d'archivage des fiches affichées visible au-dessus de la liste
+
+- Liste de l'Annuaire : dès que le filtre « contient » est actif, un panneau « Archivage groupé » apparaît juste au-dessus de la liste avec un bouton clair « Archiver les N fiches affichées » (ou « Archiver la fiche affichée »), le dialogue de confirmation et la fenêtre de mot de passe administrateur.
+- Sans fiche correspondante, la page l'indique clairement (« Aucune fiche à archiver ») ; si les fiches du filtre sont déjà archivées, elle le dit aussi. Sans filtre « contient », une aide indique comment afficher le bouton d'archivage.
+- Archivage seulement : aucune suppression définitive, aucun changement de droits et aucun appel Keycloak (inchangé).
+- Tests : position du panneau au-dessus de la liste, libellé du bouton, messages sans résultat et fiches déjà archivées.
+
+---
+
 ### v1.55.0 — 2026-12-21
 
 #### Annuaire : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré
@@ -421,9 +432,9 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 #### Connexion FabHome par Keycloak (OIDC) et compte local de secours
 
 - FabHome se branche sur Keycloak : tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak. Keycloak gère seulement les comptes et mots de passe ; les profils à cases et les droits restent dans l'Annuaire de FabHome, rattachés en lecture seule par courriel (fiche et profil affichés, aucune modification des droits).
-- Carte « Connexion (Keycloak) » du lanceur : champ d'émetteur OIDC (issuer) prérempli avec l'adresse locale du serveur (http://<hôte>:<port>/realms/fabsuite), utilisable aujourd'hui sans DNS ni certificat publics, et bouton « Brancher les applications » qui enregistre l'émetteur et les clients FabHome, FabTrack et PretGo côté serveur, règle le frontendUrl du realm et les URL de retour de l'hôte local, puis écrit les environnements sans afficher ni journaliser le secret. Pour basculer vers https://keycloak.<domaine>/realms/fabsuite, ressaisir l'URL publique et recliquer : aucun code à modifier.
+- Carte « Connexion (Keycloak) » du lanceur : champ d'émetteur OIDC (issuer) prérempli avec l'adresse locale du serveur (http://<hôte>:<port>/realms/fabsuite), utilisable aujourd'hui sans DNS ni certificat publics, et bouton « Brancher FabHome » qui enregistre l'émetteur et le client côté serveur, règle le frontendUrl du realm et les URL de retour de l'hôte local, puis écrit l'environnement de FabHome sans afficher ni journaliser le secret. Pour basculer vers https://keycloak.<domaine>/realms/fabsuite, ressaisir l'URL publique et recliquer : aucun code à modifier.
 - En cas de panne de Keycloak, le compte local de secours de FabHome rouvre la page de connexion locale avec le bandeau « Mode secours » ; jamais un choix par défaut quand Keycloak répond. La déconnexion ne renvoie vers Keycloak qu'en mode SSO.
-- FabBoard et FabInventory ne sont pas branchés dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées.
+- Les quatre autres applications ne sont pas branchées dans cette étape ; leurs versions et leur mode local restent inchangés. Routes publiques inchangées.
 
 ---
 
@@ -532,9 +543,9 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabHome, actions des raccourcis, pages et widgets, applis de la Suite, services, profils et configuration classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
-- Aucune section « fonds » dans la page d'accès admin ; les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+- Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 
 ---
 

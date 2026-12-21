@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.55.1",
+      "date": "2026-12-21",
+      "title": "Annuaire : bouton d'archivage des fiches affichées visible au-dessus de la liste",
+      "notes": [
+        "Liste de l'Annuaire : dès que le filtre « contient » est actif, un panneau « Archivage groupé » apparaît juste au-dessus de la liste avec un bouton clair « Archiver les N fiches affichées » (ou « Archiver la fiche affichée »), le dialogue de confirmation et la fenêtre de mot de passe administrateur.",
+        "Sans fiche correspondante, la page l'indique clairement (« Aucune fiche à archiver ») ; si les fiches du filtre sont déjà archivées, elle le dit aussi. Sans filtre « contient », une aide indique comment afficher le bouton d'archivage.",
+        "Archivage seulement : aucune suppression définitive, aucun changement de droits et aucun appel Keycloak (inchangé).",
+        "Tests : position du panneau au-dessus de la liste, libellé du bouton, messages sans résultat et fiches déjà archivées."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.55.1"
+    },
+    {
       "version": "1.55.0",
       "date": "2026-12-21",
       "title": "Annuaire : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré",
