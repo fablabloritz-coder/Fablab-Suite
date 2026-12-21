@@ -116,7 +116,10 @@
             }
         };
         archiveForm.addEventListener('submit', function (event) {
-            if (event.defaultPrevented || archiveConfirmed) { return; }
+            // acces.js rejoue l'envoi natif (data-fs-acces-envoi) quand
+            // l'action est déjà déverrouillée : ne pas rouvrir la confirmation.
+            if (event.defaultPrevented || archiveConfirmed ||
+                    archiveForm.dataset.fsAccesEnvoi === '1') { return; }
             event.preventDefault();
             if (archiveDialog && typeof archiveDialog.showModal === 'function') {
                 archiveDialog.showModal();

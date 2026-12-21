@@ -111,31 +111,6 @@
                 {% if archive_count > 1 %}Archiver les {{ archive_count }} fiches affichées{% else %}Archiver la fiche affichée{% endif %}
             </button>
         </form>
-        <dialog class="ann-dialog" id="ann-archive-dialog"
-                aria-labelledby="ann-archive-dialog-titre">
-            <div class="ann-dialog-box">
-                <h2 id="ann-archive-dialog-titre">
-                    {% if archive_count > 1 %}Archiver les {{ archive_count }} fiches affichées ?{% else %}Archiver la fiche affichée ?{% endif %}
-                </h2>
-                <p>
-                    Vous allez archiver <strong>{{ archive_count }} fiche{{ 's' if archive_count > 1 else '' }} active{{ 's' if archive_count > 1 else '' }}</strong>
-                    dont le nom ou le prénom contient <code>{{ filters.contient }}</code>{% if filters.q or filters.type or filters.classe or filters.statut %},
-                    avec les autres filtres actifs{% endif %}.
-                </p>
-                <p>
-                    Elles passent au statut <strong>Archivé</strong> :
-                    <strong>aucune fiche n'est supprimée définitivement</strong>.
-                    Le compte Keycloak, le profil et les droits ne changent pas ;
-                    rien n'est envoyé à Keycloak.
-                </p>
-                <div class="ann-dialog-actions">
-                    <button type="button" class="btn btn-sm btn-outline-secondary"
-                            data-ann-archive-cancel>Annuler</button>
-                    <button type="button" class="btn btn-sm btn-danger"
-                            data-ann-archive-confirm>Confirmer l'archivage</button>
-                </div>
-            </div>
-        </dialog>
         {% elif humains %}
         <p>
             <i class="bi bi-info-circle" aria-hidden="true"></i>
@@ -152,6 +127,33 @@
         </p>
         {% endif %}
     </section>
+    {% if archive_count %}
+    <dialog class="ann-dialog" id="ann-archive-dialog"
+            aria-labelledby="ann-archive-dialog-titre">
+        <div class="ann-dialog-box">
+            <h2 id="ann-archive-dialog-titre">
+                {% if archive_count > 1 %}Archiver les {{ archive_count }} fiches affichées ?{% else %}Archiver la fiche affichée ?{% endif %}
+            </h2>
+            <p>
+                Vous allez archiver <strong>{{ archive_count }} fiche{{ 's' if archive_count > 1 else '' }} active{{ 's' if archive_count > 1 else '' }}</strong>
+                dont le nom ou le prénom contient <code>{{ filters.contient }}</code>{% if filters.q or filters.type or filters.classe or filters.statut %},
+                avec les autres filtres actifs{% endif %}.
+            </p>
+            <p>
+                Elles passent au statut <strong>Archivé</strong> :
+                <strong>aucune fiche n'est supprimée définitivement</strong>.
+                Le compte Keycloak, le profil et les droits ne changent pas ;
+                rien n'est envoyé à Keycloak.
+            </p>
+            <div class="ann-dialog-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        data-ann-archive-cancel>Annuler</button>
+                <button type="button" class="btn btn-sm btn-danger"
+                        data-ann-archive-confirm>Confirmer l'archivage</button>
+            </div>
+        </div>
+    </dialog>
+    {% endif %}
     {% else %}
     <p class="ann-archive-hint">
         <i class="bi bi-archive" aria-hidden="true"></i>
