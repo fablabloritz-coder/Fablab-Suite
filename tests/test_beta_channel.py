@@ -973,7 +973,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 64)
+        self.assertEqual(int(schema.group(1)), 65)
 
     def test_le_script_beta_suit_beta(self):
         script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")

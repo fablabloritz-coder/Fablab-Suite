@@ -603,6 +603,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
 
     def test_compte_unique_accepte_meme_sans_keycloak(self):
         backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "sso")
@@ -624,6 +625,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
 
     def test_un_seul_geste_lance_le_worker(self):
         backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "local")
@@ -691,6 +693,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
                     "FABSUITE_EXPOSITION": "local",
                     "FABSUITE_OIDC_ENABLED": "0",
                     "FABSUITE_DOMAINE": "",
+                    "FABSUITE_LOCAL_IP": "",
                 }
             ],
         )
@@ -1468,6 +1471,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
                     "FABSUITE_EXPOSITION": "domaine",
                     "FABSUITE_OIDC_ENABLED": "0",
                     "FABSUITE_DOMAINE": "beta.mawheart.fr",
+                    "FABSUITE_LOCAL_IP": "",
                 },
                 "beta",
             ),
@@ -1575,6 +1579,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
 
     def test_parcours_local_beta_sso_sans_domaine(self):
         backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
         etat = backend.beta_status()
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat

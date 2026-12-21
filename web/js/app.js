@@ -3705,6 +3705,21 @@ function renderSimpleSetup() {
       texte += " La configuration n'a pas pu être lue : vérifie l'interface avancée.";
       ko = true;
     }
+    const avertissementsPlan =
+      plan && plan.ok && Array.isArray(plan.avertissements)
+        ? plan.avertissements
+        : [];
+    if (avertissementsPlan.length) {
+      texte += " " + avertissementsPlan.join(" ");
+    }
+    const bloquantsPlan =
+      plan && plan.ok && Array.isArray(plan.controles)
+        ? plan.controles.filter(c => c.bloquant).map(c => c.message)
+        : [];
+    if (bloquantsPlan.length) {
+      texte += " " + bloquantsPlan.join(" ");
+      ko = true;
+    }
     note.textContent = texte;
     note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
   }

@@ -1025,7 +1025,7 @@ class EtatActionsTests(BaseTests):
         self.assertEqual(env.get("FABSUITE_LOCAL_IP"), "192.168.1.65")
         self.assertEqual(
             env.get("FABHOME_OIDC_REDIRECT_URL"),
-            "http://192.168.1.65:3001/oidc/callback",
+            "https://192.168.1.65:3443/oidc/callback",
         )
 
     def test_brancher_local_only_renvoie_vers_la_boucle_locale(self):

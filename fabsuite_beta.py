@@ -10,22 +10,18 @@ prepare l'environnement, les ports, les messages de refus et les URLs.
 import posixpath
 import secrets
 
+import fabsuite_modes as modes
+
 BETA_DIRNAME = "fablab-suite-beta"
 BETA_BRANCH = "beta"
 # Source du code beta : la branche `beta`, integration des PR. `main` reste
 # la version stable. Une beta en retard ou divergente est refusee avant toute
 # installation (voir ``refus``).
 BRANCHE_SOURCE = "beta"
-PORT_OFFSET = 100
+PORT_OFFSET = modes.PORT_OFFSET_BETA
 
-# Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
-STABLE_PORTS = {
-    "FABHOME_PORT": 3001,
-    "FABTRACK_PORT": 5555,
-    "PRETGO_PORT": 5000,
-    "FABBOARD_PORT": 5580,
-    "FABINVENTORY_PORT": 5590,
-}
+# Ports publies du stable (source unique : fabsuite_modes) ; la beta ajoute 100.
+STABLE_PORTS = dict(modes.PORTS_STABLES)
 
 # Chemins de donnees : cle du fichier d'environnement -> (dossier de l'app,
 # valeur par defaut relative a ce dossier). Le stable utilise les memes cles.
@@ -168,18 +164,7 @@ def _sans_quotes(valeur):
 
 def beta_ports(texte_env_stable):
     """Ports de la beta : valeur du stable + 100, ou defaut + 100."""
-    valeurs = parse_env(texte_env_stable)
-    ports = {}
-    for cle, defaut in STABLE_PORTS.items():
-        brut = str(valeurs.get(cle, "")).strip()
-        try:
-            base = int(brut)
-        except (TypeError, ValueError):
-            base = defaut
-        if base <= 0 or base + PORT_OFFSET > 65535:
-            base = defaut
-        ports[cle] = base + PORT_OFFSET
-    return ports
+    return modes.beta_ports_depuis_stable(parse_env(texte_env_stable))
 
 
 def beta_data_paths(dossier_beta):
@@ -194,23 +179,15 @@ def beta_data_paths(dossier_beta):
 def beta_urls(ports):
     """URLs Docker internes de la beta (les conteneurs beta entre eux)."""
     return {
-        "FABTRACK_URL": f"http://host.docker.internal:{ports['FABTRACK_PORT']}",
-        "PRETGO_URL": f"http://host.docker.internal:{ports['PRETGO_PORT']}",
-        "FABBOARD_URL": f"http://host.docker.internal:{ports['FABBOARD_PORT']}",
-        "FABINVENTORY_URL": f"http://host.docker.internal:{ports['FABINVENTORY_PORT']}",
+        f"{app['env_prefix']}_URL": f"http://host.docker.internal:{ports[app['port_key']]}"
+        for app in modes.APPS
+        if app["id"] != "fabhome"
     }
 
 
 def urls_navigateur(hote, ports):
     """URLs a ouvrir depuis le navigateur de l'operateur (beta seulement)."""
-    hote = (hote or "localhost").strip() or "localhost"
-    return {
-        "FabHome": f"http://{hote}:{ports['FABHOME_PORT']}",
-        "Fabtrack": f"http://{hote}:{ports['FABTRACK_PORT']}",
-        "PretGo": f"http://{hote}:{ports['PRETGO_PORT']}",
-        "FabBoard": f"http://{hote}:{ports['FABBOARD_PORT']}",
-        "FabInventory": f"http://{hote}:{ports['FABINVENTORY_PORT']}",
-    }
+    return modes.urls_navigateur(hote, ports)
 
 
 def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
