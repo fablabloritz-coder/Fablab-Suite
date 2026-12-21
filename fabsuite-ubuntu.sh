@@ -47,7 +47,7 @@ KEYCLOAK_REDIRECT_URL_ARG=""
 KEYCLOAK_APPS_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-20-keycloak-v49"
+HELPER_VERSION="2026-12-21-demarrage-v50"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -1701,6 +1701,51 @@ verifier_moteur_docker() {
   # Une seule ligne : le socket essaye, la cause probable et la marche a suivre.
   echo "ERROR: moteur Docker injoignable (socket ${socket}) : les ports ne sont pas en cause. Fix: FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock ./fabsuite-ubuntu.sh install (verifier : snap services docker)"
   return 1
+}
+
+# ─── Garde-fou au demarrage ───────────────────────────────────────────────
+#
+# Deux moteurs Docker (apt et snap) peuvent coexister. Au redemarrage, les
+# conteneurs de l'autre moteur qui portent le meme nom prennent les ports de
+# la suite avant ceux du bon moteur : le serveur sert alors de vieilles images
+# (FabBoard lent, erreurs 500).
+#
+# Avant tout demarrage, on retire les conteneurs homonymes de l'autre moteur
+# (leurs volumes et donnees restent en place), et on refuse de demarrer si un
+# port attendu est tenu par un conteneur etranger ou un autre programme.
+NOMS_CONTENEURS_SUITE="fabhome fabtrack pretgo fabboard fabinventory fabsuite-admin-agent"
+
+sockets_docker_autres() {
+  local cible hote
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+    hote="$(normaliser_socket_docker "$hote")"
+    [[ "$hote" == "$cible" ]] && continue
+    case "$hote" in
+      unix://*) [[ -S "${hote#unix://}" ]] || continue ;;
+    esac
+    printf '%s\n' "$hote"
+  done
+}
+
+conteneurs_public_port() {
+  local hote="$1" port="$2"
+  docker -H "$hote" ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null \
+    | awk -F'|' -v p="$port" '$2 ~ ("(^|[^0-9])" p "->") {print $1}' || true
+}
+
+nettoyer_homonymes_autres_moteurs() {
+  local hote nom
+  for hote in $(sockets_docker_autres); do
+    for nom in $NOMS_CONTENEURS_SUITE; do
+      if docker -H "$hote" ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$nom"; then
+        echo "[garde-fou] conteneur ${nom} present sur l'autre moteur ${hote} : suppression du doublon (volumes et donnees conserves)."
+        if ! docker -H "$hote" rm -f "$nom" >/dev/null 2>&1; then
+          echo "[garde-fou] ATTENTION: impossible de supprimer ${nom} du moteur ${hote}."
+        fi
+      fi
+    done
+  done
 }
 
 load_env() {
@@ -4231,8 +4276,32 @@ check_port_free() {
   fi
 
   # Check if the port is already in use by something other than this app's container.
-  local service
+  local service cible hote occupants nom
   service="$(service_name_for_app "$app")"
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+
+  # Un port tenu par un conteneur d'un autre moteur n'est jamais le bon :
+  # il servirait une ancienne image (doublon apt/snap).
+  for hote in $(sockets_docker_autres); do
+    occupants="$(conteneurs_public_port "$hote" "$port")"
+    if [[ -n "$occupants" ]]; then
+      echo "[garde-fou] ERROR: [$app] le port ${port} est tenu par le conteneur $(printf '%s' "$occupants" | tr '\n' ' ') sur l'autre moteur ${hote}."
+      echo "[garde-fou] ACTION: demarrage refuse pour ne pas servir une ancienne image. Retire ce conteneur de ${hote}, puis relance install ou update."
+      return 1
+    fi
+  done
+
+  # Sur le moteur de la suite, seul le conteneur de cette application peut
+  # publier le port attendu.
+  occupants="$(conteneurs_public_port "$cible" "$port")"
+  for nom in $occupants; do
+    if [[ "$nom" != "$service" ]]; then
+      echo "[garde-fou] ERROR: [$app] le port ${port} est tenu par le conteneur ${nom} sur ${cible}, pas par ${service}."
+      echo "[garde-fou] ACTION: demarrage refuse. Arrete ou retire ce conteneur etranger, puis relance install ou update."
+      return 1
+    fi
+  done
+
   local cid
   cid="$(docker ps -q -f "name=^/${service}$" 2>/dev/null || true)"
 
@@ -4935,6 +5004,7 @@ run_install() {
   # Un moteur injoignable ne doit pas produire cinq erreurs de ports.
   verifier_moteur_docker || exit 1
   acquire_operation_lock || exit 2
+  nettoyer_homonymes_autres_moteurs
   mkdir -p "$INSTALL_DIR"
 
   local failed=""
@@ -5059,6 +5129,8 @@ run_admin_agent() {
 
 run_start() {
   require_docker_compose
+  verifier_moteur_docker || exit 1
+  nettoyer_homonymes_autres_moteurs
   local failed=""
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -5088,6 +5160,8 @@ run_stop() {
 
 run_restart() {
   require_docker_compose
+  verifier_moteur_docker || exit 1
+  nettoyer_homonymes_autres_moteurs
   local failed=""
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -5195,7 +5269,9 @@ run_update_prebackup() {
 run_update() {
   require_cmd git
   require_docker_compose
+  verifier_moteur_docker || exit 1
   acquire_operation_lock || exit 2
+  nettoyer_homonymes_autres_moteurs
   mkdir -p "$INSTALL_DIR"
   ensure_comptoir_dir || echo "[update] ATTENTION: dossier comptoir non pret; la carte des postes restera vide."
 

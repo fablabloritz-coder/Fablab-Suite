@@ -9,6 +9,7 @@
 #   ./fabsuite_beta.sh preflight   etat du serveur (lignes beta_cle=valeur)
 #   ./fabsuite_beta.sh prepare     clone ou met a jour le code de beta
 #   ./fabsuite_beta.sh install     copie les donnees puis demarre la beta
+#   ./fabsuite_beta.sh start       redemarre la beta deja installee, sans copie
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
 #   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
 #   ./fabsuite_beta.sh repair-env  migre TRUSTED_PROXIES du .env beta (sans helper stable)
@@ -271,6 +272,82 @@ verifier_moteur_docker() {
   socket="$(socket_docker_vise)"
   echec "moteur Docker injoignable (socket ${socket}). Les ports ne sont pas en cause : aucun conteneur de la suite n'est visible par ce moteur. Nomme le moteur avec FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock, puis relance « Installer la beta »."
   return 1
+}
+
+# ─── Garde-fou au demarrage ───────────────────────────────────────────────
+#
+# Deux moteurs Docker (apt et snap) peuvent coexister. Un conteneur homonyme
+# de l'autre moteur (meme nom, autre socket) prendrait les ports de la beta au
+# redemarrage et servirait une ancienne image. Avant tout demarrage, on retire
+# ces doublons (volumes et donnees conserves) et on refuse un port tenu par un
+# conteneur etranger.
+NOMS_CONTENEURS_BETA="fabhome-beta fabtrack-beta pretgo-beta fabboard-beta fabinventory-beta fabsuite-admin-agent-beta"
+
+normaliser_socket_docker() {
+  local hote="${1:-}"
+  case "$hote" in
+    "") ;;
+    unix://*) printf '%s\n' "$hote" ;;
+    /*) printf 'unix://%s\n' "$hote" ;;
+    *) printf '%s\n' "$hote" ;;
+  esac
+}
+
+sockets_docker_autres() {
+  local cible hote
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+    hote="$(normaliser_socket_docker "$hote")"
+    [[ "$hote" == "$cible" ]] && continue
+    case "$hote" in
+      unix://*) [[ -S "${hote#unix://}" ]] || continue ;;
+    esac
+    printf '%s\n' "$hote"
+  done
+}
+
+conteneurs_public_port() {
+  local hote="$1" port="$2"
+  docker -H "$hote" ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null \
+    | awk -F'|' -v p="$port" '$2 ~ ("(^|[^0-9])" p "->") {print $1}' || true
+}
+
+nettoyer_homonymes_autres_moteurs() {
+  local hote nom
+  for hote in $(sockets_docker_autres); do
+    for nom in $NOMS_CONTENEURS_BETA; do
+      if docker -H "$hote" ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$nom"; then
+        log "garde-fou: conteneur ${nom} present sur l'autre moteur ${hote} : suppression du doublon (volumes et donnees conserves)."
+        if ! docker -H "$hote" rm -f "$nom" >/dev/null 2>&1; then
+          log "ATTENTION: impossible de supprimer ${nom} du moteur ${hote}."
+        fi
+      fi
+    done
+  done
+}
+
+verifier_ports_beta() {
+  local app port service occupants nom hote cible
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+  for app in "${APPS[@]}"; do
+    port="$(port_beta "$app")"
+    service="$(container_beta "$app")"
+    for hote in $(sockets_docker_autres); do
+      occupants="$(conteneurs_public_port "$hote" "$port")"
+      if [[ -n "$occupants" ]]; then
+        echec "garde-fou: le port ${port} de ${app} (beta) est tenu par le conteneur $(printf '%s' "$occupants" | tr '\n' ' ') sur l'autre moteur ${hote}. Demarrage refuse pour ne pas servir une ancienne image. Retire ce conteneur de ${hote}, puis relance « Installer la beta »."
+        return 2
+      fi
+    done
+    occupants="$(conteneurs_public_port "$cible" "$port")"
+    for nom in $occupants; do
+      if [[ "$nom" != "$service" ]]; then
+        echec "garde-fou: le port ${port} de ${app} (beta) est tenu par le conteneur ${nom} sur ${cible}, pas par ${service}. Demarrage refuse."
+        return 2
+      fi
+    done
+  done
+  return 0
 }
 
 # Sous-reseau du canal beta, par application : 10.83.21.0/24 a 10.83.25.0/24.
@@ -989,6 +1066,7 @@ cmd_repair_env() {
   fi
   migrer_trusted_proxies "$BETA_ENV" || return 2
   profil_securite_docker || return 2
+  nettoyer_homonymes_autres_moteurs
   if [[ "${MIGRATION_BETA:-0}" == "1" ]]; then
     # Le fichier corrige ne suffit pas : un conteneur deja lance garde
     # l'ancienne valeur. On redemarre ceux qui tournent, sans reconstruire.
@@ -1039,6 +1117,8 @@ cmd_install() {
 
   profil_securite_docker || return 2
   migrer_trusted_proxies "$BETA_ENV"
+  nettoyer_homonymes_autres_moteurs
+  verifier_ports_beta || return 2
   copier_donnees || return 2
   corriger_urls_fabhome
 
@@ -1060,6 +1140,35 @@ cmd_install() {
   for app in "${APPS[@]}"; do
     log "url: $app http://127.0.0.1:$(port_beta "$app")"
   done
+}
+
+# ─── start ────────────────────────────────────────────────────────────────
+#
+# Relance les cinq applications deja installees, sans copier les donnees ni
+# reconstruire les images. Utile apres un redemarrage ou une mise a jour du
+# compose beta.
+cmd_start() {
+  charger_stable
+  choisir_demon_suite
+  verifier_moteur_docker || return 2
+  refuser_si_pas_beta
+  if [[ ! -f "$BETA_ENV" || ! -d "$BETA_DIR/.git" ]]; then
+    echec "la beta n'est pas installee ($BETA_DIR ou $BETA_ENV absent). Relance « Installer la beta »."
+    return 2
+  fi
+  nettoyer_homonymes_autres_moteurs
+  verifier_ports_beta || return 2
+  local app
+  for app in "${APPS[@]}"; do
+    log "$app: docker compose up -d"
+    if ! compose_app "$app" up -d; then
+      echec "le service $app ne demarre pas (docker compose up). Les lignes [beta] du journal du GUI donnent la cause ; « Revenir au stable » arrete la beta."
+      return 3
+    fi
+  done
+  attendre_ports || return 4
+  demarrer_agent_beta
+  log "etat: actif"
 }
 
 # ─── stop ─────────────────────────────────────────────────────────────────
@@ -1137,6 +1246,7 @@ case "${1:-}" in
   preflight) cmd_preflight ;;
   prepare) cmd_prepare "${2:-}" ;;
   install) cmd_install ;;
+  start) cmd_start ;;
   stop) cmd_stop ;;
   backup) cmd_backup ;;
   repair-env) cmd_repair_env ;;

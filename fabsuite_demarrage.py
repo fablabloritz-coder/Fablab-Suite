@@ -1,0 +1,652 @@
+#!/usr/bin/env python3
+"""Contrôle de démarrage FabLab Suite.
+
+Vérifie, pour un canal (stable ou bêta), que chaque application :
+
+- a son port tenu par le bon moteur Docker (pas par un conteneur homonyme de
+  l'autre moteur, ni par un autre logiciel) ;
+- tourne dans le conteneur attendu ;
+- répond sur son port ;
+- sert la version du code installé dans son dossier.
+
+Le module est utilisable seul après un redémarrage :
+
+    python3 fabsuite_demarrage.py --env-file ~/fabsuite-installer/fabsuite-ubuntu.env
+    python3 fabsuite_demarrage.py --env-file ... --beta-env-file ~/fablab-suite-beta/.env
+    python3 fabsuite_demarrage.py --json --env-file ...
+
+Code de sortie : 0 si tout est vert, 1 si une application est bloquée
+(ancienne image, mauvais moteur, port occupé, version incorrecte, app absente),
+2 si l'appel est invalide.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+APPS = (
+    ("fabhome", "FabHome", "FABHOME_PORT", 3001, "FabHome/routes/__init__.py"),
+    ("fabtrack", "Fabtrack", "FABTRACK_PORT", 5555, "Fabtrack/routes/__init__.py"),
+    ("pretgo", "PretGo", "PRETGO_PORT", 5000, "PretGo/routes/__init__.py"),
+    ("fabboard", "FabBoard", "FABBOARD_PORT", 5580, "FabBoard/routes/__init__.py"),
+    (
+        "fabinventory",
+        "FabInventory",
+        "FABINVENTORY_PORT",
+        5590,
+        "FabInventory/FabInventory/app.py",
+    ),
+)
+
+SOCKETS_CANDIDATS = (
+    "unix:///run/snap.docker/docker.sock",
+    "unix:///var/snap/docker/current/run/docker.sock",
+    "unix:///var/run/docker.sock",
+    "unix:///run/docker.sock",
+)
+
+SOCKET_DEFAUT = "unix:///var/run/docker.sock"
+VERSION_RE = re.compile(r"""^APP_VERSION\s*=\s*["']([^"']+)["']""", re.MULTILINE)
+PORT_RE = re.compile(r"(?::|^|[,\s])(\d+)->")
+
+
+def parse_env(texte: str) -> dict[str, str]:
+    """Lit un fichier KEY=valeur sans l'exécuter."""
+    valeurs: dict[str, str] = {}
+    for ligne in (texte or "").splitlines():
+        ligne = ligne.strip()
+        if not ligne or ligne.startswith("#") or "=" not in ligne:
+            continue
+        cle, _, valeur = ligne.partition("=")
+        cle = cle.strip()
+        if cle.startswith("export "):
+            cle = cle[len("export "):].strip()
+        if not cle:
+            continue
+        valeur = valeur.strip()
+        if len(valeur) >= 2 and valeur[0] == valeur[-1] and valeur[0] in "\"'":
+            valeur = valeur[1:-1]
+        valeurs[cle] = valeur
+    return valeurs
+
+
+def lire_env(chemin: str) -> dict[str, str]:
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            return parse_env(flux.read())
+    except OSError:
+        return {}
+
+
+def resoudre_dossier_installation(env: dict[str, str], env_file: str) -> str:
+    """Dossier du code installé (INSTALL_DIR), avec $HOME et ~ développés."""
+    brut = str(env.get("INSTALL_DIR") or "").strip()
+    home = os.path.expanduser("~")
+    brut = brut.replace("${HOME}", home).replace("$HOME", home)
+    if brut == "~":
+        brut = home
+    elif brut.startswith("~/"):
+        brut = home + brut[1:]
+    if not brut:
+        brut = os.path.join(home, "fablab-suite")
+    if not os.path.isabs(brut):
+        brut = os.path.join(os.path.dirname(os.path.abspath(env_file)), brut)
+    return os.path.normpath(brut)
+
+
+def nom_conteneur(app_id: str, canal: str) -> str:
+    return f"{app_id}-beta" if canal == "beta" else app_id
+
+
+def nom_agent(canal: str) -> str:
+    return "fabsuite-admin-agent-beta" if canal == "beta" else "fabsuite-admin-agent"
+
+
+def port_app(env: dict[str, str], cle: str, defaut: int) -> int:
+    valeur = str(env.get(cle) or "").strip()
+    return int(valeur) if valeur.isdigit() and 0 < int(valeur) < 65536 else defaut
+
+
+def ports_publies(ports: str) -> list[int]:
+    return [int(p) for p in PORT_RE.findall(str(ports or ""))]
+
+
+def version_attendue(dossier: str, fichier: str) -> str:
+    """Version APP_VERSION du code installé, ou chaîne vide si illisible."""
+    chemin = os.path.join(dossier, fichier)
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            texte = flux.read()
+    except OSError:
+        return ""
+    trouve = VERSION_RE.search(texte)
+    return trouve.group(1).strip() if trouve else ""
+
+
+def _publie_port(conteneur: dict[str, Any], port: int) -> bool:
+    return port in ports_publies(str(conteneur.get("ports") or ""))
+
+
+def _analyse_app(
+    app_id: str,
+    label: str,
+    port: int,
+    canal: str,
+    moteur_cible: str,
+    conteneurs: list[dict[str, Any]],
+    http: dict[str, Any] | None,
+    attendue: str,
+) -> dict[str, Any]:
+    attendu = nom_conteneur(app_id, canal)
+    autres_moteurs = [
+        c
+        for c in conteneurs
+        if str(c.get("socket") or "") != moteur_cible
+        and (str(c.get("name") or "") == attendu)
+    ]
+    autres_sur_port = [
+        c
+        for c in conteneurs
+        if str(c.get("socket") or "") != moteur_cible
+        and _publie_port(c, port)
+        and str(c.get("state") or "").lower() == "running"
+    ]
+    cible = [
+        c
+        for c in conteneurs
+        if str(c.get("socket") or "") == moteur_cible
+        and str(c.get("name") or "") == attendu
+    ]
+    cible_conteneur = cible[0] if cible else None
+    cible_etat = str((cible_conteneur or {}).get("state") or "").lower()
+    sur_port_cible = [
+        c
+        for c in conteneurs
+        if str(c.get("socket") or "") == moteur_cible
+        and _publie_port(c, port)
+        and str(c.get("state") or "").lower() == "running"
+    ]
+
+    serveur = http or {}
+    servie = str(serveur.get("version") or "").strip()
+    hote_http = str(serveur.get("hote") or "").strip()
+    image = str((cible_conteneur or {}).get("image") or "")
+    resultat: dict[str, Any] = {
+        "app": app_id,
+        "label": label,
+        "port": port,
+        "container": attendu,
+        "state": "ok",
+        "cause": "",
+        "action": "",
+        "detail": "",
+        "served_version": servie,
+        "expected_version": attendue,
+        "engine": moteur_cible,
+        "image": image,
+        "http": bool(serveur.get("ok")),
+        "health": bool(serveur.get("health_ok")),
+    }
+
+    # 1. Un conteneur homonyme de l'autre moteur existe encore.
+    if autres_moteurs:
+        ancien = autres_moteurs[0]
+        socket_autre = str(ancien.get("socket") or "")
+        etat_ancien = str(ancien.get("state") or "").lower()
+        publie = _publie_port(ancien, port) and etat_ancien == "running"
+        if publie or autres_sur_port:
+            detail = (
+                f"Version servie : {servie or 'inconnue'} ; "
+                f"version attendue : {attendue or 'inconnue'}."
+            )
+            resultat.update(
+                state="blocked",
+                cause=(
+                    f"Une ancienne image a pris la place de {label} : le port "
+                    f"{port} est tenu par le conteneur {ancien.get('name')} du "
+                    f"moteur {socket_autre}, pas par le moteur de la suite "
+                    f"({moteur_cible})."
+                ),
+                action=(
+                    "Clique sur « Installer la suite » : le garde-fou retire le "
+                    "conteneur de l'autre moteur, puis relance les cinq "
+                    "applications avec les bonnes images."
+                ),
+                detail=detail,
+            )
+            return resultat
+        resultat.update(
+            state="attention",
+            cause=(
+                f"Un conteneur homonyme {ancien.get('name')} existe encore sur "
+                f"l'autre moteur {socket_autre}. Au prochain redémarrage, il "
+                f"peut reprendre le port {port} à la place de {label}."
+            ),
+            action=(
+                "Clique sur « Installer la suite » : le garde-fou supprime ce "
+                "doublon sans toucher aux données."
+            ),
+        )
+
+    # 1 bis. Un conteneur étranger de l'autre moteur publie déjà le port.
+    if autres_sur_port and not autres_moteurs:
+        premier = autres_sur_port[0]
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Le port {port} de {label} est tenu par le conteneur "
+                f"{premier.get('name')} du moteur {premier.get('socket')}, "
+                f"pas par le moteur de la suite ({moteur_cible})."
+            ),
+            action=(
+                "Clique sur « Installer la suite ». Si le conflit reste, ouvre "
+                "le mode avancé pour voir quel conteneur tient ce port."
+            ),
+        )
+        return resultat
+
+    # 2. Un autre conteneur du moteur cible publie le port.
+    intrus = [
+        c
+        for c in sur_port_cible
+        if str(c.get("name") or "") != attendu
+    ]
+    if intrus:
+        premier = intrus[0]
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Le port {port} de {label} est tenu par le conteneur "
+                f"{premier.get('name')} sur le moteur de la suite "
+                f"({moteur_cible}), pas par {attendu}."
+            ),
+            action=(
+                "Clique sur « Installer la suite ». Si le conflit reste, ouvre "
+                "le mode avancé pour voir quel conteneur tient ce port."
+            ),
+        )
+        return resultat
+
+    # 3. Le conteneur attendu manque ou n'est pas démarré.
+    if cible_conteneur is None:
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Le conteneur {attendu} est absent du moteur de la suite "
+                f"({moteur_cible}) : {label} ne tourne pas."
+            ),
+            action=(
+                "Clique sur « Installer la suite » pour redémarrer les cinq "
+                "applications sur le bon moteur."
+            ),
+        )
+        return resultat
+    if cible_etat != "running":
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Le conteneur {attendu} n'est pas démarré (état "
+                f"« {cible_etat or 'inconnu'} ») : {label} ne répond pas."
+            ),
+            action=(
+                "Clique sur « Installer la suite » pour relancer les "
+                "applications."
+            ),
+        )
+        return resultat
+    if not _publie_port(cible_conteneur, port):
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Le port {port} de {label} n'est pas publié par le conteneur "
+                f"{attendu} sur le moteur de la suite ({moteur_cible})."
+            ),
+            action=(
+                "Clique sur « Installer la suite » pour recréer le conteneur "
+                "avec le bon port."
+            ),
+        )
+        return resultat
+
+    # 4. L'application doit répondre sur son port.
+    if not serveur.get("ok"):
+        erreur = str(serveur.get("error") or "aucune réponse").strip()
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"{label} ne répond pas sur le port {port} ({hote_http or '127.0.0.1'} : "
+                f"{erreur})."
+            ),
+            action=(
+                "L'application est marquée en marche mais son port ne répond "
+                "pas. Clique sur « Installer la suite » ; si l'échec revient, "
+                "lis ses journaux dans « Espace & maintenance »."
+            ),
+        )
+        return resultat
+
+    # 5. La version servie doit être celle du code installé.
+    if attendue and servie and servie != attendue:
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"Une ancienne image a pris la place de {label} : le port "
+                f"{port} répond en version {servie}, alors que le code "
+                f"installé est en version {attendue}."
+            ),
+            action=(
+                "Clique sur « Installer la suite » pour reconstruire et "
+                "relancer les applications avec le code installé."
+            ),
+            detail=(
+                f"Conteneur {attendu}"
+                + (f", image {image}" if image else "")
+                + f", moteur {moteur_cible}."
+            ),
+        )
+        return resultat
+    if not attendue:
+        resultat.update(
+            state="attention",
+            cause=(
+                f"La version de référence de {label} est introuvable dans le "
+                "dossier installé : impossible de confirmer la version servie."
+            ),
+            action=(
+                "Vérifie que le dossier d'installation contient le code de "
+                "l'application, ou clique sur « Audit serveur »."
+            ),
+        )
+        return resultat
+
+    # 6. Le contrôle de santé doit aussi répondre.
+    if not serveur.get("health_ok"):
+        resultat.update(
+            state="blocked",
+            cause=(
+                f"{label} répond en version {servie or 'inconnue'}, mais son "
+                "contrôle de santé échoue sur le port "
+                f"{port}."
+            ),
+            action=(
+                "Clique sur « Installer la suite ». Si le contrôle échoue "
+                "encore, lis les journaux de l'application."
+            ),
+        )
+        return resultat
+
+    resultat["detail"] = (
+        f"{label} répond en version {servie} sur le port {port} "
+        f"(conteneur {attendu}, moteur {moteur_cible})."
+    )
+    return resultat
+
+
+def analyser_canal(
+    canal: str,
+    env: dict[str, str],
+    conteneurs: list[dict[str, Any]],
+    http: dict[str, dict[str, Any]],
+    dossier: str,
+) -> dict[str, Any]:
+    """Analyse pure d'un canal : contenants Docker, réponses HTTP et versions."""
+    moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    apps: list[dict[str, Any]] = []
+    for app_id, label, cle, defaut, fichier in APPS:
+        port = port_app(env, cle, defaut)
+        attendue = version_attendue(dossier, fichier)
+        apps.append(
+            _analyse_app(
+                app_id,
+                label,
+                port,
+                canal,
+                moteur_cible,
+                conteneurs,
+                http.get(app_id),
+                attendue,
+            )
+        )
+
+    bloques = [a for a in apps if a["state"] == "blocked"]
+    attentions = [a for a in apps if a["state"] == "attention"]
+    if bloques:
+        etat = "blocked"
+        resume = " ".join(
+            f"{a['cause']}" for a in bloques[:2]
+        )
+        if len(bloques) > 2:
+            resume += f" ({len(bloques) - 2} autre(s) application(s) bloquée(s).)"
+    elif attentions:
+        etat = "attention"
+        resume = " ".join(a["cause"] for a in attentions[:2])
+    else:
+        etat = "ok"
+        nom = "bêta" if canal == "beta" else "stable"
+        resume = (
+            f"Les cinq applications {nom} répondent avec la bonne version "
+            "sur le bon moteur Docker."
+        )
+    return {
+        "name": canal,
+        "install_dir": dossier,
+        "engine": moteur_cible,
+        "state": etat,
+        "summary": resume,
+        "apps": apps,
+    }
+
+
+def _lire_conteneurs(moteur: str, timeout: float) -> list[dict[str, Any]] | None:
+    """Conteneurs d'un moteur Docker, ou None si le moteur ne répond pas."""
+    commande = ["docker", "-H", moteur, "ps", "-a", "--format", "{{json .}}"]
+    try:
+        process = subprocess.run(
+            commande, capture_output=True, text=True, timeout=timeout
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if process.returncode != 0:
+        return None
+    conteneurs: list[dict[str, Any]] = []
+    for ligne in (process.stdout or "").splitlines():
+        ligne = ligne.strip()
+        if not ligne.startswith("{"):
+            continue
+        try:
+            element = json.loads(ligne)
+        except ValueError:
+            continue
+        if not isinstance(element, dict):
+            continue
+        conteneurs.append(
+            {
+                "socket": moteur,
+                "name": str(element.get("Names") or "").lstrip("/"),
+                "state": str(element.get("State") or ""),
+                "status": str(element.get("Status") or ""),
+                "ports": str(element.get("Ports") or ""),
+                "image": str(element.get("Image") or ""),
+            }
+        )
+    return conteneurs
+
+
+def collecter_conteneurs(moteur_cible: str, timeout: float = 8.0) -> list[dict[str, Any]]:
+    sockets: list[str] = [moteur_cible]
+    for candidat in SOCKETS_CANDIDATS:
+        if candidat not in sockets:
+            sockets.append(candidat)
+    conteneurs: list[dict[str, Any]] = []
+    for socket in sockets:
+        if socket.startswith("unix://") and socket != moteur_cible:
+            if not os.path.exists(socket[len("unix://"):]):
+                continue
+        trouves = _lire_conteneurs(socket, timeout)
+        if trouves:
+            conteneurs.extend(trouves)
+    return conteneurs
+
+
+def _get_json(url: str, timeout: float) -> tuple[bool, Any, str]:
+    demande = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(demande, timeout=timeout) as reponse:
+            code = getattr(reponse, "status", 200)
+            corps = reponse.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as erreur:
+        return False, None, f"HTTP {erreur.code}"
+    except (urllib.error.URLError, OSError, TimeoutError) as erreur:
+        return False, None, str(getattr(erreur, "reason", erreur))
+    if code >= 400:
+        return False, None, f"HTTP {code}"
+    try:
+        return True, json.loads(corps), ""
+    except ValueError:
+        return False, None, "réponse illisible"
+
+
+def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict[str, Any]]:
+    resultats: dict[str, dict[str, Any]] = {}
+    for app_id, _label, cle, defaut, _fichier in APPS:
+        port = port_app(env, cle, defaut)
+        resultat: dict[str, Any] = {
+            "ok": False,
+            "version": "",
+            "hote": f"127.0.0.1:{port}",
+            "health_ok": False,
+            "error": "",
+        }
+        ok, manifeste, erreur = _get_json(
+            f"http://127.0.0.1:{port}/api/fabsuite/manifest", timeout
+        )
+        if not ok or not isinstance(manifeste, dict):
+            resultat["error"] = erreur or "manifeste illisible"
+            resultats[app_id] = resultat
+            continue
+        resultat["ok"] = True
+        resultat["version"] = str(manifeste.get("version") or "").strip()
+        ok_sante, sante, _erreur_sante = _get_json(
+            f"http://127.0.0.1:{port}/api/fabsuite/health", timeout
+        )
+        resultat["health_ok"] = bool(
+            ok_sante
+            and isinstance(sante, dict)
+            and str(sante.get("status") or "").lower() == "ok"
+        )
+        resultats[app_id] = resultat
+    return resultats
+
+
+def verifier_canal(
+    env_file: str, canal: str | None = None, timeout: float = 4.0
+) -> dict[str, Any]:
+    env = lire_env(env_file)
+    dossier = resoudre_dossier_installation(env, env_file)
+    if not canal:
+        canal = "beta" if str(env.get("FABSUITE_CHANNEL") or "").lower() == "beta" else "stable"
+    moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    conteneurs = collecter_conteneurs(moteur_cible)
+    http = interroger_apps(env, timeout)
+    rapport = analyser_canal(canal, env, conteneurs, http, dossier)
+    rapport["env_file"] = env_file
+    return rapport
+
+
+def rapport_complet(
+    env_file: str, beta_env_file: str = "", timeout: float = 4.0
+) -> dict[str, Any]:
+    canaux = [verifier_canal(env_file, None, timeout)]
+    if beta_env_file and os.path.isfile(beta_env_file):
+        canaux.append(verifier_canal(beta_env_file, "beta", timeout))
+    bloques = [c for c in canaux if c["state"] == "blocked"]
+    attentions = [c for c in canaux if c["state"] == "attention"]
+    if bloques:
+        etat = "blocked"
+        resume = " ".join(c["summary"] for c in bloques)
+    elif attentions:
+        etat = "attention"
+        resume = " ".join(c["summary"] for c in attentions)
+    else:
+        etat = "ok"
+        resume = "Démarrage correct : les applications attendues répondent avec la bonne version sur le bon moteur Docker."
+    return {
+        "state": etat,
+        "summary": resume,
+        "channels": canaux,
+    }
+
+
+def texte_francais(rapport: dict[str, Any]) -> str:
+    lignes = [f"Démarrage : {rapport.get('summary', '')}"]
+    for canal in rapport.get("channels") or []:
+        lignes.append("")
+        lignes.append(
+            f"[{canal.get('name', '?')}] {canal.get('summary', '')} "
+            f"(moteur {canal.get('engine', '?')}, code {canal.get('install_dir', '?')})"
+        )
+        for app in canal.get("apps") or []:
+            marque = {"ok": "OK", "attention": "ATTENTION", "blocked": "BLOQUE"}.get(
+                app.get("state"), str(app.get("state"))
+            )
+            lignes.append(
+                f"  {marque:9} {app.get('label')} port {app.get('port')} : "
+                f"servie {app.get('served_version') or '?'} / attendue "
+                f"{app.get('expected_version') or '?'}"
+            )
+            if app.get("cause"):
+                lignes.append(f"            {app['cause']}")
+            if app.get("detail"):
+                lignes.append(f"            {app['detail']}")
+            if app.get("action"):
+                lignes.append(f"            Action : {app['action']}")
+    return "\n".join(lignes)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parseur = argparse.ArgumentParser(
+        description="Contrôle de démarrage FabLab Suite (ports, moteur, versions)."
+    )
+    parseur.add_argument(
+        "--env-file",
+        required=True,
+        help="Fichier d'environnement du canal principal (stable ou bêta).",
+    )
+    parseur.add_argument(
+        "--beta-env-file",
+        default="",
+        help="Fichier d'environnement de la bêta, pour la vérifier aussi.",
+    )
+    parseur.add_argument("--json", action="store_true", help="Sortie JSON.")
+    parseur.add_argument(
+        "--timeout",
+        type=float,
+        default=4.0,
+        help="Délai HTTP et Docker par appel (secondes).",
+    )
+    args = parseur.parse_args(argv)
+    if not os.path.isfile(args.env_file):
+        message = f"Fichier d'environnement introuvable : {args.env_file}"
+        if args.json:
+            print(json.dumps({"state": "blocked", "summary": message, "channels": []}))
+        else:
+            print(f"ERREUR: {message}")
+        return 1
+    rapport = rapport_complet(args.env_file, args.beta_env_file, args.timeout)
+    if args.json:
+        print(json.dumps(rapport, ensure_ascii=False))
+    else:
+        print(texte_francais(rapport))
+    return 0 if rapport["state"] == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -410,7 +410,7 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # Libelle "beta" accentue construit par code : le script reste ASCII pur,
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
-$cacheSchemaVersion = 62
+$cacheSchemaVersion = 63
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -423,6 +423,7 @@ $requiredFiles = @(
     "fabsuite-ubuntu.sh",
     "suite_backup.py",
     "suite_entretien.py",
+    "fabsuite_demarrage.py",
     "suite_admin.py",
     "fabsuite_keycloak.py",
     "keycloak/docker-compose.keycloak.yml",

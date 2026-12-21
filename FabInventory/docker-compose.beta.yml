@@ -9,6 +9,9 @@
 services:
   fabinventory:
     container_name: fabinventory-beta
+    # La beta redemarre avec le serveur, meme si le conteneur a ete arrete
+    # proprement avant le redemarrage (contrairement a unless-stopped).
+    restart: always
     environment:
       FABSUITE_CHANNEL: beta
 

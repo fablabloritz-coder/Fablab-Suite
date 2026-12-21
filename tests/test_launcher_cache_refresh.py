@@ -152,7 +152,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         )
 
     def test_presence_pwsh_et_script(self):
-        self.assertIn("$cacheSchemaVersion = 62", self.script_text)
+        self.assertIn("$cacheSchemaVersion = 63", self.script_text)
         self.assertIn("[switch]$RefreshOnly", self.script_text)
         self.assertIn("if ($RefreshOnly)", self.script_text)
 

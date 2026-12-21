@@ -960,6 +960,98 @@ MEMORY_LIMIT_VARS = {
 }
 
 
+def _check_demarrage(
+    rapport: dict[str, Any] | None, erreur: str = ""
+) -> dict[str, Any] | None:
+    """Contrôle de démarrage : ports/moteur/versions des cinq applications.
+
+    `rapport` vient de `fabsuite_demarrage.py` (ou du contrôle distant). `None`
+    sans erreur signifie que l'appelant ne fournit pas ce contrôle : aucun
+    ligne n'est ajoutée, pour ne pas casser les anciens appels.
+    """
+    if rapport is None and not erreur:
+        return None
+    libelle = "Démarrage (ports, moteur, versions)"
+    if erreur or not isinstance(rapport, dict):
+        return _check(
+            "demarrage",
+            libelle,
+            "attention",
+            cause=(
+                "Le contrôle de démarrage n'a pas pu être lu : "
+                f"{erreur or 'réponse illisible'}."
+            ),
+            action=(
+                "Clique sur « Rafraîchir l'état ». Si le message revient, "
+                "clique sur « ↑ Upload fichiers » puis relance le contrôle."
+            ),
+        )
+    etat = str(rapport.get("state") or "ok")
+    resume = str(rapport.get("summary") or "").strip()
+    if etat == "ok":
+        return _check(
+            "demarrage",
+            libelle,
+            "ok",
+            detail=resume or "Les applications répondent avec la bonne version sur le bon moteur.",
+        )
+
+    causes: list[str] = []
+    details: list[str] = []
+    for canal in rapport.get("channels") or []:
+        if not isinstance(canal, dict):
+            continue
+        nom = str(canal.get("name") or "")
+        for app in canal.get("apps") or []:
+            if not isinstance(app, dict):
+                continue
+            if str(app.get("state") or "") not in ("blocked", "attention"):
+                continue
+            cause_app = str(app.get("cause") or "").strip()
+            if cause_app and cause_app not in causes:
+                causes.append(cause_app)
+            detail_app = str(app.get("detail") or "").strip()
+            if detail_app:
+                prefixe = f"[{nom}] " if nom == "beta" else ""
+                ligne = f"{prefixe}{app.get('label')} : {detail_app}"
+                if ligne not in details:
+                    details.append(ligne)
+    cause = resume or (causes[0] if causes else "Le contrôle de démarrage a signalé un problème.")
+    detail = "\n".join(details) or "\n".join(causes[1:])
+    if etat == "attention":
+        return _check(
+            "demarrage",
+            libelle,
+            "attention",
+            cause=cause,
+            action=(
+                "Clique sur « Installer la suite » pour retirer un doublon ou "
+                "relancer les applications sur le bon moteur."
+            ),
+            detail=detail,
+            buttons=[
+                _button("install", "Installer la suite"),
+                _button("audit", "Audit serveur"),
+            ],
+        )
+    return _check(
+        "demarrage",
+        libelle,
+        "blocked",
+        cause=cause,
+        action=(
+            "Une application ne répond pas avec la bonne version sur le bon "
+            "moteur. Clique sur « Installer la suite » : le garde-fou retire "
+            "l'ancien conteneur de l'autre moteur et relance les applications."
+        ),
+        detail=detail,
+        buttons=[
+            _button("install", "Installer la suite"),
+            _button("audit", "Audit serveur"),
+        ],
+    )
+
+
 def _restart_check(ident, label, nom, *, cause, action):
     """Controle bloquant d'un conteneur arrete, avec le bouton Redémarrer."""
     return _check(
@@ -1538,6 +1630,8 @@ def build_health_report(
     env_error: str = "",
     containers: list[dict[str, Any]] | None = None,
     containers_error: str = "",
+    demarrage: dict[str, Any] | None = None,
+    demarrage_error: str = "",
     backup: dict[str, Any] | None = None,
     offsite: dict[str, Any] | None = None,
     backup_timer: dict[str, Any] | None = None,
@@ -1587,6 +1681,9 @@ def build_health_report(
     )
     checks.append(_check_notify(notify, env_file))
     checks.extend(_check_containers(containers, containers_error))
+    controle_demarrage = _check_demarrage(demarrage, demarrage_error)
+    if controle_demarrage is not None:
+        checks.append(controle_demarrage)
 
     # Si Docker n'a pas repondu, ne pas ajouter « PretGo ne tourne pas » : le
     # vrai probleme est deja affiche par le contrôle Conteneurs.

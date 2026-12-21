@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-21 — Garde-fou des deux moteurs Docker, bêta qui redémarre, contrôle de démarrage (helper v50, cache lanceur 63 ; versions apps inchangées)
+
+**Objectif** : sur `servlefchr`, deux moteurs Docker (apt et snap) pouvaient servir de vieilles images après un redémarrage ; la bêta ne repartait pas seule ; un contrôle devait signaler clairement une ancienne image.
+
+**Fait**
+- `fabsuite-ubuntu.sh` (helper v50) et `fabsuite_beta.sh` : avant `install`, `update`, `start` et `restart` (et `install`, `start`, `repair-env` pour la bêta), `nettoyer_homonymes_autres_moteurs` retire des autres sockets les conteneurs homonymes (noms exacts du canal, volumes et données conservés). `check_port_free` et `verifier_ports_beta` refusent un port tenu par un conteneur d'un autre moteur, par un conteneur étranger du bon moteur ou par un autre programme. Ces contrôles se déclenchent automatiquement depuis les boutons du GUI (aucun terminal requis).
+- Bêta : les cinq `docker-compose.beta.yml` forcent `restart: always` pour que les cinq conteneurs repartent avec le serveur, comme la stable ; nouvelle action `fabsuite_beta.sh start` (relance sans copie ni build) pour les opérations et les tests.
+- `fabsuite_demarrage.py` (module autonome + CLI) : vérifie pour stable et bêta que chaque port est tenu par le bon moteur/conteneur, que chaque app répond (`/api/fabsuite/manifest` et `/api/fabsuite/health`) et que la version servie correspond à `APP_VERSION` du code installé. Messages français simples, dont « Une ancienne image a pris la place de … » avec versions servie/attendue et moteur fautif ; code 0 si tout est vert, 1 sinon.
+- Centre de santé : contrôle « Démarrage (ports, moteur, versions) » ajouté (`fabsuite_health.py::_check_demarrage`), alimenté par `fabsuite_demarrage.py` lancé en lecture seule via SSH (`fabsuite_ssh_gui.py::_health_demarrage`) ; boutons « Installer la suite » et « Audit serveur ». Le module est envoyé par `_ensure_remote_helper_ready` et ajouté aux fichiers installateur + cache lanceur (`run_fabsuite_ssh.ps1`, schéma 63).
+- Tests : `tests/test_demarrage.py` (18 tests) et mise à jour des tests de santé, de cache lanceur et de canal bêta.
+
+**Vérifié**
+- `tests/test_demarrage.py` : 18 OK ; `test_health_center` OK hors test shell préexistant WSL sans distribution ; `ruff check` OK ; `bash -n` sur les deux scripts OK ; `test_launcher_cache_modules` et `test_launcher_cache_refresh` OK.
+- Sur `servlefchr` (lecture seule, copie temporaire du module) : `fabsuite_demarrage.py` déclare stable et bêta correctes — stable FabHome 1.45.5, Fabtrack 2.30.0, PretGo 1.38.5, FabBoard 3.30.0, FabInventory 2.23.5 sur les ports 3001/5555/5000/5580/5590 ; bêta FabHome 1.53.0, Fabtrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 sur 3101/5655/5100/5680/5690 ; toutes sur `unix:///run/snap.docker/docker.sock`, code de sortie 0.
+- Sur `servlefchr`, test fonctionnel avec faux `docker` et sockets UNIX temporaires : la bêta retire `fabhome-beta` de l'autre moteur puis démarre ; un conteneur `intrus` sur le port 5100 est refusé (code 2) ; le helper stable refuse de démarrer FabHome quand `intrus` tient 13001 et retire les doublons de l'autre moteur.
+
+**Limites**
+- Le redémarrage réel de `servlefchr` (reboot) n'a pas pu être déclenché sans droits root : `restart: always` est posé et vérifié par lecture de configuration, le test après reboot reste à faire par Steven.
+- Les tests racine qui lancent `bash` sous Windows échouent ici (relais WSL sans distribution), limite d'environnement déjà connue.
+
+**Prochaine action** : Steven lance `sudo reboot` sur `servlefchr`, puis vérifie avec `python3 ~/fabsuite-installer/fabsuite_demarrage.py --env-file ~/fabsuite-installer/fabsuite-ubuntu.env --beta-env-file ~/fablab-suite-beta/.env` que les cinq apps stable et les cinq apps bêta répondent avec la bonne version.
+
 ## 2026-12-20 — Finitions SSO : Console Keycloak admin, retour après déconnexion, Keycloak en français (FabHome 1.53.0, FabTrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 ; interface et helper inchangés)
 
 **Objectif** : trois finitions demandées par Steven après l'essai de la console Keycloak, sur `beta` uniquement : raccourci admin vers la console dans FabHome, retour automatique dans l'application après déconnexion, et Keycloak en français par défaut.

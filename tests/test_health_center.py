@@ -537,6 +537,16 @@ class HealthBackendTest(unittest.TestCase):
             )
         if "api/suite/apps" in command:
             return 0, json.dumps(_apps_sains())
+        if "fabsuite_demarrage.py" in command and "--json" in command:
+            return 0, json.dumps(
+                {
+                    "state": "ok",
+                    "summary": "Les cinq applications répondent avec la bonne version.",
+                    "channels": [],
+                }
+            )
+        if "fabsuite_demarrage.py" in command and "test -r" in command:
+            return 0, "ok\n"
         if "docker logs" in command:
             return 0, "aucun refus"
         if "docker exec" in command:

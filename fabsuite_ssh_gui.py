@@ -3377,6 +3377,7 @@ class FabSuiteBackend:
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
+            self._resolve_local_installer_file("fabsuite_demarrage.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
@@ -3805,6 +3806,26 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             + "\n".join(actions)
         )
 
+    def _ensure_remote_demarrage_module(self, remote_dir):
+        """Envoie fabsuite_demarrage.py s'il manque sur le serveur."""
+        module = f"{str(remote_dir).rstrip('/')}/fabsuite_demarrage.py"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._upload_module(
+            "fabsuite_demarrage.py", module, "Contrôle de démarrage"
+        )
+        return module
+
     def _ensure_remote_backup_module(self, remote_dir):
         """Envoie suite_backup.py s'il manque, ou repare une copie illisible."""
         etat = self._remote_helper_state(remote_dir)
@@ -4029,6 +4050,13 @@ fi
             raise
         except Exception as exc:
             self._log(f"Compat APPS ignoree (env non modifiable): {exc}")
+
+        try:
+            self._ensure_remote_demarrage_module(remote_dir)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            self._log(f"Contrôle de démarrage non envoyé : {exc}")
 
         etat = self._remote_helper_state(remote_dir)
         if not self._helper_state_ready(etat):
@@ -11120,6 +11148,56 @@ exit 0
             )
         return conteneurs, ""
 
+    def _health_demarrage(self, env_path):
+        """Contrôle de démarrage (ports, moteur, versions) sans écriture.
+
+        Le script `fabsuite_demarrage.py` est envoyé par `_ensure_remote_helper_ready`.
+        Ici, une simple lecture : s'il manque, le contrôle est signalé sans
+        téléverser quoi que ce soit pendant un rafraîchissement de santé.
+        """
+        try:
+            remote_dir = self._resolve_remote_dir()
+        except Exception as exc:
+            return None, f"dossier distant illisible ({exc})"
+        module = f"{str(remote_dir).rstrip('/')}/fabsuite_demarrage.py"
+        code, sortie = self._exec_remote_capture(
+            f"test -r {shlex.quote(module)} && echo ok",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code != 0 or "ok" not in (sortie or ""):
+            return None, (
+                "module fabsuite_demarrage.py absent ou illisible sur le "
+                "serveur. Clique sur « ↑ Upload fichiers » puis relance."
+            )
+        dossier = str(env_path).replace("\\", "/").rsplit("/", 1)[0]
+        home = dossier.rsplit("/", 1)[0] if "/" in dossier else ""
+        beta_env = f"{home}/fablab-suite-beta/.env" if home else ""
+        commande = (
+            f"python3 {shlex.quote(module)} --json --timeout 4 "
+            f"--env-file {shlex.quote(env_path)}"
+        )
+        if beta_env:
+            commande += f" --beta-env-file {shlex.quote(beta_env)}"
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=60, log_output=False
+        )
+        rapport = None
+        for ligne in reversed((sortie or "").splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                element = json.loads(ligne)
+            except ValueError:
+                continue
+            if isinstance(element, dict):
+                rapport = element
+                break
+        if rapport is None or code not in (0, 1):
+            return None, (sortie or f"lecture impossible (code {code})").strip()[:200]
+        return rapport, ""
+
     def _health_timer(self, action, prefixe):
         """Lit un timer sans `_ensure_remote_helper_ready` (aucun upload)."""
         code, sortie = self._exec_remote_capture(
@@ -13089,6 +13167,7 @@ exit 0
             apps, apps_error = self._health_apps(env_text)
             pretgo_logs = self._health_pretgo_logs(conteneurs)
             icons, icon_error = self._health_icons(conteneurs)
+            demarrage, demarrage_erreur = self._health_demarrage(env_path)
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
         except NonConnecte as exc:
@@ -13104,6 +13183,8 @@ exit 0
             env_error=env_error,
             containers=conteneurs,
             containers_error=conteneurs_erreur,
+            demarrage=demarrage,
+            demarrage_error=demarrage_erreur,
             backup=backup,
             backup_timer=backup_timer,
             verify_timer=verify_timer,
