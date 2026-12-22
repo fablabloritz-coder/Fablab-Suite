@@ -137,9 +137,9 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
   bouton direct, sans message technique « h-XXXX requis ».
 - **Adresse de FabHome** : déduite des variables de la Suite, aucune adresse en
   dur dans le code : `FABHOME_URL` si renseignée (le Compose racine la fixe par
-  défaut au service `fabhome`), sinon l'origine de `FABHOME_OIDC_REDIRECT_URL`,
-  `FABSUITE_LOCAL_IP` + `FABHOME_PORT`, puis `host.docker.internal` +
-  `FABHOME_PORT` dans Docker.
+  défaut au service `fabhome`), sinon l'origine de `FABHOME_OIDC_REDIRECT_URL`.
+  Si un déploiement fournit `FABSUITE_LOCAL_IP` et `FABHOME_PORT`, ils servent
+  aussi de repli.
 - **Sécurité** : l'API FabHome accepte la session administrateur habituelle ou
   le jeton partagé `PRETGO_API_TOKEN` (en-tête `X-FabSuite-Token` ou
   `Authorization: Bearer`) pour ce seul appel serveur à serveur. Sans jeton
