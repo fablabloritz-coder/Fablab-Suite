@@ -22,10 +22,12 @@ class ConsoleFermetureStatiqueTests(unittest.TestCase):
         cls.gui = (ROOT / "fabsuite_ssh_gui.py").read_text(encoding="utf-8")
 
     def test_meme_verrou_des_deux_cotes(self):
+        import fabsuite_modes as modes
+        import fabsuite_ssh_gui as gui
+
         self.assertIn(r'$guiMutexName = "Local\FabLabSuiteGui"', self.script)
-        self.assertIn(
-            'GUI_INSTANCE_MUTEX_NAME = r"Local\\FabLabSuiteGui"', self.gui
-        )
+        self.assertEqual(modes.GUI_MUTEX_NAME, r"Local\FabLabSuiteGui")
+        self.assertEqual(gui.GUI_INSTANCE_MUTEX_NAME, modes.GUI_MUTEX_NAME)
 
     def test_powershell_verifie_le_gui_deja_ouvert(self):
         self.assertIn("function Test-GuiDejaOuvert", self.script)

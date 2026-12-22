@@ -120,6 +120,42 @@ SOCKETS_DOCKER = (
 )
 SOCKET_DOCKER_DEFAUT = "unix:///var/run/docker.sock"
 
+# Identifiants techniques du poste, du serveur et du lanceur Windows : un seul
+# endroit a changer, verifie par les tests de synchronisation du GUI.
+GUI_MUTEX_NAME = r"Local\FabLabSuiteGui"
+DOSSIER_CACHE_LANCEUR = "FabSuite"
+SOUS_DOSSIER_CACHE_GUI = "ssh-gui"
+DOSSIER_ICONE_LOCAL = "FabLabSuite"
+MANIFESTE_CACHE_LANCEUR = "cache-manifest.json"
+FICHIER_CONFIG_GUI = ".fabsuite_ssh_gui.json"
+FICHIER_INDEX_WEB = "web/index.html"
+FICHIER_APP_JS = "web/js/app.js"
+RACCOURCI_BUREAU_NOM = "FabLab Suite.lnk"
+ICONE_FABSUITE_NOM = "fabsuite.ico"
+CLE_SSH_NOM = "fabsuite_ed25519"
+DOSSIER_BACKUP_HORS_SITE = "backup-fabsuite"
+HEURE_COPIE_HORS_SITE_DEFAUT = "12:30"
+CHEMIN_CERT_LOCAL = "/etc/caddy/custom/cert.pem"
+CHEMIN_KEY_LOCAL = "/etc/caddy/custom/key.pem"
+SCRIPT_COMPTOIR_ADMIN = "comptoir_admin.py"
+DOSSIER_COMPTOIR = "comptoir"
+CHEMIN_ACTIVATION_POSTE = "/fabsuite/poste/activer?poste="
+PORT_HTTP_DEFAUT = 80
+PORT_HTTPS_DEFAUT = 443
+ENV_LOCAL_WORKSPACE = "FABSUITE_LOCAL_WORKSPACE"
+ENV_LAUNCH_CHANNEL = "FABSUITE_LAUNCH_CHANNEL"
+ENV_LAUNCH_SOURCE = "FABSUITE_LAUNCH_SOURCE"
+ENV_LAUNCH_VERSION = "FABSUITE_LAUNCH_VERSION"
+ENV_LAUNCH_LOCAL_IGNORED = "FABSUITE_LAUNCH_LOCAL_IGNORED"
+ENV_COMPTOIR_DIR = "FABSUITE_COMPTOIR_DIR"
+ENV_UPDATE_ALLOW_UNVERIFIED_BACKUP = "FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP"
+ENV_TLS_CERT_FILE = "TLS_CERT_FILE"
+ENV_TLS_KEY_FILE = "TLS_KEY_FILE"
+ENV_TLS_HTTP_PORT = "TLS_HTTP_PORT"
+ENV_TLS_HTTPS_PORT = "TLS_HTTPS_PORT"
+# Marqueur commun des cinq comptes de secours (voir suite_admin.py).
+SUITE_ADMIN_CAPACITES = "compte-secours-v2"
+
 # Registre unique des cinq applications. Les libelles ``label`` sont ceux
 # affiches a un humain dans le GUI et la bascule (FabTrack partout) ;
 # ``dossier`` garde le nom technique du dossier du depot, jamais affiche.

@@ -352,7 +352,7 @@
           <p class="simple-domain-error d-none" id="simpleDomaineErreur" role="alert"></p>
           <details class="simple-domain-more d-none" id="simpleDomaineAideBeta">
             <summary>DNS et certificat pour la bêta</summary>
-            <p>Pour <strong>beta.mawheart.fr</strong>, crée un enregistrement DNS <code>*.beta.mawheart.fr</code> (ou les cinq noms) vers l'IP publique, puis cinq routes dans NPM vers les ports 3101, 5655, 5100, 5680 et 5690. Le domaine stable et ses routes ne changent pas.</p>
+            <p>Pour <strong>beta.mawheart.fr</strong>, crée un enregistrement DNS <code>*.beta.mawheart.fr</code> (ou les cinq noms) vers l'IP publique, puis cinq routes dans NPM vers les ports <span id="simpleDomainePortsBeta">3101, 5655, 5100, 5680 et 5690</span>. Le domaine stable et ses routes ne changent pas.</p>
           </details>
         </div>
 
@@ -996,7 +996,7 @@
               <span class="badge maintenance-badge" id="betaStateBadge">NON LU</span>
             </div>
             <div class="card-body py-2 px-2">
-              <p class="small text-muted mb-2">La b&ecirc;ta vit dans <span class="maintenance-mono">$HOME/fablab-suite-beta</span>, sur les ports du stable + 100, avec sa propre copie des bases. Le dossier stable, ses donn&eacute;es et ses services ne sont pas modifi&eacute;s.</p>
+              <p class="small text-muted mb-2">La b&ecirc;ta vit dans <span class="maintenance-mono" id="betaDirLabel">$HOME/fablab-suite-beta</span>, sur les ports du stable + 100, avec sa propre copie des bases. Le dossier stable, ses donn&eacute;es et ses services ne sont pas modifi&eacute;s.</p>
 
               <div class="row g-2 align-items-center">
                 <div class="col"><small class="text-muted" id="betaCommit">Commit d&eacute;ploy&eacute; : non lu.</small></div>

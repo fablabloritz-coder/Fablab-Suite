@@ -24,6 +24,9 @@ const FABSUITE_ENV_FILE = "fabsuite-ubuntu.env";
 const FABSUITE_HELPER_SCRIPT = "fabsuite-ubuntu.sh";
 const FABSUITE_STABLE_DIR = "$HOME/fablab-suite";
 const FABSUITE_BETA_DIR = "$HOME/fablab-suite-beta";
+const FABSUITE_PORT_OFFSET_BETA = 100;
+const FABSUITE_OFFSITE_HEURE_DEFAUT = "12:30";
+const FABSUITE_CLE_SSH_NOM = "fabsuite_ed25519";
 
 function libelleApplication(nom) {
   const cle = String(nom || "").trim().toLowerCase();
@@ -58,6 +61,13 @@ function peuplerListesApplications() {
     const champ = document.getElementById(id);
     if (champ && !champ.value) champ.value = FABSUITE_APP_LABELS.fabtrack;
   });
+  const portsBeta = document.getElementById("simpleDomainePortsBeta");
+  if (portsBeta) {
+    const ports = FABSUITE_APPS.map(app => app.port + FABSUITE_PORT_OFFSET_BETA);
+    portsBeta.textContent = ports.slice(0, -1).join(", ") + " et " + ports[ports.length - 1];
+  }
+  const dossierBeta = document.getElementById("betaDirLabel");
+  if (dossierBeta) dossierBeta.textContent = FABSUITE_BETA_DIR;
 }
 
 /* ─── Eel-exposed functions (called from Python) ─── */
@@ -1959,7 +1969,7 @@ async function refreshOffsiteState() {
     champ.value = etat.dest || "";
   }
   const heure = document.getElementById("offsiteHour");
-  if (heure && !heure.value) heure.value = etat.hour || "12:30";
+  if (heure && !heure.value) heure.value = etat.hour || FABSUITE_OFFSITE_HEURE_DEFAUT;
 
   const fraicheur = etat.freshness || {};
   const snapshot = fraicheur.snapshot ? ` (${fraicheur.snapshot})` : "";
@@ -4799,7 +4809,7 @@ function renderSimpleConnection(state) {
   if (cle) {
     cle.textContent = infos.cle
       ? "Clé du poste : " + infos.cle
-      : "Clé du poste : ~/.ssh/fabsuite_ed25519, créée à la première connexion.";
+      : "Clé du poste : ~/.ssh/" + FABSUITE_CLE_SSH_NOM + ", créée à la première connexion.";
   }
 }
 
@@ -7278,7 +7288,7 @@ async function dispatchAction(action, btn) {
   }
   if (action === "action_enable_offsite_task") {
     const champ = document.getElementById("offsiteHour");
-    const heure = (champ && champ.value) || "12:30";
+    const heure = (champ && champ.value) || FABSUITE_OFFSITE_HEURE_DEFAUT;
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(heure)) {
       show_alert("Heure invalide", "Choisis une heure au format HH:MM (par exemple 12:30).");
       return;
