@@ -4,6 +4,11 @@
 {% block content %}
 <h1 class="page-title">
     <i class="bi bi-pencil-fill text-primary"></i> Modifier : {{ personne.prenom }} {{ personne.nom }}
+    {% if a_rattacher %}
+    <a href="{{ url_for('correspondance_annuaire.page_correspondance', q=(personne.prenom ~ ' ' ~ personne.nom)) }}"
+       class="badge bg-warning text-dark text-decoration-none align-middle ms-2" style="font-size:.65em"
+       title="Absente de l'Annuaire FabHome : à rattacher">🏷️ À rattacher</a>
+    {% endif %}
 </h1>
 
 <div class="card border-0 shadow-sm">

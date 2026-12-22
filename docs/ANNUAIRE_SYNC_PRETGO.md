@@ -117,3 +117,44 @@ compte ayant les droits élèves :
 Limites assumées : les libellés de droits Pronote ne sont pas vérifiés sur un
 serveur réel ; l'import CSV affiche un aperçu du fichier, pas un diff
 nominatif ; aucune source alternative (MME/ENT) n'est implémentée ni testée.
+
+## 8. Correspondance avec l'Annuaire FabHome
+
+L'écran `/correspondance-annuaire` (ou `/personnes/correspondance-annuaire`,
+menu Admin → Correspondance Annuaire) rapproche les personnes PretGo des fiches
+actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
+
+- **Chargement** : l'administrateur charge l'export JSON de FabHome
+  (`/api/annuaire/humains`) ou l'export CSV d'import. Aucune saisie manuelle de
+  noms. Le snapshot local est `data/annuaire_snapshot.json`.
+- **Proposition** : identifiant Pronote identique s'il existe des deux côtés,
+  puis nom + prénom normalisés (avec date de naissance si les deux côtés en ont
+  une). Un nom unique produit une proposition « À confirmer » ; plusieurs
+  candidats restent « Ambiguës » ; une personne absente est « Sans fiche » avec
+  l'étiquette « à rattacher ». Rien n'est confirmé automatiquement et aucune
+  fiche n'est créée.
+- **Décisions** : confirmer une proposition, choisir parmi les candidats,
+  chercher une fiche, rattacher manuellement, détacher, écarter une proposition
+  ou une ambiguïté (« Laisser tel quel ») ou rétablir l'alerte. Tout est
+  enregistré dans `data/correspondance_annuaire.json` (liens, personnes
+  laissées telles quelles, historique des changements et ancien nom local).
+  L'écran affiche l'historique récent des décisions et permet de réinitialiser
+  les liens locaux (utile si le fichier local est corrompu), sans toucher aux
+  bases.
+- **Annuaire prioritaire** : en cas de divergence de nom, de catégorie ou de
+  date, la fiche Annuaire fait foi à l'affichage ; le nom local PretGo reste
+  conservé. Ni la base de l'Annuaire ni les tables métier de PretGo ne sont
+  modifiées.
+- **Étiquette** : les personnes sans fiche portent le badge « À rattacher » sur
+  la liste Personnes, la fiche de modification et le détail d'un prêt.
+- **Sauvegarde / restauration** : les deux fichiers JSON locaux sont inclus
+  dans les sauvegardes `.pretgo` (dossier `correspondance/`) et restaurés avec
+  la base. Si une archive plus ancienne ne les contient pas, les fichiers
+  locaux présents sont retirés pour ne pas réappliquer d'anciens liens.
+
+API admin : `GET /api/correspondance-annuaire/etat`,
+`POST /api/correspondance-annuaire/snapshot`,
+`POST /api/correspondance-annuaire/decision`,
+`POST /api/correspondance-annuaire/reinitialiser`,
+`GET /api/correspondance-annuaire/annuaire?q=...`. Les routes d'écriture sont
+rattachées à l'action d'accès existante `pretgo.people.manage`.

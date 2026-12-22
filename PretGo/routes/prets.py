@@ -12,6 +12,8 @@ from reservations_logic import (
     parse_db_datetime,
 )
 from fabsuite_core.poste import auteur_trace
+import correspondance_annuaire as corr
+import database
 from utils import (get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret,
                    appliquer_etat_materiel, normaliser_etat_materiel,
                    verifier_mot_de_passe_admin, TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
@@ -805,7 +807,13 @@ def detail_pret(pret_id):
 
     return render_template('detail_pret.html', pret=pret,
                            pret_items=pret_items, materiel_legacy=materiel_legacy,
-                           date_min=datetime.now().strftime('%Y-%m-%d'))
+                           date_min=datetime.now().strftime('%Y-%m-%d'),
+                           personne_a_rattacher=bool(
+                               pret['personne_id'] in corr.personnes_a_rattacher(
+                                   conn, database.DATA_DIR,
+                                   [pret['personne_id']] if pret['personne_id'] else [],
+                               )
+                           ))
 
 
 

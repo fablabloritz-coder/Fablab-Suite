@@ -6,7 +6,10 @@
     <h1 class="page-title mb-0">
         <i class="bi bi-people-fill text-primary"></i> Personnes enregistrées
     </h1>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('correspondance_annuaire.page_correspondance') }}" class="btn btn-outline-primary">
+            <i class="bi bi-diagram-3"></i> Correspondance Annuaire
+        </a>
         {% if pronote_enabled %}
         <a href="{{ url_for('annuaire.synchronisation') }}" class="btn btn-outline-primary">
             <i class="bi bi-arrow-repeat"></i> Synchro Pronote
@@ -83,6 +86,11 @@
                             <span class="badge bg-danger ms-1" title="Cette personne est sur liste rouge">
                                 <i class="bi bi-exclamation-triangle-fill"></i> Liste rouge
                             </span>
+                            {% endif %}
+                            {% if p.id in a_rattacher %}
+                            <a href="{{ url_for('correspondance_annuaire.page_correspondance', q=(p.prenom ~ ' ' ~ p.nom)) }}"
+                               class="badge bg-warning text-dark ms-1 text-decoration-none"
+                               title="Absente de l'Annuaire FabHome : à rattacher">🏷️ À rattacher</a>
                             {% endif %}
                         </td>
                         <td>{{ p.prenom }}</td>

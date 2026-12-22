@@ -1474,6 +1474,10 @@ def admin_restaurer():
                     if fname:
                         with zf.open(name) as src, open(os.path.join(DOCUMENTS_DIR, fname), 'wb') as dst:
                             dst.write(src.read())
+            # Correspondance Annuaire FabHome : restaurer, ou retirer les
+            # anciens fichiers locaux si l'archive n'en contient pas.
+            from correspondance_annuaire import restaurer_fichiers_depuis_archive
+            restaurer_fichiers_depuis_archive(zf, DATA_DIR)
         os.remove(temp_path)
         # Réinitialiser les migrations (s'assurer que les nouvelles colonnes existent)
         init_db()
