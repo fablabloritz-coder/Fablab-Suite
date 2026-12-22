@@ -764,6 +764,46 @@ class AnnuaireTests(unittest.TestCase):
         self.assertNotIn('Import appliqué', body_apply)
         self.assertEqual(self._count_humains(), 0)
 
+    def test_import_base_lecture_seule_message_clair_sans_ecriture(self):
+        human_id, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+            'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+        csv_text = self._csv([self._row(
+            human_id, nom='Martin', prenom='Paul', type_='eleve',
+            classe='1G2', telephone='06 00 00 00 00')])
+        real_get_db = self.models.get_db
+
+        class ReadOnlyConn:
+            def __init__(self, conn):
+                self._conn = conn
+
+            def execute(self, sql, *args, **kwargs):
+                if sql.lstrip().upper().startswith(
+                        ('INSERT', 'UPDATE', 'DELETE')):
+                    raise sqlite3.OperationalError(
+                        'attempt to write a readonly database')
+                return self._conn.execute(sql, *args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._conn, name)
+
+        def read_only_get_db():
+            return ReadOnlyConn(real_get_db())
+
+        with patch.object(self.models, 'get_db', side_effect=read_only_get_db):
+            apply = self.admin.post('/annuaire/import', data={
+                'action': 'apply', 'csv_text': csv_text})
+        self.assertEqual(apply.status_code, 200)
+        body = apply.get_data(as_text=True)
+        self.assertNotIn('Erreur interne du serveur', body)
+        self.assertIn('lecture seule', body)
+        self.assertIn('Aucune fiche n', body)
+        self.assertIn('été écrite ni', body)
+        self.assertNotIn('Import appliqué', body)
+        unchanged = self.annuaire.get_humain(human_id)
+        self.assertEqual(unchanged['classe'], '2GT3')
+        self.assertEqual(unchanged['telephone'], '')
+
     def test_ecran_rappel_discret_et_archivage_manuel(self):
         with patch.object(self.annuaire, '_today',
                           return_value=date(2026, 12, 20)):

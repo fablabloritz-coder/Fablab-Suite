@@ -9,6 +9,7 @@ garde administrateur, à adapter lors du branchement inter-apps).
 from __future__ import annotations
 
 import logging
+import sqlite3
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
@@ -576,56 +577,67 @@ def import_csv():
         if not error and not csv_text.strip():
             error = 'Choisissez un fichier CSV ou collez son contenu.'
         if not error:
-            if action == 'apply':
-                report = annuaire.apply_import(csv_text)
-                if report['applied']:
-                    message = (
-                        'Import validé et appliqué : '
-                        f"{report['counts']['ajout']} ajout(s), "
-                        f"{report['counts']['modification']} modification(s), "
-                        f"{report['counts']['depart']} départ(s) en archive.")
-                    if report['counts'].get('ignore'):
-                        message += (
-                            f" {report['counts']['ignore']} ligne(s) ignorée(s) "
-                            '(nom ou prénom avec un caractère exclu).')
-                    if report['counts']['conflit']:
-                        message += (
-                            f" {report['counts']['conflit']} conflit(s) non "
-                            'appliqué(s) : à trancher puis relancer un import.')
-                else:
-                    error = ('Rien n\'a été écrit : corrigez les blocages '
-                             'signalés puis relancez l\'essai à blanc.')
-            elif action == 'ajouter_types':
-                preview = annuaire.analyze_import(csv_text)
-                added = []
-                for label in preview.get('types_inconnus', []):
-                    code, type_error = annuaire.add_type(label)
-                    if code:
-                        added.append(label)
-                    elif type_error:
-                        error = type_error
-                report = annuaire.analyze_import(csv_text)
-                if not error:
-                    if added:
+            try:
+                if action == 'apply':
+                    report = annuaire.apply_import(csv_text)
+                    if report['applied']:
                         message = (
-                            'Type(s) ajouté(s) à la liste : '
-                            + ', '.join(added)
-                            + '. Essai à blanc relancé : rien n\'a été écrit.')
+                            'Import validé et appliqué : '
+                            f"{report['counts']['ajout']} ajout(s), "
+                            f"{report['counts']['modification']} modification(s), "
+                            f"{report['counts']['depart']} départ(s) en archive.")
+                        if report['counts'].get('ignore'):
+                            message += (
+                                f" {report['counts']['ignore']} ligne(s) ignorée(s) "
+                                '(nom ou prénom avec un caractère exclu).')
+                        if report['counts']['conflit']:
+                            message += (
+                                f" {report['counts']['conflit']} conflit(s) non "
+                                'appliqué(s) : à trancher puis relancer un import.')
                     else:
-                        message = ('Aucun type ajouté. Relancez l\'essai à blanc.')
+                        error = ('Rien n\'a été écrit : corrigez les blocages '
+                                 'signalés puis relancez l\'essai à blanc.')
+                elif action == 'ajouter_types':
+                    preview = annuaire.analyze_import(csv_text)
+                    added = []
+                    for label in preview.get('types_inconnus', []):
+                        code, type_error = annuaire.add_type(label)
+                        if code:
+                            added.append(label)
+                        elif type_error:
+                            error = type_error
+                    report = annuaire.analyze_import(csv_text)
+                    if not error:
+                        if added:
+                            message = (
+                                'Type(s) ajouté(s) à la liste : '
+                                + ', '.join(added)
+                                + '. Essai à blanc relancé : rien n\'a été écrit.')
+                        else:
+                            message = ('Aucun type ajouté. Relancez l\'essai à blanc.')
+                    else:
+                        error = ('Types non ajoutés : ' + error)
+                    if not report['ok'] and not error:
+                        error = ('Import bloqué : rien ne sera écrit tant que les '
+                                 'erreurs signalées restent présentes.')
                 else:
-                    error = ('Types non ajoutés : ' + error)
-                if not report['ok'] and not error:
-                    error = ('Import bloqué : rien ne sera écrit tant que les '
-                             'erreurs signalées restent présentes.')
-            else:
-                report = annuaire.analyze_import(csv_text)
-                if report['ok']:
-                    message = ('Essai à blanc terminé : rien n\'a été écrit. '
-                               'Vérifiez le rapport puis validez.')
-                else:
-                    error = ('Import bloqué : rien ne sera écrit tant que les '
-                             'erreurs signalées restent présentes.')
+                    report = annuaire.analyze_import(csv_text)
+                    if report['ok']:
+                        message = ('Essai à blanc terminé : rien n\'a été écrit. '
+                                   'Vérifiez le rapport puis validez.')
+                    else:
+                        error = ('Import bloqué : rien ne sera écrit tant que les '
+                                 'erreurs signalées restent présentes.')
+            except sqlite3.Error:
+                logger.exception(
+                    'Annuaire : import CSV impossible (base en lecture seule '
+                    'ou inaccessible)')
+                report = None
+                error = (
+                    'Import impossible : la base de données est en lecture '
+                    'seule ou inaccessible. Aucune fiche n\'a été écrite ni '
+                    'modifiée. Vérifiez les droits du dossier de données puis '
+                    'relancez l\'essai à blanc.')
     return render_template(
         'annuaire_import.html',
         **_base_context(
