@@ -12,8 +12,19 @@ import json
 import re
 import shutil
 import subprocess
+import sys
+import types
 import unittest
 from pathlib import Path
+
+# Stubs avant import du GUI, comme les autres tests racine : evite que
+# `_ensure_package` installe le vrai `eel` en CI (expose global).
+if "eel" not in sys.modules:
+    eel_stub = types.ModuleType("eel")
+    eel_stub.expose = lambda fonction: fonction
+    sys.modules["eel"] = eel_stub
+if "paramiko" not in sys.modules:
+    sys.modules["paramiko"] = types.ModuleType("paramiko")
 
 import fabsuite_keycloak
 import fabsuite_modes as modes
