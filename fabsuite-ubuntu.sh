@@ -330,6 +330,13 @@ while [[ $# -gt 0 ]]; do
       SUITE_ADMIN_USERNAME="$2"
       shift 2
       ;;
+    --json)
+      if [[ "$ACTION" != "suite-admin-state" ]]; then
+        echo "ERROR: unknown argument '$1'" >&2
+        exit 1
+      fi
+      shift
+      ;;
     --notify-service)
       if [[ $# -lt 2 ]]; then
         echo "ERROR: --notify-service requires a value"
