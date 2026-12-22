@@ -39,6 +39,7 @@ _ACTIONS_HISTORIQUE = {
     "detacher": "Lien détaché",
     "laisser_tel_quel": "Laissée telle quelle",
     "retablir": "Alerte rétablie",
+    "confirmer_liens_surs": "Liens sûrs confirmés en lot",
 }
 
 
@@ -80,6 +81,7 @@ def _payload():
             },
             "table": _table_meta(table, False),
             "compteurs": corr.compteurs_vides(len(personnes), actifs),
+            "liens_surs": 0,
             "entrees": [],
         }
     etat = corr.construire_etat(snapshot["fiches"], personnes, table)
@@ -94,6 +96,7 @@ def _payload():
         },
         "table": _table_meta(table, True),
         "compteurs": etat["compteurs"],
+        "liens_surs": sum(1 for e in etat["entrees"] if corr.est_lien_sur(e)),
         "entrees": etat["entrees"],
     }
 
@@ -169,6 +172,36 @@ def api_mettre_a_jour():
             500,
         )
     return _reponse_etat({"rafraichissement": rafraichissement})
+
+
+@bp.route("/api/correspondance-annuaire/confirmer-liens-surs", methods=["POST"])
+@admin_required
+def api_confirmer_liens_surs():
+    """Confirme en une fois toutes les propositions non ambiguës."""
+    try:
+        table_path, snapshot_path = _chemins()
+        snapshot = corr.lire_snapshot_complet(snapshot_path)
+        if not snapshot:
+            return _erreur("Chargez l'Annuaire d'abord.")
+        confirmes = corr.confirmer_liens_surs(
+            table_path, snapshot["fiches"], _personnes()
+        )
+        data = _payload()
+        compteurs = data.get("compteurs") or {}
+        data["confirmation"] = {
+            "confirmes": confirmes,
+            "restant_a_trancher": (
+                int(compteurs.get("a_confirmer") or 0)
+                + int(compteurs.get("ambigues") or 0)
+                + int(compteurs.get("sans_fiche_a_rattacher") or 0)
+            ),
+        }
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Confirmation en lot des liens sûrs impossible")
+        return _erreur("Confirmation des liens sûrs impossible.", 500)
+    return jsonify({"success": True, "data": data})
 
 
 @bp.route("/api/correspondance-annuaire/decision", methods=["POST"])

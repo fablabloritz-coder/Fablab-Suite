@@ -267,7 +267,8 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
                     headers={"Accept": "application/json"},
                 )
                 self.assertEqual(reponse.status_code, 401)
-        for chemin in ("/snapshot", "/mettre-a-jour", "/decision", "/reinitialiser"):
+        for chemin in ("/snapshot", "/mettre-a-jour", "/confirmer-liens-surs",
+                       "/decision", "/reinitialiser"):
             with self.subTest(chemin=chemin):
                 reponse = anonyme.post(
                     "/api/correspondance-annuaire" + chemin,
@@ -286,6 +287,8 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertIn("n'est créée automatiquement", html)
         self.assertIn("Réinitialiser les liens locaux", html)
         self.assertIn("Historique des décisions locales", html)
+        self.assertIn("Confirmer les liens sûrs", html)
+        self.assertIn("corrModalConfirmerSurs", html)
         self.assertEqual(self.client.get("/correspondance-annuaire").status_code, 200)
 
     def test_etat_avant_snapshot_et_recherche_refusee(self):
@@ -542,6 +545,142 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
             and evt["nom_local"] == "Alpha Test"
             for evt in recents
         ))
+
+    def test_liens_surs_regle_exclut_ambigu_sans_fiche_et_pronote(self):
+        etat = self._charger_snapshot()
+        self.assertEqual(etat["liens_surs"], 6)
+        surs = corr.liens_surs(
+            corr.lire_snapshot_chemin(Path(self._tmpdir) / corr.SNAPSHOT_FILENAME),
+            corr.lire_personnes_pretgo(database.get_db()),
+        )
+        cles = {e["personne_id"] for e in surs}
+        self.assertEqual(
+            cles,
+            {self.ids[c] for c in ("alpha", "beta", "epsilon", "petit",
+                                   "moreau", "eta")},
+        )
+        # Ambiguës, sans fiche et laissées telles quelles sont exclues.
+        for cle in ("gamma", "martin", "durand", "absent", "zeta", "solo",
+                    "delta"):
+            with self.subTest(cle=cle):
+                self.assertFalse(corr.est_lien_sur(self._entree(etat, cle)))
+        # Un identifiant Pronote au nom divergent n'est pas un lien sûr.
+        dupont = self._entree(etat, "dupont")
+        self.assertEqual(dupont["statut"], "a_confirmer")
+        self.assertEqual(dupont["motif"], "pronote_id")
+        self.assertFalse(corr.est_lien_sur(dupont))
+        # Laisser une proposition telle quelle la retire du lot.
+        self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"personne_id": self.ids["alpha"],
+                  "action": "laisser_tel_quel"},
+        )
+        etat = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
+        self.assertEqual(etat["liens_surs"], 5)
+
+    def test_confirmer_liens_surs_route_bilan_et_detachement(self):
+        self._charger_snapshot()
+        conn = database.get_db()
+        requete = (
+            "SELECT id, nom, prenom, categorie, classe, actif, pronote_id, "
+            "date_naissance FROM personnes ORDER BY id"
+        )
+        avant = [tuple(r) for r in conn.execute(requete).fetchall()]
+        # Une personne sans fiche laissée telle quelle reste hors du lot.
+        self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"personne_id": self.ids["absent"],
+                  "action": "laisser_tel_quel"},
+        )
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        data = reponse.get_json()["data"]
+        self.assertEqual(data["confirmation"]["confirmes"], 6)
+        # Reste 1 \u00e0 confirmer (dupont, Pronote), 3 ambigu\u00ebs et
+        # 3 personnes sans fiche \u00e0 rattacher (la 4e est laiss\u00e9e telle quelle).
+        self.assertEqual(data["confirmation"]["restant_a_trancher"], 7)
+        self.assertEqual(data["liens_surs"], 0)
+        compteurs = data["compteurs"]
+        self.assertEqual(compteurs["reliees"], 6)
+        self.assertEqual(compteurs["a_confirmer"], 1)
+        self.assertEqual(compteurs["ambigues"], 3)
+        self.assertEqual(compteurs["sans_fiche"], 4)
+        self.assertEqual(compteurs["sans_fiche_laisses"], 1)
+        self.assertEqual(compteurs["sans_fiche_a_rattacher"], 3)
+
+        alpha = self._entree(data, "alpha")
+        self.assertEqual(alpha["statut"], "relie")
+        self.assertEqual(alpha["fiche"]["id"], "h-0001")
+        self.assertEqual(alpha["lien_annuaire_id"], "h-0001")
+        self.assertEqual(self._entree(data, "petit")["fiche"]["id"], "h-0009")
+
+        # Les cas ambigus restent intacts, avec leurs candidats.
+        gamma = self._entree(data, "gamma")
+        self.assertEqual(gamma["statut"], "ambigu")
+        self.assertEqual({c["id"] for c in gamma["candidats"]},
+                         {"h-0003", "h-0004"})
+        self.assertEqual(self._entree(data, "durand")["statut"], "ambigu")
+        self.assertEqual(self._entree(data, "martin")["statut"], "ambigu")
+        # Les cas sans fiche et laissés tels quels restent ignorés.
+        self.assertEqual(self._entree(data, "zeta")["statut"], "sans_fiche")
+        absent = self._entree(data, "absent")
+        self.assertEqual(absent["statut"], "sans_fiche")
+        self.assertTrue(absent["laisse_tel_quel"])
+        # L'identifiant Pronote au nom divergent reste à confirmer.
+        dupont = self._entree(data, "dupont")
+        self.assertEqual(dupont["statut"], "a_confirmer")
+        self.assertEqual(dupont["motif"], "pronote_id")
+
+        chemin = Path(self._tmpdir) / corr.TABLE_FILENAME
+        table = json.loads(chemin.read_text(encoding="utf-8"))
+        self.assertEqual(len(table["liens"]), 6)
+        self.assertNotIn(str(self.ids["absent"]), table["liens"])
+        self.assertNotIn(str(self.ids["gamma"]), table["liens"])
+        self.assertEqual(table["historique"][-1]["action"],
+                         "confirmer_liens_surs")
+        self.assertEqual(table["historique"][-1]["nombre"], 6)
+        for cle in ("alpha", "beta", "epsilon", "petit", "moreau", "eta"):
+            with self.subTest(cle=cle):
+                lien = table["liens"][str(self.ids[cle])]
+                self.assertEqual(lien["historique"][-1]["action"], "rattacher")
+                self.assertTrue(lien["confirme_le"])
+        self.assertEqual(
+            data["table"]["historique_recent"][0]["libelle_action"],
+            "Liens s\u00fbrs confirm\u00e9s en lot",
+        )
+
+        # Second appel : rien de plus à confirmer.
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+        )
+        self.assertEqual(
+            reponse.get_json()["data"]["confirmation"]["confirmes"], 0
+        )
+
+        # Chaque lien reste détachable un par un.
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"personne_id": self.ids["alpha"], "action": "detacher"},
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        etat = reponse.get_json()["data"]
+        self.assertEqual(etat["compteurs"]["reliees"], 5)
+        self.assertEqual(self._entree(etat, "alpha")["statut"], "a_confirmer")
+        self.assertEqual(etat["liens_surs"], 1)
+
+        # La base PretGo n'a jamais été modifiée par la confirmation.
+        apres = [tuple(r) for r in conn.execute(requete).fetchall()]
+        self.assertEqual(apres, avant)
+
+    def test_confirmer_liens_surs_sans_snapshot_refuse(self):
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("Chargez l'Annuaire d'abord", reponse.get_json()["error"])
+        self.assertFalse((Path(self._tmpdir) / corr.TABLE_FILENAME).exists())
 
     def test_reinitialiser_liens_locaux_et_recuperation_corrompue(self):
         self._charger_snapshot()

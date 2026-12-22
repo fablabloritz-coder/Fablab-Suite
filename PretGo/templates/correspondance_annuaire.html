@@ -19,6 +19,8 @@
 .corr-toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .corr-toolbar .form-control { min-height: 38px; max-width: 320px; }
 .corr-table code { font-size: .82em; }
+.corr-lot-bar { background: rgba(25, 135, 84, .08); border: 1px solid rgba(25, 135, 84, .28); border-radius: 10px; padding: .5rem .65rem; margin-top: .6rem; }
+[data-bs-theme="dark"] .corr-lot-bar { background: rgba(25, 135, 84, .16); border-color: rgba(25, 135, 84, .45); }
 [data-bs-theme="dark"] .corr-badge-rattacher { background: #4a3410; color: #fcd34d; }
 [data-bs-theme="dark"] .corr-candidat { border-color: #374151; background: #111827; }
 </style>
@@ -145,6 +147,15 @@
                 </div>
                 <span class="small text-muted" id="corrAffichageInfo"></span>
             </div>
+            <div class="corr-lot-bar d-none" id="corrLotBar">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small" id="corrLotInfo"></span>
+                    <button type="button" class="btn btn-sm btn-primary ms-auto" id="corrConfirmerSurs"
+                            title="Confirme d'un coup les propositions non ambiguës : une seule fiche active correspond au nom et au prénom.">
+                        <i class="bi bi-check2-all me-1"></i>✅ Confirmer les liens sûrs (<span id="corrSursNb">0</span>)
+                    </button>
+                </div>
+            </div>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-hover corr-table mb-0">
@@ -166,6 +177,25 @@
             <button type="button" class="btn btn-sm btn-outline-secondary ms-auto d-none" id="corrPlus">
                 <i class="bi bi-chevron-down me-1"></i>Afficher plus
             </button>
+        </div>
+    </div>
+
+    <div class="modal fade" id="corrModalConfirmerSurs" tabindex="-1"
+         aria-labelledby="corrModalConfirmerSursTitre" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="corrModalConfirmerSursTitre">✅ Confirmer les liens sûrs</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body" id="corrModalConfirmerSursCorps"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="button" class="btn btn-primary" id="corrModalConfirmerSursValider">
+                        <i class="bi bi-check2-all me-1"></i><span id="corrModalConfirmerSursLibelle">Confirmer</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -497,8 +527,17 @@
                 morceaux.push((evt.ancien_annuaire_id ? echapper(evt.ancien_annuaire_id) : '—') +
                     ' → ' + (evt.nouvel_annuaire_id ? echapper(evt.nouvel_annuaire_id) : '—'));
             }
+            if (evt.nombre) morceaux.push(echapper(evt.nombre) + ' lien(s)');
             return '<li>' + morceaux.join(' · ') + '</li>';
         }).join('');
+
+        var surs = present ? (etat.liens_surs || 0) : 0;
+        $('corrSursNb').textContent = surs;
+        $('corrLotBar').classList.toggle('d-none', !present);
+        $('corrConfirmerSurs').disabled = !present || surs === 0;
+        $('corrLotInfo').textContent = surs > 0
+            ? '✅ ' + surs + ' proposition(s) non ambiguë(s) : le nom et le prénom correspondent à une seule fiche active de l\'Annuaire.'
+            : 'Aucune proposition non ambiguë restante à confirmer.';
 
         var alerte = $('corrAlerteSansFiche');
         if (present && (compteurs.sans_fiche_a_rattacher || 0) > 0) {
@@ -554,6 +593,54 @@
         } finally {
             bouton.disabled = false;
             bouton.innerHTML = texteAvant;
+        }
+    }
+
+    function ouvrirModalLiensSurs() {
+        if (!etat || !etat.snapshot || !etat.snapshot.present) return;
+        var surs = etat.liens_surs || 0;
+        if (!surs) return;
+        var compteurs = etat.compteurs || {};
+        $('corrModalConfirmerSursCorps').innerHTML =
+            '<p>Vous allez confirmer <strong>' + surs + ' lien(s)</strong> en une seule fois : les propositions 🟡 non ambiguës, où le nom et le prénom correspondent à une seule fiche active de l\'Annuaire.</p>' +
+            '<p class="mb-2">Ne seront pas modifiés : 🟠 ' + (compteurs.ambigues || 0) +
+            ' ambiguë(s) (homonymes), ⚪ ' + (compteurs.sans_fiche || 0) +
+            ' sans fiche et les personnes laissées telles quelles.</p>' +
+            '<div class="alert alert-info small mb-0 py-2"><i class="bi bi-shield-check me-1"></i>Rien n\'est écrit dans l\'Annuaire FabHome. Les liens restent locaux à PretGo et chaque lien reste détachable un par un.</div>';
+        $('corrModalConfirmerSursLibelle').textContent = 'Confirmer ' + surs + ' lien(s)';
+        bootstrap.Modal.getOrCreateInstance($('corrModalConfirmerSurs')).show();
+    }
+
+    async function confirmerLiensSurs() {
+        var valider = $('corrModalConfirmerSursValider');
+        if (!valider || valider.disabled) return;
+        var texteAvant = valider.innerHTML;
+        valider.disabled = true;
+        $('corrConfirmerSurs').disabled = true;
+        valider.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Confirmation…';
+        try {
+            var data = await api('/confirmer-liens-surs', { method: 'POST', body: JSON.stringify({}) });
+            limite = LIMITE_PAS;
+            rendre(data);
+            var conf = data.confirmation || {};
+            var c = data.compteurs || {};
+            if ((conf.confirmes || 0) > 0) {
+                message('✅ ' + conf.confirmes + ' lien(s) sûr(s) confirmé(s) en une fois. Restant : 🟡 ' +
+                    (c.a_confirmer || 0) + ' à confirmer · 🟠 ' + (c.ambigues || 0) + ' ambiguë(s) · ⚪ ' +
+                    (c.sans_fiche_a_rattacher || 0) + ' sans fiche à rattacher. Les liens restent locaux à PretGo et détachables un par un.', 'success');
+            } else {
+                message('Aucun lien sûr à confirmer.', 'warning');
+            }
+        } catch (e) {
+            message(e.message, 'danger');
+        } finally {
+            var modal = bootstrap.Modal.getInstance($('corrModalConfirmerSurs'));
+            if (modal) modal.hide();
+            valider.disabled = false;
+            valider.innerHTML = texteAvant;
+            if (etat && etat.snapshot && etat.snapshot.present) {
+                $('corrConfirmerSurs').disabled = !(etat.liens_surs > 0);
+            }
         }
     }
 
@@ -683,6 +770,8 @@
         $('corrMettreAJour').addEventListener('click', function () {
             mettreAJour(false);
         });
+        $('corrConfirmerSurs').addEventListener('click', ouvrirModalLiensSurs);
+        $('corrModalConfirmerSursValider').addEventListener('click', confirmerLiensSurs);
         $('corrRafraichir').addEventListener('click', function () {
             charger();
         });

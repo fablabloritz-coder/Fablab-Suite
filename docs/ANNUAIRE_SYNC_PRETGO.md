@@ -158,6 +158,18 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
   L'écran affiche l'historique récent des décisions et permet de réinitialiser
   les liens locaux (utile si le fichier local est corrompu), sans toucher aux
   bases.
+- **Confirmer les liens sûrs** : le bouton « Confirmer les liens sûrs »
+  confirme en une fois toutes les propositions 🟡 non ambiguës, c'est-à-dire
+  les cas « À confirmer » par nom + prénom (`nom_unique` ou `nom_et_date`) avec
+  une seule fiche active candidate et sans ancien lien. Les 🟠 ambiguës
+  (homonymes), les ⚪ sans fiche, les personnes laissées telles quelles, les
+  fiches disparues et les rapprochements par identifiant Pronote au nom
+  divergent restent hors du lot. Rien n'est automatique : c'est un clic de
+  l'admin. Une modale annonce le nombre de liens à confirmer et demande
+  confirmation. Chaque lien est enregistré comme une confirmation individuelle
+  (donc détachable un par un) et l'historique reçoit un événement de bilan ;
+  le message final donne le nombre confirmé et le restant (🟡 à confirmer,
+  🟠 ambiguës, ⚪ sans fiche à rattacher). Rien n'est écrit dans l'Annuaire.
 - **Annuaire prioritaire** : en cas de divergence de nom, de catégorie ou de
   date, la fiche Annuaire fait foi à l'affichage ; le nom local PretGo reste
   conservé. Ni la base de l'Annuaire ni les tables métier de PretGo ne sont
@@ -172,6 +184,7 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
 API admin : `GET /api/correspondance-annuaire/etat`,
 `POST /api/correspondance-annuaire/mettre-a-jour`,
 `POST /api/correspondance-annuaire/snapshot`,
+`POST /api/correspondance-annuaire/confirmer-liens-surs`,
 `POST /api/correspondance-annuaire/decision`,
 `POST /api/correspondance-annuaire/reinitialiser`,
 `GET /api/correspondance-annuaire/annuaire?q=...`. Les routes d'écriture sont
