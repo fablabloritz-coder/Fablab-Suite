@@ -798,6 +798,9 @@ DOCKER_DISTANT = (
     "fi; "
 )
 PRETGO_APP_NAME = modes.APP_LABELS["pretgo"]
+SUITE_ADMIN_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+SUITE_ADMIN_MIN_PASSWORD = 6
+SUITE_ADMIN_API_MARKER = "compte-secours-v2"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -1576,8 +1579,8 @@ class FabSuiteBackend:
             return self.suite_admin_state()
 
         @eel.expose
-        def suite_admin_reset():
-            return self.suite_admin_reset()
+        def suite_admin_reset(username="", password="", password_confirm=""):
+            return self.suite_admin_reset(username, password, password_confirm)
 
         @eel.expose
         def keycloak_state():
@@ -3897,7 +3900,7 @@ B={shlex.quote(script_admin)}
 chemin=""
 if [ -f "$A" ]; then chemin="$A"; elif [ -f "$B" ]; then chemin="$B"; fi
 printf 'chemin=%s\\n' "$chemin"
-if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null; then
+if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null && grep -q 'compte-secours-v2' "$chemin" 2>/dev/null; then
   echo admin_ok=1
 else
   echo admin_ok=0
@@ -3937,6 +3940,49 @@ fi
             "Le centre de contrôle a mis à jour suite_admin.py du serveur "
             f"({cible}) avant l'appel.",
             version_helper,
+        )
+
+    def _ensure_beta_admin_module(self, remote_dir):
+        """Envoie suite_admin.py au dossier du helper pour le canal beta.
+
+        Le helper beta prefere la copie du dossier des scripts si elle porte
+        la version compte de secours. Retourne `(note, chemin_distant)`.
+        """
+        script_admin = f"{remote_dir}/{modes.SCRIPT_ADMIN}"
+        sonde = f"""set +e
+B={shlex.quote(script_admin)}
+if [ -f "$B" ] && grep -q 'compte-secours-v2' "$B" 2>/dev/null; then
+  echo admin_ok=1
+else
+  echo admin_ok=0
+fi
+"""
+        _code, sortie = self._exec_remote_capture(
+            sonde, timeout_sec=30, log_output=False
+        )
+        if any(
+            ligne.strip() == "admin_ok=1"
+            for ligne in (sortie or "").splitlines()
+        ):
+            return "", script_admin
+        try:
+            self._upload_admin_module(script_admin)
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return (
+                "suite_admin.py beta n'a pas pu être mis à jour "
+                f"({script_admin}) : {exc}",
+                script_admin,
+            )
+        self._log(
+            "suite_admin.py beta absent ou plus ancien : "
+            f"version à jour envoyée vers {script_admin} avant l'appel."
+        )
+        return (
+            "Le centre de contrôle a mis à jour suite_admin.py beta "
+            f"({script_admin}) avant l'appel.",
+            script_admin,
         )
 
     @staticmethod
@@ -7195,6 +7241,8 @@ exit 0
             'printf "stable_app_%s=%s\\n" "$id" "$v"; '
             'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$beta/$rel" 2>/dev/null | head -n 1); '
             'printf "beta_app_%s=%s\\n" "$id" "$v"; done; '
+            'printf "docker_ok=%s\\n" '
+            '"$(docker info >/dev/null 2>&1 && echo 1 || echo 0)"; '
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
             # Dates et ecarts lus dans les deux copies deja presentes. Aucune
@@ -7266,6 +7314,7 @@ exit 0
                 valeurs.get("stable_local_seulement")
             ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
+            "docker_ok": valeurs.get("docker_ok", "1") == "1",
             "error": "",
         }
 
@@ -7505,33 +7554,221 @@ exit 0
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
 
+    @staticmethod
+    def _suite_admin_username_error(username):
+        """Même règle simple que suite_admin.py, pour un retour immédiat."""
+        texte = str(username or "").strip()
+        if not texte:
+            return "Saisissez un identifiant."
+        if not SUITE_ADMIN_USERNAME_RE.fullmatch(texte):
+            return (
+                "L'identifiant doit commencer par une lettre ou un chiffre et "
+                "ne contenir que des lettres, chiffres, points, tirets, "
+                "underscores ou @ (64 caractères maximum)."
+            )
+        return ""
+
+    def _suite_admin_channel_info(self):
+        """Canal actif sur le serveur : beta si des conteneurs -beta tournent."""
+        try:
+            etat = self.beta_status()
+        except Exception as exc:
+            return "", {}, f"Lecture du canal actif impossible : {exc}"
+        if etat.get("error"):
+            return "", etat, f"Lecture du canal actif impossible : {etat['error']}"
+        if etat.get("docker_ok") is False:
+            return "", etat, (
+                "Lecture du canal actif impossible : Docker ne répond pas, "
+                "impossible de savoir si la bêta est active. Rien n'a été modifié."
+            )
+        canal = (
+            "beta"
+            if int(etat.get("beta_containers") or 0) > 0
+            else "stable"
+        )
+        return canal, etat, ""
+
+    def _suite_admin_read_sso(self, canal, etat):
+        """Lit FABSUITE_OIDC_ENABLED dans le .env du canal, jamais l'autre."""
+        try:
+            if canal == "beta":
+                chemin = self._simple_env_path("beta", etat)
+            else:
+                chemin = self._health_env_path(self._resolve_remote_dir())
+            code, sortie = self._exec_remote_capture(
+                f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+            )
+            if code != 0:
+                return False
+            env = parse_env(sortie)
+            return str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
+                "1",
+                "true",
+                "oui",
+                "yes",
+                "on",
+            )
+        except Exception:
+            return False
+
+    @classmethod
+    def _parse_suite_admin_state(cls, sortie, code):
+        """Lit le JSON de `auth state` : identifiant et unification, sans secret."""
+        marqueur = "[suite-admin] "
+        lignes = [
+            ligne[len(marqueur):]
+            for ligne in (sortie or "").splitlines()
+            if ligne.startswith(marqueur)
+        ]
+        donnees = {}
+        texte = "\n".join(lignes).strip()
+        debut = texte.find("{")
+        fin = texte.rfind("}")
+        if debut >= 0 and fin > debut:
+            texte = texte[debut : fin + 1]
+        if texte:
+            try:
+                donnees = json.loads(texte)
+            except (TypeError, ValueError):
+                donnees = {}
+        if not isinstance(donnees, dict):
+            donnees = {}
+        apps = []
+        for entree in donnees.get("apps") or []:
+            if not isinstance(entree, dict):
+                continue
+            apps.append(
+                {
+                    "app": str(entree.get("app") or ""),
+                    "exists": bool(entree.get("exists")),
+                    "username": str(entree.get("username") or ""),
+                    "error": str(entree.get("error") or ""),
+                }
+            )
+        errors = [
+            {
+                "app": str(e.get("app") or ""),
+                "error": str(e.get("error") or "erreur inconnue"),
+            }
+            for e in donnees.get("errors") or []
+            if isinstance(e, dict)
+        ]
+        unified = bool(donnees.get("unified"))
+        different = bool(donnees.get("different", not unified))
+        username = str(donnees.get("username") or "")
+        ok = code == 0 and bool(apps) and not errors and bool(donnees)
+        message = ""
+        if not ok:
+            if errors:
+                message = "\n".join(
+                    f"{e['app']} : {e['error']}".strip(" :") for e in errors
+                )
+            else:
+                lignes_erreur = []
+                for ligne in (sortie or "").splitlines():
+                    texte_ligne = ligne.strip()
+                    if texte_ligne.startswith(marqueur):
+                        texte_ligne = texte_ligne[len(marqueur):].strip()
+                    if "ERREUR" in texte_ligne.upper() or "error:" in texte_ligne.lower():
+                        lignes_erreur.append(texte_ligne)
+                if lignes_erreur:
+                    message = "\n".join(lignes_erreur[-4:])
+                elif donnees:
+                    message = (
+                        "Le serveur a répondu sans état exploitable "
+                        f"(code {code})."
+                    )
+                else:
+                    message = (
+                        "La lecture de l'état des comptes a échoué "
+                        f"(code {code}) : le serveur n'a pas renvoyé de JSON."
+                    )
+        return {
+            "ok": ok,
+            "unified": unified and ok,
+            "different": different or not ok,
+            "username": username if ok else "",
+            "apps": apps,
+            "errors": errors,
+            "accounts_ok": ok,
+            "accounts_error": message,
+            "code": code,
+        }
+
     def suite_admin_state(self):
-        """Ce que la carte « Compte admin » doit dire, sans aucun secret."""
-        connected = False
+        """État du compte de secours du canal actif, sans aucun secret."""
+        base = {
+            "connected": False,
+            "sso": False,
+            "channel": "",
+            "channel_label": "",
+            "unified": False,
+            "different": True,
+            "username": "",
+            "apps": [],
+            "accounts_ok": False,
+            "accounts_error": "",
+        }
+        if self._is_local_mode():
+            base["accounts_error"] = (
+                "La lecture du compte de secours se fait en mode Serveur SSH."
+            )
+            return base
         try:
             self._require_connection()
-            connected = True
         except (NonConnecte, ConnexionSSHPerdue):
-            connected = False
-        sso = False
-        if connected:
-            try:
-                chemin = self._health_env_path(self._resolve_remote_dir())
-                code, sortie = self._exec_remote_capture(
-                    f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+            return base
+        base["connected"] = True
+        canal, etat, erreur = self._suite_admin_channel_info()
+        if erreur:
+            base["accounts_error"] = erreur
+            return base
+        base["channel"] = canal
+        base["channel_label"] = "bêta" if canal == "beta" else "stable"
+        base["sso"] = self._suite_admin_read_sso(canal, etat)
+        sortie = ""
+        code = 1
+        commande = ""
+        try:
+            if canal == "beta":
+                remote_dir = self._ensure_remote_helper_ready()
+                beta_script = self._beta_remote_script()
+                note, _chemin = self._ensure_beta_admin_module(remote_dir)
+                commande = (
+                    f"NON_INTERACTIVE=1 bash {shlex.quote(beta_script)} "
+                    "suite-admin-state --json"
                 )
-                if code == 0:
-                    env = parse_env(sortie)
-                    sso = str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
-                        "1",
-                        "true",
-                        "oui",
-                        "yes",
-                        "on",
-                    )
-            except Exception:
-                sso = False
-        return {"connected": connected, "sso": bool(sso)}
+            else:
+                remote_dir = self._ensure_remote_helper_ready()
+                note, _version = self._ensure_remote_admin_module(remote_dir)
+                commande = self._helper_command(
+                    "suite-admin-state", extra_args=["--json"]
+                )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=120, log_output=False
+            )
+            if note:
+                base["preflight"] = note
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            base["accounts_ok"] = False
+            base["accounts_error"] = (
+                f"Lecture de l'état des comptes impossible : {exc}"
+            )
+            return base
+        resultat = self._parse_suite_admin_state(sortie, code)
+        base.update(
+            {
+                "unified": bool(resultat.get("unified")),
+                "different": bool(resultat.get("different")),
+                "username": str(resultat.get("username") or ""),
+                "apps": resultat.get("apps") or [],
+                "accounts_ok": bool(resultat.get("accounts_ok")),
+                "accounts_error": str(resultat.get("accounts_error") or ""),
+            }
+        )
+        return base
 
     @staticmethod
     def _mask_suite_admin_secrets(texte, secret=""):
@@ -7648,8 +7885,8 @@ exit 0
         return "\n".join(morceaux)
 
     @classmethod
-    def _parse_suite_admin_output(cls, sortie, code, commande=""):
-        """Lit le JSON prefixe du helper, sans jamais journaliser le secret."""
+    def _parse_suite_admin_output(cls, sortie, code, commande="", secret=""):
+        """Lit le JSON prefixe du helper, sans jamais renvoyer le secret."""
         marqueur = "[suite-admin] "
         lignes = [
             ligne[len(marqueur):]
@@ -7694,12 +7931,6 @@ exit 0
                 warnings.append(
                     {"app": str(resultat.get("app") or ""), "error": proprietaire}
                 )
-        mot_de_passe = ""
-        for resultat in results:
-            valeur = str(resultat.get("password") or "")
-            if valeur:
-                mot_de_passe = valeur
-                break
         apps = [
             {
                 "app": str(resultat.get("app") or ""),
@@ -7710,8 +7941,8 @@ exit 0
         ]
         # Aucun secret ne sort de la carte, ni dans le texte ni dans la sortie
         # complète que Steven peut copier.
-        sortie_affichee = cls._mask_suite_admin_secrets(sortie, mot_de_passe)
-        commande_affichee = cls._mask_suite_admin_secrets(commande)
+        sortie_affichee = cls._mask_suite_admin_secrets(sortie, secret)
+        commande_affichee = cls._mask_suite_admin_secrets(commande, secret)
         # Méthode lue dans la sortie du helper : « hôte » ou « Docker en root ».
         methode = ""
         for ligne in sortie_affichee.splitlines():
@@ -7777,11 +8008,8 @@ exit 0
                 "Le serveur a répondu sans confirmer la modification ; "
                 "vérifie l'état avant de réessayer."
             )
-        # Le mot de passe est rendu même en échec partiel : certaines apps
-        # ont déjà ce mot de passe, il ne doit pas être perdu.
         return {
             "ok": ok,
-            "password": mot_de_passe,
             "apps": apps,
             "errors": errors,
             "warnings": warnings,
@@ -8083,28 +8311,48 @@ exit 0
         # Le mot de passe partagé n'est jamais journalisé ni conservé ici.
         return reponse
 
-    def suite_admin_reset(self):
-        """Crée ou réinitialise le compte admin des cinq apps, d'un seul geste.
+    def suite_admin_reset(self, username="", password="", password_confirm=""):
+        """Applique le même identifiant et mot de passe aux cinq apps du canal actif.
 
         Le travail est fait par `suite_admin.py` sur le serveur, même quand les
         applications sont arrêtées : aucun conteneur n'est touché ici. Le mot
-        de passe ne revient que dans cette réponse, jamais sur le disque du
-        poste et jamais dans le journal.
+        de passe part par stdin, n'est jamais placé dans la commande, ni dans
+        le journal, ni dans la réponse au GUI.
         """
         if self._is_local_mode():
             return {
                 "ok": False,
                 "error": (
                     "Connecte-toi au serveur (mode SSH) pour changer le compte "
-                    "admin."
+                    "de secours."
                 ),
             }
         try:
             self._require_connection()
         except (NonConnecte, ConnexionSSHPerdue) as exc:
             return {"ok": False, "error": str(exc)}
-        # Un seul reset à la fois : deux clics perdraient le premier mot de
-        # passe, que personne ne verrait plus jamais.
+        username = str(username or "").strip()
+        password = str(password or "")
+        password_confirm = str(password_confirm or "")
+        erreur_nom = self._suite_admin_username_error(username)
+        if erreur_nom:
+            return {"ok": False, "error": erreur_nom}
+        if not password:
+            return {"ok": False, "error": "Saisissez un mot de passe."}
+        if password != password_confirm:
+            return {
+                "ok": False,
+                "error": "Les deux mots de passe ne correspondent pas.",
+            }
+        if len(password) < SUITE_ADMIN_MIN_PASSWORD:
+            return {
+                "ok": False,
+                "error": (
+                    "Le mot de passe doit contenir au moins "
+                    f"{SUITE_ADMIN_MIN_PASSWORD} caractères."
+                ),
+            }
+        # Un seul reset à la fois.
         if getattr(self, "_suite_admin_en_cours", False):
             return {
                 "ok": False,
@@ -8116,29 +8364,54 @@ exit 0
         self._suite_admin_en_cours = True
         preflight = ""
         version_helper = ""
+        commande = ""
         try:
-            self._ensure_remote_helper_ready()
-            # Le helper peut etre a jour alors que le suite_admin.py qu'il
-            # lance ne connait pas --data-dirs (copie INSTALL_DIR plus
-            # ancienne) : argparse sort alors en 2, sans ligne ERREUR.
-            try:
-                preflight, version_helper = self._ensure_remote_admin_module(
-                    self._resolve_remote_dir()
+            canal, etat, erreur = self._suite_admin_channel_info()
+            if erreur:
+                return {"ok": False, "error": erreur}
+            remote_dir = self._ensure_remote_helper_ready()
+            if canal == "beta":
+                beta_script = self._beta_remote_script()
+                try:
+                    preflight, _chemin = self._ensure_beta_admin_module(remote_dir)
+                except (NonConnecte, ConnexionSSHPerdue):
+                    raise
+                except Exception as exc:
+                    preflight = (
+                        "Contrôle de suite_admin.py beta impossible avant "
+                        f"l'appel : {exc}"
+                    )
+                commande = (
+                    f"NON_INTERACTIVE=1 bash {shlex.quote(beta_script)} "
+                    "reset-suite-admin --confirm --username "
+                    f"{shlex.quote(username)} --password-stdin"
                 )
-            except (NonConnecte, ConnexionSSHPerdue):
-                raise
-            except Exception as exc:
-                # Un contrôle en échec ne bloque pas le reset : la sortie
-                # brute du serveur dira la cause.
-                preflight = (
-                    "Contrôle de suite_admin.py impossible avant l'appel : "
-                    f"{exc}"
+            else:
+                try:
+                    preflight, version_helper = self._ensure_remote_admin_module(
+                        remote_dir
+                    )
+                except (NonConnecte, ConnexionSSHPerdue):
+                    raise
+                except Exception as exc:
+                    preflight = (
+                        "Contrôle de suite_admin.py impossible avant l'appel : "
+                        f"{exc}"
+                    )
+                commande = self._helper_command(
+                    "reset-suite-admin",
+                    extra_args=[
+                        "--confirm",
+                        "--username",
+                        username,
+                        "--password-stdin",
+                    ],
                 )
-            commande = self._helper_command(
-                "reset-suite-admin", extra_args=["--confirm", "--generate"]
-            )
             code, sortie = self._exec_remote_capture(
-                commande, timeout_sec=300, log_output=False
+                commande,
+                timeout_sec=300,
+                stdin_data=password + "\n",
+                log_output=False,
             )
         except (NonConnecte, ConnexionSSHPerdue):
             raise
@@ -8149,17 +8422,29 @@ exit 0
             }
         finally:
             self._suite_admin_en_cours = False
-        resultat = self._parse_suite_admin_output(sortie, code, commande)
+        resultat = self._parse_suite_admin_output(
+            sortie, code, commande, secret=password
+        )
+        resultat.pop("password", None)
         resultat["preflight"] = preflight
         resultat["helper_version"] = version_helper
+        resultat["channel"] = canal
+        resultat["channel_label"] = "bêta" if canal == "beta" else "stable"
+        resultat["username"] = username
         if resultat["ok"]:
-            self._log("Compte admin des cinq applications réinitialisé.")
+            self._log(
+                "Compte de secours des cinq applications réinitialisé "
+                f"({resultat['channel_label']}, identifiant {username})."
+            )
         else:
             detail = resultat.get("error") or "erreur inconnue"
-            self._log(f"Réinitialisation du compte admin en échec : {detail}")
+            self._log(
+                "Réinitialisation du compte de secours en échec : "
+                + self._mask_suite_admin_secrets(detail, password)
+            )
         for avertissement in resultat.get("warnings") or []:
             self._log(
-                f"Compte admin : {avertissement['app']} : "
+                f"Compte de secours : {avertissement['app']} : "
                 f"{avertissement['error']}"
             )
         return resultat

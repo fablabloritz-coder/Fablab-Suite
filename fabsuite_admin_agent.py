@@ -328,7 +328,7 @@ class Agent:
             env.pop("FABINVENTORY_DB_PATH", None)
         return env
 
-    def _verify(self, apps, password):
+    def _verify(self, apps, password, username=None):
         args = [
             "auth",
             "verify",
@@ -337,6 +337,8 @@ class Agent:
             "--password-stdin",
             "--json",
         ]
+        if username:
+            args += ["--username", str(username)]
         dirs, _absents = self._dirs_argument(apps)
         if dirs:
             args += ["--data-dirs", dirs]
@@ -351,20 +353,57 @@ class Agent:
                 os.environ["FABINVENTORY_DB_PATH"] = ancien
         return donnees, code
 
+    def _current_username(self, apps):
+        """Identifiant de secours commun déjà en place, sinon ``admin``."""
+        args = [
+            "auth",
+            "state",
+            "--app",
+            ",".join(apps),
+            "--json",
+        ]
+        dirs, _absents = self._dirs_argument(apps)
+        if dirs:
+            args += ["--data-dirs", dirs]
+        ancien = os.environ.get("FABINVENTORY_DB_PATH")
+        os.environ.update(self._env(apps))
+        try:
+            donnees, code = _run_suite_admin(self.admin_script, args, "")
+        except AgentError:
+            return "admin"
+        finally:
+            if ancien is None:
+                os.environ.pop("FABINVENTORY_DB_PATH", None)
+            else:
+                os.environ["FABINVENTORY_DB_PATH"] = ancien
+        if code == 0 and isinstance(donnees, dict):
+            nom = str(donnees.get("username") or "").strip()
+            if nom:
+                return nom
+        return "admin"
+
     # ── Actions ─────────────────────────────────────────────────────────────
 
-    def action_reset(self, apps, password):
-        """Écrit le même mot de passe, puis relit les cinq comptes."""
-        dirs, absents = self._dirs_argument(apps)
+    def action_reset(self, apps, password, username=None):
+        """Écrit le même identifiant et mot de passe, puis relit les cinq comptes."""
+        _dirs_cibles, absents = self._dirs_argument(apps)
         manquantes = {absent["app"] for absent in absents}
         apps = [app for app in apps if app not in manquantes]
         if not apps:
             return {"ok": False, "results": [], "failed": absents}
+        if username is None or not str(username).strip():
+            username = self._current_username(apps)
+        username = str(username).strip()
+        # Tous les dossiers sont fournis pour permettre à suite_admin de
+        # reconnaître un compte déjà unifié lors d'une reprise partielle.
+        dirs, _absents = self._dirs_argument(APP_NAMES)
         args = [
             "auth",
             "reset",
             "--app",
             ",".join(apps),
+            "--username",
+            username,
             "--password-stdin",
             "--json",
             "--yes",
@@ -374,10 +413,10 @@ class Agent:
         if dirs:
             args += ["--data-dirs", dirs]
         ancien = os.environ.get("FABINVENTORY_DB_PATH")
-        os.environ.update(self._env(apps))
+        os.environ.update(self._env(APP_NAMES))
         try:
             ecriture, _code = _run_suite_admin(self.admin_script, args, password)
-            relecture, _code = self._verify(apps, password)
+            relecture, _code = self._verify(apps, password, username)
         finally:
             if ancien is None:
                 os.environ.pop("FABINVENTORY_DB_PATH", None)
@@ -474,12 +513,17 @@ class Agent:
             apps = _normalise_apps(demande.get("apps"))
         except AgentError as exc:
             return _json_line({"ok": False, "error": str(exc)})
+        username = demande.get("username")
+        if username is not None and not isinstance(username, str):
+            return _json_line(
+                {"ok": False, "error": "identifiant invalide."}
+            )
         try:
             password = _read_password(connection)
         except AgentError as exc:
             return _json_line({"ok": False, "error": str(exc)})
         try:
-            resultat = self.action_reset(apps, password)
+            resultat = self.action_reset(apps, password, username)
         except AgentError as exc:
             resultat = {
                 "ok": False,

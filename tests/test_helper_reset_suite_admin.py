@@ -100,7 +100,7 @@ while i < len(args):
             programme = valeur
         i += 2
         continue
-    if option in ("--rm",):
+    if option in ("--rm", "-i"):
         i += 1
         continue
     indice_image = i
@@ -205,11 +205,19 @@ class ResetSuiteAdminHelperTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.temp, ignore_errors=True)
 
-    def _lancer(self):
+    def _lancer(self, args=None, stdin=None):
         env = dict(os.environ)
         env["HOME"] = str(self.home)
+        commande = [
+            BASH,
+            str(self.work / "fabsuite-ubuntu.sh"),
+            "reset-suite-admin",
+            "--confirm",
+            *(args if args is not None else ["--generate"]),
+        ]
         return subprocess.run(
-            [BASH, str(self.work / "fabsuite-ubuntu.sh"), "reset-suite-admin", "--confirm"],
+            commande,
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=120,
@@ -252,6 +260,47 @@ class ResetSuiteAdminHelperTest(unittest.TestCase):
             )
         finally:
             connexion.close()
+
+    def test_identifiant_et_mot_de_passe_par_stdin_unifient_les_cinq(self):
+        resultat = self._lancer(
+            ["--username", "secours.fablab", "--password-stdin"],
+            stdin="Nouveau-Secret_123\n",
+        )
+
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertNotIn("Nouveau-Secret_123", resultat.stdout)
+        self.assertEqual(resultat.stdout.count('"app"'), 5)
+        for app, rel in DOSSIERS.items():
+            donnees = json.loads(
+                (self.install / app / rel / "admin_auth.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(donnees["username"], "secours.fablab", app)
+        etat = subprocess.run(
+            [
+                BASH,
+                str(self.work / "fabsuite-ubuntu.sh"),
+                "suite-admin-state",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            cwd=str(self.work),
+            env={**os.environ, "HOME": str(self.home)},
+        )
+        self.assertEqual(etat.returncode, 0, etat.stdout + etat.stderr)
+        lignes = [
+            ligne[len("[suite-admin] ") :]
+            for ligne in etat.stdout.splitlines()
+            if ligne.startswith("[suite-admin] ")
+        ]
+        donnees = json.loads("\n".join(lignes))
+        self.assertTrue(donnees["unified"])
+        self.assertEqual(donnees["username"], "secours.fablab")
+        self.assertEqual(len(donnees["apps"]), 5)
+        self.assertNotIn("Nouveau-Secret_123", etat.stdout)
 
     def test_un_dossier_absent_refuse_avant_toute_ecriture(self):
         shutil.rmtree(self.install / "FabBoard" / "docker-data" / "data")
@@ -334,7 +383,13 @@ class ResetSuiteAdminDockerTest(unittest.TestCase):
             else path_sans_docker(self.temp)
         )
         return subprocess.run(
-            [BASH, str(self.work / "fabsuite-ubuntu.sh"), "reset-suite-admin", "--confirm"],
+            [
+                BASH,
+                str(self.work / "fabsuite-ubuntu.sh"),
+                "reset-suite-admin",
+                "--confirm",
+                "--generate",
+            ],
             capture_output=True,
             text=True,
             timeout=180,

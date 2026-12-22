@@ -1563,6 +1563,26 @@ def _get_admin_user():
     return session.get('admin_username', 'admin')
 
 
+def _suite_admin_username(db):
+    """Identifiant du compte de secours commun, réglé par le lanceur."""
+    try:
+        row = db.execute(
+            "SELECT value FROM app_meta WHERE key = 'suite_admin_username'"
+        ).fetchone()
+    except sqlite3.Error:
+        row = None
+    nom = str(row["value"] or "").strip() if row else ""
+    return nom or DEFAULT_ADMIN_USERNAME
+
+
+def _effacer_marqueur_suite(db):
+    """Un changement local fait diverger le compte des autres applications."""
+    try:
+        db.execute("DELETE FROM app_meta WHERE key = 'suite_credential_id'")
+    except sqlite3.Error:
+        pass
+
+
 def _admin_password_is_default(db):
     """Vrai tant que le compte admin garde le mot de passe par defaut."""
     row = db.execute(
@@ -2254,6 +2274,7 @@ def admin_login():
         password = request.form.get("password") or ""
         db = get_db()
         user = db.execute("SELECT * FROM admin_users WHERE username = ?", (username,)).fetchone()
+        suite_username = _suite_admin_username(db)
         # Un compte desactive est refuse comme un mauvais mot de passe :
         # l'ecran de connexion ne revele pas l'existence du compte.
         if (
@@ -2282,7 +2303,7 @@ def admin_login():
             # Le compte administrateur historique ouvre aussi les quatre
             # autres applications : c'est le compte admin commun de la suite.
             # Un autre administrateur FabInventory reste local.
-            if username == DEFAULT_ADMIN_USERNAME:
+            if username == suite_username:
                 mark_shared_session(
                     "fabinventory", session['auth_epoch'], username=username
                 )
@@ -2290,7 +2311,7 @@ def admin_login():
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
                 role == ROLE_ADMIN
-                and username == DEFAULT_ADMIN_USERNAME
+                and username == suite_username
                 and _admin_password_is_default(db)
             ):
                 session['force_password_change'] = True
@@ -3013,13 +3034,14 @@ def admin_settings():
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
         suite_retry = request.form.get("suite_retry") == "1"
+        suite_username = _suite_admin_username(db)
         user_id = session.get('admin_user_id')
         if user_id is None and session.get("fabsuite_shared_admin"):
             # Session venue du cookie commun : aucun identifiant local. Le
-            # changement obligatoire porte sur le compte admin historique.
+            # changement obligatoire porte sur le compte de secours commun.
             seeded = db.execute(
                 "SELECT id FROM admin_users WHERE username=?",
-                (DEFAULT_ADMIN_USERNAME,),
+                (suite_username,),
             ).fetchone()
             user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
@@ -3028,7 +3050,7 @@ def admin_settings():
             error = "Mot de passe actuel incorrect."
         elif new_password != confirm:
             error = "Les mots de passe ne correspondent pas."
-        elif user["username"] == DEFAULT_ADMIN_USERNAME and not sso_enabled():
+        elif user["username"] == suite_username and not sso_enabled():
             # Compte admin de la suite, hors SSO : une seule écriture pour les cinq.
             if suite_retry:
                 age = time.time() - float(retry.get("at") or 0)
@@ -3051,7 +3073,9 @@ def admin_settings():
                         session.pop("fabsuite_retry", None)
                 else:
                     result = suite_password.change_admin_password(
-                        apps=retry.get("apps"), password=new_password
+                        apps=retry.get("apps"),
+                        password=new_password,
+                        username=suite_username,
                     )
                     if result.get("ok"):
                         session["auth_epoch"] = _auth_epoch(db)
@@ -3076,7 +3100,7 @@ def admin_settings():
                     error = problem
                 else:
                     result = suite_password.change_admin_password(
-                        password=new_password
+                        password=new_password, username=suite_username
                     )
                     if result.get("ok"):
                         session["auth_epoch"] = _auth_epoch(db)
@@ -3113,9 +3137,10 @@ def admin_settings():
                     "UPDATE admin_users SET password_hash=? WHERE id=?",
                     (generate_password_hash(new_password), user_id)
                 )
-                if user["username"] == DEFAULT_ADMIN_USERNAME:
+                if user["username"] == suite_username:
                     # Mode SSO : le compte admin reste un secours local, mais le
                     # drapeau de mot de passe par defaut doit tomber.
+                    _effacer_marqueur_suite(db)
                     db.execute(
                         "UPDATE app_meta SET value='0' "
                         "WHERE key='admin_password_is_default'"
@@ -3156,16 +3181,17 @@ def admin_settings():
 
 
 def _admin_du_changement(db):
-    """Compte admin de la session, ou compte historique du cookie commun."""
+    """Compte admin de la session, ou compte de secours du cookie commun."""
+    suite_username = _suite_admin_username(db)
     user_id = session.get("admin_user_id")
     if user_id is None and (
         session.get("fabsuite_shared_admin")
         or session.get("oidc_sub")
-        or session.get("admin_username") == DEFAULT_ADMIN_USERNAME
+        or session.get("admin_username") == suite_username
     ):
         seeded = db.execute(
             "SELECT id FROM admin_users WHERE username=?",
-            (DEFAULT_ADMIN_USERNAME,),
+            (suite_username,),
         ).fetchone()
         user_id = seeded["id"] if seeded else None
     if user_id is None:
@@ -3195,7 +3221,8 @@ def _ecrire_mot_de_passe_local(db, user_id, username, new_password, resume):
         "UPDATE admin_users SET password_hash=? WHERE id=?",
         (generate_password_hash(new_password), user_id),
     )
-    if username == DEFAULT_ADMIN_USERNAME:
+    if username == _suite_admin_username(db):
+        _effacer_marqueur_suite(db)
         db.execute(
             "UPDATE app_meta SET value='0' WHERE key='admin_password_is_default'"
         )
@@ -3269,7 +3296,8 @@ def admin_password():
                 suite_ok = True
             else:
                 result = suite_password.change_admin_password(
-                    password=new_password
+                    password=new_password,
+                    username=_suite_admin_username(db),
                 )
                 if result.get("ok"):
                     _audit(
@@ -3340,7 +3368,9 @@ def admin_password_retry():
             session.pop("fabsuite_retry", None)
     else:
         result = suite_password.change_admin_password(
-            apps=retry.get("apps"), password=new_password
+            apps=retry.get("apps"),
+            password=new_password,
+            username=_suite_admin_username(db),
         )
         if result.get("ok"):
             if user_id is not None:
@@ -3473,6 +3503,8 @@ def admin_accounts_password(user_id):
             "UPDATE admin_users SET password_hash = ? WHERE id = ?",
             (generate_password_hash(password), user_id),
         )
+        if account["username"] == _suite_admin_username(db):
+            _effacer_marqueur_suite(db)
         _audit(
             db,
             "account_password",
@@ -3496,6 +3528,8 @@ def admin_accounts_toggle(user_id):
         return redirect(url_for("admin_accounts"))
     active = 0 if account["is_active"] else 1
     db.execute("UPDATE admin_users SET is_active = ? WHERE id = ?", (active, user_id))
+    if not active and account["username"] == _suite_admin_username(db):
+        _effacer_marqueur_suite(db)
     _audit(
         db,
         "account_toggle",

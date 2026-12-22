@@ -13,6 +13,8 @@
 #   ./fabsuite_beta.sh stop        arrete la beta, garde ses donnees
 #   ./fabsuite_beta.sh backup      snapshot des donnees beta dans FABSUITE_BACKUP_DIR
 #   ./fabsuite_beta.sh repair-env  migre TRUSTED_PROXIES du .env beta (sans helper stable)
+#   ./fabsuite_beta.sh suite-admin-state --json
+#   ./fabsuite_beta.sh reset-suite-admin --confirm --username IDENTIFIANT --password-stdin
 #
 # Ce script est appele par fabsuite_ssh_gui.py (boutons « Installer la beta »
 # et « Revenir au stable »). Aucune entree utilisateur n'atteint Docker.
@@ -928,6 +930,264 @@ arreter_agent_beta() {
       >/dev/null 2>&1 || true
 }
 
+# ─── compte de secours de la beta ─────────────────────────────────────────
+
+# Memes dossiers que les volumes compose de la beta, lus dans $BETA_ENV.
+# Le stable n'est jamais lu ni modifie par ces deux commandes.
+beta_suite_admin_prepare_dirs() {
+  if [[ ! -f "$BETA_ENV" ]]; then
+    echec "fichier d'environnement beta absent ($BETA_ENV). Relance « Installer la beta » depuis le GUI."
+    return 2
+  fi
+  # Le module envoyé par le GUI dans le dossier du helper gagne s'il porte la
+  # version compte de secours ; sinon on prend celui du depot beta.
+  BETA_SUITE_ADMIN_SCRIPT=""
+  local candidat
+  for candidat in "$SCRIPT_DIR/suite_admin.py" "$BETA_DIR/suite_admin.py"; do
+    if [[ -f "$candidat" ]] && grep -q 'compte-secours-v2' "$candidat" 2>/dev/null; then
+      BETA_SUITE_ADMIN_SCRIPT="$candidat"
+      break
+    fi
+  done
+  if [[ -z "$BETA_SUITE_ADMIN_SCRIPT" ]]; then
+    if [[ -f "$SCRIPT_DIR/suite_admin.py" ]]; then
+      BETA_SUITE_ADMIN_SCRIPT="$SCRIPT_DIR/suite_admin.py"
+    elif [[ -f "$BETA_DIR/suite_admin.py" ]]; then
+      BETA_SUITE_ADMIN_SCRIPT="$BETA_DIR/suite_admin.py"
+    fi
+  fi
+  if [[ -z "$BETA_SUITE_ADMIN_SCRIPT" ]]; then
+    echo "[suite-admin] ERREUR: suite_admin.py introuvable dans $BETA_DIR ou $SCRIPT_DIR. Relance une mise a jour."
+    return 1
+  fi
+  local entree app_name var_name raw_path valeur dossier dirs="" absents=""
+  BETA_SUITE_ADMIN_DOSSIERS=()
+  BETA_SUITE_ADMIN_CIBLES=()
+  for entree in \
+    "FabHome|FABHOME_DATA_PATH|./data" \
+    "Fabtrack|FABTRACK_DATA_PATH|./docker-data/data" \
+    "PretGo|PRETGO_DATA_PATH|./docker-data/data" \
+    "FabBoard|FABBOARD_DATA_PATH|./docker-data/data"; do
+    app_name="${entree%%|*}"
+    var_name="${entree#*|}"
+    var_name="${var_name%%|*}"
+    raw_path="${entree##*|}"
+    valeur="$(env_value "$BETA_ENV" "$var_name")"
+    [[ -n "$valeur" ]] || valeur="$raw_path"
+    dossier="$(resolve_path "$BETA_DIR/$app_name" "$valeur")"
+    if [[ -d "$dossier" ]]; then
+      dirs="${dirs}${app_name,,}=${dossier},"
+      BETA_SUITE_ADMIN_DOSSIERS+=("$dossier")
+    else
+      absents="${absents}${app_name}, "
+    fi
+  done
+  dirs="${dirs%,}"
+  local inv_data="" inv_raw=""
+  inv_raw="$(env_value "$BETA_ENV" FABINVENTORY_DATA_PATH)"
+  [[ -n "$inv_raw" ]] || inv_raw="./docker-data/data"
+  inv_data="$(resolve_path "$BETA_DIR/FabInventory" "$inv_raw")"
+  if [[ ! -d "$inv_data" ]]; then
+    absents="${absents}FabInventory, "
+  fi
+  if [[ -n "$absents" || -z "$dirs" ]]; then
+    absents="${absents%, }"
+    echo "[suite-admin] ERREUR: dossier de données beta absent pour ${absents:-aucune application}."
+    echo "[suite-admin] Rien n'a été modifié. Le stable n'est pas touché."
+    return 1
+  fi
+  BETA_SUITE_ADMIN_DIRS="$dirs"
+  BETA_SUITE_ADMIN_INV_DB="${inv_data}/fabinventory.db"
+  export FABINVENTORY_DB_PATH="$BETA_SUITE_ADMIN_INV_DB"
+  for dossier in "${BETA_SUITE_ADMIN_DOSSIERS[@]}"; do
+    BETA_SUITE_ADMIN_CIBLES+=("$dossier")
+    if [[ -f "${dossier}/admin_auth.json" ]]; then
+      BETA_SUITE_ADMIN_CIBLES+=("${dossier}/admin_auth.json")
+    fi
+  done
+  BETA_SUITE_ADMIN_CIBLES+=("$inv_data")
+  if [[ -f "$BETA_SUITE_ADMIN_INV_DB" ]]; then
+    BETA_SUITE_ADMIN_CIBLES+=("$BETA_SUITE_ADMIN_INV_DB")
+  fi
+  return 0
+}
+
+beta_suite_admin_lisible() {
+  local cible
+  for cible in "$@"; do
+    if [[ -d "$cible" ]]; then
+      [[ -r "$cible" && -x "$cible" ]] || return 1
+    else
+      [[ -r "$cible" ]] || return 1
+    fi
+  done
+  return 0
+}
+
+beta_suite_admin_inscriptible() {
+  local cible
+  for cible in "$@"; do
+    if [[ -d "$cible" ]]; then
+      [[ -w "$cible" && -x "$cible" ]] || return 1
+    else
+      [[ -r "$cible" && -w "$cible" ]] || return 1
+    fi
+  done
+  return 0
+}
+
+beta_suite_admin_image() {
+  local service image=""
+  if [[ -n "${FABSUITE_ADMIN_IMAGE:-}" ]]; then
+    printf '%s' "$FABSUITE_ADMIN_IMAGE"
+    return 0
+  fi
+  for service in fabhome-beta fabhome fabtrack-beta fabtrack pretgo-beta pretgo fabboard-beta fabboard fabinventory-beta fabinventory; do
+    image="$(docker inspect --format '{{.Config.Image}}' "$service" 2>/dev/null || true)"
+    if [[ -n "$image" ]] && docker image inspect "$image" >/dev/null 2>&1; then
+      printf '%s' "$image"
+      return 0
+    fi
+  done
+  image="$(docker image ls --format '{{.Repository}}' 2>/dev/null \
+    | grep -Em1 '(^|[-_/])(fabhome|fabtrack|pretgo|fabboard|fabinventory)([-_][a-z0-9]+)?$' \
+    || true)"
+  if [[ -n "$image" ]]; then
+    printf '%s' "$image"
+    return 0
+  fi
+  return 1
+}
+
+beta_suite_admin_montages() {
+  local dossier inv_data="${BETA_SUITE_ADMIN_INV_DB%/*}"
+  BETA_SUITE_ADMIN_MONTAGES=()
+  for dossier in "${BETA_SUITE_ADMIN_DOSSIERS[@]}"; do
+    BETA_SUITE_ADMIN_MONTAGES+=(-v "${dossier}:${dossier}")
+  done
+  BETA_SUITE_ADMIN_MONTAGES+=(-v "${inv_data}:${inv_data}")
+  BETA_SUITE_ADMIN_MONTAGES+=(-v "${BETA_SUITE_ADMIN_SCRIPT}:/opt/fabsuite/suite_admin.py:ro")
+}
+
+beta_suite_admin_docker_check() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "[suite-admin] ERREUR: le compte SSH ne peut pas écrire dans les dossiers de données beta, et docker est absent."
+    echo "[suite-admin] ACTION: un administrateur doit rendre ces dossiers à $(id -un), ou installer docker et ajouter ton compte au groupe docker. Rien n'a été modifié."
+    return 1
+  fi
+  choisir_demon_suite
+  if ! moteur_docker_repond; then
+    echo "[suite-admin] ERREUR: le moteur Docker ne répond pas."
+    echo "[suite-admin] ACTION: démarre Docker sur le serveur (« sudo systemctl start docker »), puis réessaie. Rien n'a été modifié."
+    return 1
+  fi
+  local image=""
+  image="$(beta_suite_admin_image || true)"
+  if [[ -z "$image" ]]; then
+    echo "[suite-admin] ERREUR: docker répond, mais aucune image de la beta n'est disponible pour lancer python3 en root."
+    echo "[suite-admin] ACTION: relance « Installer la beta » pour construire les images, puis réessaie. Rien n'a été modifié."
+    return 1
+  fi
+  BETA_SUITE_ADMIN_IMAGE="$image"
+  return 0
+}
+
+cmd_suite_admin_state() {
+  local json=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      *) echec "argument inconnu pour suite-admin-state: $1"; return 2 ;;
+    esac
+  done
+  refuser_si_pas_beta
+  beta_suite_admin_prepare_dirs || return 1
+  local sortie code=0
+  if beta_suite_admin_lisible "${BETA_SUITE_ADMIN_CIBLES[@]}"; then
+    sortie="$(python3 "$BETA_SUITE_ADMIN_SCRIPT" auth state --app all \
+      --data-dirs "$BETA_SUITE_ADMIN_DIRS" --json 2>&1)" || code=$?
+  else
+    beta_suite_admin_docker_check || return 1
+    beta_suite_admin_montages
+    sortie="$(docker run --rm -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=$BETA_SUITE_ADMIN_INV_DB" \
+      "${BETA_SUITE_ADMIN_MONTAGES[@]}" \
+      --entrypoint python3 "$BETA_SUITE_ADMIN_IMAGE" /opt/fabsuite/suite_admin.py \
+      auth state --app all --data-dirs "$BETA_SUITE_ADMIN_DIRS" --json 2>&1)" || code=$?
+  fi
+  printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
+  if [[ $code -ne 0 ]]; then
+    echo "[suite-admin] ERREUR: l'état des comptes de secours de la beta n'a pas pu être lu (code $code)."
+  fi
+  return "$code"
+}
+
+cmd_reset_suite_admin() {
+  local confirm="" username="" password_stdin="" generate=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --confirm) confirm=1; shift ;;
+      --username)
+        [[ $# -ge 2 ]] || { echec "--username exige une valeur."; return 2; }
+        username="$2"; shift 2 ;;
+      --username=*) username="${1#*=}"; shift ;;
+      --password-stdin) password_stdin=1; shift ;;
+      --generate) generate=1; shift ;;
+      *) echec "argument inconnu pour reset-suite-admin: $1"; return 2 ;;
+    esac
+  done
+  if [[ -z "$confirm" ]]; then
+    echo "[suite-admin] ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "[suite-admin] Relancez avec --confirm : ./fabsuite_beta.sh reset-suite-admin --confirm"
+    return 1
+  fi
+  if [[ "$generate" == "1" && "$password_stdin" == "1" ]]; then
+    echo "[suite-admin] ERREUR: choisir --generate ou --password-stdin, pas les deux."
+    return 1
+  fi
+  if [[ "$generate" != "1" && "$password_stdin" != "1" ]]; then
+    echo "[suite-admin] ERREUR: indique --password-stdin (mot de passe fourni par stdin) ou --generate."
+    return 1
+  fi
+  refuser_si_pas_beta
+  beta_suite_admin_prepare_dirs || return 1
+  local -a args=(auth reset --app all --data-dirs "$BETA_SUITE_ADMIN_DIRS" --json --yes)
+  if [[ -n "$username" ]]; then
+    args+=(--username "$username")
+  fi
+  if [[ "$password_stdin" == "1" ]]; then
+    args+=(--password-stdin --no-force-change --i-know)
+  else
+    args+=(--generate --show-password)
+  fi
+  local sortie code=0
+  if beta_suite_admin_inscriptible "${BETA_SUITE_ADMIN_CIBLES[@]}"; then
+    echo "[suite-admin] Compte de secours de la beta (cinq applications)"
+    sortie="$(python3 "$BETA_SUITE_ADMIN_SCRIPT" "${args[@]}" 2>&1)" || code=$?
+  else
+    beta_suite_admin_docker_check || return 1
+    beta_suite_admin_montages
+    echo "[suite-admin] Méthode : Docker (conteneur root jetable, image ${BETA_SUITE_ADMIN_IMAGE}), car le compte SSH ne peut pas écrire dans les dossiers de données beta."
+    echo "[suite-admin] Compte de secours de la beta (cinq applications)"
+    sortie="$(docker run --rm -i -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=$BETA_SUITE_ADMIN_INV_DB" \
+      "${BETA_SUITE_ADMIN_MONTAGES[@]}" \
+      --entrypoint python3 "$BETA_SUITE_ADMIN_IMAGE" /opt/fabsuite/suite_admin.py \
+      "${args[@]}" 2>&1)" || code=$?
+  fi
+  printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
+  if [[ $code -ne 0 ]]; then
+    if printf '%s' "$sortie" | grep -q '"results"'; then
+      echo "[suite-admin] ACTION: corrige l'application nommée ci-dessus, puis réessaie."
+    else
+      echo "[suite-admin] ERREUR: la réinitialisation de la beta n'a pas pu démarrer (code $code)."
+      echo "[suite-admin] ACTION: vérifie les lignes ci-dessus, puis relance « Installer la beta »."
+    fi
+    echo "[suite-admin] Réinitialisation incomplète : certaines applications ont échoué."
+  fi
+  return "$code"
+}
+
 # ─── install ──────────────────────────────────────────────────────────────
 
 attendre_ports() {
@@ -1250,8 +1510,10 @@ case "${1:-}" in
   stop) cmd_stop ;;
   backup) cmd_backup ;;
   repair-env) cmd_repair_env ;;
+  suite-admin-state) shift; cmd_suite_admin_state "$@" ;;
+  reset-suite-admin) shift; cmd_reset_suite_admin "$@" ;;
   *)
-    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup, repair-env)"
+    echec "action inconnue: ${1:-aucune} (attendu: preflight, prepare, install, stop, backup, repair-env, suite-admin-state, reset-suite-admin)"
     exit 2
     ;;
 esac

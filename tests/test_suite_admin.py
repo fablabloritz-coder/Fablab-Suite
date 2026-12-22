@@ -420,6 +420,36 @@ class CinqBasesTest(unittest.TestCase):
     def _env_fabinventory(self):
         return {"FABINVENTORY_DB_PATH": str(self.db_path)}
 
+    def _run_app(self, app, password, username="secours.fablab"):
+        cartographie = ",".join(
+            f"{cle}={dossier}" for cle, dossier in self.dirs.items()
+        )
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        args = [
+            "auth",
+            "reset",
+            "--app",
+            app,
+            "--data-dirs",
+            cartographie,
+            "--username",
+            username,
+            "--password-stdin",
+            "--yes",
+            "--no-force-change",
+            "--i-know",
+            "--json",
+        ]
+        with mock.patch("sys.stdin", io.StringIO(password + "\n")), mock.patch.dict(
+            os.environ, self._env_fabinventory(), clear=False
+        ), redirect_stdout(sortie), redirect_stderr(erreur):
+            code = suite_admin.main(args)
+        donnees = {}
+        if sortie.getvalue().strip():
+            donnees = json.loads(sortie.getvalue())
+        return code, donnees, erreur.getvalue()
+
     def test_les_cinq_bases_recoivent_le_meme_mot_de_passe(self):
         code, donnees, erreur = self._run(
             ["--password-stdin"], env=self._env_fabinventory()
@@ -482,6 +512,177 @@ class CinqBasesTest(unittest.TestCase):
         self.assertEqual(len(donnees["results"]), 5)
         run.assert_not_called()
         popen.assert_not_called()
+
+    def _state(self):
+        sortie = io.StringIO()
+        erreur = io.StringIO()
+        cartographie = ",".join(
+            f"{app}={dossier}" for app, dossier in self.dirs.items()
+        )
+        with mock.patch.dict(
+            os.environ, self._env_fabinventory(), clear=False
+        ), redirect_stdout(sortie), redirect_stderr(erreur):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "state",
+                    "--app",
+                    "all",
+                    "--data-dirs",
+                    cartographie,
+                    "--json",
+                ]
+            )
+        donnees = json.loads(sortie.getvalue()) if sortie.getvalue().strip() else {}
+        return code, donnees, erreur.getvalue()
+
+    def test_reset_unifie_identifiant_et_marqueur_sur_les_cinq(self):
+        code, donnees, erreur = self._run(
+            ["--password-stdin", "--username", "secours.fablab"],
+            env=self._env_fabinventory(),
+        )
+
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(donnees["errors"], [])
+        marqueurs = set()
+        for app, dossier in self.dirs.items():
+            contenu = json.loads(
+                (dossier / "admin_auth.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(contenu["username"], "secours.fablab", app)
+            self.assertTrue(contenu["suite_credential_id"], app)
+            marqueurs.add(contenu["suite_credential_id"])
+        connexion = sqlite3.connect(self.db_path)
+        connexion.row_factory = sqlite3.Row
+        try:
+            compte = connexion.execute(
+                "SELECT username, password_hash FROM admin_users "
+                "WHERE username = 'secours.fablab'"
+            ).fetchone()
+            self.assertIsNotNone(compte)
+            self.assertTrue(
+                check_password_hash(compte["password_hash"], "nouveau-pass")
+            )
+            meta = {
+                ligne["key"]: ligne["value"]
+                for ligne in connexion.execute(
+                    "SELECT key, value FROM app_meta WHERE key IN "
+                    "('suite_admin_username', 'suite_credential_id')"
+                )
+            }
+            self.assertEqual(meta["suite_admin_username"], "secours.fablab")
+            self.assertTrue(meta["suite_credential_id"])
+            marqueurs.add(meta["suite_credential_id"])
+        finally:
+            connexion.close()
+        self.assertEqual(len(marqueurs), 1)
+        self.assertTrue(
+            all(resultat.get("verified") for resultat in donnees["results"])
+        )
+
+        code, etat, erreur = self._state()
+        self.assertEqual(code, 0, erreur)
+        self.assertTrue(etat["unified"])
+        self.assertFalse(etat["different"])
+        self.assertEqual(etat["username"], "secours.fablab")
+        self.assertEqual(len(etat["apps"]), 5)
+        self.assertEqual(etat["errors"], [])
+        texte = json.dumps(etat, ensure_ascii=False)
+        self.assertNotIn("nouveau-pass", texte)
+        self.assertNotIn("password_hash", texte)
+        self.assertNotIn("suite_credential_id", texte)
+
+    def test_reprise_partielle_garde_le_marqueur_si_le_compte_est_identique(self):
+        code, _, erreur = self._run(
+            ["--password-stdin", "--username", "secours.fablab"],
+            env=self._env_fabinventory(),
+        )
+        self.assertEqual(code, 0, erreur)
+
+        code, donnees, erreur = self._run_app("fabhome", "nouveau-pass")
+        self.assertEqual(code, 0, erreur)
+        self.assertEqual(donnees["errors"], [])
+        code, etat, erreur = self._state()
+        self.assertEqual(code, 0, erreur)
+        self.assertTrue(etat["unified"])
+        self.assertFalse(etat["different"])
+
+    def test_reprise_partielle_avec_un_autre_mot_de_passe_devient_differente(self):
+        code, _, erreur = self._run(
+            ["--password-stdin", "--username", "secours.fablab"],
+            env=self._env_fabinventory(),
+        )
+        self.assertEqual(code, 0, erreur)
+
+        code, _, erreur = self._run_app("fabhome", "autre-pass-9")
+        self.assertEqual(code, 0, erreur)
+        code, etat, erreur = self._state()
+        self.assertEqual(code, 0, erreur)
+        self.assertFalse(etat["unified"])
+        self.assertTrue(etat["different"])
+
+    def test_state_signale_des_comptes_differents(self):
+        code, etat, erreur = self._state()
+
+        self.assertEqual(code, 0, erreur)
+        self.assertFalse(etat["unified"])
+        self.assertTrue(etat["different"])
+        self.assertEqual(etat["username"], "")
+        self.assertEqual(
+            sorted(app["app"] for app in etat["apps"]),
+            ["fabboard", "fabhome", "fabinventory", "fabtrack", "pretgo"],
+        )
+
+    def test_verify_accepte_l_identifiant_unifie(self):
+        code, _, erreur = self._run(
+            ["--password-stdin", "--username", "secours.fablab"],
+            env=self._env_fabinventory(),
+        )
+        self.assertEqual(code, 0, erreur)
+        sortie = io.StringIO()
+        cartographie = ",".join(
+            f"{app}={dossier}" for app, dossier in self.dirs.items()
+        )
+        with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), mock.patch.dict(
+            os.environ, self._env_fabinventory(), clear=False
+        ), redirect_stdout(sortie):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "verify",
+                    "--app",
+                    "all",
+                    "--data-dirs",
+                    cartographie,
+                    "--username",
+                    "secours.fablab",
+                    "--password-stdin",
+                    "--json",
+                ]
+            )
+        resultat = json.loads(sortie.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(resultat["errors"], [])
+        self.assertEqual(len(resultat["results"]), 5)
+        self.assertTrue(all(r["ok"] for r in resultat["results"]))
+
+    def test_identifiant_invalide_refuse_sans_ecriture(self):
+        avant = {
+            app: (dossier / "admin_auth.json").read_bytes()
+            for app, dossier in self.dirs.items()
+        }
+        code, donnees, erreur = self._run(
+            ["--password-stdin", "--username", "nom invalide!"],
+            env=self._env_fabinventory(),
+        )
+
+        self.assertNotEqual(code, 0)
+        self.assertEqual(donnees, {})
+        self.assertIn("identifiant", erreur.lower())
+        for app, dossier in self.dirs.items():
+            self.assertEqual(
+                (dossier / "admin_auth.json").read_bytes(), avant[app], app
+            )
 
     def test_cli_audit_refuse_rend_quand_meme_le_mot_de_passe(self):
         with mock.patch(

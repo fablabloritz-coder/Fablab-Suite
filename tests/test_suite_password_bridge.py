@@ -240,6 +240,52 @@ class CinqApplications(unittest.TestCase):
                 apres[app], avant[app] + 1, f"{app} : sessions non fermées"
             )
 
+    def _state(self):
+        ancien = os.environ.get("FABINVENTORY_DB_PATH")
+        os.environ.update(self.env)
+        try:
+            code, sortie, erreur = lancer_suite(
+                [
+                    "auth",
+                    "state",
+                    "--app",
+                    "all",
+                    "--data-dirs",
+                    self.dirs,
+                    "--json",
+                ]
+            )
+        finally:
+            if ancien is None:
+                os.environ.pop("FABINVENTORY_DB_PATH", None)
+            else:
+                os.environ["FABINVENTORY_DB_PATH"] = ancien
+        return code, json.loads(sortie), erreur
+
+    def test_identifiant_unifie_propage_et_relu_sans_secret(self):
+        self._demarrer_agent()
+        resultat = suite_password.change_admin_password(
+            password="Phrase-Partagee-9", username="secours.fablab"
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(
+            {entree["app"] for entree in resultat["results"]}, set(APPS)
+        )
+        code, etat, erreur = self._state()
+        self.assertEqual(code, 0, erreur)
+        self.assertTrue(etat["unified"])
+        self.assertEqual(etat["username"], "secours.fablab")
+        self.assertEqual(len(etat["apps"]), 5)
+        self.assertNotIn("Phrase-Partagee-9", json.dumps(etat, ensure_ascii=False))
+
+        # Un changement sans identifiant explicite garde l'identifiant unifié.
+        resultat = suite_password.change_admin_password(password="Autre-Phrase-9")
+        self.assertTrue(resultat["ok"], resultat)
+        code, etat, erreur = self._state()
+        self.assertEqual(code, 0, erreur)
+        self.assertTrue(etat["unified"])
+        self.assertEqual(etat["username"], "secours.fablab")
+
     def test_mot_de_passe_trop_court_refuse_sans_ecriture(self):
         avant = self._versions()
         code, _, erreur = self._reset("1234")
