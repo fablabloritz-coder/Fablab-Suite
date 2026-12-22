@@ -26,6 +26,9 @@ import unicodedata
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 TABLE_SCHEMA_VERSION = 1
 TABLE_TYPE = "correspondance_annuaire_pretgo"
@@ -225,6 +228,8 @@ def lire_annuaire_texte(texte):
     if not contenu:
         raise CorrespondanceErreur("Le fichier Annuaire est vide.")
     brutes = None
+    est_csv = False
+    a_des_identifiants = False
     if contenu[:1] in ("{", "["):
         try:
             data = json.loads(contenu)
@@ -243,6 +248,7 @@ def lire_annuaire_texte(texte):
                 "Le JSON de l'Annuaire ne contient pas de liste de fiches."
             )
     else:
+        est_csv = True
         premiere = contenu.splitlines()[0]
         delimiteur = ";" if ";" in premiere else ","
         try:
@@ -259,10 +265,26 @@ def lire_annuaire_texte(texte):
             raise CorrespondanceErreur(
                 "Colonnes Annuaire attendues absentes (id, nom, prenom, type, classe)."
             )
+        a_des_identifiants = any(
+            str(
+                row.get("id") or row.get("human_id") or row.get("identifiant") or ""
+            ).strip()
+            for row in brutes
+            if isinstance(row, dict)
+        )
     fiches, ignorees = normaliser_fiches(brutes)
     if not fiches:
+        if est_csv and not a_des_identifiants:
+            raise CorrespondanceErreur(
+                "Ce fichier CSV est un fichier d'import FabHome : il ne contient pas "
+                "les identifiants internes des fiches de l'Annuaire. Cliquez sur "
+                "« Mettre à jour depuis l'Annuaire » : PretGo lit directement FabHome, "
+                "sans fichier à télécharger."
+            )
         raise CorrespondanceErreur(
-            "Aucune fiche Annuaire active valide (identifiants h-XXXX requis)."
+            "Aucune fiche Annuaire active avec un identifiant interne valide dans "
+            "ce fichier. Cliquez sur « Mettre à jour depuis l'Annuaire » pour lire "
+            "FabHome directement, sans fichier à télécharger."
         )
     return fiches, ignorees
 
@@ -289,7 +311,7 @@ def _ecrire_texte_atomique(chemin, texte):
                 pass
 
 
-def ecrire_snapshot(chemin, fiches, nom_fichier=""):
+def ecrire_snapshot(chemin, fiches, nom_fichier="", source=""):
     chemin = Path(chemin)
     charge = {
         "schema": 1,
@@ -298,6 +320,7 @@ def ecrire_snapshot(chemin, fiches, nom_fichier=""):
         "actifs": sum(1 for f in fiches if f.get("statut", "actif") == "actif"),
         "enregistre_le": datetime.now().isoformat(timespec="seconds"),
         "nom_fichier": Path(str(nom_fichier or "")).name[:120],
+        "source": str(source or "").strip()[:40],
         "fiches": [
             {
                 key: f.get(key)
@@ -338,6 +361,7 @@ def lire_snapshot_complet(chemin):
         "empreinte": empreinte_annuaire(fiches),
         "enregistre_le": str(data.get("enregistre_le") or "") if isinstance(data, dict) else "",
         "nom_fichier": str(data.get("nom_fichier") or "") if isinstance(data, dict) else "",
+        "source": str(data.get("source") or "") if isinstance(data, dict) else "",
     }
 
 
@@ -352,6 +376,173 @@ def chemin_table(data_dir):
 
 def chemin_snapshot(data_dir):
     return Path(data_dir) / SNAPSHOT_FILENAME
+
+
+# ── Mise à jour directe depuis FabHome ────────────────────────
+
+def adresses_fabhome(env=None, dans_docker=None):
+    """Adresses FabHome candidates, déduites des variables de la Suite.
+
+    ``FABHOME_URL`` a priorité. Sinon l'adresse vient du retour OIDC ou de
+    ``FABSUITE_LOCAL_IP`` + ``FABHOME_PORT`` ; en Docker, l'hôte passé par
+    ``FABHOME_PORT`` est aussi tenté via ``host.docker.internal``. Aucune
+    adresse ni aucun port par défaut n'est écrit ici.
+    """
+    env = os.environ if env is None else env
+    if dans_docker is None:
+        dans_docker = os.path.exists("/.dockerenv")
+    explicite = str(env.get("FABHOME_URL") or "").strip().rstrip("/")
+    if explicite:
+        return [explicite]
+    candidats = []
+
+    def ajouter(url):
+        url = str(url or "").strip().rstrip("/")
+        if url and url not in candidats:
+            candidats.append(url)
+
+    redirect = str(env.get("FABHOME_OIDC_REDIRECT_URL") or "").strip()
+    if redirect:
+        morceaux = urlsplit(redirect)
+        if morceaux.scheme in ("http", "https") and morceaux.netloc:
+            ajouter(f"{morceaux.scheme}://{morceaux.netloc}")
+    port = str(env.get("FABHOME_PORT") or "").strip()
+    ip_locale = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+    if ip_locale and port:
+        ajouter(f"http://{ip_locale}:{port}")
+    if port:
+        hote = "host.docker.internal" if dans_docker else "127.0.0.1"
+        ajouter(f"http://{hote}:{port}")
+    return candidats
+
+
+def jeton_fabhome(env=None):
+    """Jeton inter-apps partagé entre FabHome et PretGo."""
+    env = os.environ if env is None else env
+    return str(env.get("PRETGO_API_TOKEN") or "").strip()
+
+
+def _lire_annuaire_fabhome_url(base_url, jeton, timeout):
+    """Appelle ``GET /api/annuaire/humains`` et renvoie le JSON décodé."""
+    url = base_url.rstrip("/") + "/api/annuaire/humains"
+    requete = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "X-FabSuite-Token": jeton,
+        },
+    )
+    with urlopen(requete, timeout=timeout) as reponse:
+        brut = reponse.read(16 * 1024 * 1024 + 1)
+    if len(brut) > 16 * 1024 * 1024:
+        raise CorrespondanceErreur(
+            "Réponse de FabHome trop volumineuse (max 16 Mo). "
+            "Le snapshot précédent est conservé."
+        )
+    try:
+        return json.loads(brut.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        raise CorrespondanceErreur(
+            "Réponse illisible de FabHome pour l'Annuaire. "
+            "Le snapshot précédent est conservé."
+        ) from None
+
+
+def recuperer_annuaire_fabhome(base_url=None, jeton=None, timeout=4, env=None):
+    """Lit l'Annuaire FabHome et renvoie les fiches actives normalisées.
+
+    Le snapshot local n'est écrit qu'après une réponse valide. En cas
+    d'échec, une erreur claire est levée et rien n'est modifié.
+    """
+    env = os.environ if env is None else env
+    jeton = str(jeton if jeton is not None else jeton_fabhome(env) or "").strip()
+    if not jeton:
+        raise CorrespondanceErreur(
+            "Jeton partagé de la Suite absent (PRETGO_API_TOKEN). "
+            "La mise à jour depuis FabHome est impossible ; "
+            "le snapshot précédent est conservé."
+        )
+    if base_url:
+        candidats = [str(base_url).strip().rstrip("/")]
+    else:
+        candidats = adresses_fabhome(env)
+    if not candidats:
+        raise CorrespondanceErreur(
+            "Adresse de FabHome introuvable dans la configuration de la Suite. "
+            "Le snapshot précédent est conservé."
+        )
+
+    derniere_erreur_reseau = None
+    erreurs_http = []
+    for adresse in candidats:
+        try:
+            data = _lire_annuaire_fabhome_url(adresse, jeton, timeout)
+        except HTTPError as erreur:
+            erreurs_http.append(erreur.code)
+            logger.warning(
+                "FabHome a répondu HTTP %s à %s pour l'Annuaire",
+                erreur.code, adresse,
+            )
+            continue
+        except (URLError, TimeoutError, OSError) as erreur:
+            derniere_erreur_reseau = erreur
+            logger.warning(
+                "FabHome injoignable à %s pour l'Annuaire : %s",
+                adresse, erreur,
+            )
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("humains"), list):
+            raise CorrespondanceErreur(
+                "La réponse de FabHome ne contient pas la liste des fiches "
+                "de l'Annuaire. Le snapshot précédent est conservé."
+            )
+        fiches, ignorees = normaliser_fiches(data["humains"])
+        if not fiches:
+            raise CorrespondanceErreur(
+                "Aucune fiche active dans l'Annuaire FabHome. "
+                "Le snapshot précédent est conservé."
+            )
+        return fiches, ignorees
+
+    if erreurs_http:
+        if any(code in (401, 403) for code in erreurs_http):
+            raise CorrespondanceErreur(
+                "FabHome a refusé l'accès à l'Annuaire (jeton partagé "
+                "absent ou différent). Le snapshot précédent est conservé."
+            )
+        if 404 in erreurs_http:
+            raise CorrespondanceErreur(
+                "La route Annuaire de FabHome est introuvable. "
+                "Mettez FabHome à jour ; le snapshot précédent est conservé."
+            )
+        raise CorrespondanceErreur(
+            f"FabHome a répondu par une erreur (HTTP {erreurs_http[-1]}). "
+            "Le snapshot précédent est conservé."
+        ) from None
+    logger.warning(
+        "FabHome injoignable pour l'Annuaire, adresses essayées : %s",
+        ", ".join(candidats),
+    )
+    raise CorrespondanceErreur(
+        "FabHome ne répond pas. Vérifiez que FabHome est démarré ; "
+        "le snapshot précédent est conservé."
+    ) from derniere_erreur_reseau
+
+
+def mettre_a_jour_depuis_fabhome(chemin_snapshot, base_url=None, jeton=None,
+                                 timeout=4, env=None):
+    """Récupère l'Annuaire depuis FabHome et remplace le snapshot local."""
+    fiches, ignorees = recuperer_annuaire_fabhome(
+        base_url=base_url, jeton=jeton, timeout=timeout, env=env
+    )
+    ecrire_snapshot(
+        chemin_snapshot, fiches, nom_fichier="FabHome (API)", source="fabhome"
+    )
+    return {
+        "actifs": len(fiches),
+        "ignorees": ignorees,
+        "source": "fabhome",
+    }
 
 
 # ── Personnes PretGo (lecture seule) ──────────────────────────

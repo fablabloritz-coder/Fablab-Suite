@@ -76,6 +76,7 @@ def _payload():
                 "empreinte": None,
                 "enregistre_le": "",
                 "nom_fichier": "",
+                "source": "",
             },
             "table": _table_meta(table, False),
             "compteurs": corr.compteurs_vides(len(personnes), actifs),
@@ -89,6 +90,7 @@ def _payload():
             "empreinte": snapshot["empreinte"],
             "enregistre_le": snapshot["enregistre_le"],
             "nom_fichier": snapshot["nom_fichier"],
+            "source": snapshot.get("source") or "",
         },
         "table": _table_meta(table, True),
         "compteurs": etat["compteurs"],
@@ -148,6 +150,25 @@ def api_upload_snapshot():
         logger.exception("Import du snapshot Annuaire impossible")
         return _erreur("Import du snapshot Annuaire impossible.", 500)
     return _reponse_etat({"ignorees": ignorees})
+
+
+@bp.route("/api/correspondance-annuaire/mettre-a-jour", methods=["POST"])
+@admin_required
+def api_mettre_a_jour():
+    """Lit l'Annuaire sur FabHome et remplace le snapshot local."""
+    try:
+        _, snapshot_path = _chemins()
+        rafraichissement = corr.mettre_a_jour_depuis_fabhome(snapshot_path)
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur), 502)
+    except Exception:
+        logger.exception("Mise à jour de l'Annuaire depuis FabHome impossible")
+        return _erreur(
+            "Mise à jour depuis FabHome impossible. "
+            "Le snapshot précédent est conservé.",
+            500,
+        )
+    return _reponse_etat({"rafraichissement": rafraichissement})
 
 
 @bp.route("/api/correspondance-annuaire/decision", methods=["POST"])

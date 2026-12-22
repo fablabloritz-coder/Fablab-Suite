@@ -1,18 +1,23 @@
 """FabHome — Annuaire : écrans d'administration et API JSON interne.
 
-Toutes les routes sont réservées à l'administrateur FabHome. Les autres
-applications de la Suite liront l'Annuaire plus tard via
-``annuaire.get_humains_for_apps()`` ou ``GET /api/annuaire/humains`` (même
-garde administrateur, à adapter lors du branchement inter-apps).
+Les écrans et routes sont réservés à l'administrateur FabHome.
+``GET /api/annuaire/humains`` accepte aussi le jeton partagé de la Suite
+(``PRETGO_API_TOKEN``) pour la lecture serveur à serveur depuis PretGo.
 """
 
 from __future__ import annotations
 
+import hmac
 import logging
+import os
 import sqlite3
+from functools import wraps
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint, Response, abort, current_app, jsonify, redirect,
+    render_template, request, url_for,
+)
 
 import annuaire
 import keycloak_comptes
@@ -740,8 +745,44 @@ def import_csv():
 
 # ── API JSON interne (lecture pour les futures apps) ──────────
 
+def _jeton_inter_apps_valide():
+    """Accepte le jeton partagé de la Suite pour la lecture serveur à serveur."""
+    attendu = (
+        current_app.config.get('PRETGO_API_TOKEN')
+        or os.environ.get('PRETGO_API_TOKEN')
+        or ''
+    )
+    attendu = str(attendu).strip()
+    if not attendu:
+        return False
+    fourni = (request.headers.get('X-FabSuite-Token') or '').strip()
+    if not fourni:
+        autorisation = (request.headers.get('Authorization') or '').strip()
+        if autorisation.lower().startswith('bearer '):
+            fourni = autorisation[7:].strip()
+    if not fourni:
+        return False
+    return hmac.compare_digest(
+        fourni.encode('utf-8'), attendu.encode('utf-8')
+    )
+
+
+def _admin_ou_jeton_inter_apps(view):
+    """Garde admin habituelle, ou jeton partagé pour un appel serveur à serveur."""
+    garde = admin_required(view)
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if _jeton_inter_apps_valide():
+            return view(*args, **kwargs)
+        return garde(*args, **kwargs)
+
+    wrapped.fabsuite_admin_required = True
+    return wrapped
+
+
 @bp.route('/api/annuaire/humains')
-@admin_required
+@_admin_ou_jeton_inter_apps
 def api_humains():
     """Lecture JSON de l'Annuaire : humains, types et année scolaire.
 

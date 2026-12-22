@@ -294,6 +294,12 @@ services:
       # Jeton partagé avec @@APP_DIR_FABBOARD@@ ; généré par @@SCRIPT_HELPER@@ ou
       # scripts/ensure_@@APP_ID_PRETGO@@_token.py, jamais à saisir à la main.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Adresse de @@APP_DIR_FABHOME@@ pour la mise à jour directe de l'Annuaire.
+      # Déduite des variables de la Suite (aucune adresse en dur).
+      FABHOME_URL: ${FABHOME_URL:-http://@@APP_ID_FABHOME@@:@@APP_CONTAINER_PORT_FABHOME@@}
+      FABHOME_PORT: ${FABHOME_PORT:-@@APP_PORT_FABHOME@@}
+      FABHOME_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_PRETGO@@.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
