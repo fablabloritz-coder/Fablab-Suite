@@ -71,6 +71,51 @@ CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
+LOOPBACK = "127.0.0.1"
+LOOPBACK_V6 = "::1"
+BIND_ALL = "0.0.0.0"
+HOST_LOCAL_DEFAUT = "localhost"
+
+# Noms techniques partages par le lanceur, ses scripts et ses modules.
+FICHIER_COMPOSE = "docker-compose.yml"
+FICHIER_COMPOSE_KEYCLOAK = "docker-compose.keycloak.yml"
+FICHIER_ENV = "fabsuite-ubuntu.env"
+FICHIER_ENV_BETA = ".env"
+FICHIER_ENV_EXEMPLE = "fabsuite-ubuntu.env.example"
+SCRIPT_HELPER = "fabsuite-ubuntu.sh"
+SCRIPT_BETA = "fabsuite_beta.sh"
+SCRIPT_LANCEUR = "run_fabsuite_ssh.ps1"
+SCRIPT_GUI = "fabsuite_ssh_gui.py"
+SCRIPT_ADRESSES = "fabsuite_adresses.py"
+SCRIPT_MODES = "fabsuite_modes.py"
+SCRIPT_BASCULE = "fabsuite_bascule.py"
+SCRIPT_DEMARRAGE = "fabsuite_demarrage.py"
+SCRIPT_KEYCLOAK = "fabsuite_keycloak.py"
+SCRIPT_ADMIN = "suite_admin.py"
+SCRIPT_BACKUP = "suite_backup.py"
+SCRIPT_ENTRETIEN = "suite_entretien.py"
+SCRIPT_TLS = "fabsuite_tls.py"
+DOSSIER_DISTANT_DEFAUT = "~/fabsuite-installer"
+DOSSIER_STABLE_NOM = "fablab-suite"
+DOSSIER_BETA_NOM = "fablab-suite-beta"
+DEPOT_GITHUB = "fablabloritz-coder/Fablab-Suite"
+DEPOT_GIT_URL = f"https://github.com/{DEPOT_GITHUB}.git"
+LAUNCHER_RAW_BASE = f"https://raw.githubusercontent.com/{DEPOT_GITHUB}"
+SERVICE_BACKUP = "fabsuite-backup.service"
+SERVICE_VERIFY = "fabsuite-verify.service"
+TLS_PORT_ENV_PREFIX = "TLS_PORT_"
+CONTAINER_ADMIN_AGENT = "fabsuite-admin-agent"
+CONTAINER_ADMIN_AGENT_BETA = "fabsuite-admin-agent-beta"
+CONTAINER_KEYCLOAK = "fabsuite-keycloak"
+CONTAINER_KEYCLOAK_DB = "fabsuite-keycloak-db"
+CONTAINER_BETA_SUFFIX = "-beta"
+SOCKETS_DOCKER = (
+    "unix:///run/snap.docker/docker.sock",
+    "unix:///var/snap/docker/current/run/docker.sock",
+    "unix:///var/run/docker.sock",
+    "unix:///run/docker.sock",
+)
+SOCKET_DOCKER_DEFAUT = "unix:///var/run/docker.sock"
 
 # Registre unique des cinq applications. Les libelles ``label`` sont ceux du
 # GUI et de la bascule ; ``label_keycloak`` garde la casse historique des
@@ -141,6 +186,55 @@ PORTS_STABLES = {app["port_key"]: app["port"] for app in APPS}
 PORTS_TLS = {app["id"]: app["tls_port"] for app in APPS}
 PORTS_PAR_APP = {app["id"]: (app["port_key"], app["port"]) for app in APPS}
 SOUS_DOMAINES = tuple((app["id"], app["sous_domaine"]) for app in APPS)
+APP_DOSSIERS = {app["id"]: app["label"] for app in APPS}
+APP_VERSION_FILES = {
+    "fabhome": "FabHome/routes/__init__.py",
+    "fabtrack": "Fabtrack/routes/__init__.py",
+    "pretgo": "PretGo/routes/__init__.py",
+    "fabboard": "FabBoard/routes/__init__.py",
+    "fabinventory": "FabInventory/FabInventory/app.py",
+}
+APP_SCHEMA_FILES = {
+    "fabhome": ("FabHome", "FabHome/models.py", r"FABHOME_SCHEMA_VERSION\s*=\s*(\d+)"),
+    "fabtrack": ("Fabtrack", "Fabtrack/models.py", r"FABTRACK_SCHEMA_VERSION\s*=\s*(\d+)"),
+    "pretgo": ("PretGo", "PretGo/database.py", r"PRETGO_SCHEMA_VERSION\s*=\s*(\d+)"),
+    "fabboard": ("FabBoard", "FabBoard/models.py", r"FABBOARD_SCHEMA_VERSION\s*=\s*(\d+)"),
+    "fabinventory": ("FabInventory", "FabInventory/FabInventory/app.py", r"(?m)^SCHEMA_VERSION\s*=\s*(\d+)"),
+}
+# Cle d'environnement du dossier de donnees, dossier d'app, defaut, base connue.
+APP_DONNEES = (
+    ("FABHOME_DATA_PATH", "FabHome", "./data", "fabhome.db"),
+    ("FABHOME_ICONS_PATH", "FabHome", "./icons", ""),
+    ("FABTRACK_DATA_PATH", "Fabtrack", "./docker-data/data", "fabtrack.db"),
+    ("FABTRACK_UPLOADS_PATH", "Fabtrack", "./docker-data/uploads", ""),
+    ("PRETGO_DATA_PATH", "PretGo", "./docker-data/data", "gestion_prets.db"),
+    ("PRETGO_UPLOADS_PATH", "PretGo", "./docker-data/uploads/materiel", ""),
+    ("FABBOARD_DATA_PATH", "FabBoard", "./docker-data/data", "fabboard.db"),
+    ("FABBOARD_UPLOADS_PATH", "FabBoard", "./docker-data/uploads", ""),
+    ("FABINVENTORY_DATA_PATH", "FabInventory", "./docker-data/data", "fabinventory.db"),
+)
+APP_DATA_PATHS = {
+    cle: (dossier, defaut) for cle, dossier, defaut, _base in APP_DONNEES
+}
+APP_MEMORY_KEYS = {
+    app["id"]: f"{app['env_prefix']}_MEM_LIMIT" for app in APPS
+}
+APP_JOURNAUX_DEFAUT = APP_LABELS["fabtrack"]
+PAGES_SANTE_APP = {
+    "fabhome": "/",
+    "pretgo": "/admin/reglages",
+}
+CHEMIN_SANTE_SUITE = "/api/fabsuite/health"
+CHEMIN_SANTE_APP = "/api/health"
+CHEMIN_SOURCES_APPS = "/api/suite/apps"
+CHEMIN_MANIFESTE_SUITE = "/api/fabsuite/manifest"
+APPS_POSTE = ("fabtrack", "pretgo")
+
+
+def plage_ports_tls() -> str:
+    """Plage lisible des ports TLS des applications, derivee du registre."""
+    ports = sorted(PORTS_TLS.values())
+    return f"{ports[0]} à {ports[-1]}"
 
 _LIBELLE_DNS = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _SUFFIXES_LOCAUX = (".local", ".lan", ".home", ".internal", ".localdomain")
@@ -213,7 +307,7 @@ def est_loopback(hote) -> bool:
     texte = _texte(hote).lower().rstrip(".")
     if texte.startswith("[") and texte.endswith("]"):
         texte = texte[1:-1]
-    return texte in ("localhost", "127.0.0.1", "::1")
+    return texte in (HOST_LOCAL_DEFAUT, LOOPBACK, LOOPBACK_V6)
 
 
 def est_adresse_ip(hote) -> bool:
@@ -316,7 +410,7 @@ def hostname_public_keycloak(env) -> str:
 
 def bind_ip_for_exposition(exposition) -> str:
     mode = _texte(exposition).lower()
-    return "127.0.0.1" if mode == "local-only" else "0.0.0.0"
+    return LOOPBACK if mode == "local-only" else BIND_ALL
 
 
 def valider_exposition(valeur) -> str:
@@ -389,12 +483,12 @@ def url_app_locale(env, app_id, hote, version=None) -> str:
     port = ports.get(app_id)
     if port is None:
         return ""
-    return f"{SCHEMA_HTTP}://{hote_pour_url(_texte(hote) or 'localhost')}:{port}"
+    return f"{SCHEMA_HTTP}://{hote_pour_url(_texte(hote) or HOST_LOCAL_DEFAUT)}:{port}"
 
 
 def urls_navigateur(hote, ports) -> dict[str, str]:
     """URLs HTTP des cinq applications pour un hote et des ports par cle env."""
-    hote_url = hote_pour_url(_texte(hote) or "localhost")
+    hote_url = hote_pour_url(_texte(hote) or HOST_LOCAL_DEFAUT)
     resultat = {}
     for app in APPS:
         try:
@@ -437,7 +531,7 @@ def _local_ip_pour_env(hote) -> str:
 
 
 def hote_local_applications(
-    env, hote_issuer="", ip_locale="", defaut="localhost"
+    env, hote_issuer="", ip_locale="", defaut=HOST_LOCAL_DEFAUT
 ) -> str:
     """Hote local des applications (URL locales et retours OIDC).
 
@@ -498,7 +592,7 @@ def config_hote_applications(
         return "", ""
     exposition, _ = deduce_exposition(env)
     if exposition == "local-only":
-        return "127.0.0.1", ""
+        return LOOPBACK, ""
     hote = hote_local_applications(env, hote_issuer, ip_locale)
     if not est_hote_local(hote) or est_loopback(hote):
         return hote, ""
@@ -539,8 +633,8 @@ def urls_retour_oidc_autorisees(
         port = ports[app_id]
         tls_port = app["tls_port"]
         uris = [
-            f"{SCHEMA_HTTP}://localhost:{port}{CHEMIN_RETOUR_OIDC}",
-            f"{SCHEMA_HTTP}://127.0.0.1:{port}{CHEMIN_RETOUR_OIDC}",
+            f"{SCHEMA_HTTP}://{HOST_LOCAL_DEFAUT}:{port}{CHEMIN_RETOUR_OIDC}",
+            f"{SCHEMA_HTTP}://{LOOPBACK}:{port}{CHEMIN_RETOUR_OIDC}",
         ]
         for hote in hotes:
             hote_url = hote_pour_url(hote)
@@ -667,8 +761,8 @@ def resoudre(
 
     hote_reel = ""
     if mode_exposition == "local-only":
-        hote_reel = "127.0.0.1"
-        hote_affichage = "127.0.0.1"
+        hote_reel = LOOPBACK
+        hote_affichage = LOOPBACK
         hote_determine = True
     elif mode_exposition == "domaine":
         hote_affichage = ""
@@ -711,7 +805,7 @@ def resoudre(
                     "bloquant": True,
                 }
             )
-            hote_affichage = "127.0.0.1"
+            hote_affichage = LOOPBACK
             hote_reel = ""
         else:
             hote_affichage = hote_reel
@@ -726,7 +820,7 @@ def resoudre(
     for app in APPS:
         app_id = app["id"]
         if mode_exposition == "local-only":
-            base = f"{SCHEMA_HTTP}://127.0.0.1:{ports[app_id]}"
+            base = f"{SCHEMA_HTTP}://{LOOPBACK}:{ports[app_id]}"
         elif mode_exposition == "domaine":
             base = url_publique_app(app_id, domaine_effectif) if domaine_effectif else ""
         elif mode_exposition == "https-local":
@@ -805,11 +899,13 @@ def resoudre(
             emetteur = issuer_brut.rstrip("/")
         else:
             if mode_exposition == "local-only":
-                hote_kc = "127.0.0.1"
+                hote_kc = LOOPBACK
             elif mode_exposition == "https-local":
                 hote_kc = hote_affichage
             else:
-                hote_kc = hote_affichage if hote_determine else "localhost"
+                hote_kc = (
+                    hote_affichage if hote_determine else HOST_LOCAL_DEFAUT
+                )
             emetteur = (
                 f"{SCHEMA_HTTP}://{hote_pour_url(hote_kc)}:{keycloak_port}"
                 f"/realms/{realm}"

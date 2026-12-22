@@ -189,7 +189,8 @@ class PretgoGuiResetTest(unittest.TestCase):
         self.assertIn('eel.action_reset_pretgo_password(', javascript)
         self.assertIn("navigator.clipboard.writeText", javascript)
         self.assertIn("6 caractères", javascript)
-        self.assertIn("Saisissez exactement PretGo", javascript)
+        self.assertIn("Saisissez exactement ", javascript)
+        self.assertIn("${PRETGO_LABEL} pour confirmer", javascript)
 
     def test_refuse_sans_confirmation_explicite(self):
         appels = self._preparer_action()

@@ -18,8 +18,18 @@ Codes de sortie :
 import errno
 import socket
 import sys
+from pathlib import Path
 
-DEFAULT_PORTS = (80, 443, 3443, 3444, 3445, 3446, 3447)
+_RACINE = Path(__file__).resolve().parent.parent
+if str(_RACINE) not in sys.path:
+    sys.path.insert(0, str(_RACINE))
+import fabsuite_modes as modes  # noqa: E402
+
+DEFAULT_PORTS = (
+    80,
+    443,
+    *(app["tls_port"] for app in modes.APPS),
+)
 
 # /proc/net/tcp et tcp6 sont lisibles sans droits et listent tous les sockets
 # TCP de la machine, y compris ceux qu'un bind non privilégié ne peut pas

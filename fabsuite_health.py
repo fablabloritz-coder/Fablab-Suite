@@ -44,23 +44,10 @@ APP_CONTAINERS = tuple((app["id"], app["label"]) for app in modes.APPS)
 
 # Les cinq applications sont branchées sur Keycloak. Keycloak ne porte aucun
 # rôle : aucun groupe administrateur n'est requis.
-OIDC_REQUIRED = (
-    "FABSUITE_OIDC_ISSUER",
-    "FABHOME_OIDC_CLIENT_ID",
-    "FABHOME_OIDC_CLIENT_SECRET",
-    "FABHOME_OIDC_REDIRECT_URL",
-    "FABTRACK_OIDC_CLIENT_ID",
-    "FABTRACK_OIDC_CLIENT_SECRET",
-    "FABTRACK_OIDC_REDIRECT_URL",
-    "PRETGO_OIDC_CLIENT_ID",
-    "PRETGO_OIDC_CLIENT_SECRET",
-    "PRETGO_OIDC_REDIRECT_URL",
-    "FABBOARD_OIDC_CLIENT_ID",
-    "FABBOARD_OIDC_CLIENT_SECRET",
-    "FABBOARD_OIDC_REDIRECT_URL",
-    "FABINVENTORY_OIDC_CLIENT_ID",
-    "FABINVENTORY_OIDC_CLIENT_SECRET",
-    "FABINVENTORY_OIDC_REDIRECT_URL",
+OIDC_REQUIRED = ("FABSUITE_OIDC_ISSUER",) + tuple(
+    f"{app['env_prefix']}_OIDC_{suffixe}"
+    for app in modes.APPS
+    for suffixe in ("CLIENT_ID", "CLIENT_SECRET", "REDIRECT_URL")
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")
@@ -892,7 +879,7 @@ def _check_trusted_proxies(
                 f"cette ancienne valeur par {TRUSTED_PROXIES_DEFAULT}, "
                 "affiche MIGRATION TRUSTED_PROXIES et redémarre les "
                 "conteneurs en marche pour appliquer le réglage. La bêta se "
-                "corrige avec fabsuite_beta.sh repair-env."
+                f"corrige avec {modes.SCRIPT_BETA} repair-env."
             ),
             buttons=[_button("repair-env", "Réparer l'environnement")],
         )
@@ -913,13 +900,7 @@ def _check_trusted_proxies(
 PORTS_APP = dict(modes.PORTS_PAR_APP)
 
 # Variable Compose qui règle la mémoire de chaque application.
-MEMORY_LIMIT_VARS = {
-    "fabhome": "FABHOME_MEM_LIMIT",
-    "fabtrack": "FABTRACK_MEM_LIMIT",
-    "pretgo": "PRETGO_MEM_LIMIT",
-    "fabboard": "FABBOARD_MEM_LIMIT",
-    "fabinventory": "FABINVENTORY_MEM_LIMIT",
-}
+MEMORY_LIMIT_VARS = dict(modes.APP_MEMORY_KEYS)
 
 
 def _check_demarrage(
@@ -1097,7 +1078,7 @@ def _check_containers(
                     ),
                     action=(
                         f"Clique sur « Redémarrer {label} ». Si le code 137 "
-                        f"revient, augmente {variable} dans fabsuite-ubuntu.env "
+                        f"revient, augmente {variable} dans {modes.FICHIER_ENV} "
                         "(par exemple 1024m), puis clique sur « Mettre a jour » "
                         "et « Relancer la suite »."
                     ),
@@ -1120,7 +1101,7 @@ def _check_containers(
                         "Ouvre « Espace & maintenance » pour lire ses journaux. "
                         "Si la dernière sortie indique le code 137, augmente la "
                         f"limite mémoire ({MEMORY_LIMIT_VARS.get(app_id, 'MEM_LIMIT')}) "
-                        "dans fabsuite-ubuntu.env, puis « Mettre a jour »."
+                        f"dans {modes.FICHIER_ENV}, puis « Mettre a jour »."
                     ),
                 )
             )
@@ -1209,7 +1190,7 @@ def _check_adresses(
             ),
             action=(
                 "Clique sur « Rafraîchir l'état ». Si le message persiste, "
-                "vérifie le fichier fabsuite-ubuntu.env sur le serveur."
+                f"vérifie le fichier {modes.FICHIER_ENV} sur le serveur."
             ),
         )
     valeur = str(env.get(adresses.ENV_DOMAINE) or "").strip()
@@ -1584,7 +1565,7 @@ def _check_resources(icons_count: int | None, icon_error: str) -> dict[str, Any]
 def build_health_report(
     *,
     env_text: str = "",
-    env_file: str = "fabsuite-ubuntu.env",
+    env_file: str = modes.FICHIER_ENV,
     env_error: str = "",
     containers: list[dict[str, Any]] | None = None,
     containers_error: str = "",
