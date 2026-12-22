@@ -477,9 +477,9 @@ ICONE_FABSUITE_B64 = (
     "wUEZPs2lvGfq/wBqBbGLhxMg/AAAAABJRU5ErkJggg=="
 )
 
-DEFAULT_REMOTE_DIR = "~/fabsuite-installer"
-COMPOSE_KEYCLOAK_FILE = "docker-compose.keycloak.yml"
-LAUNCHER_RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite"
+DEFAULT_REMOTE_DIR = modes.DOSSIER_DISTANT_DEFAUT
+COMPOSE_KEYCLOAK_FILE = modes.FICHIER_COMPOSE_KEYCLOAK
+LAUNCHER_RAW_BASE = modes.LAUNCHER_RAW_BASE
 
 
 def canal_lanceur_normalise(canal):
@@ -525,8 +525,8 @@ def message_raccourci(raisons, canal, attendu):
 
 CACHE_SCHEMA_LANCEUR = 64
 CACHE_CORE_FILES = (
-    "fabsuite_ssh_gui.py",
-    "fabsuite-ubuntu.sh",
+    modes.SCRIPT_GUI,
+    modes.SCRIPT_HELPER,
     "web/index.html",
     "web/js/app.js",
 )
@@ -782,13 +782,7 @@ SIGNATURES_HELPER_ANCIEN = (
 
 # Panneau « Espace & maintenance » : noms de conteneurs fixes (aucune entree
 # utilisateur n'atteint la commande Docker) et profondeur de lecture.
-MAINTENANCE_APPS = {
-    "FabHome": "fabhome",
-    "Fabtrack": "fabtrack",
-    "PretGo": "pretgo",
-    "FabBoard": "fabboard",
-    "FabInventory": "fabinventory",
-}
+MAINTENANCE_APPS = {app["label"]: app["id"] for app in modes.APPS}
 # « Timers » est un onglet de « Journaux recents », pas un depot d'application.
 MAINTENANCE_TIMER_ALIASES = {"timer", "timers", "timer(s)"}
 MAINTENANCE_LOG_LINES = 60
@@ -803,10 +797,10 @@ DOCKER_DISTANT = (
     "export DOCKER_HOST=unix:///run/snap.docker/docker.sock; "
     "fi; "
 )
-PRETGO_APP_NAME = "PretGo"
-DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+PRETGO_APP_NAME = modes.APP_LABELS["pretgo"]
+DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
-BETA_SCRIPT_NAME = "fabsuite_beta.sh"
+BETA_SCRIPT_NAME = modes.SCRIPT_BETA
 BETA_PREPARE_TIMEOUT = 900
 BETA_INSTALL_TIMEOUT = 1800
 BETA_STOP_TIMEOUT = 300
@@ -1222,7 +1216,7 @@ class FabSuiteBackend:
             "repo_url": DEFAULT_MONOREPO_URL,
             "sudo_password": "",
             "run_mode": "ssh",
-            "logs_app": "Fabtrack",
+            "logs_app": modes.APP_JOURNAUX_DEFAUT,
             "dir_root": "~",
             "dir_depth": "3",
             "advanced": False,
@@ -1498,7 +1492,7 @@ class FabSuiteBackend:
             self.action_cleanup_delete(ids)
 
         @eel.expose
-        def maintenance_logs(app="Fabtrack", tab="apps"):
+        def maintenance_logs(app=modes.APP_JOURNAUX_DEFAUT, tab="apps"):
             return self.maintenance_logs(app, tab)
 
         @eel.expose
@@ -1819,7 +1813,9 @@ class FabSuiteBackend:
         self.state["repo_url"] = saved_repo_url
         run_mode = str(data.get("run_mode", "ssh")).strip().lower()
         self.state["run_mode"] = "local" if run_mode == "local" else "ssh"
-        self.state["logs_app"] = data.get("logs_app", "Fabtrack")
+        self.state["logs_app"] = data.get(
+            "logs_app", modes.APP_JOURNAUX_DEFAUT
+        )
         self.state["dir_root"] = data.get("dir_root", "~")
         self.state["dir_depth"] = str(data.get("dir_depth", "3"))
         advanced_raw = data.get("advanced", False)
@@ -1855,7 +1851,9 @@ class FabSuiteBackend:
             "remote_dir": self.state.get("remote_dir", DEFAULT_REMOTE_DIR).strip(),
             "git_repo_url": self.state.get("repo_url", DEFAULT_MONOREPO_URL).strip(),
             "run_mode": self.state.get("run_mode", "ssh").strip(),
-            "logs_app": self.state.get("logs_app", "Fabtrack").strip(),
+            "logs_app": self.state.get(
+                "logs_app", modes.APP_JOURNAUX_DEFAUT
+            ).strip(),
             "dir_root": self.state.get("dir_root", "~").strip(),
             "dir_depth": self.state.get("dir_depth", "3").strip(),
             "advanced": bool(self.state.get("advanced", False)),
@@ -2999,13 +2997,13 @@ class FabSuiteBackend:
 
         cmd_parts = [
             f"cd {shlex.quote(remote_dir)}",
-            "chmod +x ./fabsuite-ubuntu.sh",
+            f"chmod +x ./{modes.SCRIPT_HELPER}",
         ]
 
         arguments = helper_arguments(
             action, app_name=app_name, extra_args=extra_args
         )
-        helper_call = "./fabsuite-ubuntu.sh " + " ".join(
+        helper_call = f"./{modes.SCRIPT_HELPER} " + " ".join(
             shlex.quote(argument) for argument in arguments
         )
 
@@ -3067,9 +3065,9 @@ class FabSuiteBackend:
         """Checks if a path looks like the FabSuite monorepo root for local compose mode."""
         if not path or not path.is_dir():
             return False
-        if not (path / "docker-compose.yml").is_file():
+        if not (path / modes.FICHIER_COMPOSE).is_file():
             return False
-        required_dirs = ("FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory")
+        required_dirs = tuple(modes.APP_DOSSIERS.values())
         return all((path / d).is_dir() for d in required_dirs)
 
     def _resolve_local_workspace(self) -> str:
@@ -3095,7 +3093,7 @@ class FabSuiteBackend:
 
         home = Path.home()
         candidates.extend([
-            home / "fablab-suite",
+            home / modes.DOSSIER_STABLE_NOM,
             home / "Fablab-Suite",
             home / "FabLab-Suite",
         ])
@@ -3112,7 +3110,7 @@ class FabSuiteBackend:
                 return resolved
 
         raise RuntimeError(
-            "Mode local indisponible: workspace FabSuite introuvable (docker-compose.yml + apps). "
+            f"Mode local indisponible: workspace FabSuite introuvable ({modes.FICHIER_COMPOSE} + apps). "
             "Relance le lanceur depuis un dossier du monorepo ou définis FABSUITE_LOCAL_WORKSPACE vers la racine du repo."
         )
 
@@ -3145,7 +3143,7 @@ class FabSuiteBackend:
 
     def _cleanup_local_name_conflicts(self):
         """Remove legacy fixed-name containers that would block local compose up."""
-        target_names = ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
+        target_names = list(modes.APP_IDS)
         proc = subprocess.run(
             ["docker", "ps", "-a", "--format", "{{.Names}}"],
             text=True,
@@ -3302,8 +3300,13 @@ class FabSuiteBackend:
             ctx = WorkflowContext(
                 mode=DeploymentMode.SSH,
                 remote_dir=self._resolve_remote_dir(),
-                helper_script="fabsuite-ubuntu.sh",
-                logs_app=(self.state.get("logs_app", "Fabtrack").strip() or "Fabtrack"),
+                helper_script=modes.SCRIPT_HELPER,
+                logs_app=(
+                    self.state.get(
+                        "logs_app", modes.APP_JOURNAUX_DEFAUT
+                    ).strip()
+                    or modes.APP_JOURNAUX_DEFAUT
+                ),
             )
             prefix = self._core_env_prefix()
             if extra_env:
@@ -3379,6 +3382,9 @@ class FabSuiteBackend:
             pass
 
     def _installer_local_files(self):
+        # Liste explicite du paquet envoye au serveur : le test de cache
+        # (test_launcher_cache_modules) et run_fabsuite_ssh.ps1 la lisent
+        # comme manifeste ; les noms doivent y rester litteraux.
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("fabsuite_modes.py"),
@@ -3425,7 +3431,7 @@ class FabSuiteBackend:
 
     def _chmod_helper_executable(self, remote_dir):
         """Rend le helper exécutable et vérifie le droit effectivement posé."""
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
         commande = (
             f"chmod +x {shlex.quote(helper)} && "
             f"test -x {shlex.quote(helper)}"
@@ -3464,7 +3470,7 @@ class FabSuiteBackend:
                 f"({version_distante} > {version_locale}) : "
                 "copie locale non envoyee."
             )
-            files = [f for f in files if f.name != "fabsuite-ubuntu.sh"]
+            files = [f for f in files if f.name != modes.SCRIPT_HELPER]
             if not files:
                 return
 
@@ -3492,7 +3498,11 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        for module_name in ("suite_backup.py", "suite_entretien.py", "fabsuite_tls.py"):
+        for module_name in (
+            modes.SCRIPT_BACKUP,
+            modes.SCRIPT_ENTRETIEN,
+            modes.SCRIPT_TLS,
+        ):
             module_path = f"{remote_dir}/{module_name}"
             self._exec_remote_simple(
                 f"chmod 0644 {shlex.quote(module_path)} && "
@@ -3533,14 +3543,14 @@ class FabSuiteBackend:
     def _upload_backup_module(self, remote_dir, remote_path=None):
         """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
         self._upload_module(
-            "suite_backup.py",
-            remote_path or f"{remote_dir}/suite_backup.py",
+            modes.SCRIPT_BACKUP,
+            remote_path or f"{remote_dir}/{modes.SCRIPT_BACKUP}",
             "Module de sauvegarde",
         )
 
     def _upload_admin_module(self, remote_path):
         """Envoie suite_admin.py a l'emplacement exact utilise par le helper."""
-        self._upload_module("suite_admin.py", remote_path, "Module compte admin")
+        self._upload_module(modes.SCRIPT_ADMIN, remote_path, "Module compte admin")
 
     def _upload_helper_script_only(self, remote_dir, force_module=False, helper_path=None):
         """Envoie le helper courant, et le module de sauvegarde si demande.
@@ -3552,13 +3562,13 @@ class FabSuiteBackend:
         helper = (
             Path(helper_path)
             if helper_path
-            else self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+            else self._resolve_local_installer_file(modes.SCRIPT_HELPER)
         )
         if not helper.exists():
             raise RuntimeError(self._local_file_manquant_message(helper))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
-        remote_path = remote_dir + "/fabsuite-ubuntu.sh"
+        remote_path = remote_dir + "/" + modes.SCRIPT_HELPER
         sftp = self._open_sftp()
         try:
             self._log(f"Sync helper -> {remote_path}")
@@ -3584,18 +3594,20 @@ class FabSuiteBackend:
 
     def _enforce_remote_apps_list(self, remote_dir):
         """Force APPS to include FabInventory in remote env file for backward compatibility."""
-        env_path = remote_dir + "/fabsuite-ubuntu.env"
+        env_path = remote_dir + "/" + modes.FICHIER_ENV
+        apps_liste = " ".join(app["label"] for app in modes.APPS)
+        dernier_app = modes.APP_LABELS[modes.APP_IDS[-1]]
         cmd = f"""
 if [ -f {shlex.quote(env_path)} ]; then
   if grep -q '^APPS=' {shlex.quote(env_path)}; then
-    if grep -q '^APPS=.*FabInventory' {shlex.quote(env_path)}; then
+    if grep -q '^APPS=.*{dernier_app}' {shlex.quote(env_path)}; then
       echo '__APPS_OK__'
     else
-      sed -i 's#^APPS=.*#APPS="FabHome Fabtrack PretGo FabBoard FabInventory"#' {shlex.quote(env_path)}
+      sed -i 's#^APPS=.*#APPS="{apps_liste}"#' {shlex.quote(env_path)}
       echo '__APPS_PATCHED__'
     fi
   else
-    printf '\nAPPS="FabHome Fabtrack PretGo FabBoard FabInventory"\n' >> {shlex.quote(env_path)}
+    printf '\nAPPS="{apps_liste}"\n' >> {shlex.quote(env_path)}
     echo '__APPS_ADDED__'
   fi
 else
@@ -3604,9 +3616,13 @@ fi
 """
         out = self._exec_remote_simple(cmd).strip()
         if "__APPS_PATCHED__" in out:
-            self._log("Compat: APPS distant corrigé pour inclure FabInventory")
+            self._log(
+                f"Compat: APPS distant corrigé pour inclure {dernier_app}"
+            )
         elif "__APPS_ADDED__" in out:
-            self._log("Compat: APPS ajouté dans l'env distant avec FabInventory")
+            self._log(
+                f"Compat: APPS ajouté dans l'env distant avec {dernier_app}"
+            )
         elif "__APPS_ENV_MISSING__" in out:
             self._log("Compat: env distant absent (normal avant première install)")
 
@@ -3650,20 +3666,20 @@ fi
         exactement la meme regle que `resolve_suite_backup_module`, sinon le
         GUI refuse un backup que le timer sait deja faire.
         """
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
-        module_script = f"{remote_dir}/suite_backup.py"
-        env_file = f"{remote_dir}/fabsuite-ubuntu.env"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
+        module_script = f"{remote_dir}/{modes.SCRIPT_BACKUP}"
+        env_file = f"{remote_dir}/{modes.FICHIER_ENV}"
         commande = f"""set +e
 HELPER={shlex.quote(helper)}
 SCRIPTS_DIR={shlex.quote(remote_dir)}
 MODULE_SCRIPT={shlex.quote(module_script)}
 ENV_FILE={shlex.quote(env_file)}
-INSTALL_DIR="$HOME/fablab-suite"
+INSTALL_DIR="$HOME/{modes.DOSSIER_STABLE_NOM}"
 if [ -f "$ENV_FILE" ]; then
   . <(sed 's/\\r$//' "$ENV_FILE") >/dev/null 2>&1 || true
 fi
-INSTALL_DIR="${{INSTALL_DIR:-$HOME/fablab-suite}}"
-MODULE_INSTALL="$INSTALL_DIR/suite_backup.py"
+INSTALL_DIR="${{INSTALL_DIR:-$HOME/{modes.DOSSIER_STABLE_NOM}}}"
+MODULE_INSTALL="$INSTALL_DIR/{modes.SCRIPT_BACKUP}"
 
 helper_exists=0
 helper_exec=0
@@ -3753,12 +3769,17 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
 
     def _helper_unavailable_message(self, etat, remote_dir):
         """Cause exacte (fichier, dossier, droit) et action faisable au GUI."""
-        helper = etat.get("helper_path") or f"{remote_dir}/fabsuite-ubuntu.sh"
-        install_dir = etat.get("install_dir") or "$HOME/fablab-suite"
-        module_install = (
-            etat.get("module_install") or f"{install_dir}/suite_backup.py"
+        helper = etat.get("helper_path") or f"{remote_dir}/{modes.SCRIPT_HELPER}"
+        install_dir = (
+            etat.get("install_dir") or f"$HOME/{modes.DOSSIER_STABLE_NOM}"
         )
-        module_script = etat.get("module_script") or f"{remote_dir}/suite_backup.py"
+        module_install = (
+            etat.get("module_install")
+            or f"{install_dir}/{modes.SCRIPT_BACKUP}"
+        )
+        module_script = (
+            etat.get("module_script") or f"{remote_dir}/{modes.SCRIPT_BACKUP}"
+        )
         module_path = etat.get("module_path") or ""
         problemes = []
 
@@ -3817,7 +3838,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
 
     def _ensure_remote_demarrage_module(self, remote_dir):
         """Envoie fabsuite_demarrage.py s'il manque sur le serveur."""
-        module = f"{str(remote_dir).rstrip('/')}/fabsuite_demarrage.py"
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
         try:
             code, sortie = self._exec_remote_capture(
                 f"test -r {shlex.quote(module)} && echo ok",
@@ -3831,7 +3852,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         if code == 0 and "ok" in (sortie or ""):
             return module
         self._upload_module(
-            "fabsuite_demarrage.py", module, "Contrôle de démarrage"
+            modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
         )
         return module
 
@@ -3847,7 +3868,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             self._upload_backup_module(remote_dir, module_path)
             return module_path
         self._upload_backup_module(remote_dir)
-        return f"{remote_dir}/suite_backup.py"
+        return f"{remote_dir}/{modes.SCRIPT_BACKUP}"
 
     def _ensure_remote_admin_module(self, remote_dir):
         """Remplace le suite_admin.py du serveur s'il ne connait pas --data-dirs.
@@ -3862,10 +3883,12 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         install_dir = str(etat.get("install_dir") or "")
         module_install = str(etat.get("module_install") or "")
         if "/" in module_install:
-            install_admin = module_install.rsplit("/", 1)[0] + "/suite_admin.py"
+            install_admin = (
+                module_install.rsplit("/", 1)[0] + "/" + modes.SCRIPT_ADMIN
+            )
         else:
-            install_admin = f"{install_dir}/suite_admin.py"
-        script_admin = f"{remote_dir}/suite_admin.py"
+            install_admin = f"{install_dir}/{modes.SCRIPT_ADMIN}"
+        script_admin = f"{remote_dir}/{modes.SCRIPT_ADMIN}"
 
         sonde = f"""set +e
 A={shlex.quote(install_admin)}
@@ -3930,7 +3953,7 @@ fi
     def _local_helper_version(self):
         """Version du helper livre avec cette version du GUI."""
         try:
-            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+            chemin = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
         except Exception:
             return ""
         return self._version_helper_fichier(chemin)
@@ -3946,7 +3969,7 @@ fi
         dossier_cache = self._cache_gui_dossier()
         etat_cache = analyser_cache_lanceur(dossier_cache, canal)
         if etat_cache.get("matches_channel") and not etat_cache.get("needs_repair"):
-            chemin_cache = dossier_cache / "fabsuite-ubuntu.sh"
+            chemin_cache = dossier_cache / modes.SCRIPT_HELPER
             version_cache = self._version_helper_fichier(chemin_cache)
             if version_cache:
                 return version_cache, chemin_cache
@@ -3958,9 +3981,9 @@ fi
                     racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
                 if racine:
                     dossier = (
-                        f"{racine}/fablab-suite-beta"
+                        f"{racine}/{modes.DOSSIER_BETA_NOM}"
                         if canal == "beta"
-                        else f"{racine}/fablab-suite"
+                        else f"{racine}/{modes.DOSSIER_STABLE_NOM}"
                     )
                     etat_canal = self._remote_helper_state(dossier)
                     version_canal = str(etat_canal.get("helper_version") or "")
@@ -3969,7 +3992,7 @@ fi
         except Exception:
             pass
         try:
-            chemin_local = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+            chemin_local = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
         except Exception:
             return "", ""
         return self._version_helper_fichier(chemin_local), chemin_local
@@ -4318,7 +4341,7 @@ find "$ROOT" -maxdepth {depth} -type d \
 
 while IFS= read -r compose_file; do
   dirname "$compose_file"
-done < <(find "$ROOT" -maxdepth {depth} -type f -name 'docker-compose.yml' -print 2>/dev/null) >> "$tmp_file"
+done < <(find "$ROOT" -maxdepth {depth} -type f -name '{modes.FICHIER_COMPOSE}' -print 2>/dev/null) >> "$tmp_file"
 
 sort -u "$tmp_file" | while IFS= read -r d; do
   [ -n "$d" ] || continue
@@ -4923,7 +4946,7 @@ exit 0
         if "certificat" in texte or "caddy" in texte or "https local" in texte:
             return (
                 "Le certificat local n'a pas pu être installé.",
-                "Vérifie que les ports 3443 à 3447 sont libres, puis réessaie. "
+                f"Vérifie que les ports {modes.plage_ports_tls()} sont libres, puis réessaie. "
                 "Le mode avancé donne le journal de Caddy.",
             )
         if (
@@ -4943,7 +4966,7 @@ exit 0
 
     def simple_addresses(self, env, exposition=None, version=None):
         """Les cinq adresses reelles, calculees par ``fabsuite_modes``."""
-        hote = str(self.state.get("host") or "").strip() or "127.0.0.1"
+        hote = str(self.state.get("host") or "").strip() or modes.LOOPBACK
         modele = modes.resoudre(
             env or {},
             version=version,
@@ -5634,7 +5657,7 @@ exit 0
         racine = str(getattr(self, "remote_home", "") or "").rstrip("/")
         if not racine:
             racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
-        return f"{racine}/fablab-suite-beta"
+        return f"{racine}/{modes.DOSSIER_BETA_NOM}"
 
     def _simple_env_path(self, canal="stable", etat=None):
         """Fichier d'environnement de la version visée, jamais celui de l'autre."""
@@ -6277,7 +6300,7 @@ exit 0
             raise RuntimeError(
                 detail
                 or "Le certificat local n'a pas pu être installé. "
-                "Vérifie que les ports 3443 à 3447 sont libres."
+                f"Vérifie que les ports {modes.plage_ports_tls()} sont libres."
             )
         etat = self._parse_https_local_status(sortie)
         if not etat.get("configured"):
@@ -6339,10 +6362,26 @@ exit 0
             etat = self.beta_status()
             remote_dir = self._ensure_remote_helper_ready()
             for local_name, remote_rel, label in (
-                ("fabsuite_keycloak.py", "fabsuite_keycloak.py", "Module Keycloak"),
-                ("fabsuite_modes.py", "fabsuite_modes.py", "Module des modes"),
-                ("fabsuite_adresses.py", "fabsuite_adresses.py", "Adresses publiques"),
-                (f"keycloak/{COMPOSE_KEYCLOAK_FILE}", f"keycloak/{COMPOSE_KEYCLOAK_FILE}", "Compose Keycloak"),
+                (
+                    modes.SCRIPT_KEYCLOAK,
+                    modes.SCRIPT_KEYCLOAK,
+                    "Module Keycloak",
+                ),
+                (
+                    modes.SCRIPT_MODES,
+                    modes.SCRIPT_MODES,
+                    "Module des modes",
+                ),
+                (
+                    modes.SCRIPT_ADRESSES,
+                    modes.SCRIPT_ADRESSES,
+                    "Adresses publiques",
+                ),
+                (
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    "Compose Keycloak",
+                ),
             ):
                 local_kc = self._resolve_local_installer_file(local_name)
                 if local_kc.exists():
@@ -6350,7 +6389,7 @@ exit 0
             env_beta = self._simple_env_path("beta", etat)
             dossier_stable = str(etat.get("stable_dir") or "").strip()
             base = f"{dossier_stable}/keycloak" if dossier_stable else f"{self._resolve_remote_dir()}/keycloak"
-            script = f"{remote_dir}/fabsuite_keycloak.py"
+            script = f"{remote_dir}/{modes.SCRIPT_KEYCLOAK}"
             commande = (
                 f"cd {shlex.quote(remote_dir)} && python3 {shlex.quote(script)} "
                 f"--base {shlex.quote(base)} --env-file {shlex.quote(env_beta)} "
@@ -6760,12 +6799,16 @@ exit 0
                 raise RuntimeError("Les dossiers stable et bêta n'ont pas pu être lus.")
             self._beta_remote_script()
             remote_dir = self._ensure_remote_helper_ready()
-            local_bascule = self._resolve_local_installer_file("fabsuite_bascule.py")
+            local_bascule = self._resolve_local_installer_file(
+                modes.SCRIPT_BASCULE
+            )
             if not local_bascule.exists():
-                raise RuntimeError("fabsuite_bascule.py est absent de l'installation locale.")
+                raise RuntimeError(
+                    f"{modes.SCRIPT_BASCULE} est absent de l'installation locale."
+                )
             for local_name, label in (
-                ("fabsuite_bascule.py", "Module de bascule"),
-                ("fabsuite_modes.py", "Module des modes"),
+                (modes.SCRIPT_BASCULE, "Module de bascule"),
+                (modes.SCRIPT_MODES, "Module des modes"),
             ):
                 local_module = self._resolve_local_installer_file(local_name)
                 if not local_module.exists():
@@ -6786,7 +6829,7 @@ exit 0
             racine_etat = f"{home}/.fabsuite-bascule"
             commande = (
                 f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
-                f"python3 {shlex.quote(remote_dir + '/fabsuite_bascule.py')} basculer "
+                f"python3 {shlex.quote(remote_dir + '/' + modes.SCRIPT_BASCULE)} basculer "
                 f"--source {source} --cible {cible} "
                 f"--dossier-source {shlex.quote(dossiers[source])} "
                 f"--dossier-cible {shlex.quote(dossiers[cible])} "
@@ -6949,7 +6992,7 @@ exit 0
 
     def _write_beta_env(self, dossier, contenu):
         """Ecrit $BETA_DIR/.env par l'entree standard, secret hors de `ps`."""
-        chemin = shlex.quote(dossier + "/.env")
+        chemin = shlex.quote(dossier + "/" + modes.FICHIER_ENV_BETA)
         texte = contenu if contenu.endswith("\n") else contenu + "\n"
         code, _ = self._exec_remote_capture(
             f"mkdir -p {shlex.quote(dossier)} && umask 077 && cat > {chemin}",
@@ -7014,7 +7057,7 @@ exit 0
             self._show_alert(
                 "Bêta impossible : environnement stable illisible",
                 "CAUSE : le fichier "
-                f"{faits.get('beta_stable_env', 'fabsuite-ubuntu.env')} "
+                f"{faits.get('beta_stable_env', modes.FICHIER_ENV)} "
                 "n'a pas pu être lu sur le serveur.\n\n"
                 "ACTION : clique sur « Repair env », puis relance "
                 "« Installer la beta ». Rien n'a été modifié.",
@@ -7133,15 +7176,19 @@ exit 0
         """
         if self._is_local_mode():
             return {"error": "Le canal beta se lit en mode Serveur SSH."}
+        paires_version = " ".join(
+            f"{app_id}:{chemin}"
+            for app_id, chemin in modes.APP_VERSION_FILES.items()
+        )
         commande = DOCKER_DISTANT + (
-            'beta="$HOME/fablab-suite-beta"; '
-            'stable="$HOME/fablab-suite"; '
+            f'beta="$HOME/{modes.DOSSIER_BETA_NOM}"; '
+            f'stable="$HOME/{modes.DOSSIER_STABLE_NOM}"; '
             'printf "beta_dir=%s\\n" "$beta"; '
             'printf "stable_dir=%s\\n" "$stable"; '
             'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
-            'for couple in "fabhome:FabHome/routes/__init__.py" "fabtrack:Fabtrack/routes/__init__.py" "pretgo:PretGo/routes/__init__.py" "fabboard:FabBoard/routes/__init__.py" "fabinventory:FabInventory/FabInventory/app.py"; do '
+            f'for couple in "{paires_version}"; do '
             'id=${couple%%:*}; rel=${couple#*:}; '
             'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$stable/$rel" 2>/dev/null | head -n 1); '
             'printf "stable_app_%s=%s\\n" "$id" "$v"; '
@@ -7159,8 +7206,12 @@ exit 0
             '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
             'echo "stable_local_seulement=$(git -C "$stable" rev-list --count '
             '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
-            'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
-            'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
+            'echo "stable_installed=$([ -f "$stable/'
+            + modes.FICHIER_COMPOSE
+            + '" ] && echo 1 || echo 0)"; '
+            'echo "beta_installed=$([ -f "$beta/'
+            + modes.FICHIER_COMPOSE
+            + '" ] && echo 1 || echo 0)"; '
             'true'
         )
         try:
@@ -7263,8 +7314,8 @@ exit 0
                     "Logs : Timer n'est pas une application",
                     f"« {app} » n'est pas une application FabSuite.\n\n"
                     f"Applications valides : {self._logs_apps_valides()}.\n\n"
-                    "Pour le journal des unites fabsuite-backup.service et "
-                    "fabsuite-verify.service, ouvre « Journaux recents » puis "
+                    f"Pour le journal des unites {modes.SERVICE_BACKUP} et "
+                    f"{modes.SERVICE_VERIFY}, ouvre « Journaux recents » puis "
                     "l'onglet « Timers » (journalctl).",
                 )
                 return
@@ -7506,7 +7557,10 @@ exit 0
     def _suite_admin_cause(sortie):
         """Cause lisible d'un code non nul, quand le serveur n'a pas d'ERREUR."""
         texte = (sortie or "").lower()
-        if "unrecognized arguments" in texte or "suite_admin.py: error" in texte:
+        if (
+            "unrecognized arguments" in texte
+            or f"{modes.SCRIPT_ADMIN}: error" in texte
+        ):
             return (
                 "le suite_admin.py du serveur ne connaît pas une option de "
                 "cette action : il est plus ancien que le centre de contrôle. "
@@ -7801,11 +7855,16 @@ exit 0
         extra_args = list(extra_args or [])
         try:
             if self._is_local_mode():
-                script = Path(self._resolve_local_workspace()) / "fabsuite_keycloak.py"
+                script = (
+                    Path(self._resolve_local_workspace()) / modes.SCRIPT_KEYCLOAK
+                )
                 if not script.is_file():
                     return {
                         "ok": False,
-                        "error": "fabsuite_keycloak.py est absent. Mets à jour la suite, puis réessaie.",
+                        "error": (
+                            f"{modes.SCRIPT_KEYCLOAK} est absent. "
+                            "Mets à jour la suite, puis réessaie."
+                        ),
                     }
                 sous_action = action.replace("keycloak-", "", 1)
                 commande = [
@@ -7831,18 +7890,18 @@ exit 0
             # depend plus du docker-compose.yml de la suite installee.
             for local_name, remote_rel, label in (
                 (
-                    "fabsuite_keycloak.py",
-                    "fabsuite_keycloak.py",
+                    modes.SCRIPT_KEYCLOAK,
+                    modes.SCRIPT_KEYCLOAK,
                     "Module Keycloak",
                 ),
                 (
-                    "fabsuite_modes.py",
-                    "fabsuite_modes.py",
+                    modes.SCRIPT_MODES,
+                    modes.SCRIPT_MODES,
                     "Module des modes",
                 ),
                 (
-                    "fabsuite_adresses.py",
-                    "fabsuite_adresses.py",
+                    modes.SCRIPT_ADRESSES,
+                    modes.SCRIPT_ADRESSES,
                     "Adresses publiques",
                 ),
                 (
@@ -7885,8 +7944,8 @@ exit 0
         if reponse.get("ok"):
             mode = reponse.get("mode") or "local"
             if mode != "externe":
-                port = str(reponse.get("port") or "8080")
-                hote = "127.0.0.1" if self._is_local_mode() else str(
+                port = str(reponse.get("port") or modes.KEYCLOAK_PORT_DEFAUT)
+                hote = modes.LOOPBACK if self._is_local_mode() else str(
                     self.state.get("host") or ""
                 ).strip()
                 if hote:
@@ -9112,8 +9171,8 @@ exit 0
         try:
             remote_dir = self._ensure_remote_helper_ready()
             self._upload_module(
-                "suite_entretien.py",
-                f"{remote_dir}/suite_entretien.py",
+                modes.SCRIPT_ENTRETIEN,
+                f"{remote_dir}/{modes.SCRIPT_ENTRETIEN}",
                 "Module d'entretien",
             )
             action = "entretien-analyse" if dry_run else "entretien-appliquer"
@@ -9959,9 +10018,9 @@ exit 0
             if "MISE A JOUR REQUISE" in str(exc):
                 return {
                     "error": (
-                        "Le serveur utilise un ancien suite_backup.py sans la commande "
-                        "list : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                        "Mettre a jour), puis rouvre ce modal."
+                        f"Le serveur utilise un ancien {modes.SCRIPT_BACKUP} sans "
+                        f"la commande list : lance './{modes.SCRIPT_HELPER} update' "
+                        "(ou le bouton Mettre a jour), puis rouvre ce modal."
                     )
                 }
             return {"error": f"Impossible de lister les snapshots: {exc}"}
@@ -10010,9 +10069,10 @@ exit 0
             if "MISE A JOUR REQUISE" in str(exc):
                 return {
                     "error": (
-                        "Le serveur utilise un ancien suite_backup.py sans la commande "
-                        "volumes : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                        "Mettre a jour), puis rouvre ce modal pour choisir les volumes."
+                        f"Le serveur utilise un ancien {modes.SCRIPT_BACKUP} sans "
+                        f"la commande volumes : lance './{modes.SCRIPT_HELPER} "
+                        "update' (ou le bouton Mettre a jour), puis rouvre ce modal "
+                        "pour choisir les volumes."
                     )
                 }
             return {"error": f"Impossible de lister les volumes: {exc}"}
@@ -10363,7 +10423,7 @@ exit 0
         return etat if vu else None
 
     def _maintenance_backup(self, remote_dir):
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
         controle = (
             f"if [ ! -f {shlex.quote(helper)} ]; then echo __ERR__helper_absent; exit 2; fi; "
             f"if ! grep -q '^load_env_readonly()' {shlex.quote(helper)}; then "
@@ -10385,7 +10445,7 @@ exit 0
 
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+            f"NON_INTERACTIVE=1 bash ./{modes.SCRIPT_HELPER} report"
         )
         code, sortie = self._exec_remote_capture(
             commande, timeout_sec=60, log_output=False
@@ -10508,7 +10568,7 @@ exit 0
                 resultat[cle] = {"error": str(exc)}
         return resultat
 
-    def maintenance_logs(self, app="Fabtrack", tab="apps"):
+    def maintenance_logs(self, app=modes.APP_JOURNAUX_DEFAUT, tab="apps"):
         """Dernieres lignes Applications/Timers, sans aucune commande d'ecriture."""
         if self._is_local_mode():
             return {"error": "Les logs sont disponibles uniquement en mode Serveur SSH."}
@@ -10522,7 +10582,7 @@ exit 0
         if tab == "timers":
             commande = (
                 f"journalctl --no-pager -n {MAINTENANCE_LOG_LINES} "
-                "-u fabsuite-backup.service -u fabsuite-verify.service"
+                f"-u {modes.SERVICE_BACKUP} -u {modes.SERVICE_VERIFY}"
             )
             code, sortie = self._exec_remote_capture(commande, timeout_sec=30)
             if code != 0:
@@ -10534,7 +10594,9 @@ exit 0
             return {"tab": "timers", "source": "journalctl", "text": sortie}
 
         app_demande = (app or "").strip()
-        conteneur = MAINTENANCE_APPS.get(app_demande, MAINTENANCE_APPS["Fabtrack"])
+        conteneur = MAINTENANCE_APPS.get(
+            app_demande, MAINTENANCE_APPS[modes.APP_JOURNAUX_DEFAUT]
+        )
         commande = self._docker_distant(
             f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "
             + shlex.quote(conteneur)
@@ -10566,12 +10628,12 @@ exit 0
 set +e
 HOME_DIR="$HOME"
 SCRIPT_DIR={script_dir}
-ENV_FILE="$SCRIPT_DIR/fabsuite-ubuntu.env"
+ENV_FILE="$SCRIPT_DIR/{modes.FICHIER_ENV}"
 INSTALL_DIR=""
 if [ -r "$ENV_FILE" ]; then
   INSTALL_DIR=$(sed -n 's/^[[:space:]]*INSTALL_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d '\\r')
 fi
-INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/fablab-suite}}"
+INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/{modes.DOSSIER_STABLE_NOM}}}"
 INSTALL_DIR=$(printf '%s' "$INSTALL_DIR" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
 case "$INSTALL_DIR" in
   '$HOME/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'$HOME/'}}" ;;
@@ -10617,10 +10679,10 @@ for p in "$HOME_DIR/fabsuite" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"; do
   emit_dir "$p"
 done
 for p in \\
-  "$INSTALL_DIR/fabsuite-ubuntu.sh" \\
-  "$SCRIPT_DIR/fabsuite-ubuntu.sh" \\
-  "$INSTALL_DIR/suite_backup.py" \\
-  "$SCRIPT_DIR/suite_backup.py"; do
+  "$INSTALL_DIR/{modes.SCRIPT_HELPER}" \\
+  "$SCRIPT_DIR/{modes.SCRIPT_HELPER}" \\
+  "$INSTALL_DIR/{modes.SCRIPT_BACKUP}" \\
+  "$SCRIPT_DIR/{modes.SCRIPT_BACKUP}"; do
   emit_file "$p"
 done
 
@@ -11203,7 +11265,7 @@ exit 0
         remote_dir = self._resolve_remote_dir()
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+            f"NON_INTERACTIVE=1 bash ./{modes.SCRIPT_HELPER} report"
         )
         try:
             code, sortie = self._exec_remote_capture(commande, timeout_sec=60)
@@ -11847,13 +11909,13 @@ exit 0
 
     # Ports et pages des applications ouvertes depuis un bouton du journal.
     HEALTH_APP_PORTS = {
-        "fabhome": (3001, "/"),
-        "pretgo": (5000, "/admin/reglages"),
+        app_id: (modes.PORTS_PAR_APP[app_id][1], chemin)
+        for app_id, chemin in modes.PAGES_SANTE_APP.items()
     }
 
     @staticmethod
     def _health_env_path(remote_dir):
-        return f"{str(remote_dir).rstrip('/')}/fabsuite-ubuntu.env"
+        return f"{str(remote_dir).rstrip('/')}/{modes.FICHIER_ENV}"
 
     @staticmethod
     def _health_find(conteneurs, app_id):
@@ -11904,7 +11966,7 @@ exit 0
             remote_dir = self._resolve_remote_dir()
         except Exception as exc:
             return None, f"dossier distant illisible ({exc})"
-        module = f"{str(remote_dir).rstrip('/')}/fabsuite_demarrage.py"
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
         code, sortie = self._exec_remote_capture(
             f"test -r {shlex.quote(module)} && echo ok",
             timeout_sec=15,
@@ -11912,12 +11974,16 @@ exit 0
         )
         if code != 0 or "ok" not in (sortie or ""):
             return None, (
-                "module fabsuite_demarrage.py absent ou illisible sur le "
+                f"module {modes.SCRIPT_DEMARRAGE} absent ou illisible sur le "
                 "serveur. Clique sur « ↑ Upload fichiers » puis relance."
             )
         dossier = str(env_path).replace("\\", "/").rsplit("/", 1)[0]
         home = dossier.rsplit("/", 1)[0] if "/" in dossier else ""
-        beta_env = f"{home}/fablab-suite-beta/.env" if home else ""
+        beta_env = (
+            f"{home}/{modes.DOSSIER_BETA_NOM}/{modes.FICHIER_ENV_BETA}"
+            if home
+            else ""
+        )
         commande = (
             f"python3 {shlex.quote(module)} --json --timeout 4 "
             f"--env-file {shlex.quote(env_path)}"
@@ -11971,23 +12037,28 @@ exit 0
 
     def _health_apps(self, env_text=""):
         """Liste des sources FabHome, sur le port configure (FABHOME_PORT)."""
-        port = 3001
-        configure = parse_env(env_text).get("FABHOME_PORT", "").strip()
+        cle_port = f"{modes.APPS_ENV_PREFIXES['fabhome']}_PORT"
+        port = modes.PORTS_PAR_APP["fabhome"][1]
+        configure = parse_env(env_text).get(cle_port, "").strip()
         if configure.isdigit():
             port = int(configure)
         code, sortie = self._exec_remote_capture(
-            f"curl -fsS --max-time 6 http://127.0.0.1:{port}/api/suite/apps",
+            f"curl -fsS --max-time 6 http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SOURCES_APPS}",
             timeout_sec=15,
             log_output=False,
         )
         if code != 0:
-            return None, (sortie or "FabHome n'a pas repondu").strip()[:300]
+            return None, (
+                sortie or f"{modes.APP_LABELS['fabhome']} n'a pas repondu"
+            ).strip()[:300]
         try:
             donnees = json.loads(sortie)
         except (TypeError, ValueError):
-            return None, "Reponse FabHome illisible (JSON attendu)."
+            return None, (
+                f"Reponse {modes.APP_LABELS['fabhome']} illisible (JSON attendu)."
+            )
         if not isinstance(donnees, list):
-            return None, "Reponse FabHome inattendue."
+            return None, f"Reponse {modes.APP_LABELS['fabhome']} inattendue."
         return [element for element in donnees if isinstance(element, dict)], ""
 
     def _health_pretgo_logs(self, conteneurs):
@@ -12045,12 +12116,7 @@ exit 0
         courant = str(env.get("DOCKER_HOST") or "").strip()
         if courant:
             hosts.append(courant)
-        for hote in (
-            "unix:///run/snap.docker/docker.sock",
-            "unix:///var/snap/docker/current/run/docker.sock",
-            "unix:///var/run/docker.sock",
-            "unix:///run/docker.sock",
-        ):
+        for hote in modes.SOCKETS_DOCKER:
             if hote not in hosts:
                 hosts.append(hote)
         return hosts
@@ -12443,12 +12509,16 @@ exit 0
         ports_routeur = {
             str(env.get("TLS_HTTP_PORT") or "80"),
             str(env.get("TLS_HTTPS_PORT") or "443"),
-            str(env.get("TLS_PORT_FABHOME") or "3443"),
-            str(env.get("TLS_PORT_FABTRACK") or "3444"),
-            str(env.get("TLS_PORT_PRETGO") or "3445"),
-            str(env.get("TLS_PORT_FABBOARD") or "3446"),
-            str(env.get("TLS_PORT_FABINVENTORY") or "3447"),
         }
+        ports_routeur.update(
+            str(
+                env.get(
+                    f"{modes.TLS_PORT_ENV_PREFIX}{app['env_prefix']}"
+                )
+                or app["tls_port"]
+            )
+            for app in modes.APPS
+        )
         used = set(ports.values())
         for port_routeur in ports_routeur:
             if port_routeur.isdigit():
@@ -12643,9 +12713,16 @@ exit 0
         script = (
             f"for pair in {liste}; do "
             'id="${pair%%:*}"; port="${pair##*:}"; '
-            'if curl -fsS --max-time 4 "http://127.0.0.1:$port/api/fabsuite/health" '
-            '>/dev/null 2>&1 || curl -fsS --max-time 4 '
-            '"http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then '
+            'if curl -fsS --max-time 4 "http://'
+            + modes.LOOPBACK
+            + ":$port"
+            + modes.CHEMIN_SANTE_SUITE
+            + '" >/dev/null 2>&1 || curl -fsS --max-time 4 '
+            + '"http://'
+            + modes.LOOPBACK
+            + ":$port"
+            + modes.CHEMIN_SANTE_APP
+            + '" >/dev/null 2>&1; then '
             'echo "APP|$id|1"; else echo "APP|$id|0"; fi; '
             "done"
         )
@@ -12793,7 +12870,7 @@ exit 0
         if not domaine:
             return {"configured": False}
         serveur = self._repair_server_ip()
-        sous_domaine = f"fabhome.{domaine}"
+        sous_domaine = modes.sous_domaine_public("fabhome", domaine)
         adresses = self._repair_dns([domaine, sous_domaine])
         resolved = adresses.get(domaine) or []
         sous_resolu = adresses.get(sous_domaine) or []
@@ -12804,7 +12881,7 @@ exit 0
         router_container = self._repair_router_container()
         code_http, http = self._exec_remote_capture(
             "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
-            "http://127.0.0.1:81/ 2>/dev/null || true",
+            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true",
             timeout_sec=10,
             log_output=False,
         )
@@ -12812,9 +12889,10 @@ exit 0
         router_running = code_http == 0 and http_code not in ("", "000")
         port = self._repair_app_ports(env)["fabhome"]
         code_suite, _ = self._exec_remote_capture(
-            f"curl -fsS --max-time 5 http://127.0.0.1:{port}/api/fabsuite/health "
-            ">/dev/null 2>&1 || curl -fsS --max-time 5 "
-            f"http://127.0.0.1:{port}/api/health >/dev/null 2>&1",
+            f"curl -fsS --max-time 5 http://{modes.LOOPBACK}:{port}"
+            f"{modes.CHEMIN_SANTE_SUITE} >/dev/null 2>&1 || curl -fsS "
+            f"--max-time 5 http://{modes.LOOPBACK}:{port}"
+            f"{modes.CHEMIN_SANTE_APP} >/dev/null 2>&1",
             timeout_sec=15,
             log_output=False,
         )
@@ -13255,7 +13333,7 @@ exit 0
         remote_dir = self._resolve_remote_dir()
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh prepare-host"
+            f"NON_INTERACTIVE=1 ./{modes.SCRIPT_HELPER} prepare-host"
         )
         self._repair_install_command = commande
         self._repair_progress(
@@ -13413,7 +13491,7 @@ exit 0
         attendre = (
             "i=0; while [ $i -lt 30 ]; do "
             "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
-            "http://127.0.0.1:81/ 2>/dev/null || true); "
+            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true); "
             '[ -n "$code" ] && [ "$code" != "000" ] && exit 0; '
             "sleep 2; i=$((i+1)); done; exit 1"
         )
@@ -13969,7 +14047,7 @@ exit 0
         if dossier:
             return dossier
         home = (self.remote_home or self._exec_remote_simple("echo $HOME")).strip()
-        return f"{home}/fablab-suite"
+        return f"{home}/{modes.DOSSIER_STABLE_NOM}"
 
     @staticmethod
     def _poste_reponse(sortie, code):
@@ -14052,10 +14130,10 @@ exit 0
         """Adresses des deux applications, pour les liens d'activation."""
         env = {}
         if self._is_local_mode():
-            hote = "127.0.0.1"
+            hote = modes.LOOPBACK
             try:
                 env = self._poste_env(
-                    (Path(self._resolve_local_workspace()) / ".env").read_text(
+                    (Path(self._resolve_local_workspace()) / modes.FICHIER_ENV_BETA).read_text(
                         encoding="utf-8"
                     )
                 )
@@ -14075,10 +14153,9 @@ exit 0
 
         domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
         bases = {}
-        for app_id, variable, defaut in (
-            ("fabtrack", "FABTRACK_PORT", "5555"),
-            ("pretgo", "PRETGO_PORT", "5000"),
-        ):
+        for app_id in modes.APPS_POSTE:
+            variable, defaut = modes.PORTS_PAR_APP[app_id]
+            defaut = str(defaut)
             if domaine:
                 bases[app_id] = adresses.url_app(app_id, domaine)
             elif hote:
@@ -14096,7 +14173,8 @@ exit 0
         identifiant = quote(str(poste.get("id") or ""), safe="")
         secret = quote(str(poste.get("secret") or ""), safe="")
         liens = []
-        for app_id, libelle in (("fabtrack", "Fabtrack"), ("pretgo", "PretGo")):
+        for app_id in modes.APPS_POSTE:
+            libelle = modes.APP_LABELS[app_id]
             base = str((bases or {}).get(app_id) or "").rstrip("/")
             if not base:
                 continue

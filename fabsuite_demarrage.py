@@ -32,28 +32,21 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-APPS = (
-    ("fabhome", "FabHome", "FABHOME_PORT", 3001, "FabHome/routes/__init__.py"),
-    ("fabtrack", "Fabtrack", "FABTRACK_PORT", 5555, "Fabtrack/routes/__init__.py"),
-    ("pretgo", "PretGo", "PRETGO_PORT", 5000, "PretGo/routes/__init__.py"),
-    ("fabboard", "FabBoard", "FABBOARD_PORT", 5580, "FabBoard/routes/__init__.py"),
+import fabsuite_modes as modes
+
+APPS = tuple(
     (
-        "fabinventory",
-        "FabInventory",
-        "FABINVENTORY_PORT",
-        5590,
-        "FabInventory/FabInventory/app.py",
-    ),
+        app["id"],
+        app["label"],
+        app["port_key"],
+        app["port"],
+        modes.APP_VERSION_FILES[app["id"]],
+    )
+    for app in modes.APPS
 )
 
-SOCKETS_CANDIDATS = (
-    "unix:///run/snap.docker/docker.sock",
-    "unix:///var/snap/docker/current/run/docker.sock",
-    "unix:///var/run/docker.sock",
-    "unix:///run/docker.sock",
-)
-
-SOCKET_DEFAUT = "unix:///var/run/docker.sock"
+SOCKETS_CANDIDATS = modes.SOCKETS_DOCKER
+SOCKET_DEFAUT = modes.SOCKET_DOCKER_DEFAUT
 VERSION_RE = re.compile(r"""^APP_VERSION\s*=\s*["']([^"']+)["']""", re.MULTILINE)
 PORT_RE = re.compile(r"(?::|^|[,\s])(\d+)->")
 
@@ -96,18 +89,24 @@ def resoudre_dossier_installation(env: dict[str, str], env_file: str) -> str:
     elif brut.startswith("~/"):
         brut = home + brut[1:]
     if not brut:
-        brut = os.path.join(home, "fablab-suite")
+        brut = os.path.join(home, modes.DOSSIER_STABLE_NOM)
     if not os.path.isabs(brut):
         brut = os.path.join(os.path.dirname(os.path.abspath(env_file)), brut)
     return os.path.normpath(brut)
 
 
 def nom_conteneur(app_id: str, canal: str) -> str:
-    return f"{app_id}-beta" if canal == "beta" else app_id
+    return (
+        f"{app_id}{modes.CONTAINER_BETA_SUFFIX}" if canal == "beta" else app_id
+    )
 
 
 def nom_agent(canal: str) -> str:
-    return "fabsuite-admin-agent-beta" if canal == "beta" else "fabsuite-admin-agent"
+    return (
+        modes.CONTAINER_ADMIN_AGENT_BETA
+        if canal == "beta"
+        else modes.CONTAINER_ADMIN_AGENT
+    )
 
 
 def port_app(env: dict[str, str], cle: str, defaut: int) -> int:
@@ -322,7 +321,8 @@ def _analyse_app(
         resultat.update(
             state="blocked",
             cause=(
-                f"{label} ne répond pas sur le port {port} ({hote_http or '127.0.0.1'} : "
+                f"{label} ne répond pas sur le port {port} "
+                f"({hote_http or modes.LOOPBACK} : "
                 f"{erreur})."
             ),
             action=(
@@ -521,12 +521,13 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
         resultat: dict[str, Any] = {
             "ok": False,
             "version": "",
-            "hote": f"127.0.0.1:{port}",
+            "hote": f"{modes.LOOPBACK}:{port}",
             "health_ok": False,
             "error": "",
         }
         ok, manifeste, erreur = _get_json(
-            f"http://127.0.0.1:{port}/api/fabsuite/manifest", timeout
+            f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_MANIFESTE_SUITE}",
+            timeout,
         )
         if not ok or not isinstance(manifeste, dict):
             resultat["error"] = erreur or "manifeste illisible"
@@ -535,7 +536,7 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
         resultat["ok"] = True
         resultat["version"] = str(manifeste.get("version") or "").strip()
         ok_sante, sante, _erreur_sante = _get_json(
-            f"http://127.0.0.1:{port}/api/fabsuite/health", timeout
+            f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SANTE_SUITE}", timeout
         )
         resultat["health_ok"] = bool(
             ok_sante

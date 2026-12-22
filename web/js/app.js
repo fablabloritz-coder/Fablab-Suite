@@ -4,6 +4,54 @@ const DEFAULT_HELP = "Survole un bouton pour voir precisement ce qu'il fait.";
 let selectedDirPath = "";
 let currentMode = "local";
 
+/* ─── Registre des applications et valeurs d'exemple ─── */
+// Miroir de fabsuite_modes.APPS ; un test verifie la synchronisation.
+const FABSUITE_APPS = [
+  { id: "fabhome", prefix: "FABHOME", label: "FabHome", oidcLabel: "FabHome", port: 3001 },
+  { id: "fabtrack", prefix: "FABTRACK", label: "Fabtrack", oidcLabel: "FabTrack", port: 5555 },
+  { id: "pretgo", prefix: "PRETGO", label: "PretGo", oidcLabel: "PretGo", port: 5000 },
+  { id: "fabboard", prefix: "FABBOARD", label: "FabBoard", oidcLabel: "FabBoard", port: 5580 },
+  { id: "fabinventory", prefix: "FABINVENTORY", label: "FabInventory", oidcLabel: "FabInventory", port: 5590 },
+];
+const FABSUITE_APP_IDS = FABSUITE_APPS.map(app => app.id);
+const FABSUITE_APP_LABELS = Object.fromEntries(FABSUITE_APPS.map(app => [app.id, app.label]));
+const PRETGO_LABEL = FABSUITE_APP_LABELS.pretgo;
+const FABSUITE_OIDC_CALLBACK_PATH = "/oidc/callback";
+const FABSUITE_EXEMPLE_HOTE = "192.168.1.65";
+const FABSUITE_EXEMPLE_KEYCLOAK_PORT = 8080;
+const FABSUITE_REALM_DEFAUT = "fabsuite";
+const FABSUITE_ENV_FILE = "fabsuite-ubuntu.env";
+const FABSUITE_HELPER_SCRIPT = "fabsuite-ubuntu.sh";
+const FABSUITE_STABLE_DIR = "$HOME/fablab-suite";
+const FABSUITE_BETA_DIR = "$HOME/fablab-suite-beta";
+
+function listeApplicationsOidc() {
+  const noms = FABSUITE_APPS.map(app => app.oidcLabel);
+  return noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1];
+}
+
+function exempleIssuer() {
+  return `http://${FABSUITE_EXEMPLE_HOTE}:${FABSUITE_EXEMPLE_KEYCLOAK_PORT}/realms/${FABSUITE_REALM_DEFAUT}`;
+}
+
+function peuplerListesApplications() {
+  const select = document.getElementById("maintenanceLogApp");
+  if (select) {
+    select.innerHTML = "";
+    FABSUITE_APPS.forEach(app => {
+      const option = document.createElement("option");
+      option.value = app.label;
+      option.textContent = app.label;
+      if (app.id === "fabtrack") option.selected = true;
+      select.appendChild(option);
+    });
+  }
+  ["localLogsApp", "sshLogsApp"].forEach(id => {
+    const champ = document.getElementById(id);
+    if (champ && !champ.value) champ.value = FABSUITE_APP_LABELS.fabtrack;
+  });
+}
+
 /* ─── Eel-exposed functions (called from Python) ─── */
 
 // Le journal garde les dernieres lignes en memoire pour l'apercu replie de la
@@ -519,7 +567,7 @@ function show_pretgo_reset_result(result) {
   const summary = document.getElementById("pretgoResetResultSummary");
   summary.className = "alert py-2 mb-2 " + (ok ? "alert-success" : "alert-danger");
   summary.textContent = ok
-    ? "Le mot de passe du compte admin PretGo a été réinitialisé."
+    ? `Le mot de passe du compte admin ${PRETGO_LABEL} a été réinitialisé.`
     : "La réinitialisation a échoué ; consultez le détail avant de réessayer.";
 
   const password = ok && result.password ? String(result.password) : "";
@@ -974,13 +1022,7 @@ function showView(name) {
 
 let keycloakLoaded = false;
 
-const KEYCLOAK_APP_NAMES = {
-  fabhome: "FabHome",
-  fabtrack: "Fabtrack",
-  pretgo: "PretGo",
-  fabboard: "FabBoard",
-  fabinventory: "FabInventory",
-};
+const KEYCLOAK_APP_NAMES = FABSUITE_APP_LABELS;
 
 const KEYCLOAK_STATE_LABELS = {
   arrete: "Arrêté",
@@ -1092,7 +1134,7 @@ async function refreshKeycloak(force = false) {
       (reponse.hostname_public ? "" : (defaut ? " · défaut local : " + defaut : "")) +
       ". Le domaine public règle automatiquement KC_HOSTNAME (découverte OIDC, jetons et endpoints) " +
       "et KC_HOSTNAME_ADMIN garde la console locale. Brancher les applications enregistre l'émetteur, " +
-      "les clients FabHome, FabTrack, PretGo, FabBoard et FabInventory, et leurs secrets côté serveur, " +
+      `les clients ${listeApplicationsOidc()}, et leurs secrets côté serveur, ` +
       "règle le frontendUrl du realm, puis redémarre les applications pour appliquer. En cas de panne " +
       "de Keycloak, le compte local de secours prend le relais.";
   }
@@ -1305,27 +1347,29 @@ function initKeycloak() {
       if (!issuer || !/^https?:\/\//i.test(issuer)) {
         show_alert(
           "Émetteur invalide",
-          "Saisis l'émetteur OIDC complet, par exemple http://192.168.1.65:8080/realms/fabsuite."
+          `Saisis l'émetteur OIDC complet, par exemple ${exempleIssuer()}.`
         );
         return;
       }
       if (keycloakModeCourant === null) await refreshKeycloak(true);
       const externe = keycloakModeCourant === "externe";
-      const apps = externe
-        ? ["fabhome"]
-        : ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"];
+      const apps = externe ? [FABSUITE_APP_IDS[0]] : FABSUITE_APP_IDS;
       const cible = externe
-        ? "FabHome (client externe unique)"
-        : "FabHome, FabTrack, PretGo, FabBoard et FabInventory";
+        ? `${FABSUITE_APPS[0].oidcLabel} (client externe unique)`
+        : listeApplicationsOidc();
       if (!window.confirm(`Brancher ${cible} sur Keycloak avec l'émetteur ${issuer} ? Le realm et les environnements seront mis à jour.`)) return;
       const reponse = await lancerKeycloak(
         "app_env",
         { issuer, apps },
-        externe ? "Branchement de FabHome" : "Branchement des applications"
+        externe
+          ? `Branchement de ${FABSUITE_APP_LABELS.fabhome}`
+          : "Branchement des applications"
       );
       if (reponse && reponse.ok) {
         show_alert(
-          externe ? "FabHome branché sur Keycloak" : "Applications branchées sur Keycloak",
+          externe
+            ? `${FABSUITE_APP_LABELS.fabhome} branché sur Keycloak`
+            : "Applications branchées sur Keycloak",
           (reponse.message || "Émetteur enregistré.") +
             "\n\nCompte admin partagé : admin (realm fabsuite). Compte local de secours : " +
             "utilisé seulement si Keycloak ne répond pas."
@@ -2201,13 +2245,7 @@ function renderSimpleCanalCards() {
       if (!info) version.textContent = "Version non lue";
       else if (!info.installed) version.textContent = "Version : aucune";
       else {
-        const noms = {
-          fabhome: "FabHome",
-          fabtrack: "Fabtrack",
-          pretgo: "PretGo",
-          fabboard: "FabBoard",
-          fabinventory: "FabInventory",
-        };
+        const noms = FABSUITE_APP_LABELS;
         const versions = info.versions || {};
         const apps = Object.keys(noms)
           .filter(id => versions[id])
@@ -5026,22 +5064,12 @@ const HEALTH_CONFIG = {
     modes: true,
     domainField: true,
     fields: [
-      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "http://192.168.1.65:8080/realms/fabsuite" },
-      { key: "FABHOME_OIDC_CLIENT_ID", label: "FabHome \u2014 identifiant client", placeholder: "fabhome" },
-      { key: "FABHOME_OIDC_CLIENT_SECRET", label: "FabHome \u2014 secret client", type: "password" },
-      { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "http://192.168.1.65:3001/oidc/callback" },
-      { key: "FABTRACK_OIDC_CLIENT_ID", label: "FabTrack \u2014 identifiant client", placeholder: "fabtrack" },
-      { key: "FABTRACK_OIDC_CLIENT_SECRET", label: "FabTrack \u2014 secret client", type: "password" },
-      { key: "FABTRACK_OIDC_REDIRECT_URL", label: "FabTrack \u2014 URL de retour", placeholder: "http://192.168.1.65:5555/oidc/callback" },
-      { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
-      { key: "PRETGO_OIDC_CLIENT_SECRET", label: "PretGo \u2014 secret client", type: "password" },
-      { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "http://192.168.1.65:5000/oidc/callback" },
-      { key: "FABBOARD_OIDC_CLIENT_ID", label: "FabBoard \u2014 identifiant client", placeholder: "fabboard" },
-      { key: "FABBOARD_OIDC_CLIENT_SECRET", label: "FabBoard \u2014 secret client", type: "password" },
-      { key: "FABBOARD_OIDC_REDIRECT_URL", label: "FabBoard \u2014 URL de retour", placeholder: "http://192.168.1.65:5580/oidc/callback" },
-      { key: "FABINVENTORY_OIDC_CLIENT_ID", label: "FabInventory \u2014 identifiant client", placeholder: "fabinventory" },
-      { key: "FABINVENTORY_OIDC_CLIENT_SECRET", label: "FabInventory \u2014 secret client", type: "password" },
-      { key: "FABINVENTORY_OIDC_REDIRECT_URL", label: "FabInventory \u2014 URL de retour", placeholder: "http://192.168.1.65:5590/oidc/callback" },
+      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: exempleIssuer() },
+      ...FABSUITE_APPS.flatMap(app => [
+        { key: `${app.prefix}_OIDC_CLIENT_ID`, label: `${app.oidcLabel} \u2014 identifiant client`, placeholder: app.id },
+        { key: `${app.prefix}_OIDC_CLIENT_SECRET`, label: `${app.oidcLabel} \u2014 secret client`, type: "password" },
+        { key: `${app.prefix}_OIDC_REDIRECT_URL`, label: `${app.oidcLabel} \u2014 URL de retour`, placeholder: `http://${FABSUITE_EXEMPLE_HOTE}:${app.port}${FABSUITE_OIDC_CALLBACK_PATH}` },
+      ]),
     ],
   },
 };
@@ -5309,7 +5337,7 @@ async function refreshHealthPanel() {
 
 /* ─── Canal beta : commit deploye et etat des cinq apps ─── */
 
-const BETA_VIEW_IDS = ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"];
+const BETA_VIEW_IDS = FABSUITE_APP_IDS;
 let betaStatusLoaded = false;
 
 function resetBetaCard() {
@@ -5409,13 +5437,7 @@ async function refreshBetaStatus() {
 
 // FabHome est le portail d'entree : son adresse porte son nom, pas celui de
 // la suite. Les quatre autres applications gardent le leur.
-const DOMAINE_APPS = [
-  ["fabhome", "FabHome"],
-  ["fabtrack", "Fabtrack"],
-  ["pretgo", "PretGo"],
-  ["fabboard", "FabBoard"],
-  ["fabinventory", "FabInventory"],
-];
+const DOMAINE_APPS = FABSUITE_APPS.map(app => [app.id, app.label]);
 
 // Prefixe deja present dans une valeur enregistree, retire avant la deduction.
 // Il ne produit jamais d'adresse affichee : l'ancien nom est mort.
@@ -5807,7 +5829,7 @@ function openHealthConfig(mode, options) {
   const fichier = lastHealthReport && lastHealthReport.env_file;
   document.getElementById("healthConfigFile").textContent = fichier
     ? "Fichier serveur : " + fichier + " (une copie horodatee est gardee avant ecriture)."
-    : "Fichier serveur : fabsuite-ubuntu.env (une copie horodatee est gardee avant ecriture).";
+    : `Fichier serveur : ${FABSUITE_ENV_FILE} (une copie horodatee est gardee avant ecriture).`;
 
   const zone = document.getElementById("healthConfigFields");
   zone.innerHTML = "";
@@ -6616,7 +6638,7 @@ async function refreshVerifyTimerState() {
     el.className = "text-warning";
     el.textContent =
       etat.hint ||
-      "Timer non installé : lance ./fabsuite-ubuntu.sh install-verify-timer.";
+      `Timer non installé : lance ./${FABSUITE_HELPER_SCRIPT} install-verify-timer.`;
     setHealthCard(
       "healthVerifyValue", "healthVerifyDetail",
       "Non planifi\u00e9e",
@@ -6736,7 +6758,7 @@ async function refreshBackupTimerState() {
     el.className = "text-warning";
     el.textContent =
       etat.hint ||
-      "Timer non installé : lance ./fabsuite-ubuntu.sh install-backup-timer.";
+      `Timer non installé : lance ./${FABSUITE_HELPER_SCRIPT} install-backup-timer.`;
     maintenanceSet("healthNextBackup", "non planifi\u00e9e");
     return;
   }
@@ -7293,7 +7315,7 @@ async function dispatchAction(action, btn) {
     const ok = await confirmDialog(
       "Installer ou mettre à jour la bêta",
       "Installer ou mettre à jour le code de la branche beta dans " +
-        "$HOME/fablab-suite-beta ?\n\n" +
+        `${FABSUITE_BETA_DIR} ?\n\n` +
         "La bêta a sa propre copie de la base (prise maintenant) et ses " +
         "propres ports (+100). Le stable, ses données et ses services ne " +
         "sont pas touchés.\n\nLes applications beta afficheront un bandeau " +
@@ -7445,8 +7467,10 @@ function submitPretgoReset(event) {
     showPretgoResetValidation("Complétez les champs obligatoires.");
     return;
   }
-  if (confirmation !== "PretGo") {
-    showPretgoResetValidation("Saisissez exactement PretGo pour confirmer.");
+  if (confirmation !== PRETGO_LABEL) {
+    showPretgoResetValidation(
+      `Saisissez exactement ${PRETGO_LABEL} pour confirmer.`
+    );
     confirmationInput.focus();
     return;
   }
@@ -7596,14 +7620,7 @@ function suiteAdminStatus(carte, texte, etat) {
 }
 
 function suiteAdminAppName(app) {
-  const libelles = {
-    fabhome: "FabHome",
-    fabtrack: "Fabtrack",
-    pretgo: "PretGo",
-    fabboard: "FabBoard",
-    fabinventory: "FabInventory",
-  };
-  return libelles[app] || app || "application inconnue";
+  return FABSUITE_APP_LABELS[app] || app || "application inconnue";
 }
 
 // Une ligne par fait : mot de passe change, echec, audit non ecrit. Le secret
@@ -7769,6 +7786,7 @@ function initSuiteAdmin() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  peuplerListesApplications();
   simpleNotifyInit();
   initSuiteAdmin();
 

@@ -14,22 +14,13 @@ import os
 from datetime import datetime
 from typing import Any
 
+import fabsuite_modes as modes
 from fabsuite_health import pronote_enabled
 
-APP_LABELS = {
-    "fabhome": "FabHome",
-    "fabtrack": "Fabtrack",
-    "pretgo": "PretGo",
-    "fabboard": "FabBoard",
-    "fabinventory": "FabInventory",
-}
-APP_IDS = tuple(APP_LABELS)
+APP_LABELS = dict(modes.APP_LABELS)
+APP_IDS = modes.APP_IDS
 DEFAULT_PORTS = {
-    "fabhome": 3001,
-    "fabtrack": 5555,
-    "pretgo": 5000,
-    "fabboard": 5580,
-    "fabinventory": 5590,
+    app_id: defaut for app_id, (_cle, defaut) in modes.PORTS_PAR_APP.items()
 }
 SEVERITY_ORDER = {"blocked": 0, "attention": 1, "info": 2}
 # Un disque est « presque plein » sous 10 % ou sous 2 Go libres. Le seuil le
@@ -313,7 +304,7 @@ def _backup_reason(detail: str) -> str:
         return "le dossier de sauvegarde n'est pas accessible."
     if "precheck" in bas or "data safety" in bas:
         return "le contrôle de sécurité des données a échoué."
-    if "suite_backup.py" in bas or "introuvable" in bas:
+    if modes.SCRIPT_BACKUP in bas or "introuvable" in bas:
         return "le programme de sauvegarde est introuvable sur le serveur."
     if "snapshot invalide" in bas or "invalide" in bas:
         return "la sauvegarde créée n'a pas pu être vérifiée."
@@ -572,7 +563,7 @@ def _port_problems(
                 ),
                 auto=False,
                 repair="update-suite",
-                command="run_fabsuite_ssh.ps1 -Update",
+                command=f"{modes.SCRIPT_LANCEUR} -Update",
                 details=details,
             )
         )
@@ -707,7 +698,8 @@ def _domain_problems(
         # Rapport d'une version précédente : on garde l'ancien critère.
         atteint_le_serveur = domain.get("resolves_here")
     sous_domaine = str(
-        domain.get("subdomain") or (f"fabhome.{nom}" if nom else "")
+        domain.get("subdomain")
+        or (modes.sous_domaine_public("fabhome", nom) if nom else "")
     ).strip()
     sous_resolu = [
         str(a) for a in (domain.get("subdomain_resolved") or []) if str(a).strip()

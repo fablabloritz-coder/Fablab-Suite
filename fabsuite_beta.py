@@ -12,7 +12,7 @@ import secrets
 
 import fabsuite_modes as modes
 
-BETA_DIRNAME = "fablab-suite-beta"
+BETA_DIRNAME = modes.DOSSIER_BETA_NOM
 BETA_BRANCH = "beta"
 # Source du code beta : la branche `beta`, integration des PR. `main` reste
 # la version stable. Une beta en retard ou divergente est refusee avant toute
@@ -25,36 +25,18 @@ STABLE_PORTS = dict(modes.PORTS_STABLES)
 
 # Chemins de donnees : cle du fichier d'environnement -> (dossier de l'app,
 # valeur par defaut relative a ce dossier). Le stable utilise les memes cles.
-DATA_PATHS = {
-    "FABHOME_DATA_PATH": ("FabHome", "./data"),
-    "FABHOME_ICONS_PATH": ("FabHome", "./icons"),
-    "FABTRACK_DATA_PATH": ("Fabtrack", "./docker-data/data"),
-    "FABTRACK_UPLOADS_PATH": ("Fabtrack", "./docker-data/uploads"),
-    "PRETGO_DATA_PATH": ("PretGo", "./docker-data/data"),
-    "PRETGO_UPLOADS_PATH": ("PretGo", "./docker-data/uploads/materiel"),
-    "FABBOARD_DATA_PATH": ("FabBoard", "./docker-data/data"),
-    "FABBOARD_UPLOADS_PATH": ("FabBoard", "./docker-data/uploads"),
-    "FABINVENTORY_DATA_PATH": ("FabInventory", "./docker-data/data"),
-}
+DATA_PATHS = dict(modes.APP_DATA_PATHS)
 
 # Les cinq applications tournent en conteneurs separes : la beta joigne ses
 # propres ports par host.docker.internal, jamais ceux du stable.
-CONTAINER_URLS = (
-    "FABTRACK_URL",
-    "PRETGO_URL",
-    "FABBOARD_URL",
-    "FABINVENTORY_URL",
+CONTAINER_URLS = tuple(
+    f"{app['env_prefix']}_URL" for app in modes.APPS if app["id"] != "fabhome"
 )
 
 # Prefixes retires de la copie : une beta ne doit pas se connecter au SSO avec
 # les URLs de retour du stable (elle renverrait l'operateur sur le stable).
-OIDC_PREFIXES = (
-    "FABSUITE_OIDC_",
-    "FABHOME_OIDC_",
-    "FABTRACK_OIDC_",
-    "PRETGO_OIDC_",
-    "FABBOARD_OIDC_",
-    "FABINVENTORY_OIDC_",
+OIDC_PREFIXES = ("FABSUITE_OIDC_",) + tuple(
+    f"{app['env_prefix']}_OIDC_" for app in modes.APPS
 )
 
 CLEFS_REMPLACEES = (
@@ -227,7 +209,7 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
         f"FABSUITE_SESSION_SECRET={secrets.token_hex(24)}",
         # L'agent des mots de passe de la beta ne doit pas entrer en conflit
         # avec le conteneur fabsuite-admin-agent du stable.
-        "FABSUITE_ADMIN_AGENT_CONTAINER_NAME=fabsuite-admin-agent-beta",
+        f"FABSUITE_ADMIN_AGENT_CONTAINER_NAME={modes.CONTAINER_ADMIN_AGENT_BETA}",
     ]
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.
@@ -268,8 +250,13 @@ def branche_a_installer(faits):
 def refus(faits):
     """Cause et action faisable pour un refus, ou None si tout est pret."""
     if faits.get("beta_stable") != "ok":
-        dossier = faits.get("beta_stable_dir") or "$HOME/fablab-suite"
-        env = faits.get("beta_stable_env") or "$HOME/fablab-suite/fabsuite-ubuntu.env"
+        dossier = (
+            faits.get("beta_stable_dir") or f"$HOME/{modes.DOSSIER_STABLE_NOM}"
+        )
+        env = (
+            faits.get("beta_stable_env")
+            or f"$HOME/{modes.DOSSIER_STABLE_NOM}/{modes.FICHIER_ENV}"
+        )
         code_ok = faits.get("beta_stable_code", "absent") == "ok"
         env_ok = faits.get("beta_stable_env_fichier", "absent") == "ok"
         if code_ok and not env_ok:
@@ -284,13 +271,17 @@ def refus(faits):
             )
         manques = []
         if not code_ok:
-            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+            manques.append(
+                f"le dossier stable {dossier} ({modes.FICHIER_COMPOSE})"
+            )
         if not env_ok:
             manques.append(f"le fichier d'environnement {env}")
         if not manques:
             # Preflight coherent ne produit pas ce cas ; une cause vide serait
             # pire qu'une cause large si un autre appelant fournit les faits.
-            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+            manques.append(
+                f"le dossier stable {dossier} ({modes.FICHIER_COMPOSE})"
+            )
             manques.append(f"le fichier d'environnement {env}")
         verbe = "manque" if len(manques) == 1 else "manquent"
         return (
@@ -317,7 +308,7 @@ def refus(faits):
         )
     dossier = faits.get("beta_dossier", "")
     if dossier == "autre_canal":
-        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
         return (
             "Bêta impossible : ce dossier est le stable",
             f"CAUSE : {chemin} est une installation FabLab Suite du canal "
@@ -327,11 +318,11 @@ def refus(faits):
             "et ses données sont là.",
         )
     if dossier in ("etranger", "occupe"):
-        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
         return (
             "Bêta impossible : dossier non reconnu",
             f"CAUSE : {chemin} n'est pas une installation FabLab Suite : pas de "
-            "dépôt git ni de docker-compose.yml reconnu.\n\n"
+            f"dépôt git ni de {modes.FICHIER_COMPOSE} reconnu.\n\n"
             "ACTION : choisis un autre dossier dans « Dossiers ». Ce dossier "
             "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
         )
@@ -405,7 +396,7 @@ def beta_deja_a_jour(faits, branche):
 
 def message_beta_a_jour(faits):
     """Texte quand la bêta est déjà à jour : rien à faire, rien n'est modifié."""
-    chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+    chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
     branche = faits.get("beta_branche_actuelle") or "inconnue"
     commit = faits.get("beta_commit") or "inconnu"
     return (

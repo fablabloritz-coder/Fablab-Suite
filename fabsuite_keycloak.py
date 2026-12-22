@@ -64,8 +64,8 @@ LANGUE_REALM = "fr"
 SEPARATEUR_DECONNEXION = "##"
 SERVICE_KC = "keycloak"
 SERVICE_DB = "keycloak-db"
-CONTAINER_KC = "fabsuite-keycloak"
-CONTAINER_DB = "fabsuite-keycloak-db"
+CONTAINER_KC = modes.CONTAINER_KEYCLOAK
+CONTAINER_DB = modes.CONTAINER_KEYCLOAK_DB
 IMAGE_KC_DEFAUT = "quay.io/keycloak/keycloak:26.0"
 IMAGE_DB_DEFAUT = "postgres:16-alpine"
 PORT_DEFAUT = modes.KEYCLOAK_PORT_DEFAUT
@@ -73,7 +73,7 @@ PROJET_COMPOSE = "fabsuite-keycloak"
 RESEAU_DOCKER = "fabsuite"
 VOLUME_DB = "keycloak_db"
 VOLUME_DATA = "keycloak_data"
-COMPOSE_KEYCLOAK_FILE = "docker-compose.keycloak.yml"
+COMPOSE_KEYCLOAK_FILE = modes.FICHIER_COMPOSE_KEYCLOAK
 ADMIN_CONSOLE_DEFAUT = "kcadmin"
 ADMIN_PARTAGE = "admin"
 ADMIN_EMAIL = "admin@fabsuite.local"
@@ -127,12 +127,12 @@ COMPOSE_KEYCLOAK_CONTENU = """# ════════════════
 #   - conteneurs : fabsuite-keycloak-db, fabsuite-keycloak
 # Les volumes survivent aux mises à jour et aux réinstallations.
 
-name: fabsuite-keycloak
+name: __KC_PROJET__
 
 services:
   keycloak-db:
-    image: ${KEYCLOAK_DB_IMAGE:-postgres:16-alpine}
-    container_name: fabsuite-keycloak-db
+    image: ${KEYCLOAK_DB_IMAGE:-__KC_DB_IMAGE__}
+    container_name: __KC_CONTAINER_DB__
     profiles: ["keycloak"]
     restart: unless-stopped
     environment:
@@ -159,8 +159,8 @@ services:
       - fabsuite
 
   keycloak:
-    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0}
-    container_name: fabsuite-keycloak
+    image: ${KEYCLOAK_IMAGE:-__KC_IMAGE__}
+    container_name: __KC_CONTAINER_KC__
     profiles: ["keycloak"]
     restart: unless-stopped
     depends_on:
@@ -168,10 +168,10 @@ services:
         condition: service_healthy
     command:
       - start-dev
-      - --http-port=8080
+      - --http-port=__KC_PORT__
       - --hostname-strict=false
     ports:
-      - "${KEYCLOAK_BIND_IP:-0.0.0.0}:${KEYCLOAK_PORT:-8080}:8080"
+      - "${KEYCLOAK_BIND_IP:-__KC_BIND__}:${KEYCLOAK_PORT:-__KC_PORT__}:__KC_PORT__"
     environment:
       KC_DB: postgres
       KC_DB_URL_HOST: keycloak-db
@@ -218,6 +218,15 @@ volumes:
   keycloak_data:
     name: ${KEYCLOAK_DATA_VOLUME:-keycloak_data}
 """
+COMPOSE_KEYCLOAK_CONTENU = (
+    COMPOSE_KEYCLOAK_CONTENU.replace("__KC_DB_IMAGE__", IMAGE_DB_DEFAUT)
+    .replace("__KC_IMAGE__", IMAGE_KC_DEFAUT)
+    .replace("__KC_PORT__", PORT_DEFAUT)
+    .replace("__KC_BIND__", modes.BIND_ALL)
+    .replace("__KC_CONTAINER_DB__", CONTAINER_DB)
+    .replace("__KC_CONTAINER_KC__", CONTAINER_KC)
+    .replace("__KC_PROJET__", PROJET_COMPOSE)
+)
 
 
 class KeycloakError(RuntimeError):

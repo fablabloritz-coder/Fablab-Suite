@@ -32,39 +32,14 @@ import fabsuite_modes as modes
 
 APPS = modes.APP_IDS
 NOMS = dict(modes.APP_LABELS)
-DOSSIERS = {
-    "FabHome": "FabHome",
-    "Fabtrack": "Fabtrack",
-    "PretGo": "PretGo",
-    "FabBoard": "FabBoard",
-    "FabInventory": "FabInventory",
-}
+DOSSIERS = {label: label for label in modes.APP_LABELS.values()}
 # Application -> (dossier source, motif de la constante de schéma attendue)
-SCHEMA_FICHIER = {
-    "fabhome": ("FabHome", "FabHome/models.py", r"FABHOME_SCHEMA_VERSION\s*=\s*(\d+)"),
-    "fabtrack": ("Fabtrack", "Fabtrack/models.py", r"FABTRACK_SCHEMA_VERSION\s*=\s*(\d+)"),
-    "pretgo": ("PretGo", "PretGo/database.py", r"PRETGO_SCHEMA_VERSION\s*=\s*(\d+)"),
-    "fabboard": ("FabBoard", "FabBoard/models.py", r"FABBOARD_SCHEMA_VERSION\s*=\s*(\d+)"),
-    "fabinventory": ("FabInventory", "FabInventory/FabInventory/app.py", r"(?m)^SCHEMA_VERSION\s*=\s*(\d+)"),
-}
+SCHEMA_FICHIER = dict(modes.APP_SCHEMA_FILES)
 # Clé d'environnement du dossier de données, dossier d'app, défaut, base connue.
-DONNEES = (
-    ("FABHOME_DATA_PATH", "FabHome", "./data", "fabhome.db"),
-    ("FABHOME_ICONS_PATH", "FabHome", "./icons", ""),
-    ("FABTRACK_DATA_PATH", "Fabtrack", "./docker-data/data", "fabtrack.db"),
-    ("FABTRACK_UPLOADS_PATH", "Fabtrack", "./docker-data/uploads", ""),
-    ("PRETGO_DATA_PATH", "PretGo", "./docker-data/data", "gestion_prets.db"),
-    ("PRETGO_UPLOADS_PATH", "PretGo", "./docker-data/uploads/materiel", ""),
-    ("FABBOARD_DATA_PATH", "FabBoard", "./docker-data/data", "fabboard.db"),
-    ("FABBOARD_UPLOADS_PATH", "FabBoard", "./docker-data/uploads", ""),
-    ("FABINVENTORY_DATA_PATH", "FabInventory", "./docker-data/data", "fabinventory.db"),
-)
+DONNEES = modes.APP_DONNEES
 VERSION_FICHIER = {
-    "fabhome": ("FabHome", "FabHome/routes/__init__.py"),
-    "fabtrack": ("Fabtrack", "Fabtrack/routes/__init__.py"),
-    "pretgo": ("PretGo", "PretGo/routes/__init__.py"),
-    "fabboard": ("FabBoard", "FabBoard/routes/__init__.py"),
-    "fabinventory": ("FabInventory", "FabInventory/FabInventory/app.py"),
+    app_id: (modes.APP_DOSSIERS[app_id], chemin)
+    for app_id, chemin in modes.APP_VERSION_FILES.items()
 }
 PORTS = dict(modes.PORTS_PAR_APP)
 TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
@@ -305,7 +280,7 @@ def preflight(config):
     for libelle, chemin in (("source", dossier_source), ("cible", dossier_cible)):
         if not os.path.isdir(chemin):
             erreurs.append(f"Dossier {libelle} introuvable : {chemin}")
-        elif not os.path.isfile(os.path.join(chemin, "docker-compose.yml")):
+        elif not os.path.isfile(os.path.join(chemin, modes.FICHIER_COMPOSE)):
             erreurs.append(f"Le dossier {libelle} n'est pas une installation FabLab Suite : {chemin}")
     chemin_source = config.get("env_source_path")
     chemin_cible = config.get("env_cible_path")
@@ -517,7 +492,10 @@ def verifier_apps(dossier_code, env, attente_sec=90):
     reponses = {}
     while time.time() < fin and restants:
         for app, port in list(restants.items()):
-            url = f"http://127.0.0.1:{port}/api/fabsuite/manifest"
+            url = (
+                f"http://{modes.LOOPBACK}:{port}"
+                f"{modes.CHEMIN_MANIFESTE_SUITE}"
+            )
             try:
                 with urllib.request.urlopen(url, timeout=3) as reponse:
                     if reponse.status != 200:
@@ -552,8 +530,8 @@ def _runner_par_defaut(commande, timeout=900):
 
 def _commande_backup(source, scripts_dir, source_script_beta=False):
     if source_script_beta:
-        return ["bash", os.path.join(scripts_dir, "fabsuite_beta.sh"), "backup"]
-    return ["bash", os.path.join(scripts_dir, "fabsuite-ubuntu.sh"), "backup"]
+        return ["bash", os.path.join(scripts_dir, modes.SCRIPT_BETA), "backup"]
+    return ["bash", os.path.join(scripts_dir, modes.SCRIPT_HELPER), "backup"]
 
 
 def basculer(config, runner=None, verifieur=None):
@@ -602,16 +580,16 @@ def basculer(config, runner=None, verifieur=None):
 
     def arreter(nom, beta_cote):
         if beta_cote:
-            cmd = ["bash", os.path.join(scripts_dir, "fabsuite_beta.sh"), "stop"]
+            cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_BETA), "stop"]
         else:
-            cmd = ["bash", os.path.join(scripts_dir, "fabsuite-ubuntu.sh"), "stop"]
+            cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_HELPER), "stop"]
         return runner(cmd)
 
     def demarrer(nom, beta_cote):
         if beta_cote:
-            cmd = ["bash", os.path.join(scripts_dir, "fabsuite_beta.sh"), "start"]
+            cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_BETA), "start"]
         else:
-            cmd = ["bash", os.path.join(scripts_dir, "fabsuite-ubuntu.sh"), "start"]
+            cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_HELPER), "start"]
         return runner(cmd)
 
     # 2. Arrêt de la source.
