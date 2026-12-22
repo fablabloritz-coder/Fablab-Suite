@@ -137,7 +137,13 @@ except Exception:
     eel = None
 
 APP_TITLE = "FabSuite Installer"
-CONFIG_PATH = Path.home() / ".fabsuite_ssh_gui.json"
+CONFIG_PATH = Path.home() / modes.FICHIER_CONFIG_GUI
+CLE_SSH_NOM = modes.CLE_SSH_NOM
+CLE_SSH_PUB_NOM = CLE_SSH_NOM + ".pub"
+SHELL_WINDOWS = "powershell.exe"
+SHELL_WINDOWS_PWSH = "pwsh.exe"
+SHELLS_WINDOWS = (SHELL_WINDOWS, SHELL_WINDOWS_PWSH)
+SHELL_COMMANDE = "powershell"
 # Icone du raccourci Bureau (`fabsuite.ico`, 16 a 256 px) encodee en base64 :
 # le lanceur est distribue seul dans le cache, sans le depot a cote.
 ICONE_FABSUITE_B64 = (
@@ -499,7 +505,7 @@ def nom_canal_lanceur(canal):
 
 def url_script_lanceur(canal):
     """URL du script lancé par le raccourci du Bureau pour ce canal."""
-    return f"{LAUNCHER_RAW_BASE}/{branche_pour_canal(canal)}/run_fabsuite_ssh.ps1"
+    return f"{LAUNCHER_RAW_BASE}/{branche_pour_canal(canal)}/{modes.SCRIPT_LANCEUR}"
 
 
 def message_raccourci(raisons, canal, attendu):
@@ -526,7 +532,7 @@ def message_raccourci(raisons, canal, attendu):
 CACHE_SCHEMA_LANCEUR = modes.CACHE_SCHEMA_LANCEUR
 # Meme nom que le verrou verifie par run_fabsuite_ssh.ps1 : un seul GUI par
 # session Windows, pour ne pas laisser une deuxieme console ouverte.
-GUI_INSTANCE_MUTEX_NAME = r"Local\FabLabSuiteGui"
+GUI_INSTANCE_MUTEX_NAME = modes.GUI_MUTEX_NAME
 _gui_instance_mutex_handle = None
 _gui_instance_mutex_api = None
 
@@ -581,8 +587,8 @@ def liberer_instance_unique():
 CACHE_CORE_FILES = (
     modes.SCRIPT_GUI,
     modes.SCRIPT_HELPER,
-    "web/index.html",
-    "web/js/app.js",
+    modes.FICHIER_INDEX_WEB,
+    modes.FICHIER_APP_JS,
 )
 
 
@@ -600,8 +606,9 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
 
     raisons = []
     script = ""
+    script_lanceur_re = re.escape(modes.SCRIPT_LANCEUR)
     trouve = re.search(
-        r"(https?://[^\s'\"()]+run_fabsuite_ssh\.ps1|[A-Za-z]:\\[^\s'\"]*run_fabsuite_ssh\.ps1|\\\\[^\s'\"]*run_fabsuite_ssh\.ps1)",
+        rf"(https?://[^\s'\"()]+{script_lanceur_re}|[A-Za-z]:\\[^\s'\"]*{script_lanceur_re}|\\\\[^\s'\"]*{script_lanceur_re})",
         arguments,
         re.IGNORECASE,
     )
@@ -609,12 +616,23 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
         script = trouve.group(1)
 
     canal = ""
-    branche_url = re.search(r"/(main|beta)/run_fabsuite_ssh\.ps1", script, re.IGNORECASE)
+    branche_url = re.search(
+        rf"/({branche_pour_canal('stable')}|{branche_pour_canal('beta')})/{script_lanceur_re}",
+        script,
+        re.IGNORECASE,
+    )
     if branche_url:
         canal = canal_lanceur_normalise(branche_url.group(1))
     else:
+        branches_arg = "|".join(
+            dict.fromkeys(
+                (branche_pour_canal("stable"), branche_pour_canal("beta"), "stable")
+            )
+        )
         arg_branche = re.search(
-            r"-Branch\s+['\"]?(main|beta|stable)['\"]?", arguments, re.IGNORECASE
+            rf"-Branch\s+['\"]?({branches_arg})['\"]?",
+            arguments,
+            re.IGNORECASE,
         )
         if arg_branche:
             canal = canal_lanceur_normalise(arg_branche.group(1))
@@ -624,8 +642,8 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
     base_depot = LAUNCHER_RAW_BASE.rstrip("/").lower()
     script_normalise = script.replace("\\", "/").rstrip("/").lower()
     dossier_ok = script_normalise in (
-        f"{base_depot}/main/run_fabsuite_ssh.ps1",
-        f"{base_depot}/beta/run_fabsuite_ssh.ps1",
+        f"{base_depot}/{branche_pour_canal('stable')}/{modes.SCRIPT_LANCEUR}".lower(),
+        f"{base_depot}/{branche_pour_canal('beta')}/{modes.SCRIPT_LANCEUR}".lower(),
     )
     attendu_url = url_script_lanceur(attendu)
     if not script:
@@ -634,7 +652,7 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
         raisons.append("dossier")
     if cible:
         nom_cible = Path(cible.replace("\\", "/")).name.lower()
-        if nom_cible not in ("powershell.exe", "pwsh.exe"):
+        if nom_cible not in SHELLS_WINDOWS:
             raisons.append("cible")
     attendu_dir = str(dossier_attendu or "").rstrip("\\/").lower()
     if travail and attendu_dir and travail.lower() != attendu_dir:
@@ -670,7 +688,7 @@ def analyser_cache_lanceur(dossier, canal_attendu):
     """Lit le manifeste du cache du lanceur et le compare au canal installé."""
     attendu = canal_lanceur_normalise(canal_attendu)
     base = Path(dossier) if dossier else None
-    manifeste = (base / "cache-manifest.json") if base else None
+    manifeste = (base / modes.MANIFESTE_CACHE_LANCEUR) if base else None
     etat = {
         "path": str(base) if base else "",
         "exists": bool(manifeste and manifeste.is_file()),
@@ -736,7 +754,7 @@ def analyser_cache_lanceur(dossier, canal_attendu):
         else:
             canal = ""
     version = str(donnees.get("version") or "").strip()
-    index = base / "web" / "index.html"
+    index = base / modes.FICHIER_INDEX_WEB
     if index.is_file():
         try:
             texte = index.read_text(encoding="utf-8", errors="replace")
@@ -846,15 +864,16 @@ MAINTENANCE_TIMEOUT = 30
 # n'est pas toujours /var/run/docker.sock : Docker snap ecoute
 # /run/snap.docker/docker.sock. Sans ce prefixe, une simple lecture affiche
 # « failed to connect to the docker API at unix:///var/run/docker.sock ».
+_SOCKET_DOCKER_SNAP = modes.SOCKETS_DOCKER[0]
 DOCKER_DISTANT = (
-    'if [ -z "${DOCKER_HOST:-}" ] && [ -S /run/snap.docker/docker.sock ]; then '
-    "export DOCKER_HOST=unix:///run/snap.docker/docker.sock; "
+    f'if [ -z "${{DOCKER_HOST:-}}" ] && [ -S {_SOCKET_DOCKER_SNAP.removeprefix("unix://")} ]; then '
+    f"export DOCKER_HOST={_SOCKET_DOCKER_SNAP}; "
     "fi; "
 )
 PRETGO_APP_NAME = modes.APP_LABELS["pretgo"]
 SUITE_ADMIN_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 SUITE_ADMIN_MIN_PASSWORD = 6
-SUITE_ADMIN_API_MARKER = "compte-secours-v2"
+SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -982,8 +1001,8 @@ def _premiere_majuscule(texte):
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
 # moment ou le poste de l'AED est generalement allume.
 OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
-OFFSITE_HEURE_DEFAUT = "12:30"
-LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
+OFFSITE_HEURE_DEFAUT = modes.HEURE_COPIE_HORS_SITE_DEFAUT
+LOCAL_WORKSPACE_ENV = modes.ENV_LOCAL_WORKSPACE
 
 # Identite du serveur (hote, utilisateur, port, methode et chemin de cle)
 # enregistree dans la configuration locale : le premier ecran ne revient pas
@@ -1296,10 +1315,10 @@ class FabSuiteBackend:
             # Le lanceur Windows dit quelle interface il execute vraiment :
             # cache telecharge ou copie locale, et quelle version. Ces valeurs
             # ne sont pas enregistrees dans les preferences du poste.
-            etat["launch_channel"] = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip()
-            etat["launch_source"] = os.environ.get("FABSUITE_LAUNCH_SOURCE", "").strip()
-            etat["launch_version"] = os.environ.get("FABSUITE_LAUNCH_VERSION", "").strip()
-            etat["launch_local_ignored"] = os.environ.get("FABSUITE_LAUNCH_LOCAL_IGNORED", "").strip()
+            etat["launch_channel"] = os.environ.get(modes.ENV_LAUNCH_CHANNEL, "").strip()
+            etat["launch_source"] = os.environ.get(modes.ENV_LAUNCH_SOURCE, "").strip()
+            etat["launch_version"] = os.environ.get(modes.ENV_LAUNCH_VERSION, "").strip()
+            etat["launch_local_ignored"] = os.environ.get(modes.ENV_LAUNCH_LOCAL_IGNORED, "").strip()
             return etat
 
         @eel.expose
@@ -1939,7 +1958,7 @@ class FabSuiteBackend:
         Ne cree jamais de cle : un oubli ne doit pas fabriquer de fichier.
         """
         try:
-            privee = self._dossier_cle_locale() / "fabsuite_ed25519"
+            privee = self._dossier_cle_locale() / CLE_SSH_NOM
             return str(privee) if privee.is_file() else ""
         except Exception:
             return ""
@@ -1972,8 +1991,8 @@ class FabSuiteBackend:
         """Retire du serveur la cle du poste. Retourne (fait, message)."""
         try:
             dossier = self._dossier_cle_locale()
-            privee = dossier / "fabsuite_ed25519"
-            publique = dossier / "fabsuite_ed25519.pub"
+            privee = dossier / CLE_SSH_NOM
+            publique = dossier / CLE_SSH_PUB_NOM
             if publique.is_file():
                 ligne = publique.read_text(encoding="utf-8").strip()
             elif privee.is_file():
@@ -2346,8 +2365,8 @@ class FabSuiteBackend:
 
         dossier = self._dossier_cle_locale()
         dossier.mkdir(mode=0o700, parents=True, exist_ok=True)
-        privee = dossier / "fabsuite_ed25519"
-        publique = dossier / "fabsuite_ed25519.pub"
+        privee = dossier / CLE_SSH_NOM
+        publique = dossier / CLE_SSH_PUB_NOM
         if privee.exists():
             if publique.exists():
                 ligne = publique.read_text(encoding="utf-8").strip()
@@ -3149,7 +3168,9 @@ class FabSuiteBackend:
 
         local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
         if local_appdata:
-            candidates.append(Path(local_appdata) / "FabSuite" / "workspace")
+            candidates.append(
+                Path(local_appdata) / modes.DOSSIER_CACHE_LANCEUR / "workspace"
+            )
 
         home = Path.home()
         candidates.extend([
@@ -3171,7 +3192,7 @@ class FabSuiteBackend:
 
         raise RuntimeError(
             f"Mode local indisponible: workspace FabSuite introuvable ({modes.FICHIER_COMPOSE} + apps). "
-            "Relance le lanceur depuis un dossier du monorepo ou définis FABSUITE_LOCAL_WORKSPACE vers la racine du repo."
+            f"Relance le lanceur depuis un dossier du monorepo ou définis {LOCAL_WORKSPACE_ENV} vers la racine du repo."
         )
 
     def _ensure_local_docker_ready(self):
@@ -3461,7 +3482,7 @@ class FabSuiteBackend:
     def _local_file_manquant_message(self, fichier):
         return (
             f"Fichier local manquant: {fichier}. "
-            "Le paquet du GUI est incomplet : relance run_fabsuite_ssh.ps1 -Update "
+            f"Le paquet du GUI est incomplet : relance {modes.SCRIPT_LANCEUR} -Update "
             "pour recharger les fichiers installateur, puis réessaie depuis le GUI."
         )
 
@@ -3957,7 +3978,7 @@ B={shlex.quote(script_admin)}
 chemin=""
 if [ -f "$A" ]; then chemin="$A"; elif [ -f "$B" ]; then chemin="$B"; fi
 printf 'chemin=%s\\n' "$chemin"
-if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null && grep -q 'compte-secours-v2' "$chemin" 2>/dev/null; then
+if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null && grep -q '{SUITE_ADMIN_API_MARKER}' "$chemin" 2>/dev/null; then
   echo admin_ok=1
 else
   echo admin_ok=0
@@ -4008,7 +4029,7 @@ fi
         script_admin = f"{remote_dir}/{modes.SCRIPT_ADMIN}"
         sonde = f"""set +e
 B={shlex.quote(script_admin)}
-if [ -f "$B" ] && grep -q 'compte-secours-v2' "$B" 2>/dev/null; then
+if [ -f "$B" ] && grep -q '{SUITE_ADMIN_API_MARKER}' "$B" 2>/dev/null; then
   echo admin_ok=1
 else
   echo admin_ok=0
@@ -4585,7 +4606,7 @@ if [ ! -d "$target" ]; then
   echo "Dossier introuvable: $target"
   exit 1
 fi
-backup_dir="$HOME/backup-fabsuite/manual"
+backup_dir="$HOME/{modes.DOSSIER_BACKUP_HORS_SITE}/manual"
 mkdir -p "$backup_dir"
 base=$(basename "$target")
 parent=$(dirname "$target")
@@ -4905,7 +4926,7 @@ exit 0
 
     # ─── Mode simple : mise en route en un seul geste ───
 
-    SIMPLE_EXPOSITIONS = ("local-only", "local", "https-local", "domaine")
+    SIMPLE_EXPOSITIONS = modes.EXPOSITIONS
 
     # Nom affiche, sous-domaine, cle de port, port HTTP par defaut, port TLS.
     # Source unique : fabsuite_modes.APPS.
@@ -4959,7 +4980,7 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
-        if "adresse locale" in texte or "fabsuite_local_ip" in texte:
+        if "adresse locale" in texte or modes.ENV_LOCAL_IP.lower() in texte:
             return (
                 "L'adresse locale du serveur n'a pas pu être déterminée.",
                 "Vérifie la connexion au serveur, ou règle une adresse IP locale "
@@ -4995,7 +5016,7 @@ exit 0
         if "fichier local manquant" in texte:
             return (
                 "Un fichier d'installation manque sur ce poste.",
-                "Relance run_fabsuite_ssh.ps1 -Update sur le poste, puis réessaie.",
+                f"Relance {modes.SCRIPT_LANCEUR} -Update sur le poste, puis réessaie.",
             )
         if (
             "verrou" in texte
@@ -5233,7 +5254,7 @@ exit 0
         return home / "Desktop"
 
     def _raccourci_path(self):
-        return self._dossier_bureau() / "FabLab Suite.lnk"
+        return self._dossier_bureau() / modes.RACCOURCI_BUREAU_NOM
 
     def _canal_raccourci(self):
         """Canal que le raccourci du Bureau doit lancer.
@@ -5244,7 +5265,7 @@ exit 0
         serveur = getattr(self, "_raccourci_canal_serveur", "")
         if serveur in ("beta", "stable"):
             return serveur
-        env = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip().lower()
+        env = os.environ.get(modes.ENV_LAUNCH_CHANNEL, "").strip().lower()
         if env == "beta":
             return "beta"
         return "stable"
@@ -5252,7 +5273,7 @@ exit 0
     def _cache_gui_dossier(self):
         local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
         base = Path(local_appdata) if local_appdata else Path.home() / "AppData" / "Local"
-        return base / "FabSuite" / "ssh-gui"
+        return base / modes.DOSSIER_CACHE_LANCEUR / modes.SOUS_DOSSIER_CACHE_GUI
 
     @staticmethod
     def _lire_raccourci_windows(chemin):
@@ -5273,7 +5294,7 @@ exit 0
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-ExecutionPolicy",
                     "Bypass",
@@ -5346,10 +5367,10 @@ exit 0
             base = Path(local_appdata)
         else:
             base = Path.home() / "AppData" / "Local"
-        return base / "FabLabSuite"
+        return base / modes.DOSSIER_ICONE_LOCAL
 
     def _icone_path(self):
-        return self._dossier_icone_local() / "fabsuite.ico"
+        return self._dossier_icone_local() / modes.ICONE_FABSUITE_NOM
 
     def _ecrire_icone_fabsuite(self):
         """Ecrit l'icone locale si elle manque ou differe ; rend son chemin.
@@ -5400,12 +5421,12 @@ exit 0
         if icone:
             emplacement_icone = ps(str(icone) + ",0")
         else:
-            emplacement_icone = "'powershell.exe,0'"
+            emplacement_icone = ps(SHELL_WINDOWS + ",0")
 
         return (
             "$ws = New-Object -ComObject WScript.Shell\n"
             f"$lnk = $ws.CreateShortcut({ps(chemin)})\n"
-            "$lnk.TargetPath = 'powershell.exe'\n"
+            f"$lnk.TargetPath = '{SHELL_WINDOWS}'\n"
             f"$lnk.Arguments = {ps(arguments)}\n"
             f"$lnk.WorkingDirectory = {ps(Path.home())}\n"
             "$lnk.Description = 'Ouvrir le centre de controle FabLab Suite'\n"
@@ -5429,7 +5450,7 @@ exit 0
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-ExecutionPolicy",
                     "Bypass",
@@ -5572,7 +5593,7 @@ exit 0
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-ExecutionPolicy",
                     "Bypass",
@@ -5824,7 +5845,7 @@ exit 0
             env_error = str(exc)
 
         exposition, explicite = deduce_exposition(env)
-        oidc = str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower() in (
+        oidc = str(env.get(modes.ENV_OIDC_ENABLED, "")).strip().lower() in (
             "1",
             "true",
             "yes",
@@ -6358,8 +6379,8 @@ exit 0
             {
                 EXPOSITION_KEY: "https-local",
                 adresses.ENV_DOMAINE: "",
-                "TLS_CERT_FILE": "/etc/caddy/custom/cert.pem",
-                "TLS_KEY_FILE": "/etc/caddy/custom/key.pem",
+                modes.ENV_TLS_CERT_FILE: modes.CHEMIN_CERT_LOCAL,
+                modes.ENV_TLS_KEY_FILE: modes.CHEMIN_KEY_LOCAL,
             }
         )
         if resultat.get("error"):
@@ -6592,7 +6613,7 @@ exit 0
             env_connexion = {}
         if not issuer_choisi:
             issuer_choisi = str(
-                env_connexion.get("FABSUITE_OIDC_ISSUER") or ""
+                env_connexion.get(modes.ENV_OIDC_ISSUER) or ""
             ).strip()
         if not issuer_choisi:
             raise RuntimeError(
@@ -6637,7 +6658,7 @@ exit 0
         except Exception:
             env = {}
         if not (
-            str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower()
+            str(env.get(modes.ENV_OIDC_ENABLED, "")).strip().lower()
             in ("1", "true", "yes", "on")
             and all(str(env.get(cle, "")).strip() for cle in clefs)
         ):
@@ -6701,7 +6722,7 @@ exit 0
                 pass
             exposition_avant, _ = deduce_exposition(env_avant)
             oidc_avant = str(
-                env_avant.get("FABSUITE_OIDC_ENABLED", "")
+                env_avant.get(modes.ENV_OIDC_ENABLED, "")
             ).strip().lower() in ("1", "true", "yes", "on")
 
             hote_local = self._registration_host_for_server().strip()
@@ -7658,7 +7679,7 @@ exit 0
             if code != 0:
                 return False
             env = parse_env(sortie)
-            return str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
+            return str(env.get(modes.ENV_OIDC_ENABLED) or "").strip().lower() in (
                 "1",
                 "true",
                 "oui",
@@ -10834,7 +10855,7 @@ exit 0
         if not racine:
             racine = str((env or {}).get("FABSUITE_BACKUP_DIR") or "").strip()
         if not racine:
-            racine = "$HOME/backup-fabsuite"
+            racine = f"$HOME/{modes.DOSSIER_BACKUP_HORS_SITE}"
         marqueur = f"{racine.rstrip('/')}/backup-failed"
         # `$HOME` doit etre expanse par le shell, pas cite comme un nom litteral.
         cible = marqueur if marqueur.startswith("$HOME") else shlex.quote(marqueur)
@@ -10983,9 +11004,9 @@ case "$INSTALL_DIR" in
   '${{HOME}}/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'${{HOME}}/'}}" ;;
   "~/"*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#\\~/}}" ;;
 esac
-BACKUP_DIR="$HOME_DIR/backup-fabsuite"
-if [ -z "${{DOCKER_HOST:-}}" ] && [ -S /run/snap.docker/docker.sock ]; then
-  export DOCKER_HOST=unix:///run/snap.docker/docker.sock
+BACKUP_DIR="$HOME_DIR/{modes.DOSSIER_BACKUP_HORS_SITE}"
+if [ -z "${{DOCKER_HOST:-}}" ] && [ -S {_SOCKET_DOCKER_SNAP.removeprefix("unix://")} ]; then
+  export DOCKER_HOST={_SOCKET_DOCKER_SNAP}
 fi
 
 emit_dir() {{
@@ -11379,7 +11400,7 @@ exit 0
         )
         try:
             proc = subprocess.run(
-                ["powershell", "-NoProfile", "-STA", "-Command", script],
+                [SHELL_COMMANDE, "-NoProfile", "-STA", "-Command", script],
                 capture_output=True,
                 text=True,
                 timeout=300,
@@ -11629,7 +11650,7 @@ exit 0
             except Exception:
                 home = ""
         if home:
-            return f"{home}/backup-fabsuite"
+            return f"{home}/{modes.DOSSIER_BACKUP_HORS_SITE}"
         raise OffsiteError(
             "Le dossier des sauvegardes du serveur n'a pas pu etre trouve.\n\n"
             "Verifie que la suite est installee, puis relance la copie."
@@ -11990,7 +12011,7 @@ exit 0
         try:
             code, sortie = self._offsite_commande(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-NonInteractive",
                     "-Command",
@@ -12517,13 +12538,13 @@ exit 0
                 (
                     c
                     for c in candidats
-                    if c["host"] == "unix:///run/snap.docker/docker.sock"
+                    if c["host"] == modes.SOCKETS_DOCKER[0]
                     and c["exists"]
                 ),
                 None,
             )
             courant = (
-                snap["host"] if snap else "unix:///var/run/docker.sock"
+                snap["host"] if snap else modes.SOCKET_DOCKER_DEFAUT
             )
         if not any(c["host"] == courant for c in candidats):
             candidats.append(
@@ -12848,10 +12869,10 @@ exit 0
                 occupant, projet_courant, dossier_courant, projet_dossier
             )
 
-        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        domaine = str(env.get(modes.ENV_DOMAINE) or "").strip()
         ports_routeur = {
-            str(env.get("TLS_HTTP_PORT") or "80"),
-            str(env.get("TLS_HTTPS_PORT") or "443"),
+            str(env.get(modes.ENV_TLS_HTTP_PORT) or modes.PORT_HTTP_DEFAUT),
+            str(env.get(modes.ENV_TLS_HTTPS_PORT) or modes.PORT_HTTPS_DEFAUT),
         }
         ports_routeur.update(
             str(
@@ -13209,7 +13230,7 @@ exit 0
 
     def _repair_domain(self, env):
         """Domaine, resolution, routeur NPM et suite derriere le routeur."""
-        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        domaine = str(env.get(modes.ENV_DOMAINE) or "").strip()
         if not domaine:
             return {"configured": False}
         serveur = self._repair_server_ip()
@@ -13268,7 +13289,7 @@ exit 0
 
     def _repair_certificate(self, env, domain):
         """Date d'expiration du certificat, sans lire la cle privee."""
-        if str(env.get("FABSUITE_EXPOSITION") or "").strip().lower() == "https-local":
+        if str(env.get(modes.EXPOSITION_KEY) or "").strip().lower() == "https-local":
             try:
                 code, sortie = self._run_helper_action_capture(
                     "https-local-status", timeout_sec=60
@@ -13306,7 +13327,7 @@ exit 0
         commande = (
             "timeout 10 sh -c "
             f"'echo | openssl s_client -servername {shlex.quote(nom)} "
-            f"-connect {shlex.quote(nom)}:443 2>/dev/null' | "
+            f"-connect {shlex.quote(nom)}:{modes.PORT_HTTPS_DEFAUT} 2>/dev/null' | "
             "openssl x509 -noout -enddate 2>/dev/null"
         )
         code, sortie = self._exec_remote_capture(
@@ -14376,11 +14397,11 @@ exit 0
 
     def _poste_racine(self):
         """Dossier du registre, ou ``None`` s'il est distant."""
-        override = os.environ.get("FABSUITE_COMPTOIR_DIR", "").strip()
+        override = os.environ.get(modes.ENV_COMPTOIR_DIR, "").strip()
         if override:
             return Path(override).expanduser()
         if self._is_local_mode():
-            return Path(self._resolve_local_workspace()) / "comptoir"
+            return Path(self._resolve_local_workspace()) / modes.DOSSIER_COMPTOIR
         return None
 
     def _poste_install_dir(self):
@@ -14409,7 +14430,7 @@ exit 0
             return {"ok": True, "postes": []}
         return {
             "ok": False,
-            "error": "Le registre des postes n'a pas répondu (comptoir_admin.py).",
+            "error": f"Le registre des postes n'a pas répondu ({modes.SCRIPT_COMPTOIR_ADMIN}).",
         }
 
     def _poste_commande(self, arguments):
@@ -14417,11 +14438,11 @@ exit 0
         try:
             if self._is_local_mode():
                 racine = self._poste_racine()
-                script = Path(self._resolve_local_workspace()) / "comptoir_admin.py"
+                script = Path(self._resolve_local_workspace()) / modes.SCRIPT_COMPTOIR_ADMIN
                 if not script.is_file():
                     return {
                         "ok": False,
-                        "error": "comptoir_admin.py est absent. Mets à jour la suite, puis réessaie.",
+                        "error": f"{modes.SCRIPT_COMPTOIR_ADMIN} est absent. Mets à jour la suite, puis réessaie.",
                     }
                 process = subprocess.run(
                     [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
@@ -14436,9 +14457,9 @@ exit 0
             commande = " ".join(
                 [
                     "python3",
-                    shlex.quote(f"{install}/comptoir_admin.py"),
+                    shlex.quote(f"{install}/{modes.SCRIPT_COMPTOIR_ADMIN}"),
                     "--root",
-                    shlex.quote(f"{install}/comptoir"),
+                    shlex.quote(f"{install}/{modes.DOSSIER_COMPTOIR}"),
                     "--json",
                     *(shlex.quote(str(valeur)) for valeur in arguments),
                 ]
@@ -14524,7 +14545,7 @@ exit 0
             liens.append(
                 {
                     "app": libelle,
-                    "url": f"{base}/fabsuite/poste/activer?poste={identifiant}&code={secret}",
+                    "url": f"{base}{modes.CHEMIN_ACTIVATION_POSTE}{identifiant}&code={secret}",
                 }
             )
         return liens
@@ -14706,7 +14727,7 @@ exit 0
         result = self._run_operation_via_core(
             Operation.UPDATE,
             raise_on_failure=False,
-            extra_env="FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1",
+            extra_env=f"{modes.ENV_UPDATE_ALLOW_UNVERIFIED_BACKUP}=1",
         )
         if result.stopped_early and result.results:
             failed = result.results[-1]
@@ -14806,12 +14827,12 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower()
-            elif cle == "TLS_HOST":
+            elif cle == modes.ENV_TLS_HOST:
                 erreur = validate_tls_host_setting(texte)
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower().rstrip(".")
-            elif cle in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+            elif cle in (modes.ENV_TLS_CERT_FILE, modes.ENV_TLS_KEY_FILE):
                 erreur = validate_tls_path_setting(texte)
                 if erreur:
                     return {"error": erreur}
@@ -14820,7 +14841,7 @@ exit 0
             # Le mode local n'ecoute que sur la boucle locale du serveur. La
             # valeur est derivee, jamais saisie : elle ne peut pas contredire
             # le mode choisi.
-            propres["FABSUITE_BIND_IP"] = bind_ip_for_exposition(
+            propres[modes.ENV_BIND_IP] = bind_ip_for_exposition(
                 propres[EXPOSITION_KEY]
             )
         if refusees:
