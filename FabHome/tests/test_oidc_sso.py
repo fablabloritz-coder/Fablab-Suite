@@ -490,7 +490,46 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         texte = page.get_data(as_text=True)
         self.assertEqual(page.status_code, 200)
         self.assertIn("data-sso-sans-annuaire", texte)
-        self.assertIn("aucun profil, aucun droit", texte.lower())
+        self.assertIn("Compte Keycloak à rattacher", texte)
+        self.assertIn("Rattacher ce compte à une fiche", texte)
+        self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        self.assertNotIn("sans personne rattachée", texte.lower())
+
+    def test_compte_admin_partage_reconnu_sans_fiche_et_sans_avertissement(self):
+        self._activer_sso()
+        self._env({"FABSUITE_ADMIN_PARTAGE_USERNAME": "service-partage-test"})
+        # Même si une fiche portait par erreur ce compte, il reste hors Annuaire.
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Service",
+                "prenom": "Partage",
+                "type": "externe",
+                "acces": "aucun",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        self.annuaire.set_human_compte_keycloak(
+            human_id, "sub-service-partage", "service-partage-test")
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(
+            sub="sub-service-partage", username="service-partage-test"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertTrue(session["oidc_admin_partage"])
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertFalse(session["oidc_annuaire_rattache"])
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn("data-sso-sans-annuaire", texte)
+            self.assertNotIn("Compte Keycloak à rattacher", texte)
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()

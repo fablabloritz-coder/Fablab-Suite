@@ -1501,6 +1501,61 @@ body.ann-page.lz-theme-dark .ann-alert > i {
     color: #fcd34d;
 }
 
+.ann-alert--info {
+    border-left-color: #75c4ed;
+    background: #eef8fd;
+}
+
+.ann-alert--info > i {
+    color: #0369a1;
+}
+
+body.ann-page.lz-theme-dark .ann-alert--info {
+    background: rgba(117, 196, 237, 0.12);
+    border-color: rgba(117, 196, 237, 0.35);
+    border-left-color: #75c4ed;
+}
+
+body.ann-page.lz-theme-dark .ann-alert--info > i {
+    color: #75c4ed;
+}
+
+.ann-rattacher-compte {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--lz-border);
+}
+
+.ann-rattacher-entete {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 12px;
+}
+
+.ann-rattacher-entete .lz-admin-title {
+    margin: 4px 0 0;
+    font-size: 19px;
+}
+
+.ann-rattacher-entete p {
+    margin: 0;
+}
+
+.ann-rattacher-chip {
+    align-self: flex-start;
+    border-color: #f6c79f;
+    background: #fff4ea;
+    color: #9a3412;
+    font-weight: 700;
+}
+
+body.ann-page.lz-theme-dark .ann-rattacher-chip {
+    border-color: rgba(253, 126, 20, 0.4);
+    background: rgba(253, 126, 20, 0.14);
+    color: #fdba74;
+}
+
 .ann-kc-cell {
     min-width: 290px;
 }

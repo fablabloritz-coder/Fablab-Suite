@@ -193,10 +193,18 @@ Quand le SSO est configuré et que Keycloak répond :
 - la fiche de l'Annuaire **explicitement rattachée au compte Keycloak** (par
   son identifiant stable `sub`) est lue **en lecture seule**
   (`oidc_fiche_id`, `oidc_profil`) ; les profils à cases et les droits restent
-  dans l'Annuaire de FabHome et ne sont pas modifiés par la connexion. Un
-  compte sans personne rattachée n'a ni profil ni droit, et un avertissement
-  clair l'indique dans l'application. Un courriel identique ne crée aucun
-  rattachement implicite ;
+  dans l'Annuaire de FabHome et ne sont pas modifiés par la connexion ;
+- le **compte admin partagé de la Suite** (compte Keycloak de service, hors
+  Annuaire) est reconnu administrateur sans fiche : il ne voit jamais l'état
+  « 🏷️ à rattacher ». Son nom vient de `FABSUITE_ADMIN_PARTAGE_USERNAME`, sinon
+  de `shared_admin.username` dans `keycloak/config.json` (aucune valeur en dur) ;
+- un autre compte Keycloak sans fiche est **« 🏷️ à rattacher »** : un bandeau
+  clair (couleur FabHome) dans l'application et un état dédié dans l'Annuaire
+  expliquent qu'un administrateur doit le relier à une fiche active. Le lien
+  « Rattacher ce compte à une fiche » ouvre `/annuaire/rattacher-compte` :
+  l'administrateur cherche la fiche et valide le rattachement explicite, qui
+  réutilise le mécanisme existant (jamais de rattachement automatique par nom
+  ou courriel) ;
 - la déconnexion renvoie vers Keycloak avec `id_token_hint` et `post_logout_redirect_uri` pour fermer sa session puis revenir automatiquement sur la page de l'application ;
 - une session admin affiche un bouton « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire, avec l'adresse de la console déduite de l'issuer OIDC actif (aucune valeur codée en dur).
 
@@ -260,9 +268,15 @@ et l'état activé sont gardés en mémoire courte (cache 15 s, timeout 3 s).
   bouton rattacher et bouton détacher ; `annuaire_humains.keycloak_sub`
   (identifiant stable) est unique parmi les fiches et `keycloak_username` sert
   à l'affichage ;
-- un compte Keycloak n'a **aucun profil et aucun droit** tant qu'il n'est pas
-  rattaché à une personne : l'écran Annuaire et la fiche d'une personne le
-  disent clairement quand un compte du realm n'est rattaché à personne ;
+- le **compte admin partagé** est exclu des listes « à rattacher » et des
+  comptes proposés au rattachement : il reste hors Annuaire ;
+- une fiche **archivée ne capte plus de compte** : l'archivage détache le
+  compte Keycloak (le profil et les droits restent), une fiche archivée refuse
+  tout nouveau rattachement et une migration détache les anciens comptes
+  restés sur des fiches archivées ;
+- un compte Keycloak **🏷️ à rattacher** n'a **aucun profil et aucun droit**
+  tant qu'il n'est pas relié à une fiche active : l'écran Annuaire le liste
+  et renvoie vers l'écran guidé de rattachement ;
 - la fiche d'une personne affiche son profil et la liste des droits qui en
   découlent ; les personnes extérieures sans compte Keycloak restent listées
   sans compte rattaché ;
@@ -275,6 +289,7 @@ et l'état activé sont gardés en mémoire courte (cache 15 s, timeout 3 s).
 | Variable | Rôle |
 |---|---|
 | `FABSUITE_KEYCLOAK_DIR` | Dossier hôte contenant `config.json`, monté en lecture seule dans `/keycloak` (sur une bêta, pointer vers le Keycloak partagé) |
+| `FABSUITE_ADMIN_PARTAGE_USERNAME` | Nom du compte Keycloak admin partagé de la Suite, hors Annuaire ; vide : lu dans `shared_admin.username` de `keycloak/config.json`, aucune valeur en dur |
 | `FABSUITE_KEYCLOAK_CONFIG` | Chemin du `config.json` dans le conteneur (`/keycloak/config.json`, copié en mémoire par l'entrypoint) |
 | `FABSUITE_KEYCLOAK_COMPTES_MODE` | `simule` pour une liste fixe sans réseau (tests, développement) |
 | `FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON` / `FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER` | Comptes simulés (JSON ou fichier) quand le mode simulé est actif |
@@ -370,6 +385,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Depuis FabHome 1.53.0, un admin dispose d'un bouton « Console Keycloak » et la déconnexion revient automatiquement dans l'application ; le realm `fabsuite` est réglé en français par défaut et les URL de déconnexion des cinq clients sont posées par `fabsuite_keycloak.py`. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.56.0 — 2026-12-22
+
+#### Annuaire : compte Keycloak à rattacher et compte admin partagé hors Annuaire
+
+- Compte Keycloak sans fiche : l'état « 🏷️ à rattacher » remplace le message « aucun profil, aucun droit ». Un bandeau en couleur FabHome (thème clair et sombre) et l'écran Annuaire expliquent qu'un administrateur doit relier le compte à une fiche active ; le lien « Rattacher ce compte à une fiche » ouvre /annuaire/rattacher-compte, qui réutilise le rattachement explicite existant (recherche de fiche, aucun rattachement automatique par nom ou courriel).
+- Compte admin partagé de la Suite : il est reconnu administrateur sans fiche dans l'Annuaire, reste hors Annuaire (exclu des listes à rattacher et du rattachement) et ne voit jamais l'avertissement. Son nom vient de FABSUITE_ADMIN_PARTAGE_USERNAME, sinon de shared_admin.username dans keycloak/config.json, sans valeur en dur.
+- Fiche archivée : elle ne capte plus de compte Keycloak. L'archivage détache le compte (le profil et les droits restent), une fiche archivée refuse tout nouveau rattachement et une migration détache les anciens comptes restés sur des fiches archivées. Seules les fiches actives comptent dans l'état des comptes.
+- Tests : rattachement explicite par l'écran guidé, compte admin partagé exclu, archivage sans capture de compte, unicité et migration.
+
+---
 
 ### v1.55.1 — 2026-12-21
 

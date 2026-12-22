@@ -18,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026122101
+FABHOME_SCHEMA_VERSION = 2026122201
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -678,6 +678,16 @@ def init_db():
         conn.execute(
             "UPDATE annuaire_annees SET active=1 WHERE annee=?",
             (annee_courante,))
+
+    if schema_version < 2026122201:
+        # Une fiche archivée ne capte plus de compte Keycloak : les comptes
+        # restés sur d'anciennes fiches archivées sont détachés (le profil et
+        # les droits de la fiche restent enregistrés).
+        conn.execute(
+            "UPDATE annuaire_humains SET keycloak_sub='', "
+            "keycloak_username='' "
+            "WHERE statut='archive' AND (keycloak_sub<>'' "
+            "OR keycloak_username<>'')")
 
     stamp_schema_version(
         conn,

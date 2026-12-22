@@ -22,8 +22,28 @@ def _sans_fiche():
     }
 
 
+def _est_admin_partage(identite):
+    """Compte Keycloak de service de la Suite, hors Annuaire."""
+    try:
+        import keycloak_comptes
+
+        return keycloak_comptes.est_admin_partage(identite.get("username"))
+    except Exception:
+        logger.warning(
+            "OIDC FabHome : configuration du compte partagé illisible",
+            exc_info=True,
+        )
+        return False
+
+
 def _rattacher_annuaire(identite, revendications):
     """Lit la fiche Annuaire liée au sub du compte ; aucun droit n'est écrit."""
+    if _est_admin_partage(identite):
+        # Le compte admin partagé reste hors Annuaire : il garde les droits
+        # d'administration de la Suite et ne demande jamais de fiche.
+        marqueurs = _sans_fiche()
+        marqueurs["oidc_admin_partage"] = True
+        return marqueurs
     try:
         import annuaire
 

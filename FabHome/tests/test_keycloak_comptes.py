@@ -28,6 +28,7 @@ ENV_KEYS = (
     "FABSUITE_KEYCLOAK_COMPTES_CACHE_SECONDS",
     "FABSUITE_KEYCLOAK_TIMEOUT",
     "FABSUITE_OIDC_ISSUER",
+    "FABSUITE_ADMIN_PARTAGE_USERNAME",
 )
 
 
@@ -94,6 +95,38 @@ class KeycloakComptesTests(unittest.TestCase):
         self.assertEqual(bob["nom"], "Bob Fablab")
         self.assertFalse(bob["enabled"])
         self.assertEqual(set(alice), {"sub", "username", "nom", "email", "enabled"})
+
+    def test_admin_partage_lu_en_env_puis_dans_config_sans_valeur_en_dur(self):
+        # Sans variable ni fichier : aucune valeur par défaut.
+        os.environ["FABSUITE_KEYCLOAK_CONFIG"] = "/chemin/absent/config.json"
+        self.assertEqual(keycloak_comptes.identifiant_admin_partage(), "")
+        self.assertFalse(keycloak_comptes.est_admin_partage("admin"))
+
+        # Repli sur shared_admin.username de keycloak/config.json.
+        with tempfile.TemporaryDirectory(prefix="fabhome-kc-") as tmp:
+            self._config(tmp, {
+                "issuer": "http://keycloak.test:8080",
+                "realm": "fabsuite",
+                "shared_admin": {"username": "compte-service-test"},
+            })
+            self.assertEqual(
+                keycloak_comptes.identifiant_admin_partage(),
+                "compte-service-test",
+            )
+            self.assertTrue(
+                keycloak_comptes.est_admin_partage("Compte-Service-Test")
+            )
+            self.assertFalse(keycloak_comptes.est_admin_partage("autre"))
+
+            # La variable d'environnement a priorité sur le fichier.
+            os.environ["FABSUITE_ADMIN_PARTAGE_USERNAME"] = "autre-service"
+            self.assertEqual(
+                keycloak_comptes.identifiant_admin_partage(),
+                "autre-service",
+            )
+            self.assertFalse(
+                keycloak_comptes.est_admin_partage("compte-service-test")
+            )
 
     def test_mode_simule_fichier(self):
         with tempfile.TemporaryDirectory(prefix="fabhome-kc-sim-") as tmp:

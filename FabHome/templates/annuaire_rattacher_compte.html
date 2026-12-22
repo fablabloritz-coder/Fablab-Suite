@@ -1,0 +1,165 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Rattacher un compte Keycloak{% endblock %}
+{% block heading %}🏷️ Rattacher un compte Keycloak{% endblock %}
+{% block lede %}Un compte Keycloak sans fiche est <strong>à rattacher</strong>. Choisissez vous-même la fiche de la personne : rien n'est rattaché automatiquement par le nom ou le courriel.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <div class="ann-toolbar">
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à l'Annuaire
+        </a>
+    </div>
+
+    {% if admin_partage %}
+    <div class="ann-alert ann-alert--info" role="status" data-ann-rattacher="admin-partage">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        <div>
+            <strong>Compte administrateur partagé de la Suite : hors Annuaire.</strong>
+            <span>Ce compte de service garde tous les droits d'administration sans fiche dans l'Annuaire. Il n'a pas à être rattaché à une personne.</span>
+        </div>
+    </div>
+    {% else %}
+    {% if comptes_keycloak.etat != 'ok' %}
+    <div class="ann-alert ann-alert--warning" role="status" data-ann-rattacher="indisponible">
+        <i class="bi bi-cloud-slash" aria-hidden="true"></i>
+        <div>
+            <strong>Comptes Keycloak indisponibles.</strong>
+            <span>{{ comptes_keycloak.message }} Le rattachement est désactivé tant que Keycloak ne répond pas.</span>
+        </div>
+    </div>
+    {% elif compte_saisi and not compte %}
+    <div class="ann-alert ann-alert--warning" role="status" data-ann-rattacher="introuvable">
+        <i class="bi bi-question-circle" aria-hidden="true"></i>
+        <div>
+            <strong>Compte Keycloak introuvable : <code>{{ compte_saisi }}</code>.</strong>
+            <span>Vérifiez le nom du compte dans la liste Keycloak, puis réessayez.</span>
+        </div>
+    </div>
+    {% endif %}
+
+    <form class="ann-filters" method="get" action="{{ url_for('annuaire.rattacher_compte') }}" role="search">
+        <label class="ann-search">
+            <span class="visually-hidden">Compte Keycloak à rattacher</span>
+            <i class="bi bi-key" aria-hidden="true"></i>
+            <input type="search" name="compte" value="{{ compte_saisi }}" list="ann-kc-comptes"
+                   placeholder="Nom du compte Keycloak à rattacher"
+                   required autocomplete="off">
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">Afficher le compte</button>
+    </form>
+    {% include '_annuaire_keycloak_datalist.html' %}
+
+    {% if compte %}
+    <div class="ann-rattacher-compte" data-ann-rattacher="compte">
+        <div class="ann-rattacher-entete">
+            {% if compte.rattache_id %}
+            <span class="ann-chip ann-chip--actif"><i class="bi bi-link-45deg" aria-hidden="true"></i> Déjà rattaché</span>
+            {% else %}
+            <span class="ann-chip ann-rattacher-chip"><span aria-hidden="true">🏷️</span> à rattacher</span>
+            {% endif %}
+            <h2 class="lz-admin-title">{{ compte.username }}</h2>
+            {% if compte.nom %}<p class="ann-rattacher-nom">{{ compte.nom }}</p>{% endif %}
+            {% if compte.email %}<p class="ann-sub">{{ compte.email }}</p>{% endif %}
+            <p class="ann-sub">Identifiant stable : <code>{{ compte.sub }}</code></p>
+        </div>
+
+        {% if compte.rattache_id %}
+        <div class="ann-alert ann-alert--info" role="status">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <div>
+                <strong>Ce compte est déjà rattaché à une fiche.</strong>
+                <span><a href="{{ url_for('annuaire.detail', human_id=compte.rattache_id) }}">{{ compte.rattache_nom }} ({{ compte.rattache_id }})</a>. Un compte Keycloak ne peut être relié qu'à une seule fiche : pour le changer de personne, détachez-le d'abord depuis cette fiche.</span>
+            </div>
+        </div>
+        {% else %}
+        <p class="ann-note">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            Choisissez la fiche de la personne à qui appartient ce compte. Le rattachement est explicite : le compte ne peut être relié qu'à une seule fiche active, et le profil et les droits de la fiche ne changent pas.
+        </p>
+
+        <form class="ann-filters" method="get" action="{{ url_for('annuaire.rattacher_compte') }}" role="search">
+            <input type="hidden" name="compte" value="{{ compte.username }}">
+            <label class="ann-search">
+                <span class="visually-hidden">Rechercher une fiche active</span>
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" name="q" value="{{ q }}"
+                       placeholder="Rechercher une fiche active : nom, prénom, identifiant, courriel…"
+                       autocomplete="off">
+            </label>
+            <button class="btn btn-sm btn-primary" type="submit">Rechercher une fiche</button>
+        </form>
+
+        {% if q %}
+            {% if humains %}
+            <p class="ann-sub">
+                {{ total_resultats }} fiche{{ 's' if total_resultats > 1 else '' }} active{{ 's' if total_resultats > 1 else '' }} trouvée{{ 's' if total_resultats > 1 else '' }}
+                {% if total_resultats > humains|length %} — les {{ humains|length }} premières sont affichées, affinez la recherche pour voir les autres{% endif %}.
+            </p>
+            <div class="ann-table-wrap">
+                <table class="ann-table">
+                    <thead>
+                        <tr>
+                            <th>Identifiant</th>
+                            <th>Nom et prénom</th>
+                            <th>Type</th>
+                            <th>Classe</th>
+                            <th>Compte Keycloak actuel</th>
+                            <th><span class="visually-hidden">Action</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for human in humains %}
+                        <tr>
+                            <td><code>{{ human.id }}</code></td>
+                            <td>
+                                <a class="ann-link" href="{{ url_for('annuaire.detail', human_id=human.id) }}">
+                                    <strong>{{ human.nom }}</strong>{% if human.prenom %} {{ human.prenom }}{% endif %}
+                                </a>
+                            </td>
+                            <td>{{ human.type_libelle or human.type_code }}</td>
+                            <td>{{ human.classe or '—' }}</td>
+                            <td>
+                                {% if human.keycloak_sub %}
+                                <code>{{ human.keycloak_username or human.keycloak_sub }}</code>
+                                {% if human.keycloak_sub != compte.sub %}<span class="ann-sub">sera remplacé</span>{% endif %}
+                                {% else %}
+                                <span class="ann-muted">Aucun</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <form class="ann-inline-form ann-kc-attach" method="post"
+                                      action="{{ url_for('annuaire.compte_keycloak', human_id=human.id) }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="action" value="rattacher">
+                                    <input type="hidden" name="compte" value="{{ compte.username }}">
+                                    <input type="hidden" name="next" value="{{ url_for('annuaire.detail', human_id=human.id) }}">
+                                    <button type="submit" class="btn btn-sm btn-primary"
+                                            {% if not comptes_keycloak.modifiable %}disabled{% endif %}>
+                                        <span aria-hidden="true">🏷️</span> Rattacher à cette fiche
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="ann-alert ann-alert--warning" role="status" data-ann-rattacher="aucune-fiche">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <div>
+                    <strong>Aucune fiche active ne correspond à « {{ q }} ».</strong>
+                    <span>Vérifiez l'orthographe ou essayez avec un autre nom, un identifiant ou un courriel. Les fiches archivées ne peuvent pas recevoir de compte.</span>
+                </div>
+            </div>
+            {% endif %}
+        {% else %}
+        <p class="ann-hint"><i class="bi bi-search" aria-hidden="true"></i> Saisissez un nom, un prénom, un identifiant ou un courriel pour trouver la fiche active à rattacher.</p>
+        {% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

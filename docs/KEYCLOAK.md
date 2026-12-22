@@ -235,9 +235,14 @@ Règles appliquées aux cinq applications :
   le compte Keycloak explicitement lié à la personne (`keycloak_sub`, identifiant
   stable du compte), jamais par le courriel. La session garde `oidc_sub`,
   `oidc_email`, `oidc_username`, `oidc_fiche_id`, `oidc_profil`,
-  `oidc_profil_nom` et `oidc_annuaire_rattache` ; un compte sans personne
-  rattachée n'a ni fiche, ni profil, ni droit, et l'application affiche un
-  avertissement clair. Les profils à cases et les droits restent dans
+  `oidc_profil_nom` et `oidc_annuaire_rattache` ; un compte sans fiche est
+  affiché « 🏷️ à rattacher » avec un accès au rattachement explicite dans
+  `/annuaire/rattacher-compte` (il n'a ni fiche, ni profil, ni droit avant le
+  rattachement). Le compte admin partagé de la Suite, hors Annuaire, est
+  reconnu administrateur sans fiche (nom lu dans
+  `FABSUITE_ADMIN_PARTAGE_USERNAME`, sinon `shared_admin.username` de
+  `keycloak/config.json`) et ne voit jamais cet état. Une fiche archivée ne
+  capte plus de compte Keycloak. Les profils à cases et les droits restent dans
   l'Annuaire de FabHome et ne sont jamais modifiés par la connexion.
 - **FabTrack** : quand le SSO est configuré, la session dit qui agit. Dans la
   vue Missions, le sélecteur manuel de préparateur est masqué et une nouvelle

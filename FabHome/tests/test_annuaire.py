@@ -6,6 +6,7 @@ d'en-tête et de lignes, courriel vide/partagé, nom en double signalé, conflit
 départs en archive, changement de classe et année scolaire avec historique.
 """
 
+import html as html_module
 import io
 import json
 import re
@@ -55,6 +56,9 @@ class AnnuaireTests(unittest.TestCase):
 
         import keycloak_comptes as keycloak_comptes_module
         cls.keycloak_comptes = keycloak_comptes_module
+
+        from routes import annuaire as annuaire_routes_module
+        cls.annuaire_routes = annuaire_routes_module
 
         import app as app_module
         app_module.app.config['TESTING'] = True
@@ -1833,11 +1837,16 @@ class AnnuaireTests(unittest.TestCase):
             self.annuaire.get_humain(deja_archive)['statut'], 'archive')
         self.assertEqual(self.annuaire.get_humain(intact)['statut'], 'actif')
 
-        # Archivage seulement : aucune suppression, compte/profil conservés.
+        # Archivage seulement : aucune suppression, profil conservé et compte
+        # Keycloak détaché (une fiche archivée ne capte plus de compte).
         self.assertEqual(self._count_humains(), 5)
         fiche = self.annuaire.get_humain(premier)
-        self.assertEqual(fiche['keycloak_sub'], 'sub-groupe')
+        self.assertEqual(fiche['keycloak_sub'], '')
+        self.assertEqual(fiche['keycloak_username'], '')
         self.assertEqual(fiche['profil_code'], 'lecteur')
+        from urllib.parse import unquote_plus
+        self.assertIn('compte est détaché',
+                      unquote_plus(archive.headers['Location']))
 
         encore = self.admin.post('/annuaire/archiver-filtre',
                                  data={'contient': '_'})
@@ -2096,10 +2105,88 @@ class AnnuaireTests(unittest.TestCase):
         conn.rollback()
         conn.close()
 
-        # Une fiche archivée ne rattache plus la session SSO.
+        # Une fiche archivée ne capte plus le compte : l'archivage le détache
+        # (le profil et les droits restent) et un nouveau rattachement est refusé.
+        self.assertEqual(
+            self.annuaire.set_human_profil(human, 'lecteur'), '')
         self.annuaire.archive_humains([human])
         self.assertIsNone(
             self.annuaire.find_humain_pour_compte_keycloak('sub-alice'))
+        fiche = self.annuaire.get_humain(human)
+        self.assertEqual(fiche['statut'], 'archive')
+        self.assertEqual(fiche['keycloak_sub'], '')
+        self.assertEqual(fiche['keycloak_username'], '')
+        self.assertEqual(fiche['profil_code'], 'lecteur')
+        self.assertTrue(self.annuaire.has_right(human, 'annuaire.consulter'))
+        refuse = self.annuaire.set_human_compte_keycloak(
+            human, 'sub-alice', 'alice')
+        self.assertIn('archivée', refuse)
+        self.assertEqual(
+            self.annuaire.get_humain(human)['keycloak_sub'], '')
+        # Le compte détaché peut être rattaché à une autre fiche active.
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                autre, 'sub-alice', 'alice'), '')
+        self.assertEqual(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-alice')['id'],
+            autre)
+
+        # Une ancienne fiche archivée qui garderait un sub ne capte rien :
+        # un compte encore libre laisse place à une autre fiche active.
+        archivee, _ = self.annuaire.create_humain({
+            'nom': 'Ancien', 'prenom': 'Compte', 'type': 'externe',
+            'acces': 'aucun', 'statut': 'archive'})
+        conn = self.models.get_db()
+        conn.execute(
+            "UPDATE annuaire_humains SET keycloak_sub='sub-orphelin', "
+            "keycloak_username='orphelin' WHERE id=?", (archivee,))
+        conn.commit()
+        conn.close()
+        self.assertIsNone(
+            self.annuaire.find_humain_pour_compte_keycloak('sub-orphelin'))
+        self._env_keycloak_simule()
+        self.addCleanup(self.keycloak_comptes.reinitialiser_cache)
+        self.keycloak_comptes.reinitialiser_cache()
+        etat = self.annuaire_routes._etat_comptes_keycloak(force=True)
+        rattaches = {c['username']: c['rattache_id']
+                     for c in etat['comptes']}
+        self.assertEqual(rattaches.get('alice'), autre)
+
+    def test_migration_detache_le_compte_des_fiches_archivees(self):
+        tmp = tempfile.mkdtemp(prefix='fabhome-annuaire-mig-archive-')
+        old_path = self.models.DB_PATH
+        legacy = os.path.join(tmp, 'legacy.db')
+        try:
+            self.models.DB_PATH = legacy
+            self.models.init_db()
+            conn = self.models.get_db()
+            conn.execute(
+                'INSERT INTO annuaire_humains (id, nom, prenom, type_code, '
+                'statut, keycloak_sub, keycloak_username, profil_code) '
+                "VALUES ('h-0001', 'Ancien', 'Compte', 'enseignant', "
+                "'archive', 'sub-archive', 'ancien', 'lecteur')")
+            conn.execute(
+                'INSERT INTO annuaire_humains (id, nom, prenom, type_code, '
+                'statut, keycloak_sub, keycloak_username, profil_code) '
+                "VALUES ('h-0002', 'Actif', 'Compte', 'enseignant', "
+                "'actif', 'sub-actif', 'actif', 'lecteur')")
+            conn.execute('PRAGMA user_version = 2026122101')
+            conn.commit()
+            conn.close()
+            self.models.init_db()
+            archivee = self.annuaire.get_humain('h-0001')
+            self.assertEqual(archivee['keycloak_sub'], '')
+            self.assertEqual(archivee['keycloak_username'], '')
+            self.assertEqual(archivee['profil_code'], 'lecteur')
+            active = self.annuaire.get_humain('h-0002')
+            self.assertEqual(active['keycloak_sub'], 'sub-actif')
+            self.assertEqual(active['keycloak_username'], 'actif')
+            self.assertEqual(
+                self.annuaire.find_humain_pour_compte_keycloak(
+                    'sub-actif')['id'], 'h-0002')
+        finally:
+            self.models.DB_PATH = old_path
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_ecran_annuaire_rattachement_compte_et_droits(self):
         self._env_keycloak_simule()
@@ -2117,8 +2204,8 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         for attendu in ('Compte Keycloak', 'name="compte"',
                          'list="ann-kc-comptes"', 'data-ann-kc-etat="sans-personne"',
-                         '2 comptes Keycloak sans personne rattachée', 'alice',
-                         'bob'):
+                         '2 comptes Keycloak à rattacher', 'alice',
+                         'bob', '/annuaire/rattacher-compte?compte=alice'):
             with self.subTest(attendu=attendu):
                 self.assertIn(attendu, texte)
 
@@ -2157,7 +2244,7 @@ class AnnuaireTests(unittest.TestCase):
         texte = page.get_data(as_text=True)
         self.assertIn('Détacher', texte)
         self.assertIn('data-ann-kc-etat="sans-personne"', texte)
-        self.assertIn('1 compte Keycloak sans personne rattachée', texte)
+        self.assertIn('1 compte Keycloak à rattacher', texte)
 
         # Doublon : le second compte déjà rattaché à une autre personne est refusé.
         doublon = self.admin.post(
@@ -2208,6 +2295,86 @@ class AnnuaireTests(unittest.TestCase):
         self.assertTrue(droits['droits_details'])
         self.assertEqual(
             droits['droits_details'][0]['libelle'], "Voir l'Annuaire")
+
+    def test_ecran_guide_rattachement_explicite_et_admin_partage_hors_annuaire(self):
+        self._env_keycloak_simule()
+        human, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'actif'})
+        archive, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Ancien', 'type': 'enseignant',
+            'acces': 'aucun', 'statut': 'archive'})
+
+        # Écran réservé à un administrateur connecté.
+        anonyme = self.anon.get('/annuaire/rattacher-compte')
+        self.assertIn(anonyme.status_code, (302, 401))
+        # Le parcours guidé affiche la fiche active à rattacher sans rien écrire.
+        page = self.admin.get('/annuaire/rattacher-compte?compte=alice&q=Martin')
+        texte = html_module.unescape(page.get_data(as_text=True))
+        self.assertEqual(page.status_code, 200)
+        for attendu in ('Rattacher un compte Keycloak', 'à rattacher',
+                         'Rattacher à cette fiche', human, 'sub-alice'):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, texte)
+        self.assertNotIn(archive, texte)
+        self.assertEqual(
+            self.annuaire.get_humain(human)['keycloak_sub'], '')
+        # Le formulaire poste vers la route de rattachement existante.
+        self.assertIn(f'/annuaire/personne/{human}/compte-keycloak', texte)
+        # La fiche archivée est refusée par la route existante.
+        refuse = self.admin.post(
+            f'/annuaire/personne/{archive}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'alice',
+                  'next': f'/annuaire/personne/{archive}'})
+        self.assertIn('err=', refuse.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(archive)['keycloak_sub'], '')
+
+        # Rattachement explicite par l'administrateur : la route existante suffit.
+        attache = self.admin.post(
+            f'/annuaire/personne/{human}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'alice',
+                  'next': f'/annuaire/personne/{human}'})
+        self.assertEqual(attache.status_code, 302)
+        self.assertIn('ok=', attache.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(human)['keycloak_sub'], 'sub-alice')
+        # Le compte déjà rattaché n'est plus proposé au rattachement.
+        deja = self.admin.get('/annuaire/rattacher-compte?compte=alice')
+        self.assertIn('Déjà rattaché',
+                      html_module.unescape(deja.get_data(as_text=True)))
+
+        # Le compte admin partagé reste hors Annuaire et hors rattachement.
+        env = patch.dict(os.environ, {
+            'FABSUITE_ADMIN_PARTAGE_USERNAME': 'service-partage-test'})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(self.keycloak_comptes.reinitialiser_cache)
+        self._env_keycloak_simule([
+            {'sub': 'sub-service', 'username': 'service-partage-test'},
+            {'sub': 'sub-bob', 'username': 'bob'},
+        ])
+        self.keycloak_comptes.reinitialiser_cache()
+        page = self.admin.get('/annuaire')
+        texte = page.get_data(as_text=True)
+        self.assertNotIn('service-partage-test', texte)
+        self.assertIn('1 compte Keycloak à rattacher', texte)
+        guide = self.admin.get(
+            '/annuaire/rattacher-compte?compte=service-partage-test')
+        texte_guide = html_module.unescape(guide.get_data(as_text=True))
+        self.assertEqual(guide.status_code, 200)
+        self.assertIn('hors Annuaire', texte_guide)
+        self.assertNotIn('Rattacher à cette fiche', texte_guide)
+        second, _ = self.annuaire.create_humain({
+            'nom': 'Durand', 'prenom': 'Luc', 'type': 'externe',
+            'acces': 'aucun', 'statut': 'actif'})
+        refuse = self.admin.post(
+            f'/annuaire/personne/{second}/compte-keycloak',
+            data={'action': 'rattacher', 'compte': 'service-partage-test',
+                  'next': '/annuaire'})
+        self.assertIn('err=', refuse.headers['Location'])
+        self.assertEqual(
+            self.annuaire.get_humain(second)['keycloak_sub'], '')
 
     def test_ecran_annuaire_keycloak_injoignable_reste_lisible_et_lecture_seule(self):
         tmp = tempfile.mkdtemp(prefix='fabhome-kc-down-')
