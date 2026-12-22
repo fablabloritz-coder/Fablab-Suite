@@ -279,7 +279,7 @@ class GardeFouScriptsTest(unittest.TestCase):
         self.assertIn("verifier_ports_beta", install)
         self.assertIn("restart: always", " ".join(
             (ROOT / app / "docker-compose.beta.yml").read_text(encoding="utf-8")
-            for app in ("FabHome", "FabTrack", "PretGo", "FabBoard", "FabInventory")
+            for app in ("FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory")
         ))
 
     def test_bash_syntaxe_des_deux_scripts(self):
