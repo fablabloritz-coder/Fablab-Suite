@@ -124,9 +124,26 @@ L'écran `/correspondance-annuaire` (ou `/personnes/correspondance-annuaire`,
 menu Admin → Correspondance Annuaire) rapproche les personnes PretGo des fiches
 actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
 
-- **Chargement** : l'administrateur charge l'export JSON de FabHome
-  (`/api/annuaire/humains`) ou l'export CSV d'import. Aucune saisie manuelle de
-  noms. Le snapshot local est `data/annuaire_snapshot.json`.
+- **Mise à jour depuis FabHome** : le bouton « Mettre à jour depuis l'Annuaire »
+  lit directement `GET /api/annuaire/humains` sur FabHome (jeton partagé de la
+  Suite `PRETGO_API_TOKEN`, déjà présent dans les deux conteneurs) et enregistre
+  le snapshot local `data/annuaire_snapshot.json`. Aucun fichier à télécharger,
+  aucune saisie manuelle. À la première ouverture de l'écran, si aucun snapshot
+  n'existe encore, la mise à jour démarre automatiquement et l'écran l'indique.
+  Si FabHome ne répond pas ou refuse l'accès, un message clair s'affiche en
+  français et le snapshot précédent reste intact. Le chargement d'un fichier
+  JSON ou CSV reste disponible en secours seulement ; un CSV d'import FabHome
+  (sans identifiants internes) est refusé avec un message qui renvoie vers le
+  bouton direct, sans message technique « h-XXXX requis ».
+- **Adresse de FabHome** : déduite des variables de la Suite, aucune adresse en
+  dur dans le code : `FABHOME_URL` si renseignée (le Compose racine la fixe par
+  défaut au service `fabhome`), sinon l'origine de `FABHOME_OIDC_REDIRECT_URL`.
+  Si un déploiement fournit `FABSUITE_LOCAL_IP` et `FABHOME_PORT`, ils servent
+  aussi de repli.
+- **Sécurité** : l'API FabHome accepte la session administrateur habituelle ou
+  le jeton partagé `PRETGO_API_TOKEN` (en-tête `X-FabSuite-Token` ou
+  `Authorization: Bearer`) pour ce seul appel serveur à serveur. Sans jeton
+  valide, la réponse reste 401/302 comme avant.
 - **Proposition** : identifiant Pronote identique s'il existe des deux côtés,
   puis nom + prénom normalisés (avec date de naissance si les deux côtés en ont
   une). Un nom unique produit une proposition « À confirmer » ; plusieurs
@@ -153,6 +170,7 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
   locaux présents sont retirés pour ne pas réappliquer d'anciens liens.
 
 API admin : `GET /api/correspondance-annuaire/etat`,
+`POST /api/correspondance-annuaire/mettre-a-jour`,
 `POST /api/correspondance-annuaire/snapshot`,
 `POST /api/correspondance-annuaire/decision`,
 `POST /api/correspondance-annuaire/reinitialiser`,

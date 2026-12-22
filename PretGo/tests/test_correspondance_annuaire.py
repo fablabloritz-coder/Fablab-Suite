@@ -14,6 +14,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -78,6 +80,21 @@ CSV_FICHIER = (
 
 def _snapshot_json(fiches=None):
     return json.dumps({"humains": FICHES if fiches is None else fiches})
+
+
+class _FakeReponse:
+    def __init__(self, charge):
+        self._charge = charge
+        self.status = 200
+
+    def read(self, *args):
+        return self._charge
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
 
 
 class CorrespondanceAnnuaireTests(unittest.TestCase):
@@ -194,6 +211,47 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
                 with self.assertRaises(corr.CorrespondanceErreur):
                     corr.lire_annuaire_texte(contenu)
 
+    def test_lecture_csv_import_message_clair(self):
+        csv_import = "id;nom;prenom;type;classe\n;Dupont;Marie;Élève;2B\n"
+        with self.assertRaises(corr.CorrespondanceErreur) as ctx:
+            corr.lire_annuaire_texte(csv_import)
+        msg = str(ctx.exception)
+        self.assertIn("fichier d'import FabHome", msg)
+        self.assertIn("Mettre à jour depuis l'Annuaire", msg)
+        self.assertNotIn("h-XXXX requis", msg)
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"nom_fichier": "import.csv", "contenu": csv_import},
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("Mettre à jour depuis l'Annuaire", reponse.get_json()["error"])
+
+    def test_adresses_fabhome_deduites_variables_suite(self):
+        env = {
+            "FABHOME_OIDC_REDIRECT_URL": "http://192.168.1.65:3101/oidc/callback",
+            "FABHOME_PORT": "3101",
+            "FABSUITE_LOCAL_IP": "192.168.1.65",
+        }
+        adresses = corr.adresses_fabhome(env, dans_docker=True)
+        self.assertEqual(
+            adresses,
+            ["http://192.168.1.65:3101", "http://host.docker.internal:3101"],
+        )
+        self.assertEqual(
+            corr.adresses_fabhome(
+                {"FABHOME_URL": "http://fabhome.prive:3101/"}, dans_docker=True
+            ),
+            ["http://fabhome.prive:3101"],
+        )
+        self.assertEqual(
+            corr.adresses_fabhome(
+                {"FABHOME_PORT": "3101", "FABSUITE_LOCAL_IP": "192.168.1.65"},
+                dans_docker=False,
+            ),
+            ["http://192.168.1.65:3101", "http://127.0.0.1:3101"],
+        )
+        self.assertEqual(corr.adresses_fabhome({}, dans_docker=True), [])
+
     # ── Protection admin et état initial ──────────────────────
 
     def test_protection_admin_des_pages_et_ecritures(self):
@@ -209,7 +267,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
                     headers={"Accept": "application/json"},
                 )
                 self.assertEqual(reponse.status_code, 401)
-        for chemin in ("/snapshot", "/decision", "/reinitialiser"):
+        for chemin in ("/snapshot", "/mettre-a-jour", "/decision", "/reinitialiser"):
             with self.subTest(chemin=chemin):
                 reponse = anonyme.post(
                     "/api/correspondance-annuaire" + chemin,
@@ -222,7 +280,9 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         html = page.get_data(as_text=True)
         self.assertIn("Correspondance Annuaire", html)
-        self.assertIn("Charger l'Annuaire", html)
+        self.assertIn("Mettre à jour depuis l'Annuaire", html)
+        self.assertIn("Fichier de secours", html)
+        self.assertIn("mise à jour automatique", html)
         self.assertIn("n'est créée automatiquement", html)
         self.assertIn("Réinitialiser les liens locaux", html)
         self.assertIn("Historique des décisions locales", html)
@@ -609,6 +669,77 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
                 )
                 self.assertEqual(reponse.status_code, 400, reponse.data)
 
+    def test_mise_a_jour_depuis_fabhome(self):
+        appels = []
+
+        def faux_urlopen(requete, timeout=None):
+            appels.append(requete)
+            return _FakeReponse(_snapshot_json().encode("utf-8"))
+
+        env = {"FABHOME_URL": "http://fabhome.test:3101",
+               "PRETGO_API_TOKEN": "jeton-test"}
+        with patch.dict(os.environ, env), patch.object(
+            corr, "urlopen", side_effect=faux_urlopen
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/mettre-a-jour", json={}
+            )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        data = reponse.get_json()["data"]
+        self.assertEqual(data["snapshot"]["actifs"], 12)
+        self.assertEqual(data["snapshot"]["source"], "fabhome")
+        self.assertEqual(data["rafraichissement"]["ignorees"], 1)
+        self.assertEqual(self._entree(data, "alpha")["statut"], "a_confirmer")
+        self.assertEqual(self._entree(data, "gamma")["statut"], "ambigu")
+        self.assertEqual(self._entree(data, "absent")["statut"], "sans_fiche")
+        self.assertEqual(len(appels), 1)
+        self.assertEqual(
+            appels[0].full_url,
+            "http://fabhome.test:3101/api/annuaire/humains",
+        )
+        self.assertEqual(appels[0].get_header("X-fabsuite-token"), "jeton-test")
+
+    def test_mise_a_jour_fabhome_indisponible_conserve_snapshot(self):
+        self._charger_snapshot()
+        snapshot_path = Path(self._tmpdir) / corr.SNAPSHOT_FILENAME
+        avant = snapshot_path.read_bytes()
+        env = {"FABHOME_URL": "http://fabhome.test:3101",
+               "PRETGO_API_TOKEN": "jeton-test"}
+        with patch.dict(os.environ, env), patch.object(
+            corr, "urlopen", side_effect=URLError("refused")
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/mettre-a-jour", json={}
+            )
+        self.assertEqual(reponse.status_code, 502)
+        message = reponse.get_json()["error"]
+        self.assertIn("FabHome ne répond pas", message)
+        self.assertIn("conservé", message)
+        self.assertEqual(snapshot_path.read_bytes(), avant)
+        etat = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
+        self.assertEqual(etat["snapshot"]["actifs"], 12)
+
+    def test_mise_a_jour_jeton_refuse_conserve_snapshot(self):
+        self._charger_snapshot()
+        env = {"FABHOME_URL": "http://fabhome.test:3101",
+               "PRETGO_API_TOKEN": "mauvais-jeton"}
+        erreur = HTTPError(
+            "http://fabhome.test:3101/api/annuaire/humains", 401,
+            "Unauthorized", {}, None,
+        )
+        with patch.dict(os.environ, env), patch.object(
+            corr, "urlopen", side_effect=erreur
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/mettre-a-jour", json={}
+            )
+        self.assertEqual(reponse.status_code, 502)
+        message = reponse.get_json()["error"]
+        self.assertIn("refusé l'accès", message)
+        self.assertIn("conservé", message)
+        etat = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
+        self.assertEqual(etat["snapshot"]["actifs"], 12)
+
     def test_snapshot_csv_via_api(self):
         reponse = self.client.post(
             "/api/correspondance-annuaire/snapshot",
@@ -620,6 +751,36 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(etat["ignorees"], 1)
         self.assertEqual(etat["snapshot"]["nom_fichier"], "annuaire.csv")
         self.assertEqual(etat["compteurs"]["sans_fiche"], 14)
+
+    def test_mise_a_jour_bascule_sur_candidat_suivant(self):
+        appels = []
+
+        def faux_urlopen(requete, timeout=None):
+            appels.append(requete.full_url)
+            if len(appels) == 1:
+                raise HTTPError(requete.full_url, 404, "Not Found", {}, None)
+            return _FakeReponse(_snapshot_json().encode("utf-8"))
+
+        env = {
+            "FABHOME_OIDC_REDIRECT_URL": "http://externe.test:3101/oidc/callback",
+            "FABSUITE_LOCAL_IP": "10.0.0.5",
+            "FABHOME_PORT": "3101",
+            "PRETGO_API_TOKEN": "jeton-test",
+        }
+        with patch.dict(os.environ, env), patch.object(
+            corr, "urlopen", side_effect=faux_urlopen
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/mettre-a-jour", json={}
+            )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual(
+            appels,
+            [
+                "http://externe.test:3101/api/annuaire/humains",
+                "http://10.0.0.5:3101/api/annuaire/humains",
+            ],
+        )
 
     def test_snapshot_rafraichi_signale_une_fiche_disparue(self):
         self._charger_snapshot()

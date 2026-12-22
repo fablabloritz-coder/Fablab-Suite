@@ -675,6 +675,33 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual([t['code'] for t in data['types']][:4],
                          ['eleve', 'enseignant', 'personnel', 'externe'])
 
+    def test_api_humains_jeton_inter_apps(self):
+        self.annuaire.create_humain({
+            'nom': 'Dupont', 'prenom': 'Marie', 'type': 'enseignant',
+            'courriel': '', 'acces': 'aucun', 'statut': 'actif'})
+        with patch.dict(os.environ, {'PRETGO_API_TOKEN': 'jeton-suite-test'}):
+            reponse = self.anon.get(
+                '/api/annuaire/humains',
+                headers={'X-FabSuite-Token': 'jeton-suite-test'})
+            self.assertEqual(reponse.status_code, 200)
+            data = reponse.get_json()
+            self.assertEqual([h['id'] for h in data['humains']], ['h-0001'])
+
+            bearer = self.anon.get(
+                '/api/annuaire/humains',
+                headers={'Authorization': 'Bearer jeton-suite-test'})
+            self.assertEqual(bearer.status_code, 200)
+
+            refuse = self.anon.get(
+                '/api/annuaire/humains',
+                headers={'X-FabSuite-Token': 'mauvais-jeton'})
+            self.assertEqual(refuse.status_code, 401)
+
+        sans_jeton = self.anon.get(
+            '/api/annuaire/humains',
+            headers={'X-FabSuite-Token': 'jeton-suite-test'})
+        self.assertEqual(sans_jeton.status_code, 401)
+
     def test_parcours_admin_ajout_detail_modification(self):
         response = self.admin.post('/annuaire/ajouter', data={
             'nom': 'Leroy', 'prenom': 'Sophie', 'type': 'eleve',

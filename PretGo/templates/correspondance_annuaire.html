@@ -94,16 +94,20 @@
                     <div class="fw-semibold mb-1"><i class="bi bi-database me-1"></i>Liste de l'Annuaire chargée dans PretGo</div>
                     <div class="small text-muted" id="corrSnapshotInfo">Chargement…</div>
                     <div class="small text-muted mt-1">
-                        Depuis FabHome, téléchargez <code>/api/annuaire/humains</code> (JSON) ou
-                        l'export CSV d'import de l'Annuaire, puis chargez le fichier ici. Aucune saisie
-                        manuelle de noms n'est demandée.
+                        PretGo lit l'Annuaire directement sur FabHome (API de la Suite) : aucun fichier
+                        à télécharger. En secours seulement, vous pouvez charger un fichier JSON ou CSV.
+                        Aucune saisie manuelle de noms n'est demandée.
                     </div>
                     <div class="small text-muted mt-1" id="corrStockageInfo"></div>
                 </div>
                 <div class="col-lg-6">
                     <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
-                        <label class="btn btn-outline-primary btn-sm mb-0" for="corrFichier">
-                            <i class="bi bi-upload me-1"></i>Charger l'Annuaire (JSON ou CSV)
+                        <button type="button" class="btn btn-primary btn-sm" id="corrMettreAJour">
+                            <i class="bi bi-cloud-arrow-down me-1"></i>Mettre à jour depuis l'Annuaire
+                        </button>
+                        <label class="btn btn-outline-secondary btn-sm mb-0" for="corrFichier"
+                               title="Secours seulement : fichier JSON /api/annuaire/humains ou export.">
+                            <i class="bi bi-upload me-1"></i>Fichier de secours (JSON/CSV)
                         </label>
                         <input type="file" id="corrFichier" accept=".json,.csv,application/json,text/csv" class="d-none">
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="corrRafraichir">
@@ -399,7 +403,7 @@
         var plus = $('corrPlus');
         if (!etat || !etat.snapshot || !etat.snapshot.present) {
             corps.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">' +
-                'Aucun Annuaire chargé. Chargez l\'export JSON ou CSV de FabHome pour calculer les propositions.</td></tr>';
+                'Aucun Annuaire chargé. Cliquez sur « Mettre à jour depuis l\'Annuaire » pour calculer les propositions.</td></tr>';
             $('corrAffichageInfo').textContent = '';
             $('corrPiedInfo').textContent = '';
             plus.classList.add('d-none');
@@ -466,10 +470,13 @@
 
         var info = $('corrSnapshotInfo');
         if (present) {
+            var source = snapshot.source === 'fabhome'
+                ? ' · mis à jour depuis FabHome'
+                : (snapshot.nom_fichier ? ' · ' + snapshot.nom_fichier : '');
             info.textContent = '🏛️ ' + (snapshot.actifs || 0) + ' fiches actives · empreinte ' +
                 String(snapshot.empreinte || '').slice(0, 12) + '…' +
                 (snapshot.enregistre_le ? ' · chargé le ' + snapshot.enregistre_le : '') +
-                (snapshot.nom_fichier ? ' · ' + snapshot.nom_fichier : '');
+                source;
         } else {
             info.textContent = '⚪ Aucun snapshot Annuaire chargé.';
         }
@@ -517,9 +524,36 @@
     async function charger() {
         try {
             message('');
-            rendre(await api('/etat'));
+            var data = await api('/etat');
+            rendre(data);
+            return data;
         } catch (e) {
             message(e.message, 'danger');
+            return null;
+        }
+    }
+
+    async function mettreAJour(auto) {
+        var bouton = $('corrMettreAJour');
+        if (!bouton || bouton.disabled) return;
+        var texteAvant = bouton.innerHTML;
+        bouton.disabled = true;
+        bouton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Mise à jour…';
+        message('⏳ Mise à jour de l\'Annuaire depuis FabHome…', 'info');
+        try {
+            var data = await api('/mettre-a-jour', { method: 'POST', body: JSON.stringify({}) });
+            limite = LIMITE_PAS;
+            rendre(data);
+            var rafraichissement = data.rafraichissement || {};
+            message('✅ Annuaire mis à jour depuis FabHome : ' + (data.snapshot.actifs || 0) +
+                ' fiches actives' +
+                ((rafraichissement.ignorees || 0) ? ' (' + rafraichissement.ignorees + ' ligne(s) ignorée(s))' : '') +
+                '. Les propositions sont à valider : rien n\'est confirmé automatiquement.', 'success');
+        } catch (e) {
+            message((auto ? 'Mise à jour automatique impossible : ' : '') + e.message, 'danger');
+        } finally {
+            bouton.disabled = false;
+            bouton.innerHTML = texteAvant;
         }
     }
 
@@ -627,8 +661,8 @@
             rendre(data);
             limite = LIMITE_PAS;
             var ignorees = data.ignorees || 0;
-            message('🏛️ Annuaire chargé : ' + (data.snapshot.actifs || 0) + ' fiches actives' +
-                (ignorees ? ' (' + ignorees + ' ligne(s) ignorée(s))' : '') + '.', 'success');
+            message('🏛️ Annuaire chargé depuis le fichier de secours : ' + (data.snapshot.actifs || 0) +
+                ' fiches actives' + (ignorees ? ' (' + ignorees + ' ligne(s) ignorée(s))' : '') + '.', 'success');
         } catch (e) {
             message(e.message, 'danger');
         } finally {
@@ -645,6 +679,9 @@
         }
         $('corrFichier').addEventListener('change', function (evt) {
             importerSnapshot(evt.target.files && evt.target.files[0]);
+        });
+        $('corrMettreAJour').addEventListener('click', function () {
+            mettreAJour(false);
         });
         $('corrRafraichir').addEventListener('click', function () {
             charger();
@@ -688,7 +725,13 @@
                 rendreLignes();
             });
         });
-        charger();
+        (async function demarrer() {
+            var data = await charger();
+            if (data && !(data.snapshot && data.snapshot.present)) {
+                message('Aucun Annuaire chargé : mise à jour automatique depuis FabHome…', 'info');
+                await mettreAJour(true);
+            }
+        })();
     });
 })();
 </script>
