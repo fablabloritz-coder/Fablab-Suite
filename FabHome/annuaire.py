@@ -1320,7 +1320,7 @@ def _new_report():
         'types_inconnus': [],
         'counts': {'ajout': 0, 'modification': 0, 'inchange': 0,
                    'conflit': 0, 'erreur': 0, 'depart': 0, 'doublon': 0,
-                   'ignore': 0},
+                   'ignore': 0, 'total': 0},
     }
 
 
@@ -1795,6 +1795,7 @@ def analyze_import(text, ignore_chars=None, ignore_enabled=None):
             'doublon': sum(1 for e in report['ignorees']
                            if e['action'] == 'doublon'),
             'ignore': len(report['ignorees_caractere']),
+            'total': len(existing_rows),
         }
         report['types_inconnus'] = sorted(
             {value for value in report['types_inconnus'] if value},

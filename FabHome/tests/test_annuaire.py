@@ -804,6 +804,82 @@ class AnnuaireTests(unittest.TestCase):
         self.assertEqual(unchanged['classe'], '2GT3')
         self.assertEqual(unchanged['telephone'], '')
 
+    def test_message_import_met_en_avant_les_modifications(self):
+        from routes import annuaire as routes_annuaire
+        changements = (
+            [{'changes': [{'champ': 'classe'}]}] * 22
+            + [{'changes': [{'champ': 'telephone'}]}] * 2357
+            + [{'changes': [{'champ': 'classe'},
+                            {'champ': 'telephone'}]}] * 188)
+        report = {
+            'counts': {'ajout': 0, 'modification': 2567, 'inchange': 390,
+                       'conflit': 0, 'erreur': 0, 'depart': 0,
+                       'doublon': 0, 'ignore': 72, 'total': 3029},
+            'changements': changements,
+        }
+        attendu = (
+            '✏️ 2 567 fiches mises à jour (210 classes, 2 545 téléphones), '
+            '➕ 0 ajout, 🗂️ 0 départ en archive, '
+            '⏭️ 72 lignes ignorées (nom ou prénom avec un caractère exclu)')
+        applique = routes_annuaire._import_result_message(report, applied=True)
+        self.assertEqual(applique, f'✅ Import validé : {attendu}.')
+        apercu = routes_annuaire._import_result_message(report, applied=False)
+        self.assertEqual(
+            apercu,
+            f"✅ Essai à blanc : {attendu}. Rien n'a été écrit : "
+            'vérifiez le rapport puis validez.')
+        self.assertLess(
+            applique.index('2 567 fiches mises à jour'),
+            applique.index('0 ajout'))
+
+        inchange = {
+            'counts': dict(report['counts'], modification=0, inchange=2957),
+            'changements': [],
+        }
+        self.assertEqual(
+            routes_annuaire._import_result_message(inchange, applied=True),
+            '✅ Rien à changer : les 3 029 fiches sont déjà à jour. '
+            '⏭️ 72 lignes ignorées (nom ou prénom avec un caractère exclu).')
+        apercu_inchange = routes_annuaire._import_result_message(
+            inchange, applied=False)
+        self.assertTrue(apercu_inchange.startswith(
+            '✅ Essai à blanc : rien à changer, les 3 029 fiches sont '
+            'déjà à jour.'))
+
+    def test_messages_import_essai_et_validation(self):
+        human_id, _ = self.annuaire.create_humain({
+            'nom': 'Martin', 'prenom': 'Paul', 'type': 'eleve',
+            'classe': '2GT3', 'acces': 'aucun', 'statut': 'actif'})
+        csv_text = self._csv([
+            self._row(human_id, nom='Martin', prenom='Paul', courriel='',
+                      type_='eleve', classe='1G2',
+                      telephone='06 00 00 00 00'),
+            self._row('h-0099', nom='Compte_Test', prenom='Interne',
+                      courriel='', type_='externe'),
+        ])
+        attendu = (
+            '✏️ 1 fiche mise à jour (1 classe, 1 téléphone), '
+            '➕ 0 ajout, 🗂️ 0 départ en archive, '
+            '⏭️ 1 ligne ignorée (nom ou prénom avec un caractère exclu).')
+        preview = self.admin.post('/annuaire/import', data={
+            'action': 'preview', 'csv_text': csv_text})
+        self.assertEqual(preview.status_code, 200)
+        body = preview.get_data(as_text=True)
+        self.assertIn(f'✅ Essai à blanc : {attendu}', body)
+        self.assertIn('été écrit', body)
+        apply = self.admin.post('/annuaire/import', data={
+            'action': 'apply', 'csv_text': csv_text})
+        self.assertEqual(apply.status_code, 200)
+        body = apply.get_data(as_text=True)
+        self.assertIn(f'✅ Import validé : {attendu}', body)
+        self.assertEqual(
+            self.annuaire.get_humain(human_id)['telephone'], '06 00 00 00 00')
+        again = self.admin.post('/annuaire/import', data={
+            'action': 'preview', 'csv_text': csv_text})
+        self.assertIn(
+            '✅ Essai à blanc : rien à changer, la fiche est déjà à jour.',
+            again.get_data(as_text=True))
+
     def test_ecran_rappel_discret_et_archivage_manuel(self):
         with patch.object(self.annuaire, '_today',
                           return_value=date(2026, 12, 20)):
