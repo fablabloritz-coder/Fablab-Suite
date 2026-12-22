@@ -9,6 +9,7 @@ garde administrateur, à adapter lors du branchement inter-apps).
 from __future__ import annotations
 
 import logging
+import sqlite3
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
@@ -22,6 +23,104 @@ from routes.launcher import _theme, _theme_preference
 
 bp = Blueprint('annuaire', __name__)
 logger = logging.getLogger(__name__)
+
+_IMPORT_FIELD_LABELS = {
+    'nom': ('nom', 'noms'),
+    'prenom': ('prénom', 'prénoms'),
+    'courriel': ('courriel', 'courriels'),
+    'classe': ('classe', 'classes'),
+    'statut': ('statut', 'statuts'),
+    'telephone': ('téléphone', 'téléphones'),
+    'note': ('note', 'notes'),
+    'type': ('type', 'types'),
+    'pronote_id': ('identifiant Pronote', 'identifiants Pronote'),
+    'date_naissance': ('date de naissance', 'dates de naissance'),
+}
+_IMPORT_FIELD_ORDER = (
+    'classe', 'telephone', 'nom', 'prenom', 'courriel', 'statut', 'note',
+    'type', 'pronote_id', 'date_naissance',
+)
+
+
+def _fmt_nombre(valeur):
+    return f'{int(valeur):,}'.replace(',', ' ')
+
+
+def _pluriel(nombre, singulier, pluriel):
+    return f'{_fmt_nombre(nombre)} {singulier if nombre <= 1 else pluriel}'
+
+
+def _import_change_details(report):
+    """Résumé des champs modifiés (ex. « 210 classes, 2 545 téléphones »)."""
+    counts = {}
+    for entry in report.get('changements') or []:
+        champs = {change.get('champ') for change in entry.get('changes') or []}
+        for champ in champs:
+            if champ:
+                counts[champ] = counts.get(champ, 0) + 1
+    morceaux = []
+    for champ in _IMPORT_FIELD_ORDER:
+        nombre = counts.pop(champ, 0)
+        if nombre:
+            singulier, pluriel = _IMPORT_FIELD_LABELS[champ]
+            morceaux.append(_pluriel(nombre, singulier, pluriel))
+    for champ, nombre in sorted(counts.items()):
+        if nombre:
+            morceaux.append(_pluriel(nombre, str(champ), f'{champ}s'))
+    return ', '.join(morceaux)
+
+
+def _import_result_message(report, applied=False):
+    """Message de résultat lisible : ce qui change passe avant le reste."""
+    counts = report['counts']
+    ajout = counts.get('ajout', 0)
+    modif = counts.get('modification', 0)
+    depart = counts.get('depart', 0)
+    ignore = counts.get('ignore', 0)
+    doublon = counts.get('doublon', 0)
+    conflit = counts.get('conflit', 0)
+    total = counts.get('total', 0)
+    lignes_ignorees = []
+    if ignore:
+        lignes_ignorees.append(
+            f"⏭️ {_pluriel(ignore, 'ligne ignorée', 'lignes ignorées')} "
+            '(nom ou prénom avec un caractère exclu)')
+    if doublon:
+        lignes_ignorees.append(
+            f"⏭️ {_pluriel(doublon, 'doublon ignoré', 'doublons ignorés')}")
+    if conflit:
+        lignes_ignorees.append(
+            f"⚠️ {_pluriel(conflit, 'conflit non appliqué', 'conflits non appliqués')} "
+            ': à trancher puis relancer un import')
+    if modif == 0 and ajout == 0 and depart == 0:
+        if total > 1:
+            etat = f'les {_fmt_nombre(total)} fiches sont déjà à jour'
+        elif total == 1:
+            etat = 'la fiche est déjà à jour'
+        else:
+            etat = 'aucune fiche à mettre à jour'
+        entre = (' ' + ' '.join(lignes_ignorees)) if lignes_ignorees else ''
+        if applied:
+            tete = f'✅ Rien à changer : {etat}.'
+            return tete + (entre + '.' if entre else '')
+        tete = f'✅ Essai à blanc : rien à changer, {etat}.'
+        return tete + entre + " Rien n'a été écrit."
+    morceaux = []
+    if modif:
+        details = _import_change_details(report)
+        suffixe = f' ({details})' if details else ''
+        morceaux.append(
+            f"✏️ {_pluriel(modif, 'fiche mise à jour', 'fiches mises à jour')}"
+            f'{suffixe}')
+    morceaux.append(f"➕ {_pluriel(ajout, 'ajout', 'ajouts')}")
+    morceaux.append(
+        f"🗂️ {_pluriel(depart, 'départ en archive', 'départs en archive')}")
+    morceaux.extend(lignes_ignorees)
+    corps = ', '.join(morceaux)
+    if applied:
+        return f'✅ Import validé : {corps}.'
+    return (f'✅ Essai à blanc : {corps}. Rien n\'a été écrit : '
+            'vérifiez le rapport puis validez.')
 
 
 def _current_year():
@@ -576,56 +675,54 @@ def import_csv():
         if not error and not csv_text.strip():
             error = 'Choisissez un fichier CSV ou collez son contenu.'
         if not error:
-            if action == 'apply':
-                report = annuaire.apply_import(csv_text)
-                if report['applied']:
-                    message = (
-                        'Import validé et appliqué : '
-                        f"{report['counts']['ajout']} ajout(s), "
-                        f"{report['counts']['modification']} modification(s), "
-                        f"{report['counts']['depart']} départ(s) en archive.")
-                    if report['counts'].get('ignore'):
-                        message += (
-                            f" {report['counts']['ignore']} ligne(s) ignorée(s) "
-                            '(nom ou prénom avec un caractère exclu).')
-                    if report['counts']['conflit']:
-                        message += (
-                            f" {report['counts']['conflit']} conflit(s) non "
-                            'appliqué(s) : à trancher puis relancer un import.')
-                else:
-                    error = ('Rien n\'a été écrit : corrigez les blocages '
-                             'signalés puis relancez l\'essai à blanc.')
-            elif action == 'ajouter_types':
-                preview = annuaire.analyze_import(csv_text)
-                added = []
-                for label in preview.get('types_inconnus', []):
-                    code, type_error = annuaire.add_type(label)
-                    if code:
-                        added.append(label)
-                    elif type_error:
-                        error = type_error
-                report = annuaire.analyze_import(csv_text)
-                if not error:
-                    if added:
-                        message = (
-                            'Type(s) ajouté(s) à la liste : '
-                            + ', '.join(added)
-                            + '. Essai à blanc relancé : rien n\'a été écrit.')
+            try:
+                if action == 'apply':
+                    report = annuaire.apply_import(csv_text)
+                    if report['applied']:
+                        message = _import_result_message(report, applied=True)
                     else:
-                        message = ('Aucun type ajouté. Relancez l\'essai à blanc.')
+                        error = ('Rien n\'a été écrit : corrigez les blocages '
+                                 'signalés puis relancez l\'essai à blanc.')
+                elif action == 'ajouter_types':
+                    preview = annuaire.analyze_import(csv_text)
+                    added = []
+                    for label in preview.get('types_inconnus', []):
+                        code, type_error = annuaire.add_type(label)
+                        if code:
+                            added.append(label)
+                        elif type_error:
+                            error = type_error
+                    report = annuaire.analyze_import(csv_text)
+                    if not error:
+                        if added:
+                            message = (
+                                'Type(s) ajouté(s) à la liste : '
+                                + ', '.join(added)
+                                + '. Essai à blanc relancé : rien n\'a été écrit.')
+                        else:
+                            message = ('Aucun type ajouté. Relancez l\'essai à blanc.')
+                    else:
+                        error = ('Types non ajoutés : ' + error)
+                    if not report['ok'] and not error:
+                        error = ('Import bloqué : rien ne sera écrit tant que les '
+                                 'erreurs signalées restent présentes.')
                 else:
-                    error = ('Types non ajoutés : ' + error)
-                if not report['ok'] and not error:
-                    error = ('Import bloqué : rien ne sera écrit tant que les '
-                             'erreurs signalées restent présentes.')
-            else:
-                report = annuaire.analyze_import(csv_text)
-                if report['ok']:
-                    message = ('Essai à blanc terminé : rien n\'a été écrit. '
-                               'Vérifiez le rapport puis validez.')
-                else:
-                    error = ('Import bloqué : rien ne sera écrit tant que les '
-                             'erreurs signalées restent présentes.')
+                    report = annuaire.analyze_import(csv_text)
+                    if report['ok']:
+                        message = _import_result_message(report, applied=False)
+                    else:
+                        error = ('Import bloqué : rien ne sera écrit tant que les '
+                                 'erreurs signalées restent présentes.')
+            except sqlite3.Error:
+                logger.exception(
+                    'Annuaire : import CSV impossible (base en lecture seule '
+                    'ou inaccessible)')
+                report = None
+                error = (
+                    'Import impossible : la base de données est en lecture '
+                    'seule ou inaccessible. Aucune fiche n\'a été écrite ni '
+                    'modifiée. Vérifiez les droits du dossier de données puis '
+                    'relancez l\'essai à blanc.')
     return render_template(
         'annuaire_import.html',
         **_base_context(
