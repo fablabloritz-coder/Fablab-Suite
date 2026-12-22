@@ -81,6 +81,9 @@ jobs:
             release_notes_gen.py \
             release_publish.py
 
+      - name: Generation scripts et Compose alignee
+        run: python3 scripts/generer_deploiement.py --check
+
       - name: Tests racine (hors controle des tags de release)
         # Controle des tags : voir l'entete du workflow et `Version
         # consistency`, seul endroit ou les tags de la release existent deja.

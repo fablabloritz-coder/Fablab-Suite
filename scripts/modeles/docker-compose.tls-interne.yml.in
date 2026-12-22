@@ -1,0 +1,29 @@
+# ═══════════════════════════════════════════════════════════════
+#  FabLab Suite — niveau 2 : chiffré sans nom de domaine
+# ═══════════════════════════════════════════════════════════════
+#
+#    docker compose -f @@COMPOSE@@ -f @@COMPOSE_TLS_INTERNE@@ \
+#      --profile tls up -d caddy
+#
+#  Ce fichier publie un port HTTPS par application. Ce sont les seuls ports
+#  ouverts à ce niveau : @@NI_HTTP_HTTPS@@, qui restent libres pour les services
+#  déjà installés sur le serveur.
+#
+#  Un port déjà pris se change par variable dans @@ENV_BETA@@, sans éditer ce fichier :
+#    @@APP_TLS_PORT_KEY_FABHOME@@=13443 … @@APP_TLS_PORT_KEY_FABINVENTORY@@=13447
+#
+#  Le certificat est fabriqué par le serveur (@@SCRIPT_TLS@@) avec une
+#  seule base et plusieurs noms : @@HOST_LOCAL_DEFAUT@@, adresses IP et nom d'hôte.
+#  Un établissement peut fournir le sien (TLS_CERT_FILE / TLS_KEY_FILE).
+#  Détail et limites : docs/ACCES_TLS.md.
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  caddy:
+    ports:
+      - "${@@APP_TLS_PORT_KEY_FABHOME@@:-@@APP_TLS_PORT_FABHOME@@}:@@APP_TLS_PORT_FABHOME@@"
+      - "${@@APP_TLS_PORT_KEY_FABTRACK@@:-@@APP_TLS_PORT_FABTRACK@@}:@@APP_TLS_PORT_FABTRACK@@"
+      - "${@@APP_TLS_PORT_KEY_PRETGO@@:-@@APP_TLS_PORT_PRETGO@@}:@@APP_TLS_PORT_PRETGO@@"
+      - "${@@APP_TLS_PORT_KEY_FABBOARD@@:-@@APP_TLS_PORT_FABBOARD@@}:@@APP_TLS_PORT_FABBOARD@@"
+      - "${@@APP_TLS_PORT_KEY_FABINVENTORY@@:-@@APP_TLS_PORT_FABINVENTORY@@}:@@APP_TLS_PORT_FABINVENTORY@@"
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.interne", "--adapter", "caddyfile"]
