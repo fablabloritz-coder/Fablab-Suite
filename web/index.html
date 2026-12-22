@@ -558,25 +558,35 @@
         </div>
       </section>
 
-      <!-- Compte admin partage : un seul geste pour les cinq apps. Le mot de
-           passe s'affiche une fois, dans une zone selectionnable (aucun
-           presse-papiers JavaScript). -->
+      <!-- Compte de secours unique : un seul formulaire pour les cinq apps
+           du canal actif. Le mot de passe n'est jamais affiche ni journalise. -->
       <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleSimple">
-        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte admin</h2>
-        <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
-        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
+        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte de secours</h2>
+        <p class="suite-admin-lead">Un seul identifiant et un seul mot de passe pour les cinq applications.</p>
+        <p class="suite-admin-lead">Ce compte sert uniquement de dépannage si Keycloak ne répond pas. Le compte partagé normal reste dans Keycloak et n'est pas touché.</p>
         <p class="suite-admin-note" data-suite-admin-note></p>
-        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
-        <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
-        <div class="suite-admin-password d-none" data-suite-admin-password>
-          <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
-          <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
-          <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+        <p class="suite-admin-alert d-none" data-suite-admin-different role="status"></p>
+        <p class="suite-admin-apps" data-suite-admin-apps></p>
+        <div class="suite-admin-form">
+          <label class="suite-admin-field">
+            <span>Identifiant</span>
+            <input type="text" class="form-control form-control-sm" autocomplete="username" maxlength="64" spellcheck="false" data-suite-admin-username placeholder="admin">
+          </label>
+          <label class="suite-admin-field">
+            <span>Mot de passe</span>
+            <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-input>
+          </label>
+          <label class="suite-admin-field">
+            <span>Confirmer le mot de passe</span>
+            <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-confirm>
+          </label>
         </div>
+        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Appliquer aux cinq applications</button>
+        <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
         <div class="suite-admin-output d-none" data-suite-admin-output>
-          <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
+          <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie complète</button>
           <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
-          <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
+          <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est sélectionné : fais Ctrl+C pour le copier.</p>
         </div>
       </section>
 
@@ -1148,23 +1158,34 @@
             </div>
           </div>
           <p class="gui-block-title">&#x1F6DF; Comptes de secours</p>
-          <!-- Compte admin partage : meme carte qu'en mode simple. -->
+          <!-- Compte de secours unique : même carte qu'en mode simple. -->
           <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleAdvanced">
-            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte admin</h2>
-            <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
-        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
+            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte de secours</h2>
+            <p class="suite-admin-lead">Un seul identifiant et un seul mot de passe pour les cinq applications.</p>
+            <p class="suite-admin-lead">Ce compte sert uniquement de dépannage si Keycloak ne répond pas. Le compte partagé normal reste dans Keycloak et n'est pas touché.</p>
             <p class="suite-admin-note" data-suite-admin-note></p>
-            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
-            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
-            <div class="suite-admin-password d-none" data-suite-admin-password>
-              <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
-              <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
-              <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
+            <p class="suite-admin-alert d-none" data-suite-admin-different role="status"></p>
+            <p class="suite-admin-apps" data-suite-admin-apps></p>
+            <div class="suite-admin-form">
+              <label class="suite-admin-field">
+                <span>Identifiant</span>
+                <input type="text" class="form-control form-control-sm" autocomplete="username" maxlength="64" spellcheck="false" data-suite-admin-username placeholder="admin">
+              </label>
+              <label class="suite-admin-field">
+                <span>Mot de passe</span>
+                <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-input>
+              </label>
+              <label class="suite-admin-field">
+                <span>Confirmer le mot de passe</span>
+                <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-confirm>
+              </label>
             </div>
+            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Appliquer aux cinq applications</button>
+            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
             <div class="suite-admin-output d-none" data-suite-admin-output>
-              <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
+              <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie complète</button>
               <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
-              <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
+              <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est sélectionné : fais Ctrl+C pour le copier.</p>
             </div>
           </section>
               <!-- Maintenance serveur : compte admin PretGo -->

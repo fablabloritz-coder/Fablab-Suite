@@ -22,6 +22,7 @@ if _APP_DIR not in sys.path:
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 from tests.support import reset_temp_db  # noqa: E402
+import app as app_module  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
 from tests.access_support import enable_auto_access  # noqa: E402
@@ -86,6 +87,53 @@ class AdminAccountsTests(unittest.TestCase):
     def _session(self):
         with self.client.session_transaction() as session:
             return dict(session)
+
+    # ── compte de secours commun ─────────────────────────────────────────────
+
+    def test_compte_de_secours_avec_identifiant_personnalise(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES (?, ?, 'admin', 1)",
+                ("secours.fablab", generate_password_hash("secours-pass")),
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_admin_username', 'secours.fablab')"
+            )
+            db.commit()
+
+        response = self._login("secours.fablab", "secours-pass")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(self._session().get("admin_logged_in"))
+        self.assertEqual(self._session().get("admin_username"), "secours.fablab")
+
+    def test_changement_local_efface_le_marqueur_suite(self):
+        with app.test_request_context("/"):
+            app_module.session["admin_username"] = ADMIN_USER
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_admin_username', ?)",
+                (ADMIN_USER,),
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_credential_id', 'marqueur-commun')"
+            )
+            db.commit()
+            compte = db.execute(
+                "SELECT id FROM admin_users WHERE username = ?", (ADMIN_USER,)
+            ).fetchone()
+            app_module._ecrire_mot_de_passe_local(
+                db, compte["id"], ADMIN_USER, "nouveau-pass-solide", ""
+            )
+            db.commit()
+            marqueur = db.execute(
+                "SELECT value FROM app_meta WHERE key = 'suite_credential_id'"
+            ).fetchone()
+            self.assertIsNone(marqueur)
 
     # ── création ─────────────────────────────────────────────────────────────
 

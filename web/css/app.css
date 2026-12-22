@@ -2682,24 +2682,55 @@ html.mode-avance .app-shell { display: flex; }
 .suite-admin-status--ok { color: #1e6b3a; }
 .suite-admin-status--warn { color: #8a5a00; }
 .suite-admin-status--ko { color: #a02c20; }
-.suite-admin-password {
-  margin-top: 12px;
-  padding: 12px;
-  background: #f4f7fa;
+.suite-admin-alert {
+  margin: 10px 0 6px;
+  padding: 10px 12px;
   border: 1px solid #d9dee5;
   border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
-.suite-admin-password-title { margin: 0 0 8px; color: #1e6b3a; font-weight: 600; }
-.suite-admin-password-value {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #b8c2cc;
-  border-radius: 6px;
-  background: #ffffff;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 1.05rem;
+.suite-admin-alert--warn {
+  background: #fff7e6;
+  border-color: #f0d094;
+  color: #7a4d00;
+  font-weight: 600;
 }
-.suite-admin-password-hint { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
+.suite-admin-alert--ko {
+  background: #fff1ef;
+  border-color: #f0c2bc;
+  color: #97271d;
+}
+.suite-admin-alert--ok {
+  background: #f1faf3;
+  border-color: #c9e8d1;
+  color: #1e6b3a;
+}
+.suite-admin-apps {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.suite-admin-apps:empty { display: none; }
+.suite-admin-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 10px 0 12px;
+}
+.suite-admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+@media (max-width: 760px) {
+  .suite-admin-form { grid-template-columns: 1fr; }
+}
 .suite-admin-output { margin-top: 12px; }
 .suite-admin-output-toggle {
   margin: 0;

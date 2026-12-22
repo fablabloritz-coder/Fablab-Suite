@@ -125,6 +125,27 @@ class AdminAuthStoreTests(unittest.TestCase):
         self.assertFalse(self.store.verify("admin", "1234"))
         self.assertTrue(self.store.verify("admin", "nouveau-mdp"))
 
+    def test_changement_local_efface_le_marqueur_suite(self):
+        self.store.ensure_account()
+        path = os.path.join(self.data_dir, AUTH_FILENAME)
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["suite_credential_id"] = "marqueur-commun"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        ok, message = self.store.change_password("1234", "nouveau-mdp")
+        self.assertTrue(ok, message)
+        with open(path, encoding="utf-8") as handle:
+            self.assertNotIn("suite_credential_id", json.load(handle))
+
+        data["suite_credential_id"] = "marqueur-commun"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        ok, message = self.store.reset_password("autre-mdp-solide")
+        self.assertTrue(ok, message)
+        with open(path, encoding="utf-8") as handle:
+            self.assertNotIn("suite_credential_id", json.load(handle))
+
     def test_reprise_d_un_hash_werkzeug_existant(self):
         legacy = generate_password_hash("ancien-mot-de-passe")
         self.store.ensure_account(legacy_hash=legacy, legacy_must_change=False)
@@ -205,6 +226,40 @@ class AdminAuthBlueprintTests(unittest.TestCase):
         self.assertIn("Mot de passe enregistré", change.get_data(as_text=True))
         self.assertEqual(client.get("/admin/only").status_code, 200)
         self.assertTrue(client.get("/admin/only").data == b"admin-ok")
+
+    def test_compte_de_secours_avec_identifiant_personnalise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            (data_dir / AUTH_FILENAME).write_text(
+                json.dumps(
+                    {
+                        "username": "secours.fablab",
+                        "password_hash": generate_password_hash("1234"),
+                        "must_change_password": False,
+                        "session_version": 1,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            app = _make_app(tmp)
+            client = app.test_client()
+
+            login = client.post(
+                "/admin/login",
+                data={"username": "secours.fablab", "password": "1234"},
+            )
+            self.assertEqual(login.status_code, 302)
+            self.assertEqual(client.get("/admin/only").status_code, 200)
+
+            client.get("/admin/logout")
+            ancien = client.post(
+                "/admin/login",
+                data={"username": "admin", "password": "1234"},
+            )
+            self.assertEqual(ancien.status_code, 200)
+            self.assertIn(
+                "incorrect", ancien.get_data(as_text=True).lower()
+            )
 
     def test_mauvais_mot_de_passe_refuse(self):
         client = self.app.test_client()

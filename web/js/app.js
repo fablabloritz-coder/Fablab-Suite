@@ -7577,11 +7577,23 @@ function applyBackendState(state) {
   if (sshConnected) refreshSimpleBackupAlerts();
 }
 
-/* ─── Compte admin partage des cinq applications ─── */
+/* ─── Compte de secours unique des cinq applications ─── */
 
 // Une seule carte, deux emplacements (mode simple et mode avance). Aucun
 // identifiant unique n'est duplique : tout passe par data-suite-admin.
-let suiteAdminInfo = { connected: false, sso: false };
+const SUITE_ADMIN_INFO_VIDE = {
+  connected: false,
+  sso: false,
+  channel: "",
+  channel_label: "",
+  unified: false,
+  different: true,
+  username: "",
+  apps: [],
+  accounts_ok: false,
+  accounts_error: "",
+};
+let suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
 
 function suiteAdminCards() {
   return Array.from(document.querySelectorAll("[data-suite-admin]"));
@@ -7590,19 +7602,88 @@ function suiteAdminCards() {
 function renderSuiteAdmin() {
   suiteAdminCards().forEach(carte => {
     const note = carte.querySelector("[data-suite-admin-note]");
+    const alerte = carte.querySelector("[data-suite-admin-different]");
+    const appsZone = carte.querySelector("[data-suite-admin-apps]");
+    const champNom = carte.querySelector("[data-suite-admin-username]");
     const bouton = carte.querySelector("[data-suite-admin-reset]");
+    const info = suiteAdminInfo;
     if (note) {
-      note.textContent = suiteAdminInfo.sso
-        ? "La connexion unique est active : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
-        : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas.";
+      const parties = [];
+      if (info.channel_label) {
+        parties.push("Version active : " + info.channel_label + ".");
+      }
+      parties.push(
+        info.sso
+          ? "La connexion unique est active : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
+          : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas."
+      );
+      if (info.unified && info.username) {
+        parties.push("Compte de secours unifié actuel : " + info.username + ".");
+      }
+      note.textContent = parties.join(" ");
     }
-    if (bouton) bouton.disabled = !sshConnected;
+    if (champNom) {
+      if (
+        info.username &&
+        document.activeElement !== champNom &&
+        !champNom.value.trim()
+      ) {
+        champNom.value = info.username;
+      }
+    }
+    const different = Boolean(
+      info.connected && info.accounts_ok && info.different
+    );
+    if (alerte) {
+      if (!info.connected) {
+        alerte.textContent = "";
+        alerte.className = "suite-admin-alert d-none";
+      } else if (info.accounts_error) {
+        alerte.textContent =
+          "État des comptes de secours indisponible : " + info.accounts_error;
+        alerte.className = "suite-admin-alert suite-admin-alert--ko";
+      } else if (different) {
+        alerte.textContent =
+          "Comptes de secours différents selon les apps : un même identifiant et un même mot de passe ne sont pas encore appliqués aux cinq. Saisis-les puis clique sur « Unifier les cinq comptes ».";
+        alerte.className = "suite-admin-alert suite-admin-alert--warn";
+      } else if (info.unified) {
+        alerte.textContent =
+          "Les cinq applications ont le même compte de secours.";
+        alerte.className = "suite-admin-alert suite-admin-alert--ok";
+      } else {
+        alerte.textContent = "";
+        alerte.className = "suite-admin-alert d-none";
+      }
+    }
+    if (appsZone) {
+      if (info.apps && info.apps.length) {
+        appsZone.textContent =
+          "Par application : " +
+          info.apps
+            .map(app => {
+              const nom = app.exists
+                ? app.username || "compte sans identifiant"
+                : "compte absent";
+              const erreur = app.error ? " (" + app.error + ")" : "";
+              return `${suiteAdminAppName(app.app)} : ${nom}${erreur}`;
+            })
+            .join(" · ");
+      } else {
+        appsZone.textContent = "";
+      }
+    }
+    if (bouton) {
+      bouton.disabled = !sshConnected;
+      bouton.textContent = different
+        ? "Unifier les cinq comptes"
+        : "Appliquer aux cinq applications";
+    }
   });
 }
 
 async function refreshSuiteAdminState() {
   if (!sshConnected) {
-    suiteAdminInfo = { connected: false, sso: false };
+    suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
     renderSuiteAdmin();
     return;
   }
@@ -7612,10 +7693,18 @@ async function refreshSuiteAdminState() {
       suiteAdminInfo = {
         connected: Boolean(etat.connected),
         sso: Boolean(etat.sso),
+        channel: String(etat.channel || ""),
+        channel_label: String(etat.channel_label || ""),
+        unified: Boolean(etat.unified),
+        different: etat.different !== false,
+        username: String(etat.username || ""),
+        apps: Array.isArray(etat.apps) ? etat.apps : [],
+        accounts_ok: Boolean(etat.accounts_ok),
+        accounts_error: String(etat.accounts_error || ""),
       };
     }
   } catch (e) {
-    suiteAdminInfo = { connected: false, sso: false };
+    suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
   }
   renderSuiteAdmin();
 }
@@ -7632,8 +7721,8 @@ function suiteAdminAppName(app) {
   return FABSUITE_APP_LABELS[app] || app || "application inconnue";
 }
 
-// Une ligne par fait : mot de passe change, echec, audit non ecrit. Le secret
-// n'est jamais dans ce texte, seulement dans la zone dediee.
+// Une ligne par fait : changement, échec, audit non écrit. Aucun secret n'est
+// jamais renvoyé par le backend ni affiché ici.
 function suiteAdminResultText(reponse) {
   const donnees = reponse || {};
   const reussies = (donnees.apps || []).map(
@@ -7646,13 +7735,20 @@ function suiteAdminResultText(reponse) {
     alerte => `${suiteAdminAppName(alerte.app)} : ${alerte.error || "audit non écrit"}`
   );
   const lignes = [];
-  // Aucun fait app par app : le message du backend porte la cause, la
-  // commande et la fin de sortie. Il ne doit jamais être remplacé par
-  // l'en-tête du helper.
   if (!reussies.length && !echecs.length && !audits.length) {
     lignes.push(donnees.error || "La réinitialisation n'a pas pu être faite.");
   }
   if (reussies.length) {
+    const canal = donnees.channel_label || suiteAdminInfo.channel_label;
+    const nom = donnees.username || suiteAdminInfo.username;
+    if (canal || nom) {
+      lignes.push(
+        "Compte de secours appliqué sur la version " +
+          (canal || "active") +
+          (nom ? " (identifiant " + nom + ")" : "") +
+          "."
+      );
+    }
     lignes.push("Mot de passe changé pour " + reussies.join(", ") + ".");
   }
   if (echecs.length) {
@@ -7661,8 +7757,13 @@ function suiteAdminResultText(reponse) {
   if (audits.length) {
     lignes.push(audits.join(" ; ") + ".");
   }
-  // « Méthode : hôte » ou « Méthode : Docker (…) » : le serveur dit par où
-  // l'écriture est passée, sans jargon.
+  if (
+    !donnees.ok &&
+    donnees.error &&
+    (reussies.length || echecs.length || audits.length)
+  ) {
+    lignes.push(donnees.error);
+  }
   if (donnees.method) {
     lignes.push(donnees.method);
   }
@@ -7671,8 +7772,6 @@ function suiteAdminResultText(reponse) {
       "Les sessions ouvertes sont fermées : il faut se reconnecter."
     );
   }
-  // Sur un échec, le helper du serveur et le résultat du pré-vol expliquent
-  // ce qui a été tenté avant la commande.
   if (!donnees.ok && donnees.helper_version) {
     lignes.push("Helper serveur : " + donnees.helper_version + ".");
   }
@@ -7698,13 +7797,16 @@ function suiteAdminOutputText(reponse) {
 async function resetSuiteAdmin(carte) {
   if (!carte) return;
   const bouton = carte.querySelector("[data-suite-admin-reset]");
-  const zoneMotDePasse = carte.querySelector("[data-suite-admin-password]");
-  const valeur = carte.querySelector("[data-suite-admin-value]");
+  const champNom = carte.querySelector("[data-suite-admin-username]");
+  const champMotDePasse = carte.querySelector(
+    "[data-suite-admin-password-input]"
+  );
+  const champConfirmation = carte.querySelector(
+    "[data-suite-admin-password-confirm]"
+  );
   const zoneSortie = carte.querySelector("[data-suite-admin-output]");
   const sortie = carte.querySelector("[data-suite-admin-output-value]");
   const indiceSortie = carte.querySelector("[data-suite-admin-output-hint]");
-  if (zoneMotDePasse) zoneMotDePasse.classList.add("d-none");
-  if (valeur) valeur.value = "";
   if (zoneSortie) zoneSortie.classList.add("d-none");
   if (sortie) {
     sortie.value = "";
@@ -7714,23 +7816,56 @@ async function resetSuiteAdmin(carte) {
   if (!sshConnected) {
     suiteAdminStatus(
       carte,
-      "Connecte-toi au serveur pour changer le compte admin.",
+      "Connecte-toi au serveur pour changer le compte de secours.",
       "ko"
     );
     return;
   }
-  // Les deux montages (simple et santé) se bloquent ensemble : deux resets
-  // en parallèle perdraient le premier mot de passe.
+  const nom = champNom ? champNom.value.trim() : "";
+  const motDePasse = champMotDePasse ? champMotDePasse.value : "";
+  const confirmation = champConfirmation ? champConfirmation.value : "";
+  if (!nom) {
+    suiteAdminStatus(carte, "Saisis un identifiant.", "ko");
+    if (champNom) champNom.focus();
+    return;
+  }
+  if (!motDePasse) {
+    suiteAdminStatus(carte, "Saisis un mot de passe.", "ko");
+    if (champMotDePasse) champMotDePasse.focus();
+    return;
+  }
+  if (motDePasse !== confirmation) {
+    suiteAdminStatus(
+      carte,
+      "Les deux mots de passe ne correspondent pas.",
+      "ko"
+    );
+    if (champConfirmation) champConfirmation.focus();
+    return;
+  }
+  if (motDePasse.length < 6) {
+    suiteAdminStatus(
+      carte,
+      "Le mot de passe doit contenir au moins 6 caractères.",
+      "ko"
+    );
+    return;
+  }
+  // Les deux montages (simple et santé) se bloquent ensemble.
   const boutons = suiteAdminCards()
     .map(el => el.querySelector("[data-suite-admin-reset]"))
     .filter(Boolean);
   boutons.forEach(el => {
     el.disabled = true;
   });
-  suiteAdminStatus(carte, "Je prépare le compte admin…", "");
+  suiteAdminStatus(
+    carte,
+    "Application du compte de secours aux cinq applications…",
+    ""
+  );
   let reponse;
   try {
-    reponse = await eel.suite_admin_reset()();
+    reponse = await eel.suite_admin_reset(nom, motDePasse, confirmation)();
   } catch (e) {
     reponse = {
       ok: false,
@@ -7741,16 +7876,10 @@ async function resetSuiteAdmin(carte) {
     el.disabled = !sshConnected;
   });
   if (bouton) bouton.disabled = !sshConnected;
-  // Un échec partiel laisse un mot de passe sur certaines apps : le montrer
-  // une seule fois évite de les verrouiller. Le secret ne va que dans la
-  // zone dédiée, jamais dans le texte d'état ni dans le journal.
-  if (reponse && reponse.password) {
-    if (valeur) valeur.value = reponse.password;
-    if (zoneMotDePasse) {
-      zoneMotDePasse.classList.remove("d-none");
-      // Sur telephone, le statut est long : amene le mot de passe a l'ecran.
-      zoneMotDePasse.scrollIntoView({ block: "center" });
-    }
+  // Jamais de mot de passe affiché : on vide les champs après un succès.
+  if (reponse && reponse.ok) {
+    if (champMotDePasse) champMotDePasse.value = "";
+    if (champConfirmation) champConfirmation.value = "";
   }
   const texteSortie = suiteAdminOutputText(reponse);
   if (zoneSortie && reponse && !reponse.ok && texteSortie.trim()) {

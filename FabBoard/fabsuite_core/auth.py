@@ -294,6 +294,11 @@ class AdminAuth:
 
     # ── Contrat public ──────────────────────────────────────────────────────
 
+    def username(self):
+        """Identifiant du compte de secours (stocké, sinon ``admin``)."""
+        data = self._load()
+        return str(data.get("username") or DEFAULT_ADMIN_USERNAME).strip() or DEFAULT_ADMIN_USERNAME
+
     def must_change_password(self):
         return bool(self._load().get("must_change_password", False))
 
@@ -387,6 +392,9 @@ class AdminAuth:
             data["session_version"] = self.session_version() + 1
             data["password_changed_at"] = now
             data["updated_at"] = now
+            # Changement local : le compte n'est plus celui écrit par le
+            # lanceur pour les cinq applications.
+            data.pop("suite_credential_id", None)
             self._write(data)
             return True, "Mot de passe modifié."
 
@@ -408,6 +416,8 @@ class AdminAuth:
             data["session_version"] = self.session_version() + 1
             data["password_changed_at"] = now
             data["updated_at"] = now
+            # Réinitialisation locale : le compte diverge des autres apps.
+            data.pop("suite_credential_id", None)
             self._write(data)
         return True, "Mot de passe réinitialisé."
 
@@ -522,7 +532,7 @@ def confirmer_mot_de_passe_admin(password):
             f"{LOGIN_WINDOW_MINUTES} minutes."
         )
     try:
-        ok = bool(_store().verify(DEFAULT_ADMIN_USERNAME, password or ""))
+        ok = bool(_store().verify(_store().username(), password or ""))
     except Exception:
         ok = False
     if ok:
@@ -649,7 +659,11 @@ def _audit(event, **fields):
     g.fabsuite_audit_done = True
     payload = {"ip": _client_ip(), "method": request.method, "path": request.path}
     if _is_logged_in():
-        payload["user"] = DEFAULT_ADMIN_USERNAME
+        payload["user"] = (
+            session.get("admin_username")
+            or _store().username()
+            or DEFAULT_ADMIN_USERNAME
+        )
     payload.update(fields)
     store.record(event, **payload)
 
@@ -1548,9 +1562,9 @@ def _render_login(
         error=error,
         notice=notice,
         hint=_store().must_change_password(),
-        default_user=DEFAULT_ADMIN_USERNAME,
+        default_user=_store().username(),
         default_password=DEFAULT_ADMIN_PASSWORD,
-        username=DEFAULT_ADMIN_USERNAME,
+        username=_store().username(),
         csrf=_csrf_value(),
         forgot_url=forgot_url,
         logo_url=logo_url,
@@ -1596,7 +1610,7 @@ def _render_password(
         brand=brand,
         title="Première connexion" if forced else "Mot de passe administrateur",
         forced=forced,
-        username=DEFAULT_ADMIN_USERNAME,
+        username=_store().username(),
         action=url_for("fabsuite_admin.password"),
         retry_action=url_for("fabsuite_admin.password_retry"),
         logout_url=url_for("fabsuite_admin.logout"),
@@ -1682,7 +1696,9 @@ def _build_blueprint(
                     # Mode administration locale : le même cookie ouvre les
                     # cinq applications de la suite (voir plus bas).
                     mark_shared_session(
-                        app_name or current_app.name, _store().session_version()
+                        app_name or current_app.name,
+                        _store().session_version(),
+                        username=username,
                     )
                     _audit("login_success")
                     if session["must_change_password"]:
@@ -1814,14 +1830,16 @@ def _build_blueprint(
                 if problem:
                     _audit("password_change_failure", reason="policy")
                     error = problem
-                elif not _store().verify(DEFAULT_ADMIN_USERNAME, current_password):
+                elif not _store().verify(
+                    _store().username(), current_password
+                ):
                     _audit("password_change_failure", reason="current")
                     error = "Le mot de passe actuel est incorrect."
                 else:
                     # Une seule écriture : l'agent appelle suite_admin.py pour
                     # les cinq applications, puis relit les cinq comptes.
                     result = suite_password.change_admin_password(
-                        password=new_password
+                        password=new_password, username=_store().username()
                     )
                     _remember_suite_result(result, new_password, next_url)
                     if result.get("ok"):
@@ -1881,7 +1899,9 @@ def _build_blueprint(
                 session.pop("fabsuite_retry", None)
         else:
             result = suite_password.change_admin_password(
-                apps=retry.get("apps"), password=new_password
+                apps=retry.get("apps"),
+                password=new_password,
+                username=_store().username(),
             )
             _remember_suite_result(result, new_password, next_url)
             if result.get("ok"):
@@ -1920,7 +1940,7 @@ def _build_blueprint(
                     f"{LOGIN_WINDOW_MINUTES} minutes."
                 )
             elif _store().verify(
-                DEFAULT_ADMIN_USERNAME, request.form.get("password", "")
+                _store().username(), request.form.get("password", "")
             ):
                 _clear_login_failures(ip)
                 session[_UNLOCK_KEY] = time.time()
