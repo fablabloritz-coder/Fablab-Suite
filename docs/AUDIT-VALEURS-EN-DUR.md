@@ -34,7 +34,7 @@ des points à trancher :
   `Fabtrack` / `fabtrack`.
 - Point 2 tranché : le lanceur vérifie le distant à chaque lancement et
   `CACHE_SCHEMA_LANCEUR` vaut 65 des deux côtés.
-- Point 3 reporté : les scripts shell et modèles Compose restent inchangés.
+- Point 3 traité le 22/12/2026 : les scripts shell et les modèles Compose sont générés depuis `fabsuite_deploiement.py` et `scripts/modeles/` ; voir `docs/GENERATION-VALEURS-DEPLOIEMENT.md` (fichiers générés inchangés, 203 valeurs centralisées).
 
 ## Trois catégories
 

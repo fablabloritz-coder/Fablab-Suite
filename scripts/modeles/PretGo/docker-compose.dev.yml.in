@@ -1,0 +1,9 @@
+services:
+  @@APP_ID_PRETGO@@:
+    command: python app.py
+    environment:
+      FLASK_ENV: development
+    volumes:
+      - ./:/app
+      - ${@@VOLUME_APP_PRETGO_DATA_PATH@@}:/app/data
+      - ${@@VOLUME_APP_PRETGO_UPLOADS_PATH@@}:/app/static/uploads/materiel
