@@ -121,7 +121,9 @@ for app in Fabtrack PretGo FabBoard FabInventory/FabInventory; do
 done
 ```
 
-Au dernier contrôle (2026-12-10), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.0.0` partout.
+Le script `scripts/sync_fabsuite_core.py` automatise ce contrôle et cette recopie depuis la référence `FabHome/fabsuite_core/` : `python3 scripts/sync_fabsuite_core.py` affiche fichier par fichier ce qui serait copié sans rien changer, et `python3 scripts/sync_fabsuite_core.py --apply` applique les mises à jour sûres. Toute divergence inverse (application de `VERSION` strictement plus récente ou fichier en plus) est signalée et conservée, jamais écrasée.
+
+Au dernier contrôle (2026-12-22), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.1.0` partout.
 
 Récupération : supprimer `data/admin_auth.json` dans l'application concernée. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
 
