@@ -8,6 +8,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# La barre de progression de Invoke-WebRequest ralentit fortement le
+# telechargement dans une vraie console Windows : on la masque.
+$ProgressPreference = "SilentlyContinue"
 
 function Show-ErreurLanceur {
     param([string]$Message)
@@ -27,6 +30,22 @@ function Show-ErreurLanceur {
 function Write-Info {
     param([string]$Message)
     Write-Host "[INFO] $Message" -ForegroundColor Cyan
+}
+
+# Meme nom que le verrou cree par fabsuite_ssh_gui.py (GUI_INSTANCE_MUTEX_NAME).
+$guiMutexName = "Local\FabLabSuiteGui"
+
+function Test-GuiDejaOuvert {
+    try {
+        $mutex = $null
+        if ([System.Threading.Mutex]::TryOpenExisting($guiMutexName, [ref]$mutex)) {
+            if ($null -ne $mutex) { $mutex.Dispose() }
+            return $true
+        }
+    }
+    catch {
+    }
+    return $false
 }
 
 function Write-WarnMsg {
@@ -390,6 +409,13 @@ trap {
     exit 1
 }
 
+# Un deuxieme lancement ne doit ni ouvrir une autre fenetre ni laisser une
+# console en trop : le GUI deja ouvert continue, cette console se ferme.
+if (-not $RefreshOnly -and (Test-GuiDejaOuvert)) {
+    Write-Info "Le centre de controle FabLab Suite est deja ouvert. Cette fenetre se ferme."
+    exit 0
+}
+
 # Compat TLS pour certains environnements Windows PowerShell 5.1.
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -411,7 +437,7 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
 # Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste).
-$cacheSchemaVersion = 65
+$cacheSchemaVersion = 66
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -748,11 +774,10 @@ if ($pythonCmd -eq "py") {
 }
 & $pythonCmd @pythonArgs $guiToRun
 
-# Fermeture automatique du terminal quand le GUI se ferme. En cas d'echec
-# de Python (erreur au demarrage, dependance manquante), le message reste
-# lisible dans la fenetre du raccourci : [ERREUR] puis pause interactive.
+# Fermeture automatique du terminal quand le GUI se ferme, plante ou est tue.
+# Aucune pause ici : la console ne doit jamais rester ouverte apres le GUI.
 $guiCode = $LASTEXITCODE
 if ($guiCode -ne 0) {
-    Show-ErreurLanceur "Le GUI s'est arrete avec le code $guiCode. Lis le message ci-dessus puis relance le raccourci."
+    Write-Host "[ERREUR] Le GUI s'est arrete avec le code $guiCode. Lis le message ci-dessus puis relance le raccourci." -ForegroundColor Red
 }
 exit $guiCode
