@@ -22,8 +22,13 @@ HELPER_VERSION = "2026-12-22-compte-secours-v51"
 REPO_URL = modes.DEPOT_GIT_URL
 REPO_GITHUB = modes.DEPOT_GITHUB
 REPO_OWNER = modes.DEPOT_GITHUB.split("/", 1)[0]
-# Casse historique du script beta, conservee pour ne changer aucune valeur.
-REPO_URL_BETA = "https://github.com/fablabloritz-coder/FabLab-Suite.git"
+# Le script beta utilise la casse historique FabLab-Suite : on la reproduit
+# depuis le nom du depot des modes pour qu'un changement de depot suive.
+_NOM_DEPOT = modes.DEPOT_GITHUB.rsplit("/", 1)[-1]
+_NOM_DEPOT_BETA = _NOM_DEPOT.replace("Fablab-", "FabLab-")
+REPO_URL_BETA = modes.DEPOT_GIT_URL.replace(
+    f"/{_NOM_DEPOT}.git", f"/{_NOM_DEPOT_BETA}.git"
+)
 
 # ── Fichiers et dossiers ───────────────────────────────────────────────────
 FICHIER_ENV = modes.FICHIER_ENV
@@ -62,7 +67,6 @@ PROJET_BETA_AGENT = "fabsuite-beta-agent"
 CONTAINER_CADDY = "fabsuite-caddy"
 CONTAINER_KEYCLOAK = modes.CONTAINER_KEYCLOAK
 CONTAINER_KEYCLOAK_DB = modes.CONTAINER_KEYCLOAK_DB
-CONTAINER_KEYCLOAK_EXPORT = "fabsuite-keycloak-export"
 CONTAINER_ADMIN_AGENT = modes.CONTAINER_ADMIN_AGENT
 CONTAINER_ADMIN_AGENT_BETA = modes.CONTAINER_ADMIN_AGENT_BETA
 CONTAINER_BETA_SUFFIX = modes.CONTAINER_BETA_SUFFIX
@@ -106,10 +110,6 @@ PASSERELLES_STABLES_APPS = {
 }
 SUBNETS_BETA_APPS = {
     app["id"]: f"10.83.{index + 21}.0/24"
-    for index, app in enumerate(modes.APPS)
-}
-PASSERELLES_BETA_APPS = {
-    app["id"]: f"10.83.{index + 21}.1"
     for index, app in enumerate(modes.APPS)
 }
 
@@ -194,13 +194,15 @@ if not all(
 ):  # pragma: no cover - garde-fou de coherence
     raise AssertionError("Defaut de donnees hors sources centralisees")
 
-# Fichiers de base SQLite et chemins de donnees utilises par les scripts.
+# Fichiers de base SQLite derives du registre APP_DONNEES.
+_BASES_PAR_DOSSIER = {
+    dossier: base
+    for _cle, dossier, _defaut, base in modes.APP_DONNEES
+    if base
+}
 APP_BASES_SQLITE = {
-    "fabhome": "fabhome.db",
-    "fabtrack": "fabtrack.db",
-    "pretgo": "gestion_prets.db",
-    "fabboard": "fabboard.db",
-    "fabinventory": "fabinventory.db",
+    app["id"]: _BASES_PAR_DOSSIER.get(app["dossier"], "")
+    for app in modes.APPS
 }
 
 # ── Valeurs d'environnement et options communes ────────────────────────────

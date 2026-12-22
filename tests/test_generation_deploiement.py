@@ -9,6 +9,7 @@ que l'apercu ne modifie rien, que ``--check`` echoue sur un ecart et que
 from __future__ import annotations
 
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -95,6 +96,10 @@ class SourceUniqueTests(unittest.TestCase):
             },
         )
         self.assertEqual(deploiement.REPO_URL, modes.DEPOT_GIT_URL)
+        self.assertEqual(
+            deploiement.REPO_URL_BETA,
+            "https://github.com/fablabloritz-coder/FabLab-Suite.git",
+        )
 
     def test_modules_runtime_synchronises_avec_la_source(self):
         self.assertEqual(
@@ -121,6 +126,24 @@ class SourceUniqueTests(unittest.TestCase):
             fabsuite_health.TRUSTED_PROXIES_ANCIENS,
             set(deploiement.TRUSTED_PROXIES_ANCIENS),
         )
+
+    def test_compose_keycloak_runtime_egal_au_fichier_genere(self):
+        contenu = fabsuite_keycloak.COMPOSE_KEYCLOAK_CONTENU.replace(
+            "\r\n", "\n"
+        ).strip()
+        fichier = (ROOT / "keycloak" / deploiement.FICHIER_COMPOSE_KEYCLOAK).read_text(
+            encoding="utf-8"
+        ).replace("\r\n", "\n").strip()
+        self.assertEqual(contenu, fichier)
+        for fragment in (
+            deploiement.jetons()["KC_DB_NOM_FRAGMENT"],
+            deploiement.jetons()["KC_DB_USER_FRAGMENT"],
+            deploiement.jetons()["KC_DB_PASSWORD_FRAGMENT"],
+            deploiement.jetons()["KC_ADMIN_USER_FRAGMENT"],
+            deploiement.jetons()["KC_ADMIN_PASSWORD_FRAGMENT"],
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, contenu)
 
 
 class JetonsEtModelesTests(unittest.TestCase):
@@ -274,6 +297,21 @@ class GenerationCliTests(unittest.TestCase):
         code, _sortie, erreur = self._run("--check")
         self.assertEqual(code, 1)
         self.assertIn("Jeton inconnu", erreur)
+
+    def test_cible_non_utf8_echoue_proprement(self):
+        chemin = self.root / "docker-compose.tls-acme.yml"
+        chemin.write_bytes(b"\xff\xfe")
+        code, _sortie, erreur = self._run("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("non UTF-8", erreur)
+
+    @unittest.skipIf(os.name == "nt", "mode executable POSIX")
+    def test_apply_cree_un_script_executable(self):
+        chemin = self.root / "fabsuite_beta.sh"
+        chemin.unlink()
+        code, _sortie, erreur = self._run("--apply")
+        self.assertEqual(code, 0, erreur)
+        self.assertTrue(chemin.stat().st_mode & 0o111)
 
 
 if __name__ == "__main__":

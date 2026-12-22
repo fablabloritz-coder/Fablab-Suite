@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import re
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -109,7 +110,12 @@ def plan_generation(
                 raise GenerationError(
                     f"Lecture impossible de {cible_path} : {exc}"
                 ) from exc
-            actuel = _normaliser_newlines(brut.decode("utf-8"))
+            try:
+                actuel = _normaliser_newlines(brut.decode("utf-8"))
+            except UnicodeDecodeError as exc:
+                raise GenerationError(
+                    f"Fichier cible non UTF-8 : {cible_path} : {exc}"
+                ) from exc
             crlf = b"\r\n" in brut
         else:
             actuel = ""
@@ -135,7 +141,14 @@ def _ecrire_cible(cible: CiblePlan, root: Path) -> None:
     texte = cible.attendu.replace("\n", "\r\n") if style_crlf else cible.attendu
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        mode_script = None
+        if path.suffix == ".sh":
+            mode_script = (
+                stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o755
+            )
         path.write_bytes(texte.encode("utf-8"))
+        if mode_script is not None:
+            path.chmod(mode_script)
     except OSError as exc:
         raise GenerationError(f"Ecriture impossible de {path} : {exc}") from exc
 
@@ -215,7 +228,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--root",
         default=str(ROOT),
-        help="racine du depot (defaut : parent du dossier scripts)",
+        help=(
+            "racine des modeles et fichiers verifies (defaut : parent du dossier "
+            "scripts) ; la source des valeurs reste celle du depot du script"
+        ),
     )
     args = parser.parse_args(argv)
     try:
