@@ -70,7 +70,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
         self.assertEqual(appels, [])
         titre, message = self.alertes[-1]
         self.assertIn("n'est pas une application", titre)
-        self.assertIn("FabHome, Fabtrack, PretGo, FabBoard, FabInventory", message)
+        self.assertIn("FabHome, FabTrack, PretGo, FabBoard, FabInventory", message)
         self.assertIn("Journaux recents", message)
         self.assertIn("onglet « Timers »", message)
 
@@ -82,7 +82,7 @@ class GuiBackupRestoreTest(unittest.TestCase):
 
         self.backend.action_logs_app()
 
-        self.assertEqual(appels, ["Logs Fabtrack (local)"])
+        self.assertEqual(appels, ["Logs FabTrack (local)"])
 
     def test_cleanup_safe_worker_transmet_la_confirmation_et_alerte(self):
         appels = []

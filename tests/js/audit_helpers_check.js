@@ -34,6 +34,10 @@ const eel = new Proxy(
 const context = vm.createContext({ document, eel, window });
 vm.runInContext(appSource, context, { filename: appPath });
 vm.runInContext("peuplerListesApplications();", context);
+const logsAncien = vm.runInContext(
+  'libelleApplication("Fabtrack")',
+  context,
+);
 
 process.stdout.write(
   JSON.stringify({
@@ -44,5 +48,6 @@ process.stdout.write(
     })),
     localLogs: localLogs.value,
     sshLogs: sshLogs.value,
+    logsAncien,
   }) + "\n",
 );

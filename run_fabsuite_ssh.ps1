@@ -410,6 +410,7 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # Libelle "beta" accentue construit par code : le script reste ASCII pur,
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
+# Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste).
 $cacheSchemaVersion = 65
 
 $requiredFiles = @(
@@ -496,22 +497,45 @@ else {
     }
 }
 
-# A chaque lancement qui demande la mise a jour (le raccourci passe -Update)
-# ou dont le cache porte une version et une empreinte, on compare la version
-# et l'empreinte de l'interface avec le bon canal. Meme numero sur deux
-# canaux : l'empreinte ou le canal different force le rafraichissement.
-if (-not $needRefresh -and ($Update -or $cacheState.HasStamp)) {
-    $remote = Get-RemoteInterface -Base $rawBase
-    if ($remote.Ok) {
-        $versionDiff = [bool]$remote.Version -and [bool]$cacheState.Version -and ($remote.Version -ne $cacheState.Version)
-        $shaDiff = [bool]$remote.Sha256 -and ($remote.Sha256 -ne $cacheState.InterfaceSha)
-        if ($versionDiff -or $shaDiff) {
-            $needRefresh = $true
-            $refreshReason = "version ou empreinte distante differente"
-        }
+# A chaque lancement, on verifie une seule fois la version et l'empreinte de
+# l'interface sur le bon canal. Aucun chemin ne demarre sans cette
+# verification. Meme numero sur deux canaux : l'empreinte ou le canal
+# different force le rafraichissement. Le raccourci Bureau garde -Update pour
+# le workspace local, mais le cache ne se fie plus a -Update ni au manifeste.
+$versionIndex = Get-InterfaceVersion (Join-Path $cacheRoot "web\index.html")
+$versionCache = if ($null -ne $versionIndex) { $versionIndex.Text } else { $cacheState.Version }
+$versionAffichee = if ($versionCache) { $versionCache } else { "inconnue" }
+
+$remote = Get-RemoteInterface -Base $rawBase
+if ($remote.Ok) {
+    $versionDiff = [bool]$remote.Version -and ($remote.Version -ne $cacheState.Version)
+    $shaDiff = [bool]$remote.Sha256 -and ($remote.Sha256 -ne $cacheState.InterfaceSha)
+    if ($versionDiff -or $shaDiff) {
+        $needRefresh = $true
+        if (-not $refreshReason) { $refreshReason = "version ou empreinte distante differente" }
+    }
+}
+else {
+    # Repli honnete : GitHub injoignable, on demarre sur le cache local
+    # seulement s'il est complet et du bon canal, et on dit clairement quelle
+    # version est utilisee sans connaitre la derniere.
+    $cacheLancable = ($missingCache.Count -eq 0) -and (Test-Path $guiPath) -and ($cacheState.Channel -eq $launchChannel)
+    if ($cacheLancable) {
+        $needRefresh = $false
+        $refreshReason = ""
+        Write-WarnMsg "Verification distante impossible ($($remote.Error)). Derniere version non reconnue : lancement sur le cache local (canal $channelLabel, interface v$versionAffichee)."
     }
     else {
-        Write-WarnMsg "Verification distante impossible ($($remote.Error)). Cache local conserve."
+        if ($cacheState.Channel -and ($cacheState.Channel -ne $launchChannel)) {
+            $raisonCache = "cache du canal $($cacheState.Channel) au lieu de $launchChannel"
+        }
+        elseif ($missingCache.Count -gt 0) {
+            $raisonCache = "fichiers manquants"
+        }
+        else {
+            $raisonCache = "cache absent ou incomplet"
+        }
+        throw "Verification distante impossible ($($remote.Error)). Aucun cache local utilisable pour le canal $channelLabel ($raisonCache)."
     }
 }
 
@@ -560,10 +584,11 @@ if ($needRefresh) {
     Write-Info "Cache pret: $cacheRoot"
 }
 else {
-    $versionAffichee = if ($cacheState.Version) { $cacheState.Version } else { "inconnue" }
-    Write-Info "Cache deja pret: $cacheRoot (canal $channelLabel, interface v$versionAffichee)"
-    if (-not $Update) {
-        Write-WarnMsg "Ajoute -Update pour forcer la recuperation de la derniere version."
+    if ($remote.Ok) {
+        Write-Info "Cache deja pret: $cacheRoot (canal $channelLabel, interface v$versionAffichee, verifie sur GitHub)"
+    }
+    else {
+        Write-Info "Cache local utilise: $cacheRoot (canal $channelLabel, interface v$versionAffichee)"
     }
 }
 

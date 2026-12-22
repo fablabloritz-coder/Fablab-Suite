@@ -29,10 +29,29 @@ class RegistreUniqueTests(unittest.TestCase):
     def test_app_dossiers_viennent_du_registre(self):
         self.assertEqual(
             modes.APP_DOSSIERS,
-            {app["id"]: app["label"] for app in modes.APPS},
+            {app["id"]: app["dossier"] for app in modes.APPS},
         )
         self.assertEqual(modes.APP_IDS, tuple(app["id"] for app in modes.APPS))
         self.assertEqual(sum(1 for _ in modes.APP_IDS), 5)
+
+    def test_fabtrack_affiche_avec_un_t_majuscule_et_dossier_inchange(self):
+        self.assertEqual(modes.APP_LABELS["fabtrack"], "FabTrack")
+        self.assertEqual(modes.APP_LABELS_KEYCLOAK["fabtrack"], "FabTrack")
+        self.assertEqual(modes.APP_JOURNAUX_DEFAUT, "FabTrack")
+        # Les noms techniques gardent la casse du dossier et des variables.
+        self.assertEqual(modes.APP_DOSSIERS["fabtrack"], "Fabtrack")
+        self.assertEqual(
+            fabsuite_bascule.VERSION_FICHIER["fabtrack"][0], "Fabtrack"
+        )
+        app = next(a for a in modes.APPS if a["id"] == "fabtrack")
+        self.assertEqual(app["dossier"], "Fabtrack")
+        self.assertEqual(app["sous_domaine"], "fabtrack")
+        self.assertEqual(app["env_prefix"], "FABTRACK")
+        self.assertNotIn("Fabtrack", modes.APP_LABELS.values())
+        self.assertEqual(modes.libelle_app("Fabtrack"), "FabTrack")
+        self.assertEqual(modes.libelle_app("fabtrack"), "FabTrack")
+        self.assertEqual(modes.dossier_app("FabTrack"), "Fabtrack")
+        self.assertEqual(modes.libelle_app("inconnue"), "")
 
     def test_ports_et_libelles_derives(self):
         self.assertEqual(
@@ -150,10 +169,11 @@ class FrontendUniqueTests(unittest.TestCase):
                         app["id"],
                         app["env_prefix"],
                         app["label"],
-                        app["id"] == "fabtrack" and "FabTrack" or app["label"],
+                        app["label"],
                         str(app["port"]),
                     ),
                 )
+                self.assertNotEqual(app["label"], "Fabtrack")
 
     def test_une_seule_liste_js_d_applications(self):
         self.assertNotIn('fabhome: "FabHome"', self.js)
@@ -170,6 +190,9 @@ class FrontendUniqueTests(unittest.TestCase):
         self.assertIn("interface v2.68", self.html)
         self.assertIn('id="sidebarVersion">v2.68<', self.html)
         self.assertNotIn('id="sshLogsApp" value="Fabtrack"', self.html)
+        self.assertIn("ex: FabTrack ou FabInventory", self.html)
+        self.assertIn("ouvre FabTrack et PretGo", self.html)
+        self.assertNotIn("ouvre Fabtrack", self.html)
 
     @unittest.skipUnless(shutil.which("node"), "node introuvable")
     def test_helper_dom_genere_les_listes_d_applications(self):
@@ -189,11 +212,16 @@ class FrontendUniqueTests(unittest.TestCase):
             [app["label"] for app in modes.APPS],
         )
         self.assertEqual(
-            [option["value"] for option in resultat["options"] if option["selected"]],
-            ["Fabtrack"],
+            [option["text"] for option in resultat["options"]],
+            [app["label"] for app in modes.APPS],
         )
-        self.assertEqual(resultat["localLogs"], "Fabtrack")
-        self.assertEqual(resultat["sshLogs"], "Fabtrack")
+        self.assertEqual(
+            [option["value"] for option in resultat["options"] if option["selected"]],
+            ["FabTrack"],
+        )
+        self.assertEqual(resultat["localLogs"], "FabTrack")
+        self.assertEqual(resultat["sshLogs"], "FabTrack")
+        self.assertEqual(resultat["logsAncien"], "FabTrack")
 
 
 class ScriptsCentralisesTests(unittest.TestCase):
