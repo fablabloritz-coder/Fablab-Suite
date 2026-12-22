@@ -81,7 +81,7 @@ des points à trancher :
 | 29 | `fabsuite_modes.py` constantes métier | `/oidc/callback`, chemins `/api/...`, fichiers de version/schéma, clés de données | (b) regroupées dans un module unique | Oui |
 | 30 | `keycloak/docker-compose.keycloak.yml` et template Compose du dépôt | versions images `26.0`, `postgres:16-alpine`, port `8080` | (c) modèle de déploiement, risque de casser le Compose ; le runtime Python est corrigé | Non |
 | 31 | `fabsuite-ubuntu.sh`, `fabsuite_beta.sh` | ~566 littéraux techniques (ports, noms d'apps, fichiers, chemins, versions) | (c) scripts shell volumineux exécutés sans Python au bootstrap ; refonte hors audit | Non |
-| 32 | `run_fabsuite_ssh.ps1` | `$requiredFiles`, liste d'apps, `$cacheSchemaVersion = 65`, `$RepoOwner/$RepoName` | (c) bootstrap avant Python, listes lues par les tests de cache ; variables locales déjà nommées | Non |
+| 32 | `run_fabsuite_ssh.ps1` | `$requiredFiles`, liste d'apps, `$cacheSchemaVersion = 66`, `$RepoOwner/$RepoName` | (c) bootstrap avant Python, listes lues par les tests de cache ; variables locales déjà nommées | Non |
 | 33 | `fabsuite_ssh_gui.py` `_installer_local_files` | liste littérale des 9 fichiers du paquet | (c) manifeste lu littéralement par `test_launcher_cache_modules.py` et `run_fabsuite_ssh.ps1` ; à unifier avec le test si on veut le dériver | Non |
 | 34 | `web/index.html` prose/aide/modales | mentions rédactionnelles des 5 apps et de `PretGo` | (c) contenu éditorial, pas une liste fonctionnelle | Non |
 | 35 | Exemples dans messages, docs et `scripts/verifier_cookie_secure.py` | IP `192.168.1.65`, ports `3443/3444`, URL GitHub, exemples `serveur` | (c) exemples pédagogiques, volontairement fixes | Non |
@@ -89,7 +89,7 @@ des points à trancher :
 | 37 | `fabsuite_adresses.py` | copie autonome du registre d'adresses | (c) documentée identique octet pour octet pour exécution autonome ; ne pas casser | Non |
 | 38 | `fabsuite_ssh_gui.py` docstrings/commentaires/messages d'erreur | noms d'apps/scripts dans textes non fonctionnels | (c) prose restante, sans effet sur les valeurs envoyées | Non |
 | 39 | `fabsuite_ssh_gui.py` `DOCKER_DISTANT` | socket Docker snap littéral | (c) préfixe shell de secours ; variante centralisable ultérieurement | Non |
-| 40 | `fabsuite_ssh_gui.py` `CACHE_SCHEMA_LANCEUR` | `64` contre `65` dans `run_fabsuite_ssh.ps1` | (a) aligné à 65 et dérivé de `fabsuite_modes.CACHE_SCHEMA_LANCEUR` | Oui |
+| 40 | `fabsuite_ssh_gui.py` `CACHE_SCHEMA_LANCEUR` | `64` contre `65` dans `run_fabsuite_ssh.ps1` | (a) aligné à 66 et dérivé de `fabsuite_modes.CACHE_SCHEMA_LANCEUR` | Oui |
 
 ## Vérifications
 

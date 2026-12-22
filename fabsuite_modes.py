@@ -71,7 +71,7 @@ CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
 # Version du manifeste du cache du lanceur Windows. Doit rester identique a
 # `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par les tests).
-CACHE_SCHEMA_LANCEUR = 65
+CACHE_SCHEMA_LANCEUR = 66
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"

@@ -524,6 +524,60 @@ def message_raccourci(raisons, canal, attendu):
 
 
 CACHE_SCHEMA_LANCEUR = modes.CACHE_SCHEMA_LANCEUR
+# Meme nom que le verrou verifie par run_fabsuite_ssh.ps1 : un seul GUI par
+# session Windows, pour ne pas laisser une deuxieme console ouverte.
+GUI_INSTANCE_MUTEX_NAME = r"Local\FabLabSuiteGui"
+_gui_instance_mutex_handle = None
+_gui_instance_mutex_api = None
+
+
+def acquerir_instance_unique(nom=None):
+    """Un seul GUI par session Windows ; le verrou tombe avec le processus.
+
+    Retourne False si un autre GUI de la meme session tient deja le verrou.
+    En cas d'erreur de l'API Windows, ne bloque jamais le lancement.
+    """
+    global _gui_instance_mutex_handle, _gui_instance_mutex_api
+    if platform.system() != "Windows":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            wintypes.LPVOID,
+            wintypes.BOOL,
+            wintypes.LPCWSTR,
+        ]
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.CreateMutexW(None, False, nom or GUI_INSTANCE_MUTEX_NAME)
+        if not handle:
+            return True
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False
+        _gui_instance_mutex_handle = handle
+        _gui_instance_mutex_api = kernel32
+        return True
+    except Exception:
+        return True
+
+
+def liberer_instance_unique():
+    """Ferme le verrou de cette instance (utile aux tests et aux arrets propres)."""
+    global _gui_instance_mutex_handle, _gui_instance_mutex_api
+    handle = _gui_instance_mutex_handle
+    api = _gui_instance_mutex_api
+    _gui_instance_mutex_handle = None
+    _gui_instance_mutex_api = None
+    if handle and api is not None:
+        try:
+            api.CloseHandle(handle)
+        except Exception:
+            pass
 CACHE_CORE_FILES = (
     modes.SCRIPT_GUI,
     modes.SCRIPT_HELPER,
@@ -2701,12 +2755,15 @@ class FabSuiteBackend:
         # Une session fermee ne garde pas le mot de passe du compte : il ne
         # servira pas a sudo apres une reconnexion par cle.
         self._session_account_password = ""
-        self._set_connection_status("Non connecte")
-        self._refresh_actions_state()
-        self._set_dir_rows([])
-        self._set_scan_info("Aucun scan effectue")
-        if not silent:
-            self._log("Disconnected")
+        # Pendant la fermeture de la fenetre, le websocket Eel est deja parti :
+        # un appel JS bloquerait le processus jusqu'au delai d'attente.
+        if not self._closing:
+            self._set_connection_status("Non connecte")
+            self._refresh_actions_state()
+            self._set_dir_rows([])
+            self._set_scan_info("Aucun scan effectue")
+            if not silent:
+                self._log("Disconnected")
 
     # ─── Remote command execution ───
 
@@ -14887,6 +14944,27 @@ exit 0
         return {"ok": True, "url": url}
 
 
+GUI_CLOSE_DISCONNECT_TIMEOUT = 1.0
+
+
+def quitter_gui(backend):
+    """Ferme la fenetre et le processus, meme si la deconnexion SSH bloque."""
+    backend._closing = True
+    try:
+        fermeture = threading.Thread(
+            target=backend.disconnect_ssh,
+            kwargs={"silent": True},
+            daemon=True,
+        )
+        fermeture.start()
+        fermeture.join(timeout=GUI_CLOSE_DISCONNECT_TIMEOUT)
+    finally:
+        # Eel appelle ce rappel dans une greenlet : sys.exit() n'arrete que
+        # la greenlet, pas Python. os._exit ferme vraiment le processus,
+        # donc PowerShell rend la main et la console du raccourci se ferme.
+        os._exit(0)
+
+
 def main():
     if eel is None:
         print("ERROR: Eel is required. Run: pip install eel")
@@ -14898,15 +14976,17 @@ def main():
         backend = FabSuiteBackend()
         sys.exit(backend.pull_backup_cli())
 
+    if not acquerir_instance_unique():
+        print("[INFO] Le centre de controle FabLab Suite est deja ouvert.")
+        return
+
     web_dir = str(Path(__file__).resolve().parent / "web")
     eel.init(web_dir)
 
     backend = FabSuiteBackend()
 
     def on_close(page, sockets):
-        backend.disconnect_ssh(silent=True)
-        backend._closing = True
-        sys.exit(0)
+        quitter_gui(backend)
 
     try:
         eel.start("index.html", size=(1200, 900), mode="edge",
