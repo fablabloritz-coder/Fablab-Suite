@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import (
     Blueprint, Response, abort, current_app, jsonify, redirect,
-    render_template, request, url_for,
+    render_template, request, session, url_for,
 )
 
 import annuaire
@@ -168,11 +168,20 @@ def _etat_comptes_keycloak(force=False):
         }
     etat = dict(etat)
     humains = annuaire.list_humains()
+    # Seules les fiches actives comptent : une fiche archivée ne capte plus
+    # de compte Keycloak.
     par_sub = {h.get('keycloak_sub'): h for h in humains
-               if h.get('keycloak_sub')}
+               if h.get('keycloak_sub') and h.get('statut') == 'actif'}
+    admin_partage = keycloak_comptes.identifiant_admin_partage().casefold()
     comptes = []
     for brut in etat.get('comptes') or []:
         compte = dict(brut)
+        # Le compte admin partagé de la Suite reste hors Annuaire : il n'est
+        # ni listé « à rattacher » ni proposé au rattachement.
+        if admin_partage and (
+                str(compte.get('username') or '').strip().casefold()
+                == admin_partage):
+            continue
         lien = par_sub.get(compte.get('sub'))
         compte['rattache_id'] = lien['id'] if lien else ''
         compte['rattache_nom'] = (
@@ -314,9 +323,48 @@ def archive_filter():
         'annuaire.index',
         ok=(f'{count} fiche(s) active(s) archivée(s). Aucune suppression '
             "définitive : elles restent dans l'Annuaire avec le statut "
-            'Archivé. Le compte Keycloak, le profil et les droits sont '
-            "inchangés ; rien n'est envoyé à Keycloak."),
+            'Archivé. Une fiche archivée ne capte plus de compte Keycloak : '
+            'le compte est détaché au passage ; le profil et les droits sont '
+            "conservés et rien n'est envoyé à Keycloak."),
         **params))
+
+
+@bp.route('/annuaire/rattacher-compte')
+@admin_required
+def rattacher_compte():
+    """Écran guidé : rattacher un compte Keycloak à une fiche active.
+
+    Réutilise le rattachement explicite existant (POST
+    ``annuaire.compte_keycloak``) ; aucun rattachement automatique n'est fait.
+    """
+    compte_saisi = (request.args.get('compte') or '').strip()
+    if not compte_saisi:
+        compte_saisi = str(session.get('oidc_username') or '').strip()
+    etat = _etat_comptes_keycloak()
+    admin_partage = keycloak_comptes.est_admin_partage(compte_saisi)
+    compte = None
+    if not admin_partage:
+        compte = _compte_depuis_saisie(
+            etat.get('comptes') or [], compte_saisi)
+    q = (request.args.get('q') or '').strip()
+    humains, total = [], 0
+    if q and compte:
+        trouves = annuaire.list_humains(q=q, statut='actif')
+        total = len(trouves)
+        humains = trouves[:30]
+    return render_template(
+        'annuaire_rattacher_compte.html',
+        **_base_context(
+            comptes_keycloak=etat,
+            compte=compte,
+            compte_saisi=compte_saisi,
+            admin_partage=admin_partage,
+            q=q,
+            humains=humains,
+            total_resultats=total,
+            message=(request.args.get('ok') or '').strip(),
+            error=(request.args.get('err') or '').strip(),
+        ))
 
 
 @bp.route('/annuaire/personne/<human_id>')
@@ -366,8 +414,20 @@ def compte_keycloak(human_id):
             "désactivés. Aucune modification n'a été enregistrée.")
     nom = f"{human['nom']} {human['prenom']}".strip()
     if action == 'rattacher':
+        saisie = request.form.get('compte', '')
+        if keycloak_comptes.est_admin_partage(saisie):
+            return _redirect_annuaire(
+                next_url, 'err',
+                'Le compte administrateur partagé de la Suite reste hors '
+                "Annuaire : il ne se rattache à aucune fiche.")
+        if human.get('statut') != 'actif':
+            return _redirect_annuaire(
+                next_url, 'err',
+                'Fiche archivée : elle ne peut plus recevoir de compte '
+                'Keycloak. Remettez-la au statut Actif avant de rattacher '
+                'un compte.')
         compte = _compte_depuis_saisie(
-            etat.get('comptes') or [], request.form.get('compte', ''))
+            etat.get('comptes') or [], saisie)
         if not compte:
             return _redirect_annuaire(
                 next_url, 'err',

@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.55.1"
+APP_VERSION = "1.56.0"
 
 
 def get_current_profile_id():
@@ -83,15 +83,24 @@ def register_blueprints(app):
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION
 
-    # Un compte Keycloak sans fiche Annuaire n'a ni profil ni droit : les
-    # gabarits affichent un avertissement clair au lieu de laisser croire à
-    # un rattachement silencieux.
+    # Un compte Keycloak sans fiche Annuaire est « à rattacher » : les
+    # gabarits affichent un état clair et un accès au rattachement explicite.
+    # Le compte admin partagé de la Suite reste hors Annuaire et ne voit
+    # jamais cet état.
     @app.context_processor
     def _injecter_sso_annuaire():
+        sans_fiche = bool(
+            session.get("oidc_sub")
+            and not session.get("oidc_fiche_id")
+            and not session.get("oidc_admin_partage")
+        )
         return {
-            "sso_sans_annuaire": bool(
-                session.get("oidc_sub") and not session.get("oidc_fiche_id")
-            )
+            "sso_sans_annuaire": sans_fiche,
+            "sso_username": (
+                session.get("oidc_username")
+                or session.get("admin_username")
+                or ""
+            ),
         }
 
     # Raccourci vers la console Keycloak : réservé à une session admin.

@@ -622,10 +622,16 @@ def set_human_compte_keycloak(human_id, keycloak_sub, keycloak_username=''):
         return 'Identifiant de compte Keycloak trop long.'
     conn = models.get_db()
     try:
-        if not conn.execute(
-                'SELECT 1 FROM annuaire_humains WHERE id=?', (human_id,)
-        ).fetchone():
+        fiche = conn.execute(
+            'SELECT statut FROM annuaire_humains WHERE id=?', (human_id,)
+        ).fetchone()
+        if not fiche:
             return 'Fiche introuvable.'
+        if sub and fiche['statut'] != 'actif':
+            return (
+                'Fiche archivée : elle ne peut plus recevoir de compte '
+                'Keycloak. Remettez-la au statut Actif avant de rattacher '
+                'un compte.')
         if sub:
             autre = conn.execute(
                 'SELECT id, nom, prenom FROM annuaire_humains '
@@ -1240,7 +1246,12 @@ def set_school_year_dates(date_debut):
 
 
 def archive_humains(human_ids):
-    """Archive les fiches cochées par l'admin ; aucune suppression."""
+    """Archive les fiches cochées par l'admin ; aucune suppression.
+
+    Une fiche archivée ne capte plus de compte Keycloak : le compte et son
+    nom d'utilisateur sont détachés au passage. Le profil et les droits de
+    la fiche restent enregistrés.
+    """
     ids = [str(item).strip() for item in (human_ids or ()) if str(item).strip()]
     if not ids:
         return 0
@@ -1250,6 +1261,7 @@ def archive_humains(human_ids):
         for human_id in ids:
             cur = conn.execute(
                 "UPDATE annuaire_humains SET statut='archive', "
+                "keycloak_sub='', keycloak_username='', "
                 'modifie_le=CURRENT_TIMESTAMP '
                 "WHERE id=? AND statut='actif'", (human_id,))
             if cur.rowcount:

@@ -105,6 +105,37 @@ def _chemin_config():
     return os.path.join(dossier, "config.json")
 
 
+def identifiant_admin_partage():
+    """Nom du compte Keycloak partagé de la Suite, hors Annuaire.
+
+    Lu dans ``FABSUITE_ADMIN_PARTAGE_USERNAME`` (variable de configuration de
+    la Suite), sinon dans ``shared_admin.username`` de ``keycloak/config.json``
+    déjà écrit par le helper Keycloak. Aucune valeur par défaut n'est écrite
+    dans le code : sans configuration, renvoie une chaîne vide.
+    """
+    valeur = os.environ.get("FABSUITE_ADMIN_PARTAGE_USERNAME", "").strip()
+    if valeur:
+        return valeur
+    try:
+        with open(_chemin_config(), encoding="utf-8") as handle:
+            config = json.load(handle)
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(config, dict):
+        return ""
+    shared = config.get("shared_admin") or {}
+    if not isinstance(shared, dict):
+        return ""
+    return str(shared.get("username") or "").strip()
+
+
+def est_admin_partage(identifiant):
+    """Vrai si ``identifiant`` est le compte Keycloak partagé de la Suite."""
+    attendu = identifiant_admin_partage()
+    fourni = str(identifiant or "").strip()
+    return bool(attendu and fourni and fourni.casefold() == attendu.casefold())
+
+
 def _mtime(chemin):
     try:
         return os.path.getmtime(chemin)
@@ -138,6 +169,7 @@ def _cle_cache():
         os.environ.get("FABSUITE_KEYCLOAK_COMPTES_MODE", "").strip().lower(),
         os.environ.get("FABSUITE_KEYCLOAK_CONFIG", "").strip(),
         os.environ.get("FABSUITE_KEYCLOAK_DIR", "").strip(),
+        os.environ.get("FABSUITE_ADMIN_PARTAGE_USERNAME", "").strip(),
         _mtime(_chemin_config()),
         os.environ.get("FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON", ""),
         fichier_simule,

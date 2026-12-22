@@ -14,6 +14,12 @@
         <span class="ann-muted">Aucun compte rattaché</span>
         {% endif %}
     </div>
+    {% if human.statut == 'archive' %}
+    <p class="ann-hint ann-kc-disabled">
+        <i class="bi bi-archive" aria-hidden="true"></i>
+        Fiche archivée : elle ne capte plus de compte Keycloak. Remettez-la au statut Actif pour rattacher un compte.
+    </p>
+    {% else %}
     <form class="ann-inline-form ann-kc-attach" method="post"
           action="{{ url_for('annuaire.compte_keycloak', human_id=human.id) }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -30,6 +36,7 @@
             <i class="bi bi-link-45deg" aria-hidden="true"></i> Rattacher
         </button>
     </form>
+    {% endif %}
     {% if human.keycloak_sub %}
     <form class="ann-inline-form ann-kc-detach" method="post"
           action="{{ url_for('annuaire.compte_keycloak', human_id=human.id) }}">

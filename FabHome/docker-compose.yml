@@ -62,6 +62,9 @@ services:
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
       # Comptes Keycloak en lecture seule (API Admin). Mode simule pour les
       # tests et le developpement sans vrai Keycloak.
+      # Compte admin partage de la Suite (hors Annuaire) : nom lu ici, sinon
+      # dans shared_admin.username de keycloak/config.json. Vide : aucun.
+      FABSUITE_ADMIN_PARTAGE_USERNAME: ${FABSUITE_ADMIN_PARTAGE_USERNAME:-}
       FABSUITE_KEYCLOAK_CONFIG: /keycloak/config.json
       FABSUITE_KEYCLOAK_COMPTES_MODE: ${FABSUITE_KEYCLOAK_COMPTES_MODE:-}
       FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON:-}

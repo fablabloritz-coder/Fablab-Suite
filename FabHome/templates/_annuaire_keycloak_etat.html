@@ -8,13 +8,12 @@
 </div>
 {% elif comptes_keycloak.sans_personne %}
 <div class="ann-alert ann-alert--warning" role="status" data-ann-kc-etat="sans-personne">
-    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <span aria-hidden="true">🏷️</span>
     <div>
-        <strong>{{ comptes_keycloak.sans_personne|length }} compte{{ 's' if comptes_keycloak.sans_personne|length > 1 else '' }} Keycloak sans personne rattachée : aucun profil, aucun droit.</strong>
-        <span>Comptes concernés :
-            {% for compte in comptes_keycloak.sans_personne[:20] %}<code>{{ compte.username }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if comptes_keycloak.sans_personne|length > 20 %} et {{ comptes_keycloak.sans_personne|length - 20 }} autre(s){% endif %}.
+        <strong>{{ comptes_keycloak.sans_personne|length }} compte{{ 's' if comptes_keycloak.sans_personne|length > 1 else '' }} Keycloak à rattacher</strong>
+        <span>Tant qu'ils ne sont pas reliés à une fiche active de l'Annuaire, ces comptes n'ont ni profil ni droit. Cliquez sur un compte pour choisir sa fiche :
+            {% for compte in comptes_keycloak.sans_personne[:20] %}<a href="{{ url_for('annuaire.rattacher_compte', compte=compte.username) }}"><code>{{ compte.username }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}{% if comptes_keycloak.sans_personne|length > 20 %} et {{ comptes_keycloak.sans_personne|length - 20 }} autre(s){% endif %}.
         </span>
-        <span>Rattachez-les à une personne ci-dessous pour qu'ils reçoivent un profil.</span>
     </div>
 </div>
 {% endif %}

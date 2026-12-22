@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "1.56.0",
+      "date": "2026-12-22",
+      "title": "Annuaire : compte Keycloak à rattacher et compte admin partagé hors Annuaire",
+      "notes": [
+        "Compte Keycloak sans fiche : l'état « 🏷️ à rattacher » remplace le message « aucun profil, aucun droit ». Un bandeau en couleur FabHome (thème clair et sombre) et l'écran Annuaire expliquent qu'un administrateur doit relier le compte à une fiche active ; le lien « Rattacher ce compte à une fiche » ouvre /annuaire/rattacher-compte, qui réutilise le rattachement explicite existant (recherche de fiche, aucun rattachement automatique par nom ou courriel).",
+        "Compte admin partagé de la Suite : il est reconnu administrateur sans fiche dans l'Annuaire, reste hors Annuaire (exclu des listes à rattacher et du rattachement) et ne voit jamais l'avertissement. Son nom vient de FABSUITE_ADMIN_PARTAGE_USERNAME, sinon de shared_admin.username dans keycloak/config.json, sans valeur en dur.",
+        "Fiche archivée : elle ne capte plus de compte Keycloak. L'archivage détache le compte (le profil et les droits restent), une fiche archivée refuse tout nouveau rattachement et une migration détache les anciens comptes restés sur des fiches archivées. Seules les fiches actives comptent dans l'état des comptes.",
+        "Tests : rattachement explicite par l'écran guidé, compte admin partagé exclu, archivage sans capture de compte, unicité et migration."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.56.0"
+    },
+    {
       "version": "1.55.1",
       "date": "2026-12-21",
       "title": "Annuaire : bouton d'archivage des fiches affichées visible au-dessus de la liste",
