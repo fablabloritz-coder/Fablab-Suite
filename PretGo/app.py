@@ -256,6 +256,7 @@ PRETGO_ACCESS_ROUTES = {
     'annuaire.appliquer': 'pretgo.annuaire.sync',
     'correspondance_annuaire.api_upload_snapshot': 'pretgo.people.manage',
     'correspondance_annuaire.api_mettre_a_jour': 'pretgo.people.manage',
+    'correspondance_annuaire.api_confirmer_liens_surs': 'pretgo.people.manage',
     'correspondance_annuaire.api_decision': 'pretgo.people.manage',
     'correspondance_annuaire.api_reinitialiser': 'pretgo.people.manage',
     'liste_rouge.ajouter_liste_rouge': 'pretgo.redlist.manage',

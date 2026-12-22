@@ -78,6 +78,8 @@ MOTIFS_LIBELLES = {
     "laisse_tel_quel": "Laissée telle quelle (aucune fiche)",
 }
 _ORDRE_STATUTS = {"ambigu": 0, "a_confirmer": 1, "sans_fiche": 2, "relie": 3}
+# Seuls les rapprochements par nom + prénom (sans homonymie) sont « sûrs ».
+MOTIFS_SURS = ("nom_unique", "nom_et_date")
 
 _ECRITURE_LOCK = threading.Lock()
 logger = logging.getLogger(__name__)
@@ -880,6 +882,28 @@ def _ajouter_evenement(table, evenement):
         del table["historique"][:-1000]
 
 
+def _appliquer_rattachement(table, personne_id, aid, nom_local, categorie, maintenant,
+                            ancien_id=""):
+    """Crée ou remplace le lien local d'une personne et renvoie son événement."""
+    evenement = {
+        "date": maintenant,
+        "personne_id": int(personne_id),
+        "action": "changer" if ancien_id else "rattacher",
+        "ancien_annuaire_id": ancien_id,
+        "nouvel_annuaire_id": aid,
+        "nom_local": nom_local,
+    }
+    lien = dict(table["liens"].get(personne_id) or {})
+    lien["annuaire_id"] = aid
+    lien["confirme_le"] = maintenant
+    lien["nom_local_au_lien"] = nom_local
+    lien["categorie_locale_au_lien"] = str(categorie or "")
+    lien.setdefault("historique", []).append(evenement)
+    table["liens"][personne_id] = lien
+    table["laisses"].pop(personne_id, None)
+    return evenement
+
+
 def enregistrer_decision(chemin, personne, action, annuaire_id="", maintenant=None):
     """Applique et enregistre une décision locale pour une personne PretGo."""
     personne_id = str(personne.get("id") or "").strip()
@@ -904,22 +928,10 @@ def enregistrer_decision(chemin, personne, action, annuaire_id="", maintenant=No
                 raise CorrespondanceErreur("Identifiant Annuaire attendu au format h-XXXX.")
             if ancien_id == aid:
                 return table
-            evenement = {
-                "date": maintenant,
-                "personne_id": int(personne_id),
-                "action": "changer" if ancien_id else "rattacher",
-                "ancien_annuaire_id": ancien_id,
-                "nouvel_annuaire_id": aid,
-                "nom_local": nom_local,
-            }
-            lien = dict(existant or {})
-            lien["annuaire_id"] = aid
-            lien["confirme_le"] = maintenant
-            lien["nom_local_au_lien"] = nom_local
-            lien["categorie_locale_au_lien"] = str(personne.get("categorie") or "")
-            lien.setdefault("historique", []).append(evenement)
-            liens[personne_id] = lien
-            laisses.pop(personne_id, None)
+            evenement = _appliquer_rattachement(
+                table, personne_id, aid, nom_local,
+                personne.get("categorie"), maintenant, ancien_id,
+            )
             _ajouter_evenement(table, evenement)
         elif action == "detacher":
             if not existant:
@@ -970,6 +982,73 @@ def enregistrer_decision(chemin, personne, action, annuaire_id="", maintenant=No
         table["mis_a_jour_le"] = maintenant
         ecrire_table(chemin, table)
         return table
+
+
+def est_lien_sur(entree):
+    """True pour une proposition sans ambiguïté : nom + prénom uniques.
+
+    Seuls les cas « À confirmer » par nom et prénom, avec une seule fiche
+    active candidate et sans ancien lien, sont retenus. Les ambiguïtés, les
+    personnes sans fiche, les laissées telles quelles et les fiches disparues
+    sont écartées.
+    """
+    if not isinstance(entree, dict) or entree.get("statut") != "a_confirmer":
+        return False
+    if entree.get("motif") not in MOTIFS_SURS:
+        return False
+    if entree.get("ancien_annuaire_id"):
+        return False
+    candidats = entree.get("candidats") or []
+    if len(candidats) != 1:
+        return False
+    aid = str(entree.get("annuaire_id") or "")
+    return bool(aid) and str(candidats[0].get("id") or "") == aid
+
+
+def liens_surs(fiches, personnes, table=None):
+    """Entrées « À confirmer » non ambiguës, sans rien écrire."""
+    etat = construire_etat(fiches or [], personnes or [], table)
+    return [entree for entree in etat["entrees"] if est_lien_sur(entree)]
+
+
+def confirmer_liens_surs(chemin, fiches, personnes, maintenant=None):
+    """Confirme en une fois tous les liens sûrs (nom + prénom uniques).
+
+    Chaque lien est enregistré dans le fichier local PretGo comme une
+    confirmation individuelle (donc détachable un par un) et l'historique
+    global reçoit un seul événement de bilan. Rien n'est écrit dans
+    l'Annuaire. Renvoie le nombre de liens confirmés.
+    """
+    maintenant = maintenant or datetime.now().isoformat(timespec="seconds")
+    with _ECRITURE_LOCK:
+        table = lire_table_chemin(chemin) or table_vide()
+        a_confirmer = liens_surs(fiches, personnes, table)
+        if not a_confirmer:
+            return 0
+        par_id = {str(p.get("id")): p for p in (personnes or ())}
+        for entree in a_confirmer:
+            personne_id = str(entree["personne_id"])
+            aid = str(entree["annuaire_id"])
+            personne = par_id.get(personne_id) or {}
+            nom_local = entree.get("nom_complet") or nom_complet(
+                personne.get("nom"), personne.get("prenom")
+            )
+            _appliquer_rattachement(
+                table, personne_id, aid, nom_local,
+                entree.get("categorie"), maintenant,
+            )
+        _ajouter_evenement(table, {
+            "date": maintenant,
+            "personne_id": 0,
+            "action": "confirmer_liens_surs",
+            "ancien_annuaire_id": "",
+            "nouvel_annuaire_id": "",
+            "nom_local": "",
+            "nombre": len(a_confirmer),
+        })
+        table["mis_a_jour_le"] = maintenant
+        ecrire_table(chemin, table)
+        return len(a_confirmer)
 
 
 # ── État consolidé pour l'écran et les badges ─────────────────
