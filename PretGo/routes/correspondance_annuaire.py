@@ -1,0 +1,232 @@
+"""Écran et API de correspondance PretGo → Annuaire FabHome.
+
+Les liens confirmés, les personnes laissées sans fiche et leur historique sont
+stockés dans un fichier JSON du dossier de données PretGo. La base PretGo et
+la base de l'Annuaire ne sont jamais modifiées par cet écran.
+"""
+
+import logging
+
+from flask import Blueprint, jsonify, render_template, request
+from fabsuite_core.auth import admin_required
+
+import correspondance_annuaire as corr
+import database
+from utils import get_app_db
+
+bp = Blueprint("correspondance_annuaire", __name__)
+logger = logging.getLogger(__name__)
+
+
+def _erreur(message, code=400):
+    return jsonify({"success": False, "error": message}), code
+
+
+def _chemins():
+    return (
+        corr.chemin_table(database.DATA_DIR),
+        corr.chemin_snapshot(database.DATA_DIR),
+    )
+
+
+def _personnes():
+    return corr.lire_personnes_pretgo(get_app_db())
+
+
+_ACTIONS_HISTORIQUE = {
+    "rattacher": "Lien confirmé",
+    "changer": "Lien changé",
+    "detacher": "Lien détaché",
+    "laisser_tel_quel": "Laissée telle quelle",
+    "retablir": "Alerte rétablie",
+}
+
+
+def _table_meta(table, presente):
+    historique = list(table.get("historique") or [])
+    recents = []
+    for evenement in reversed(historique[-30:]):
+        if not isinstance(evenement, dict):
+            continue
+        evenement = dict(evenement)
+        action = str(evenement.get("action") or "")
+        evenement["libelle_action"] = _ACTIONS_HISTORIQUE.get(action, action)
+        recents.append(evenement)
+    return {
+        "present": bool(presente),
+        "liens_enregistres": len(table.get("liens") or {}),
+        "laisses": len(table.get("laisses") or {}),
+        "historique": len(historique),
+        "historique_recent": recents,
+        "mis_a_jour_le": table.get("mis_a_jour_le") or "",
+    }
+
+
+def _payload():
+    table_path, snapshot_path = _chemins()
+    table = corr.lire_table_chemin(table_path) or corr.table_vide()
+    personnes = _personnes()
+    actifs = sum(1 for personne in personnes if personne.get("actif"))
+    snapshot = corr.lire_snapshot_complet(snapshot_path)
+    if not snapshot:
+        return {
+            "snapshot": {
+                "present": False,
+                "actifs": 0,
+                "empreinte": None,
+                "enregistre_le": "",
+                "nom_fichier": "",
+            },
+            "table": _table_meta(table, False),
+            "compteurs": corr.compteurs_vides(len(personnes), actifs),
+            "entrees": [],
+        }
+    etat = corr.construire_etat(snapshot["fiches"], personnes, table)
+    return {
+        "snapshot": {
+            "present": True,
+            "actifs": snapshot["actifs"],
+            "empreinte": snapshot["empreinte"],
+            "enregistre_le": snapshot["enregistre_le"],
+            "nom_fichier": snapshot["nom_fichier"],
+        },
+        "table": _table_meta(table, True),
+        "compteurs": etat["compteurs"],
+        "entrees": etat["entrees"],
+    }
+
+
+def _reponse_etat(extra=None):
+    data = _payload()
+    if extra:
+        data.update(extra)
+    return jsonify({"success": True, "data": data})
+
+
+def _fiche_detail(fiche):
+    return corr.detail_fiche(fiche)
+
+
+@bp.route("/correspondance-annuaire")
+@bp.route("/personnes/correspondance-annuaire")
+@admin_required
+def page_correspondance():
+    return render_template("correspondance_annuaire.html")
+
+
+@bp.route("/api/correspondance-annuaire/etat", methods=["GET"])
+@admin_required
+def api_etat():
+    try:
+        return _reponse_etat()
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Lecture de la correspondance Annuaire impossible")
+        return _erreur("Lecture de la correspondance impossible.", 500)
+
+
+@bp.route("/api/correspondance-annuaire/snapshot", methods=["POST"])
+@admin_required
+def api_upload_snapshot():
+    data = request.get_json(silent=True) or {}
+    contenu = data.get("contenu")
+    if not isinstance(contenu, str) or not contenu.strip():
+        return _erreur("Fichier Annuaire vide ou illisible.")
+    if len(contenu) > 16 * 1024 * 1024:
+        return _erreur("Fichier Annuaire trop volumineux (max 16 Mo).")
+    try:
+        fiches, ignorees = corr.lire_annuaire_texte(contenu)
+        _, snapshot_path = _chemins()
+        nom_fichier = data.get("nom_fichier")
+        if not isinstance(nom_fichier, str):
+            nom_fichier = ""
+        corr.ecrire_snapshot(snapshot_path, fiches, nom_fichier)
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Import du snapshot Annuaire impossible")
+        return _erreur("Import du snapshot Annuaire impossible.", 500)
+    return _reponse_etat({"ignorees": ignorees})
+
+
+@bp.route("/api/correspondance-annuaire/decision", methods=["POST"])
+@admin_required
+def api_decision():
+    data = request.get_json(silent=True) or {}
+    try:
+        personne_id = int(data.get("personne_id"))
+    except (TypeError, ValueError):
+        return _erreur("Identifiant de personne PretGo invalide.")
+    action = str(data.get("action") or "").strip()
+    annuaire_id = str(data.get("annuaire_id") or "").strip()
+
+    conn = get_app_db()
+    ligne = conn.execute(
+        "SELECT id, nom, prenom, categorie, classe, actif, pronote_id, date_naissance "
+        "FROM personnes WHERE id = ?",
+        (personne_id,),
+    ).fetchone()
+    if not ligne:
+        return _erreur("Personne PretGo introuvable.", 404)
+    personne = dict(ligne)
+    personne["nom_complet"] = corr.nom_complet(
+        personne.get("nom"), personne.get("prenom")
+    )
+
+    try:
+        table_path, snapshot_path = _chemins()
+        if action == "rattacher":
+            if not corr.est_identifiant_annuaire(annuaire_id):
+                return _erreur("Identifiant Annuaire attendu au format h-XXXX.")
+            snapshot = corr.lire_snapshot_complet(snapshot_path)
+            if not snapshot:
+                return _erreur("Chargez l'Annuaire d'abord.")
+            if annuaire_id not in {f["id"] for f in snapshot["fiches"]}:
+                return _erreur(
+                    "Fiche Annuaire introuvable dans l'Annuaire chargé "
+                    "(elle est peut-être archivée)."
+                )
+        corr.enregistrer_decision(
+            table_path, personne, action, annuaire_id=annuaire_id
+        )
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Enregistrement de la décision de correspondance impossible")
+        return _erreur("Enregistrement de la décision impossible.", 500)
+    return _reponse_etat()
+
+
+@bp.route("/api/correspondance-annuaire/reinitialiser", methods=["POST"])
+@admin_required
+def api_reinitialiser():
+    """Vide les liens et décisions locales (récupération d'un fichier corrompu)."""
+    try:
+        table_path, _ = _chemins()
+        corr.reinitialiser_table(table_path)
+    except Exception:
+        logger.exception("Réinitialisation de la correspondance locale impossible")
+        return _erreur("Réinitialisation des liens locaux impossible.", 500)
+    return _reponse_etat()
+
+
+@bp.route("/api/correspondance-annuaire/annuaire", methods=["GET"])
+@admin_required
+def api_annuaire():
+    requete = (request.args.get("q") or "").strip()
+    try:
+        _, snapshot_path = _chemins()
+        snapshot = corr.lire_snapshot_complet(snapshot_path)
+        if not snapshot:
+            return _erreur("Chargez l'Annuaire d'abord.")
+        resultats = corr.rechercher_fiches(snapshot["fiches"], requete)
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Recherche dans l'Annuaire impossible")
+        return _erreur("Recherche dans l'Annuaire impossible.", 500)
+    return jsonify({
+        "success": True,
+        "data": {"resultats": [_fiche_detail(fiche) for fiche in resultats]},
+    })

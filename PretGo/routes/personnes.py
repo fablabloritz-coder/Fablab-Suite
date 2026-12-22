@@ -6,6 +6,8 @@ import csv
 import io
 import unicodedata
 
+import correspondance_annuaire as corr
+import database
 import personnes_import
 from pronote_annuaire import AnnuaireUnavailable, fetch_students
 from pronote_config import PRONOTE_SETTINGS_PATH
@@ -91,7 +93,10 @@ def personnes():
         cats_list=cats,
         page=page,
         total_pages=total_pages,
-        total=total
+        total=total,
+        a_rattacher=corr.personnes_a_rattacher(
+            conn, database.DATA_DIR, [p['id'] for p in personnes_list]
+        ),
     )
 
 
@@ -162,7 +167,10 @@ def modifier_personne(personne_id):
     valeurs_custom = get_valeurs_champs(personne_id, 'personne')
     return render_template('modifier_personne.html', personne=personne,
                            cats_personnes=get_categories_personnes(),
-                           champs_custom=champs_custom, valeurs_custom=valeurs_custom)
+                           champs_custom=champs_custom, valeurs_custom=valeurs_custom,
+                           a_rattacher=bool(personne_id in corr.personnes_a_rattacher(
+                               conn, database.DATA_DIR, [personne_id]
+                           )))
 
 
 

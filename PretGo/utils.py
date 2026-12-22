@@ -2219,6 +2219,9 @@ def effectuer_backup(chemin_dest=None):
                         fpath = os.path.join(DOCUMENTS_DIR, f)
                         if os.path.isfile(fpath):
                             zf.write(fpath, f'documents/{f}')
+                # Correspondance Annuaire FabHome (liens et snapshot locaux)
+                from correspondance_annuaire import ajouter_fichiers_a_archive
+                ajouter_fichiers_a_archive(zf, os.path.dirname(DATABASE_PATH))
 
             # Rotation : supprimer les anciens fichiers auto
             _rotation_backups(dest_dir)

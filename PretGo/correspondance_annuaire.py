@@ -1,0 +1,1027 @@
+"""Correspondance PretGo -> Annuaire FabHome.
+
+Propose, pour chaque personne PretGo, une fiche active de l'Annuaire FabHome.
+Rien n'est jamais confirmé automatiquement : l'utilisateur confirme une
+proposition, tranche une homonymie ou laisse une personne sans fiche. Les liens
+confirmés et les décisions sont conservés dans un fichier JSON du dossier de
+données PretGo.
+
+Le module ne modifie jamais la base de l'Annuaire ni les tables métier de
+PretGo. Le snapshot Annuaire local contient les fiches actives chargées depuis
+l'export JSON/CSV de FabHome ; il n'est jamais versionné.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import logging
+import os
+import re
+import tempfile
+import threading
+import unicodedata
+from collections import defaultdict
+from datetime import date, datetime
+from pathlib import Path
+
+TABLE_SCHEMA_VERSION = 1
+TABLE_TYPE = "correspondance_annuaire_pretgo"
+SNAPSHOT_TYPE = "annuaire_snapshot_pretgo"
+TABLE_FILENAME = "correspondance_annuaire.json"
+SNAPSHOT_FILENAME = "annuaire_snapshot.json"
+
+_ID_ANNUAIRE_RE = re.compile(r"^h-\d{4,}$")
+_TYPES_LIBELLES = {
+    "eleve": "Élève",
+    "enseignant": "Enseignant",
+    "personnel": "Personnel",
+    "externe": "Externe",
+    "responsable": "Responsable",
+    "preparateur": "Préparateur",
+}
+_ALIAS_TYPES = {"parent": "responsable", "fabmanager": "preparateur"}
+
+# Catégories PretGo par défaut -> types Annuaire considérés cohérents.
+# Une catégorie personnalisée n'est pas bloquée : la divergence est signalée
+# mais l'utilisateur reste juge.
+_TYPES_PAR_CATEGORIE = {
+    "eleve": {"eleve"},
+    "enseignant": {"enseignant"},
+    "agent": {"personnel", "preparateur"},
+    "non enseignant": {"personnel", "preparateur"},
+}
+
+STATUTS_LIBELLES = {
+    "relie": "Reliée",
+    "a_confirmer": "À confirmer",
+    "ambigu": "Ambiguë",
+    "sans_fiche": "Sans fiche",
+}
+MOTIFS_LIBELLES = {
+    "lien_confirme": "Lien confirmé dans PretGo",
+    "pronote_id": "Identifiant Pronote identique",
+    "nom_unique": "Nom et prénom uniques dans l'Annuaire",
+    "nom_et_date": "Nom, prénom et date de naissance identiques",
+    "homonymie": "Plusieurs fiches portent ce nom : à trancher",
+    "date_divergente": "Date de naissance différente : à vérifier",
+    "identifiant_divergent": "Identifiant Pronote différent : à vérifier",
+    "identifiant_multiple": "Plusieurs fiches partagent cet identifiant Pronote",
+    "fiche_disparue": "La fiche liée n'est plus dans l'Annuaire chargé",
+    "absent_annuaire": "Absente de l'Annuaire chargé",
+    "nom_incomplet": "Nom ou prénom incomplet",
+    "laisse_tel_quel": "Laissée telle quelle (aucune fiche)",
+}
+_ORDRE_STATUTS = {"ambigu": 0, "a_confirmer": 1, "sans_fiche": 2, "relie": 3}
+
+_ECRITURE_LOCK = threading.Lock()
+logger = logging.getLogger(__name__)
+
+
+class CorrespondanceErreur(ValueError):
+    """Erreur lisible, sans donnée nominative."""
+
+
+# ── Normalisation et empreintes ───────────────────────────────
+
+def normaliser_identite(valeur):
+    """Forme comparable : sans accents, casse ni ponctuation."""
+    texte = unicodedata.normalize("NFKD", str(valeur or ""))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    texte = texte.casefold().replace("’", "'").replace("_", " ").replace("-", " ")
+    return " ".join(re.findall(r"[a-z0-9]+", texte))
+
+
+def tokens_identite(valeur):
+    return re.findall(r"[a-z0-9]+", normaliser_identite(valeur))
+
+
+def _cle_compacte(valeur):
+    return "".join(tokens_identite(valeur))
+
+
+def _date_iso(valeur):
+    """Date ISO AAAA-MM-JJ depuis une date, un datetime ou une chaîne."""
+    if valeur in (None, ""):
+        return ""
+    if isinstance(valeur, datetime):
+        return valeur.date().isoformat()
+    if isinstance(valeur, date):
+        return valeur.isoformat()
+    texte = str(valeur).strip()
+    if not texte:
+        return ""
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texte[:10], fmt).date().isoformat()
+        except ValueError:
+            continue
+    return texte[:10]
+
+
+def est_identifiant_annuaire(valeur):
+    return bool(_ID_ANNUAIRE_RE.match(str(valeur or "").strip()))
+
+
+def nom_complet(nom, prenom):
+    return " ".join(part for part in (str(prenom or "").strip(), str(nom or "").strip()) if part)
+
+
+def empreinte_annuaire(fiches):
+    """Empreinte stable des fiches actives (noms normalisés, sans les exposer)."""
+    canonique = []
+    for fiche in sorted(
+        (f for f in fiches if str(f.get("statut") or "actif") == "actif"),
+        key=lambda f: str(f.get("id") or ""),
+    ):
+        canonique.append([
+            fiche.get("id") or "",
+            normaliser_identite(fiche.get("nom")),
+            normaliser_identite(fiche.get("prenom")),
+            fiche.get("type_code") or "",
+            normaliser_identite(fiche.get("classe")),
+            fiche.get("annee_naissance") or "",
+            bool(fiche.get("date_renseignee")),
+            str(fiche.get("pronote_id") or ""),
+        ])
+    charge = json.dumps(canonique, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(charge.encode("utf-8")).hexdigest()
+
+
+# ── Lecture d'un snapshot Annuaire (JSON ou CSV) ──────────────
+
+def _resoudre_type(valeur):
+    brut = str(valeur or "").strip()
+    if not brut:
+        return ""
+    if brut.casefold() in _TYPES_LIBELLES:
+        return brut.casefold()
+    cle = normaliser_identite(brut)
+    for code, libelle in _TYPES_LIBELLES.items():
+        if normaliser_identite(libelle) == cle:
+            return code
+    if cle in _ALIAS_TYPES:
+        return _ALIAS_TYPES[cle]
+    return brut
+
+
+def _normaliser_fiche(brute):
+    if not isinstance(brute, dict):
+        return None
+    identifiant = str(
+        brute.get("id") or brute.get("human_id") or brute.get("identifiant") or ""
+    ).strip()
+    if not _ID_ANNUAIRE_RE.match(identifiant):
+        return None
+    type_brut = str(brute.get("type_code") or brute.get("type") or "").strip()
+    type_code = _resoudre_type(type_brut)
+    type_libelle = str(
+        brute.get("type_libelle")
+        or _TYPES_LIBELLES.get(type_code.casefold(), type_code)
+    ).strip()
+    date_naissance = _date_iso(brute.get("date_naissance"))
+    annee = ""
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", date_naissance):
+        annee = date_naissance[:4]
+    elif str(brute.get("annee_naissance") or "").strip().isdigit():
+        annee = str(brute.get("annee_naissance")).strip()
+    date_renseignee = bool(date_naissance) or bool(brute.get("date_renseignee"))
+    statut = str(brute.get("statut") or "actif").strip().casefold() or "actif"
+    return {
+        "id": identifiant,
+        "nom": str(brute.get("nom") or "").strip(),
+        "prenom": str(brute.get("prenom") or "").strip(),
+        "type_code": type_code,
+        "type_libelle": type_libelle,
+        "classe": str(brute.get("classe") or "").strip(),
+        "date_naissance": date_naissance,
+        "annee_naissance": annee,
+        "date_renseignee": date_renseignee,
+        "pronote_id": str(brute.get("pronote_id") or "").strip(),
+        "statut": statut,
+    }
+
+
+def normaliser_fiches(brutes):
+    """Normalise une liste brute et ne garde que les fiches actives valides."""
+    par_id = {}
+    ignorees = 0
+    for brute in brutes or ():
+        fiche = _normaliser_fiche(brute)
+        if not fiche:
+            ignorees += 1
+            continue
+        if fiche["statut"] != "actif":
+            continue
+        par_id[fiche["id"]] = fiche
+    return [par_id[k] for k in sorted(par_id)], ignorees
+
+
+def lire_annuaire_texte(texte):
+    """Lit un JSON (format API Annuaire) ou un CSV d'import Annuaire."""
+    contenu = str(texte or "").lstrip("\ufeff").strip()
+    if not contenu:
+        raise CorrespondanceErreur("Le fichier Annuaire est vide.")
+    brutes = None
+    if contenu[:1] in ("{", "["):
+        try:
+            data = json.loads(contenu)
+        except (TypeError, ValueError):
+            raise CorrespondanceErreur("Le JSON de l'Annuaire est illisible.") from None
+        if isinstance(data, dict):
+            brutes = data.get("humains")
+            if brutes is None:
+                brutes = data.get("fiches", [])
+        elif isinstance(data, list):
+            brutes = data
+        else:
+            brutes = []
+        if not isinstance(brutes, list):
+            raise CorrespondanceErreur(
+                "Le JSON de l'Annuaire ne contient pas de liste de fiches."
+            )
+    else:
+        premiere = contenu.splitlines()[0]
+        delimiteur = ";" if ";" in premiere else ","
+        try:
+            lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiteur)
+            brutes = list(lecteur)
+        except csv.Error:
+            raise CorrespondanceErreur("Le CSV de l'Annuaire est illisible.") from None
+        if not brutes or not lecteur.fieldnames:
+            raise CorrespondanceErreur("Le CSV de l'Annuaire ne contient aucune ligne.")
+        if not any(
+            (c or "").strip() in ("id", "nom", "type", "type_code")
+            for c in lecteur.fieldnames
+        ):
+            raise CorrespondanceErreur(
+                "Colonnes Annuaire attendues absentes (id, nom, prenom, type, classe)."
+            )
+    fiches, ignorees = normaliser_fiches(brutes)
+    if not fiches:
+        raise CorrespondanceErreur(
+            "Aucune fiche Annuaire active valide (identifiants h-XXXX requis)."
+        )
+    return fiches, ignorees
+
+
+def _ecrire_texte_atomique(chemin, texte):
+    chemin = Path(chemin)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporaire = tempfile.mkstemp(
+        prefix=f".{chemin.name}.", suffix=".tmp", dir=str(chemin.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fichier:
+            fichier.write(texte)
+        try:
+            os.chmod(temporaire, 0o600)
+        except OSError:
+            pass
+        os.replace(temporaire, chemin)
+    finally:
+        if os.path.exists(temporaire):
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+
+
+def ecrire_snapshot(chemin, fiches, nom_fichier=""):
+    chemin = Path(chemin)
+    charge = {
+        "schema": 1,
+        "type": SNAPSHOT_TYPE,
+        "empreinte": empreinte_annuaire(fiches),
+        "actifs": sum(1 for f in fiches if f.get("statut", "actif") == "actif"),
+        "enregistre_le": datetime.now().isoformat(timespec="seconds"),
+        "nom_fichier": Path(str(nom_fichier or "")).name[:120],
+        "fiches": [
+            {
+                key: f.get(key)
+                for key in (
+                    "id", "nom", "prenom", "type_code", "type_libelle", "classe",
+                    "date_naissance", "annee_naissance", "date_renseignee",
+                    "pronote_id", "statut",
+                )
+            }
+            for f in sorted(fiches, key=lambda x: str(x.get("id") or ""))
+        ],
+    }
+    _ecrire_texte_atomique(
+        chemin, json.dumps(charge, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    )
+
+
+def lire_snapshot_complet(chemin):
+    """Lit le snapshot local : fiches normalisées + métadonnées d'affichage."""
+    chemin = Path(chemin)
+    if not chemin.exists():
+        return None
+    try:
+        data = json.loads(chemin.read_text(encoding="utf-8-sig"))
+    except (OSError, TypeError, ValueError):
+        raise CorrespondanceErreur("Snapshot Annuaire local illisible.") from None
+    brutes = data
+    if isinstance(data, dict):
+        brutes = data.get("fiches")
+        if brutes is None:
+            brutes = data.get("humains", [])
+    fiches, _ = normaliser_fiches(brutes)
+    if not fiches:
+        raise CorrespondanceErreur("Snapshot Annuaire local sans fiche active.")
+    return {
+        "fiches": fiches,
+        "actifs": len(fiches),
+        "empreinte": empreinte_annuaire(fiches),
+        "enregistre_le": str(data.get("enregistre_le") or "") if isinstance(data, dict) else "",
+        "nom_fichier": str(data.get("nom_fichier") or "") if isinstance(data, dict) else "",
+    }
+
+
+def lire_snapshot_chemin(chemin):
+    snapshot = lire_snapshot_complet(chemin)
+    return snapshot["fiches"] if snapshot else None
+
+
+def chemin_table(data_dir):
+    return Path(data_dir) / TABLE_FILENAME
+
+
+def chemin_snapshot(data_dir):
+    return Path(data_dir) / SNAPSHOT_FILENAME
+
+
+# ── Personnes PretGo (lecture seule) ──────────────────────────
+
+def lire_personnes_pretgo(conn, ids=None):
+    """Lit les personnes PretGo avec le libellé courant de leur catégorie."""
+    categories = {}
+    try:
+        categories = {
+            str(row["cle"]): str(row["libelle"])
+            for row in conn.execute(
+                "SELECT cle, libelle FROM categories_personnes"
+            ).fetchall()
+        }
+    except Exception:  # table absente sur une base très ancienne
+        categories = {}
+    clause = ""
+    params = []
+    if ids is not None:
+        ids_propres = sorted({int(valeur) for valeur in ids})
+        if not ids_propres:
+            return []
+        clause = "WHERE id IN (" + ",".join("?" for _ in ids_propres) + ") "
+        params = ids_propres
+    rows = conn.execute(
+        "SELECT id, nom, prenom, categorie, classe, actif, pronote_id, date_naissance "
+        "FROM personnes " + clause +
+        "ORDER BY actif DESC, nom COLLATE NOCASE, prenom COLLATE NOCASE, id",
+        params,
+    ).fetchall()
+    personnes = []
+    for row in rows:
+        personne = dict(row)
+        personne["id"] = int(personne["id"])
+        personne["nom"] = str(personne.get("nom") or "").strip()
+        personne["prenom"] = str(personne.get("prenom") or "").strip()
+        personne["categorie"] = str(personne.get("categorie") or "").strip()
+        personne["categorie_libelle"] = categories.get(
+            personne["categorie"], personne["categorie"] or "Sans catégorie"
+        )
+        personne["classe"] = str(personne.get("classe") or "").strip()
+        personne["actif"] = bool(personne.get("actif"))
+        personne["nom_complet"] = nom_complet(personne["nom"], personne["prenom"])
+        personnes.append(personne)
+    return personnes
+
+
+# ── Rapprochement et propositions ─────────────────────────────
+
+def categorie_compatible(categorie_local, fiche):
+    """True/False si la catégorie est connue, None sinon (aucun blocage)."""
+    attendus = _TYPES_PAR_CATEGORIE.get(normaliser_identite(categorie_local))
+    if not attendus:
+        return None
+    return str(fiche.get("type_code") or "") in attendus
+
+
+def noms_divergents(nom_local, fiche):
+    tokens_local = sorted(tokens_identite(nom_local))
+    tokens_fiche = sorted(tokens_identite(
+        f"{fiche.get('nom') or ''} {fiche.get('prenom') or ''}"
+    ))
+    return tokens_local != tokens_fiche
+
+
+def decrire_candidat(fiche):
+    morceaux = [
+        str(fiche.get("type_libelle") or fiche.get("type_code") or "Type inconnu"),
+    ]
+    if fiche.get("classe"):
+        morceaux.append(f"classe {fiche['classe']}")
+    if fiche.get("annee_naissance"):
+        morceaux.append(f"né(e) en {fiche['annee_naissance']}")
+    elif fiche.get("date_renseignee"):
+        morceaux.append("date de naissance renseignée")
+    else:
+        morceaux.append("date non renseignée")
+    return " · ".join(morceaux)
+
+
+def detail_fiche(fiche, categorie_local="", nom_local="", date_locale=""):
+    date_fiche = fiche.get("date_naissance") or ""
+    return {
+        "id": fiche.get("id") or "",
+        "nom": fiche.get("nom") or "",
+        "prenom": fiche.get("prenom") or "",
+        "nom_complet": nom_complet(fiche.get("nom"), fiche.get("prenom")),
+        "type_code": fiche.get("type_code") or "",
+        "type_libelle": fiche.get("type_libelle") or fiche.get("type_code") or "",
+        "classe": fiche.get("classe") or "",
+        "annee_naissance": fiche.get("annee_naissance") or "",
+        "date_renseignee": bool(fiche.get("date_renseignee")),
+        "libelle": decrire_candidat(fiche),
+        "compatible_categorie": categorie_compatible(categorie_local, fiche),
+        "nom_divergent": noms_divergents(nom_local, fiche) if nom_local else False,
+        "date_divergente": bool(date_locale and date_fiche and date_locale != date_fiche),
+    }
+
+
+def indexer_fiches(fiches):
+    index = {
+        "fiches": {},
+        "by_sig": defaultdict(list),
+        "by_concat": defaultdict(list),
+        "by_nom": defaultdict(list),
+        "by_prenom": defaultdict(list),
+        "by_pronote": defaultdict(list),
+    }
+    for fiche in fiches or ():
+        if str(fiche.get("statut") or "actif") != "actif":
+            continue
+        identifiant = str(fiche.get("id") or "").strip()
+        if not _ID_ANNUAIRE_RE.match(identifiant):
+            continue
+        index["fiches"][identifiant] = fiche
+        toks_nom = tokens_identite(fiche.get("nom"))
+        toks_prenom = tokens_identite(fiche.get("prenom"))
+        signature = " ".join(sorted(toks_nom + toks_prenom))
+        if signature:
+            index["by_sig"][signature].append(fiche)
+        if toks_nom and toks_prenom:
+            nom_c = _cle_compacte(fiche.get("nom"))
+            prenom_c = _cle_compacte(fiche.get("prenom"))
+            index["by_concat"][nom_c + prenom_c].append(fiche)
+            index["by_concat"][prenom_c + nom_c].append(fiche)
+        nom_c = _cle_compacte(fiche.get("nom"))
+        prenom_c = _cle_compacte(fiche.get("prenom"))
+        if nom_c:
+            index["by_nom"][nom_c].append(fiche)
+        if prenom_c:
+            index["by_prenom"][prenom_c].append(fiche)
+        pronote_id = str(fiche.get("pronote_id") or "").strip()
+        if pronote_id:
+            index["by_pronote"][pronote_id].append(fiche)
+    for cle in ("by_sig", "by_concat", "by_nom", "by_prenom", "by_pronote"):
+        for items in index[cle].values():
+            items.sort(key=lambda f: f["id"])
+    return index
+
+
+def _dedupe_par_id(fiches):
+    par_id = {f["id"]: f for f in fiches or ()}
+    return [par_id[k] for k in sorted(par_id)]
+
+
+def candidats_par_nom(nom_local, index):
+    """Candidats Annuaire pour un nom local (ordre, casse et accents ignorés)."""
+    toks = tokens_identite(nom_local)
+    if not toks:
+        return [], "vide"
+    signature = " ".join(sorted(toks))
+    candidats = index["by_sig"].get(signature, [])
+    if candidats:
+        return _dedupe_par_id(candidats), "exact"
+    compact = _cle_compacte(nom_local)
+    candidats = index["by_concat"].get(compact, [])
+    if candidats:
+        return _dedupe_par_id(candidats), "compact"
+    if len(toks) == 1:
+        candidats = index["by_nom"].get(compact, [])
+        if candidats:
+            return _dedupe_par_id(candidats), "nom_seul"
+        candidats = index["by_prenom"].get(compact, [])
+        if candidats:
+            return _dedupe_par_id(candidats), "prenom_seul"
+    return [], "aucun"
+
+
+def rechercher_fiches(fiches, requete, limite=25):
+    """Recherche des fiches actives par identifiant ou par nom."""
+    brut = str(requete or "").strip()
+    if not brut:
+        return []
+    q_compact = _cle_compacte(brut)
+    q_tokens = tokens_identite(brut)
+    q_id = brut.casefold()
+    resultats = []
+    for fiche in sorted(fiches or (), key=lambda f: str(f.get("id") or "")):
+        identifiant = str(fiche.get("id") or "")
+        if _ID_ANNUAIRE_RE.match(q_id) and identifiant.casefold().startswith(q_id):
+            resultats.append(fiche)
+        else:
+            nom = fiche.get("nom") or ""
+            prenom = fiche.get("prenom") or ""
+            tokens = set(tokens_identite(nom) + tokens_identite(prenom))
+            compacts = (_cle_compacte(nom + prenom), _cle_compacte(prenom + nom))
+            if (q_tokens and all(t in tokens for t in q_tokens)) or (
+                q_compact and any(q_compact in compact for compact in compacts)
+            ):
+                resultats.append(fiche)
+        if len(resultats) >= limite:
+            break
+    return resultats
+
+
+def _resultat(statut, motif, candidats_fiches, categorie, nom_personne, date_locale,
+              methode="", annuaire_id=""):
+    return {
+        "statut": statut,
+        "motif": motif,
+        "methode": methode,
+        "annuaire_id": annuaire_id,
+        "candidats": [
+            detail_fiche(fiche, categorie, nom_personne, date_locale)
+            for fiche in candidats_fiches
+        ],
+    }
+
+
+def classifier_personne(personne, index):
+    """Classe une personne sans décision enregistrée.
+
+    Règles, dans l'ordre : identifiant Pronote identique (si présent des deux
+    côtés), puis nom + prénom normalisés, avec la date de naissance quand les
+    deux côtés en ont une. Un nom unique produit une proposition à confirmer ;
+    plusieurs candidats restent une ambiguïté à trancher. Aucun rattachement
+    n'est jamais confirmé automatiquement.
+    """
+    nom_personne = personne.get("nom_complet") or nom_complet(
+        personne.get("nom"), personne.get("prenom")
+    )
+    categorie = str(personne.get("categorie") or "")
+    local_pid = str(personne.get("pronote_id") or "").strip()
+    local_dob = _date_iso(personne.get("date_naissance"))
+
+    if local_pid:
+        fiches = _dedupe_par_id(index["by_pronote"].get(local_pid, []))
+        if len(fiches) == 1:
+            return _resultat(
+                "a_confirmer", "pronote_id", fiches, categorie, nom_personne,
+                local_dob, methode="propose", annuaire_id=fiches[0]["id"],
+            )
+        if len(fiches) > 1:
+            return _resultat(
+                "ambigu", "identifiant_multiple", fiches, categorie, nom_personne,
+                local_dob,
+            )
+
+    toks = tokens_identite(nom_personne)
+    if len(toks) < 2:
+        return _resultat(
+            "sans_fiche", "nom_incomplet", [], categorie, nom_personne, local_dob,
+        )
+
+    fiches, _methode_nom = candidats_par_nom(nom_personne, index)
+    if not fiches:
+        return _resultat(
+            "sans_fiche", "absent_annuaire", [], categorie, nom_personne, local_dob,
+        )
+
+    if local_pid:
+        conflit = [
+            f for f in fiches
+            if str(f.get("pronote_id") or "").strip()
+            and str(f.get("pronote_id") or "").strip() != local_pid
+        ]
+        if conflit:
+            return _resultat(
+                "ambigu", "identifiant_divergent", fiches, categorie, nom_personne,
+                local_dob,
+            )
+
+    if local_dob:
+        compatibles = [
+            f for f in fiches
+            if not f.get("date_naissance") or f.get("date_naissance") == local_dob
+        ]
+        if not compatibles:
+            return _resultat(
+                "ambigu", "date_divergente", fiches, categorie, nom_personne,
+                local_dob,
+            )
+        fiches = compatibles
+
+    if len(fiches) > 1:
+        return _resultat(
+            "ambigu", "homonymie", fiches, categorie, nom_personne, local_dob,
+        )
+
+    fiche = fiches[0]
+    motif = (
+        "nom_et_date"
+        if local_dob and fiche.get("date_naissance") == local_dob
+        else "nom_unique"
+    )
+    return _resultat(
+        "a_confirmer", motif, [fiche], categorie, nom_personne, local_dob,
+        methode="propose", annuaire_id=fiche["id"],
+    )
+
+
+# ── Décisions locales (fichier JSON de PretGo) ────────────────
+
+def table_vide():
+    return {
+        "schema": TABLE_SCHEMA_VERSION,
+        "type": TABLE_TYPE,
+        "liens": {},
+        "laisses": {},
+        "historique": [],
+        "mis_a_jour_le": "",
+    }
+
+
+def serialiser_table(table):
+    return json.dumps(table, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def ecrire_table(chemin, table):
+    chemin = Path(chemin)
+    _ecrire_texte_atomique(chemin, serialiser_table(table))
+
+
+def lire_table_chemin(chemin):
+    chemin = Path(chemin)
+    if not chemin.exists():
+        return None
+    try:
+        table = json.loads(chemin.read_text(encoding="utf-8-sig"))
+    except (OSError, TypeError, ValueError):
+        raise CorrespondanceErreur("Table de correspondance locale illisible.") from None
+    if not isinstance(table, dict) or table.get("type") != TABLE_TYPE:
+        raise CorrespondanceErreur("Table de correspondance locale au format inconnu.")
+    if not isinstance(table.get("liens"), dict) or not isinstance(table.get("laisses"), dict):
+        raise CorrespondanceErreur("Table de correspondance locale incomplète.")
+    table.setdefault("historique", [])
+    if not isinstance(table.get("historique"), list):
+        raise CorrespondanceErreur("Historique de correspondance local illisible.")
+    return table
+
+
+def _ajouter_evenement(table, evenement):
+    table.setdefault("historique", []).append(evenement)
+    if len(table["historique"]) > 1000:
+        del table["historique"][:-1000]
+
+
+def enregistrer_decision(chemin, personne, action, annuaire_id="", maintenant=None):
+    """Applique et enregistre une décision locale pour une personne PretGo."""
+    personne_id = str(personne.get("id") or "").strip()
+    if not personne_id:
+        raise CorrespondanceErreur("Personne PretGo sans identifiant.")
+    nom_local = personne.get("nom_complet") or nom_complet(
+        personne.get("nom"), personne.get("prenom")
+    )
+    maintenant = maintenant or datetime.now().isoformat(timespec="seconds")
+    action = str(action or "").strip()
+    aid = str(annuaire_id or "").strip()
+
+    with _ECRITURE_LOCK:
+        table = lire_table_chemin(chemin) or table_vide()
+        liens = table["liens"]
+        laisses = table["laisses"]
+        existant = liens.get(personne_id)
+        ancien_id = str(existant.get("annuaire_id") or "") if existant else ""
+
+        if action == "rattacher":
+            if not est_identifiant_annuaire(aid):
+                raise CorrespondanceErreur("Identifiant Annuaire attendu au format h-XXXX.")
+            if ancien_id == aid:
+                return table
+            evenement = {
+                "date": maintenant,
+                "personne_id": int(personne_id),
+                "action": "changer" if ancien_id else "rattacher",
+                "ancien_annuaire_id": ancien_id,
+                "nouvel_annuaire_id": aid,
+                "nom_local": nom_local,
+            }
+            lien = dict(existant or {})
+            lien["annuaire_id"] = aid
+            lien["confirme_le"] = maintenant
+            lien["nom_local_au_lien"] = nom_local
+            lien["categorie_locale_au_lien"] = str(personne.get("categorie") or "")
+            lien.setdefault("historique", []).append(evenement)
+            liens[personne_id] = lien
+            laisses.pop(personne_id, None)
+            _ajouter_evenement(table, evenement)
+        elif action == "detacher":
+            if not existant:
+                raise CorrespondanceErreur("Aucun lien à détacher pour cette personne.")
+            liens.pop(personne_id, None)
+            evenement = {
+                "date": maintenant,
+                "personne_id": int(personne_id),
+                "action": "detacher",
+                "ancien_annuaire_id": ancien_id,
+                "nouvel_annuaire_id": "",
+                "nom_local": nom_local,
+            }
+            _ajouter_evenement(table, evenement)
+        elif action == "laisser_tel_quel":
+            if existant:
+                raise CorrespondanceErreur(
+                    "Cette personne est reliée à une fiche : détachez le lien d'abord."
+                )
+            laisses[personne_id] = {
+                "laisse_le": maintenant,
+                "nom_local": nom_local,
+            }
+            _ajouter_evenement(table, {
+                "date": maintenant,
+                "personne_id": int(personne_id),
+                "action": "laisser_tel_quel",
+                "ancien_annuaire_id": "",
+                "nouvel_annuaire_id": "",
+                "nom_local": nom_local,
+            })
+        elif action == "retablir":
+            if personne_id not in laisses:
+                raise CorrespondanceErreur(
+                    "Cette personne n'est pas marquée comme laissée telle quelle."
+                )
+            laisses.pop(personne_id, None)
+            _ajouter_evenement(table, {
+                "date": maintenant,
+                "personne_id": int(personne_id),
+                "action": "retablir",
+                "ancien_annuaire_id": "",
+                "nouvel_annuaire_id": "",
+                "nom_local": nom_local,
+            })
+        else:
+            raise CorrespondanceErreur("Action de correspondance inconnue.")
+        table["mis_a_jour_le"] = maintenant
+        ecrire_table(chemin, table)
+        return table
+
+
+# ── État consolidé pour l'écran et les badges ─────────────────
+
+def compteurs_vides(total=0, actifs=0):
+    return {
+        "total": int(total),
+        "actifs": int(actifs),
+        "inactifs": max(0, int(total) - int(actifs)),
+        "reliees": 0,
+        "a_confirmer": 0,
+        "ambigues": 0,
+        "sans_fiche": 0,
+        "sans_fiche_a_rattacher": 0,
+        "sans_fiche_laisses": 0,
+        "actifs_reliees": 0,
+        "actifs_a_confirmer": 0,
+        "actifs_ambigues": 0,
+        "actifs_sans_fiche": 0,
+    }
+
+
+def construire_etat(fiches, personnes, table=None):
+    """Construit les lignes et les compteurs, sans jamais écrire."""
+    index = indexer_fiches(fiches or [])
+    table = table or table_vide()
+    liens = table.get("liens") or {}
+    laisses = table.get("laisses") or {}
+    entrees = []
+
+    for personne in personnes or ():
+        personne_id = str(personne.get("id"))
+        nom_personne = personne.get("nom_complet") or nom_complet(
+            personne.get("nom"), personne.get("prenom")
+        )
+        categorie = str(personne.get("categorie") or "")
+        actif = bool(personne.get("actif"))
+        lien = liens.get(personne_id)
+        lien_aid = str(lien.get("annuaire_id") or "").strip() if lien else ""
+        fiche_liee = index["fiches"].get(lien_aid) if lien_aid else None
+
+        entree = {
+            "personne_id": int(personne_id),
+            "cle": personne_id,
+            "nom": personne.get("nom") or "",
+            "prenom": personne.get("prenom") or "",
+            "nom_complet": nom_personne,
+            "categorie": categorie,
+            "categorie_libelle": personne.get("categorie_libelle") or categorie,
+            "classe": personne.get("classe") or "",
+            "actif": actif,
+            "laisse_tel_quel": False,
+            "laisse_le": "",
+            "lien_annuaire_id": lien_aid,
+            "ancien_annuaire_id": "",
+            "nom_local_au_lien": "",
+            "confirme_le": "",
+            "historique_lien": [],
+            "fiche": None,
+        }
+
+        if fiche_liee is not None:
+            detail = detail_fiche(
+                fiche_liee, categorie, nom_personne,
+                _date_iso(personne.get("date_naissance")),
+            )
+            entree.update({
+                "statut": "relie",
+                "motif": "lien_confirme",
+                "methode": "confirme",
+                "annuaire_id": lien_aid,
+                "fiche": detail,
+                "candidats": [],
+                "nom_local_au_lien": lien.get("nom_local_au_lien") or nom_personne,
+                "categorie_locale_au_lien": (
+                    lien.get("categorie_locale_au_lien") or categorie
+                ),
+                "confirme_le": lien.get("confirme_le") or "",
+                "historique_lien": list(lien.get("historique") or [])[-5:],
+            })
+        elif lien_aid:
+            base = classifier_personne(personne, index)
+            entrees_candidats = base.get("candidats") or []
+            entree.update({
+                "statut": "a_confirmer",
+                "motif": "fiche_disparue",
+                "methode": "propose" if entrees_candidats else "",
+                "annuaire_id": "",
+                "ancien_annuaire_id": lien_aid,
+                "candidats": entrees_candidats,
+            })
+        elif personne_id in laisses:
+            # L'utilisateur a écarté la proposition, l'ambiguïté ou l'absence :
+            # la personne reste sans fiche, sans alerte « à rattacher ».
+            entree.update({
+                "statut": "sans_fiche",
+                "motif": "laisse_tel_quel",
+                "methode": "",
+                "annuaire_id": "",
+                "candidats": [],
+                "laisse_tel_quel": True,
+                "laisse_le": str(
+                    (laisses.get(personne_id) or {}).get("laisse_le") or ""
+                ),
+            })
+        else:
+            base = classifier_personne(personne, index)
+            entree.update({
+                "statut": base["statut"],
+                "motif": base["motif"],
+                "methode": base.get("methode") or "",
+                "annuaire_id": base.get("annuaire_id") or "",
+                "candidats": base.get("candidats") or [],
+            })
+
+        entree["libelle_statut"] = STATUTS_LIBELLES.get(entree["statut"], entree["statut"])
+        entree["libelle_motif"] = MOTIFS_LIBELLES.get(entree["motif"], entree["motif"])
+        _finaliser_divergences(entree)
+        entrees.append(entree)
+
+    entrees.sort(key=lambda e: (
+        _ORDRE_STATUTS.get(e["statut"], 9),
+        0 if e["actif"] else 1,
+        normaliser_identite(e["nom"]),
+        normaliser_identite(e["prenom"]),
+        e["personne_id"],
+    ))
+    return {"entrees": entrees, "compteurs": _compter(entrees, personnes or [])}
+
+
+def _finaliser_divergences(entree):
+    fiche = entree.get("fiche")
+    candidats = entree.get("candidats") or []
+    if fiche:
+        entree["divergence_nom"] = bool(fiche.get("nom_divergent"))
+        entree["divergence_categorie"] = fiche.get("compatible_categorie") is False
+        entree["divergence_date"] = bool(fiche.get("date_divergente"))
+    elif len(candidats) == 1:
+        c = candidats[0]
+        entree["divergence_nom"] = bool(c.get("nom_divergent"))
+        entree["divergence_categorie"] = c.get("compatible_categorie") is False
+        entree["divergence_date"] = bool(c.get("date_divergente"))
+    else:
+        entree["divergence_nom"] = any(c.get("nom_divergent") for c in candidats)
+        entree["divergence_categorie"] = any(
+            c.get("compatible_categorie") is False for c in candidats
+        )
+        entree["divergence_date"] = any(c.get("date_divergente") for c in candidats)
+
+
+def _compter(entrees, personnes):
+    compteurs = compteurs_vides(
+        len(personnes), sum(1 for p in personnes if p.get("actif"))
+    )
+    for entree in entrees:
+        statut = entree["statut"]
+        cle = {
+            "relie": "reliees",
+            "a_confirmer": "a_confirmer",
+            "ambigu": "ambigues",
+            "sans_fiche": "sans_fiche",
+        }.get(statut)
+        if not cle:
+            continue
+        compteurs[cle] += 1
+        if entree.get("actif"):
+            compteurs["actifs_" + cle] += 1
+        if statut == "sans_fiche":
+            if entree.get("laisse_tel_quel"):
+                compteurs["sans_fiche_laisses"] += 1
+            else:
+                compteurs["sans_fiche_a_rattacher"] += 1
+    return compteurs
+
+
+def personnes_a_rattacher(conn, data_dir, personne_ids=None):
+    """Identifiants PretGo sans fiche et non marqués « laissée telle quelle »."""
+    try:
+        snapshot = lire_snapshot_complet(chemin_snapshot(data_dir))
+        if not snapshot:
+            return set()
+        table = lire_table_chemin(chemin_table(data_dir))
+        personnes = lire_personnes_pretgo(conn, ids=personne_ids)
+        etat = construire_etat(snapshot["fiches"], personnes, table)
+        return {
+            entree["personne_id"]
+            for entree in etat["entrees"]
+            if entree["statut"] == "sans_fiche" and not entree.get("laisse_tel_quel")
+        }
+    except Exception:
+        logger.exception("Lecture des personnes à rattacher impossible")
+        return set()
+
+
+def reinitialiser_table(chemin, maintenant=None):
+    """Vide les liens et décisions locales sans toucher aux snapshots ni aux bases."""
+    with _ECRITURE_LOCK:
+        table = table_vide()
+        table["mis_a_jour_le"] = maintenant or datetime.now().isoformat(timespec="seconds")
+        ecrire_table(chemin, table)
+        return table
+
+
+def ajouter_fichiers_a_archive(zf, data_dir):
+    """Ajoute les fichiers locaux de correspondance à une archive .pretgo."""
+    dossier = Path(data_dir)
+    for nom in (TABLE_FILENAME, SNAPSHOT_FILENAME):
+        chemin = dossier / nom
+        if chemin.is_file():
+            zf.write(chemin, f"correspondance/{nom}")
+
+
+def restaurer_fichiers_depuis_archive(zf, data_dir):
+    """Restaure les fichiers locaux de l'archive, ou les retire s'ils sont absents.
+
+    Un ancien fichier de liens ne doit jamais rester en place après la
+    restauration d'une base plus ancienne : il pourrait relier les mauvaises
+    personnes. Seuls les deux noms attendus sont acceptés (pas de chemin libre).
+    """
+    dossier = Path(data_dir)
+    dossier.mkdir(parents=True, exist_ok=True)
+    noms = set(zf.namelist())
+    for nom in (TABLE_FILENAME, SNAPSHOT_FILENAME):
+        destination = dossier / nom
+        archive_nom = f"correspondance/{nom}"
+        if archive_nom in noms:
+            contenu = zf.read(archive_nom)
+            fd, temporaire = tempfile.mkstemp(
+                prefix=f".{nom}.", suffix=".tmp", dir=str(dossier)
+            )
+            try:
+                with os.fdopen(fd, "wb") as fichier:
+                    fichier.write(contenu)
+                try:
+                    os.chmod(temporaire, 0o600)
+                except OSError:
+                    pass
+                os.replace(temporaire, destination)
+            finally:
+                if os.path.exists(temporaire):
+                    try:
+                        os.unlink(temporaire)
+                    except OSError:
+                        pass
+        elif destination.exists():
+            destination.unlink()
