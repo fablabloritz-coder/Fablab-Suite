@@ -523,7 +523,7 @@ def message_raccourci(raisons, canal, attendu):
     return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
 
 
-CACHE_SCHEMA_LANCEUR = 64
+CACHE_SCHEMA_LANCEUR = modes.CACHE_SCHEMA_LANCEUR
 CACHE_CORE_FILES = (
     modes.SCRIPT_GUI,
     modes.SCRIPT_HELPER,
@@ -3297,16 +3297,17 @@ class FabSuiteBackend:
         try:
             self._ensure_remote_helper_ready()
 
+            logs_app_brut = (
+                self.state.get(
+                    "logs_app", modes.APP_JOURNAUX_DEFAUT
+                ).strip()
+                or modes.APP_JOURNAUX_DEFAUT
+            )
             ctx = WorkflowContext(
                 mode=DeploymentMode.SSH,
                 remote_dir=self._resolve_remote_dir(),
                 helper_script=modes.SCRIPT_HELPER,
-                logs_app=(
-                    self.state.get(
-                        "logs_app", modes.APP_JOURNAUX_DEFAUT
-                    ).strip()
-                    or modes.APP_JOURNAUX_DEFAUT
-                ),
+                logs_app=modes.dossier_app(logs_app_brut) or logs_app_brut,
             )
             prefix = self._core_env_prefix()
             if extra_env:
@@ -3595,8 +3596,8 @@ class FabSuiteBackend:
     def _enforce_remote_apps_list(self, remote_dir):
         """Force APPS to include FabInventory in remote env file for backward compatibility."""
         env_path = remote_dir + "/" + modes.FICHIER_ENV
-        apps_liste = " ".join(app["label"] for app in modes.APPS)
-        dernier_app = modes.APP_LABELS[modes.APP_IDS[-1]]
+        apps_liste = " ".join(app["dossier"] for app in modes.APPS)
+        dernier_app = modes.APP_DOSSIERS[modes.APP_IDS[-1]]
         cmd = f"""
 if [ -f {shlex.quote(env_path)} ]; then
   if grep -q '^APPS=' {shlex.quote(env_path)}; then
@@ -7288,11 +7289,8 @@ exit 0
 
     @staticmethod
     def _logs_app_canonique(app):
-        """Nom d'application exact, tolerant a la casse ; None si inconnu."""
-        for nom in MAINTENANCE_APPS:
-            if app.casefold() == nom.casefold():
-                return nom
-        return None
+        """Libelle affiche exact, tolerant a la casse ; None si inconnu."""
+        return modes.libelle_app(app) or None
 
     @staticmethod
     def _logs_apps_valides():
@@ -7325,15 +7323,17 @@ exit 0
                 f"Applications valides : {self._logs_apps_valides()}.",
             )
             return
+        app_id = MAINTENANCE_APPS[canonique]
+        app_technique = modes.dossier_app(canonique)
         if self._is_local_mode():
             self._run_async(
                 f"Logs {canonique} (local)",
-                lambda a=canonique: self._run_operation_local_compose_logs_app(a),
+                lambda a=app_id: self._run_operation_local_compose_logs_app(a),
             )
             return
         self._run_async(
             f"Logs {canonique}",
-            lambda: self._run_helper_action("logs", app_name=canonique),
+            lambda a=app_technique: self._run_helper_action("logs", app_name=a),
         )
 
 
@@ -10594,8 +10594,9 @@ exit 0
             return {"tab": "timers", "source": "journalctl", "text": sortie}
 
         app_demande = (app or "").strip()
+        app_canonique = self._logs_app_canonique(app_demande) or modes.APP_JOURNAUX_DEFAUT
         conteneur = MAINTENANCE_APPS.get(
-            app_demande, MAINTENANCE_APPS[modes.APP_JOURNAUX_DEFAUT]
+            app_canonique, MAINTENANCE_APPS[modes.APP_JOURNAUX_DEFAUT]
         )
         commande = self._docker_distant(
             f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "

@@ -69,6 +69,9 @@ KEYCLOAK_PORT_DEFAUT = "8080"
 KEYCLOAK_REALM_DEFAUT = "fabsuite"
 CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
+# Version du manifeste du cache du lanceur Windows. Doit rester identique a
+# `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par les tests).
+CACHE_SCHEMA_LANCEUR = 65
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"
@@ -117,13 +120,15 @@ SOCKETS_DOCKER = (
 )
 SOCKET_DOCKER_DEFAUT = "unix:///var/run/docker.sock"
 
-# Registre unique des cinq applications. Les libelles ``label`` sont ceux du
-# GUI et de la bascule ; ``label_keycloak`` garde la casse historique des
-# messages Keycloak (FabTrack).
+# Registre unique des cinq applications. Les libelles ``label`` sont ceux
+# affiches a un humain dans le GUI et la bascule (FabTrack partout) ;
+# ``dossier`` garde le nom technique du dossier du depot, jamais affiche.
+# ``label_keycloak`` reste un alias historique du libelle affiche.
 APPS = (
     {
         "id": "fabhome",
         "label": "FabHome",
+        "dossier": "FabHome",
         "label_keycloak": "FabHome",
         "sous_domaine": "fabhome",
         "env_prefix": "FABHOME",
@@ -133,7 +138,8 @@ APPS = (
     },
     {
         "id": "fabtrack",
-        "label": "Fabtrack",
+        "label": "FabTrack",
+        "dossier": "Fabtrack",
         "label_keycloak": "FabTrack",
         "sous_domaine": "fabtrack",
         "env_prefix": "FABTRACK",
@@ -144,6 +150,7 @@ APPS = (
     {
         "id": "pretgo",
         "label": "PretGo",
+        "dossier": "PretGo",
         "label_keycloak": "PretGo",
         "sous_domaine": "pretgo",
         "env_prefix": "PRETGO",
@@ -154,6 +161,7 @@ APPS = (
     {
         "id": "fabboard",
         "label": "FabBoard",
+        "dossier": "FabBoard",
         "label_keycloak": "FabBoard",
         "sous_domaine": "fabboard",
         "env_prefix": "FABBOARD",
@@ -164,6 +172,7 @@ APPS = (
     {
         "id": "fabinventory",
         "label": "FabInventory",
+        "dossier": "FabInventory",
         "label_keycloak": "FabInventory",
         "sous_domaine": "fabinventory",
         "env_prefix": "FABINVENTORY",
@@ -186,7 +195,7 @@ PORTS_STABLES = {app["port_key"]: app["port"] for app in APPS}
 PORTS_TLS = {app["id"]: app["tls_port"] for app in APPS}
 PORTS_PAR_APP = {app["id"]: (app["port_key"], app["port"]) for app in APPS}
 SOUS_DOMAINES = tuple((app["id"], app["sous_domaine"]) for app in APPS)
-APP_DOSSIERS = {app["id"]: app["label"] for app in APPS}
+APP_DOSSIERS = {app["id"]: app["dossier"] for app in APPS}
 APP_VERSION_FILES = {
     "fabhome": "FabHome/routes/__init__.py",
     "fabtrack": "Fabtrack/routes/__init__.py",
@@ -247,6 +256,33 @@ _TLD_PUBLICS = {
 
 def _texte(valeur) -> str:
     return str(valeur if valeur is not None else "").strip()
+
+
+def app_par_nom(valeur):
+    """Application du registre designee par son id, son libelle ou son dossier."""
+    cle = _texte(valeur).casefold()
+    if not cle:
+        return None
+    for app in APPS:
+        if cle in (
+            app["id"].casefold(),
+            app["label"].casefold(),
+            app["dossier"].casefold(),
+        ):
+            return app
+    return None
+
+
+def libelle_app(valeur) -> str:
+    """Libelle humain d'une application, ou chaine vide si inconnue."""
+    app = app_par_nom(valeur)
+    return app["label"] if app else ""
+
+
+def dossier_app(valeur) -> str:
+    """Dossier technique d'une application, ou chaine vide si inconnue."""
+    app = app_par_nom(valeur)
+    return app["dossier"] if app else ""
 
 
 def _vrai(valeur) -> bool:

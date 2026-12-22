@@ -27,6 +27,15 @@ des points à trancher :
 3. Les scripts `fabsuite-ubuntu.sh` / `fabsuite_beta.sh` et les modèles Compose
    gardent leurs littéraux : faut-il les faire générer par `fabsuite_modes.py` ?
 
+### Suivi du 22/12/2026
+
+- Point 1 tranché : « FabTrack » partout dans l'interface humaine du lanceur ;
+  les dossiers, variables, conteneurs et identifiants techniques restent
+  `Fabtrack` / `fabtrack`.
+- Point 2 tranché : le lanceur vérifie le distant à chaque lancement et
+  `CACHE_SCHEMA_LANCEUR` vaut 65 des deux côtés.
+- Point 3 reporté : les scripts shell et modèles Compose restent inchangés.
+
 ## Trois catégories
 
 - **(a)** valeur ou liste recopiée à plusieurs endroits, devenue constante
@@ -80,7 +89,7 @@ des points à trancher :
 | 37 | `fabsuite_adresses.py` | copie autonome du registre d'adresses | (c) documentée identique octet pour octet pour exécution autonome ; ne pas casser | Non |
 | 38 | `fabsuite_ssh_gui.py` docstrings/commentaires/messages d'erreur | noms d'apps/scripts dans textes non fonctionnels | (c) prose restante, sans effet sur les valeurs envoyées | Non |
 | 39 | `fabsuite_ssh_gui.py` `DOCKER_DISTANT` | socket Docker snap littéral | (c) préfixe shell de secours ; variante centralisable ultérieurement | Non |
-| 40 | `fabsuite_ssh_gui.py` `CACHE_SCHEMA_LANCEUR` | `64` contre `65` dans `run_fabsuite_ssh.ps1` | (c) écart préexistant à trancher par Steven avant alignement | Non |
+| 40 | `fabsuite_ssh_gui.py` `CACHE_SCHEMA_LANCEUR` | `64` contre `65` dans `run_fabsuite_ssh.ps1` | (a) aligné à 65 et dérivé de `fabsuite_modes.CACHE_SCHEMA_LANCEUR` | Oui |
 
 ## Vérifications
 

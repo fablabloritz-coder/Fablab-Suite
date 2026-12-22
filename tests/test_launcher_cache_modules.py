@@ -120,9 +120,14 @@ class CacheModulesTest(unittest.TestCase):
         self.assertEqual(absents, [], "Fichier(s) obligatoire(s) inexistant(s) : " + ", ".join(absents))
 
     def test_schema_de_cache_incremente(self):
+        import fabsuite_modes
+        import fabsuite_ssh_gui
+
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
         self.assertEqual(int(schema.group(1)), 65)
+        self.assertEqual(fabsuite_modes.CACHE_SCHEMA_LANCEUR, 65)
+        self.assertEqual(fabsuite_ssh_gui.CACHE_SCHEMA_LANCEUR, 65)
 
     def test_chaque_fichier_installateur_est_dans_le_cache(self):
         # Le mode simple envoie ces fichiers au serveur : un fichier absent du

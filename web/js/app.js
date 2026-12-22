@@ -8,7 +8,7 @@ let currentMode = "local";
 // Miroir de fabsuite_modes.APPS ; un test verifie la synchronisation.
 const FABSUITE_APPS = [
   { id: "fabhome", prefix: "FABHOME", label: "FabHome", oidcLabel: "FabHome", port: 3001 },
-  { id: "fabtrack", prefix: "FABTRACK", label: "Fabtrack", oidcLabel: "FabTrack", port: 5555 },
+  { id: "fabtrack", prefix: "FABTRACK", label: "FabTrack", oidcLabel: "FabTrack", port: 5555 },
   { id: "pretgo", prefix: "PRETGO", label: "PretGo", oidcLabel: "PretGo", port: 5000 },
   { id: "fabboard", prefix: "FABBOARD", label: "FabBoard", oidcLabel: "FabBoard", port: 5580 },
   { id: "fabinventory", prefix: "FABINVENTORY", label: "FabInventory", oidcLabel: "FabInventory", port: 5590 },
@@ -24,6 +24,14 @@ const FABSUITE_ENV_FILE = "fabsuite-ubuntu.env";
 const FABSUITE_HELPER_SCRIPT = "fabsuite-ubuntu.sh";
 const FABSUITE_STABLE_DIR = "$HOME/fablab-suite";
 const FABSUITE_BETA_DIR = "$HOME/fablab-suite-beta";
+
+function libelleApplication(nom) {
+  const cle = String(nom || "").trim().toLowerCase();
+  const trouve = FABSUITE_APPS.find(
+    app => app.id.toLowerCase() === cle || app.label.toLowerCase() === cle
+  );
+  return trouve ? trouve.label : nom;
+}
 
 function listeApplicationsOidc() {
   const noms = FABSUITE_APPS.map(app => app.oidcLabel);
@@ -7544,8 +7552,9 @@ function applyBackendState(state) {
   }
 
   if (state.logs_app) {
-    document.getElementById("localLogsApp").value = state.logs_app;
-    document.getElementById("sshLogsApp").value = state.logs_app;
+    const logsApp = libelleApplication(state.logs_app);
+    document.getElementById("localLogsApp").value = logsApp;
+    document.getElementById("sshLogsApp").value = logsApp;
   }
 
   if (state.auth === "key") {

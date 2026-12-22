@@ -48,7 +48,7 @@ class AdressesTest(unittest.TestCase):
         )
         self.assertEqual(
             [ligne["nom"] for ligne in lignes],
-            ["FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory"],
+            ["FabHome", "FabTrack", "PretGo", "FabBoard", "FabInventory"],
         )
         self.assertEqual(lignes[0]["url"], "http://127.0.0.1:3001")
         self.assertEqual(lignes[1]["url"], "http://127.0.0.1:5555")

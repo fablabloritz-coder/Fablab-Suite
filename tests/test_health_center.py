@@ -399,6 +399,7 @@ class HealthReportCasesTest(unittest.TestCase):
 
         self.assert_blocage(controle, "FabBoard", "Réenregistrer", "register-apps")
         self.assertNotIn("Fabtrack", controle["cause"])
+        self.assertNotIn("FabTrack", controle["cause"])
 
     def test_timer_installe_mais_inactif_n_est_pas_ok(self):
         timer = _timer()
@@ -457,7 +458,7 @@ class HealthReportCasesTest(unittest.TestCase):
         controle = _controle(_rapport(apps=apps), "sources")
 
         self.assertEqual(controle["state"], "attention")
-        self.assertIn("Fabtrack", controle["cause"])
+        self.assertIn("FabTrack", controle["cause"])
 
     def test_icones_vides_sont_une_information_pas_une_panne(self):
         rapport = _rapport(icons_count=0)

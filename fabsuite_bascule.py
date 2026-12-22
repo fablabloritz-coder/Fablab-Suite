@@ -32,7 +32,10 @@ import fabsuite_modes as modes
 
 APPS = modes.APP_IDS
 NOMS = dict(modes.APP_LABELS)
-DOSSIERS = {label: label for label in modes.APP_LABELS.values()}
+DOSSIERS = {
+    label: modes.APP_DOSSIERS[app_id]
+    for app_id, label in modes.APP_LABELS.items()
+}
 # Application -> (dossier source, motif de la constante de schéma attendue)
 SCHEMA_FICHIER = dict(modes.APP_SCHEMA_FILES)
 # Clé d'environnement du dossier de données, dossier d'app, défaut, base connue.

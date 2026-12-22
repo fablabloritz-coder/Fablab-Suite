@@ -54,7 +54,7 @@ class MarkupTests(unittest.TestCase):
             "La personne déclarée sur un poste n'est pas prouvée", self.texte
         )
         # Les deux applications concernées sont nommées.
-        self.assertIn("Fabtrack", self.texte)
+        self.assertIn("FabTrack", self.texte)
         self.assertIn("PretGo", self.texte)
 
     def test_champs_et_boutons(self):
@@ -114,10 +114,10 @@ class BackendLocalTests(unittest.TestCase):
         self.assertEqual(poste["nom"], "Comptoir prêts")
         self.assertEqual(poste["revoque_le"], "")
         applications = {lien["app"]: lien["url"] for lien in poste["liens"]}
-        self.assertEqual(set(applications), {"Fabtrack", "PretGo"})
-        self.assertIn("/fabsuite/poste/activer?poste=", applications["Fabtrack"])
+        self.assertEqual(set(applications), {"FabTrack", "PretGo"})
+        self.assertIn("/fabsuite/poste/activer?poste=", applications["FabTrack"])
         self.assertIn("code=", applications["PretGo"])
-        self.assertIn(":5555", applications["Fabtrack"])
+        self.assertIn(":5555", applications["FabTrack"])
         self.assertIn(":5000", applications["PretGo"])
 
     def test_revocation_retire_les_liens(self):

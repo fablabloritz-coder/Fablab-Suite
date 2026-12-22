@@ -1345,8 +1345,12 @@ def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[s
         )
 
     injoignables = []
+    noms_affiches = dict(APP_CONTAINERS)
     for app in apps:
-        nom = str(app.get("name") or app.get("app_id") or "source")
+        app_id = str(app.get("app_id") or "").strip().lower()
+        nom = noms_affiches.get(app_id) or str(
+            app.get("name") or app_id or "source"
+        )
         etat = str(app.get("status") or "").lower()
         # `unknown` n'est pas une panne : FabHome n'a simplement pas encore
         # teste la source. Seuls les etats d'echec explicites sont nommes.

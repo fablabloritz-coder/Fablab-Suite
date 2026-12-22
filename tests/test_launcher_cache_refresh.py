@@ -1,9 +1,9 @@
-"""Tests du rafraichissement du cache du lanceur par canal (schema 62).
+"""Tests du rafraichissement du cache du lanceur par canal (schema 65).
 
-Le lanceur compare, a chaque lancement marque `-Update` (le raccourci du
-Bureau) ou porteur d'une version et d'une empreinte, la version et l'empreinte
-de `web/index.html` du bon canal avec le cache local. Un numero identique sur
-`main` et `beta` ne masque donc plus l'autre canal.
+A chaque lancement, sans dependre de `-Update` ni d'une empreinte deja posee,
+le lanceur compare la version et l'empreinte de `web/index.html` du bon canal
+avec le cache local. Un numero identique sur `main` et `beta` ne masque donc
+plus l'autre canal.
 
 Ces tests executent le vrai script sous `pwsh` contre un serveur HTTP local :
 aucun acces reseau externe. L'environnement de build Windows n'a pas `pwsh` :
@@ -32,8 +32,14 @@ PWSH = shutil.which("pwsh")
 
 
 class _Handler(SimpleHTTPRequestHandler):
+    requetes = []
+
     def log_message(self, *args):
         pass
+
+    def do_GET(self):
+        type(self).requetes.append(self.path)
+        return super().do_GET()
 
     def guess_type(self, path):
         if str(path).endswith(".ps1"):
@@ -60,6 +66,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         self.webroot = self.tmp / "web"
         self.webroot.mkdir()
         self.cache = self.localappdata / "FabSuite" / "ssh-gui"
+        _Handler.requetes = []
 
         self.script_text = SCRIPT.read_text(encoding="utf-8-sig")
         self.obligatoires = liste_tableau(self.script_text, "requiredFiles")
@@ -153,6 +160,7 @@ class RafraichissementCacheTest(unittest.TestCase):
 
     def test_presence_pwsh_et_script(self):
         self.assertIn("$cacheSchemaVersion = 65", self.script_text)
+        self.assertEqual(self.script_text.count("Get-RemoteInterface -Base"), 1)
         self.assertIn("[switch]$RefreshOnly", self.script_text)
         self.assertIn("if ($RefreshOnly)", self.script_text)
 
@@ -178,10 +186,26 @@ class RafraichissementCacheTest(unittest.TestCase):
 
     def test_cache_a_jour_ne_telecharge_pas(self):
         self.lancer("main")
-        resultat = self.lancer("main")
+        _Handler.requetes = []
+        # Sans -Update : la verification distante a lieu quand meme, une fois.
+        resultat = self.lancer("main", update=False)
         self.assertNotIn("Mise a jour du cache GUI", resultat.stdout)
         self.assertIn("Cache deja pret", resultat.stdout)
         self.assertEqual(self.manifeste()["version"], "2.58")
+        self.assertEqual(
+            _Handler.requetes.count("/main/web/index.html"),
+            1,
+            _Handler.requetes,
+        )
+
+    def test_distant_plus_recent_sans_update_rafraichit(self):
+        self.lancer("main")
+        # Cache a jour et complet, mais le distant passe a 2.59 : le lancement
+        # suivant, meme sans -Update, doit telecharger la nouvelle version.
+        self.ecrire_index("main", index_html("2.59"))
+        resultat = self.lancer("main", update=False)
+        self.assertIn("Mise a jour du cache GUI", resultat.stdout)
+        self.assertEqual(self.manifeste()["version"], "2.59")
 
     def test_meme_version_empreinte_differente_rafraichit(self):
         self.lancer("main")
@@ -326,12 +350,38 @@ class RafraichissementCacheTest(unittest.TestCase):
         self.lancer("beta")
         avant = self.manifeste()
         # Meme adresse de canal, serveur coupe : la verification distante
-        # echoue et le cache local, complet et du bon canal, reste en place.
+        # echoue et le lanceur demarre sur le cache local, en le disant clair.
         self.serveur.shutdown()
         self.serveur.server_close()
-        resultat = self.lancer("beta")
+        resultat = self.lancer("beta", update=False)
         self.assertIn("Verification distante impossible", resultat.stdout)
+        self.assertIn("Derniere version non reconnue", resultat.stdout)
+        self.assertIn("interface v2.58", resultat.stdout)
         self.assertNotIn("Mise a jour du cache GUI", resultat.stdout)
+        self.assertEqual(self.manifeste(), avant)
+
+    def test_distant_injoignable_sans_cache_echoue_clairement(self):
+        self.serveur.shutdown()
+        self.serveur.server_close()
+        resultat = self.lancer("beta", update=False, exiger_succes=False)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("Verification distante impossible", sortie)
+        self.assertIn("Aucun cache local utilisable", sortie)
+        self.assertIn("canal", sortie)
+        self.assertNotIn("Cache du lanceur a jour", sortie)
+
+    def test_distant_injoignable_avec_cache_autre_canal_refuse(self):
+        self.lancer("main")
+        avant = self.manifeste()
+        self.serveur.shutdown()
+        self.serveur.server_close()
+        resultat = self.lancer("beta", update=False, exiger_succes=False)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("Verification distante impossible", sortie)
+        self.assertIn("Aucun cache local utilisable", sortie)
+        self.assertIn("cache du canal stable", sortie)
         self.assertEqual(self.manifeste(), avant)
 
 
