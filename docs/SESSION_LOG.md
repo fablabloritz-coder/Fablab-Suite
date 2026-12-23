@@ -18,6 +18,8 @@ action imperative.
 - Tests ciblés : FabHome `test_annuaire_regles_tri` 15 OK + `test_annuaire`, `test_access_policy`, `test_admin_writes` (88 OK au total) ; PretGo `tests.test_correspondance_annuaire` 37 OK (nouveau test classements affichés, pastille et endpoint jeton) ; FabTrack `test_correspondance_annuaire.py` 28 OK (nouveau test snapshot `tri_*`, `/api/reference` et pastille) ; `tests.test_annuaire_regles_doc` OK ; `py_compile`, `node --check`, `git diff --check` OK.
 - Captures Playwright synthétiques (noms `FICTIF …`, aucune donnée réelle) regardées en clair et en sombre : règles désactivées avec compteurs, aperçu sans écriture et liste des comptes touchés, correspondance PretGo avec « ⚖️ Règle : … », pastille avec `⚖️`. Aucune erreur JavaScript.
 
+- PR #494 ouverte sur `beta` (branche `feat/annuaire-regles-tri-beta`, commit `2cce616`) ; CI à vérifier avant fusion.
+
 **Non vérifié**
 - Les actions métier dans PretGo/FabTrack (ignorer, classer à part, interdire le lien automatique) ne changent pas encore les compteurs, les propositions ou les liens : cette mission livre le moteur, l'aperçu et l'affichage de la règle, sans écrire ni modifier les liens. Aucune règle n'a été activée ni appliquée sur les données de la bêta ; les compteurs réels seront relevés via l'aperçu après déploiement. Déploiement bêta et cinq ports à vérifier après fusion.
 
