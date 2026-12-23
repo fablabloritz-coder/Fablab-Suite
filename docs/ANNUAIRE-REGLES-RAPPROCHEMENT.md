@@ -286,6 +286,35 @@ Non vérifié lors de cette séance : aucun autre navigateur que Chromium, aucun
 
 ---
 
+## 8. Référents FabTrack et Annuaire
+
+### R17 — Les référents FabTrack existants sont rapprochés par lot avec le moteur existant
+
+- **Date** : 2026-12-23
+- **Règle** : Tous les référents déjà en base FabTrack sont rapprochés en une fois avec le moteur existant : normalisation `* _ @ #` et ponctuation ignorés, comparaison nom + prénom, rôle compatible. Une fiche active unique donne un lien automatique ; une homonymie ou un rôle divergent reste 🟡 à confirmer.
+- **Raison** : Les référents saisis en texte libre avant la règle `fabtrack.referents` doivent retrouver leur fiche Annuaire sans attendre une action manuelle référent par référent.
+- **Exemples** : `Paul DURAND` ou `Paul* DURAND@#` (type Professeur) trouve la fiche active unique Enseignant → ✅ ; deux `Claire MARTIN` actives → 🟡 ; `Nadia GARCIA` (Professeure locale, fiche Personnel) → 🟡 rôle divergent.
+- **Comportement** : Rapprochement automatique au démarrage dès que FabHome répond, tableau de correspondance et snapshot locaux regénérés, liens mémorisés dans `referents.annuaire_id` pour les fiches actives reliées. Aucune donnée n'est modifiée si l'Annuaire est injoignable.
+- **État** : Appliqué dans FabTrack (`referents_annuaire.synchroniser`, appelé à la première lecture des références et à l'ouverture de `/correspondance-annuaire`).
+
+### R18 — Un référent sans fiche reste affiché « à rattacher », aucune fiche n'est jamais créée
+
+- **Date** : 2026-12-23
+- **Règle** : Un référent sans fiche Annuaire garde son nom et son identifiant local, avec la pastille ❌ « À rattacher » cliquable vers `/correspondance-annuaire?cle=referent:<id>`. FabTrack ne crée jamais de fiche dans l'Annuaire et n'invente jamais de personne ; pour ajouter une personne absente, on l'ajoute d'abord dans FabHome → Annuaire.
+- **Raison** : L'Annuaire reste le seul référentiel humain ; l'historique des missions et le nom figé au moment du choix doivent rester lisibles sans disparition ni doublon.
+- **Exemples** : Un référent `Personne ABSENTE` sans fiche reste ❌ avec son nom et ouvre l'écran de correspondance sur sa ligne ; l'écran de correspondance rappelle d'ajouter la fiche dans FabHome → Annuaire puis de régénérer.
+- **Comportement** : `non_rattache` → ❌ (lien vers la correspondance) ; `a_verifier` ou archive → 🟡 ; jamais de création automatique ; bouton d'ajout local retiré du formulaire de saisie.
+- **État** : Appliqué dans FabTrack (pastilles, écran de correspondance, suppression de `addNewReferent`).
+
+### R19 — Le champ Référent choisit une fiche de l'Annuaire selon la règle `fabtrack.referents`
+
+- **Date** : 2026-12-23
+- **Règle** : En saisie, modification et filtre Statistiques, le référent se choisit dans la liste de la règle `fabtrack.referents` (aujourd'hui les enseignants actifs de l'Annuaire), avec recherche par nom et classe. Le choix stocke l'identifiant stable `h-XXXX`, le nom figé au moment du choix et l'ancien identifiant local `referents.id` quand un lien existe. Le texte libre n'est accepté que si la case `texte_libre` de la règle est cochée.
+- **Raison** : Une seule source pour les référents, réglable depuis FabHome sans changer le code, tout en gardant l'historique local valable.
+- **Exemples** : Un enseignant de la fiche `h-4001` est enregistré avec `fiche_id = h-4001` et le nom figé ; si la règle passe à tout l'Annuaire ou au type Personnel, la liste proposée change ; si `texte_libre = oui`, un nom libre est accepté sans casser les liens existants.
+- **Comportement** : Liste filtrée par la règle avec repli sur les défauts puis sur les référents locaux ; fiche hors règle refusée ; choix simple ou multiple respecté ; préparateur principal, préparateur supplémentaire, barre « Je suis… » et comptes de poste inchangés.
+- **État** : Appliqué dans FabTrack (`annuaire_personnes.choix_referents` / `resoudre_referents`, saisie, historique, statistiques).
+
 ## Cas en attente de décision
 
 Chiffres relevés le **2026-12-23** sur la bêta, en lecture seule, avec le

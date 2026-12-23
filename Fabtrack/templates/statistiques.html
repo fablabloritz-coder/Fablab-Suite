@@ -76,7 +76,8 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label small fw-bold mb-1">Référent</label>
-                <select id="exportFilterReferent" class="form-select form-select-sm">
+                <select id="exportFilterReferent" class="form-select form-select-sm"
+                        title="Liste des enseignants de l'Annuaire (règle fabtrack.referents)">
                     <option value="">Tous les référents</option>
                 </select>
             </div>
@@ -528,8 +529,14 @@ async function onReferenceDataLoaded() {
     });
     // Populate export CSV filters
     const refSel = document.getElementById('exportFilterReferent');
-    REF_DATA.referents.forEach(r => {
-        refSel.innerHTML += `<option value="${r.id}">${r.nom}</option>`;
+    (PERSONNES_REFERENTS || []).forEach(r => {
+        const option = document.createElement('option');
+        option.value = r.fiche_id || r.referent_id || '';
+        const details = [];
+        if (r.classe) details.push(r.classe);
+        if (r.type_libelle) details.push(r.type_libelle);
+        option.textContent = r.nom + (details.length ? ' — ' + details.join(' · ') : '');
+        refSel.appendChild(option);
     });
     const claSel = document.getElementById('exportFilterClasse');
     REF_DATA.classes.forEach(cl => {

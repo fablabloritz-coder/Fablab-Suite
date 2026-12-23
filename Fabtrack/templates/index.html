@@ -46,18 +46,13 @@
             <div class="col-md-6">
                 <label class="form-label"><i class="bi bi-person-badge me-1"></i> Référent(s)</label>
                 <div id="referent_lookup" class="lookup-field">
-                    <div class="input-group">
-                        <input type="text" id="referent_search" class="form-control"
-                               placeholder="Tapez pour filtrer..." autocomplete="off">
-                        <button type="button" class="btn btn-outline-secondary" onclick="addNewReferent()" title="Ajouter un référent">
-                            <i class="bi bi-plus-lg"></i>
-                        </button>
-                    </div>
+                    <input type="text" id="referent_search" class="form-control"
+                           placeholder="Rechercher un enseignant (nom ou classe)…" autocomplete="off">
                     <div id="referent_suggestions" class="lookup-suggestions" style="display:none"></div>
                 </div>
                 <input type="hidden" id="referent_ids" value="" data-draft-keep>
                 <div id="referent_selected" class="d-flex flex-wrap gap-2 mt-2"></div>
-                <div class="form-text">Vous pouvez associer plusieurs référents à une même saisie.</div>
+                <div class="form-text" id="referent_hint">Vous pouvez associer plusieurs référents à une même saisie. La personne n'est pas dans la liste ? Ajoutez-la d'abord dans FabHome → Annuaire.</div>
             </div>
         </div>
         <div class="row g-3 mt-1">
@@ -142,7 +137,7 @@ let actionCounter = 0;   // auto-increment id for actions
 let actionUnits = {};     // per-action decoupe unit
 let classeChoices = [];
 let referentChoices = [];
-let selectedReferentIds = [];
+let selectedReferents = [];
 let extraPreparateurs = [];
 
 function _escPrep(texte) {
@@ -412,16 +407,37 @@ function restoreActionDraft() {
 
 function syncReferentHidden() {
     const hidden = document.getElementById('referent_ids');
-    if (hidden) hidden.value = selectedReferentIds.join(',');
+    if (hidden) hidden.value = selectedReferents.length
+        ? JSON.stringify(selectedReferents.map(r => r.key))
+        : '';
 }
 
 function syncReferentsFromHidden() {
     const hidden = document.getElementById('referent_ids');
     if (!hidden) return;
-    const ids = String(hidden.value || '').split(',')
-        .map(v => parseInt(v, 10))
-        .filter(id => id && referentChoices.some(choice => parseInt(choice.id, 10) === id));
-    selectedReferentIds = Array.from(new Set(ids));
+    const raw = String(hidden.value || '').trim();
+    let keys = [];
+    if (raw.startsWith('[')) {
+        try { keys = JSON.parse(raw); } catch (e) { keys = []; }
+    } else if (raw) {
+        keys = raw.split(',');
+    }
+    selectedReferents = (Array.isArray(keys) ? keys : [])
+        .map(key => {
+            const k = String(key || '').trim();
+            const trouve = referentChoices.find(choice => choice.key === k);
+            if (trouve) return trouve;
+            if (k.startsWith('libre:')) {
+                const nom = k.slice(6).trim();
+                return nom ? { key: k, nom: nom, fiche_id: '', libre: true, matchKeys: [normalizeLookup(nom)] } : null;
+            }
+            if (/^\d+$/.test(k)) {
+                const local = referentChoices.find(choice => choice.key === 'referent:' + k);
+                return local || null;
+            }
+            return null;
+        })
+        .filter(Boolean);
     renderSelectedReferents();
 }
 
@@ -446,22 +462,42 @@ function populateGlobalSelects() {
         };
     });
 
-    referentChoices = (REF_DATA.referents || []).map(r => {
+    referentChoices = (PERSONNES_REFERENTS || []).map(r => {
+        const key = r.key || (r.fiche_id ? 'fiche:' + r.fiche_id : (r.referent_id ? 'referent:' + r.referent_id : ''));
         const display = formatReferentDisplay(r);
         return {
-            id: r.id,
-            display,
+            key: key,
+            fiche_id: r.fiche_id || '',
+            referent_id: r.referent_id || '',
+            nom: r.nom || display,
+            classe: r.classe || '',
+            type_libelle: r.type_libelle || '',
+            local: Boolean(r.local),
+            display: display,
             matchKeys: [...new Set([
                 normalizeLookup(display),
-                normalizeLookup(r.nom),
-                normalizeLookup(`${r.nom} ${r.categorie || ''}`),
+                normalizeLookup(r.nom || ''),
+                normalizeLookup(r.classe || ''),
+                normalizeLookup(`${r.nom || ''} ${r.classe || ''}`),
+                normalizeLookup(`${r.nom || ''} ${r.type_libelle || ''}`),
             ].filter(Boolean))],
         };
-    });
+    }).filter(choice => choice.key && choice.display);
 
     syncGlobalLookupHidden('classe_search', 'classe_id', classeChoices);
     hideLookupSuggestions('classe_suggestions');
     hideLookupSuggestions('referent_suggestions');
+    const hint = document.getElementById('referent_hint');
+    if (hint) {
+        const multiple = REGLE_REFERENTS.choix_multiple !== false;
+        const libre = Boolean(REGLE_REFERENTS.texte_libre);
+        hint.textContent = (multiple
+            ? 'Vous pouvez associer plusieurs référents à une même saisie.'
+            : 'Un seul référent pour une saisie.') +
+            (libre
+                ? ' Vous pouvez aussi saisir un nom libre.'
+                : ' La personne n\'est pas dans la liste ? Ajoutez-la d\'abord dans FabHome → Annuaire.');
+    }
     syncReferentsFromHidden();
 }
 
@@ -476,8 +512,11 @@ function normalizeLookup(value) {
 }
 
 function formatReferentDisplay(ref) {
-    const cat = ref.categorie ? ` (${ref.categorie})` : '';
-    return `${ref.nom}${cat}`;
+    const details = [];
+    if (ref.classe) details.push(ref.classe);
+    if (ref.type_libelle) details.push(ref.type_libelle);
+    else if (ref.categorie) details.push(ref.categorie);
+    return `${ref.nom || ''}${details.length ? ' — ' + details.join(' · ') : ''}`;
 }
 
 function resolveChoiceId(rawValue, choices) {
@@ -523,47 +562,65 @@ function hideLookupSuggestions(suggestionsId) {
     box.style.display = 'none';
 }
 
-function getReferentChoiceById(idValue) {
-    const numericId = parseInt(idValue, 10);
-    return referentChoices.find(choice => parseInt(choice.id, 10) === numericId) || null;
+function getReferentChoiceByKey(keyValue) {
+    return referentChoices.find(choice => choice.key === String(keyValue)) || null;
 }
 
 function renderSelectedReferents() {
     const container = document.getElementById('referent_selected');
     if (!container) return;
 
-    if (!selectedReferentIds.length) {
+    if (!selectedReferents.length) {
         container.innerHTML = '<span class="text-muted small">Aucun référent sélectionné</span>';
         return;
     }
 
-    container.innerHTML = selectedReferentIds.map(id => {
-        const choice = getReferentChoiceById(id);
-        const label = choice ? choice.display : `Référent #${id}`;
-        return `<span class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center gap-2 px-3 py-2">
+    container.innerHTML = selectedReferents.map(ref => {
+        const choice = getReferentChoiceByKey(ref.key);
+        const label = choice ? choice.display : (ref.nom || ref.key);
+        return `<span class="badge rounded-pill text-bg-secondary referent-chip d-inline-flex align-items-center gap-2 px-3 py-2" data-key="${escHtml(ref.key)}">
             <span>${escHtml(label)}</span>
-            <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Retirer" onclick="removeReferentSelection(${id})"></button>
+            <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Retirer" onclick="removeReferentSelection(this.closest('.referent-chip').dataset.key)"></button>
         </span>`;
     }).join('');
 }
 
 function addReferentSelection(choice) {
-    const id = parseInt(choice.id, 10);
-    if (!id || selectedReferentIds.includes(id)) {
+    if (!choice || !choice.key) {
         document.getElementById('referent_search').value = '';
         hideLookupSuggestions('referent_suggestions');
         return;
     }
-    selectedReferentIds.push(id);
+    if (REGLE_REFERENTS.choix_multiple === false) {
+        selectedReferents = [choice];
+    } else if (!selectedReferents.some(ref => ref.key === choice.key)) {
+        selectedReferents.push(choice);
+    }
     syncReferentHidden();
     document.getElementById('referent_search').value = '';
     hideLookupSuggestions('referent_suggestions');
     renderSelectedReferents();
 }
 
-function removeReferentSelection(idValue) {
-    const numericId = parseInt(idValue, 10);
-    selectedReferentIds = selectedReferentIds.filter(id => id !== numericId);
+function addLibreReferent(nomBrut) {
+    const nom = String(nomBrut || '').trim();
+    if (!nom) return;
+    addReferentSelection({
+        key: 'libre:' + nom,
+        nom: nom,
+        fiche_id: '',
+        referent_id: '',
+        classe: '',
+        type_libelle: 'Saisie libre',
+        local: false,
+        libre: true,
+        display: nom + ' — Saisie libre',
+        matchKeys: [normalizeLookup(nom)],
+    });
+}
+
+function removeReferentSelection(keyValue) {
+    selectedReferents = selectedReferents.filter(ref => ref.key !== String(keyValue));
     syncReferentHidden();
     renderSelectedReferents();
 }
@@ -653,8 +710,9 @@ function renderReferentSuggestions() {
     if (!input || !box) return;
 
     const matches = filterLookupChoices(input.value, referentChoices)
-        .filter(choice => !selectedReferentIds.includes(parseInt(choice.id, 10)));
-    if (!matches.length) {
+        .filter(choice => !selectedReferents.some(ref => ref.key === choice.key));
+    const saisie = (input.value || '').trim();
+    if (!matches.length && !(saisie && REGLE_REFERENTS.texte_libre)) {
         hideLookupSuggestions('referent_suggestions');
         return;
     }
@@ -671,6 +729,17 @@ function renderReferentSuggestions() {
         });
         box.appendChild(item);
     });
+    if (saisie && REGLE_REFERENTS.texte_libre) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'lookup-suggestion-item';
+        item.textContent = `Utiliser le nom libre « ${saisie} »`;
+        item.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            addLibreReferent(saisie);
+        });
+        box.appendChild(item);
+    }
     box.style.display = 'block';
 }
 
@@ -1095,26 +1164,6 @@ function parseSurfaceValue(raw) {
     return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/* ---------- Add referent on the fly ---------- */
-async function addNewReferent() {
-    const nom = prompt('Nom du référent à ajouter :');
-    if (!nom || !nom.trim()) return;
-    const res = await fetch('/api/referents', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({nom: nom.trim()})
-    });
-    const data = await res.json();
-    if (data.success && data.id) {
-        REF_DATA.referents.push({id: data.id, nom: nom.trim(), categorie: '', actif: 1});
-        REF_DATA.referents.sort((a, b) => a.nom.localeCompare(b.nom));
-        populateGlobalSelects();
-        const created = getReferentChoiceById(data.id);
-        if (created) addReferentSelection(created);
-        showToast(`Référent "${nom.trim()}" ajouté`);
-    }
-}
-
 /* ========== SUBMIT ========== */
 async function submitForm() {
     await doSubmit(false);
@@ -1192,7 +1241,11 @@ async function doSubmit(andNew) {
         preparateur_fiche_id: personne.fiche_id || '',
         preparateurs_supplementaires: extraPreparateurs.map(p => p.fiche_id).filter(Boolean),
         classe_id: parseInt(document.getElementById('classe_id').value) || null,
-        referent_ids: selectedReferentIds.slice(),
+        referent_choix: selectedReferents.map(ref => ref.key),
+        referent_ids: selectedReferents
+            .filter(ref => ref.referent_id)
+            .map(ref => parseInt(ref.referent_id, 10))
+            .filter(Number.isInteger),
         projet_nom: document.getElementById('projet_nom').value || '',
         projet_personnel: document.getElementById('projet_personnel').checked ? 1 : 0,
         actions: actions
@@ -1278,7 +1331,7 @@ function resetForm() {
     document.getElementById('classe_search').value = '';
     document.getElementById('referent_search').value = '';
     document.getElementById('classe_id').value = '';
-    selectedReferentIds = [];
+    selectedReferents = [];
     syncReferentHidden();
     renderSelectedReferents();
     extraPreparateurs = [];

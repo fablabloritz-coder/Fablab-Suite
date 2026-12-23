@@ -59,10 +59,16 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   `enseignant`, `lecteur`, …). Plusieurs codes = choix multiple de profils.
 - Les codes sont comparés sans tenir compte de la casse.
 - `choix_multiple` et `texte_libre` décrivent le comportement attendu du
-  champ côté app ; ils sont enregistrés et exposés dans l'écran. Pour le
-  moment, FabTrack n'utilise que `source` pour filtrer la liste du
-  préparateur supplémentaire (les autres champs restent à brancher dans les
-  étapes suivantes du chantier).
+  champ côté app ; ils sont enregistrés et exposés dans l'écran.
+- FabTrack lit maintenant `fabtrack.referents` dans ce tableau : la liste du
+  champ **Référent(s)** (saisie, modification, filtre Statistiques et
+  correspondance) vient de la règle, avec recherche par nom et classe dans
+  l'Annuaire. `choix_multiple` impose choix simple ou multiple et
+  `texte_libre` autorise (ou non) la saisie d'un nom libre. Si la case texte
+  libre est décochée, un référent absent doit d'abord être ajouté dans
+  **FabHome → Annuaire** ; FabTrack ne crée jamais de fiche.
+- Le préparateur supplémentaire utilise `source` pour filtrer sa liste ;
+  les autres champs PretGo restent à brancher dans les étapes suivantes.
 
 ## Champs connus et valeurs par défaut
 
@@ -147,6 +153,7 @@ préparateurs locaux actifs non génériques. Le préparateur principal
    Si le champ doit être prérempli avec un autre choix, modifier seulement le
    JSON avant la migration ; une base déjà migrée garde son choix existant.
 4. Dans l'application, remplacer la liste codée en dur par :
+
 
    ```python
    regle = annuaire_champs.regle_champ("monapp.mon_champ")

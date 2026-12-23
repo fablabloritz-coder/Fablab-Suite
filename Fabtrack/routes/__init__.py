@@ -176,10 +176,19 @@ def register_blueprints(app):
                             annuaire_personnes.choix_personnes_supplementaires()
                         )
                     )
+                if (has_request_context()
+                        and request.endpoint in (
+                            "pages.index", "pages.historique", "pages.statistiques"
+                        )):
+                    contexte.update(annuaire_personnes.contexte_referents())
             except Exception:
                 logger.exception("Liste des personnes de l'Annuaire indisponible")
                 contexte["personnes"] = []
                 contexte["personnes_supplementaires"] = []
+                contexte.setdefault("personnes_referents", [])
+                contexte.setdefault("regle_referents", {
+                    "choix_multiple": True, "texte_libre": False,
+                })
             try:
                 import poste_personne
                 comptoir = poste_personne.contexte_comptoir()

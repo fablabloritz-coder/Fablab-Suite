@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 import csv, io
 import logging
 import math
+import re
 from stock_logic import (
     consumed_quantity_for_unit,
     stock_warning_for_missing_article,
@@ -195,36 +196,114 @@ def _normalize_referent_ids(raw_value):
     return result
 
 
-def _resolve_referent_links(db, raw_value):
-    referent_ids = _normalize_referent_ids(raw_value)
-    if not referent_ids:
-        return []
+def _choix_referents_payload(payload):
+    """Extrait le choix référent du payload (nouveau format ou ancien)."""
+    data = payload or {}
+    if 'referent_choix' in data and data.get('referent_choix') is not None:
+        return data.get('referent_choix')
+    if any(data.get(k) not in (None, '', []) for k in ('referent_fiches', 'referent_libres')):
+        tokens = []
+        for key in ('referent_fiches', 'referent_libres', 'referent_ids'):
+            brut = data.get(key)
+            if brut in (None, '', []):
+                continue
+            valeurs = brut if isinstance(brut, (list, tuple)) else [brut]
+            for valeur in valeurs:
+                texte = str(valeur or '').strip()
+                if not texte:
+                    continue
+                if key == 'referent_libres':
+                    tokens.append({'libre': True, 'nom': texte})
+                elif key == 'referent_fiches':
+                    tokens.append({'fiche_id': texte})
+                else:
+                    tokens.append(texte)
+        return tokens
+    return data.get('referent_ids', data.get('referent_id'))
 
-    placeholders = ','.join(['?'] * len(referent_ids))
+
+def _resolve_referent_links(db, raw_value, liens_existants=None):
+    """Résout les référents (fiches Annuaire, locaux, ou texte libre autorisé)."""
+    return annuaire_personnes.resoudre_referents(
+        raw_value, db=db, liens_existants=liens_existants
+    )
+
+
+def _liens_referents_existants(db, consommation_id):
     rows = db.execute(
-        f'SELECT id, nom FROM referents WHERE id IN ({placeholders})',
-        referent_ids,
+        '''
+        SELECT referent_id, fiche_id, nom_referent
+        FROM consommation_referents
+        WHERE consommation_id=?
+        ORDER BY ordre ASC
+        ''',
+        (consommation_id,),
     ).fetchall()
-    names_by_id = {int(row['id']): row['nom'] for row in rows}
-
-    links = []
-    for referent_id in referent_ids:
-        name = names_by_id.get(referent_id, '').strip()
-        if name:
-            links.append({'id': referent_id, 'nom': name})
-    return links
+    liens = [
+        {
+            'referent_id': row['referent_id'],
+            'fiche_id': str(row['fiche_id'] or ''),
+            'nom': str(row['nom_referent'] or ''),
+        }
+        for row in rows
+    ]
+    if not liens:
+        conso = db.execute(
+            'SELECT referent_id, referent_fiche_id, nom_referent FROM consommations WHERE id=?',
+            (consommation_id,),
+        ).fetchone()
+        if conso and (conso['referent_id'] or conso['referent_fiche_id']):
+            liens.append({
+                'referent_id': conso['referent_id'],
+                'fiche_id': str(conso['referent_fiche_id'] or ''),
+                'nom': str(conso['nom_referent'] or ''),
+            })
+    return liens
 
 
 def _replace_consumption_referents(db, consommation_id, referent_links):
     db.execute('DELETE FROM consommation_referents WHERE consommation_id=?', (consommation_id,))
     for index, link in enumerate(referent_links):
+        referent_id = link.get('referent_id', link.get('id'))
         db.execute(
             '''
-            INSERT INTO consommation_referents (consommation_id, ordre, referent_id, nom_referent)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO consommation_referents
+                (consommation_id, ordre, referent_id, fiche_id, nom_referent)
+            VALUES (?, ?, ?, ?, ?)
             ''',
-            (consommation_id, index, link['id'], link['nom']),
+            (
+                consommation_id, index, referent_id,
+                str(link.get('fiche_id') or ''), link.get('nom') or '',
+            ),
         )
+
+
+def _filtre_referent_sql(valeur, alias='c'):
+    """Clause SQL de filtre par référent : id local ou fiche stable h-XXXX."""
+    brut = str(valeur or '').strip()
+    if not brut:
+        return '', []
+    if re.match(r'^h-\d{4,}$', brut):
+        clause = (
+            f' AND ({alias}.referent_fiche_id = ?'
+            f' OR EXISTS (SELECT 1 FROM consommation_referents crf'
+            f' WHERE crf.consommation_id = {alias}.id AND crf.fiche_id = ?)'
+            f' OR {alias}.referent_id IN (SELECT id FROM referents WHERE annuaire_id = ?)'
+            f' OR EXISTS (SELECT 1 FROM consommation_referents crf2'
+            f' JOIN referents r2 ON r2.id = crf2.referent_id'
+            f' WHERE crf2.consommation_id = {alias}.id AND r2.annuaire_id = ?))'
+        )
+        return clause, [brut, brut, brut, brut]
+    try:
+        ref_val = int(brut)
+    except (TypeError, ValueError):
+        return '', []
+    clause = (
+        f' AND ({alias}.referent_id = ?'
+        f' OR EXISTS (SELECT 1 FROM consommation_referents crf'
+        f' WHERE crf.consommation_id = {alias}.id AND crf.referent_id = ?))'
+    )
+    return clause, [ref_val, ref_val]
 
 
 def _get_type_row(db, type_activite_id):
@@ -325,14 +404,14 @@ def _serialize_consumption_detail(db, consommation_id):
                    NULLIF((
                        SELECT GROUP_CONCAT(ref_names.nom, ' | ')
                        FROM (
-                           SELECT COALESCE(r2.nom, cr.nom_referent) AS nom
+                           SELECT COALESCE(NULLIF(cr.nom_referent, ''), r2.nom) AS nom
                            FROM consommation_referents cr
                            LEFT JOIN referents r2 ON r2.id = cr.referent_id
                            WHERE cr.consommation_id = c.id
                            ORDER BY cr.ordre ASC
                        ) AS ref_names
                    ), ''),
-                   COALESCE(r.nom, c.nom_referent)
+                   COALESCE(NULLIF(c.nom_referent, ''), r.nom)
                ) as referent_nom,
                r.categorie as referent_categorie,
                COALESCE(mat.nom, c.nom_materiau) as materiau_nom,
@@ -355,16 +434,40 @@ def _serialize_consumption_detail(db, consommation_id):
     payload = dict(row)
     referent_rows = db.execute(
         '''
-        SELECT referent_id
+        SELECT referent_id, fiche_id, nom_referent
         FROM consommation_referents
         WHERE consommation_id=?
         ORDER BY ordre ASC
         ''',
         (consommation_id,),
     ).fetchall()
-    payload['referent_ids'] = [int(ref['referent_id']) for ref in referent_rows if ref['referent_id']]
-    if not payload['referent_ids'] and payload.get('referent_id'):
-        payload['referent_ids'] = [int(payload['referent_id'])]
+    liens = []
+    for ref in referent_rows:
+        rid = int(ref['referent_id']) if ref['referent_id'] else None
+        nom = str(ref['nom_referent'] or '').strip()
+        if not nom and rid:
+            ligne_nom = db.execute(
+                'SELECT nom FROM referents WHERE id=?', (rid,)
+            ).fetchone()
+            nom = str(ligne_nom['nom'] or '').strip() if ligne_nom else ''
+        liens.append({
+            'referent_id': rid,
+            'id': rid,
+            'fiche_id': str(ref['fiche_id'] or '').strip(),
+            'nom': nom,
+        })
+    if not liens and (payload.get('referent_id') or payload.get('referent_fiche_id')):
+        rid = int(payload['referent_id']) if payload.get('referent_id') else None
+        liens.append({
+            'referent_id': rid,
+            'id': rid,
+            'fiche_id': str(payload.get('referent_fiche_id') or '').strip(),
+            'nom': str(payload.get('nom_referent') or '').strip(),
+        })
+    payload['referent_ids'] = [l['referent_id'] for l in liens if l.get('referent_id')]
+    payload['referent_fiches'] = [l['fiche_id'] for l in liens if l.get('fiche_id')]
+    payload['referent_fiche_id'] = liens[0]['fiche_id'] if liens else str(payload.get('referent_fiche_id') or '')
+    payload['referent_liens'] = liens
     extras = _extras_par_consommation(db, [consommation_id]).get(consommation_id, [])
     payload['preparateurs_supplementaires'] = extras
     payload['preparateurs_supplementaires_noms'] = [
@@ -944,14 +1047,14 @@ def api_get_consommations():
                        NULLIF((
                            SELECT GROUP_CONCAT(ref_names.nom, ' | ')
                            FROM (
-                               SELECT COALESCE(r2.nom, cr.nom_referent) AS nom
+                               SELECT COALESCE(NULLIF(cr.nom_referent, ''), r2.nom) AS nom
                                FROM consommation_referents cr
                                LEFT JOIN referents r2 ON r2.id = cr.referent_id
                                WHERE cr.consommation_id = c.id
                                ORDER BY cr.ordre ASC
                            ) AS ref_names
                        ), ''),
-                       COALESCE(r.nom, c.nom_referent)
+                       COALESCE(NULLIF(c.nom_referent, ''), r.nom)
                    ) as referent_nom,
                    r.categorie as referent_categorie,
                      COALESCE(mat.nom, c.nom_materiau) as materiau_nom,
@@ -982,11 +1085,11 @@ def api_get_consommations():
                 count_q += f' AND {col} ?'; cp.append(cast(val))
 
         if referent_id:
-            ref_val = int(referent_id)
-            query += ' AND (c.referent_id = ? OR EXISTS (SELECT 1 FROM consommation_referents crf WHERE crf.consommation_id = c.id AND crf.referent_id = ?))'
-            params.extend([ref_val, ref_val])
-            count_q += ' AND (c.referent_id = ? OR EXISTS (SELECT 1 FROM consommation_referents crf WHERE crf.consommation_id = c.id AND crf.referent_id = ?))'
-            cp.extend([ref_val, ref_val])
+            clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
+            query += clause_ref
+            params.extend(valeurs_ref)
+            count_q += clause_ref
+            cp.extend(valeurs_ref)
 
         if q:
             query   += ' AND c.projet_nom LIKE ?'; params.append(f'%{q}%')
@@ -1065,7 +1168,12 @@ def api_create_consommation():
                     'Une saisie identique a déjà été enregistrée il y a moins de deux minutes.',
                 )
 
-        referent_links = _resolve_referent_links(db, payload.get('referent_ids', payload.get('referent_id')))
+        referent_links, erreur_referents = _resolve_referent_links(
+            db, _choix_referents_payload(payload)
+        )
+        if erreur_referents:
+            db.rollback()
+            return jsonify({'success': False, 'error': erreur_referents}), 400
         primary_referent = referent_links[0] if referent_links else None
 
         nom_prep = principal.get('nom') or _resolve_nom(db, 'preparateurs', payload.get('preparateur_id'))
@@ -1078,7 +1186,7 @@ def api_create_consommation():
         cur = db.execute('''
             INSERT INTO consommations (
                 date_saisie, preparateur_id, preparateur_fiche_id, type_activite_id, machine_id,
-                classe_id, referent_id, materiau_id,
+                classe_id, referent_id, referent_fiche_id, materiau_id,
                 nom_preparateur, nom_type_activite, nom_machine, nom_classe, nom_referent, nom_materiau,
                 quantite, unite,
                 poids_grammes, longueur_mm, largeur_mm, surface_m2, epaisseur,
@@ -1086,13 +1194,14 @@ def api_create_consommation():
                 nb_feuilles_plastique, type_feuille, commentaire,
                 impression_couleur, projet_nom, projet_personnel,
                 identite_cle, identite_nom, poste_id, poste_nom
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ''', (
             payload.get('date_saisie', datetime.now().strftime('%Y-%m-%d %H:%M')),
             payload.get('preparateur_id'), payload.get('preparateur_fiche_id') or '',
             payload.get('type_activite_id'),
             payload.get('machine_id') or None, payload.get('classe_id') or None,
-            primary_referent['id'] if primary_referent else None,
+            (primary_referent.get('referent_id') if primary_referent else None),
+            (primary_referent.get('fiche_id') if primary_referent else '') or '',
             payload.get('materiau_id') or None,
             nom_prep, nom_type, nom_mach, nom_cls, (primary_referent['nom'] if primary_referent else ''), nom_mat,
             payload.get('quantite') or 0, payload.get('unite',''),
@@ -1146,6 +1255,9 @@ def api_create_consommation_batch():
         'preparateur_id': data.get('preparateur_id'),
         'classe_id': data.get('classe_id'),
         'referent_ids': data.get('referent_ids', data.get('referent_id')),
+        'referent_choix': data.get('referent_choix'),
+        'referent_fiches': data.get('referent_fiches'),
+        'referent_libres': data.get('referent_libres'),
         'projet_nom': data.get('projet_nom', ''),
         'projet_personnel': _to_bool_int(data.get('projet_personnel', 0)),
         'confirmer_doublon': _to_bool_int(data.get('confirmer_doublon', 0)),
@@ -1167,7 +1279,12 @@ def api_create_consommation_batch():
         common['preparateur_fiche_id'] = principal.get('fiche_id') or ''
         nom_prep = principal.get('nom') or _resolve_nom(db, 'preparateurs', common['preparateur_id'])
         nom_cls  = _resolve_nom(db, 'classes', common['classe_id'])
-        referent_links = _resolve_referent_links(db, common['referent_ids'])
+        referent_links, erreur_referents = _resolve_referent_links(
+            db, _choix_referents_payload(common)
+        )
+        if erreur_referents:
+            db.rollback()
+            return jsonify({'success': False, 'error': erreur_referents}), 400
         primary_referent = referent_links[0] if referent_links else None
 
         for index, action in enumerate(actions, start=1):
@@ -1212,7 +1329,7 @@ def api_create_consommation_batch():
             cur = db.execute('''
                 INSERT INTO consommations (
                     date_saisie, preparateur_id, preparateur_fiche_id, type_activite_id, machine_id,
-                    classe_id, referent_id, materiau_id,
+                    classe_id, referent_id, referent_fiche_id, materiau_id,
                     nom_preparateur, nom_type_activite, nom_machine, nom_classe, nom_referent, nom_materiau,
                     quantite, unite,
                     poids_grammes, longueur_mm, largeur_mm, surface_m2, epaisseur,
@@ -1220,12 +1337,14 @@ def api_create_consommation_batch():
                     nb_feuilles_plastique, type_feuille, commentaire,
                     impression_couleur, projet_nom, projet_personnel,
                     identite_cle, identite_nom, poste_id, poste_nom
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ''', (
                 common['date_saisie'], common['preparateur_id'],
                 common.get('preparateur_fiche_id') or '',
                 action_payload.get('type_activite_id'), action_payload.get('machine_id') or None,
-                common.get('classe_id') or None, (primary_referent['id'] if primary_referent else None),
+                common.get('classe_id') or None,
+                (primary_referent.get('referent_id') if primary_referent else None),
+                (primary_referent.get('fiche_id') if primary_referent else '') or '',
                 action_payload.get('materiau_id') or None,
                 nom_prep, nom_type, nom_mach, nom_cls, (primary_referent['nom'] if primary_referent else ''), nom_mat,
                 action_payload.get('quantite') or 0, action_payload.get('unite', ''),
@@ -1408,7 +1527,23 @@ def api_update_consommation(id):
 
         surface = _surface_from_action(payload)
         payload = _with_surface(payload, surface)
-        referent_links = _resolve_referent_links(db, payload.get('referent_ids', payload.get('referent_id')))
+        modifie_referents = any(
+            k in payload for k in (
+                'referent_choix', 'referent_ids', 'referent_id',
+                'referent_fiches', 'referent_libres',
+            )
+        )
+        existants_ref = _liens_referents_existants(db, id)
+        if modifie_referents:
+            referent_links, erreur_referents = _resolve_referent_links(
+                db, _choix_referents_payload(payload),
+                liens_existants=existants_ref,
+            )
+            if erreur_referents:
+                db.rollback()
+                return jsonify({'success': False, 'error': erreur_referents}), 400
+        else:
+            referent_links = existants_ref
         primary_referent = referent_links[0] if referent_links else None
 
         nom_prep = principal.get('nom') or _resolve_nom(db, 'preparateurs', payload.get('preparateur_id'))
@@ -1421,7 +1556,7 @@ def api_update_consommation(id):
         db.execute('''
             UPDATE consommations SET
                 date_saisie=?, preparateur_id=?, preparateur_fiche_id=?, type_activite_id=?, machine_id=?,
-                classe_id=?, referent_id=?, materiau_id=?,
+                classe_id=?, referent_id=?, referent_fiche_id=?, materiau_id=?,
                 nom_preparateur=?, nom_type_activite=?, nom_machine=?, nom_classe=?, nom_referent=?, nom_materiau=?,
                 quantite=?, unite=?,
                 poids_grammes=?, longueur_mm=?, largeur_mm=?, surface_m2=?, epaisseur=?,
@@ -1437,7 +1572,9 @@ def api_update_consommation(id):
             payload.get('date_saisie'), payload.get('preparateur_id'),
             payload.get('preparateur_fiche_id') or '',
             payload.get('type_activite_id'), payload.get('machine_id') or None,
-            payload.get('classe_id') or None, (primary_referent['id'] if primary_referent else None),
+            payload.get('classe_id') or None,
+            (primary_referent.get('referent_id') if primary_referent else None),
+            (primary_referent.get('fiche_id') if primary_referent else '') or '',
             payload.get('materiau_id') or None,
             nom_prep, nom_type, nom_mach, nom_cls, (primary_referent['nom'] if primary_referent else ''), nom_mat,
             payload.get('quantite') or 0, payload.get('unite',''),
@@ -1454,7 +1591,8 @@ def api_update_consommation(id):
             trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom'],
             id,
         ))
-        _replace_consumption_referents(db, id, referent_links)
+        if modifie_referents:
+            _replace_consumption_referents(db, id, referent_links)
         if modifies_extras:
             _replace_consumption_preparateurs(db, id, extras)
         warnings_stock = []
@@ -1484,9 +1622,9 @@ def _stats_summary_payload(db, date_debut='', date_fin='', referent_id='', class
     if dd: w+=' AND c.date_saisie >= ?'; p.append(dd)
     if df: w+=' AND c.date_saisie <= ?'; p.append(df + ' 23:59:59' if len(df) == 10 else df)
     if referent_id:
-        ref_val = int(referent_id)
-        w += ' AND (c.referent_id = ? OR EXISTS (SELECT 1 FROM consommation_referents crf WHERE crf.consommation_id = c.id AND crf.referent_id = ?))'
-        p.extend([ref_val, ref_val])
+        clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
+        w += clause_ref
+        p.extend(valeurs_ref)
     if classe_id: w += ' AND c.classe_id = ?'; p.append(int(classe_id))
     if q: w += ' AND c.projet_nom LIKE ?'; p.append(f'%{q}%')
 
@@ -1674,10 +1812,9 @@ def _iter_depassements_periode(db, date_debut='', date_fin='', referent_id='',
         where += ' AND c.date_saisie <= ?'
         params.append(date_fin + ' 23:59:59' if len(date_fin) == 10 else date_fin)
     if referent_id:
-        ref_val = int(referent_id)
-        where += (' AND (c.referent_id = ? OR EXISTS (SELECT 1 FROM consommation_referents crf '
-                  'WHERE crf.consommation_id = c.id AND crf.referent_id = ?))')
-        params.extend([ref_val, ref_val])
+        clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
+        where += clause_ref
+        params.extend(valeurs_ref)
     if classe_id:
         where += ' AND c.classe_id = ?'
         params.append(int(classe_id))
@@ -1708,7 +1845,7 @@ def _iter_depassements_periode(db, date_debut='', date_fin='', referent_id='',
                COALESCE(t.unite_defaut, '') AS unite_defaut,
                COALESCE(c.projet_nom, '') AS projet_nom,
                COALESCE(c.nom_preparateur, '') AS nom_preparateur,
-               COALESCE(r.nom, c.nom_referent, '') AS referent,
+               COALESCE(NULLIF(c.nom_referent, ''), r.nom, '') AS referent,
                COALESCE(cl.nom, c.nom_classe, '') AS classe
         FROM consommations c
         LEFT JOIN types_activite t ON t.id = c.type_activite_id
@@ -1888,11 +2025,9 @@ def api_stats_surfaces():
             w += ' AND c.date_saisie <= ?'
             params.append(df + ' 23:59:59' if len(df) == 10 else df)
         if referent_id:
-            ref_val = int(referent_id)
-            w += (' AND (c.referent_id = ? OR EXISTS '
-                  '(SELECT 1 FROM consommation_referents crf '
-                  'WHERE crf.consommation_id = c.id AND crf.referent_id = ?))')
-            params.extend([ref_val, ref_val])
+            clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
+            w += clause_ref
+            params.extend(valeurs_ref)
         if classe_id:
             w += ' AND c.classe_id = ?'
             params.append(int(classe_id))
@@ -2112,9 +2247,9 @@ def api_stats_timeline():
         if dd: w+=' AND c.date_saisie >= ?'; p.append(dd)
         if df: w+=' AND c.date_saisie <= ?'; p.append(df + ' 23:59:59' if df and len(df) == 10 else df)
         if referent_id:
-            ref_val = int(referent_id)
-            w += ' AND (c.referent_id = ? OR EXISTS (SELECT 1 FROM consommation_referents crf WHERE crf.consommation_id = c.id AND crf.referent_id = ?))'
-            p.extend([ref_val, ref_val])
+            clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
+            w += clause_ref
+            p.extend(valeurs_ref)
         if classe_id: w += ' AND c.classe_id = ?'; p.append(int(classe_id))
         if q: w += ' AND c.projet_nom LIKE ?'; p.append(f'%{q}%')
 
@@ -2240,7 +2375,7 @@ def api_export_csv():
                    COALESCE(t.nom, c.nom_type_activite) as type_activite,
                    COALESCE(m.nom, c.nom_machine) as machine,
                    COALESCE(cl.nom, c.nom_classe) as classe,
-                   COALESCE(r.nom, c.nom_referent) as referent,
+                   COALESCE(NULLIF(c.nom_referent, ''), r.nom) as referent,
                    r.categorie as ref_categorie,
                    COALESCE(mat.nom, c.nom_materiau) as materiau,
                    c.poids_grammes,c.surface_m2,c.longueur_mm,c.largeur_mm,

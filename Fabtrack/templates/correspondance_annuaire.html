@@ -24,6 +24,17 @@
 
     <div id="corrMessage" class="alert d-none" role="alert"></div>
 
+    <div class="alert alert-info d-flex gap-2 align-items-start mb-3" role="note">
+        <i class="bi bi-info-circle-fill mt-1"></i>
+        <div>
+            <strong>Une personne n'est pas dans l'Annuaire ?</strong>
+            Ajoutez-la d'abord dans <strong>FabHome → Annuaire → Ajouter une fiche</strong>
+            (pour un référent FabTrack, choisissez le type <strong>Enseignant</strong>), puis rouvrez cet écran
+            ou cliquez sur <strong>Régénérer la table</strong>. FabTrack ne crée jamais de fiche et n'invente jamais
+            de personne : un référent sans fiche reste affiché avec son nom et la pastille ❌ « À rattacher ».
+        </div>
+    </div>
+
     <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3">
             <div class="card corr-carte h-100"><div class="card-body">
@@ -61,7 +72,7 @@
                 <div class="col-lg-5">
                     <div class="fw-semibold mb-1">Snapshot Annuaire local</div>
                     <div class="small text-muted" id="corrSnapshotInfo">Chargement…</div>
-                    <div class="small text-muted mt-1">Depuis FabHome, télécharger <code>/api/annuaire/humains</code> (JSON) ou l'export CSV d'import, puis charger le fichier ici.</div>
+                    <div class="small text-muted mt-1">Quand FabHome est joignable, l'Annuaire est rechargé automatiquement à l'ouverture de cet écran. Sinon, téléchargez <code>/api/annuaire/humains</code> (JSON) depuis FabHome puis chargez le fichier ici.</div>
                     <div class="small mt-1 d-none text-warning" id="corrSnapshotAlerte">
                         <i class="bi bi-exclamation-triangle me-1"></i>L'Annuaire ou les référentiels FabTrack ont changé depuis la table : régénérez-la.
                     </div>
@@ -195,7 +206,7 @@
             }
             return '<span class="badge text-bg-warning">À vérifier</span>';
         }
-        return '<span class="badge text-bg-secondary">Non rattachée</span>';
+        return '<span class="badge text-bg-secondary">❌ À rattacher</span>';
     }
 
     function libelleMotif(e) {
@@ -291,7 +302,8 @@
                     return '<div class="corr-candidat"><span class="small">' + echapper(c.libelle) + '</span></div>';
                 }).join('');
         }
-        return copieTrace + '<div class="corr-ligne-actions">' +
+        return copieTrace + '<div class="small text-muted mb-1">Absent de l\'Annuaire : ajoutez la personne dans FabHome → Annuaire (puis régénérez la table).</div>' +
+            '<div class="corr-ligne-actions">' +
             '<input type="text" class="form-control form-control-sm input-manuel" style="max-width:110px" placeholder="h-XXXX" ' +
             'aria-label="Fiche Annuaire pour ' + echapper(entree.cle) + '">' +
             '<button type="button" class="btn btn-sm btn-outline-primary btn-rattacher" data-cle="' +
