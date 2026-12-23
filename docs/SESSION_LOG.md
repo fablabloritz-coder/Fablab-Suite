@@ -4,6 +4,24 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : document vivant des règles de rapprochement
+
+**Fait**
+- Création de `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` : 14 règles datées (normalisation, archives candidates et priorité de la fiche active, refus des archives incompatibles, inactifs conservés/masqués, comptes de test/service, copies techniques, Keycloak/profils, archive sans compte, « à rattacher », e-mail facultatif, import protégé), avec raison, exemples anonymisés, comportement attendu et état d'application.
+- Sections « Cas en attente de décision » (16 ambiguës PretGo, 60 sans fiche actifs, 29 archives hors classe 1, 19 cas FabTrack) et « Comment tenir à jour » (procédure, modèle de règle, lien PR).
+- Contrôle automatisé `tests/test_annuaire_regles_doc.py` : existence du document, renvoi README, sections obligatoires, date ISO valide et champs obligatoires pour chaque règle, détection d'une règle sans date ou avec date impossible.
+- Renvois ajoutés dans `README.md` et `FabHome/README.md`. PR #492 vers `beta`.
+
+**Vérifié**
+- `python -m unittest tests.test_annuaire_regles_doc -v` : 8 tests OK ; `git diff --check` OK.
+- Aucun nom réel dans le document : exemples fictifs/anonymisés ; seuls les libellés techniques de comptes de test/service fournis par Steven sont cités.
+
+**Non vérifié**
+- Les règles 23/12 sur les comptes de test/service et les copies secondaires sont décidées mais pas encore toutes codées ; elles sont marquées comme telles (R7, R8).
+- Aucune table FabTrack validée sur la bêta : le cas à 19 entrées est une simulation sur copies.
+
+**Prochaine action** : Steven tranche les points listés dans le document (sort des 29 archives, 37 liens sûrs, 19 cas FabTrack, 16 ambiguës et 60 actifs sans fiche).
+
 ## 2026-12-23 — Correspondance Annuaire : caractères spéciaux et fiches archivées
 
 **Fait**
