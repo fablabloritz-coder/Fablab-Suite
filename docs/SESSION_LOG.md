@@ -4,6 +4,29 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Correspondance Annuaire : caractères spéciaux et fiches archivées
+
+**Fait**
+- Règle Steven (2026-12-23) appliquée dans `PretGo/correspondance_annuaire.py` et `Fabtrack/correspondance_annuaire.py` : `tokens_identite` ne garde que les lettres des noms/prénoms (accents, casse, ordre, chiffres et `*`, `_`, `@`, `#`, ponctuation ignorés).
+- Les fiches `archive` de l'Annuaire entrent dans les snapshots et les index de candidats sans être désarchivées. Une archive de même identité normalisée qu'une fiche active (`_LAMBERT`/`LAMBERT`, `_LEBOUBE`/`LEBOUBE`, `_THOMAS`/`THOMAS`, `#DORN`/`DORN`, `LEROY_10`/`LEROY`, `LIU_10`/`LIU`) reste hors candidats et hors décisions manuelles (refus explicite dans les deux API) ; la fiche active est prioritaire. Une archive de catégorie/rôle incompatible est refusée côté PretGo et non rattachée automatiquement côté FabTrack ; deux archives même nom restent ambiguës.
+- Diagnostic des 37 comptes PretGo classe 1 : 37/37 sont des enseignants actifs sans équivalent actif dans l'Annuaire ; chacun correspond à une unique fiche archivée de type enseignant (préfixe `_` ou `*`, sans accès ni compte Keycloak), par exemple AGENOR → h-2582 `_AGENOR` Laurent. Sur les 72 archives : 6 doublons d'une active, 37 cas classe 1, 29 autres (dont comptes service à prénom vide). Aucune archive supprimée ni désarchivée.
+- Écrans : compteurs `actifs` + `archivees`, badge « archivée » sur les candidats/fiches PretGo, libellés « fiche active ou archivée », info snapshot et messages mis à jour ; FabTrack aligné pour l'info snapshot et les libellés de candidats. Documentation `docs/ANNUAIRE_SYNC_PRETGO.md` mise à jour.
+- Aucun changement FabHome/Keycloak : les archives n'ont ni `keycloak_sub` ni `profil_code` et ne captent aucun compte de connexion.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 32 OK ; FabTrack `test_correspondance_annuaire.py` 25 OK ; `py_compile`, `git diff --check` OK ; revue de code effectuée, écart FabTrack sur décision manuelle vers archive doublon corrigé.
+- PR #490 fusionnée dans `beta` (commit 607f0e4) après CI verte (racine, FabInventory, analyse Python/JS, Playwright, CodeQL). Bêta `servlefchr` déployée, cinq applications en 200.
+- Snapshot PretGo bêta rafraîchi depuis FabHome : 2957 actives + 72 archivées. Compteurs réels : 3781 personnes, 2780 reliées, 37 à confirmer (tous actifs), 16 ambiguës, 948 sans fiche (948 à rattacher, 0 laissées ; dont 60 actifs sans fiche). Aucun lien confirmé en plus (2780 liens enregistrés inchangés, 37 liens sûrs en attente).
+- Simulation FabTrack sur copies bêta : 327 rattachés / 19 à vérifier / 70 non rattachés (contre 290 / 19 / 107), dont 37 nouvelles archives uniques rattachées via les 37 cas classe 1.
+- Captures Playwright clair/sombre synthétiques (données fictives) dans `docs/captures/pretgo-correspondance-speciaux/` : compteurs, info « 5 fiches actives + 2 archivées », candidat archivé avec badge « archivée », priorité de la fiche active sur l'archive doublon.
+
+**Non vérifié**
+- Le clic réel sur « Confirmer les liens sûrs » n'a pas été fait sur la bêta (volontaire : les 37 liens restent à confirmer par Steven).
+- FabTrack bêta n'a pas de table de correspondance enregistrée : l'effet a été vérifié par tests et simulation sur copies, pas par une validation réelle de table.
+- Les captures sont synthétiques (noms fictifs), pas une capture des données réelles de la bêta.
+
+**Prochaine action** : Steven ouvre `/correspondance-annuaire` sur la bêta, vérifie les 37 propositions 🟡 (dont les archives uniques), confirme le lot s'il valide, puis décide du sort des 72 archives (les laisser archivées et rapprochables ou envisager une fusion/nettoyage ultérieur).
+
 ## 2026-12-21 — Bascule : schéma plus récent accepté + parcours local sans domaine (interface v2.68)
 
 **Fait**
