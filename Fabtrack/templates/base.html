@@ -155,14 +155,52 @@
 <!-- ===== MAIN CONTENT ===== -->
 <main class="ft-contenu py-4">
     {# Profil et utilisateur actif restent hors de la barre : la navigation
-       occupe deja toute la largeur disponible. #}
+       occupe deja toute la largeur disponible. Le compte connecté impose
+       l'utilisateur actif quand il est relié à une fiche de l'Annuaire. #}
+    {% set ua = active_user_context or {} %}
     <div class="ft-barre-outils">
-        <label class="ft-utilisateur" for="currentUser">
-            <span>Utilisateur actif</span>
+        {% if ua.etat == 'relie' %}
+        <div class="ft-utilisateur-fige" id="activeUserFixe"
+             data-preparateur-id="{{ ua.preparateur.id }}"
+             data-annuaire-id="{{ ua.fiche.id if ua.fiche else '' }}"
+             title="Utilisateur actif imposé par le compte connecté">
+            <span class="ft-utilisateur-etiquette">Utilisateur actif</span>
+            <strong class="ft-utilisateur-nom">{% if ua.fiche and ua.fiche.libelle %}{{ ua.fiche.libelle }}{% else %}{{ ua.preparateur.nom }}{% endif %}</strong>
+            {% if ua.fiche and ua.fiche.id %}
+            {% if ua.url_fiche %}
+            <a class="ft-utilisateur-fiche" href="{{ ua.url_fiche }}" target="_blank" rel="noopener">fiche {{ ua.fiche.id }}</a>
+            {% else %}
+            <span class="ft-utilisateur-fiche">fiche {{ ua.fiche.id }}</span>
+            {% endif %}
+            {% endif %}
+        </div>
+        <label class="ft-utilisateur d-none" for="currentUser" id="activeUserChoice">
+            <select id="currentUser" title="Utilisateur actif" disabled>
+                <option value="">Utilisateur actif</option>
+            </select>
+        </label>
+        {% else %}
+        {% if ua.etat == 'non_rattache' %}
+        <div class="ft-bandeau-rattachement" id="activeUserBanner" role="status">
+            <span class="ft-bandeau-rattachement-texte">
+                <strong>🏷️ compte non rattaché à une fiche</strong>
+                {% if ua.detail %}<span class="ft-bandeau-rattachement-detail">{{ ua.detail }}</span>{% endif %}
+            </span>
+            <a class="ft-bandeau-rattachement-lien" href="{{ ua.url_correspondance or url_for('correspondance_annuaire.page_correspondance') }}">Ouvrir la correspondance</a>
+        </div>
+        {% endif %}
+        <label class="ft-utilisateur{% if ua.etat == 'non_rattache' %} ft-utilisateur--provisoire{% endif %}" for="currentUser" id="activeUserChoice">
+            <span class="ft-utilisateur-texte">
+                <span>Utilisateur actif</span>
+                {% if ua.etat == 'non_rattache' %}
+                <span class="ft-provisoire">choix provisoire — non attribué à la personne connectée</span>
+                {% endif %}
+            </span>
             <select id="currentUser" title="Utilisateur actif">
                 <option value="">Choisir utilisateur...</option>
             </select>
         </label>
+        {% endif %}
     </div>
 
     {# Message global : une réponse illisible ou une panne réseau ne laisse
@@ -265,7 +303,13 @@ function escHtml(s) {
 
 // ========== Globals ==========
 let REF_DATA = null;
+// Contexte fourni par le serveur : personne connectée et préparateur imposé
+// quand son compte est relié à une fiche de l'Annuaire.
+const ACTIVE_USER_CONTEXT = {{ active_user_context|tojson }};
 let CURRENT_USER = safeGetItem('fabtrack_user', '');
+if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose && ACTIVE_USER_CONTEXT.preparateur) {
+    CURRENT_USER = String(ACTIVE_USER_CONTEXT.preparateur.id);
+}
 let _dataUnavailableRetry = null;
 
 // Message global « données indisponibles » : visible quand une réponse JSON
@@ -324,6 +368,18 @@ async function loadReferenceData() {
 
 function populateUserSelect() {
     const sel = document.getElementById('currentUser');
+    if (!sel) return;
+    if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose && ACTIVE_USER_CONTEXT.preparateur) {
+        // Compte connecté relié à une fiche : un seul utilisateur possible.
+        CURRENT_USER = String(ACTIVE_USER_CONTEXT.preparateur.id);
+        sel.innerHTML = '';
+        const opt = document.createElement('option');
+        opt.value = CURRENT_USER;
+        opt.textContent = ACTIVE_USER_CONTEXT.preparateur.nom;
+        opt.selected = true;
+        sel.appendChild(opt);
+        return;
+    }
     sel.innerHTML = '<option value="">Choisir utilisateur...</option>';
     (REF_DATA.preparateurs || []).forEach(p => {
         const opt = document.createElement('option');

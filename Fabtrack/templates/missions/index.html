@@ -822,7 +822,8 @@
 <script>
 const API = '/missions/api';
 // SSO configuré : la session (compte Keycloak ou poste) est l'auteur des
-// étapes ; le sélecteur manuel de préparateur disparaît de cette page.
+// étapes. Un compte relié à une fiche impose son préparateur (ACTIVE_USER_CONTEXT) ;
+// sinon le choix manuel reste un secours provisoire.
 const SSO_ACTIF = {{ 'true' if fs_sso and not fs_sso.local else 'false' }};
 let missions = [];
 let missionCategories = [];
@@ -836,10 +837,6 @@ let historyPage = 1;
 let historyPagination = { page: 1, page_size: HISTORY_PAGE_SIZE, total: 0, total_pages: 1 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (SSO_ACTIF) {
-        const barre = document.querySelector('.ft-utilisateur');
-        if (barre) barre.classList.add('d-none');
-    }
     // getOrCreateInstance garde l'instance ouverte par la restauration du
     // brouillon : une seconde instance croirait la fenêtre fermée et
     // laisserait la popup ouverte après Enregistrer.
@@ -1552,13 +1549,25 @@ async function addStep() {
     const texte = input.value.trim();
     if (!missionId || !texte) return;
     const payload = { texte };
-    if (!SSO_ACTIF) {
+    const actif = (typeof ACTIVE_USER_CONTEXT !== 'undefined') ? ACTIVE_USER_CONTEXT : {};
+    if (actif.impose && actif.preparateur) {
+        // Compte connecté relié à une fiche : le préparateur imposé signe l'étape.
+        const auteurId = parseInt(actif.preparateur.id, 10);
+        if (!auteurId) {
+            showToast("Utilisateur actif introuvable pour cette fiche", 'danger');
+            return;
+        }
+        payload.auteur_id = auteurId;
+    } else if (!SSO_ACTIF) {
         const auteurId = parseInt(CURRENT_USER, 10);
         if (!auteurId) {
             showToast("Choisissez un utilisateur avant d'ajouter une étape", 'warning');
             return;
         }
         payload.auteur_id = auteurId;
+    } else if (parseInt(CURRENT_USER, 10)) {
+        // SSO sans fiche : le choix manuel est un secours provisoire accepté.
+        payload.auteur_id = parseInt(CURRENT_USER, 10);
     }
     try {
         const r = await fetch(`${API}/${missionId}/steps`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });

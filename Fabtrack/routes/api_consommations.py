@@ -9,6 +9,7 @@ from models import (get_db, get_historique_seuils_affiche, get_seuils_alerte,
 from routes.api_reference import rows_to_list, _resolve_nom
 import models
 import correspondance_annuaire as corr_annuaire
+import utilisateur_actif
 from datetime import datetime, timedelta
 import csv, io
 import logging
@@ -21,6 +22,21 @@ from stock_logic import (
 )
 
 bp = Blueprint('api_consommations', __name__)
+
+
+def _preparateur_impose():
+    """Préparateur imposé par le compte connecté relié à une fiche, sinon None."""
+    try:
+        contexte = utilisateur_actif.contexte_utilisateur_actif()
+    except Exception:
+        logging.exception('Contexte utilisateur actif indisponible')
+        return None
+    if contexte.get('impose') and isinstance(contexte.get('preparateur'), dict):
+        try:
+            return int(contexte['preparateur'].get('id'))
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 def _to_float(value):
@@ -891,6 +907,10 @@ def api_create_consommation():
     data = request.get_json(); db = get_db()
     try:
         payload = dict(data or {})
+        # Le choix manuel ne peut pas contredire le compte connecté relié à une fiche.
+        impose = _preparateur_impose()
+        if impose:
+            payload['preparateur_id'] = impose
         payload['materiau_id'] = _resolve_effective_material_id(db, payload)
         payload = _apply_occurrence_multiplier(db, payload)
 
@@ -990,9 +1010,11 @@ def api_create_consommation_batch():
     if not actions:
         return jsonify({'success': False, 'error': 'Aucune action fournie'}), 400
 
+    impose = _preparateur_impose()
     common = {
         'date_saisie': data.get('date_saisie', datetime.now().strftime('%Y-%m-%d %H:%M')),
-        'preparateur_id': data.get('preparateur_id'),
+        # Le choix manuel ne peut pas contredire le compte connecté relié à une fiche.
+        'preparateur_id': impose if impose else data.get('preparateur_id'),
         'classe_id': data.get('classe_id'),
         'referent_ids': data.get('referent_ids', data.get('referent_id')),
         'projet_nom': data.get('projet_nom', ''),

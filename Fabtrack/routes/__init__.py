@@ -143,6 +143,20 @@ def register_blueprints(app):
     # Version exposée aux templates (pied de page).
     app.jinja_env.globals['app_version'] = APP_VERSION
 
+    # Utilisateur actif : la personne connectée (compte Keycloak ou compte
+    # local) est exposée aux gabarits. Un compte relié à une fiche de
+    # l'Annuaire impose son préparateur ; sinon l'interface affiche le bandeau
+    # et garde le choix manuel provisoire.
+    @app.context_processor
+    def _injecter_utilisateur_actif():
+        try:
+            import utilisateur_actif
+            contexte = utilisateur_actif.contexte_utilisateur_actif()
+        except Exception:
+            logger.exception("Contexte utilisateur actif indisponible")
+            contexte = {}
+        return {"active_user_context": contexte}
+
 
 # ── Widget callbacks ──
 

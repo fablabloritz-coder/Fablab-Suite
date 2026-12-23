@@ -1397,6 +1397,80 @@ def appliquer_classements_aux_fiches(fiches, classements):
     return out
 
 
+def preparateurs_pour_fiche(fiche_id, referentiels, data_dir, classements=None,
+                             fiches_secours=None):
+    """Préparateurs actifs reliés à une fiche Annuaire (même lien que la pastille).
+
+    Utilise la table de correspondance et le snapshot locaux quand ils existent.
+    Sans table ni snapshot, les fiches fournies par ``fiches_secours`` (lues dans
+    l'Annuaire) servent au calcul en mémoire avec les mêmes règles de
+    rapprochement que les pastilles. Ne modifie ni les fichiers ni la base.
+    """
+    fiche_id = str(fiche_id or "").strip()
+    if not fiche_id:
+        return []
+    referentiels = referentiels or {}
+    try:
+        table, fiches = _charger_etat_fichiers(data_dir)
+    except Exception:
+        logger.exception("Lecture des fichiers de correspondance impossible")
+        table, fiches = None, None
+    if fiches is None and fiches_secours:
+        try:
+            fiches, _ = normaliser_fiches(fiches_secours)
+        except Exception:
+            fiches = None
+    fiches_eff = fiches
+    if fiches_eff and classements is not None:
+        fiches_eff = appliquer_classements_aux_fiches(fiches_eff, classements)
+    entrees_par_cle = {}
+    if isinstance(table, dict) and table.get("entrees"):
+        if fiches_eff:
+            try:
+                table_eff = construire_table(
+                    fiches_eff, referentiels,
+                    decisions=table.get("decisions_manuelles") or {},
+                    validee=bool(table.get("validee")),
+                )
+                entrees_par_cle = {
+                    e.get("cle"): e
+                    for e in table_eff.get("entrees") or []
+                    if isinstance(e, dict)
+                }
+            except Exception:
+                logger.exception("Calcul mémoire des liens de correspondance impossible")
+        if not entrees_par_cle:
+            entrees_par_cle = {
+                e.get("cle"): e
+                for e in table.get("entrees") or []
+                if isinstance(e, dict)
+            }
+    elif fiches_eff:
+        try:
+            calculee = construire_table(fiches_eff, referentiels)
+            entrees_par_cle = {
+                e.get("cle"): e
+                for e in calculee.get("entrees") or []
+                if isinstance(e, dict)
+            }
+        except Exception:
+            logger.exception("Calcul mémoire des liens de correspondance impossible")
+    resultats = []
+    for personne in referentiels.get("preparateurs") or []:
+        if not bool(personne.get("actif", 1)):
+            continue
+        entree = entrees_par_cle.get(f"preparateur:{personne.get('id')}") or {}
+        if (
+            entree.get("statut") == "rattache"
+            and str(entree.get("annuaire_id") or "") == fiche_id
+        ):
+            resultats.append({
+                "id": personne.get("id"),
+                "nom": str(personne.get("nom") or ""),
+            })
+    return resultats
+
+
 def indicateurs_rattachement(referentiels, data_dir, classements=None):
     """Pastilles de rattachement pour les référents et préparateurs actifs.
 
