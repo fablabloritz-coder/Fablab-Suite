@@ -101,6 +101,7 @@ Structure principale :
 - `docs/ACCES_TLS.md` (accès HTTPS optionnel : trois niveaux, certificat local, Docker snap)
 - `docs/CANAL_BETA.md` (canal bêta : ports, installation et retour au stable)
 - `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro de l'annuaire Pronote : diff, droits, limites)
+- `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (règles de tri, de rapprochement et de classification de l'Annuaire, datées et tenues à jour)
 - `docs/MENUS_SOURCES_PRETGO.md` (brancher une autre source que Pronote pour les menus)
 - `docs/STYLE-FABSUITE.md` (charte et composants communs)
 - `deploy_core/` (scaffold moteur de workflow unifié)
