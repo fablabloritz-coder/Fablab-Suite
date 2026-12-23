@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 from urllib.parse import unquote
 
 import app as app_module
@@ -840,6 +841,89 @@ class CorrespondanceApiTests(unittest.TestCase):
         gamma = [e for e in donnees["entrees"] if e["cle"] == f"referent:{self.ref_gamma}"][0]
         self.assertEqual(gamma["annuaire_id"], "h-0004")
 
+    def test_table_perimee_reste_signalee_avec_classements_live(self):
+        self._charger_snapshot()
+        db = models.get_db()
+        try:
+            db.execute(
+                "UPDATE referents SET categorie = 'Administration' WHERE id = ?",
+                (self.ref_absent,),
+            )
+            db.commit()
+        finally:
+            db.close()
+        with patch.object(correspondance_annuaire,
+                          "recuperer_classements_fabhome",
+                          return_value={}):
+            etat = self.client.get(
+                "/api/correspondance-annuaire/etat"
+            ).get_json()["data"]
+        self.assertFalse(etat["table"]["referentiels_correspond"])
+
+    def test_actions_regles_effectives_et_compteurs_inter_apps(self):
+        self._charger_snapshot()
+        correspondance_annuaire.reinitialiser_cache_classements()
+        classements = {
+            "fiche:h-0001": {
+                "regle_id": 1, "regle_nom": "Règle ignorer",
+                "action": "ignorer", "action_libelle": "Ignorer",
+            },
+        }
+        with patch.object(correspondance_annuaire,
+                          "recuperer_classements_fabhome",
+                          return_value=classements):
+            etat = self.client.get(
+                "/api/correspondance-annuaire/etat"
+            ).get_json()["data"]
+        alpha = next(e for e in etat["entrees"]
+                     if e["cle"] == f"referent:{self.ref_alpha}")
+        self.assertEqual(alpha["statut"], "ignore")
+        self.assertEqual(alpha["classe_par_regle"], "ignorer")
+        self.assertEqual(alpha["classement"]["regle_nom"], "Règle ignorer")
+        self.assertEqual(etat["table"]["compteurs"]["total"]["ignores"], 1)
+        with patch.object(correspondance_annuaire,
+                          "recuperer_classements_fabhome",
+                          return_value=classements):
+            reference = self.client.get("/api/reference").get_json()
+        refs = {r["nom"]: r["rattachement"] for r in reference["referents"]}
+        self.assertEqual(refs["Test Alpha"]["etat"], "ignore")
+        self.assertEqual(refs["Test Alpha"]["libelle"], "Ignoré")
+        self.assertEqual(refs["Test Alpha"]["regle_nom"], "Règle ignorer")
+
+        with patch.object(correspondance_annuaire,
+                          "recuperer_classements_fabhome",
+                          return_value={}):
+            etat_normal = self.client.get(
+                "/api/correspondance-annuaire/etat"
+            ).get_json()["data"]
+        alpha_normal = next(e for e in etat_normal["entrees"]
+                            if e["cle"] == f"referent:{self.ref_alpha}")
+        self.assertEqual(alpha_normal["statut"], "rattache")
+        self.assertEqual(alpha_normal["annuaire_id"], "h-0001")
+        self.assertNotIn("ignores", etat_normal["table"]["compteurs"]["total"])
+
+        env = {"PRETGO_API_TOKEN": "jeton-fabtrack"}
+        with patch.dict(os.environ, env):
+            self.assertEqual(
+                self.client.get("/api/fabsuite/compteurs-correspondance").status_code,
+                401,
+            )
+            with patch.object(correspondance_annuaire,
+                              "recuperer_classements_fabhome",
+                              return_value=classements):
+                reponse = self.client.get(
+                    "/api/fabsuite/compteurs-correspondance",
+                    headers={"X-FabSuite-Token": "jeton-fabtrack"},
+                )
+            self.assertEqual(reponse.status_code, 200, reponse.data)
+            donnees = reponse.get_json()
+            self.assertEqual(
+                donnees["compteurs"]["total"]["ignores"], 1)
+            self.assertTrue(donnees["present"])
+        page = self.client.get("/correspondance-annuaire").get_data(as_text=True)
+        self.assertIn("Ignorés", page)
+        self.assertIn("Techniques / tests", page)
+
     def test_classements_regles_tri_exposes_et_pastille(self):
         fiches = []
         for fiche in FICHES:
@@ -1216,6 +1300,196 @@ class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):
         self.assertEqual({f["statut"] for f in relues}, {"actif", "archive"})
         self.assertEqual(charge["actifs"], 1)
         self.assertEqual(charge["archivees"], 1)
+
+
+class CorrespondanceActionsReglesTests(unittest.TestCase):
+    """Actions effectives des règles de tri, priorité manuelle et retour arrière."""
+
+    def setUp(self):
+        self.fiches = _fiches_normalisees()
+
+    @staticmethod
+    def _classes(action, fiche_id="h-0001", nom="Règle test"):
+        return {
+            "fiche:" + fiche_id: {
+                "regle_id": 1, "regle_nom": nom, "action": action,
+                "action_libelle": action,
+            }
+        }
+
+    def _table(self, classements):
+        fiches = correspondance_annuaire.appliquer_classements_aux_fiches(
+            self.fiches, classements)
+        return correspondance_annuaire.construire_table(fiches, REFERENTIELS)
+
+    def test_ignorer_et_classer_a_part_hors_compteurs_et_pastille(self):
+        table = self._table(self._classes("ignorer"))
+        entries = _entrees(table)
+        alpha = entries["referent:1"]
+        self.assertEqual(alpha["statut"], "ignore")
+        self.assertEqual(alpha["motif"], "regle_ignorer")
+        self.assertEqual(alpha["annuaire_id"], "")
+        self.assertFalse(alpha["copie_secondaire"])
+        self.assertEqual(table["compteurs"]["total"]["total"], 14)
+        self.assertEqual(table["compteurs"]["total"]["ignores"], 1)
+        self.assertEqual(table["compteurs"]["total"]["rattaches"], 4)
+        self.assertEqual(table["compteurs"]["total"]["a_verifier"], 6)
+        ind = correspondance_annuaire.indicateur_rattachement(
+            "ignore", classement=alpha.get("classement"))
+        self.assertEqual(ind["etat"], "ignore")
+        self.assertEqual(ind["libelle"], "Ignoré")
+
+        table2 = self._table(self._classes("classer_a_part", "h-0002"))
+        entries2 = _entrees(table2)
+        self.assertEqual(entries2["referent:2"]["statut"], "technique")
+        self.assertEqual(entries2["preparateur:1"]["statut"], "technique")
+        self.assertEqual(table2["compteurs"]["total"]["techniques"], 2)
+        self.assertEqual(table2["compteurs"]["total"]["total"], 13)
+        self.assertEqual(table2["compteurs"]["total"]["rattaches"], 3)
+        ind2 = correspondance_annuaire.indicateur_rattachement(
+            "technique", classement=entries2["referent:2"].get("classement"))
+        self.assertEqual(ind2["etat"], "technique")
+        self.assertEqual(ind2["libelle"], "Classé à part")
+
+    def test_copie_secondaire_jamais_auto_manuel_et_fiche_active(self):
+        table = self._table(self._classes("copie_secondaire"))
+        alpha = _entrees(table)["referent:1"]
+        self.assertEqual(alpha["statut"], "non_rattache")
+        self.assertEqual(alpha["motif"], "copie_secondaire")
+        self.assertEqual(alpha["annuaire_id"], "")
+        self.assertTrue(alpha["copie_secondaire"])
+        self.assertNotEqual(alpha["methode"], "auto")
+        ind = correspondance_annuaire.indicateur_rattachement(
+            alpha["statut"], motif=alpha["motif"],
+            classement=alpha.get("classement"))
+        self.assertEqual(ind["libelle"], "Copie secondaire")
+        self.assertNotEqual(ind["etat"], "relie")
+
+        # Le classement manuel reste prioritaire sur la règle.
+        decisions = {"referent:1": "h-0001"}
+        fiches = correspondance_annuaire.appliquer_classements_aux_fiches(
+            self.fiches, self._classes("copie_secondaire"))
+        table_manuel = correspondance_annuaire.construire_table(
+            fiches, REFERENTIELS, decisions=decisions)
+        alpha_manuel = _entrees(table_manuel)["referent:1"]
+        self.assertEqual(alpha_manuel["statut"], "rattache")
+        self.assertEqual(alpha_manuel["methode"], "manuel")
+        self.assertEqual(alpha_manuel["annuaire_id"], "h-0001")
+        self.assertTrue(
+            alpha_manuel["classement"]["prioritaire_manuel"])
+
+        # La fiche active reste prioritaire sur l'archive classée copie.
+        fiches_prio = list(self.fiches) + [{
+            "id": "h-0013", "nom": "_Alpha", "prenom": "Test",
+            "type_code": "enseignant", "type_libelle": "Enseignant",
+            "classe": "1A", "annee_naissance": "2000",
+            "date_renseignee": True, "statut": "archive",
+        }]
+        fiches_eff = correspondance_annuaire.appliquer_classements_aux_fiches(
+            fiches_prio, self._classes("copie_secondaire", "h-0013"))
+        table_prio = correspondance_annuaire.construire_table(
+            fiches_eff, REFERENTIELS)
+        alpha_prio = _entrees(table_prio)["referent:1"]
+        self.assertEqual(alpha_prio["annuaire_id"], "h-0001")
+        self.assertEqual(alpha_prio["methode"], "auto")
+        self.assertFalse(alpha_prio["copie_secondaire"])
+
+    def test_echec_lecture_classements_mis_en_cache(self):
+        correspondance_annuaire.reinitialiser_cache_classements()
+        appels = []
+
+        def faux_urlopen(requete, timeout=None):
+            appels.append(requete.full_url)
+            raise URLError("refused")
+
+        env = {"FABHOME_URL": "http://fabhome.test:3101",
+               "PRETGO_API_TOKEN": "jeton-test"}
+        with patch.dict(os.environ, env), patch.object(
+            correspondance_annuaire, "urlopen", side_effect=faux_urlopen
+        ):
+            self.assertIsNone(
+                correspondance_annuaire.recuperer_classements_fabhome()
+            )
+            self.assertIsNone(
+                correspondance_annuaire.recuperer_classements_fabhome()
+            )
+            self.assertEqual(len(appels), 1)
+            self.assertIsNone(
+                correspondance_annuaire.recuperer_classements_fabhome(
+                    forcer=True
+                )
+            )
+            self.assertEqual(len(appels), 2)
+        correspondance_annuaire.reinitialiser_cache_classements()
+
+    def test_proposer_et_interdire_jamais_relies_automatiquement(self):
+        table = self._table(self._classes("proposer_a_confirmer"))
+        alpha = _entrees(table)["referent:1"]
+        self.assertEqual(alpha["statut"], "a_verifier")
+        self.assertEqual(alpha["motif"], "regle_a_confirmer")
+        self.assertEqual(alpha["annuaire_id"], "")
+        ind = correspondance_annuaire.indicateur_rattachement(
+            alpha["statut"], motif=alpha["motif"],
+            classement=alpha.get("classement"))
+        self.assertEqual(ind["etat"], "a_confirmer")
+        self.assertEqual(ind["emoji"], "🟡")
+        self.assertEqual(ind["libelle"], "À confirmer")
+
+        table2 = self._table(self._classes("interdire_lien_auto"))
+        alpha2 = _entrees(table2)["referent:1"]
+        self.assertEqual(alpha2["statut"], "a_verifier")
+        self.assertEqual(alpha2["motif"], "lien_auto_interdit")
+        self.assertEqual(alpha2["annuaire_id"], "")
+        ind2 = correspondance_annuaire.indicateur_rattachement(
+            alpha2["statut"], motif=alpha2["motif"],
+            classement=alpha2.get("classement"))
+        self.assertEqual(ind2["etat"], "ambigu")
+        self.assertEqual(ind2["emoji"], "🟠")
+        self.assertEqual(ind2["libelle"], "Ambiguë")
+
+    def test_a_rattacher_et_classement_manuel_prioritaire(self):
+        table = self._table(self._classes("a_rattacher"))
+        alpha = _entrees(table)["referent:1"]
+        self.assertEqual(alpha["statut"], "non_rattache")
+        self.assertEqual(alpha["motif"], "a_rattacher_regle")
+        self.assertTrue(alpha["a_rattacher_regle"])
+        self.assertEqual(alpha["annuaire_id"], "")
+        ind = correspondance_annuaire.indicateur_rattachement(
+            alpha["statut"], motif=alpha["motif"],
+            classement=alpha.get("classement"))
+        self.assertEqual(ind["libelle"], "À rattacher")
+        self.assertEqual(table["compteurs"]["total"]["non_rattaches"], 5)
+
+        # Un lien manuel reste prioritaire même si la fiche est classée ignorer.
+        fiches = correspondance_annuaire.appliquer_classements_aux_fiches(
+            self.fiches, self._classes("ignorer"))
+        table_manuel = correspondance_annuaire.construire_table(
+            fiches, REFERENTIELS, decisions={"referent:1": "h-0001"})
+        alpha_manuel = _entrees(table_manuel)["referent:1"]
+        self.assertEqual(alpha_manuel["statut"], "rattache")
+        self.assertEqual(alpha_manuel["methode"], "manuel")
+        self.assertTrue(alpha_manuel["classement"]["prioritaire_manuel"])
+        self.assertNotIn("ignores", table_manuel["compteurs"]["total"])
+
+    def test_desactivation_retour_arriere_compteurs(self):
+        baseline = correspondance_annuaire.construire_table(
+            self.fiches, REFERENTIELS)
+        self.assertEqual(baseline["compteurs"]["total"]["total"], 15)
+        self.assertEqual(_entrees(baseline)["referent:1"]["statut"], "rattache")
+        self.assertEqual(_entrees(baseline)["referent:1"]["annuaire_id"], "h-0001")
+
+        avec_regle = self._table(self._classes("ignorer"))
+        self.assertEqual(avec_regle["compteurs"]["total"]["total"], 14)
+        self.assertEqual(avec_regle["compteurs"]["total"]["ignores"], 1)
+        # Désactivation : FabHome renvoie une liste vide, les champs tri sont
+        # effacés et les compteurs reviennent exactement à l'état normal.
+        retour = self._table({})
+        self.assertEqual(retour["compteurs"]["total"],
+                         baseline["compteurs"]["total"])
+        self.assertEqual(_entrees(retour)["referent:1"]["statut"], "rattache")
+        self.assertEqual(_entrees(retour)["referent:1"]["annuaire_id"],
+                         "h-0001")
+        self.assertNotIn("ignores", retour["compteurs"]["total"])
 
 
 if __name__ == "__main__":

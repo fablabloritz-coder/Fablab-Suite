@@ -261,8 +261,15 @@ def api_confirmer_liens_surs():
         personnes = _personnes()
         if actifs_seulement:
             personnes = [p for p in personnes if p.get("actif")]
+        classements, disponibles = corr.lire_classements_fabhome(forcer=True)
+        if not disponibles:
+            return _erreur(
+                "Classements des règles de tri indisponibles : confirmation en lot annulée pour ne relier aucun compte sans vérifier les règles.",
+                503,
+            )
         confirmes = corr.confirmer_liens_surs(
-            table_path, snapshot["fiches"], personnes
+            table_path, snapshot["fiches"], personnes,
+            classements=classements,
         )
         data = _payload(actifs_seulement)
         compteurs = data.get("compteurs") or {}
@@ -376,6 +383,41 @@ def _inter_app_requis(view):
     return wrapped
 
 
+@bp.route("/api/fabsuite/compteurs-correspondance", methods=["GET"])
+@_inter_app_requis
+def api_compteurs_correspondance_fabsuite():
+    """Compteurs effectifs de l'écran de correspondance (bilan d'application).
+
+    Lecture seule. ``?fresh=1`` relit les classements FabHome sans le cache
+    court pour que le bilan reflète immédiatement l'application ou le retrait
+    d'une règle. Aucune donnée nominative n'est renvoyée.
+    """
+    try:
+        forcer = _bool_arg(request.args.get("fresh"), False)
+        classements = corr.recuperer_classements_fabhome(forcer=forcer)
+        data = _payload(
+            actifs_seulement=False,
+            classements=classements,
+            charger_classements=False,
+        )
+        data_actifs = _payload(
+            actifs_seulement=True,
+            classements=classements,
+            charger_classements=False,
+        )
+        return jsonify({
+            "success": True,
+            "compteurs": data.get("compteurs") or {},
+            "compteurs_actifs": data_actifs.get("compteurs") or {},
+            "snapshot_present": bool((data.get("snapshot") or {}).get("present")),
+        })
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Lecture des compteurs de correspondance impossible")
+        return _erreur("Lecture des compteurs impossible.", 500)
+
+
 @bp.route("/api/fabsuite/comptes-annuaire", methods=["GET"])
 @_inter_app_requis
 def api_comptes_annuaire_fabsuite():
@@ -383,12 +425,15 @@ def api_comptes_annuaire_fabsuite():
 
     Lecture seule, réservée au jeton partagé de la Suite. Ne renvoie que les
     champs nécessaires aux règles de tri (aucune date de naissance, aucun
-    courriel, aucun historique).
+    courriel, aucun historique détaillé ; seule la date agrégée de dernière
+    activité et l'indicateur de prêt en cours sont exposés pour le critère
+    « ancien compte »).
     """
     try:
         table_path, snapshot_path = _chemins()
         table = corr.lire_table_chemin(table_path) or corr.table_vide()
         personnes = _personnes()
+        activites = corr.lire_activite_personnes(get_app_db())
         snapshot = corr.lire_snapshot_complet(snapshot_path)
         par_id = {}
         if snapshot:
@@ -406,6 +451,7 @@ def api_comptes_annuaire_fabsuite():
                 candidats = entree.get("candidats") or []
                 if len(candidats) == 1:
                     fiche = candidats[0]
+            activite = activites.get(pid) or {}
             comptes.append({
                 "id": pid,
                 "nom": personne.get("nom") or "",
@@ -413,6 +459,10 @@ def api_comptes_annuaire_fabsuite():
                 "categorie": personne.get("categorie") or "",
                 "classe": personne.get("classe") or "",
                 "actif": bool(personne.get("actif")),
+                "pret_en_cours": bool(activite.get("pret_en_cours")),
+                "derniere_activite": str(
+                    activite.get("derniere_activite") or ""
+                ),
                 "situation": statut,
                 "fiche_archivee": bool(
                     fiche and str(fiche.get("statut") or "") == "archive"

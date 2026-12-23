@@ -65,6 +65,8 @@ STATUTS_LIBELLES = {
     "a_confirmer": "À confirmer",
     "ambigu": "Ambiguë",
     "sans_fiche": "Sans fiche",
+    "ignore": "Ignoré",
+    "technique": "Classé à part",
 }
 MOTIFS_LIBELLES = {
     "lien_confirme": "Lien confirmé dans PretGo",
@@ -79,8 +81,20 @@ MOTIFS_LIBELLES = {
     "absent_annuaire": "Absente de l'Annuaire chargé",
     "nom_incomplet": "Nom ou prénom incomplet",
     "laisse_tel_quel": "Laissée telle quelle (aucune fiche)",
+    "regle_ignorer": "Ignoré par une règle de tri",
+    "regle_classer_a_part": "Classé à part par une règle de tri (test / service)",
+    "regle_proposer_a_confirmer": "Proposé à confirmer par une règle de tri",
+    "regle_interdire_lien_auto": "Lien automatique interdit par une règle de tri",
+    "regle_a_rattacher": "À rattacher (règle de tri)",
 }
-_ORDRE_STATUTS = {"ambigu": 0, "a_confirmer": 1, "sans_fiche": 2, "relie": 3}
+_ORDRE_STATUTS = {
+    "ambigu": 0, "a_confirmer": 1, "sans_fiche": 2, "relie": 3,
+    "ignore": 4, "technique": 5,
+}
+ACTIONS_SANS_LIEN_AUTO = (
+    "ignorer", "classer_a_part", "copie_secondaire",
+    "interdire_lien_auto", "a_rattacher",
+)
 # Seuls les rapprochements par nom + prénom (sans homonymie) sont « sûrs ».
 MOTIFS_SURS = ("nom_unique", "nom_et_date")
 
@@ -560,10 +574,14 @@ def recuperer_annuaire_fabhome(base_url=None, jeton=None, timeout=4, env=None):
 
 
 _CLASSEMENTS_CACHE = {}
+_CLASSEMENTS_ECHEC_CACHE = {}
+_CACHE_CLASSEMENTS_SECONDES = 2
+_CACHE_ECHEC_CLASSEMENTS_SECONDES = 5
 
 
 def reinitialiser_cache_classements():
     _CLASSEMENTS_CACHE.clear()
+    _CLASSEMENTS_ECHEC_CACHE.clear()
 
 
 def indexer_classements(liste):
@@ -610,38 +628,60 @@ def _lire_classements_fabhome_url(base_url, jeton, timeout):
     return indexer_classements(data["classements"])
 
 
-def recuperer_classements_fabhome(base_url=None, jeton=None, timeout=2,
-                                  env=None):
-    """Lit les classements appliqués par les règles de tri (lecture seule).
+def lire_classements_fabhome(base_url=None, jeton=None, timeout=1,
+                              env=None, forcer=False):
+    """Lit les classements FabHome et dit si la lecture est fiable.
 
-    En cas d'absence de configuration ou d'erreur, renvoie un dictionnaire vide
-    sans jamais bloquer les écrans de correspondance ou les pastilles.
+    Renvoie ``(classements, disponible)``. Sans jeton ni adresse configurée,
+    le moteur est considéré comme non branché : ``({}, True)``. Si FabHome
+    est configuré mais injoignable, ``({}, False)`` : les appelants qui font
+    une écriture automatique (confirmation en lot) doivent refuser.
+    ``forcer=True`` ignore le cache court et le cache d'échec.
     """
     env = os.environ if env is None else env
     jeton = str(
         jeton if jeton is not None else jeton_fabhome(env) or ""
     ).strip()
     if not jeton:
-        return {}
+        return {}, True
     candidats = (
         [str(base_url).strip().rstrip("/")] if base_url
         else adresses_fabhome(env)
     )
     if not candidats:
-        return {}
+        return {}, True
     cle_cache = (tuple(candidats), jeton)
     maintenant = time.monotonic()
     cache = _CLASSEMENTS_CACHE.get(cle_cache)
-    if cache and maintenant - cache[0] < 10:
-        return cache[1]
+    if not forcer and cache and maintenant - cache[0] < _CACHE_CLASSEMENTS_SECONDES:
+        return dict(cache[1]), True
+    echec = _CLASSEMENTS_ECHEC_CACHE.get(cle_cache)
+    if not forcer and echec and maintenant - echec < _CACHE_ECHEC_CLASSEMENTS_SECONDES:
+        return {}, False
     for adresse in candidats:
         try:
             classements = _lire_classements_fabhome_url(adresse, jeton, timeout)
         except Exception:
             continue
         _CLASSEMENTS_CACHE[cle_cache] = (maintenant, classements)
-        return classements
-    return {}
+        _CLASSEMENTS_ECHEC_CACHE.pop(cle_cache, None)
+        return classements, True
+    _CLASSEMENTS_ECHEC_CACHE[cle_cache] = maintenant
+    return {}, False
+
+
+def recuperer_classements_fabhome(base_url=None, jeton=None, timeout=1,
+                                  env=None, forcer=False):
+    """Lit les classements appliqués par les règles de tri (lecture seule).
+
+    En cas d'absence de configuration ou d'erreur, renvoie un dictionnaire vide
+    sans jamais bloquer les écrans de correspondance ou les pastilles.
+    ``forcer=True`` ignore le cache court (bilan juste après application).
+    """
+    return lire_classements_fabhome(
+        base_url=base_url, jeton=jeton, timeout=timeout, env=env,
+        forcer=forcer,
+    )[0]
 
 
 def mettre_a_jour_depuis_fabhome(chemin_snapshot, base_url=None, jeton=None,
@@ -703,6 +743,64 @@ def lire_personnes_pretgo(conn, ids=None):
         personne["nom_complet"] = nom_complet(personne["nom"], personne["prenom"])
         personnes.append(personne)
     return personnes
+
+
+def _date_activite(valeur):
+    if isinstance(valeur, datetime):
+        return valeur.date()
+    if isinstance(valeur, date):
+        return valeur
+    texte = str(valeur or "").strip()
+    if len(texte) < 10:
+        return None
+    try:
+        return date.fromisoformat(texte[:10])
+    except ValueError:
+        return None
+
+
+def lire_activite_personnes(conn):
+    """Activité de chaque personne PretGo, pour le critère « ancien compte ».
+
+    Lecture seule. Renvoie ``{personne_id: {'pret_en_cours': bool,
+    'derniere_activite': 'AAAA-MM-JJ'}}`` :
+
+    - prêt en cours : au moins un prêt avec ``retour_confirme = 0`` ;
+    - dernière activité : date la plus récente entre la création de la fiche,
+      le dernier prêt (``date_emprunt``) et le dernier retour (``date_retour``).
+
+    Aucune donnée nominative n'est renvoyée.
+    """
+    activites = {}
+    try:
+        rows = conn.execute(
+            """
+            SELECT p.id, p.date_creation,
+                   EXISTS(
+                       SELECT 1 FROM prets pr
+                       WHERE pr.personne_id = p.id AND pr.retour_confirme = 0
+                   ) AS pret_en_cours,
+                   (SELECT MAX(pr.date_emprunt) FROM prets pr
+                    WHERE pr.personne_id = p.id) AS dernier_emprunt,
+                   (SELECT MAX(pr.date_retour) FROM prets pr
+                    WHERE pr.personne_id = p.id) AS dernier_retour
+            FROM personnes p
+            """
+        ).fetchall()
+    except Exception:
+        return activites
+    for row in rows:
+        dates = [
+            _date_activite(row["date_creation"]),
+            _date_activite(row["dernier_emprunt"]),
+            _date_activite(row["dernier_retour"]),
+        ]
+        dates = [jour for jour in dates if jour is not None]
+        activites[int(row["id"])] = {
+            "pret_en_cours": bool(row["pret_en_cours"]),
+            "derniere_activite": max(dates).isoformat() if dates else "",
+        }
+    return activites
 
 
 # ── Rapprochement et propositions ─────────────────────────────
@@ -1147,10 +1245,15 @@ def est_lien_sur(entree):
 
     Seuls les cas « À confirmer » par nom et prénom, avec une seule fiche
     candidate (active ou archivée) et sans ancien lien, sont retenus. Les
-    ambiguïtés, les personnes sans fiche, les laissées telles quelles et les
-    fiches disparues sont écartées.
+    ambiguïtés, les personnes sans fiche, les laissées telles quelles, les
+    copies secondaires et les fiches disparues sont écartées. Une règle de
+    tri qui interdit le lien automatique n'est jamais confirmée en lot.
     """
     if not isinstance(entree, dict) or entree.get("statut") != "a_confirmer":
+        return False
+    if entree.get("copie_secondaire") or entree.get("a_rattacher_regle"):
+        return False
+    if entree.get("classe_par_regle") in ACTIONS_SANS_LIEN_AUTO:
         return False
     if entree.get("motif") not in MOTIFS_SURS:
         return False
@@ -1163,13 +1266,15 @@ def est_lien_sur(entree):
     return bool(aid) and str(candidats[0].get("id") or "") == aid
 
 
-def liens_surs(fiches, personnes, table=None):
+def liens_surs(fiches, personnes, table=None, classements=None):
     """Entrées « À confirmer » non ambiguës, sans rien écrire."""
-    etat = construire_etat(fiches or [], personnes or [], table)
+    etat = construire_etat(fiches or [], personnes or [], table,
+                           classements=classements)
     return [entree for entree in etat["entrees"] if est_lien_sur(entree)]
 
 
-def confirmer_liens_surs(chemin, fiches, personnes, maintenant=None):
+def confirmer_liens_surs(chemin, fiches, personnes, maintenant=None,
+                         classements=None):
     """Confirme en une fois tous les liens sûrs (nom + prénom uniques).
 
     Chaque lien est enregistré dans le fichier local PretGo comme une
@@ -1180,7 +1285,8 @@ def confirmer_liens_surs(chemin, fiches, personnes, maintenant=None):
     maintenant = maintenant or datetime.now().isoformat(timespec="seconds")
     with _ECRITURE_LOCK:
         table = lire_table_chemin(chemin) or table_vide()
-        a_confirmer = liens_surs(fiches, personnes, table)
+        a_confirmer = liens_surs(fiches, personnes, table,
+                                 classements=classements)
         if not a_confirmer:
             return 0
         par_id = {str(p.get("id")): p for p in (personnes or ())}
@@ -1226,26 +1332,59 @@ def compteurs_vides(total=0, actifs=0):
         "actifs_a_confirmer": 0,
         "actifs_ambigues": 0,
         "actifs_sans_fiche": 0,
+        "ignores": 0,
+        "techniques": 0,
+        "actifs_ignores": 0,
+        "actifs_techniques": 0,
     }
 
 
 def indicateur_rattachement(entree):
     """Pastille unique de rattachement pour une entrée de correspondance.
 
-    Trois états visibles, toujours emoji + couleur :
+    États de base, toujours emoji + couleur :
     - ``relie`` (✅ vert) : lien confirmé vers une fiche active sans divergence ;
     - ``a_confirmer`` (🟡 ambre) : candidat, homonymie, divergence ou archive ;
     - ``sans_fiche`` (❌ rouge sobre) : aucun rattachement possible.
+    États ajoutés par les règles de tri : ⏭️ ``ignore``, 🧪 ``technique``,
+    👥 copie secondaire, 🟠 ``ambigu`` (lien automatique interdit), 🏷️ à
+    rattacher. Une décision manuelle reste toujours prioritaire.
     """
     statut = str(entree.get("statut") or "")
     fiche = entree.get("fiche") or {}
     annuaire_id = str(entree.get("annuaire_id") or "")
     actif = bool(entree.get("actif", True))
+    classement = entree.get("classement") or {}
+    manuel = bool(entree.get("decision_manuelle")) or bool(
+        classement.get("prioritaire_manuel")
+    )
+    action = "" if manuel else str(classement.get("action") or "")
     base = {
         "actif": actif,
         "annuaire_id": annuaire_id,
         "est_archive": False,
     }
+    if statut == "ignore":
+        return dict(base, etat="ignore", emoji="⏭️", libelle="Ignoré",
+                    detail="Ignoré par une règle de tri — hors compteurs",
+                    titre="Ignoré par une règle de tri — trace conservée")
+    if statut == "technique":
+        return dict(base, etat="technique", emoji="🧪", libelle="Classé à part",
+                    detail="Compte technique / test — hors compteurs personnes",
+                    titre="Classé à part (compte technique / test)")
+    if entree.get("a_rattacher_regle"):
+        return dict(base, etat="sans_fiche", emoji="🏷️", libelle="À rattacher",
+                    detail="À rattacher — aucune fiche créée",
+                    titre="À rattacher — aucune fiche créée")
+    if entree.get("copie_secondaire"):
+        return dict(base, etat="a_confirmer", emoji="👥",
+                    libelle="Copie secondaire",
+                    detail="Copie secondaire — lien automatique interdit",
+                    titre="Copie secondaire — lien automatique interdit")
+    if action == "interdire_lien_auto":
+        return dict(base, etat="ambigu", emoji="🟠", libelle="Ambiguë",
+                    detail="Lien automatique interdit — à confirmer manuellement",
+                    titre="Lien automatique interdit — à confirmer manuellement")
     if statut == "relie" and fiche:
         est_archive = str(fiche.get("statut") or "actif") == "archive"
         base["est_archive"] = est_archive
@@ -1425,10 +1564,14 @@ def construire_etat(fiches, personnes, table=None, classements=None):
                 "candidats": base.get("candidats") or [],
             })
 
-        entree["libelle_statut"] = STATUTS_LIBELLES.get(entree["statut"], entree["statut"])
-        entree["libelle_motif"] = MOTIFS_LIBELLES.get(entree["motif"], entree["motif"])
         _finaliser_divergences(entree)
         entree["classement"] = _classement_entree(entree, classements)
+        decision_manuelle = bool(lien) or (personne_id in laisses)
+        entree["decision_manuelle"] = decision_manuelle
+        _appliquer_classement_effectif(entree, entree["classement"],
+                                       decision_manuelle)
+        entree["libelle_statut"] = STATUTS_LIBELLES.get(entree["statut"], entree["statut"])
+        entree["libelle_motif"] = MOTIFS_LIBELLES.get(entree["motif"], entree["motif"])
         entree["indicateur"] = _appliquer_classement_indicateur(
             indicateur_rattachement(entree), entree["classement"]
         )
@@ -1442,6 +1585,48 @@ def construire_etat(fiches, personnes, table=None, classements=None):
         e["personne_id"],
     ))
     return {"entrees": entrees, "compteurs": _compter(entrees, personnes or [])}
+
+
+def _appliquer_classement_effectif(entree, classement, decision_manuelle):
+    """Applique l'action d'une règle de tri, sauf si une décision manuelle
+    existe (un lien confirmé ou « laissée telle quelle » reste prioritaire)."""
+    entree["statut_base"] = entree.get("statut")
+    entree["motif_base"] = entree.get("motif")
+    entree["classe_par_regle"] = ""
+    entree["copie_secondaire"] = False
+    entree["a_rattacher_regle"] = False
+    if not classement:
+        return
+    if decision_manuelle:
+        classement = dict(classement)
+        classement["prioritaire_manuel"] = True
+        entree["classement"] = classement
+        return
+    action = str(classement.get("action") or "")
+    entree["classe_par_regle"] = action
+    if action == "ignorer":
+        entree["statut"] = "ignore"
+        entree["motif"] = "regle_ignorer"
+    elif action == "classer_a_part":
+        entree["statut"] = "technique"
+        entree["motif"] = "regle_classer_a_part"
+    elif action == "copie_secondaire":
+        entree["copie_secondaire"] = True
+    elif action == "proposer_a_confirmer":
+        if entree.get("statut") != "a_confirmer":
+            entree["statut"] = "a_confirmer"
+            if entree.get("motif") not in MOTIFS_SURS:
+                entree["motif"] = "regle_proposer_a_confirmer"
+    elif action == "interdire_lien_auto":
+        entree["statut"] = "ambigu"
+        entree["motif"] = "regle_interdire_lien_auto"
+    elif action == "a_rattacher":
+        entree["statut"] = "sans_fiche"
+        entree["motif"] = "regle_a_rattacher"
+        entree["annuaire_id"] = ""
+        entree["candidats"] = []
+        entree["laisse_tel_quel"] = False
+        entree["a_rattacher_regle"] = True
 
 
 def _finaliser_divergences(entree):
@@ -1465,11 +1650,25 @@ def _finaliser_divergences(entree):
 
 
 def _compter(entrees, personnes):
+    exclus = sum(
+        1 for e in entrees if e.get("statut") in ("ignore", "technique")
+    )
+    actifs_exclus = sum(
+        1 for e in entrees
+        if e.get("statut") in ("ignore", "technique") and e.get("actif")
+    )
     compteurs = compteurs_vides(
-        len(personnes), sum(1 for p in personnes if p.get("actif"))
+        len(personnes) - exclus,
+        sum(1 for p in personnes if p.get("actif")) - actifs_exclus,
     )
     for entree in entrees:
         statut = entree["statut"]
+        if statut in ("ignore", "technique"):
+            cle = "ignores" if statut == "ignore" else "techniques"
+            compteurs[cle] += 1
+            if entree.get("actif"):
+                compteurs["actifs_" + cle] += 1
+            continue
         cle = {
             "relie": "reliees",
             "a_confirmer": "a_confirmer",
@@ -1497,7 +1696,12 @@ def personnes_a_rattacher(conn, data_dir, personne_ids=None):
             return set()
         table = lire_table_chemin(chemin_table(data_dir))
         personnes = lire_personnes_pretgo(conn, ids=personne_ids)
-        etat = construire_etat(snapshot["fiches"], personnes, table)
+        try:
+            classements = recuperer_classements_fabhome()
+        except Exception:
+            classements = {}
+        etat = construire_etat(snapshot["fiches"], personnes, table,
+                               classements=classements)
         return {
             entree["personne_id"]
             for entree in etat["entrees"]

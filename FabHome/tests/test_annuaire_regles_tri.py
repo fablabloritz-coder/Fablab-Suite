@@ -6,7 +6,10 @@ l'absence de lien automatique, les droits admin et le CRUD.
 """
 
 import html as html_module
+import inspect
+import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -73,7 +76,8 @@ class ReglesTriTests(unittest.TestCase):
 
     def _compte(self, cible_type='pretgo', cible_id='1', nom='Test',
                 prenom='Alpha', type_code='eleve', classe='',
-                actif=True, archive=False, situation='', source=None):
+                actif=True, archive=False, situation='', source=None,
+                pret_en_cours=False, derniere_activite=''):
         return {
             'cible_type': cible_type,
             'cible_id': str(cible_id),
@@ -82,6 +86,8 @@ class ReglesTriTests(unittest.TestCase):
             'type_code': type_code,
             'classe': classe,
             'actif': actif,
+            'pret_en_cours': pret_en_cours,
+            'derniere_activite': derniere_activite,
             'archive': archive,
             'situation': situation,
             'affiche': (nom + (' ' + prenom if prenom else '')).strip(),
@@ -222,7 +228,8 @@ class ReglesTriTests(unittest.TestCase):
             self._compte(cible_id='11', nom='MARTIN', prenom='Paul', actif=True,
                          situation='relie'),
             self._compte(cible_id='12', nom='DUPONT', prenom='Claire', actif=False,
-                         situation='sans_fiche'),
+                         situation='sans_fiche',
+                         derniere_activite='2020-01-01'),
         ]
         with patch.object(self.tri, 'recuperer_comptes_pretgo',
                           return_value=(faux_pretgo, '')):
@@ -445,6 +452,205 @@ class ReglesTriTests(unittest.TestCase):
         self.assertIn('Application terminée', reponse.get_data(as_text=True))
         self.assertEqual(len(self.tri.list_classements()), 1)
         self.assertIn('aucun lien', reponse.get_data(as_text=True).lower())
+
+
+    def test_bilan_application_actions_et_compteurs_avant_apres(self):
+        import copy
+        import html as html_module
+        import re
+
+        regle = next(r for r in self.tri.list_regles() if 'EXAMEN' in r['nom'])
+        self.tri.basculer_regle(regle['id'])
+        compte = self._compte(cible_id='1', nom='EXAMEN', actif=False)
+
+        def etat_compteurs(ignores, techniques, total, sans_fiche):
+            return {
+                'pretgo': {
+                    'disponible': True, 'present': True, 'erreur': '',
+                    'compteurs': {
+                        'total': total, 'actifs': 0, 'inactifs': total,
+                        'reliees': 0, 'a_confirmer': 0, 'ambigues': 0,
+                        'sans_fiche': sans_fiche,
+                        'sans_fiche_a_rattacher': sans_fiche,
+                        'ignores': ignores, 'techniques': techniques,
+                    },
+                },
+                'fabtrack': {
+                    'disponible': True, 'present': True, 'erreur': '',
+                    'compteurs': {'total': {
+                        'total': total, 'rattaches': 0, 'a_verifier': 0,
+                        'non_rattaches': sans_fiche,
+                        'ignores': ignores, 'techniques': techniques,
+                    }},
+                },
+            }
+
+        avant = etat_compteurs(0, 0, 2, 2)
+        apres = etat_compteurs(0, 1, 1, 1)
+        with patch.object(self.tri, 'recuperer_comptes_pretgo',
+                          return_value=([compte], '')), patch.object(
+                self.tri, 'lire_compteurs_correspondance',
+                side_effect=[avant, apres]):
+            resultat = self.tri.appliquer_regles()
+        self.assertTrue(resultat['ok'], resultat)
+        bilan = resultat['bilan']
+        self.assertEqual(bilan['compteurs_actions']['classer_a_part'], 1)
+        self.assertEqual(bilan['total'], 1)
+        corr = bilan['correspondance']
+        self.assertEqual(corr['avant']['pretgo']['compteurs']['total'], 2)
+        self.assertEqual(corr['apres']['pretgo']['compteurs']['techniques'], 1)
+        self.assertEqual(corr['apres']['fabtrack']['compteurs']['total']['techniques'], 1)
+
+        # Le bouton « Appliquer » affiche le bilan après redirection.
+        self.assertEqual(self.anon.get('/annuaire/regles-tri').status_code, 302)
+        page = self.admin.get('/annuaire/regles-tri')
+        texte = page.get_data(as_text=True)
+        csrf = html_module.unescape(re.search(
+            r'name="_csrf_token" value="([^"]+)"', texte).group(1))
+        with patch.object(self.tri, 'recuperer_comptes_pretgo',
+                          return_value=([compte], '')), patch.object(
+                self.tri, 'lire_compteurs_correspondance',
+                side_effect=[copy.deepcopy(avant), copy.deepcopy(apres)]):
+            reponse = self.admin.post('/annuaire/regles-tri', data={
+                '_csrf_token': csrf, 'action': 'appliquer'},
+                follow_redirects=True)
+        self.assertEqual(reponse.status_code, 200)
+        texte = html_module.unescape(reponse.get_data(as_text=True))
+        self.assertIn('Application terminée', texte)
+        self.assertIn('Bilan de la dernière application', texte)
+        self.assertIn('PretGo — compteurs de correspondance', texte)
+        self.assertIn('FabTrack — compteurs de correspondance', texte)
+        self.assertIn('Avant', texte)
+        self.assertIn('Après', texte)
+        self.assertIn('Techniques / tests', texte)
+        self.assertIn('Aucun lien', texte)
+
+    # ── Critère « ancien compte » et seuil réglable ────────────
+
+    def test_seuil_ancien_compte_defaut_8_mois_et_reglable(self):
+        self.assertEqual(self.tri.SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT, 8)
+        self.assertEqual(self.tri.get_seuil_ancien_compte(), 8)
+        regle = next(r for r in self.tri.list_regles()
+                     if r['action'] == 'ignorer')
+        self.assertEqual(regle['conditions'][0]['champ'], 'ancien_compte')
+        self.assertIn('plus de 8 mois', regle['conditions_libelle'])
+        self.assertNotIn('04/03', regle['nom'])
+
+        ok, err = self.tri.set_seuil_ancien_compte(12)
+        self.assertTrue(ok, err)
+        self.assertEqual(self.tri.get_seuil_ancien_compte(), 12)
+        # Relu depuis la base à chaque appel : pas de redémarrage nécessaire.
+        conn = self.models.get_db()
+        try:
+            self.assertEqual(self.tri.get_seuil_ancien_compte(conn), 12)
+            self.assertEqual(self.tri.get_regle(regle['id'])['conditions_libelle'],
+                             'Ancien compte : inactif, sans prêt en cours, '
+                             'aucune activité depuis plus de 12 mois')
+        finally:
+            conn.close()
+        for invalide in (0, 61, -3, 'abc', ''):
+            ok, _ = self.tri.set_seuil_ancien_compte(invalide)
+            self.assertFalse(ok)
+        self.assertEqual(self.tri.get_seuil_ancien_compte(), 12)
+
+        # Réglage depuis l'écran admin : POST enregistre et relance l'aperçu.
+        self.assertEqual(self.anon.get('/annuaire/regles-tri').status_code, 302)
+        page = self.admin.get('/annuaire/regles-tri')
+        texte = html_module.unescape(page.get_data(as_text=True))
+        self.assertIn('Critère « ancien compte »', texte)
+        self.assertIn('Seuil en mois', texte)
+        self.assertIn('plus de 12 mois', texte)
+        csrf = html_module.unescape(re.search(
+            r'name="_csrf_token" value="([^"]+)"', texte).group(1))
+        reponse = self.admin.post('/annuaire/regles-tri', data={
+            '_csrf_token': csrf, 'action': 'seuil_ancien_compte',
+            'seuil_mois': '9'}, follow_redirects=True)
+        self.assertEqual(reponse.status_code, 200)
+        texte = html_module.unescape(reponse.get_data(as_text=True))
+        self.assertIn('Seuil « ancien compte » mis à jour', texte)
+        self.assertIn('plus de 9 mois', texte)
+        self.assertEqual(self.tri.get_seuil_ancien_compte(), 9)
+
+    def test_ancien_compte_recalcule_a_chaque_evaluation(self):
+        condition = {'champ': 'ancien_compte', 'operateur': 'est',
+                     'valeur': ''}
+        ancien = {'actif': False, 'pret_en_cours': False,
+                  'derniere_activite': '2025-10-01'}
+        self.assertTrue(self.tri.condition_correspond(
+            ancien, condition, seuil_mois=8, maintenant='2026-12-23'))
+        # Un compte actif n'est jamais un ancien compte.
+        self.assertFalse(self.tri.condition_correspond(
+            dict(ancien, actif=True), condition, seuil_mois=8,
+            maintenant='2026-12-23'))
+        # Un prêt en cours bloque le classement.
+        self.assertFalse(self.tri.condition_correspond(
+            dict(ancien, pret_en_cours=True), condition, seuil_mois=8,
+            maintenant='2026-12-23'))
+        # Activité récente : pas ancien à 8 mois, ancien à 6 mois.
+        recent = {'actif': False, 'pret_en_cours': False,
+                  'derniere_activite': '2026-06-01'}
+        self.assertFalse(self.tri.condition_correspond(
+            recent, condition, seuil_mois=8, maintenant='2026-12-23'))
+        self.assertTrue(self.tri.condition_correspond(
+            recent, condition, seuil_mois=6, maintenant='2026-12-23'))
+        # Seuil plus large : le même compte n'est plus « ancien ».
+        self.assertFalse(self.tri.condition_correspond(
+            ancien, condition, seuil_mois=18, maintenant='2026-12-23'))
+        # Date inconnue ou fiche sans compte local : non classé.
+        self.assertFalse(self.tri.condition_correspond(
+            dict(ancien, derniere_activite=''), condition))
+        self.assertFalse(self.tri.condition_correspond(
+            dict(ancien, actif=None), condition))
+        # Seuil par défaut (8 mois) quand il n'est pas fourni.
+        self.assertTrue(self.tri.condition_correspond(
+            ancien, condition, maintenant='2026-12-23'))
+
+    def test_changer_le_seuil_change_l_apercu_sans_redemarrage(self):
+        regle = next(r for r in self.tri.list_regles()
+                     if r['action'] == 'ignorer')
+        self.tri.basculer_regle(regle['id'])
+        compte = self._compte(
+            nom='Ancien', actif=False, pret_en_cours=False,
+            derniere_activite='2025-10-01')
+        with patch.object(self.tri, 'recuperer_comptes_pretgo',
+                          return_value=([compte], '')):
+            self.tri.set_seuil_ancien_compte(8)
+            avant = self.tri.simuler_apercu(maintenant='2026-12-23')
+            self.tri.set_seuil_ancien_compte(18)
+            apres = self.tri.simuler_apercu(maintenant='2026-12-23')
+        self.assertEqual(avant['seuil_ancien_compte_mois'], 8)
+        self.assertEqual(apres['seuil_ancien_compte_mois'], 18)
+        self.assertEqual(avant['correspondances'][regle['id']], 1)
+        self.assertEqual(apres['correspondances'][regle['id']], 0)
+
+    def test_aucune_regle_ne_depend_dune_date_fixe(self):
+        source = inspect.getsource(self.tri)
+        self.assertNotRegex(source, r'\b\d{2}/\d{2}(/\d{2,4})?\b')
+        self.assertNotRegex(source, r'\b20\d{2}-\d{2}-\d{2}\b')
+        for regle in self.tri.REGLES_INITIALES:
+            texte = json.dumps(regle, ensure_ascii=False)
+            self.assertNotRegex(texte, r'\b\d{2}/\d{2}\b')
+            self.assertNotRegex(texte, r'\b20\d{2}-\d{2}-\d{2}\b')
+        regle = next(r for r in self.tri.REGLES_INITIALES
+                     if r['action'] == 'ignorer')
+        self.assertEqual(
+            regle['conditions'],
+            [{'champ': 'ancien_compte', 'operateur': 'est', 'valeur': ''}],
+        )
+
+    def test_migration_ancienne_condition_inactif_vers_ancien_compte(self):
+        regle_id, err = self.tri.creer_regle(
+            'Compte inactif — ignorer (déjà inactif dans PretGo)',
+            [{'champ': 'compte_actif', 'operateur': 'est', 'valeur': 'non'}],
+            'ignorer')
+        self.assertTrue(regle_id, err)
+        self.assertEqual(self.tri.migrer_ancien_compte(), 1)
+        regle = self.tri.get_regle(regle_id)
+        self.assertEqual(
+            regle['nom'],
+            'Ancien compte — ignorer (inactif, sans prêt en cours)')
+        self.assertEqual(regle['conditions'][0]['champ'], 'ancien_compte')
+        self.assertEqual(self.tri.migrer_ancien_compte(), 0)
 
 
 if __name__ == '__main__':

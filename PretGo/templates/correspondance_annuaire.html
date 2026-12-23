@@ -137,6 +137,8 @@
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ambigu">🟠 Ambiguës (<span id="corrTabAmbigues">0</span>)</button>
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="sans_fiche">⚪ Sans fiche (<span id="corrTabSansFiche">0</span>)</button>
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="relie">🟢 Reliées (<span id="corrTabReliees">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ignore">⏭️ Ignorés (<span id="corrTabIgnores">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="technique">🧪 Techniques / tests (<span id="corrTabTechniques">0</span>)</button>
                 </div>
             </div>
             <div class="corr-toolbar">
@@ -281,6 +283,18 @@
     }
 
     function badgeStatut(entree) {
+        if (entree.statut === 'ignore') {
+            return '<span class="badge rounded-pill bg-secondary">⏭️ Ignoré</span>';
+        }
+        if (entree.statut === 'technique') {
+            return '<span class="badge rounded-pill bg-info text-dark">🧪 Classé à part</span>';
+        }
+        if (entree.copie_secondaire) {
+            return '<span class="badge rounded-pill bg-info text-dark">👥 Copie secondaire</span>';
+        }
+        if (entree.a_rattacher_regle) {
+            return '<span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span>';
+        }
         if (entree.statut === 'relie') {
             return '<span class="badge rounded-pill bg-success">🟢 Reliée</span>';
         }
@@ -336,6 +350,16 @@
 
     function cellulesFiche(entree) {
         var html = '';
+        if (entree.statut === 'ignore' || entree.statut === 'technique') {
+            html += '<div class="small text-muted mb-1">' +
+                (entree.statut === 'ignore'
+                    ? 'Compte ignoré par une règle de tri : hors compteurs, conservé ici pour vérification.'
+                    : 'Compte technique / test : hors compteurs personnes, historique de prêts conservé.') +
+                '</div>';
+            if (entree.fiche) html += blocFiche(entree.fiche, '');
+            else (entree.candidats || []).forEach(function (c) { html += blocFiche(c, ''); });
+            return html;
+        }
         if (entree.statut === 'relie' && entree.fiche) {
             html += blocFiche(entree.fiche,
                 '<button type="button" class="btn btn-sm btn-outline-danger btn-detacher" data-pid="' +
@@ -374,7 +398,10 @@
 
         var candidats = entree.candidats || [];
         if (candidats.length) {
-            if (entree.statut === 'a_confirmer') {
+            if (entree.copie_secondaire) {
+                html += candidats.map(function (c) { return blocFiche(c, ''); }).join('') +
+                    '<div class="small text-muted mb-1">👥 Copie secondaire : jamais candidate au lien automatique. Une fiche active reste prioritaire ; utilisez la recherche pour un lien manuel.</div>';
+            } else if (entree.statut === 'a_confirmer') {
                 var aide = entree.motif === 'fiche_disparue' ? 'Rattacher à cette fiche' : 'Confirmer la proposition';
                 html += candidats.map(function (c) {
                     return blocFiche(c,
@@ -434,7 +461,11 @@
         }
         var q = normaliserRecherche(recherche.trim());
         return entrees.filter(function (e) {
-            if (filtre !== 'toutes' && e.statut !== filtre) return false;
+            if (filtre === 'toutes') {
+                if (e.statut === 'ignore' || e.statut === 'technique') return false;
+            } else if (e.statut !== filtre) {
+                return false;
+            }
             if (q && extraitPourRecherche(e).indexOf(q) === -1) return false;
             return true;
         });
@@ -485,7 +516,7 @@
                 '<div class="small text-muted">' + echapper(e.categorie_libelle || e.categorie || 'Sans catégorie') +
                 (e.classe ? ' · 🎓 ' + echapper(e.classe) : '') +
                 (e.actif ? '' : ' · <span class="badge bg-secondary">inactif</span>') + '</div>';
-            if (e.statut === 'sans_fiche' && !e.laisse_tel_quel) {
+            if (e.statut === 'sans_fiche' && !e.laisse_tel_quel && !e.a_rattacher_regle) {
                 personne += '<div class="mt-1"><span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span></div>';
             }
             if (e.classement && e.classement.regle_nom) {
@@ -528,7 +559,9 @@
 
         $('corrTotal').textContent = compteurs.total || 0;
         $('corrTotalDetail').textContent = (compteurs.actifs || 0) + ' actif(s) · ' +
-            (compteurs.inactifs || 0) + ' inactif(s)';
+            (compteurs.inactifs || 0) + ' inactif(s)' +
+            ((compteurs.ignores || 0) ? ' · ' + compteurs.ignores + ' ignoré(s)' : '') +
+            ((compteurs.techniques || 0) ? ' · ' + compteurs.techniques + ' technique(s)' : '');
         $('corrReliees').textContent = present ? (compteurs.reliees || 0) : '—';
         $('corrRelieesDetail').textContent = present ? (compteurs.actifs_reliees || 0) + ' actif(s)' : 'Chargez l\'Annuaire';
         $('corrAConfirmer').textContent = present ? (compteurs.a_confirmer || 0) : '—';
@@ -544,6 +577,8 @@
         $('corrTabAmbigues').textContent = present ? (compteurs.ambigues || 0) : '—';
         $('corrTabSansFiche').textContent = present ? (compteurs.sans_fiche || 0) : '—';
         $('corrTabReliees').textContent = present ? (compteurs.reliees || 0) : '—';
+        $('corrTabIgnores').textContent = present ? (compteurs.ignores || 0) : '—';
+        $('corrTabTechniques').textContent = present ? (compteurs.techniques || 0) : '—';
 
         var info = $('corrSnapshotInfo');
         if (present) {

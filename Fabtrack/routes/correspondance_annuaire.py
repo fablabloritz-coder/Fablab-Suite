@@ -5,9 +5,14 @@ dossier de données FabTrack. Ce module n'écrit jamais dans les tables métier
 de la base FabTrack : il ne lit que les référentiels pour rejouer la table.
 """
 
+import hmac
 import logging
+import os
+from functools import wraps
 
-from flask import Blueprint, Response, jsonify, render_template, request
+from flask import (
+    Blueprint, Response, current_app, jsonify, render_template, request,
+)
 from fabsuite_core.auth import admin_required
 
 import correspondance_annuaire as corr
@@ -66,21 +71,31 @@ def _serialiser_entree(entree, fiches_par_id):
         if annuaire_id and annuaire_id in fiches_par_id else None
     )
     classement = None
-    candidates_classement = []
-    if fiche and fiche.get("tri_regle_nom"):
-        candidates_classement.append(fiche)
-    for candidat in candidats:
-        if candidat.get("tri_regle_nom"):
-            candidates_classement.append(candidat)
-            break
-    if candidates_classement:
-        source_cl = candidates_classement[0]
+    stocke = entree.get("classement")
+    if isinstance(stocke, dict) and stocke.get("regle_nom"):
         classement = {
-            "regle_id": source_cl.get("tri_regle_id"),
-            "regle_nom": source_cl.get("tri_regle_nom") or "",
-            "action": source_cl.get("tri_action") or "",
-            "action_libelle": source_cl.get("tri_action_libelle") or "",
+            "regle_id": stocke.get("regle_id"),
+            "regle_nom": stocke.get("regle_nom") or "",
+            "action": stocke.get("action") or "",
+            "action_libelle": stocke.get("action_libelle") or "",
+            "prioritaire_manuel": bool(stocke.get("prioritaire_manuel")),
         }
+    if classement is None:
+        candidates_classement = []
+        if fiche and fiche.get("tri_regle_nom"):
+            candidates_classement.append(fiche)
+        for candidat in candidats:
+            if candidat.get("tri_regle_nom"):
+                candidates_classement.append(candidat)
+                break
+        if candidates_classement:
+            source_cl = candidates_classement[0]
+            classement = {
+                "regle_id": source_cl.get("tri_regle_id"),
+                "regle_nom": source_cl.get("tri_regle_nom") or "",
+                "action": source_cl.get("tri_action") or "",
+                "action_libelle": source_cl.get("tri_action_libelle") or "",
+            }
     return {
         "cle": entree.get("cle"),
         "type_local": entree.get("type_local"),
@@ -88,6 +103,7 @@ def _serialiser_entree(entree, fiches_par_id):
         "role": entree.get("role") or "",
         "actif": bool(entree.get("actif", True)),
         "statut": entree.get("statut") or "",
+        "statut_base": entree.get("statut_base") or "",
         "motif": entree.get("motif") or "",
         "methode": entree.get("methode") or "",
         "annuaire_id": annuaire_id,
@@ -98,23 +114,34 @@ def _serialiser_entree(entree, fiches_par_id):
         "libelle": corr.decrire_cas(entree, fiches_par_id),
         "candidats_details": candidats,
         "classement": classement,
+        "classe_par_regle": entree.get("classe_par_regle") or "",
+        "copie_secondaire": bool(entree.get("copie_secondaire")),
+        "a_rattacher_regle": bool(entree.get("a_rattacher_regle")),
     }
 
 
-def _etat_payload(referentiels=None):
+def _etat_payload(referentiels=None, forcer=False):
     table_path, snapshot_path = _chemins()
     table = corr.charger_table_chemin(table_path)
-    fiches = corr.charger_snapshot_chemin(snapshot_path)
-    fiches_par_id = {f["id"]: f for f in fiches or ()}
+    fiches_raw = corr.charger_snapshot_chemin(snapshot_path)
+    classements = corr.recuperer_classements_fabhome(forcer=forcer)
+    fiches_eff = fiches_raw
+    if fiches_raw is not None and classements is not None:
+        fiches_eff = corr.appliquer_classements_aux_fiches(
+            fiches_raw, classements)
     snapshot = {
-        "present": fiches is not None,
+        "present": fiches_raw is not None,
         "actifs": sum(
-            1 for f in fiches or [] if str(f.get("statut") or "actif") == "actif"
+            1 for f in fiches_raw or []
+            if str(f.get("statut") or "actif") == "actif"
         ),
         "archivees": sum(
-            1 for f in fiches or [] if str(f.get("statut") or "") == "archive"
+            1 for f in fiches_raw or []
+            if str(f.get("statut") or "") == "archive"
         ),
-        "empreinte": corr.empreinte_annuaire(fiches) if fiches else None,
+        "empreinte": (
+            corr.empreinte_annuaire(fiches_raw) if fiches_raw else None
+        ),
     }
     if table is None:
         return {
@@ -135,6 +162,19 @@ def _etat_payload(referentiels=None):
         }
     if referentiels is None:
         referentiels = _referentiels()
+    if fiches_raw is not None and classements is not None:
+        # Recalcule les entrées avec les règles actives sans effacer les
+        # empreintes stockées : la garde de fraîcheur doit rester effective.
+        empreinte_annuaire = table.get("annuaire_empreinte")
+        empreinte_referentiels = table.get("referentiels_empreinte")
+        table = corr.construire_table(
+            fiches_eff, referentiels,
+            decisions=table.get("decisions_manuelles") or {},
+            validee=bool(table.get("validee")),
+        )
+        table["annuaire_empreinte"] = empreinte_annuaire
+        table["referentiels_empreinte"] = empreinte_referentiels
+    fiches_par_id = {f["id"]: f for f in fiches_eff or ()}
     decisions = [
         {"cle": cle, "annuaire_id": aid}
         for cle, aid in sorted((table.get("decisions_manuelles") or {}).items())
@@ -154,7 +194,8 @@ def _etat_payload(referentiels=None):
             "compteurs": table.get("compteurs") or corr.compteurs_vides(),
             "decisions_manuelles": decisions,
             "snapshot_correspond": bool(
-                fiches and table.get("annuaire_empreinte") == snapshot["empreinte"]
+                fiches_raw
+                and table.get("annuaire_empreinte") == snapshot["empreinte"]
             ),
             "referentiels_correspond": (
                 table.get("referentiels_empreinte")
@@ -166,8 +207,77 @@ def _etat_payload(referentiels=None):
     }
 
 
-def _reponse_etat(referentiels=None):
-    return jsonify({"success": True, "data": _etat_payload(referentiels)})
+def _table_avec_classes(table, fiches_raw, referentiels, classements):
+    """Recalcule la table avec les classements live pour l'écriture locale."""
+    if table is None or fiches_raw is None:
+        return table
+    fiches_eff = corr.appliquer_classements_aux_fiches(fiches_raw, classements)
+    effective = corr.construire_table(
+        fiches_eff, referentiels,
+        decisions=table.get("decisions_manuelles") or {},
+        validee=bool(table.get("validee")),
+    )
+    # Conserve les empreintes de la table stockée pour que la validation
+    # refuse toujours une table périmée.
+    effective["annuaire_empreinte"] = table.get("annuaire_empreinte")
+    effective["referentiels_empreinte"] = table.get("referentiels_empreinte")
+    return effective
+
+
+def _reponse_etat(referentiels=None, forcer=False):
+    return jsonify({
+        "success": True,
+        "data": _etat_payload(referentiels, forcer=forcer),
+    })
+
+
+def _jeton_inter_apps():
+    if "PRETGO_API_TOKEN" in current_app.config:
+        attendu = str(current_app.config.get("PRETGO_API_TOKEN") or "").strip()
+    else:
+        attendu = (os.environ.get("PRETGO_API_TOKEN") or "").strip()
+    fourni = (request.headers.get("X-FabSuite-Token") or "").strip()
+    if not fourni:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            fourni = auth[7:].strip()
+    return bool(
+        attendu and fourni
+        and hmac.compare_digest(fourni.encode("utf-8"), attendu.encode("utf-8"))
+    )
+
+
+def _inter_app_requis(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not _jeton_inter_apps():
+            return _erreur("Jeton inter-apps absent ou invalide.", 401)
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@bp.route("/api/fabsuite/compteurs-correspondance", methods=["GET"])
+@_inter_app_requis
+def api_compteurs_correspondance_fabsuite():
+    """Compteurs effectifs de l'écran de correspondance (bilan d'application).
+
+    Lecture seule, réservée au jeton partagé. Relit les classements FabHome
+    sans cache court pour refléter immédiatement l'application ou le retrait
+    d'une règle. Aucune donnée nominative n'est renvoyée.
+    """
+    try:
+        data = _etat_payload(forcer=True)
+        table = data.get("table") or {}
+        return jsonify({
+            "success": True,
+            "present": bool(table.get("present")),
+            "compteurs": table.get("compteurs") or corr.compteurs_vides(),
+        })
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Lecture des compteurs de correspondance impossible")
+        return _erreur("Lecture des compteurs impossible.", 500)
 
 
 @bp.route("/correspondance-annuaire")
@@ -204,7 +314,15 @@ def api_upload_snapshot():
             existante = corr.lire_table_chemin(table_path)
         except corr.CorrespondanceErreur:
             logger.warning("Table existante illisible ignorée lors de l'import Annuaire")
-        table = corr.regenerer_table(fiches, referentiels, existante)
+        classements = corr.recuperer_classements_fabhome(forcer=True)
+        fiches_table = fiches
+        if classements is not None:
+            fiches_table = corr.appliquer_classements_aux_fiches(
+                fiches, classements)
+        table = corr.regenerer_table(fiches_table, referentiels, existante)
+        if classements is not None:
+            table["annuaire_empreinte"] = corr.empreinte_annuaire(fiches)
+            table["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_snapshot(snapshot_path, fiches)
         corr.ecrire_table(table_path, table)
     except corr.CorrespondanceErreur as erreur:
@@ -225,6 +343,9 @@ def api_annuaire():
         fiches = corr.lire_snapshot_chemin(snapshot_path)
         if not fiches:
             return _erreur("Snapshot Annuaire absent : chargez l'Annuaire d'abord.")
+        classements = corr.recuperer_classements_fabhome()
+        if classements is not None:
+            fiches = corr.appliquer_classements_aux_fiches(fiches, classements)
         resultats = corr.rechercher_fiches(fiches, request.args.get("q", ""))
         return jsonify({
             "success": True,
@@ -275,9 +396,17 @@ def api_decision():
             decisions[cle] = annuaire_id
         else:
             decisions.pop(cle, None)
+        classements = corr.recuperer_classements_fabhome(forcer=True)
+        fiches_table = fiches
+        if classements is not None:
+            fiches_table = corr.appliquer_classements_aux_fiches(
+                fiches, classements)
         nouvelle = corr.regenerer_table(
-            fiches, referentiels, table, decisions=decisions
+            fiches_table, referentiels, table, decisions=decisions
         )
+        if classements is not None:
+            nouvelle["annuaire_empreinte"] = corr.empreinte_annuaire(fiches)
+            nouvelle["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_table(table_path, nouvelle)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
@@ -301,7 +430,15 @@ def api_regenerer():
             existante = corr.lire_table_chemin(table_path)
         except corr.CorrespondanceErreur:
             logger.warning("Table existante illisible ignorée à la régénération")
-        table = corr.regenerer_table(fiches, referentiels, existante)
+        classements = corr.recuperer_classements_fabhome(forcer=True)
+        fiches_table = fiches
+        if classements is not None:
+            fiches_table = corr.appliquer_classements_aux_fiches(
+                fiches, classements)
+        table = corr.regenerer_table(fiches_table, referentiels, existante)
+        if classements is not None:
+            table["annuaire_empreinte"] = corr.empreinte_annuaire(fiches)
+            table["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_table(table_path, table)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
@@ -325,6 +462,11 @@ def api_validation():
             return _erreur("Aucune table à valider.")
         fiches = corr.lire_snapshot_chemin(snapshot_path)
         referentiels = _referentiels() if validee else None
+        classements = corr.recuperer_classements_fabhome(forcer=True)
+        if classements is not None and fiches is not None:
+            ref = referentiels if referentiels is not None else _referentiels()
+            table = _table_avec_classes(
+                table, fiches, ref, classements)
         corr.definir_validation(
             table, validee, fiches=fiches, referentiels=referentiels
         )

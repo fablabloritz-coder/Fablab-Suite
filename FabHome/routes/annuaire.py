@@ -724,6 +724,118 @@ def _vue_apercu_tri(apercu):
         'nb_fiches': apercu.get('nb_fiches', 0),
         'nb_pretgo': apercu.get('nb_pretgo', 0),
         'avertissement': apercu.get('avertissement', ''),
+        'seuil_ancien_compte_mois': apercu.get(
+            'seuil_ancien_compte_mois',
+            annuaire_tri.SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT),
+    }
+
+
+_SESSION_BILAN_TRI = 'annuaire_tri_bilan'
+
+
+def _vue_bilan_tri(bilan):
+    """Prépare le bilan lisible du bouton « Appliquer » (actions + compteurs)."""
+    if not isinstance(bilan, dict):
+        return None
+    actions = []
+    for code, definition in annuaire_tri.ACTIONS.items():
+        actions.append({
+            'code': code,
+            'icone': definition.get('icone', ''),
+            'libelle': definition.get('court') or code,
+            'nb': int((bilan.get('compteurs_actions') or {}).get(code, 0)),
+        })
+    correspondance = bilan.get('correspondance') or {}
+    avant = correspondance.get('avant') or {}
+    apres = correspondance.get('apres') or {}
+    labels = {
+        'pretgo': (
+            ('total', 'Personnes comptées'),
+            ('actifs', 'Comptes actifs'),
+            ('reliees', 'Reliées'),
+            ('a_confirmer', 'À confirmer'),
+            ('ambigues', 'Ambiguës'),
+            ('sans_fiche', 'Sans fiche'),
+            ('sans_fiche_a_rattacher', 'À rattacher'),
+            ('ignores', 'Ignorés'),
+            ('techniques', 'Techniques / tests'),
+        ),
+        'fabtrack': (
+            ('total', 'Lignes comptées'),
+            ('rattaches', 'Rattachées'),
+            ('a_verifier', 'À vérifier'),
+            ('non_rattaches', 'Non rattachées'),
+            ('ignores', 'Ignorés'),
+            ('techniques', 'Techniques / tests'),
+        ),
+        'fabtrack_sous': (
+            ('total', 'Lignes comptées'),
+            ('rattaches', 'Rattachées'),
+            ('a_verifier', 'À vérifier'),
+            ('non_rattaches', 'Non rattachées'),
+        ),
+    }
+    apps = []
+    for code, nom in (('pretgo', 'PretGo'), ('fabtrack', 'FabTrack')):
+        av = avant.get(code) or {}
+        ap = apres.get(code) or {}
+        etat = ap if ap.get('disponible') else av
+        lignes = []
+        erreur = str((ap if not ap.get('disponible') else av).get('erreur') or '')
+        if etat.get('disponible'):
+            ca = av.get('compteurs') or {}
+            cp = ap.get('compteurs') or {}
+            if code == 'fabtrack':
+                ca = ca.get('total') or {}
+                cp = cp.get('total') or {}
+            for cle, label in labels[code]:
+                va = int(ca.get(cle) or 0)
+                vp = int(cp.get(cle) or 0)
+                lignes.append({
+                    'label': label, 'avant': va, 'apres': vp,
+                    'delta': vp - va,
+                })
+            if code == 'pretgo':
+                # Compteurs du filtre « Comptes actifs seulement » de l'écran.
+                csa = av.get('compteurs_actifs') or {}
+                csp = ap.get('compteurs_actifs') or {}
+                if csa or csp:
+                    for cle, label in labels['pretgo']:
+                        va = int(csa.get(cle) or 0)
+                        vp = int(csp.get(cle) or 0)
+                        lignes.append({
+                            'label': 'Actifs seulement — ' + label,
+                            'avant': va, 'apres': vp, 'delta': vp - va,
+                        })
+            else:
+                # Ventilation affichée par l'écran FabTrack : référents et
+                # préparateurs, en plus du total.
+                for sous, sous_label in (
+                    ('referents', 'Référents'),
+                    ('preparateurs', 'Préparateurs'),
+                ):
+                    csa = (avant.get(code) or {}).get('compteurs', {}).get(sous) or {}
+                    csp = (apres.get(code) or {}).get('compteurs', {}).get(sous) or {}
+                    for cle, label in labels['fabtrack_sous']:
+                        va = int(csa.get(cle) or 0)
+                        vp = int(csp.get(cle) or 0)
+                        lignes.append({
+                            'label': sous_label + ' — ' + label,
+                            'avant': va, 'apres': vp, 'delta': vp - va,
+                        })
+        apps.append({
+            'code': code, 'nom': nom, 'disponible': bool(lignes),
+            'lignes': lignes, 'erreur': erreur,
+        })
+    return {
+        'actions': actions,
+        'apps': apps,
+        'total': int(bilan.get('total') or 0),
+        'ajoutes': int(bilan.get('ajoutes') or 0),
+        'changes': int(bilan.get('changes') or 0),
+        'retires': int(bilan.get('retires') or 0),
+        'modifies': int(bilan.get('modifies') or 0),
+        'regles_actives': int(bilan.get('regles_actives') or 0),
     }
 
 
@@ -783,6 +895,17 @@ def regles_tri():
                 return redirect(url_for(
                     'annuaire.regles_tri', ok='Ordre d\'application mis à jour.'))
             error = err
+        elif action == 'seuil_ancien_compte':
+            ok, err = annuaire_tri.set_seuil_ancien_compte(
+                request.form.get('seuil_mois', ''))
+            if ok:
+                return redirect(url_for(
+                    'annuaire.regles_tri',
+                    apercu='1',
+                    ok=('Seuil « ancien compte » mis à jour : '
+                        f'{annuaire_tri.get_seuil_ancien_compte()} mois. '
+                        "L'aperçu a été recalculé.")))
+            error = err
         elif action == 'appliquer':
             resultat = annuaire_tri.appliquer_regles()
             if not resultat.get('ok'):
@@ -796,25 +919,31 @@ def regles_tri():
                     morceaux.append(f"{resultat['modifies']} modification(s)")
                 else:
                     morceaux.append('aucune modification')
+                session[_SESSION_BILAN_TRI] = resultat.get('bilan') or {}
                 return redirect(url_for(
                     'annuaire.regles_tri',
                     ok=('✅ Application terminée : ' + ', '.join(morceaux)
-                        + '. Aucun lien de correspondance n\'a été créé ni '
-                        'modifié.')))
+                        + '. Bilan ci-dessous. Aucun lien de correspondance '
+                        "n'a été créé ni modifié.")))
         else:
             error = 'Action inconnue.'
 
     apercu_brut = annuaire_tri.simuler_apercu()
     apercu = _vue_apercu_tri(apercu_brut)
+    bilan_vue = _vue_bilan_tri(session.pop(_SESSION_BILAN_TRI, None))
     return render_template(
         'annuaire_regles_tri.html',
         **_base_context(
             regles=apercu['regles'],
             apercu=apercu,
+            bilan_vue=bilan_vue,
             montrer_apercu=(
                 request.args.get('apercu') == '1'
                 or request.method == 'POST' and bool(error)),
             actions=annuaire_tri.ACTIONS,
+            seuil_ancien_compte_mois=apercu['seuil_ancien_compte_mois'],
+            seuil_min=annuaire_tri.SEUIL_ANCIEN_COMPTE_MOIS_MIN,
+            seuil_max=annuaire_tri.SEUIL_ANCIEN_COMPTE_MOIS_MAX,
             conditions_vocab=annuaire_tri.CONDITIONS,
             condition_order=annuaire_tri.CONDITION_ORDER,
             operateurs_libelles=annuaire_tri.OPERATEURS_LIBELLES,
