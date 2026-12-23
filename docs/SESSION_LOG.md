@@ -4,7 +4,7 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
-## 2026-12-23 — FabTrack : champ Référent lié à l'Annuaire et rapprochement des référents (PR à compléter)
+## 2026-12-23 — FabTrack : champ Référent lié à l'Annuaire et rapprochement des référents (PR #507)
 
 **Fait**
 - Le champ Référent de FabTrack (saisie, modification dans l'historique, filtre Statistiques) choisit désormais une fiche de l'Annuaire via la règle `fabtrack.referents` du tableau « Champs liés aux apps » : aujourd'hui les enseignants actifs, recherche par nom et classe, choix multiple. Le bouton d'ajout local `+` est retiré du formulaire de saisie. Le module partagé `fabsuite_core/annuaire_champs.py` est réutilisé avec repli sur les défauts puis sur les référents locaux si FabHome ou l'Annuaire ne répond pas. Si la case texte libre de la règle est cochée, un nom libre est accepté ; sinon il est refusé avec un message.
