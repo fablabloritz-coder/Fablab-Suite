@@ -103,6 +103,7 @@ services:
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://@@APP_ID_PRETGO@@:@@APP_PORT_PRETGO@@}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABTRACK_URL: ${FABTRACK_URL:-http://@@APP_ID_FABTRACK@@:@@APP_PORT_FABTRACK@@}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
       # Intégration Pronote (tournée, menus, annuaire) : coupée par défaut.
@@ -300,6 +301,7 @@ services:
       # Adresse de @@APP_DIR_FABHOME@@ pour la mise à jour directe de l'Annuaire.
       # Déduite des variables de la Suite (aucune adresse en dur).
       FABHOME_URL: ${FABHOME_URL:-http://@@APP_ID_FABHOME@@:@@APP_CONTAINER_PORT_FABHOME@@}
+      FABHOME_PORT: ${FABHOME_PORT:-@@APP_PORT_FABHOME@@}
       FABHOME_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
       FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_PRETGO@@.

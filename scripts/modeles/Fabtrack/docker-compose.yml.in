@@ -43,6 +43,11 @@ services:
       FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
       TRUSTED_PROXIES: ${@@TRUSTED_PROXIES_FRAGMENT@@}
       TZ: ${TZ:-@@TZ_DEFAUT@@}
+      # Lecture des classements de règles de tri (@@APP_DIR_FABHOME@@) et compteurs.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_URL: ${FABHOME_URL:-}
+      FABHOME_PORT: ${FABHOME_PORT:-@@APP_PORT_FABHOME@@}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_FABTRACK@@.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
