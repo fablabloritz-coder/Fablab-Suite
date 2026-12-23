@@ -48,6 +48,7 @@ services:
       # sans jeton, le bandeau du lanceur est masqué.
       PRETGO_URL: ${PRETGO_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_PRETGO@@}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABTRACK_URL: ${FABTRACK_URL:-}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
       # Intégration Pronote : coupée par défaut (réactiver avec 1).

@@ -50,6 +50,91 @@
     </p>
   </section>
 
+  <section class="lz-admin-block ann-block" id="ann-tri-seuil-ancien-compte">
+    <h2 class="lz-admin-title">Critère « ancien compte »</h2>
+    <p class="ann-note">
+      <i class="bi bi-person-dash" aria-hidden="true"></i>
+      Un compte est considéré comme <strong>ancien</strong> quand il est <strong>inactif</strong>
+      (case <code>actif</code> décochée dans PretGo), qu'il n'a <strong>aucun prêt en cours</strong>
+      et que sa <strong>dernière activité</strong> (création de la fiche, dernier prêt ou dernier retour)
+      date de <strong>plus de {{ seuil_ancien_compte_mois }} mois</strong>.
+      Ce critère est recalculé à chaque évaluation à partir de la date du jour :
+      aucune date fixe n'est enregistrée dans la règle. Changer le seuil met à jour l'aperçu
+      immédiatement, sans redémarrage.
+    </p>
+    <form method="post" action="{{ url_for('annuaire.regles_tri') }}" class="ann-tri-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="seuil_ancien_compte">
+      <div class="lz-field">
+        <label for="tri-seuil-ancien-compte-mois">Seuil en mois (défaut 8)</label>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <input id="tri-seuil-ancien-compte-mois" name="seuil_mois" type="number"
+                 min="{{ seuil_min }}" max="{{ seuil_max }}" step="1"
+                 value="{{ seuil_ancien_compte_mois }}" required style="max-width: 8rem;">
+          <button class="btn btn-sm btn-primary" type="submit">
+            <i class="bi bi-check2" aria-hidden="true"></i> Enregistrer le seuil
+          </button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  {% if bilan_vue %}
+  <section class="lz-admin-block ann-block" id="ann-tri-bilan">
+    <h2 class="lz-admin-title">Bilan de la dernière application</h2>
+    <p>
+      <strong>{{ bilan_vue.total }} compte{{ 's' if bilan_vue.total > 1 else '' }} classé{{ 's' if bilan_vue.total > 1 else '' }}</strong>
+      par {{ bilan_vue.regles_actives }} règle{{ 's' if bilan_vue.regles_actives > 1 else '' }} active{{ 's' if bilan_vue.regles_actives > 1 else '' }} :
+      {{ bilan_vue.ajoutes }} ajout{{ 's' if bilan_vue.ajoutes > 1 else '' }},
+      {{ bilan_vue.changes }} changement{{ 's' if bilan_vue.changes > 1 else '' }},
+      {{ bilan_vue.retires }} retrait{{ 's' if bilan_vue.retires > 1 else '' }}.
+    </p>
+    <div class="ann-tri-summary">
+      {% for action in bilan_vue.actions %}
+      <div>
+        <span class="ann-tri-num">{{ action.nb }}</span>
+        <span>{{ action.icone }} {{ action.libelle }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="row g-3 mt-2">
+      {% for app in bilan_vue.apps %}
+      <div class="col-lg-6">
+        <h3 class="h6">{{ app.nom }} — compteurs de correspondance</h3>
+        {% if app.disponible %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr><th scope="col">Compteur</th><th scope="col" class="text-end">Avant</th><th scope="col" class="text-end">Après</th><th scope="col" class="text-end">Variation</th></tr>
+            </thead>
+            <tbody>
+              {% for ligne in app.lignes %}
+              <tr>
+                <td>{{ ligne.label }}</td>
+                <td class="text-end">{{ ligne.avant }}</td>
+                <td class="text-end"><strong>{{ ligne.apres }}</strong></td>
+                <td class="text-end">
+                  {% if ligne.delta > 0 %}+{% endif %}{{ ligne.delta }}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="ann-muted">{{ app.erreur or 'Compteurs indisponibles.' }}</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="ann-note mt-2">
+      <i class="bi bi-shield-check" aria-hidden="true"></i>
+      Le bilan ne crée ni ne modifie aucun lien de correspondance. Les classements manuels de Steven restent prioritaires.
+    </p>
+  </section>
+  {% endif %}
+
   <section class="lz-admin-block ann-block" id="ann-tri-liste">
     <h2 class="lz-admin-title">Règles dans l'ordre d'application</h2>
     {% if regles %}

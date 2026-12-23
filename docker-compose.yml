@@ -103,6 +103,7 @@ services:
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
       # Intégration Pronote (tournée, menus, annuaire) : coupée par défaut.
@@ -202,6 +203,10 @@ services:
       TZ: ${TZ:-Europe/Paris}
       # Registre des postes de comptoir, partage avec PretGo.
       FABSUITE_COMPTOIR_DIR: /app/comptoir
+      # Lecture des classements de règles de tri (FabHome) et compteurs.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_URL: ${FABHOME_URL:-http://fabhome:3000}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}

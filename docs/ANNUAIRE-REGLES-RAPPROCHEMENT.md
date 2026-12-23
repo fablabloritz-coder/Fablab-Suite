@@ -181,11 +181,11 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 
 ## 6. Moteur de règles de tri (écran Admin FabHome)
 
-**Date** : 2026-12-23 · **Canal** : `beta` uniquement · **Action de Steven** : valider la liste avant toute activation.
+**Date** : 2026-12-23 · **Canal** : `beta` uniquement · **Liste validée par Steven le 2026-12-23**.
 
-Le moteur de règles de tri reprend le principe « si … contient … alors … » de Thunderbird/Gmail, sans langage de programmation : écran **Annuaire → Règles de tri** dans FabHome, réservé aux admins. La liste initiale de **14 règles est livrée désactivée** ; aucune règle n'est active et rien n'est écrit sur les données tant que Steven n'a pas activé les règles retenues puis cliqué sur **Appliquer**.
+Le moteur de règles de tri reprend le principe « si … contient … alors … » de Thunderbird/Gmail, sans langage de programmation : écran **Annuaire → Règles de tri** dans FabHome, réservé aux admins. La liste initiale de **14 règles est livrée désactivée** ; depuis la validation de Steven le 2026-12-23, les 14 règles sont **activées sur la bêta** et leurs classements appliqués (voir § 7 pour l'avant/après des compteurs). Le bouton **Désactiver** reste disponible en un clic sur chaque règle : il retire immédiatement ses classements, puis « Appliquer » reclasse avec les autres règles actives. Le classement manuel de Steven reste toujours prioritaire.
 
-- **Vocabulaire fermé** : conditions `nom` (contient / commence par / est exactement), `prénom` (contient / commence par), `nom_et_prenom` (nom ou prénom : contient / commence par / est exactement), compte actif ou non, fiche archivée, type (élève, enseignant, personnel), classe contient, nom sans aucune lettre, prénom vide, situation de correspondance (candidat unique, plusieurs candidats, aucun candidat). Chaque condition affiche sa portée : **Nom**, **Prénom** ou **Nom et prénom**.
+- **Vocabulaire fermé** : conditions `nom` (contient / commence par / est exactement), `prénom` (contient / commence par), `nom_et_prenom` (nom ou prénom : contient / commence par / est exactement), compte actif ou non, **ancien compte** (inactif, sans prêt en cours, dernière activité de plus de N mois), fiche archivée, type (élève, enseignant, personnel), classe contient, nom sans aucune lettre, prénom vide, situation de correspondance (candidat unique, plusieurs candidats, aucun candidat). Chaque condition affiche sa portée : **Nom**, **Prénom** ou **Nom et prénom**.
 - **Actions** (une seule par règle) : classer comme compte de test ou de service ; classer comme copie secondaire ; ignorer ; proposer à confirmer au lieu de relier ; interdire le lien automatique ; marquer « à rattacher ». **Aucune action ne crée ni ne modifie un lien de correspondance.**
 - **R1 appliquée** : pour les valeurs alphabétiques, seules les lettres normalisées comptent (accents, casse et caractères spéciaux ignorés) ; pour les motifs techniques (`*`, `_`, `#`, `_10`, `S0`), le texte est débarrassé des accents et de la casse mais garde les caractères techniques (un préfixe ne se confond pas avec une lettre du nom).
 - **Plusieurs conditions** dans une règle sont combinées en **ET**. Les règles s'appliquent dans l'ordre affiché ; la **première règle qui correspond** classe le compte. Une règle inactive n'a aucun effet.
@@ -208,12 +208,54 @@ Le moteur de règles de tri reprend le principe « si … contient … alors …
 | 8 | Copie secondaire — suffixe `_10` | Nom ou prénom contient `_10` | Copie secondaire | R8 |
 | 9 | Copie secondaire — S00x sans prénom | Nom commence par `S0` ET prénom vide | Copie secondaire | R8 |
 | 10 | Nom sans aucune lettre | Le nom ne contient aucune lettre | Copie secondaire | R8 |
-| 11 | Compte inactif — ignorer (déjà inactif dans PretGo) | Le compte n'est pas actif | Ignorer | R4, R15 |
+| 11 | Ancien compte — ignorer (inactif, sans prêt en cours) | Ancien compte : `actif` décoché ET aucun prêt en cours ET dernière activité de plus de **8 mois** (seuil réglable dans l'écran) | Ignorer | R4, R15 |
 | 12 | Compte actif — un seul candidat à confirmer | Compte actif ET un seul candidat (à confirmer) | Proposer à confirmer | R2, R6 |
 | 13 | Compte actif — plusieurs candidats (ambigu) | Compte actif ET plusieurs candidats (ambigu) | Interdire le lien automatique | R2, R6 |
 | 14 | Compte actif — aucun candidat (à rattacher) | Compte actif ET aucun candidat | Marquer « à rattacher » | R11 |
 
-Les règles 5 à 10 ne visent pas les comptes de service déjà classés à part par les règles 1 à 4 (l'ordre d'application fait gagner la première règle). Les compteurs affichés dans l'écran sont datés par l'aperçu sur la bêta ; aucun chiffre de cette section n'est une autorisation d'écrire.
+Les règles 5 à 10 ne visent pas les comptes de service déjà classés à part par les règles 1 à 4 (l'ordre d'application fait gagner la première règle). Les compteurs affichés dans l'écran sont datés par l'aperçu sur la bêta.
+
+### Critère « ancien compte » et seuil réglable (2026-12-23)
+
+Le critère « ancien compte » n'utilise **aucune date fixe** dans le code ni dans la règle : il est recalculé à chaque évaluation (aperçu, comptage par règle et « Appliquer ») à partir de la date du jour. Un compte est « ancien » quand les trois conditions sont réunies :
+
+1. **Compte inactif** : la case `actif` est décochée, c'est-à-dire `personnes.actif = 0` dans la base PretGo.
+2. **Aucun prêt en cours** : aucune ligne de `prets` pour cette personne avec `retour_confirme = 0` (même définition que « prêt non rendu » dans PretGo).
+3. **Dernière activité de plus de N mois** : la date la plus récente entre la création de la fiche (`personnes.date_creation`), le dernier prêt (`prets.date_emprunt`) et le dernier retour (`prets.date_retour`), comparée au seuil N de mois calculé depuis la date du jour. Une date inconnue n'est jamais classée « ancien ».
+
+**Ce qui coche ou décoche `actif` dans PretGo** (vérifié dans le code le 2026-12-23 ; il n'existe pas de case à cocher `actif` dans l'écran PretGo, le champ est mis à jour par les flux suivants) :
+
+- **Mise à 1 (actif)** : création d'une personne (valeur par défaut de `personnes.actif`) ; import CSV/Pronote `personnes_import.py` quand le champ `actif` est modifié en « présent » ; synchronisation Annuaire `annuaire_sync.py` lors d'une réactivation (`KIND_REACTIVATION`) ; création par synchronisation/import ; données de démonstration `routes/admin.py` (mélange 1/0).
+- **Mise à 0 (inactif)** : suppression d'une personne `routes/personnes.py` (`supprimer_personne`) uniquement si elle n'a aucun prêt non rendu (`prets.retour_confirme = 0`), sinon la suppression est refusée ; départ détecté par l'import `personnes_import.py` (`KIND_DEPART`) ou par la synchronisation `annuaire_sync.py` (`KIND_DESACTIVATION`), uniquement si `_blocking` / `blocking_reason` ne trouve ni prêt non rendu ni réservation à venir (`statut` demandé/confirmé dont la fin n'est pas passée). Si un prêt ou une réservation bloque, `actif` reste à 1.
+
+**Seuil réglable** : stocké en base avec les règles dans `annuaire_meta` (clé `regles_tri_seuil_ancien_compte_mois`), jamais dans un fichier de configuration ni dans `.env`. Valeur par défaut : **8 mois** ; plage autorisée 1 à 60 mois. Le seuil se règle dans l'écran **Règles de tri → Critère « ancien compte »** ; toute modification est relue à l'évaluation suivante et l'aperçu est recalculé sans redémarrage. « Appliquer » utilise le seuil en vigueur au moment du clic. La migration de démarrage remplace l'ancienne condition par défaut « compte actif = non » par la condition `ancien_compte` si cette règle n'a pas été personnalisée.
+
+## 7. Comportement effectif des actions de tri
+
+Une règle activée puis appliquée par FabHome modifie réellement les écrans et
+les compteurs de correspondance. Les classements sont lus en direct depuis
+FabHome (endpoint `GET /api/annuaire/regles-tri/classements` avec le jeton
+partagé) : aucune donnée métier PretGo, FabTrack ou Annuaire n'est modifiée,
+seul `annuaire_tri_classements` porte l'état appliqué.
+
+| Action | Effet dans PretGo et FabTrack | Compteurs et vues | Pastille |
+|---|---|---|---|
+| **Ignorer** | Le compte passe en statut `ignore` ; il n'est plus proposé comme candidat ni à la liaison, et les boutons de confirmation disparaissent. Le blocage vaut aussi pour la confirmation en lot des liens sûrs. | Sorti de `total`, `actifs`, `a_confirmer`, `ambigues` et `sans_fiche` ; compté dans `ignores` et `actifs_ignores`. Trace conservée dans le filtre « ⏭️ Ignorés ». | ⏭️ « Ignoré » (gris). |
+| **Classer à part** | Le compte passe en statut `technique` ; il sort des compteurs personnes et n'est plus candidat à la liaison. L'historique de prêts et les fiches restent consultables. | Sorti des compteurs personnes ; compté dans `techniques` et `actifs_techniques`. Regroupé dans le filtre « 🧪 Techniques / tests ». | 🧪 « Classé à part » (cyan). |
+| **Copie secondaire** | Le compte reste consultable mais n'est plus jamais candidat au lien automatique (exclu de la confirmation en lot). Une fiche active reste prioritaire sur sa copie archivée ; un lien manuel reste possible. | Le compteur `copie_secondaire` est affiché dans l'écran ; le compte reste dans son compteur de base s'il y en a un. | 👥 « Copie secondaire ». |
+| **Proposer à confirmer** | Le compte reste 🟡 « À confirmer », avec un seul candidat visible et une confirmation manuelle ; la règle remplace le classement manuel. | Compté dans `a_confirmer` / `a_verifier`. | 🟡 « À confirmer ». |
+| **Interdire le lien automatique** | Le compte reste 🟠 « Ambiguë », même si un seul candidat apparaît après normalisation ; jamais relié automatiquement ni confirmé en lot. | Compté dans `ambigues` / `a_verifier`. | 🟠 « Ambiguë » (orange). |
+| **Marquer « à rattacher »** | Le compte affiche l'état « à rattacher » (même vocabulaire que le bandeau FabHome), sans créer de fiche et sans candidat automatique. | Compté dans `sans_fiche_a_rattacher` / `non_rattaches`. | 🏷️ « À rattacher ». |
+
+**Priorité et retour arrière**
+
+- Un compte ne reçoit qu'un classement effectif : la première règle active qui correspond dans l'ordre gagne (côté FabHome).
+- Un classement manuel de Steven (lien confirmé, lien manuel FabTrack ou « laissée telle quelle » PretGo) reste toujours prioritaire sur une règle ; le classement est alors marqué `prioritaire_manuel` pour l'affichage.
+- Quand une règle est désactivée ou supprimée, FabHome retire ses classements ; PretGo et FabTrack lisent une liste vide, effacent les anciens champs `tri_*` et les compteurs reviennent exactement à l'état normal, sans toucher aux décisions manuelles.
+- Le bouton « Appliquer » affiche après coup un bilan : nombre de comptes par action, ajouts/changements/retraits, et compteurs de correspondance **avant / après** pour PretGo et FabTrack (endpoints `GET /api/fabsuite/compteurs-correspondance?fresh=1`, protégés par le jeton inter-apps). Si une application n'est pas configurée ou répond mal, le bilan l'indique sans annuler l'application.
+- Variables de déploiement : `PRETGO_API_TOKEN` et `FABHOME_URL`/`FABHOME_PORT` côté FabTrack, `FABTRACK_URL` et `PRETGO_API_TOKEN` côté FabHome, `PRETGO_API_TOKEN`/`FABHOME_URL`/`FABHOME_PORT` côté PretGo.
+
+Les 14 règles restent **désactivées** sur la bêta au 2026-12-23 : `0` règle active et `0` classement appliqué. Le branchement permet à Steven d'activer une règle depuis l'écran puis de cliquer « Appliquer » pour voir le bilan, sans aucune liaison automatique.
 
 ---
 

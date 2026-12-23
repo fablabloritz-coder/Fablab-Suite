@@ -1293,6 +1293,21 @@ body {
     background: #fee2e2;
     border-color: #fca5a5;
 }
+.fs-rattachement--ignore {
+    color: #374151;
+    background: #e5e7eb;
+    border-color: #9ca3af;
+}
+.fs-rattachement--technique {
+    color: #155e75;
+    background: #cffafe;
+    border-color: #67e8f9;
+}
+.fs-rattachement--ambigu {
+    color: #9a3412;
+    background: #ffedd5;
+    border-color: #fdba74;
+}
 .fs-rattachement--inactif {
     filter: grayscale(1);
     opacity: 0.62;

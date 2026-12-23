@@ -690,6 +690,25 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         apres = [tuple(r) for r in conn.execute(requete).fetchall()]
         self.assertEqual(apres, avant)
 
+    def test_confirmer_liens_surs_refuse_si_classements_indisponibles(self):
+        self._charger_snapshot()
+        corr.reinitialiser_cache_classements()
+        chemin = Path(self._tmpdir) / corr.TABLE_FILENAME
+        avant = chemin.read_bytes() if chemin.exists() else None
+        env = {"FABHOME_URL": "http://fabhome.test:3101",
+               "PRETGO_API_TOKEN": "jeton-test"}
+        with patch.dict(os.environ, env), patch.object(
+            corr, "urlopen", side_effect=URLError("refused")
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+            )
+        self.assertEqual(reponse.status_code, 503, reponse.data)
+        self.assertIn("indisponibles", reponse.get_json()["error"])
+        apres = chemin.read_bytes() if chemin.exists() else None
+        self.assertEqual(apres, avant)
+        corr.reinitialiser_cache_classements()
+
     def test_confirmer_liens_surs_sans_snapshot_refuse(self):
         reponse = self.client.post(
             "/api/correspondance-annuaire/confirmer-liens-surs", json={}
@@ -1254,6 +1273,52 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
                       historique)
 
+    def test_compteurs_effectifs_endpoint_et_droits(self):
+        self._charger_snapshot()
+        corr.reinitialiser_cache_classements()
+        classements = {
+            f"pretgo:{self.ids['alpha']}": {
+                "regle_id": 1, "regle_nom": "Règle ignorer",
+                "action": "ignorer", "action_libelle": "Ignorer",
+            },
+        }
+        env = {"PRETGO_API_TOKEN": "jeton-compteurs"}
+        with patch.dict(os.environ, env):
+            self.assertEqual(
+                self.client.get("/api/fabsuite/compteurs-correspondance").status_code,
+                401,
+            )
+            with patch.object(corr, "recuperer_classements_fabhome",
+                              return_value=classements):
+                reponse = self.client.get(
+                    "/api/fabsuite/compteurs-correspondance?fresh=1",
+                    headers={"X-FabSuite-Token": "jeton-compteurs"},
+                )
+            self.assertEqual(reponse.status_code, 200, reponse.data)
+            donnees = reponse.get_json()
+            self.assertEqual(donnees["compteurs"]["ignores"], 1)
+            self.assertTrue(donnees["snapshot_present"])
+            with patch.object(corr, "recuperer_classements_fabhome",
+                              return_value=classements):
+                etat = self.client.get(
+                    "/api/correspondance-annuaire/etat"
+                ).get_json()["data"]
+            alpha = self._entree(etat, "alpha")
+            self.assertEqual(alpha["statut"], "ignore")
+            self.assertEqual(alpha["indicateur"]["libelle"], "Ignoré")
+            # Retour arrière immédiat quand la règle est désactivée.
+            with patch.object(corr, "recuperer_classements_fabhome",
+                              return_value={}):
+                etat_normal = self.client.get(
+                    "/api/correspondance-annuaire/etat"
+                ).get_json()["data"]
+            alpha_normal = self._entree(etat_normal, "alpha")
+            self.assertEqual(alpha_normal["statut"], "a_confirmer")
+            self.assertEqual(etat_normal["compteurs"]["ignores"], 0)
+            page = self.client.get("/correspondance-annuaire").get_data(as_text=True)
+            self.assertIn("Ignorés", page)
+            self.assertIn("Techniques / tests", page)
+
     def test_classements_regles_tri_affiches_et_endpoint_inter_apps(self):
         self._charger_snapshot()
         corr.reinitialiser_cache_classements()
@@ -1315,10 +1380,54 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         un = next(c for c in data["comptes"] if c["id"] == self.ids["alpha"])
         self.assertEqual(set(un), {
             "id", "nom", "prenom", "categorie", "classe", "actif",
+            "pret_en_cours", "derniere_activite",
             "situation", "fiche_archivee",
         })
         self.assertNotIn("pronote_id", json.dumps(data))
         self.assertNotIn("date_naissance", json.dumps(data))
+
+    def test_comptes_annuaire_expose_activite_pour_ancien_compte(self):
+        self._charger_snapshot()
+        conn = database.get_db()
+        try:
+            conn.execute(
+                "UPDATE personnes SET date_creation=?, actif=0 WHERE id=?",
+                ("2025-01-15 10:00:00", self.ids["alpha"]),
+            )
+            conn.execute(
+                "INSERT INTO prets (personne_id, descriptif_objets, "
+                "date_emprunt, date_retour, retour_confirme) "
+                "VALUES (?, ?, ?, ?, 1)",
+                (self.ids["alpha"], "Test", "2025-06-01 10:00:00",
+                 "2025-06-02 09:00:00"),
+            )
+            conn.execute(
+                "UPDATE personnes SET date_creation=?, actif=0 WHERE id=?",
+                ("2025-01-15 10:00:00", self.ids["beta"]),
+            )
+            conn.execute(
+                "INSERT INTO prets (personne_id, descriptif_objets, "
+                "date_emprunt, retour_confirme) VALUES (?, ?, ?, 0)",
+                (self.ids["beta"], "Test", "2025-07-01 10:00:00"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        with patch.dict(os.environ, {"PRETGO_API_TOKEN": "jeton-activite"}):
+            reponse = self.client.get(
+                "/api/fabsuite/comptes-annuaire",
+                headers={"X-FabSuite-Token": "jeton-activite"},
+            )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        comptes = {c["id"]: c for c in reponse.get_json()["comptes"]}
+        alpha = comptes[self.ids["alpha"]]
+        self.assertFalse(alpha["actif"])
+        self.assertFalse(alpha["pret_en_cours"])
+        self.assertEqual(alpha["derniere_activite"], "2025-06-02")
+        beta = comptes[self.ids["beta"]]
+        self.assertEqual(beta["derniere_activite"], "2025-07-01")
+        self.assertTrue(beta["pret_en_cours"])
+        self.assertFalse(comptes[self.ids["gamma"]]["pret_en_cours"])
 
     def test_confirmer_liens_surs_respecte_filtre_actifs(self):
         self._ajouter("inactif_sur", "Unique", "Inactif", "personnel", actif=0)
@@ -1468,6 +1577,182 @@ class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):
             corr.empreinte_annuaire(fiches),
             corr.empreinte_annuaire([f for f in fiches if f["statut"] == "actif"]),
         )
+
+
+class CorrespondanceActionsReglesTests(unittest.TestCase):
+    """Actions effectives des règles de tri, priorité manuelle et retour arrière."""
+
+    @staticmethod
+    def _fiche(identifiant, nom, prenom, statut="actif"):
+        return {
+            "id": identifiant, "nom": nom, "prenom": prenom,
+            "type_code": "enseignant", "type_libelle": "Enseignant",
+            "classe": "", "statut": statut,
+        }
+
+    @staticmethod
+    def _personne(identifiant, nom, prenom, actif=True, categorie="enseignant"):
+        return {
+            "id": identifiant, "nom": nom, "prenom": prenom,
+            "nom_complet": corr.nom_complet(nom, prenom),
+            "categorie": categorie, "categorie_libelle": categorie,
+            "classe": "", "actif": actif,
+        }
+
+    @staticmethod
+    def _classer(action, cible="pretgo", cible_id="1", nom="Règle test"):
+        return {
+            cible + ":" + cible_id: {
+                "regle_id": 1, "regle_nom": nom,
+                "action": action, "action_libelle": action,
+            }
+        }
+
+    def test_ignorer_retire_des_compteurs_et_garde_une_trace(self):
+        fiches = [self._fiche("h-0001", "Alpha", "Test")]
+        personnes = [self._personne(1, "Alpha", "Test")]
+        classements = self._classer("ignorer")
+        etat = corr.construire_etat(fiches, personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertEqual(entree["statut"], "ignore")
+        self.assertEqual(entree["motif"], "regle_ignorer")
+        self.assertEqual(etat["compteurs"]["total"], 0)
+        self.assertEqual(etat["compteurs"]["ignores"], 1)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 0)
+        self.assertEqual(etat["compteurs"]["sans_fiche"], 0)
+        self.assertEqual(entree["indicateur"]["etat"], "ignore")
+        self.assertEqual(entree["indicateur"]["libelle"], "Ignoré")
+        self.assertFalse(corr.est_lien_sur(entree))
+        with tempfile.TemporaryDirectory(prefix="pretgo-tri-") as tmp:
+            chemin = Path(tmp) / corr.TABLE_FILENAME
+            self.assertEqual(corr.confirmer_liens_surs(
+                chemin, fiches, personnes, classements=classements), 0)
+            table = corr.lire_table_chemin(chemin) or corr.table_vide()
+            self.assertEqual(table["liens"], {})
+        # Retour arrière : sans classement, le compteur et le statut reviennent.
+        normal = corr.construire_etat(fiches, personnes, None, {})
+        self.assertEqual(normal["compteurs"]["total"], 1)
+        self.assertEqual(normal["compteurs"]["a_confirmer"], 1)
+        self.assertEqual(normal["compteurs"]["ignores"], 0)
+        self.assertEqual(normal["entrees"][0]["statut"], "a_confirmer")
+
+    def test_classer_a_part_sort_des_compteurs_personnes(self):
+        fiches = [self._fiche("h-0001", "Alpha", "Test")]
+        personnes = [self._personne(1, "Alpha", "Test")]
+        classements = self._classer("classer_a_part")
+        etat = corr.construire_etat(fiches, personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertEqual(entree["statut"], "technique")
+        self.assertEqual(etat["compteurs"]["total"], 0)
+        self.assertEqual(etat["compteurs"]["techniques"], 1)
+        self.assertEqual(etat["compteurs"]["actifs_techniques"], 1)
+        self.assertEqual(entree["indicateur"]["etat"], "technique")
+        self.assertEqual(entree["indicateur"]["libelle"], "Classé à part")
+        self.assertFalse(corr.est_lien_sur(entree))
+
+    def test_copie_secondaire_jamais_auto_et_fiche_active_prioritaire(self):
+        fiches = [self._fiche("h-0001", "_Alpha", "Test", statut="archive")]
+        personnes = [self._personne(1, "Alpha", "Test")]
+        classements = self._classer("copie_secondaire", "fiche", "h-0001")
+        etat = corr.construire_etat(fiches, personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertTrue(entree["copie_secondaire"])
+        self.assertEqual(entree["indicateur"]["libelle"], "Copie secondaire")
+        self.assertFalse(corr.est_lien_sur(entree))
+        with tempfile.TemporaryDirectory(prefix="pretgo-tri-") as tmp:
+            chemin = Path(tmp) / corr.TABLE_FILENAME
+            self.assertEqual(corr.confirmer_liens_surs(
+                chemin, fiches, personnes, classements=classements), 0)
+            table = corr.lire_table_chemin(chemin) or corr.table_vide()
+            self.assertEqual(table["liens"], {})
+        # Une fiche active reste prioritaire sur sa copie archivée classée.
+        fiches2 = [
+            self._fiche("h-0001", "_Dorn", "Claire", statut="archive"),
+            self._fiche("h-0002", "Dorn", "Claire", statut="actif"),
+        ]
+        classements2 = self._classer("copie_secondaire", "fiche", "h-0001")
+        etat2 = corr.construire_etat(
+            fiches2, [self._personne(1, "Dorn", "Claire")], None, classements2)
+        entree2 = etat2["entrees"][0]
+        self.assertEqual(entree2["annuaire_id"], "h-0002")
+        self.assertFalse(entree2["copie_secondaire"])
+
+    def test_proposer_a_confirmer_reste_jaune(self):
+        fiches = [self._fiche("h-0001", "Alpha", "Test")]
+        personnes = [self._personne(1, "Alpha", "Test")]
+        classements = self._classer("proposer_a_confirmer")
+        etat = corr.construire_etat(fiches, personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertEqual(entree["statut"], "a_confirmer")
+        self.assertEqual(entree["indicateur"]["etat"], "a_confirmer")
+        self.assertEqual(entree["indicateur"]["emoji"], "🟡")
+        self.assertEqual(entree["indicateur"]["libelle"], "À confirmer")
+
+    def test_interdire_lien_auto_reste_ambigu_et_jamais_confirme(self):
+        fiches = [self._fiche("h-0001", "Alpha", "Test")]
+        personnes = [self._personne(1, "Alpha", "Test")]
+        classements = self._classer("interdire_lien_auto")
+        etat = corr.construire_etat(fiches, personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertEqual(entree["statut"], "ambigu")
+        self.assertEqual(entree["indicateur"]["etat"], "ambigu")
+        self.assertEqual(entree["indicateur"]["emoji"], "🟠")
+        self.assertEqual(entree["indicateur"]["libelle"], "Ambiguë")
+        self.assertFalse(corr.est_lien_sur(entree))
+        with tempfile.TemporaryDirectory(prefix="pretgo-tri-") as tmp:
+            chemin = Path(tmp) / corr.TABLE_FILENAME
+            self.assertEqual(corr.confirmer_liens_surs(
+                chemin, fiches, personnes, classements=classements), 0)
+        normal = corr.construire_etat(fiches, personnes, None, {})
+        self.assertEqual(normal["entrees"][0]["statut"], "a_confirmer")
+
+    def test_a_rattacher_sans_fiche_et_sans_creation(self):
+        personnes = [self._personne(1, "Absent", "Test")]
+        classements = self._classer("a_rattacher")
+        etat = corr.construire_etat([], personnes, None, classements)
+        entree = etat["entrees"][0]
+        self.assertEqual(entree["statut"], "sans_fiche")
+        self.assertEqual(entree["motif"], "regle_a_rattacher")
+        self.assertTrue(entree["a_rattacher_regle"])
+        self.assertEqual(entree["indicateur"]["libelle"], "À rattacher")
+        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 1)
+        self.assertEqual(etat["compteurs"]["total"], 1)
+        self.assertFalse(corr.est_lien_sur(entree))
+
+    def test_classement_manuel_toujours_prioritaire(self):
+        fiches = [self._fiche("h-0001", "Alpha", "Test")]
+        personnes = [self._personne(1, "Alpha", "Test"),
+                     self._personne(2, "Beta", "Test")]
+        table = corr.table_vide()
+        table["liens"]["1"] = {
+            "annuaire_id": "h-0001", "confirme_le": "2026-12-23T10:00:00",
+            "nom_local_au_lien": "Test Alpha", "historique": [],
+        }
+        table["laisses"]["2"] = {
+            "laisse_le": "2026-12-23T10:00:00", "nom_local": "Test Beta",
+        }
+        classements = {
+            "pretgo:1": {"regle_id": 1, "regle_nom": "Interdire",
+                         "action": "interdire_lien_auto",
+                         "action_libelle": "Interdire le lien automatique"},
+            "pretgo:2": {"regle_id": 2, "regle_nom": "Technique",
+                         "action": "classer_a_part", "action_libelle": "Classer à part"},
+        }
+        etat = corr.construire_etat(fiches, personnes, table, classements)
+        par_id = {e["personne_id"]: e for e in etat["entrees"]}
+        self.assertEqual(par_id[1]["statut"], "relie")
+        self.assertTrue(par_id[1]["classement"]["prioritaire_manuel"])
+        # La pastille suit la décision manuelle, jamais l'action de la règle.
+        self.assertEqual(par_id[1]["indicateur"]["etat"], "relie")
+        self.assertEqual(par_id[1]["indicateur"]["libelle"], "Relié")
+        self.assertEqual(par_id[2]["statut"], "sans_fiche")
+        self.assertTrue(par_id[2]["laisse_tel_quel"])
+        self.assertTrue(par_id[2]["classement"]["prioritaire_manuel"])
+        self.assertEqual(par_id[2]["indicateur"]["etat"], "sans_fiche")
+        self.assertEqual(etat["compteurs"]["reliees"], 1)
+        self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 1)
+        self.assertEqual(etat["compteurs"]["ignores"], 0)
+        self.assertEqual(etat["compteurs"]["techniques"], 0)
 
 
 if __name__ == "__main__":

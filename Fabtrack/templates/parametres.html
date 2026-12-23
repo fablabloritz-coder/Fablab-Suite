@@ -1915,7 +1915,7 @@ function resetClasseForm() {
 function pastilleRattachement(item) {
     const r = item && item.rattachement;
     if (!r) return '';
-    const etats = ['relie', 'a_confirmer', 'sans_fiche'];
+    const etats = ['relie', 'a_confirmer', 'sans_fiche', 'ignore', 'technique', 'ambigu'];
     const etat = etats.includes(r.etat) ? r.etat : 'sans_fiche';
     const inactif = item.actif === 0 ? ' fs-rattachement--inactif' : '';
     const url = r.url || r.url_correspondance || '/correspondance-annuaire';

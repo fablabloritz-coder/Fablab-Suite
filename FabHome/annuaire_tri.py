@@ -15,12 +15,13 @@ accents et de la casse, en gardant les caractères techniques.
 
 from __future__ import annotations
 
+import calendar
 import json
 import os
 import re
 import unicodedata
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import models
@@ -93,6 +94,11 @@ CONDITIONS = {
         'operateurs': ('est',),
         'valeurs': ('oui', 'non'),
     },
+    'ancien_compte': {
+        'libelle': 'Ancien compte (inactif, sans prêt en cours, activité ancienne)',
+        'portee': 'Compte',
+        'operateurs': ('est',),
+    },
     'fiche_archivee': {
         'libelle': 'La fiche est archivée',
         'portee': 'Fiche',
@@ -148,6 +154,24 @@ SITUATION_LIBELLES = {
 }
 
 _FIELDS_TEXTE = ('nom', 'prenom', 'nom_et_prenom')
+
+# ── Seuil du critère « ancien compte » (stocké en base avec les règles) ──
+
+SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT = 8
+SEUIL_ANCIEN_COMPTE_MOIS_MIN = 1
+SEUIL_ANCIEN_COMPTE_MOIS_MAX = 60
+_META_SEUIL_ANCIEN_COMPTE = 'regles_tri_seuil_ancien_compte_mois'
+_NOM_REGLE_INACTIF_ANCIENNE = (
+    'Compte inactif — ignorer (déjà inactif dans PretGo)')
+_NOM_REGLE_ANCIEN_COMPTE = (
+    'Ancien compte — ignorer (inactif, sans prêt en cours)')
+_CONDITION_INACTIF_ANCIENNE = [
+    {'champ': 'compte_actif', 'operateur': 'est', 'valeur': 'non'},
+]
+_CONDITION_ANCIEN_COMPTE = [
+    {'champ': 'ancien_compte', 'operateur': 'est', 'valeur': ''},
+]
+
 
 # ── Règles initiales proposées à Steven (toutes désactivées) ──
 
@@ -206,8 +230,10 @@ REGLES_INITIALES = (
         'action': 'copie_secondaire',
     },
     {
-        'nom': 'Compte inactif — ignorer (déjà inactif dans PretGo)',
-        'conditions': [{'champ': 'compte_actif', 'operateur': 'est', 'valeur': 'non'}],
+        'nom': _NOM_REGLE_ANCIEN_COMPTE,
+        'conditions': [
+            {'champ': 'ancien_compte', 'operateur': 'est', 'valeur': ''},
+        ],
         'action': 'ignorer',
     },
     {
@@ -339,7 +365,7 @@ def valider_conditions(brutes: Any) -> tuple[list[dict], str]:
     return propres, ''
 
 
-def libelle_condition(condition: dict) -> str:
+def libelle_condition(condition: dict, seuil_mois: int | None = None) -> str:
     champ = condition['champ']
     operateur = condition['operateur']
     valeur = condition.get('valeur') or ''
@@ -347,6 +373,12 @@ def libelle_condition(condition: dict) -> str:
         return 'Le nom ne contient aucune lettre'
     if champ == 'prenom_vide':
         return 'Le prénom est vide'
+    if champ == 'ancien_compte':
+        seuil = seuil_mois or SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
+        return (
+            'Ancien compte : inactif, sans prêt en cours, aucune activité '
+            f'depuis plus de {seuil} mois'
+        )
     if champ == 'compte_actif':
         return 'Le compte est actif' if valeur == 'oui' else "Le compte n'est pas actif"
     if champ == 'fiche_archivee':
@@ -362,8 +394,9 @@ def libelle_condition(condition: dict) -> str:
     return f'{champ_libelle} {op} « {valeur} »'
 
 
-def libelle_conditions(conditions: list[dict]) -> str:
-    return ' ET '.join(libelle_condition(c) for c in conditions)
+def libelle_conditions(conditions: list[dict], seuil_mois: int | None = None) -> str:
+    return ' ET '.join(
+        libelle_condition(c, seuil_mois) for c in conditions)
 
 
 def portee_condition(condition: dict) -> str:
@@ -371,13 +404,14 @@ def portee_condition(condition: dict) -> str:
     return definition.get('portee', '')
 
 
-def decrire_conditions(conditions: list[dict]) -> list[dict]:
+def decrire_conditions(conditions: list[dict],
+                       seuil_mois: int | None = None) -> list[dict]:
     """Conditions prêtes pour l'affichage (phrase + portée nom/prénom/les deux)."""
     return [
         {
             'champ': c.get('champ', ''),
             'portee': portee_condition(c),
-            'libelle': libelle_condition(c),
+            'libelle': libelle_condition(c, seuil_mois),
             'valeur': c.get('valeur', ''),
             'operateur': c.get('operateur', ''),
         }
@@ -391,6 +425,108 @@ def _connexion(conn=None):
     return conn if conn is not None else models.get_db()
 
 
+def get_seuil_ancien_compte(conn=None):
+    """Seuil en mois du critère « ancien compte », lu en base à chaque appel.
+
+    Stocké dans ``annuaire_meta`` avec les règles : le modifier dans l'écran
+    suffit, sans redémarrage. Valeur par défaut : 8 mois.
+    """
+    propre = conn is None
+    conn = _connexion(conn)
+    try:
+        row = conn.execute(
+            'SELECT value FROM annuaire_meta WHERE key=?',
+            (_META_SEUIL_ANCIEN_COMPTE,)).fetchone()
+    except Exception:
+        row = None
+    finally:
+        if propre:
+            conn.close()
+    if row is None:
+        return SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
+    try:
+        valeur = int(str(row['value']).strip())
+    except (TypeError, ValueError):
+        return SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
+    if (valeur < SEUIL_ANCIEN_COMPTE_MOIS_MIN
+            or valeur > SEUIL_ANCIEN_COMPTE_MOIS_MAX):
+        return SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
+    return valeur
+
+
+def set_seuil_ancien_compte(mois, conn=None):
+    """Enregistre le seuil en mois dans ``annuaire_meta`` (validation 1..60)."""
+    try:
+        valeur = int(str(mois).strip())
+    except (TypeError, ValueError):
+        return False, 'Seuil invalide : indiquez un nombre entier de mois.'
+    if (valeur < SEUIL_ANCIEN_COMPTE_MOIS_MIN
+            or valeur > SEUIL_ANCIEN_COMPTE_MOIS_MAX):
+        return False, (
+            'Le seuil doit être compris entre '
+            f'{SEUIL_ANCIEN_COMPTE_MOIS_MIN} et '
+            f'{SEUIL_ANCIEN_COMPTE_MOIS_MAX} mois.')
+    propre = conn is None
+    conn = _connexion(conn)
+    try:
+        conn.execute(
+            'INSERT INTO annuaire_meta (key, value) VALUES (?, ?) '
+            'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+            (_META_SEUIL_ANCIEN_COMPTE, str(valeur)))
+        if propre:
+            conn.commit()
+        return True, ''
+    finally:
+        if propre:
+            conn.close()
+
+
+def _meme_json(a, b) -> bool:
+    return (
+        json.dumps(a, sort_keys=True, ensure_ascii=False)
+        == json.dumps(b, sort_keys=True, ensure_ascii=False)
+    )
+
+
+def migrer_ancien_compte(conn=None):
+    """Remplace l'ancienne condition « compte inactif » par « ancien compte ».
+
+    Ne touche que la règle dont les conditions sont encore exactement celles
+    livrées (``compte_actif = non``) : une règle personnalisée par Steven
+    n'est jamais modifiée. Idempotent.
+    """
+    propre = conn is None
+    conn = _connexion(conn)
+    try:
+        rows = conn.execute(
+            'SELECT id, nom, conditions_json FROM annuaire_regles_tri '
+            "WHERE action = 'ignorer'").fetchall()
+        modifiees = 0
+        for row in rows:
+            try:
+                conditions = json.loads(row['conditions_json'] or '[]')
+            except (TypeError, ValueError):
+                continue
+            if not _meme_json(conditions, _CONDITION_INACTIF_ANCIENNE):
+                continue
+            nom = row['nom']
+            if nom == _NOM_REGLE_INACTIF_ANCIENNE:
+                nom = _NOM_REGLE_ANCIEN_COMPTE
+            conn.execute(
+                'UPDATE annuaire_regles_tri SET nom=?, conditions_json=?, '
+                'modifie_le=CURRENT_TIMESTAMP WHERE id=?',
+                (nom, json.dumps(
+                    _CONDITION_ANCIEN_COMPTE, ensure_ascii=False),
+                 int(row['id'])))
+            modifiees += 1
+        if propre and modifiees:
+            conn.commit()
+        return modifiees
+    finally:
+        if propre:
+            conn.close()
+
+
 def initialiser_regles_si_vide(conn=None):
     """Insère la liste initiale (désactivée) une seule fois, si la table est vide.
 
@@ -400,10 +536,13 @@ def initialiser_regles_si_vide(conn=None):
     propre = conn is None
     conn = _connexion(conn)
     try:
+        modifiees = migrer_ancien_compte(conn)
         deja = conn.execute(
             "SELECT value FROM annuaire_meta "
             "WHERE key = 'regles_tri_initialisees'").fetchone()
         if deja is not None:
+            if propre and modifiees:
+                conn.commit()
             return 0
         existe = conn.execute(
             'SELECT COUNT(*) AS n FROM annuaire_regles_tri').fetchone()['n']
@@ -428,7 +567,7 @@ def initialiser_regles_si_vide(conn=None):
             conn.close()
 
 
-def _ligne_vers_regle(row) -> dict:
+def _ligne_vers_regle(row, seuil_mois=None) -> dict:
     try:
         conditions = json.loads(row['conditions_json'] or '[]')
     except (TypeError, ValueError):
@@ -439,6 +578,8 @@ def _ligne_vers_regle(row) -> dict:
         c for c in conditions
         if isinstance(c, dict) and c.get('champ') in CONDITIONS
     ]
+    if seuil_mois is None:
+        seuil_mois = SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
     action = str(row['action'] or '')
     definition = ACTIONS.get(action, {})
     return {
@@ -446,8 +587,8 @@ def _ligne_vers_regle(row) -> dict:
         'nom': row['nom'],
         'conditions': conditions,
         'conditions_json': row['conditions_json'] or '[]',
-        'conditions_libelle': libelle_conditions(conditions),
-        'conditions_detail': decrire_conditions(conditions),
+        'conditions_libelle': libelle_conditions(conditions, seuil_mois),
+        'conditions_detail': decrire_conditions(conditions, seuil_mois),
         'action': action,
         'action_libelle': definition.get('libelle', action),
         'action_court': definition.get('court', action),
@@ -464,9 +605,10 @@ def list_regles(conn=None):
     propre = conn is None
     conn = _connexion(conn)
     try:
+        seuil = get_seuil_ancien_compte(conn)
         rows = conn.execute(
             'SELECT * FROM annuaire_regles_tri ORDER BY ordre, id').fetchall()
-        return [_ligne_vers_regle(r) for r in rows]
+        return [_ligne_vers_regle(r, seuil) for r in rows]
     finally:
         if propre:
             conn.close()
@@ -476,10 +618,11 @@ def get_regle(regle_id, conn=None):
     propre = conn is None
     conn = _connexion(conn)
     try:
+        seuil = get_seuil_ancien_compte(conn)
         row = conn.execute(
             'SELECT * FROM annuaire_regles_tri WHERE id=?',
             (int(regle_id),)).fetchone()
-        return _ligne_vers_regle(row) if row else None
+        return _ligne_vers_regle(row, seuil) if row else None
     finally:
         if propre:
             conn.close()
@@ -691,6 +834,8 @@ def comptes_depuis_fiches(fiches: list[dict]) -> list[dict]:
             'type_code': str(fiche.get('type_code') or ''),
             'classe': str(fiche.get('classe') or ''),
             'actif': None,  # « compte actif » vise le compte local (PretGo)
+            'pret_en_cours': False,
+            'derniere_activite': '',
             'archive': str(fiche.get('statut') or '') == 'archive',
             'situation': '',
             'affiche': (str(fiche.get('nom') or '')
@@ -735,6 +880,8 @@ def comptes_depuis_pretgo(bruts: list[dict]) -> list[dict]:
                 str(brut.get('categorie') or ''), str(brut.get('categorie') or '')),
             'classe': str(brut.get('classe') or ''),
             'actif': bool(brut.get('actif')),
+            'pret_en_cours': bool(brut.get('pret_en_cours')),
+            'derniere_activite': str(brut.get('derniere_activite') or ''),
             'archive': bool(brut.get('fiche_archivee')),
             'situation': situation,
             'affiche': (nom + (' ' + prenom if prenom else '')).strip(),
@@ -823,7 +970,35 @@ def charger_comptes(conn=None):
 
 # ── Évaluation (pure, sans écriture) ──────────────────────────
 
-def condition_correspond(compte: dict, condition: dict) -> bool:
+def _date_ou_none(valeur):
+    if isinstance(valeur, datetime):
+        return valeur.date()
+    if isinstance(valeur, date):
+        return valeur
+    texte = str(valeur or '').strip()
+    if len(texte) < 10:
+        return None
+    try:
+        return date.fromisoformat(texte[:10])
+    except ValueError:
+        return None
+
+
+def _retirer_mois(jour: date, mois: int) -> date:
+    """Recule d'un nombre de mois calendaires (jour borné au mois cible)."""
+    total = jour.year * 12 + (jour.month - 1) - int(mois)
+    annee, index = divmod(total, 12)
+    mois_cible = index + 1
+    dernier_jour = calendar.monthrange(annee, mois_cible)[1]
+    return date(annee, mois_cible, min(jour.day, dernier_jour))
+
+
+def _date_reference(maintenant=None) -> date:
+    return _date_ou_none(maintenant) or date.today()
+
+
+def condition_correspond(compte: dict, condition: dict,
+                         seuil_mois=None, maintenant=None) -> bool:
     champ = condition.get('champ')
     operateur = condition.get('operateur')
     valeur = str(condition.get('valeur') or '')
@@ -843,6 +1018,18 @@ def condition_correspond(compte: dict, condition: dict) -> bool:
         if actif is None:
             return False
         return bool(actif) == (valeur == 'oui')
+    if champ == 'ancien_compte':
+        # Recalculé à chaque évaluation : aucune date fixe n'est stockée.
+        if compte.get('actif') is not False:
+            return False
+        if compte.get('pret_en_cours') is not False:
+            return False
+        derniere = _date_ou_none(compte.get('derniere_activite'))
+        if derniere is None:
+            return False
+        seuil = seuil_mois or SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT
+        limite = _retirer_mois(_date_reference(maintenant), seuil)
+        return derniere < limite
     if champ == 'fiche_archivee':
         return bool(compte.get('archive')) == (valeur == 'oui')
     if champ == 'type':
@@ -858,14 +1045,19 @@ def condition_correspond(compte: dict, condition: dict) -> bool:
     return False
 
 
-def regle_correspond(compte: dict, regle: dict) -> bool:
+def regle_correspond(compte: dict, regle: dict,
+                     seuil_mois=None, maintenant=None) -> bool:
     conditions = regle.get('conditions') or []
     if not conditions:
         return False
-    return all(condition_correspond(compte, c) for c in conditions)
+    return all(
+        condition_correspond(compte, c, seuil_mois, maintenant)
+        for c in conditions
+    )
 
 
-def evaluer(comptes: list[dict], regles: list[dict], actives_seulement=True):
+def evaluer(comptes: list[dict], regles: list[dict], actives_seulement=True,
+            seuil_mois=None, maintenant=None):
     """Applique les règles dans l'ordre : la première condition vraie classe.
 
     Aucune écriture. Renvoie un dict avec les classements retenus, les
@@ -888,7 +1080,7 @@ def evaluer(comptes: list[dict], regles: list[dict], actives_seulement=True):
     par_source = {}
     for compte in comptes or []:
         for regle in utiles:
-            if regle_correspond(compte, regle):
+            if regle_correspond(compte, regle, seuil_mois, maintenant):
                 resultats.append({
                     'cible_type': compte.get('cible_type'),
                     'cible_id': compte.get('cible_id'),
@@ -916,24 +1108,35 @@ def evaluer(comptes: list[dict], regles: list[dict], actives_seulement=True):
     }
 
 
-def correspondances_par_regle(comptes: list[dict], regles: list[dict]):
+def correspondances_par_regle(comptes: list[dict], regles: list[dict],
+                               seuil_mois=None, maintenant=None):
     """Nombre de comptes correspondant aux conditions de chaque règle."""
     out = {}
     for regle in regles or []:
         out[regle['id']] = sum(
             1 for compte in comptes or []
-            if regle_correspond(compte, regle)
+            if regle_correspond(compte, regle, seuil_mois, maintenant)
         )
     return out
 
 
-def simuler_apercu(conn=None):
+def simuler_apercu(conn=None, maintenant=None):
     """Aperçu complet sans écriture : actif réel + simulation des inactives."""
-    regles = list_regles(conn=conn)
-    comptes, nb_fiches, nb_pretgo, avertissement = charger_comptes(conn=conn)
-    actif = evaluer(comptes, regles, actives_seulement=True)
-    simulation = evaluer(comptes, regles, actives_seulement=False)
-    correspondances = correspondances_par_regle(comptes, regles)
+    propre = conn is None
+    conn = _connexion(conn)
+    try:
+        seuil = get_seuil_ancien_compte(conn)
+        regles = list_regles(conn=conn)
+        comptes, nb_fiches, nb_pretgo, avertissement = charger_comptes(conn=conn)
+    finally:
+        if propre:
+            conn.close()
+    actif = evaluer(comptes, regles, actives_seulement=True,
+                    seuil_mois=seuil, maintenant=maintenant)
+    simulation = evaluer(comptes, regles, actives_seulement=False,
+                         seuil_mois=seuil, maintenant=maintenant)
+    correspondances = correspondances_par_regle(
+        comptes, regles, seuil_mois=seuil, maintenant=maintenant)
     for regle in regles:
         regle['comptes_concernes'] = correspondances.get(regle['id'], 0)
     return {
@@ -947,6 +1150,81 @@ def simuler_apercu(conn=None):
         'nb_pretgo': nb_pretgo,
         'avertissement': avertissement,
         'actions': ACTIONS,
+        'seuil_ancien_compte_mois': seuil,
+    }
+
+
+# ── Bilan inter-apps : compteurs de l'écran de correspondance ─
+
+def _fabtrack_config():
+    try:
+        from flask import current_app
+        config = current_app.config
+    except Exception:
+        config = {}
+    url = str(
+        config.get('FABTRACK_URL') or os.environ.get('FABTRACK_URL') or ''
+    ).strip().rstrip('/')
+    token = str(
+        config.get('PRETGO_API_TOKEN')
+        or os.environ.get('PRETGO_API_TOKEN') or ''
+    ).strip()
+    try:
+        timeout = float(
+            config.get('FABHOME_PRETGO_TIMEOUT')
+            or os.environ.get('FABHOME_PRETGO_TIMEOUT') or 2.0)
+    except (TypeError, ValueError):
+        timeout = 2.0
+    return url, token, max(0.5, min(timeout, 5.0))
+
+
+def _compteurs_app(url, token, timeout, nom):
+    if not url or not token:
+        return {
+            'disponible': False, 'present': False, 'compteurs': {},
+            'erreur': nom + ' non configuré pour FabHome.',
+        }
+    try:
+        charge = _http_get_json(
+            url.rstrip('/') + '/api/fabsuite/compteurs-correspondance?fresh=1',
+            token, timeout)
+    except Exception:
+        return {
+            'disponible': False, 'present': False, 'compteurs': {},
+            'erreur': nom + ' indisponible.',
+        }
+    if not isinstance(charge, dict) or not isinstance(
+            charge.get('compteurs'), dict):
+        return {
+            'disponible': False, 'present': False, 'compteurs': {},
+            'erreur': nom + ' : réponse de compteurs illisible.',
+        }
+    return {
+        'disponible': True,
+        'present': bool(charge.get('present', True)),
+        'compteurs': charge['compteurs'],
+        'compteurs_actifs': (
+            charge.get('compteurs_actifs')
+            if isinstance(charge.get('compteurs_actifs'), dict) else {}
+        ),
+        'erreur': '',
+    }
+
+
+def lire_compteurs_correspondance():
+    """Lit les compteurs effectifs de PretGo et FabTrack (lecture seule).
+
+    Sert au bilan avant/après du bouton « Appliquer ». Une application
+    injoignable n'empêche jamais l'application des règles ; son état est
+    simplement signalé dans le bilan.
+    """
+    url_pretgo, token_pretgo, timeout_pretgo = _pretgo_config()
+    url_fabtrack, token_fabtrack, timeout_fabtrack = _fabtrack_config()
+    return {
+        'pretgo': _compteurs_app(
+            url_pretgo, token_pretgo, timeout_pretgo, 'PretGo'),
+        'fabtrack': _compteurs_app(
+            url_fabtrack, token_fabtrack, timeout_fabtrack, 'FabTrack'),
     }
 
 
@@ -981,8 +1259,11 @@ def appliquer_regles(conn=None, maintenant=None):
                 'modifies': 0, 'ajoutes': 0, 'changes': 0, 'retires': 0,
                 'total': 0, 'avertissement': avertissement,
             }
-        resultat = evaluer(comptes, regles, actives_seulement=True)
+        seuil = get_seuil_ancien_compte(conn)
         maintenant = maintenant or datetime.now().isoformat(timespec='seconds')
+        resultat = evaluer(comptes, regles, actives_seulement=True,
+                           seuil_mois=seuil, maintenant=maintenant)
+        avant = lire_compteurs_correspondance()
         anciens = {
             (row['cible_type'], row['cible_id']): row
             for row in conn.execute(
@@ -1015,6 +1296,21 @@ def appliquer_regles(conn=None, maintenant=None):
                  item['regle_nom'], item['action'], maintenant))
         if propre:
             conn.commit()
+        apres = lire_compteurs_correspondance()
+        compteurs_actions = {
+            action: int((resultat.get('compteurs') or {}).get(action, 0))
+            for action in ACTION_ORDER
+        }
+        bilan = {
+            'compteurs_actions': compteurs_actions,
+            'total': len(nouveaux),
+            'ajoutes': ajoutes,
+            'changes': changes,
+            'retires': retires,
+            'modifies': ajoutes + changes + retires,
+            'regles_actives': len(actives),
+            'correspondance': {'avant': avant, 'apres': apres},
+        }
         return {
             'ok': True,
             'erreur': '',
@@ -1026,6 +1322,7 @@ def appliquer_regles(conn=None, maintenant=None):
             'regles_actives': len(actives),
             'avertissement': avertissement,
             'resultat': resultat,
+            'bilan': bilan,
         }
     except Exception:
         if propre:

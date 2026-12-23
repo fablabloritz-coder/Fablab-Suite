@@ -28,10 +28,12 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 TABLE_SCHEMA_VERSION = 1
 TABLE_TYPE = "correspondance_annuaire_fabtrack"
@@ -483,8 +485,33 @@ def compteurs_vides():
         return {
             "total": 0, "rattaches": 0, "rattaches_auto": 0,
             "rattaches_manuel": 0, "a_verifier": 0, "non_rattaches": 0,
+            "ignores": 0, "techniques": 0,
         }
     return {"total": bloc(), "referents": bloc(), "preparateurs": bloc()}
+
+
+def _action_tri_fiche(fiche):
+    """Action de règle de tri portée par une fiche (vide si aucune)."""
+    if not isinstance(fiche, dict):
+        return ""
+    if not str(fiche.get("tri_regle_nom") or "").strip():
+        return ""
+    return str(fiche.get("tri_action") or "").strip()
+
+
+def _classement_depuis_fiche(fiche, annuaire_id=""):
+    if not fiche:
+        return None
+    nom = str(fiche.get("tri_regle_nom") or "").strip()
+    if not nom:
+        return None
+    return {
+        "regle_id": fiche.get("tri_regle_id"),
+        "regle_nom": nom,
+        "action": str(fiche.get("tri_action") or ""),
+        "action_libelle": str(fiche.get("tri_action_libelle") or ""),
+        "annuaire_id": str(annuaire_id or fiche.get("id") or ""),
+    }
 
 
 def _classer_par_nom(nom_local, role_local, index):
@@ -540,11 +567,15 @@ def construire_table(fiches, referentiels, decisions=None, validee=False):
         _id_local_trie(item[1].get("id")),
     ))
 
+    fiches_par_id = index["fiches"]
     for type_local, personne, role in personnes:
         id_local = personne.get("id")
         cle = f"{type_local}:{id_local}"
         nom_local = personne.get("nom") or ""
         decision = decisions_propres.get(cle)
+        classement = None
+        copie_secondaire = False
+        a_rattacher_regle = False
         if decision:
             statut, motif, methode, annuaire_id = (
                 "rattache", "decision_manuelle", "manuel", decision
@@ -552,10 +583,55 @@ def construire_table(fiches, referentiels, decisions=None, validee=False):
             _, _, _, _, ids_candidats, methode_nom = _classer_par_nom(
                 nom_local, role, index
             )
+            fiche_liee = fiches_par_id.get(decision)
+            classement = _classement_depuis_fiche(fiche_liee, decision)
+            if classement:
+                classement = dict(classement)
+                classement["prioritaire_manuel"] = True
+            statut_base = statut
         else:
             statut, motif, methode, annuaire_id, ids_candidats, methode_nom = (
                 _classer_par_nom(nom_local, role, index)
             )
+            statut_base = statut
+            fiche_controle = None
+            if annuaire_id:
+                fiche_controle = fiches_par_id.get(annuaire_id)
+            elif len(ids_candidats) == 1:
+                fiche_controle = fiches_par_id.get(ids_candidats[0])
+            action = _action_tri_fiche(fiche_controle)
+            if action:
+                classement = _classement_depuis_fiche(
+                    fiche_controle, annuaire_id or ids_candidats[0]
+                )
+                # La première règle qui correspond a déjà gagné côté FabHome.
+                # Ici on applique l'action effective sans jamais relier.
+                if action == "ignorer":
+                    statut, motif, methode, annuaire_id = (
+                        "ignore", "regle_ignorer", "aucune", ""
+                    )
+                elif action == "classer_a_part":
+                    statut, motif, methode, annuaire_id = (
+                        "technique", "regle_classer_a_part", "aucune", ""
+                    )
+                elif action == "copie_secondaire":
+                    statut, motif, methode, annuaire_id = (
+                        "non_rattache", "copie_secondaire", "aucune", ""
+                    )
+                    copie_secondaire = True
+                elif action == "proposer_a_confirmer":
+                    statut, motif, methode, annuaire_id = (
+                        "a_verifier", "regle_a_confirmer", "aucune", ""
+                    )
+                elif action == "interdire_lien_auto":
+                    statut, motif, methode, annuaire_id = (
+                        "a_verifier", "lien_auto_interdit", "aucune", ""
+                    )
+                elif action == "a_rattacher":
+                    statut, motif, methode, annuaire_id = (
+                        "non_rattache", "a_rattacher_regle", "aucune", ""
+                    )
+                    a_rattacher_regle = True
         entrees.append({
             "cle": cle,
             "type_local": type_local,
@@ -563,12 +639,17 @@ def construire_table(fiches, referentiels, decisions=None, validee=False):
             "role": role,
             "actif": bool(personne.get("actif", 1)),
             "statut": statut,
+            "statut_base": statut_base,
             "motif": motif,
             "methode": methode,
             "annuaire_id": annuaire_id,
             "nb_candidats": len(ids_candidats),
             "candidats": ids_candidats,
             "source_nom": methode_nom,
+            "classement": classement,
+            "classe_par_regle": (classement or {}).get("action") if classement and not decision else "",
+            "copie_secondaire": copie_secondaire,
+            "a_rattacher_regle": a_rattacher_regle,
         })
     return {
         "schema": TABLE_SCHEMA_VERSION,
@@ -589,8 +670,10 @@ def construire_table(fiches, referentiels, decisions=None, validee=False):
 
 
 def _bloc_compteurs(entrees):
-    return {
-        "total": len(entrees),
+    ignores = sum(1 for e in entrees if e["statut"] == "ignore")
+    techniques = sum(1 for e in entrees if e["statut"] == "technique")
+    bloc = {
+        "total": len(entrees) - ignores - techniques,
         "rattaches": sum(1 for e in entrees if e["statut"] == "rattache"),
         "rattaches_auto": sum(
             1 for e in entrees
@@ -603,6 +686,11 @@ def _bloc_compteurs(entrees):
         "a_verifier": sum(1 for e in entrees if e["statut"] == "a_verifier"),
         "non_rattaches": sum(1 for e in entrees if e["statut"] == "non_rattache"),
     }
+    if ignores:
+        bloc["ignores"] = ignores
+    if techniques:
+        bloc["techniques"] = techniques
+    return bloc
 
 
 def _compteurs(entrees):
@@ -977,6 +1065,18 @@ def decrire_cas(entree, fiches_par_id):
         return "Fiche unique"
     if motif == "decision_manuelle":
         return "Décision manuelle"
+    if motif == "copie_secondaire":
+        return "Copie secondaire — pas de lien automatique"
+    if motif == "a_rattacher_regle":
+        return "À rattacher (règle de tri)"
+    if motif == "regle_a_confirmer":
+        return "Candidat à confirmer (règle de tri)"
+    if motif == "lien_auto_interdit":
+        return "Lien automatique interdit par une règle de tri"
+    if motif == "regle_ignorer":
+        return "Ignoré par une règle de tri"
+    if motif == "regle_classer_a_part":
+        return "Classé à part (compte technique / test)"
     return motif or "Cas inconnu"
 
 
@@ -1064,31 +1164,23 @@ def generer_rapport_cas(table, fiches):
 
 
 def _classement_fiche(fiche, annuaire_id=""):
-    if not fiche:
-        return None
-    nom = str(fiche.get("tri_regle_nom") or "").strip()
-    if not nom:
-        return None
-    return {
-        "regle_id": fiche.get("tri_regle_id"),
-        "regle_nom": nom,
-        "action": str(fiche.get("tri_action") or ""),
-        "action_libelle": str(fiche.get("tri_action_libelle") or ""),
-        "annuaire_id": str(annuaire_id or fiche.get("id") or ""),
-    }
+    return _classement_depuis_fiche(fiche, annuaire_id)
 
 
 def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
-                            fiche_connue=True):
+                            fiche_connue=True, classement=None):
     """Pastille unique de rattachement (mêmes états et mots que PretGo).
 
     ✅ ``relie`` : lien vers une fiche active.
     🟡 ``a_confirmer`` : candidat, homonymie, rôle divergent, archive ou
        fiche non vérifiable.
     ❌ ``sans_fiche`` : aucun rattachement possible.
+    États ajoutés par les règles de tri : ⏭️ ``ignore``, 🧪 ``technique``,
+    👥 copie secondaire, 🟠 ``ambigu`` (lien auto interdit), 🏷️ à rattacher.
     """
     aid = str(annuaire_id or "")
-    classement = _classement_fiche(fiche, aid)
+    if classement is None:
+        classement = _classement_fiche(fiche, aid)
     base = {
         "annuaire_id": aid,
         "est_archive": False,
@@ -1109,6 +1201,30 @@ def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
             ind["detail"] = (ind.get("detail") or "") + suffixe
         return ind
 
+    if statut == "ignore":
+        detail = "Ignoré par une règle de tri — hors compteurs"
+        return sortie(etat="ignore", emoji="⏭️", libelle="Ignoré",
+                      detail=detail, titre=detail)
+    if statut == "technique":
+        detail = "Compte technique / test — hors compteurs personnes"
+        return sortie(etat="technique", emoji="🧪", libelle="Classé à part",
+                      detail=detail, titre=detail)
+    if motif == "a_rattacher_regle":
+        detail = "À rattacher — aucune fiche créée"
+        return sortie(etat="sans_fiche", emoji="🏷️", libelle="À rattacher",
+                      detail=detail, titre=detail)
+    if motif == "copie_secondaire":
+        detail = "Copie secondaire — lien automatique interdit"
+        return sortie(etat="a_confirmer", emoji="👥",
+                      libelle="Copie secondaire", detail=detail, titre=detail)
+    if motif == "lien_auto_interdit":
+        detail = "Lien automatique interdit — à confirmer manuellement"
+        return sortie(etat="ambigu", emoji="🟠", libelle="Ambiguë",
+                      detail=detail, titre=detail)
+    if motif == "regle_a_confirmer":
+        detail = "Candidat trouvé — à confirmer (règle de tri)"
+        return sortie(etat="a_confirmer", emoji="🟡", libelle="À confirmer",
+                      detail=detail, titre=detail)
     if statut == "rattache" and aid:
         if fiche is None:
             detail = "Lien à confirmer — Annuaire non chargé"
@@ -1140,12 +1256,153 @@ def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
                   detail=detail, titre=detail + " — à rattacher")
 
 
-def indicateurs_rattachement(referentiels, data_dir):
+_CLASSEMENTS_CACHE = {}
+_CLASSEMENTS_ECHEC_CACHE = {}
+_CACHE_CLASSEMENTS_SECONDES = 2
+_CACHE_ECHEC_CLASSEMENTS_SECONDES = 5
+
+
+def reinitialiser_cache_classements():
+    _CLASSEMENTS_CACHE.clear()
+    _CLASSEMENTS_ECHEC_CACHE.clear()
+
+
+def indexer_classements(liste):
+    """Indexe les classements FabHome par ``fiche:h-XXXX`` / ``pretgo:id``."""
+    out = {}
+    for item in liste or []:
+        if not isinstance(item, dict):
+            continue
+        cible_type = str(item.get("cible_type") or "").strip()
+        cible_id = str(item.get("cible_id") or "").strip()
+        if cible_type not in ("fiche", "pretgo") or not cible_id:
+            continue
+        out[f"{cible_type}:{cible_id}"] = {
+            "regle_id": item.get("regle_id"),
+            "regle_nom": str(item.get("regle_nom") or "").strip(),
+            "action": str(item.get("action") or "").strip(),
+            "action_libelle": str(
+                item.get("action_libelle") or item.get("action_court") or ""
+            ).strip(),
+            "applique_le": str(item.get("applique_le") or "").strip(),
+        }
+    return out
+
+
+def _lire_classements_fabhome_url(base_url, jeton, timeout):
+    url = base_url.rstrip("/") + "/api/annuaire/regles-tri/classements"
+    requete = Request(
+        url,
+        headers={"Accept": "application/json", "X-FabSuite-Token": jeton},
+    )
+    with urlopen(requete, timeout=timeout) as reponse:
+        brut = reponse.read(4 * 1024 * 1024 + 1)
+    if len(brut) > 4 * 1024 * 1024:
+        return {}
+    try:
+        data = json.loads(brut.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("classements"), list):
+        return {}
+    return indexer_classements(data["classements"])
+
+
+def recuperer_classements_fabhome(base_url=None, jeton=None, timeout=1,
+                                  env=None, forcer=False):
+    """Lit les classements appliqués côté FabHome (lecture seule).
+
+    Renvoie un dict (éventuellement vide quand aucune règle n'est appliquée)
+    si la lecture a réussi, ou ``None`` si FabHome n'est pas configuré ou
+    injoignable : l'appelant conserve alors les champs tri du snapshot. Un
+    échec réseau est mis en cache 5 s pour ne pas ralentir les pastilles ni
+    le healthcheck ; ``forcer=True`` réessaie immédiatement.
+    """
+    env = os.environ if env is None else env
+    jeton = str(jeton if jeton is not None else env.get("PRETGO_API_TOKEN") or "").strip()
+    if not jeton:
+        return None
+    if base_url:
+        candidats = [str(base_url).strip().rstrip("/")]
+    else:
+        candidats = []
+        explicite = str(env.get("FABHOME_URL") or "").strip().rstrip("/")
+        if explicite:
+            candidats.append(explicite)
+        port = str(env.get("FABHOME_PORT") or "").strip()
+        dans_docker = os.path.exists("/.dockerenv")
+        if port and dans_docker:
+            candidats.append(f"http://host.docker.internal:{port}")
+            candidats.append(f"http://127.0.0.1:{port}")
+        ip_locale = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+        if ip_locale and port:
+            candidats.append(f"http://{ip_locale}:{port}")
+        if port and not dans_docker:
+            candidats.append(f"http://127.0.0.1:{port}")
+        fallback = adresse_fabhome(env)
+        if fallback:
+            candidats.append(fallback)
+        # Garde l'ordre et supprime les doublons.
+        vus = set()
+        propres = []
+        for c in candidats:
+            if c and c not in vus:
+                vus.add(c)
+                propres.append(c)
+        candidats = propres
+    if not candidats:
+        return None
+    cle_cache = (tuple(candidats), jeton)
+    maintenant = time.monotonic()
+    cache = _CLASSEMENTS_CACHE.get(cle_cache)
+    if not forcer and cache and maintenant - cache[0] < _CACHE_CLASSEMENTS_SECONDES:
+        return cache[1]
+    echec = _CLASSEMENTS_ECHEC_CACHE.get(cle_cache)
+    if not forcer and echec and maintenant - echec < _CACHE_ECHEC_CLASSEMENTS_SECONDES:
+        return None
+    for adresse in candidats:
+        try:
+            classements = _lire_classements_fabhome_url(adresse, jeton, timeout)
+        except Exception:
+            continue
+        _CLASSEMENTS_CACHE[cle_cache] = (maintenant, classements)
+        _CLASSEMENTS_ECHEC_CACHE.pop(cle_cache, None)
+        return classements
+    _CLASSEMENTS_ECHEC_CACHE[cle_cache] = maintenant
+    return None
+
+
+def appliquer_classements_aux_fiches(fiches, classements):
+    """Copie les fiches avec les seuls classements FabHome fournis.
+
+    Les anciens champs ``tri_*`` du snapshot sont remplacés : quand une règle
+    est désactivée ou supprimée, le classement disparaît donc immédiatement.
+    """
+    if classements is None:
+        return [dict(f) for f in fiches or ()]
+    out = []
+    for fiche in fiches or ():
+        copie = dict(fiche)
+        copie["tri_action"] = ""
+        copie["tri_action_libelle"] = ""
+        copie["tri_regle_id"] = None
+        copie["tri_regle_nom"] = ""
+        cl = classements.get("fiche:" + str(fiche.get("id") or ""))
+        if cl:
+            copie["tri_action"] = cl.get("action") or ""
+            copie["tri_action_libelle"] = cl.get("action_libelle") or ""
+            copie["tri_regle_id"] = cl.get("regle_id")
+            copie["tri_regle_nom"] = cl.get("regle_nom") or ""
+        out.append(copie)
+    return out
+
+
+def indicateurs_rattachement(referentiels, data_dir, classements=None):
     """Pastilles de rattachement pour les référents et préparateurs actifs.
 
     Lecture seule. Utilise la table locale si elle existe ; sinon calcule le
-    rattachement en mémoire depuis le snapshot, sans rien écrire. Sans
-    snapshot ni table, chaque personne reste « sans fiche ».
+    rattachement en mémoire depuis le snapshot, sans rien écrire. Applique
+    les classements des règles actives quand ils sont disponibles.
     """
     referentiels = referentiels or {}
     try:
@@ -1153,16 +1410,30 @@ def indicateurs_rattachement(referentiels, data_dir):
     except Exception:
         logger.exception("Lecture des fichiers de correspondance impossible")
         table, fiches = None, None
-    fiches_par_id = {f["id"]: f for f in fiches or [] if f.get("id")}
-    index = indexer_fiches(fiches) if fiches else None
+    if classements is None:
+        classements = recuperer_classements_fabhome()
+    fiches_eff = fiches
+    if fiches and classements is not None:
+        fiches_eff = appliquer_classements_aux_fiches(fiches, classements)
+    fiches_par_id = {f["id"]: f for f in fiches_eff or [] if f.get("id")}
+    index = indexer_fiches(fiches_eff) if fiches_eff else None
     entrees_par_cle = {}
     if isinstance(table, dict) and table.get("entrees"):
+        if fiches and classements is not None:
+            try:
+                table = construire_table(
+                    fiches_eff, referentiels,
+                    decisions=table.get("decisions_manuelles") or {},
+                    validee=bool(table.get("validee")),
+                )
+            except Exception:
+                logger.exception("Calcul mémoire des pastilles impossible")
         entrees_par_cle = {
             e.get("cle"): e for e in table["entrees"] if isinstance(e, dict)
         }
-    elif fiches:
+    elif fiches_eff:
         try:
-            calculee = construire_table(fiches, referentiels)
+            calculee = construire_table(fiches_eff, referentiels)
             entrees_par_cle = {
                 e.get("cle"): e for e in calculee["entrees"]
             }
@@ -1188,6 +1459,7 @@ def indicateurs_rattachement(referentiels, data_dir):
                     statut, aid, fiche=fiche,
                     motif=str(entree.get("motif") or ""),
                     fiche_connue=fiches is not None,
+                    classement=entree.get("classement"),
                 )
             else:
                 statut, aid, motif = "non_rattache", "", ""
@@ -1195,7 +1467,7 @@ def indicateurs_rattachement(referentiels, data_dir):
                 table_non_validee = not (
                     isinstance(table, dict) and table.get("validee")
                 )
-                if fiches and table_non_validee:
+                if fiches_eff and table_non_validee:
                     role = (
                         "Préparateur" if type_local == "preparateur"
                         else str(personne.get("categorie") or "")
@@ -1204,7 +1476,7 @@ def indicateurs_rattachement(referentiels, data_dir):
                         res = resoudre_personne(
                             type_local, identifiant,
                             str(personne.get("nom") or ""), role,
-                            fiches, table, index=index,
+                            fiches_eff, table, index=index,
                         )
                         statut = str(res.get("statut") or "")
                         aid = str(res.get("annuaire_id") or "")

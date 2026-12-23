@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : actions des règles de tri branchées sur la correspondance PretGo/FabTrack (règles toujours désactivées)
+
+**Fait**
+- PretGo `correspondance_annuaire.py` : application effective des classements des règles actives dans `construire_etat` — `ignorer` (statut `ignore`, hors compteurs et hors candidats, trace dans le filtre « Ignorés »), `classer_a_part` (statut `technique`, hors compteurs personnes, filtre « Techniques / tests »), `copie_secondaire` (jamais candidate au lien automatique, fiche active prioritaire), `proposer_a_confirmer` (reste 🟡), `interdire_lien_auto` (reste 🟠 ambigu, jamais relié même à candidat unique), `a_rattacher` (statut sans fiche « à rattacher », aucune fiche créée). Nouveaux compteurs `ignores`/`techniques` et `actifs_*` ; `est_lien_sur` et `confirmer_liens_surs` excluent ignorés, techniques, copies et liens interdits ; un lien confirmé ou « laissé tel quel » reste toujours prioritaire (`prioritaire_manuel`).
+- FabTrack `correspondance_annuaire.py` : mêmes effets dans `construire_table` (statuts `ignore`/`technique`, motifs `copie_secondaire`, `regle_a_confirmer`, `lien_auto_interdit`, `a_rattacher_regle`), compteurs par rôle recalculés, priorité des décisions manuelles, lecture live des classements FabHome (`recuperer_classements_fabhome`) et remplacement des anciens champs `tri_*` pour un retour arrière immédiat à la désactivation. Pastilles enrichies des états ⏭️ Ignoré, 🧪 Classé à part, 👥 Copie secondaire, 🟠 Ambiguë, 🏷️ À rattacher (CSS et JS `parametres.html` mis à jour).
+- Bilan du bouton « Appliquer » dans FabHome : `annuaire_tri.appliquer_regles` lit les compteurs de correspondance avant/après via les nouveaux endpoints `GET /api/fabsuite/compteurs-correspondance?fresh=1` (PretGo et FabTrack, jeton obligatoire), puis stocke un bilan en session affiché sur l'écran des règles : compteurs par action, ajouts/changements/retraits et tableau Avant/Après/Variation par application (état « indisponible » signalé sans bloquer l'application).
+- Configuration : `FABTRACK_URL` passée à FabHome, `PRETGO_API_TOKEN`/`FABHOME_URL`/`FABHOME_PORT`/`FABSUITE_LOCAL_IP` passés à FabTrack, `FABHOME_PORT` passé à PretGo (compose racine et par application).
+- Documentation : section 7 « Comportement effectif des actions de tri » dans `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (tableau des six actions, priorité manuelle, retour arrière, bilan) ; journal de session.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 45 OK (dont actions ignorer, classer à part, copie secondaire, proposer, interdire, à rattacher, priorité manuelle, retour arrière, endpoint compteurs/jeton/droits admin) ; FabTrack `test_correspondance_annuaire.py` 34 OK (mêmes actions, compteurs avant/après, pastilles, endpoint compteurs, page) ; FabHome `test_annuaire_regles_tri` 16 OK (dont bilan actions + compteurs avant/après et affichage après « Appliquer », contrôle anonyme) ; `tests.test_annuaire_regles_doc` OK ; `py_compile`, `node --check`, `git diff --check` OK.
+- Revue de code et CI à faire avant fusion ; captures Playwright synthétiques clair/sombre à ajouter et regarder.
+- **État bêta attendu après déploiement : 14 règles désactivées, 0 règle active, 0 classement dans `annuaire_tri_classements`.**
+
+**Non vérifié**
+- Aucune règle n'a été activée ni appliquée sur les données réelles de la bêta (Steven n'a pas validé la liste). Les vraies liaisons manuelles et l'historique de prêts ne sont pas modifiés par cette mission ; aucun mot de passe n'a été utilisé. Déploiement bêta et cinq ports à vérifier après fusion.
+
+**Prochaine action** : Steven valide la liste des 14 règles, en active une ou plusieurs depuis l'écran, clique sur « Appliquer » et relit le bilan Avant/Après ; toute règle laissée inactive reste sans effet.
+
 ## 2026-12-23 — Annuaire : moteur de règles de tri (écran Admin FabHome, aperçu seul, 14 règles désactivées)
 
 **Fait**

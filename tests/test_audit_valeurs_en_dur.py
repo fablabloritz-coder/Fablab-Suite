@@ -113,7 +113,13 @@ class RegistreUniqueTests(unittest.TestCase):
         self.assertEqual(fabsuite_beta.DATA_PATHS, dict(modes.APP_DATA_PATHS))
         self.assertEqual(
             fabsuite_beta.CONTAINER_URLS,
-            ("FABTRACK_URL", "PRETGO_URL", "FABBOARD_URL", "FABINVENTORY_URL"),
+            (
+                "FABHOME_URL",
+                "FABTRACK_URL",
+                "PRETGO_URL",
+                "FABBOARD_URL",
+                "FABINVENTORY_URL",
+            ),
         )
         self.assertEqual(
             fabsuite_beta.OIDC_PREFIXES,
