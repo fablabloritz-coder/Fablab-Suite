@@ -30,6 +30,7 @@ import comptoir_admin  # noqa: E402
 import correspondance_annuaire as corr  # noqa: E402
 import models  # noqa: E402
 import utilisateur_actif  # noqa: E402
+from auth_support import access_headers  # noqa: E402
 
 
 HUMAINS = [
@@ -82,6 +83,26 @@ HUMAINS = [
         "id": "h-3010", "nom": "DEUX", "prenom": "Yann",
         "type_code": "preparateur", "type_libelle": "Préparateur",
         "statut": "actif",
+    },
+    {
+        "id": "h-3011", "nom": "MARTIN", "prenom": "Léa",
+        "type_code": "eleve", "type_libelle": "Élève",
+        "statut": "actif", "classe": "1G1",
+    },
+    {
+        "id": "h-3012", "nom": "DURAND", "prenom": "Paul",
+        "type_code": "enseignant", "type_libelle": "Enseignant",
+        "statut": "actif",
+    },
+    {
+        "id": "h-3013", "nom": "GARCIA", "prenom": "Nadia",
+        "type_code": "personnel", "type_libelle": "Personnel",
+        "statut": "actif",
+    },
+    {
+        "id": "h-3014", "nom": "INACTIF", "prenom": "Zoé",
+        "type_code": "eleve", "type_libelle": "Élève",
+        "statut": "inactif",
     },
 ]
 
@@ -282,6 +303,179 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         missions = client.get("/missions/").get_data(as_text=True)
         self.assertIn('id="missionPrepExtraSearch"', missions)
         self.assertIn("+ ajouter un préparateur", missions)
+
+    def test_liste_supplementaire_propose_tout_annuaire_sans_generiques(self):
+        choix = annuaire_personnes.choix_personnes_supplementaires()
+        noms = [p["libelle"] for p in choix]
+        for attendu in (
+            "Steven LE FRANCOIS", "Axel BRUA", "Léa MARTIN",
+            "Paul DURAND", "Nadia GARCIA",
+        ):
+            self.assertIn(attendu, noms)
+        types = {p["type_code"] for p in choix}
+        self.assertTrue(
+            {"preparateur", "eleve", "enseignant", "personnel"} <= types
+        )
+        for generique in NOMS_GENERIQUES:
+            self.assertNotIn(generique, noms)
+        self.assertNotIn("Zoé INACTIF", noms)
+        for p in choix:
+            self.assertTrue(p["fiche_id"].startswith("h-"))
+
+        # La barre « Je suis… » et le préparateur principal gardent leur
+        # liste de rôle Préparateur : seuls les extras voient tout l'Annuaire.
+        choix_principal = annuaire_personnes.choix_personnes()
+        noms_principal = [p["libelle"] for p in choix_principal]
+        self.assertNotIn("Léa MARTIN", noms_principal)
+        self.assertNotIn("Paul DURAND", noms_principal)
+
+        client = self.app.test_client()
+        html = client.get("/").get_data(as_text=True)
+        contexte = _contexte_js(html)
+        noms_supp = [p["nom"] for p in contexte["personnes_supplementaires"]]
+        for attendu in ("Léa MARTIN", "Paul DURAND", "Nadia GARCIA"):
+            self.assertIn(attendu, noms_supp)
+        for generique in NOMS_GENERIQUES:
+            self.assertNotIn(generique, noms_supp)
+        self.assertNotIn("Zoé INACTIF", noms_supp)
+        noms_js = [p["nom"] for p in contexte["personnes"]]
+        self.assertNotIn("Léa MARTIN", noms_js)
+        self.assertIn("PERSONNES_SUPPLEMENTAIRES", html)
+        self.assertIn("ftPlacerSuggestions", html)
+        missions = client.get("/missions/").get_data(as_text=True)
+        self.assertIn("PERSONNES_SUPPLEMENTAIRES", missions)
+        self.assertIn("ftPlacerSuggestions", missions)
+
+        # Empilement : la liste est en fixed hors du cadre, au-dessus des
+        # cartes (transform de survol) et de la modal (z-index 1050).
+        css_path = os.path.join(_APP_DIR, "static", "css", "style.css")
+        with open(css_path, encoding="utf-8") as fichier:
+            css = fichier.read()
+        bloc = css.split(".ft-prep-extra-suggestions {", 1)[1].split("}", 1)[0]
+        self.assertIn("position: fixed", bloc)
+        self.assertRegex(bloc, r"z-index:\s*2000")
+
+    def test_ajout_fiche_non_preparateur_et_selection_multiple(self):
+        client = self._client_sso()
+        db = models.get_db()
+        try:
+            nb_preps_avant = db.execute(
+                "SELECT COUNT(*) AS n FROM preparateurs"
+            ).fetchone()["n"]
+        finally:
+            db.close()
+
+        # Deux fiches sans préparateur FabTrack : élève et enseignant.
+        r = self._saisie(
+            client,
+            preparateurs_supplementaires=["h-3011", "h-3012"],
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        conso_id = r.get_json()["id"]
+        extras = self._extras_conso(conso_id)
+        self.assertEqual([e["fiche_id"] for e in extras], ["h-3011", "h-3012"])
+        self.assertEqual(
+            [e["nom"] for e in extras], ["Léa MARTIN", "Paul DURAND"]
+        )
+        self.assertEqual([e["preparateur_id"] for e in extras], [None, None])
+
+        # Aucune fiche ni préparateur local inventé.
+        db = models.get_db()
+        try:
+            nb_preps_apres = db.execute(
+                "SELECT COUNT(*) AS n FROM preparateurs"
+            ).fetchone()["n"]
+        finally:
+            db.close()
+        self.assertEqual(nb_preps_apres, nb_preps_avant)
+
+        # Détail, liste et historique exposent le nom et l'identifiant stable.
+        detail = client.get(f"/api/consommations/{conso_id}").get_json()["data"]
+        self.assertEqual(
+            detail["preparateurs_supplementaires_noms"],
+            ["Léa MARTIN", "Paul DURAND"],
+        )
+        self.assertEqual(
+            [e["fiche_id"] for e in detail["preparateurs_supplementaires"]],
+            ["h-3011", "h-3012"],
+        )
+        liste = client.get("/api/consommations?per_page=20").get_json()["data"]
+        par_id = {l["id"]: l for l in liste}
+        self.assertEqual(
+            par_id[conso_id]["preparateurs_supplementaires_noms"],
+            ["Léa MARTIN", "Paul DURAND"],
+        )
+
+        # Désélection multiple : il n'en reste qu'un, puis aucun.
+        entetes_edition = access_headers(
+            self.app, "fabtrack.consumption.edit"
+        )
+        payload_maj = {
+            "date_saisie": "2026-12-23 10:00",
+            "type_activite_id": self.type_id,
+            "quantite": 1,
+            "projet_nom": "Projet Annuaire",
+        }
+        r_mod = client.put(
+            f"/api/consommations/{conso_id}",
+            json={**payload_maj, "preparateurs_supplementaires": ["h-3013"]},
+            headers=entetes_edition,
+        )
+        self.assertEqual(r_mod.status_code, 200, r_mod.data)
+        self.assertEqual(
+            [e["fiche_id"] for e in self._extras_conso(conso_id)], ["h-3013"]
+        )
+        r_vide = client.put(
+            f"/api/consommations/{conso_id}",
+            json={**payload_maj, "preparateurs_supplementaires": []},
+            headers=entetes_edition,
+        )
+        self.assertEqual(r_vide.status_code, 200, r_vide.data)
+        self.assertEqual(self._extras_conso(conso_id), [])
+
+        # Mission : même fonctionnement, avec remplacement des extras.
+        r_m = self._mission(
+            client,
+            preparateurs_supplementaires=["h-3011", "h-3012"],
+        )
+        self.assertEqual(r_m.status_code, 201, r_m.data)
+        mission = r_m.get_json()["data"]
+        self.assertEqual(
+            [e["fiche_id"] for e in self._extras_mission(mission["id"])],
+            ["h-3011", "h-3012"],
+        )
+        self.assertEqual(
+            mission["preparateurs_supplementaires_noms"],
+            ["Léa MARTIN", "Paul DURAND"],
+        )
+        self.assertEqual(
+            [e["preparateur_id"] for e in self._extras_mission(mission["id"])],
+            [None, None],
+        )
+        r_m_mod = client.put(f"/missions/api/{mission['id']}", json={
+            "titre": "Mission avec un seul extra",
+            "preparateurs_supplementaires": ["h-3013"],
+        })
+        self.assertEqual(r_m_mod.status_code, 200, r_m_mod.data)
+        self.assertEqual(
+            [e["fiche_id"] for e in self._extras_mission(mission["id"])],
+            ["h-3013"],
+        )
+
+        # Fiche inactive, générique ou inconnue toujours refusée.
+        for refusee in ("h-3014", "h-3006", "h-9999"):
+            self.assertEqual(
+                self._saisie(
+                    client, preparateurs_supplementaires=[refusee]
+                ).status_code,
+                400,
+            )
+            self.assertEqual(
+                self._mission(
+                    client, preparateurs_supplementaires=[refusee]
+                ).status_code,
+                400,
+            )
 
     def test_repli_local_sans_annuaire_masque_aussi_les_generiques(self):
         with mock.patch.object(
