@@ -350,6 +350,25 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         message = self.client.get(self._localiser(response)).get_data(as_text=True)
         self.assertIn("a expiré ou ne correspond pas", message)
 
+    def test_refus_sso_ouvre_la_connexion_locale_de_secours(self):
+        self._activer_sso()
+        self._sonde(True)
+        self._preparer_callback()
+        self._patch(
+            "echanger_code",
+            side_effect=AssertionError("aucun échange ne doit avoir lieu"),
+        )
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=faux")
+
+        self.assertIn("sso_error=state", self._localiser(response))
+        page = self.client.get(self._localiser(response)).get_data(as_text=True)
+        self.assertIn("La connexion SSO n'a pas abouti", page)
+        self.assertIn("Utiliser la connexion locale de secours", page)
+        repli = self.client.get("/admin/login?secours=1")
+        self.assertEqual(repli.status_code, 200)
+        self.assertIn("<form", repli.get_data(as_text=True))
+
     def test_callback_sans_state_en_session_refuse(self):
         self._activer_sso()
 

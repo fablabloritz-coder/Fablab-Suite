@@ -82,14 +82,71 @@ class SsoModeTests(unittest.TestCase):
                 self.assertTrue(reponse.headers["Location"].startswith("/oidc/login"))
                 self.assertNotIn("<form", reponse.get_data(as_text=True))
 
-    def test_echec_sso_affiche_une_page_de_reprise_sans_formulaire(self):
+    def _ouvrir_secours_local(self):
+        with self.client.session_transaction() as session_test:
+            session_test[sso_mode.CLE_SECOURS_LOCAL] = 10**12
+
+    def test_echec_sso_sans_refus_ne_rouvre_pas_le_formulaire_local(self):
         self._mode()
-        reponse = self.client.get("/admin/login?sso_error=refus")
+        reponse = self.client.get("/admin/login?sso_error=forge")
+        self.assertEqual(reponse.status_code, 200)
+        html = reponse.get_data(as_text=True)
+        self.assertIn("La connexion SSO n'a pas abouti", html)
+        self.assertIn("Réessayer la connexion", html)
+        self.assertNotIn("Utiliser la connexion locale de secours", html)
+        self.assertEqual(
+            self.client.get("/admin/login?secours=1").status_code, 302
+        )
+
+    def test_echec_sso_propose_relance_et_connexion_locale_de_secours(self):
+        self._mode()
+        self._ouvrir_secours_local()
+        reponse = self.client.get(
+            "/admin/login?next=/admin/login&sso_error=refus"
+        )
         self.assertEqual(reponse.status_code, 200)
         html = reponse.get_data(as_text=True)
         self.assertIn("La connexion SSO n'a pas abouti", html)
         self.assertNotIn("<form", html)
         self.assertIn("/oidc/login", html)
+        self.assertNotIn("/oidc/login?next=/admin/login", html)
+        self.assertIn("Réessayer la connexion", html)
+        self.assertNotIn("Réessayer avec FabDesk", html)
+        self.assertIn("secours=1", html)
+        self.assertIn("Utiliser la connexion locale de secours", html)
+
+    def test_apres_echec_sso_le_formulaire_local_redevient_accessible(self):
+        self._mode()
+        # Sans refus SSO préalable, la porte locale reste masquée.
+        self.assertEqual(
+            self.client.get("/admin/login?secours=1").status_code, 302
+        )
+        self._ouvrir_secours_local()
+        self.assertEqual(self.client.get("/admin/login").status_code, 302)
+        reponse = self.client.get("/admin/login?secours=1")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("<form", reponse.get_data(as_text=True))
+        # Le POST local reste possible pendant la fenêtre de secours.
+        reponse = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": "mauvais"},
+        )
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("<form", reponse.get_data(as_text=True))
+        reponse = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": "1234"},
+        )
+        self.assertEqual(reponse.status_code, 302)
+        self.assertNotIn("/oidc/login", reponse.headers.get("Location", ""))
+
+    def test_la_fenetre_de_secours_expire(self):
+        self._mode()
+        with self.client.session_transaction() as session_test:
+            session_test[sso_mode.CLE_SECOURS_LOCAL] = 1
+        self.assertEqual(
+            self.client.get("/admin/login?secours=1").status_code, 302
+        )
 
     def test_sso_ne_change_aucune_autre_page(self):
         self._mode()

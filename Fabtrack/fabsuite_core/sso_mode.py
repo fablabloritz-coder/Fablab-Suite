@@ -29,6 +29,7 @@ import os
 import threading
 import time
 import urllib.request
+from urllib.parse import urlencode
 
 from flask import (
     Blueprint,
@@ -36,6 +37,7 @@ from flask import (
     has_app_context,
     redirect,
     request,
+    session,
     url_for,
 )
 from markupsafe import escape
@@ -61,6 +63,11 @@ DELAI_SONDE = 2.0
 DUREE_CACHE = 30.0
 #: Point de découverte OIDC standard, suffisant pour savoir si le service répond.
 CHEMIN_DECOUVERTE = "/.well-known/openid-configuration"
+#: Durée pendant laquelle la connexion locale de secours reste accessible après
+#: un échec SSO (en secondes).
+DUREE_SECOURS_LOCAL = 900.0
+#: Clé de session qui mémorise la fin de cette fenêtre de secours.
+CLE_SECOURS_LOCAL = "fs_sso_secours_jusqu"
 
 _verrou = threading.RLock()
 _cache = {"issuer": None, "etat": None, "expire": 0.0, "sonde_en_cours": False}
@@ -293,12 +300,12 @@ def _etat_sans_echec():
         return STATE_SECOURS
 
 
-def reponse_echec_sso(lien=None, message=None):
-    """Page de reprise après un échec SSO : aucun champ de connexion locale.
+def reponse_echec_sso(lien=None, message=None, secours_lien=None):
+    """Page de reprise après un échec SSO : relance et connexion locale.
 
     Utilisée par le masquage (:mod:`sso_mode`) et par les parcours OIDC des
-    applications : le retour ne repasse donc jamais par ``/admin/login``, ce
-    qui éviterait une boucle de redirection.
+    applications. La page ne bloque jamais : elle propose de relancer le
+    parcours SSO et d'ouvrir la connexion locale de secours.
     """
     if lien is None:
         try:
@@ -308,36 +315,78 @@ def reponse_echec_sso(lien=None, message=None):
     if not message:
         message = (
             "Le fournisseur d'identité n'a pas confirmé la connexion. "
-            "Réessayez, ou attendez le retour automatique du mode secours."
+            "Réessayez."
         )
-    html = _PAGE_ECHEC_SSO.replace("{lien}", escape(lien))
-    return current_app.response_class(
-        html.replace("{message}", escape(message)), mimetype="text/html"
+    if secours_lien:
+        bloc_secours = (
+            f'<a class="btn secondary" href="{escape(secours_lien)}">'
+            "Utiliser la connexion locale de secours</a>"
+        )
+        conseil = (
+            "Vous pouvez réessayer la connexion SSO, ou passer par la "
+            "connexion locale de secours de cette application."
+        )
+        note = (
+            "La connexion locale de secours utilise le compte administrateur "
+            "de cette application, sans passer par Keycloak."
+        )
+    else:
+        bloc_secours = ""
+        conseil = "Vous pouvez réessayer la connexion SSO."
+        note = (
+            "Si le problème continue, attendez le retour automatique du mode "
+            "secours."
+        )
+    html = (
+        _PAGE_ECHEC_SSO.replace("{lien}", escape(lien))
+        .replace("{secours_bloc}", bloc_secours)
+        .replace("{conseil}", escape(conseil))
+        .replace("{note}", escape(note))
+        .replace("{message}", escape(message))
     )
+    return current_app.response_class(html, mimetype="text/html")
 
 
 _PAGE_ECHEC_SSO = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Connexion SSO — FabLab Suite</title><style>
-:root{color-scheme:light}*{box-sizing:border-box}
+:root{color-scheme:light dark;--bg:#f1f5f9;--card:#fff;--text:#0f172a;
+--muted:#475569;--primary:#2563eb;--primary-hover:#1d4ed8;--border:#cbd5e1;
+--shadow:0 24px 60px -24px #0f172a44}
+@media (prefers-color-scheme: dark){:root{--bg:#0b1220;--card:#111c2e;
+--text:#f1f5f9;--muted:#cbd5e1;--primary:#3b82f6;--primary-hover:#60a5fa;
+--border:#334155;--shadow:0 24px 60px -20px #000b}}
+*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-padding:24px;background:#0f172a;color:#0f172a;
+padding:24px;background:var(--bg);color:var(--text);
 font-family:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif}
-main{max-width:440px;background:#fff;border-radius:18px;padding:32px 28px;
-box-shadow:0 24px 60px -20px #0009}
-h1{font-size:20px;margin:0 0 10px}p{font-size:14px;line-height:1.55;color:#334155;margin:0 0 14px}
-a{display:inline-block;padding:12px 16px;border-radius:10px;background:#2563eb;color:#fff;
-text-decoration:none;font-weight:600;font-size:14px}
+main{width:100%;max-width:460px;background:var(--card);border-radius:18px;
+padding:32px 28px;box-shadow:var(--shadow)}
+h1{font-size:20px;margin:0 0 12px}
+p{font-size:14px;line-height:1.55;color:var(--muted);margin:0 0 14px}
+.actions{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.btn{display:block;text-align:center;padding:12px 16px;border-radius:10px;
+text-decoration:none;font-weight:600;font-size:14px;border:1px solid transparent}
+.btn.primary{background:var(--primary);color:#fff}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.secondary{background:transparent;color:var(--text);border-color:var(--border)}
+.btn.secondary:hover{border-color:var(--primary);color:var(--primary)}
+.note{font-size:12px;margin:16px 0 0}
 </style></head><body><main>
 <h1>La connexion SSO n'a pas abouti</h1>
 <p>{message}</p>
-<p>Le formulaire local reste masqué tant que le fournisseur répond.</p>
-<p><a href="{lien}">Réessayer avec FabDesk</a></p>
+<p>{conseil}</p>
+<div class="actions">
+<a class="btn primary" href="{lien}">Réessayer la connexion</a>
+{secours_bloc}
+</div>
+<p class="note">{note}</p>
 </main></body></html>"""
 
 
-def _retour_interne():
+def _retour_interne(chemins=frozenset()):
     """Destination de retour : un chemin de cette application, jamais une URL."""
     candidat = request.args.get("next")
     if (
@@ -345,22 +394,52 @@ def _retour_interne():
         and candidat.startswith("/")
         and not candidat.startswith("//")
         and "\\" not in candidat
+        and _normaliser_chemin(candidat.split("?", 1)[0]) not in chemins
     ):
         return candidat
+    if _normaliser_chemin(request.path) in chemins:
+        return "/"
     return request.path
 
 
-def _url_connexion_sso(endpoint):
+def _url_connexion_sso(endpoint, chemins=frozenset()):
     """URL du parcours SSO de l'application, ou ``None`` s'il n'existe pas.
 
     ``None`` signifie que l'application n'a pas encore de route SSO : dans ce
     cas la connexion locale reste ouverte (mieux vaut ne bloquer personne).
     """
-    retour = _retour_interne()
+    retour = _retour_interne(chemins)
     try:
         return url_for(endpoint, next=retour)
     except BuildError:
         return None
+
+
+def _secours_local_actif(maintenant=None):
+    """Vrai si la fenêtre de connexion locale après échec SSO est encore ouverte."""
+    expire = session.get(CLE_SECOURS_LOCAL)
+    if not isinstance(expire, (int, float)) or isinstance(expire, bool):
+        return False
+    instant = time.time() if maintenant is None else float(maintenant)
+    if instant >= float(expire):
+        session.pop(CLE_SECOURS_LOCAL, None)
+        return False
+    return True
+
+
+def signaler_echec_sso():
+    """Ouvre la connexion locale de secours après un refus OIDC réel.
+
+    Appelée par le parcours OIDC commun (:func:`oidc_routes._refus`) ; un
+    simple paramètre d'URL ne suffit pas à ouvrir cette porte.
+    """
+    session[CLE_SECOURS_LOCAL] = time.time() + DUREE_SECOURS_LOCAL
+
+
+def _url_secours_local(chemins=frozenset()):
+    """Lien vers le formulaire local, avec la destination de retour conservée."""
+    parametres = {"secours": "1", "next": _retour_interne(chemins)}
+    return f"{request.path}?{urlencode(parametres)}"
 
 
 def _placer_en_tete(app, fonction):
@@ -399,10 +478,12 @@ def create_sso_mode_blueprint(
 
     @bp.before_app_request
     def _masquer_connexion_locale():
-        """En mode SSO, la page de connexion locale n'existe plus.
+        """En mode SSO, la connexion passe par le fournisseur.
 
         GET comme POST : taper l'adresse à la main ou soumettre un ancien
-        formulaire mène au parcours SSO, sans jamais afficher le formulaire.
+        formulaire mène au parcours SSO. Après un échec SSO, la page de reprise
+        propose la relance et ouvre la connexion locale de secours pendant une
+        durée limitée : la personne n'est jamais bloquée.
         """
         if request.method not in ("GET", "POST"):
             return None
@@ -410,14 +491,18 @@ def create_sso_mode_blueprint(
             return None
         if _etat_sans_echec() != STATE_SSO:
             return None
-        cible = _url_connexion_sso(sso_login_endpoint)
+        cible = _url_connexion_sso(sso_login_endpoint, chemins)
         if cible is None:
             return None
         if "sso_error" in request.args:
-            # Retour d'un échec SSO : rediriger vers /oidc/login boucherait, et
-            # afficher le formulaire local rouvrirait la porte masquée. On affiche
-            # une page de reprise, sans aucun champ de connexion.
-            return reponse_echec_sso(cible)
+            secours_lien = (
+                _url_secours_local(chemins) if _secours_local_actif() else None
+            )
+            return reponse_echec_sso(cible, secours_lien=secours_lien)
+        if request.method == "GET" and not request.args.get("secours"):
+            return redirect(cible)
+        if _secours_local_actif():
+            return None
         return redirect(cible)
 
     # Référence gardée pour que `init_sso_mode` place le masquage en tête des
