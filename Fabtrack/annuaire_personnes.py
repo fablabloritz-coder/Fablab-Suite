@@ -153,17 +153,18 @@ def _construire_fiches(humains, env=None, forcer=False, tous_types=False):
         logger.exception("Lecture des préparateurs FabTrack impossible")
         referentiels = {"preparateurs": [], "referents": []}
     classements = corr.recuperer_classements_fabhome(env=env, forcer=forcer)
+    try:
+        liens_par_fiche = corr.preparateurs_par_fiche(
+            referentiels, models.DATA_DIR,
+            classements=classements, fiches_secours=humains,
+        )
+    except Exception:
+        logger.exception("Calcul des liens préparateurs impossible")
+        liens_par_fiche = {}
     entrees = []
     for fiche in candidates:
         fiche_id = str(fiche.get("id") or "").strip()
-        try:
-            prepares = corr.preparateurs_pour_fiche(
-                fiche_id, referentiels, models.DATA_DIR,
-                classements=classements, fiches_secours=humains,
-            )
-        except Exception:
-            logger.exception("Rattachement de la fiche %s impossible", fiche_id)
-            prepares = []
+        prepares = liens_par_fiche.get(fiche_id, [])
         if len(prepares) == 1:
             prep = prepares[0]
             entrees.append(_entree(fiche, prep.get("id"), prep.get("nom")))

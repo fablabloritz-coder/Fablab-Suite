@@ -355,6 +355,16 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         self.assertIn("position: fixed", bloc)
         self.assertRegex(bloc, r"z-index:\s*2000")
 
+    def test_liste_annuaire_calcule_la_correspondance_une_seule_fois(self):
+        # Toute la liste ne doit pas reconstruire la table de correspondance
+        # pour chaque fiche (surcharge sur l'Annuaire réel de ~3000 fiches).
+        with mock.patch.object(
+            corr, "construire_table", wraps=corr.construire_table
+        ) as espion:
+            choix = annuaire_personnes.choix_personnes_supplementaires()
+        self.assertTrue(choix)
+        self.assertLessEqual(espion.call_count, 1)
+
     def test_ajout_fiche_non_preparateur_et_selection_multiple(self):
         client = self._client_sso()
         db = models.get_db()
