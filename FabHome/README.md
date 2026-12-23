@@ -310,7 +310,7 @@ et l'état activé sont gardés en mémoire courte (cache 15 s, timeout 3 s).
 
 ## L'Annuaire
 
-Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`). Une carte « Annuaire » du même composant que les apps de la Suite apparaît sur l'accueil pour les admins ; l'Annuaire reste une page de FabHome, avec la version de FabHome.
+Répertoire de référence des humains de la FabLab Suite, réservé aux administrateurs FabHome (`/annuaire`). Une carte « Annuaire » du même composant que les apps de la Suite apparaît sur l'accueil pour les admins ; l'Annuaire reste une page de FabHome, avec la version de FabHome. Les règles de tri, de rapprochement et de classification (dates, raisons, exemples, comportements attendus) sont dans `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md`.
 
 - **Fiches** : une ligne par personne avec identifiant stable `h-0001`, `h-0002`... jamais réutilisé ni modifié. Une fiche n'est jamais supprimée : un départ passe en `archive`.
 - **Colonnes** : `id`, `nom` (obligatoire), `prenom`, `courriel` (vide ou partagé accepté), `type`, `classe` (seulement pour un élève), `acces` (`aucun`, `admin`, `partage`, `sso`), `statut` (`actif`, `archive`), `telephone`, `note`, `keycloak_sub` et `keycloak_username` (compte Keycloak rattaché, facultatifs), ainsi que `pronote_id` (identifiant Pronote stable, unique parmi les fiches quand il est rempli) et `date_naissance` (`AAAA-MM-JJ`), facultatifs et alimentés par l'import CSV. Le champ `acces` est déclaratif pour l'instant : il ne donne aucun droit dans les autres applications.
