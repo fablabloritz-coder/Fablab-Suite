@@ -23,6 +23,7 @@ import unicodedata
 import correspondance_annuaire as corr
 import models
 import utilisateur_actif
+from fabsuite_core import annuaire_champs as champs_lies
 from fabsuite_core.identity import initiales
 from fabsuite_core.profile import couleur_pastille
 
@@ -119,6 +120,7 @@ def _entree(fiche, preparateur_id="", preparateur_nom="") -> dict:
         "prenom": prenom,
         "type_code": str(fiche.get("type_code") or "").strip(),
         "type_libelle": str(fiche.get("type_libelle") or "").strip(),
+        "profil_code": str(fiche.get("profil_code") or "").strip(),
         "classe": str(fiche.get("classe") or "").strip(),
         "preparateur_id": int(preparateur_id) if str(preparateur_id).isdigit() else "",
         "preparateur_nom": str(preparateur_nom or ""),
@@ -330,16 +332,22 @@ def choix_personnes(db=None, env=None, forcer=False, humains=None):
 
 def choix_personnes_supplementaires(db=None, env=None, forcer=False,
                                    humains=None):
-    """Liste du contrôle « + ajouter un préparateur » : tout l'Annuaire.
+    """Liste du contrôle « + ajouter un préparateur » lue dans la règle.
 
-    Toutes les fiches actives non génériques (élèves, enseignants,
-    personnels, préparateurs) quand l'Annuaire répond, sinon repli sur les
-    préparateurs locaux actifs non génériques.
+    La source vient du tableau FabHome « Champs liés aux apps »
+    (``fabtrack.preparateur_supplementaire``) via ``fabsuite_core`` : par
+    défaut tout l'Annuaire actif non générique, ou les types/profils choisis.
+    Si FabHome ne répond pas, le module partagé retombe sur les valeurs par
+    défaut déclarées dans ``fabsuite_core/annuaire_champs.json``. Si
+    l'Annuaire lui-même est indisponible, repli sur les préparateurs locaux.
     """
     fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
-    if fiches is not None:
-        return fiches
-    return _choix_locaux(db)
+    if fiches is None:
+        return _choix_locaux(db)
+    regle = champs_lies.regle_champ(
+        "fabtrack.preparateur_supplementaire", env=env, forcer=forcer
+    )
+    return champs_lies.filtrer_humains(regle, fiches)
 
 
 def preparateur_local_pour_fiche(fiche):

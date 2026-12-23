@@ -527,5 +527,177 @@ class ProfileModuleContractTests(unittest.TestCase):
                 )
 
 
+def annuaire_champs_module(app: str):
+    """Charge la copie vendored du module des champs lies a l'Annuaire."""
+    core = ROOT / app / "fabsuite_core"
+    nom = f"_fabsuite_annuaire_champs_{app.lower().replace('/', '_')}"
+    spec = importlib.util.spec_from_file_location(
+        nom, core / "annuaire_champs.py", submodule_search_locations=[str(core)]
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[nom] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class AnnuaireChampsContractTests(unittest.TestCase):
+    """Champs lies a l'Annuaire : meme module, memes defauts, repli sur."""
+
+    def test_module_et_defauts_identiques_dans_les_cinq_copies(self):
+        for nom_fichier in ("annuaire_champs.py", "annuaire_champs.json"):
+            reference = (ROOT / APPS[0] / "fabsuite_core" / nom_fichier).read_bytes()
+            for app in CORE_APPS:
+                with self.subTest(app=app, fichier=nom_fichier):
+                    chemin = ROOT / app / "fabsuite_core" / nom_fichier
+                    self.assertTrue(chemin.is_file(), f"{app} : {nom_fichier} manquant")
+                    self.assertEqual(
+                        chemin.read_bytes(), reference,
+                        f"{app}/fabsuite_core/{nom_fichier} diverge de {APPS[0]}",
+                    )
+
+    def test_valeurs_par_defaut_declarees_une_seule_fois(self):
+        for app in CORE_APPS:
+            with self.subTest(app=app):
+                module = annuaire_champs_module(app)
+                regles = {r["cle"]: r for r in module.charger_defaults()}
+                self.assertEqual(regles["fabtrack.referents"]["source"], {
+                    "mode": "types", "valeurs": ["enseignant"]})
+                self.assertTrue(regles["fabtrack.referents"]["choix_multiple"])
+                self.assertFalse(regles["fabtrack.referents"]["texte_libre"])
+                self.assertEqual(
+                    regles["fabtrack.preparateur_supplementaire"]["source"],
+                    {"mode": "tout", "valeurs": []})
+                self.assertEqual(regles["pretgo.emprunteur"]["source"],
+                                 {"mode": "tout", "valeurs": []})
+                self.assertFalse(regles["pretgo.emprunteur"]["choix_multiple"])
+                self.assertEqual(regles["pretgo.comptoir_personne"]["source"],
+                                 {"mode": "profils", "valeurs": ["administrateur"]})
+                self.assertFalse(
+                    regles["fabtrack.preparateur_principal"]["modifiable"])
+                self.assertFalse(regles["fabtrack.je_suis"]["modifiable"])
+
+    def test_repli_si_fabhome_absent(self):
+        module = annuaire_champs_module(APPS[0])
+        module.reinitialiser_cache()
+        regles = module.regles_champs_lies(env={})
+        self.assertEqual(
+            regles["fabtrack.preparateur_supplementaire"]["source"],
+            {"mode": "tout", "valeurs": []})
+        regle = module.regle_champ(
+            "champ.inconnu", env={}, transport=lambda *a: self.fail("appel reseau"))
+        self.assertEqual(regle["source"], {"mode": "tout", "valeurs": []})
+
+    def test_lit_la_regle_fabhome_et_retombe_sur_les_defauts_si_erreur(self):
+        module = annuaire_champs_module(APPS[0])
+        env = {"FABHOME_URL": "http://fabhome.local:3101",
+               "PRETGO_API_TOKEN": "jeton-test"}
+        vus = {}
+
+        def transport_ok(url, headers, timeout):
+            vus["url"] = url
+            vus["headers"] = headers
+            return 200, {"version": 1, "champs": [{
+                "cle": "fabtrack.preparateur_supplementaire",
+                "app": "fabtrack",
+                "libelle": "Preparateur supplementaire",
+                "source": {"mode": "types", "valeurs": ["enseignant"]},
+                "choix_multiple": True,
+                "texte_libre": False,
+            }]}, ""
+
+        module.reinitialiser_cache()
+        regles = module.regles_champs_lies(
+            env=env, transport=transport_ok, forcer=True)
+        self.assertEqual(vus["url"],
+                         "http://fabhome.local:3101/api/annuaire/champs-lies")
+        self.assertEqual(vus["headers"]["X-FabSuite-Token"], "jeton-test")
+        self.assertEqual(regles["fabtrack.preparateur_supplementaire"]["source"],
+                         {"mode": "types", "valeurs": ["enseignant"]})
+        # Les champs non renvoyes par FabHome gardent leur defaut.
+        self.assertEqual(regles["pretgo.emprunteur"]["source"],
+                         {"mode": "tout", "valeurs": []})
+
+        def transport_ko(url, headers, timeout):
+            return 503, None, "HTTP 503"
+
+        module.reinitialiser_cache()
+        secours = module.regle_champ(
+            "fabtrack.preparateur_supplementaire", env=env,
+            transport=transport_ko, forcer=True)
+        self.assertEqual(secours["source"], {"mode": "tout", "valeurs": []})
+
+        # Une erreur sans jeton ne lance aucun appel.
+        module.reinitialiser_cache()
+        sans_jeton = module.regle_champ(
+            "fabtrack.preparateur_supplementaire",
+            env={"FABHOME_URL": "http://fabhome.local:3101"},
+            transport=lambda *a: self.fail("appel reseau sans jeton"),
+            forcer=True)
+        self.assertEqual(sans_jeton["source"], {"mode": "tout", "valeurs": []})
+
+    def test_filtrage_par_type_par_profil_et_choix_multiple(self):
+        module = annuaire_champs_module(APPS[0])
+        humains = [
+            {"id": "1", "nom": "Eleve", "type_code": "eleve",
+             "profil_code": ""},
+            {"id": "2", "nom": "Enseignant", "type_code": "enseignant",
+             "profil_code": "enseignant"},
+            {"id": "3", "nom": "Personnel", "type_code": "personnel",
+             "profil_code": "administrateur"},
+            {"id": "4", "nom": "Preparateur", "type_code": "preparateur",
+             "profil_code": "comptoir_atelier"},
+        ]
+        tout = {"source": {"mode": "tout", "valeurs": []}}
+        self.assertEqual(len(module.filtrer_humains(tout, humains)), 4)
+
+        type_enseignant = {"source": {"mode": "types",
+                                      "valeurs": ["Enseignant"]}}
+        self.assertEqual(
+            [h["id"] for h in module.filtrer_humains(type_enseignant, humains)],
+            ["2"])
+
+        # Choix multiple de types : eleve + personnel.
+        types_multiples = {"source": {"mode": "types",
+                                      "valeurs": ["eleve", "personnel"]}}
+        self.assertEqual(
+            [h["id"] for h in module.filtrer_humains(types_multiples, humains)],
+            ["1", "3"])
+
+        # Profil : administrateur.
+        profil_admin = {"source": {"mode": "profils",
+                                   "valeurs": ["administrateur"]}}
+        self.assertEqual(
+            [h["id"] for h in module.filtrer_humains(profil_admin, humains)],
+            ["3"])
+
+        # Choix multiple de profils.
+        profils_multiples = {"source": {"mode": "profils",
+                                        "valeurs": ["administrateur", "comptoir_atelier"]}}
+        self.assertEqual(
+            [h["id"] for h in module.filtrer_humains(profils_multiples, humains)],
+            ["3", "4"])
+
+        # Liste de valeurs vide ou mode inconnu : rien ne passe pour types/profils.
+        self.assertEqual(module.filtrer_humains(
+            {"source": {"mode": "types", "valeurs": []}}, humains), [])
+
+    def test_resume_regle_lisible_et_validation(self):
+        module = annuaire_champs_module(APPS[0])
+        regle = {"source": {"mode": "types", "valeurs": ["enseignant"]},
+                 "choix_multiple": True, "texte_libre": False}
+        self.assertEqual(
+            module.resume_regle(regle, {"enseignant": "Enseignant"}),
+            "Type : Enseignant · Choix multiple · Texte libre : non")
+        self.assertIn("Tout l'Annuaire", module.resume_regle(
+            {"source": {"mode": "tout", "valeurs": []},
+             "choix_multiple": False, "texte_libre": False}))
+        self.assertIsNone(module.normaliser_regle({
+            "cle": "x.y", "app": "x",
+            "source": {"mode": "types", "valeurs": []}}))
+        self.assertIsNone(module.normaliser_regle({
+            "cle": "x.y", "app": "x",
+            "source": {"mode": "inconnu", "valeurs": ["a"]}}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,125 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Champs liés aux apps{% endblock %}
+{% block heading %}Champs liés aux apps{% endblock %}
+{% block lede %}Pour chaque champ d'une application, choisissez la liste de l'Annuaire qui l'alimente. Une ligne par champ, avec un résumé en clair : ouvrez le détail pour modifier.{% endblock %}
+
+{% block content %}
+<div class="ann-champs-layout">
+  <p class="ann-note">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    Les règles sont enregistrées dans l'Annuaire (FabHome). Les applications les lisent au rechargement de leur page. Les champs en <strong>lecture seule</strong> gardent leur valeur par défaut. Aucune fiche de l'Annuaire n'est modifiée par cet écran.
+  </p>
+
+  <div class="ann-champs-list">
+    {% for champ in champs %}
+    <article class="ann-champ" data-champ="{{ champ.cle }}">
+      <details class="ann-champ-details">
+        <summary class="ann-champ-summary">
+          <span class="ann-champ-title">
+            <strong>{{ champ.libelle }}</strong>
+            <span class="ann-champ-meta">
+              <code>{{ champ.cle }}</code>
+              <span class="ann-tag">{{ champ.app }}</span>
+              {% if champ.modifiable %}
+              <span class="ann-badge ann-badge--actif">Modifiable</span>
+              {% else %}
+              <span class="ann-badge ann-badge--archive">Lecture seule</span>
+              {% endif %}
+            </span>
+          </span>
+          <span class="ann-champ-resume">{{ champ.resume }}</span>
+        </summary>
+        <div class="ann-champ-body">
+          {% if champ.description %}
+          <p class="ann-champ-desc">{{ champ.description }}</p>
+          {% endif %}
+          {% if champ.modifiable %}
+          <form method="post" action="{{ url_for('annuaire.champs_lies') }}" class="ann-champ-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="enregistrer">
+            <input type="hidden" name="cle" value="{{ champ.cle }}">
+            <div class="lz-field ann-champ-mode">
+              <label for="champ-mode-{{ champ.cle|replace('.', '-') }}">Liste source</label>
+              <select id="champ-mode-{{ champ.cle|replace('.', '-') }}" name="source_mode" data-champ-mode>
+                <option value="tout" {% if champ.source.mode == 'tout' %}selected{% endif %}>Tout l'Annuaire</option>
+                <option value="types" {% if champ.source.mode == 'types' %}selected{% endif %}>Un ou plusieurs types</option>
+                <option value="profils" {% if champ.source.mode == 'profils' %}selected{% endif %}>Un ou plusieurs profils</option>
+              </select>
+            </div>
+            <fieldset class="ann-champ-fieldset" data-champ-group="types">
+              <legend>Types autorisés (quand la source est « Types »)</legend>
+              <div class="ann-champ-checks">
+                {% for t in types %}
+                <label class="ann-champ-check">
+                  <input type="checkbox" name="source_valeurs" value="{{ t.code }}"
+                         {% if champ.source.mode == 'types' and t.code in champ.source.valeurs %}checked{% endif %}>
+                  <span>{{ t.libelle }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <fieldset class="ann-champ-fieldset" data-champ-group="profils">
+              <legend>Profils autorisés (quand la source est « Profils »)</legend>
+              <div class="ann-champ-checks">
+                {% for p in profils %}
+                <label class="ann-champ-check">
+                  <input type="checkbox" name="source_valeurs" value="{{ p.code }}"
+                         {% if champ.source.mode == 'profils' and p.code in champ.source.valeurs %}checked{% endif %}>
+                  <span>{{ p.nom }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <div class="ann-champ-options">
+              <label class="ann-champ-check">
+                <input type="checkbox" name="choix_multiple" value="1" {% if champ.choix_multiple %}checked{% endif %}>
+                <span>Choix multiple (plusieurs personnes possibles)</span>
+              </label>
+              <label class="ann-champ-check">
+                <input type="checkbox" name="texte_libre" value="1" {% if champ.texte_libre %}checked{% endif %}>
+                <span>Texte libre autorisé</span>
+              </label>
+            </div>
+            <div class="ann-champ-actions">
+              <button class="btn btn-sm btn-primary" type="submit">
+                <i class="bi bi-check2" aria-hidden="true"></i> Enregistrer la règle
+              </button>
+            </div>
+          </form>
+          {% else %}
+          <p class="ann-champ-desc">
+            Ce champ est en lecture seule : il garde sa valeur par défaut.
+            {% if champ.description %}{{ champ.description }}{% endif %}
+          </p>
+          {% endif %}
+        </div>
+      </details>
+    </article>
+    {% else %}
+    <p class="ann-empty">
+      <i class="bi bi-diagram-3" aria-hidden="true"></i>
+      <strong>Aucun champ lié.</strong> Les valeurs par défaut seront posées à la prochaine migration.
+    </p>
+    {% endfor %}
+  </div>
+</div>
+<script>
+(function () {
+  document.querySelectorAll('.ann-champ-form').forEach(function (form) {
+    const select = form.querySelector('[data-champ-mode]');
+    if (!select) return;
+    function majGroupes() {
+      form.querySelectorAll('[data-champ-group]').forEach(function (groupe) {
+        const masque = groupe.getAttribute('data-champ-group') !== select.value;
+        groupe.hidden = masque;
+        groupe.querySelectorAll('input').forEach(function (input) {
+          input.disabled = masque;
+        });
+      });
+    }
+    select.addEventListener('change', majGroupes);
+    majGroupes();
+  });
+})();
+</script>
+{% endblock %}

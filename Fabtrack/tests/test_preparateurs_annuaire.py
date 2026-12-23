@@ -365,6 +365,41 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         self.assertTrue(choix)
         self.assertLessEqual(espion.call_count, 1)
 
+    def test_liste_supplementaire_suit_la_regle_des_champs_lies(self):
+        regle_enseignant = {
+            "cle": "fabtrack.preparateur_supplementaire",
+            "app": "fabtrack",
+            "libelle": "Préparateur supplémentaire",
+            "source": {"mode": "types", "valeurs": ["enseignant"]},
+            "choix_multiple": True,
+            "texte_libre": False,
+            "modifiable": True,
+        }
+        with mock.patch.object(
+            annuaire_personnes.champs_lies,
+            "regle_champ",
+            return_value=regle_enseignant,
+        ):
+            choix = annuaire_personnes.choix_personnes_supplementaires()
+        noms = [p["libelle"] for p in choix]
+        self.assertIn("Paul DURAND", noms)
+        self.assertNotIn("Léa MARTIN", noms)
+        self.assertNotIn("Nadia GARCIA", noms)
+        self.assertNotIn("Axel BRUA", noms)
+        for generique in NOMS_GENERIQUES:
+            self.assertNotIn(generique, noms)
+        self.assertNotIn("Zoé INACTIF", noms)
+
+        # Le principal et la barre « Je suis… » ne lisent pas cette règle.
+        with mock.patch.object(
+            annuaire_personnes.champs_lies,
+            "regle_champ",
+            return_value=regle_enseignant,
+        ) as espion:
+            principal = annuaire_personnes.choix_personnes()
+        self.assertNotIn("Paul DURAND", [p["libelle"] for p in principal])
+        self.assertFalse(espion.called)
+
     def test_ajout_fiche_non_preparateur_et_selection_multiple(self):
         client = self._client_sso()
         db = models.get_db()

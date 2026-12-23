@@ -20,9 +20,11 @@ from flask import (
 )
 
 import annuaire
+import annuaire_champs
 import annuaire_tri
 import keycloak_comptes
 import models
+from fabsuite_core import annuaire_champs as socle_champs
 from fabsuite_core.auth import admin_required
 from routes import get_current_profile_id
 from routes.launcher import _theme, _theme_preference
@@ -960,6 +962,57 @@ def regles_tri():
         ))
 
 
+@bp.route('/annuaire/champs-lies', methods=['GET', 'POST'])
+@admin_required
+def champs_lies():
+    """Écran Admin : quelle liste de l'Annuaire alimente chaque champ d'app."""
+    error = ''
+    if request.method == 'POST':
+        action = request.form.get('action', '')
+        if action == 'enregistrer':
+            cle = request.form.get('cle', '')
+            err = annuaire_champs.enregistrer_champ(
+                cle,
+                request.form.get('source_mode', 'tout'),
+                request.form.getlist('source_valeurs'),
+                request.form.get('choix_multiple') in ('1', 'true', 'on', 'oui'),
+                request.form.get('texte_libre') in ('1', 'true', 'on', 'oui'),
+            )
+            if not err:
+                return redirect(url_for(
+                    'annuaire.champs_lies',
+                    ok=(f'Règle enregistrée pour « {cle} ». '
+                        'Les applications qui lisent ce champ suivent au '
+                        'prochain rechargement.'),
+                ))
+            error = err
+        else:
+            error = 'Action inconnue.'
+    types = annuaire.list_types()
+    profils = [
+        {'code': item['code'], 'nom': item['nom']}
+        for item in annuaire.list_profils()
+    ]
+    libelles_types = {item['code']: item['libelle'] for item in types}
+    libelles_profils = {item['code']: item['nom'] for item in profils}
+    champs = []
+    for regle in annuaire_champs.lister_champs():
+        vu = dict(regle)
+        vu['resume'] = socle_champs.resume_regle(
+            regle, libelles_types, libelles_profils
+        )
+        champs.append(vu)
+    return render_template(
+        'annuaire_champs_lies.html',
+        **_base_context(
+            champs=champs,
+            types=types,
+            profils=profils,
+            error=error,
+            message=(request.args.get('ok') or '').strip(),
+        ))
+
+
 @bp.route('/annuaire/import/gabarit')
 @admin_required
 def import_template():
@@ -1133,6 +1186,16 @@ def api_humains():
         annee_scolaire=_current_year(),
         acces=annuaire.ACCES_VALUES,
         statut=annuaire.STATUT_VALUES,
+    )
+
+
+@bp.route('/api/annuaire/champs-lies')
+@_admin_ou_jeton_inter_apps
+def api_champs_lies():
+    """Règles des champs d'apps liés à l'Annuaire (admin ou jeton partagé)."""
+    return jsonify(
+        version=1,
+        champs=annuaire_champs.get_champs_pour_apps(),
     )
 
 

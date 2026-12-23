@@ -231,6 +231,7 @@ FABHOME_ACCESS_ROUTES = {
     'annuaire.archive_filter': 'fabhome.profiles.manage',
     'annuaire.types': 'fabhome.profiles.manage',
     'annuaire.regles_tri': 'fabhome.profiles.manage',
+    'annuaire.champs_lies': 'fabhome.profiles.manage',
     'annuaire.annee': 'fabhome.profiles.manage',
     'annuaire.profils': 'fabhome.profiles.manage',
     'annuaire.import_csv': 'fabhome.config.import_icon',

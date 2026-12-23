@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : tableau « Champs liés aux apps » et module partagé `fabsuite_core` (PR #506)
+
+**Fait**
+- FabHome gagne l'écran Annuaire → **Champs liés aux apps** (`/annuaire/champs-lies`, admin, CSRF, action `fabhome.profiles.manage`) et sa table `annuaire_champs_lies` (schéma `2026122301`). Une ligne par champ avec un résumé en clair (« Type : Enseignant · Choix multiple · Texte libre : non ») et le formulaire seulement à l'ouverture : liste source tout l'Annuaire / types / profils, choix simple ou multiple, texte libre oui/non. Les champs `modifiable = 0` sont listés en lecture seule.
+- Migration : les six champs connus sont semés depuis `fabsuite_core/annuaire_champs.json` uniquement s'ils manquent (`INSERT OR IGNORE` par clé), donc un choix enregistré n'est jamais écrasé. Départs : `fabtrack.referents` = type Enseignant, multiple, texte libre non ; `fabtrack.preparateur_supplementaire` = tout l'Annuaire, multiple, texte libre non ; `pretgo.emprunteur` = tout l'Annuaire, simple, texte libre non ; `pretgo.comptoir_personne` = profil Administrateur, simple, texte libre non ; `fabtrack.preparateur_principal` et `fabtrack.je_suis` en lecture seule (type `preparateur`, simple).
+- Module partagé `fabsuite_core/annuaire_champs.py` + fichier lisible `annuaire_champs.json` copiés à l'identique dans les cinq apps (contrat). API FabHome `GET /api/annuaire/champs-lies` (admin ou `X-FabSuite-Token`), lecture sans cache de succès, repli sur les défauts si FabHome absent, en erreur ou sans jeton (cache d'échec 5 s) ; filtrage par type, par profil (insensible à la casse, plusieurs valeurs) et `resume_regle`.
+- Preuve réelle : `Fabtrack/annuaire_personnes.choix_personnes_supplementaires()` lit `fabtrack.preparateur_supplementaire` via le module partagé et filtre les fiches actives non génériques. Comportement par défaut inchangé (tout l'Annuaire). Le préparateur principal (`choix_personnes`) et la barre « Je suis… » ne changent pas.
+- Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md` (modèle, format exact, champs connus et défauts, lecture par une app, ajout d'un champ, limites). Captures Playwright dans `docs/captures/fabhome-champs-lies/`.
+
+**Vérifié**
+- `FabHome/tests/test_annuaire_champs.py` 8/8 OK ; `Fabtrack/tests/test_preparateurs_annuaire.py` 10/10 OK ; `tests/contract_fabsuite.py` nouveaux tests 6/6 OK (les 5 échecs `oidc_routes` préexistants hors de cette diff sont signalés séparément).
+- Suites complètes FabHome, FabTrack et racine : résultats détaillés dans le rapport de la PR.
+
+**Non vérifié**
+- PretGo, FabBoard et FabInventory ne lisent pas encore leurs champs dans ce tableau (règles enregistrées et affichées seulement, branchement prévu aux étapes suivantes).
+- Aucune règle réelle de la bêta n'est modifiée par la mission ; la preuve avant/après est faite sur bases et serveurs temporaires (captures Playwright).
+
+**Prochaine action** : après fusion de la PR et redéploiement de la bêta, ouvrir Annuaire → Champs liés aux apps sur la bêta (lecture seule, sans enregistrer) pour vérifier les six lignes et l'API.
+
 ## 2026-12-23 — FabTrack : liste « + ajouter un préparateur » au-dessus de la page et tout l'Annuaire (PR #504)
 
 **Fait**
