@@ -4,7 +4,7 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
-## 2026-12-23 — Annuaire : tableau « Champs liés aux apps » et module partagé `fabsuite_core` (PR à compléter)
+## 2026-12-23 — Annuaire : tableau « Champs liés aux apps » et module partagé `fabsuite_core` (PR #506)
 
 **Fait**
 - FabHome gagne l'écran Annuaire → **Champs liés aux apps** (`/annuaire/champs-lies`, admin, CSRF, action `fabhome.profiles.manage`) et sa table `annuaire_champs_lies` (schéma `2026122301`). Une ligne par champ avec un résumé en clair (« Type : Enseignant · Choix multiple · Texte libre : non ») et le formulaire seulement à l'ouverture : liste source tout l'Annuaire / types / profils, choix simple ou multiple, texte libre oui/non. Les champs `modifiable = 0` sont listés en lecture seule.
