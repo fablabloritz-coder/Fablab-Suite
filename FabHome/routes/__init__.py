@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.56.1"
+APP_VERSION = "1.56.2"
 
 
 def get_current_profile_id():
@@ -89,10 +89,23 @@ def register_blueprints(app):
     # jamais cet état.
     @app.context_processor
     def _injecter_sso_annuaire():
+        # Un seul contrôle pour tout le bandeau : le compte admin partagé est
+        # reconnu depuis la configuration à chaque rendu, y compris pour une
+        # session ouverte avant l'ajout du contrôle.
+        admin_partage = False
+        if session.get("oidc_sub"):
+            try:
+                import keycloak_comptes
+
+                admin_partage = keycloak_comptes.est_admin_partage_session(
+                    session
+                )
+            except Exception:
+                admin_partage = False
         sans_fiche = bool(
             session.get("oidc_sub")
             and not session.get("oidc_fiche_id")
-            and not session.get("oidc_admin_partage")
+            and not admin_partage
         )
         return {
             "sso_sans_annuaire": sans_fiche,

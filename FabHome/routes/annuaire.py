@@ -172,15 +172,12 @@ def _etat_comptes_keycloak(force=False):
     # de compte Keycloak.
     par_sub = {h.get('keycloak_sub'): h for h in humains
                if h.get('keycloak_sub') and h.get('statut') == 'actif'}
-    admin_partage = keycloak_comptes.identifiant_admin_partage().casefold()
     comptes = []
     for brut in etat.get('comptes') or []:
         compte = dict(brut)
         # Le compte admin partagé de la Suite reste hors Annuaire : il n'est
         # ni listé « à rattacher » ni proposé au rattachement.
-        if admin_partage and (
-                str(compte.get('username') or '').strip().casefold()
-                == admin_partage):
+        if keycloak_comptes.est_admin_partage(compte.get('username')):
             continue
         lien = par_sub.get(compte.get('sub'))
         compte['rattache_id'] = lien['id'] if lien else ''

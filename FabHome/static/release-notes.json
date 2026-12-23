@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.56.2",
+      "date": "2026-12-23",
+      "title": "Compte admin partagé : même contrôle partout, sans bandeau à rattacher",
+      "notes": [
+        "Compte admin partagé de la Suite : un seul contrôle sert partout (bandeau, page Annuaire, écran de rattachement, liste des comptes à rattacher). Il lit FABSUITE_ADMIN_PARTAGE_USERNAME, sinon shared_admin.username de keycloak/config.json, sans nom en dur, et s'applique à chaque rendu : une session SSO ouverte avant ce correctif ne voit plus le bandeau « Compte Keycloak à rattacher ».",
+        "Le compte admin partagé reste hors Annuaire avec tous les droits d'administration sans fiche, n'est jamais proposé au rattachement et l'écran /annuaire/rattacher-compte?compte=admin affiche un titre et un texte cohérents « hors Annuaire ».",
+        "Un autre compte Keycloak sans fiche garde le bandeau « à rattacher », reste listé dans l'Annuaire, et aucun écran n'affiche l'ancien message « aucun profil, aucun droit ».",
+        "Tests : session ancienne sans marqueur reconnue, configuration sans nom en dur, exclusion des listes à rattacher, parcours de rattachement d'un compte personnel et affichage cohérent."
+      ]
+    },
+    {
       "version": "1.56.1",
       "date": "2026-12-23",
       "title": "Connexion SSO : reprise après échec et accès à la connexion locale de secours",

@@ -128,6 +128,32 @@ class KeycloakComptesTests(unittest.TestCase):
                 keycloak_comptes.est_admin_partage("compte-service-test")
             )
 
+    def test_session_admin_partage_utilise_le_meme_controle_de_configuration(self):
+        # Sans configuration : aucun nom en dur, même « admin » n'est pas reconnu.
+        os.environ["FABSUITE_KEYCLOAK_CONFIG"] = "/chemin/absent/config.json"
+        self.assertFalse(keycloak_comptes.est_admin_partage_session(
+            {"oidc_username": "admin"}))
+        with tempfile.TemporaryDirectory(prefix="fabhome-kc-") as tmp:
+            self._config(tmp, {
+                "issuer": "http://keycloak.test:8080",
+                "realm": "fabsuite",
+                "shared_admin": {"username": "compte-service-test"},
+            })
+            self.assertTrue(keycloak_comptes.est_admin_partage_session(
+                {"oidc_username": " Compte-Service-Test "}))
+            # Le nom d'affichage (admin_username) n'est jamais utilisé.
+            self.assertFalse(keycloak_comptes.est_admin_partage_session(
+                {"admin_username": "compte-service-test"}))
+            self.assertFalse(keycloak_comptes.est_admin_partage_session(
+                {"oidc_username": "alice",
+                 "admin_username": "compte-service-test"}))
+            self.assertFalse(keycloak_comptes.est_admin_partage_session({}))
+            os.environ["FABSUITE_ADMIN_PARTAGE_USERNAME"] = "autre-service"
+            self.assertFalse(keycloak_comptes.est_admin_partage_session(
+                {"oidc_username": "compte-service-test"}))
+            self.assertTrue(keycloak_comptes.est_admin_partage_session(
+                {"oidc_username": "autre-service"}))
+
     def test_mode_simule_fichier(self):
         with tempfile.TemporaryDirectory(prefix="fabhome-kc-sim-") as tmp:
             chemin = os.path.join(tmp, "comptes.json")
