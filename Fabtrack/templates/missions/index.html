@@ -868,7 +868,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ── Préparateurs : principal imposé + ajout facultatif de fiches Annuaire ──
 function missionFichesDisponibles() {
     const vues = new Set();
-    return PERSONNES_CHOIX.filter(p => {
+    return PERSONNES_SUPPLEMENTAIRES.filter(p => {
         if (!p || !p.fiche_id) return false;
         if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) return false;
         if (vues.has(p.fiche_id)) return false;
@@ -920,25 +920,27 @@ function afficherMissionSuggestionsExtra() {
     const requete = normaliserRecherche(input.value);
     const fiches = missionFichesDisponibles().filter(p => {
         if (missionExtraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return false;
-        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''}`);
+        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''} ${p.type_libelle || ''}`);
         return !requete || cle.includes(requete);
     }).slice(0, 30);
     if (!fiches.length) {
         box.innerHTML = '<div class="text-muted small px-2 py-1">Aucune fiche disponible.</div>';
-        box.style.display = '';
+        ftPlacerSuggestions(box, input);
+        box.style.display = 'block';
         return;
     }
     box.innerHTML = fiches.map(p => `
         <button type="button" class="ft-prep-extra-option" onclick="missionAjouterPreparateurExtra('${escapeAttr(p.fiche_id)}')">
             <span class="ft-je-suis-avatar" style="background: ${escapeAttr(p.couleur || '#0E7C5A')};">${escapeHtml(p.initiales || '')}</span>
             <span>${escapeHtml(p.nom)}</span>
-            ${p.classe ? `<small class="text-muted ms-auto">${escapeHtml(p.classe)}</small>` : ''}
+            ${(p.classe || p.type_libelle) ? `<small class="text-muted ms-auto">${escapeHtml(p.classe || p.type_libelle)}</small>` : ''}
         </button>`).join('');
-    box.style.display = '';
+    ftPlacerSuggestions(box, input);
+    box.style.display = 'block';
 }
 
 function missionAjouterPreparateurExtra(ficheId) {
-    const p = PERSONNES_CHOIX.find(x => String(x.fiche_id || '') === String(ficheId));
+    const p = PERSONNES_SUPPLEMENTAIRES.find(x => String(x.fiche_id || '') === String(ficheId));
     if (!p || !p.fiche_id) return;
     if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) {
         showToast('Cette personne est déjà le préparateur principal', 'info');
@@ -964,7 +966,10 @@ function initMissionPreparateurPicker() {
     input.addEventListener('focus', afficherMissionSuggestionsExtra);
     input.addEventListener('input', afficherMissionSuggestionsExtra);
     document.addEventListener('click', ev => {
-        if (!ev.target.closest('.ft-prep-extra-wrap')) masquerMissionSuggestionsExtra();
+        if (!ev.target.closest('.ft-prep-extra-wrap')
+                && !ev.target.closest('.ft-prep-extra-suggestions')) {
+            masquerMissionSuggestionsExtra();
+        }
     });
 }
 
