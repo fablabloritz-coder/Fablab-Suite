@@ -273,6 +273,17 @@ Le seuil « ancien compte » est de **8 mois** (valeur par défaut en base, rég
 
 Compteurs de correspondance PretGo avant / après activation : `inactifs` 897 → 18, `ignores` 0 → 875, `techniques` 0 → 5, `sans_fiche` 948 → 68, `actifs` 2 884 → 2 883, `total` 3 781 → 2 901 ; les autres compteurs restent stables (`reliees` 2 780, `ambigues` 16, `a_confirmer` 37, `actifs_reliees` 2 771, `actifs_sans_fiche` 60 → 59). FabTrack : aucun compteur enregistré sur la bêta (`present: false`), compteurs à zéro avant et après.
 
+### Vérification visuelle du 2026-12-23 (Playwright sur la bêta)
+
+Vérifié dans un vrai navigateur Chromium (Playwright, fenêtre 1400 × 1000) sur `http://192.168.1.65:3101/annuaire/regles-tri` de la bêta, avec une session admin :
+
+- **Encart « Critère ancien compte »** : visible, texte « plus de 8 mois », champ « Seuil en mois (défaut 8) » de type nombre (bornes 1 à 60), valeur `8`, modifiable, bouton « Enregistrer le seuil ». Captures : `docs/captures/annuaire-regles-tri-seuil/clair.png` et `docs/captures/annuaire-regles-tri-seuil/sombre.png` (1400 × 6348 px, encart visible en haut).
+- **Seuil réglable sans redémarrage** : passage de `8` à `12` mois → texte « plus de 12 mois » ; la règle 11 affiche « 0 compte concerné » et l'aperçu « Si vous cliquez Appliquer maintenant » passe à `189` comptes (0 ignoré). À 12 mois, plus aucun inactif ne dépasse le seuil (les inactifs historiques datent du 2026-03-04, soit environ 9,6 mois). Retour à `8` mois → règle 11 « 887 comptes concernés », aperçu `884` ignorés et `1 073` comptes classés. Le seuil est resté à 8 mois à la fin.
+- **Désactivation / réactivation de la règle 11** : clic sur « Désactiver » → 14 → 13 règles actives, badge « Inactive », bouton « Activer » ; l'aperçu tombe à `0` ignoré et `189` comptes classés, et la base ne garde que `189` classements (les 884 classements de la règle 11 sont retirés). Clic sur « Activer » → retour à 14 règles actives ; après avoir cliqué « Tester sur les données actuelles » l'aperçu remonte à `884` ignorés et `1 073` comptes, puis « Appliquer » (confirmation acceptée) → bilan « 1 073 comptes classés par 14 règles actives : 884 ajouts » et `1 073` classements en base (5 classés à part, 72 copies secondaires, 884 ignorés, 37 proposés à confirmer, 16 liens auto interdits, 59 à rattacher). Toutes les règles sont restées actives.
+- **Thème** : bascule clair → sombre par l'API de thème de FabHome (`PUT /api/theme`), capture sombre, puis retour au thème clair d'origine. Aucune erreur JavaScript dans la console de la page.
+
+Non vérifié lors de cette séance : aucun autre navigateur que Chromium, aucune taille mobile, aucune désactivation des 13 autres règles une par une, et les compteurs de la page PretGo « Correspondance Annuaire » n'ont pas été ouverts pendant la désactivation (les compteurs lus sont ceux de l'aperçu et du bilan FabHome, plus le nombre de classements en base).
+
 ---
 
 ## Cas en attente de décision
