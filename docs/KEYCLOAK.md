@@ -285,8 +285,12 @@ Règles appliquées aux cinq applications :
 - **Compte local de secours** : il ne s'ouvre que si Keycloak ne répond pas
   (état `secours` de `fabsuite_core/sso_mode.py`, bandeau « Mode secours »).
   Quand Keycloak répond, la page de connexion locale est masquée et il n'est
-  jamais un choix par défaut. La déconnexion ne renvoie vers Keycloak qu'en
-  état `sso` ; en mode secours, elle reste locale pour ne pas bloquer
+  jamais un choix par défaut. Après un refus SSO réel (state, nonce, jeton,
+  échange ou refus du fournisseur), la page « La connexion SSO n'a pas
+  abouti » propose de relancer la connexion et d'utiliser la connexion locale
+  de secours ; celle-ci reste accessible pendant 15 minutes, sans jamais
+  s'ouvrir sur une simple URL forgée. La déconnexion ne renvoie vers Keycloak
+  qu'en état `sso` ; en mode secours, elle reste locale pour ne pas bloquer
   l'utilisateur.
 - **Contrôle de santé** : il demande l'émetteur et les paires
   client/secret/retour des cinq applications (seize valeurs,

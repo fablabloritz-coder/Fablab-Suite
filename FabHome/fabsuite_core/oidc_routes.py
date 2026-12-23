@@ -88,7 +88,17 @@ def _url_avec_nonce(url, nonce):
 
 
 def _refus(code, login_endpoint="fabsuite_admin.login"):
-    """Retour à la page de connexion avec un message fixe et lisible."""
+    """Retour à la page de connexion avec un message fixe et lisible.
+
+    Un refus réel ouvre la fenêtre de connexion locale de secours : la
+    personne n'est jamais bloquée sur la page d'échec.
+    """
+    try:
+        from . import sso_mode
+
+        sso_mode.signaler_echec_sso()
+    except Exception:  # pragma: no cover - le refus ne doit jamais échouer
+        pass
     return redirect(url_for(login_endpoint, sso_error=code))
 
 

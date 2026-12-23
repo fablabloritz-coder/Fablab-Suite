@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.56.1",
+      "date": "2026-12-23",
+      "title": "Connexion SSO : reprise après échec et accès à la connexion locale de secours",
+      "notes": [
+        "Page « La connexion SSO n'a pas abouti » : elle ne bloque plus. Le bouton « Réessayer la connexion » relance le parcours SSO avec une destination sûre, sans repasser par /admin/login. Un bouton « Utiliser la connexion locale de secours » ouvre le formulaire local immédiatement après l'échec, pendant 15 minutes ; le libellé générique « Réessayer avec FabDesk » est retiré.",
+        "Le bouton « Connexion » garde le comportement décidé : parcours SSO par défaut quand Keycloak répond, formulaire local automatique quand Keycloak ne répond pas (mode secours), et désormais accessible aussi après un échec SSO. La page d'échec suit le thème clair ou sombre du poste.",
+        "Le module partagé du mode SSO est identique dans les cinq applications ; les tests couvrent la relance, le retour au formulaire local après échec, l'expiration de la fenêtre de secours et la copie identique du socle."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.56.1"
+    },
+    {
       "version": "1.56.0",
       "date": "2026-12-22",
       "title": "Annuaire : compte Keycloak à rattacher et compte admin partagé hors Annuaire",
