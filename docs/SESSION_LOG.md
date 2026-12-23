@@ -4,7 +4,7 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
-## 2026-12-23 — FabTrack : liste « + ajouter un préparateur » au-dessus de la page et tout l'Annuaire
+## 2026-12-23 — FabTrack : liste « + ajouter un préparateur » au-dessus de la page et tout l'Annuaire (PR #504)
 
 **Fait**
 - Empilement : la liste de suggestions est déplacée dans `<body>` et positionnée en `position: fixed` avec `z-index: 2000` (`ftPlacerSuggestions` dans `base.html`), sur la saisie et dans la modal de mission. Elle échappe au `transform` de survol des cartes, au cadre et au défilement de la modal, et reste au-dessus du bloc « Type d'activité » et du pied de la modal.
