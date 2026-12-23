@@ -1756,3 +1756,58 @@ body.ann-page.lz-theme-dark .ann-tri-rule { background: var(--lz-surface); }
     .ann-tri-rule-count { text-align: left; }
     .ann-tri-cond-row select, .ann-tri-cond-row input { max-width: 100%; flex: 1 1 140px; }
 }
+
+/* Champs liés aux apps : une ligne par champ, résumé clair, détail replié. */
+.ann-champs-layout { display: flex; flex-direction: column; gap: 12px; }
+.ann-champs-list { display: flex; flex-direction: column; gap: 10px; }
+.ann-champ {
+    border: 1px solid var(--lz-border);
+    border-left: 4px solid var(--ann-accent-fort);
+    border-radius: 12px;
+    background: var(--lz-surface);
+    overflow: hidden;
+}
+.ann-champ-details > summary { list-style: none; cursor: pointer; }
+.ann-champ-details > summary::-webkit-details-marker { display: none; }
+.ann-champ-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px;
+}
+.ann-champ-summary:focus-visible { outline: 2px solid var(--ann-accent-fort); outline-offset: -2px; }
+.ann-champ-title { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+.ann-champ-title strong { font-size: 15px; color: var(--lz-text); }
+.ann-champ-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--lz-muted); }
+.ann-champ-meta code { font-size: 12px; }
+.ann-champ-resume { font-size: 13px; font-weight: 500; color: var(--lz-text); text-align: right; }
+.ann-champ-details[open] .ann-champ-summary { border-bottom: 1px solid var(--lz-border); background: var(--lz-tint); }
+.ann-champ-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ann-champ-desc { margin: 0; font-size: 13px; color: var(--lz-muted); }
+.ann-champ-form { display: flex; flex-direction: column; gap: 12px; }
+.ann-champ-mode select {
+    padding: 6px 9px;
+    border: 1px solid var(--lz-border);
+    border-radius: 8px;
+    background: var(--lz-bg);
+    color: var(--lz-text);
+    font-size: 13px;
+    max-width: 320px;
+}
+.ann-champ-fieldset {
+    margin: 0;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--lz-border);
+    border-radius: 10px;
+}
+.ann-champ-fieldset legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--lz-muted); }
+.ann-champ-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.ann-champ-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--lz-text); cursor: pointer; }
+.ann-champ-check input { accent-color: var(--ann-accent-fort); }
+.ann-champ-options { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.ann-champ-actions { display: flex; justify-content: flex-start; }
+@media (max-width: 640px) {
+    .ann-champ-resume { text-align: left; }
+}

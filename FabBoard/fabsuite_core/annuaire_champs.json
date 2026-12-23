@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "champs": [
+    {
+      "cle": "fabtrack.referents",
+      "app": "fabtrack",
+      "libelle": "Référents d'une saisie",
+      "description": "Personnes proposées pour le champ Référent(s) des saisies FabTrack.",
+      "source": {"mode": "types", "valeurs": ["enseignant"]},
+      "choix_multiple": true,
+      "texte_libre": false,
+      "modifiable": true
+    },
+    {
+      "cle": "fabtrack.preparateur_supplementaire",
+      "app": "fabtrack",
+      "libelle": "Préparateur supplémentaire",
+      "description": "Liste « + ajouter un préparateur » sur les saisies et les missions FabTrack.",
+      "source": {"mode": "tout", "valeurs": []},
+      "choix_multiple": true,
+      "texte_libre": false,
+      "modifiable": true
+    },
+    {
+      "cle": "pretgo.emprunteur",
+      "app": "pretgo",
+      "libelle": "Emprunteur d'un prêt",
+      "description": "Personnes proposées pour choisir l'emprunteur d'un prêt ou d'une réservation PretGo.",
+      "source": {"mode": "tout", "valeurs": []},
+      "choix_multiple": false,
+      "texte_libre": false,
+      "modifiable": true
+    },
+    {
+      "cle": "pretgo.comptoir_personne",
+      "app": "pretgo",
+      "libelle": "Personne au comptoir",
+      "description": "Personnes proposées pour la personne du comptoir dans PretGo.",
+      "source": {"mode": "profils", "valeurs": ["administrateur"]},
+      "choix_multiple": false,
+      "texte_libre": false,
+      "modifiable": true
+    },
+    {
+      "cle": "fabtrack.preparateur_principal",
+      "app": "fabtrack",
+      "libelle": "Préparateur principal",
+      "description": "Personne imposée comme préparateur principal (compte relié ou poste de comptoir).",
+      "source": {"mode": "types", "valeurs": ["preparateur"]},
+      "choix_multiple": false,
+      "texte_libre": false,
+      "modifiable": false
+    },
+    {
+      "cle": "fabtrack.je_suis",
+      "app": "fabtrack",
+      "libelle": "Barre « Je suis… »",
+      "description": "Recherche de la personne active au poste de comptoir FabTrack.",
+      "source": {"mode": "types", "valeurs": ["preparateur"]},
+      "choix_multiple": false,
+      "texte_libre": false,
+      "modifiable": false
+    }
+  ]
+}

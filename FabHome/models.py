@@ -18,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026122201
+FABHOME_SCHEMA_VERSION = 2026122301
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -721,6 +721,18 @@ def init_db():
         annuaire_tri.initialiser_regles_si_vide(conn)
     except Exception:
         logger.warning("Initialisation des règles de tri ignorée", exc_info=True)
+
+    # Champs des apps liés à l'Annuaire : la table reçoit les valeurs par
+    # défaut du fichier partagé uniquement pour les clés encore absentes.
+    # Un choix enregistré dans l'écran « Champs liés aux apps » n'est jamais
+    # écrasé par une migration.
+    try:
+        import annuaire_champs
+        annuaire_champs.initialiser_champs(conn)
+    except Exception:
+        logger.warning(
+            "Initialisation des champs liés aux apps ignorée", exc_info=True
+        )
 
     stamp_schema_version(
         conn,
