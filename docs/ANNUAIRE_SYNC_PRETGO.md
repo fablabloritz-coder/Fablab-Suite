@@ -154,7 +154,8 @@ Pronote.
   personnes rapprochables (snapshot et index de candidats), sans être
   désarchivées. Quand une fiche active et une fiche archivée ont la même
   identité normalisée (doublon technique, ex. `_LAMBERT` et `LAMBERT`), la
-  fiche active est prioritaire et l'archive est retirée des candidats. Une
+  fiche active est prioritaire : l'archive est retirée des candidats et une
+  décision manuelle vers cette archive est refusée avec un message clair. Une
   archive de catégorie incompatible avec la personne locale est ignorée (un
   élève homonyme d'un ancien enseignant archivé reste sans fiche). Les fiches
   archivées ne captent aucun compte Keycloak (voir § Keycloak ci-dessous) :
