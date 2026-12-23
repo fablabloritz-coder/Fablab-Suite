@@ -253,9 +253,25 @@ seul `annuaire_tri_classements` porte l'état appliqué.
 - Un classement manuel de Steven (lien confirmé, lien manuel FabTrack ou « laissée telle quelle » PretGo) reste toujours prioritaire sur une règle ; le classement est alors marqué `prioritaire_manuel` pour l'affichage.
 - Quand une règle est désactivée ou supprimée, FabHome retire ses classements ; PretGo et FabTrack lisent une liste vide, effacent les anciens champs `tri_*` et les compteurs reviennent exactement à l'état normal, sans toucher aux décisions manuelles.
 - Le bouton « Appliquer » affiche après coup un bilan : nombre de comptes par action, ajouts/changements/retraits, et compteurs de correspondance **avant / après** pour PretGo et FabTrack (endpoints `GET /api/fabsuite/compteurs-correspondance?fresh=1`, protégés par le jeton inter-apps). Si une application n'est pas configurée ou répond mal, le bilan l'indique sans annuler l'application.
-- Variables de déploiement : `PRETGO_API_TOKEN` et `FABHOME_URL`/`FABHOME_PORT` côté FabTrack, `FABTRACK_URL` et `PRETGO_API_TOKEN` côté FabHome, `PRETGO_API_TOKEN`/`FABHOME_URL`/`FABHOME_PORT` côté PretGo.
+- Variables de déploiement : `PRETGO_API_TOKEN`, `FABHOME_URL` et `FABSUITE_LOCAL_IP` côté FabTrack ; `FABTRACK_URL` et `PRETGO_API_TOKEN` côté FabHome ; `PRETGO_API_TOKEN` et `FABHOME_URL` côté PretGo. `FABHOME_PORT` n'est pas injecté dans les applications (garde-fou P39) : la bêta génère `FABHOME_URL=http://host.docker.internal:<port bêta de FabHome>` (3101 au 2026-12-23) et le compose racine passe `http://fabhome:3000` par défaut.
 
-Les 14 règles restent **désactivées** sur la bêta au 2026-12-23 : `0` règle active et `0` classement appliqué. Le branchement permet à Steven d'activer une règle depuis l'écran puis de cliquer « Appliquer » pour voir le bilan, sans aucune liaison automatique.
+### Activation sur la bêta au 2026-12-23
+
+Les **14 règles sont actives** sur la base bêta depuis le 2026-12-23 (PR #495, fusionnée sur `beta` au commit `bd2186d`, déployée par `fabsuite_beta.sh prepare && install`). `1 073` classements sont appliqués : `72` fiches de l'Annuaire et `1 001` comptes PretGo. Aucune liaison automatique n'est créée ; le classement manuel de Steven reste prioritaire et le bouton « Désactiver » de chaque règle retire ses classements en un clic (puis « Appliquer »).
+
+| Action | Avant (0 règle active) | Après (14 règles actives) | Comptes concernés |
+| --- | ---: | ---: | --- |
+| Classer à part (règles 1 à 4) | 0 | 5 | 5 comptes de test/service (EXAMEN 2, ESSAI 1, REZ 1, UFA 1) |
+| Copie secondaire (règles 5 à 10) | 0 | 72 | 72 fiches : préfixe `*` 32, `_` 25, `#` 1, suffixe `_10` 2, `S0x` sans prénom 12, nom sans lettre 0 |
+| Ignorer (règle 11, ancien compte) | 0 | 884 | 884 comptes inactifs sans prêt en cours et sans activité depuis plus de 8 mois |
+| Proposer à confirmer (règle 12) | 0 | 37 | 37 comptes actifs avec un seul candidat |
+| Interdire le lien automatique (règle 13) | 0 | 16 | 16 comptes actifs ambigus |
+| À rattacher (règle 14) | 0 | 59 | 59 comptes actifs sans candidat |
+| **Total** | **0** | **1 073** | **1 073 classements (72 fiches + 1 001 comptes PretGo)** |
+
+Le seuil « ancien compte » est de **8 mois** (valeur par défaut en base, réglable dans l'écran). Le compteur de prévisualisation avant application donnait 1 077 correspondances brutes ; l'ordre « première règle qui gagne » en retient 1 073 (3 anciens comptes déjà classés par une règle précédente et 1 « à rattacher » déjà pris).
+
+Compteurs de correspondance PretGo avant / après activation : `inactifs` 897 → 18, `ignores` 0 → 875, `techniques` 0 → 5, `sans_fiche` 948 → 68, `actifs` 2 884 → 2 883, `total` 3 781 → 2 901 ; les autres compteurs restent stables (`reliees` 2 780, `ambigues` 16, `a_confirmer` 37, `actifs_reliees` 2 771, `actifs_sans_fiche` 60 → 59). FabTrack : aucun compteur enregistré sur la bêta (`present: false`), compteurs à zéro avant et après.
 
 ---
 

@@ -4,6 +4,24 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : 14 règles de tri activées sur la bêta, critère « ancien compte » recalculé et seuil 8 mois réglable
+
+**Fait**
+- Critère `ancien_compte` (règle 11) : plus aucune date fixe (le « lot du 04/03 » disparaît), recalculé à chaque évaluation — compte `actif = 0` ET aucun prêt en cours ET dernière activité > seuil (8 mois par défaut, mois calendaires). Dernière activité = maximum de `personnes.date_creation`, du dernier `prets.date_emprunt` et du dernier `prets.date_retour`, exposée par PretGo (`/api/fabsuite/comptes-annuaire`) avec `pret_en_cours`. Migration idempotente des règles encore au défaut (`compte_actif=non`, action `ignorer`) vers `ancien_compte`, sans toucher une règle personnalisée.
+- Seuil réglable stocké en base (`annuaire_meta.regles_tri_seuil_ancien_compte_mois`, défaut 8, bornes 1..60) et formulaire dans l'écran « Annuaire → Règles de tri » de FabHome ; l'aperçu et « Appliquer » relisent le seuil à chaque appel, sans redémarrage.
+- Documentation : `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` § 6 (définition de `actif` dans PretGo : création/import/synchronisation/réactivation = 1 ; suppression/import départ/synchronisation désactivation = 0 sauf prêt non rendu ou réservation à venir ; pas de case à cocher dans PretGo ; date du 2026-12-23), ligne de la règle 11 mise à jour (seuil 8 mois réglable) et § 7 (activation bêta, tableau avant/après).
+- Compose : `FABHOME_URL`, `PRETGO_API_TOKEN` et `FABSUITE_LOCAL_IP` passés à FabTrack, `FABTRACK_URL` et `PRETGO_API_TOKEN` à FabHome ; `FABHOME_PORT` non injecté dans les applications (garde-fou P39). La bêta génère automatiquement `FABHOME_URL=http://host.docker.internal:<port bêta>` (`beta_urls`).
+- Bêta : PR #495 fusionnée sur `beta` (`bd2186d`), déployée ; 14 règles actives, 1 073 classements appliqués (5 classés à part, 72 copies secondaires, 884 ignorés, 37 proposés à confirmer, 16 liens auto interdits, 59 à rattacher). Avant : 0 règle active, 0 classement. Compteurs PretGo : inactifs 897 → 18, ignorés 0 → 875, techniques 0 → 5, sans fiche 948 → 68, actifs 2 884 → 2 883, total 3 781 → 2 901. Désactivation en un clic et classement manuel prioritaire conservés.
+
+**Vérifié**
+- Tests ciblés : FabHome `test_annuaire_regles_tri` + `test_annuaire` + `test_access_policy` + `test_admin_writes` 94 OK (dont seuil par défaut 8 mois, seuil réglable, changement d'aperçu sans redémarrage, aucune règle liée à une date fixe, migration) ; PretGo `test_correspondance_annuaire` 47 OK ; FabTrack `test_correspondance_annuaire.py` 36 OK ; racine `test_generation_deploiement`, `test_annuaire_regles_doc`, `test_suite_no_home_icon`, `test_audit_valeurs_en_dur`, `test_beta_channel` (partie Python) OK ; CI PR #495 verte (dont `unittest (racine)` et Playwright).
+- Bêta : 5 applications en HTTP 200 (3101, 5655, 5100, 5680, 5690), conteneurs `healthy`, `FABHOME_URL=http://host.docker.internal:3101` dans FabTrack et PretGo, seuil 8, 14 règles actives, 1 073 classements.
+
+**Non vérifié**
+- Captures Playwright clair/sombre de l'écran « Règles de tri » et du nouvel encart « Critère ancien compte » non refaites (à ajouter et regarder) ; parcours cliqué dans l'interface bêta non fait (activation faite par le module `annuaire_tri` en secours terminal).
+
+**Prochaine action** : Steven ouvre « Annuaire → Règles de tri » sur la bêta, relit le bilan et le seuil 8 mois, puis ajuste ou désactive une règle en un clic si besoin.
+
 ## 2026-12-23 — Annuaire : actions des règles de tri branchées sur la correspondance PretGo/FabTrack (règles toujours désactivées)
 
 **Fait**
