@@ -157,7 +157,7 @@ _FIELDS_TEXTE = ('nom', 'prenom', 'nom_et_prenom')
 
 # ── Seuil du critère « ancien compte » (stocké en base avec les règles) ──
 
-SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT = 10
+SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT = 8
 SEUIL_ANCIEN_COMPTE_MOIS_MIN = 1
 SEUIL_ANCIEN_COMPTE_MOIS_MAX = 60
 _META_SEUIL_ANCIEN_COMPTE = 'regles_tri_seuil_ancien_compte_mois'
@@ -429,7 +429,7 @@ def get_seuil_ancien_compte(conn=None):
     """Seuil en mois du critère « ancien compte », lu en base à chaque appel.
 
     Stocké dans ``annuaire_meta`` avec les règles : le modifier dans l'écran
-    suffit, sans redémarrage. Valeur par défaut : 10 mois.
+    suffit, sans redémarrage. Valeur par défaut : 8 mois.
     """
     propre = conn is None
     conn = _connexion(conn)
