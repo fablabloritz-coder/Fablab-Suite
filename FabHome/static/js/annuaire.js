@@ -172,9 +172,19 @@
         var def = vocab[champ] || {};
         var liste = def.operateurs || ['est'];
         return liste.map(function (code) {
-            return '<option value="' + code + '"' + (code === current ? ' selected' : '') + '>' +
-                (ops[code] || code) + '</option>';
-        }).join('');
+            return { value: code, label: ops[code] || code, selected: code === current };
+        });
+    }
+
+    function remplirSelection(select, items) {
+        select.replaceChildren();
+        items.forEach(function (item) {
+            var option = document.createElement('option');
+            option.value = String(item.value);
+            option.textContent = String(item.label);
+            if (item.selected) option.selected = true;
+            select.appendChild(option);
+        });
     }
 
     function majLigne(row) {
@@ -186,7 +196,7 @@
         var code = champ.value;
         var def = vocab[code] || {};
         var valeurCourante = val.value || '';
-        op.innerHTML = optionsForOperateur(code, op.value);
+        remplirSelection(op, optionsForOperateur(code, op.value));
         if (portee) portee.textContent = 'Porte sur : ' + (def.portee || '');
         if (def.valeurs) {
             var select = document.createElement('select');
@@ -195,14 +205,13 @@
             select.setAttribute('aria-label', 'Valeur de la condition');
             var choix = def.valeurs.indexOf(valeurCourante) !== -1
                 ? valeurCourante : def.valeurs[0];
-            select.innerHTML = def.valeurs.map(function (v) {
+            remplirSelection(select, def.valeurs.map(function (v) {
                 var libelle = v;
                 if (code === 'type') libelle = types[v] || v;
                 else if (code === 'situation') libelle = situations[v] || v;
                 else if (code === 'compte_actif' || code === 'fiche_archivee') libelle = (v === 'oui' ? 'Oui' : 'Non');
-                return '<option value="' + v + '"' + (v === choix ? ' selected' : '') +
-                    '>' + libelle + '</option>';
-            }).join('');
+                return { value: v, label: libelle, selected: v === choix };
+            }));
             select.value = choix;
             val.replaceWith(select);
         } else if (def.valeur) {
