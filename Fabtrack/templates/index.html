@@ -60,6 +60,23 @@
                 <div class="form-text">Vous pouvez associer plusieurs référents à une même saisie.</div>
             </div>
         </div>
+        <div class="row g-3 mt-1">
+            <div class="col-12">
+                <label class="form-label"><i class="bi bi-person-check me-1"></i> Préparateur principal</label>
+                <div id="prepPrincipalAffiche" class="ft-prep-principal">Chargement…</div>
+                <div class="ft-prep-extra">
+                    <label for="prepExtraSearch">+ ajouter un préparateur
+                        <span class="ft-prep-extra-note">facultatif — seulement si quelqu'un d'autre a participé</span>
+                    </label>
+                    <div class="ft-prep-extra-wrap">
+                        <input type="text" id="prepExtraSearch" class="form-control"
+                               placeholder="Rechercher une fiche de l'Annuaire…" autocomplete="off">
+                        <div id="prepExtraSuggestions" class="ft-prep-extra-suggestions" style="display:none"></div>
+                    </div>
+                    <div id="prepExtraSelected" class="d-flex flex-wrap gap-2 mt-2"></div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -126,6 +143,115 @@ let actionUnits = {};     // per-action decoupe unit
 let classeChoices = [];
 let referentChoices = [];
 let selectedReferentIds = [];
+let extraPreparateurs = [];
+
+function _escPrep(texte) {
+    return String(texte || '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[c]);
+}
+
+function fichesExtraDisponibles() {
+    const vues = new Set();
+    return PERSONNES_CHOIX.filter(p => {
+        if (!p || !p.fiche_id) return false;
+        if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) return false;
+        if (vues.has(p.fiche_id)) return false;
+        vues.add(p.fiche_id);
+        return true;
+    });
+}
+
+function renderPreparateurPrincipal() {
+    const box = document.getElementById('prepPrincipalAffiche');
+    if (!box) return;
+    const p = CURRENT_PERSON || {};
+    if (p.fiche_id || p.preparateur_id) {
+        box.classList.remove('ft-prep-principal--vide');
+        box.innerHTML = `<span>${_escPrep(p.nom || p.key || '')}</span>`
+            + (p.fiche_id ? `<span class="ft-utilisateur-fiche">fiche ${_escPrep(p.fiche_id)}</span>` : '');
+    } else {
+        box.classList.add('ft-prep-principal--vide');
+        box.textContent = COMPTOIR_CONTEXT
+            ? 'Choisissez votre nom dans la barre « Je suis… » ci-dessus.'
+            : "Choisissez l'utilisateur actif en haut de la page.";
+    }
+    if (p.fiche_id && extraPreparateurs.some(e => e.fiche_id === p.fiche_id)) {
+        extraPreparateurs = extraPreparateurs.filter(e => e.fiche_id !== p.fiche_id);
+        renderExtraPreparateurs();
+    }
+}
+
+function renderExtraPreparateurs() {
+    const box = document.getElementById('prepExtraSelected');
+    if (!box) return;
+    box.innerHTML = extraPreparateurs.map(p => `
+        <span class="ft-prep-extra-puce" data-fiche-id="${_escPrep(p.fiche_id)}">
+            ${_escPrep(p.nom)}
+            <button type="button" title="Retirer ${_escPrep(p.nom)}" aria-label="Retirer ${_escPrep(p.nom)}"
+                    onclick="retirerPreparateurExtra('${_escPrep(p.fiche_id)}')">×</button>
+        </span>`).join('');
+}
+
+function masquerSuggestionsExtra() {
+    const box = document.getElementById('prepExtraSuggestions');
+    if (box) box.style.display = 'none';
+}
+
+function afficherSuggestionsExtra() {
+    const input = document.getElementById('prepExtraSearch');
+    const box = document.getElementById('prepExtraSuggestions');
+    if (!input || !box) return;
+    const requete = normaliserRecherche(input.value);
+    const fiches = fichesExtraDisponibles().filter(p => {
+        if (extraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return false;
+        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''}`);
+        return !requete || cle.includes(requete);
+    }).slice(0, 30);
+    if (!fiches.length) {
+        box.innerHTML = '<div class="text-muted small px-2 py-1">Aucune fiche disponible.</div>';
+        box.style.display = '';
+        return;
+    }
+    box.innerHTML = fiches.map(p => `
+        <button type="button" class="ft-prep-extra-option" onclick="ajouterPreparateurExtra('${_escPrep(p.fiche_id)}')">
+            <span class="ft-je-suis-avatar" style="background: ${_escPrep(p.couleur || '#0E7C5A')};">${_escPrep(p.initiales || '')}</span>
+            <span>${_escPrep(p.nom)}</span>
+            ${p.classe ? `<small class="text-muted ms-auto">${_escPrep(p.classe)}</small>` : ''}
+        </button>`).join('');
+    box.style.display = '';
+}
+
+function ajouterPreparateurExtra(ficheId) {
+    const p = PERSONNES_CHOIX.find(x => String(x.fiche_id || '') === String(ficheId));
+    if (!p || !p.fiche_id) return;
+    if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) {
+        showToast('Cette personne est déjà le préparateur principal', 'info');
+        return;
+    }
+    if (extraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return;
+    extraPreparateurs.push({ fiche_id: p.fiche_id, nom: p.nom });
+    renderExtraPreparateurs();
+    const input = document.getElementById('prepExtraSearch');
+    if (input) input.value = '';
+    masquerSuggestionsExtra();
+}
+
+function retirerPreparateurExtra(ficheId) {
+    extraPreparateurs = extraPreparateurs.filter(e => e.fiche_id !== String(ficheId));
+    renderExtraPreparateurs();
+}
+
+function initPreparateurExtraPicker() {
+    const input = document.getElementById('prepExtraSearch');
+    if (!input || input.dataset.prepBound === '1') return;
+    input.dataset.prepBound = '1';
+    input.addEventListener('focus', afficherSuggestionsExtra);
+    input.addEventListener('input', afficherSuggestionsExtra);
+    document.addEventListener('click', ev => {
+        if (!ev.target.closest('.ft-prep-extra-wrap')) masquerSuggestionsExtra();
+    });
+}
 
 function getCompatibleMachineIdsForType(typeId) {
     const links = REF_DATA.machine_type_activite || [];
@@ -205,6 +331,9 @@ function syncPaperMaterialSelectionFromField(field) {
 function onReferenceDataLoaded() {
     populateGlobalSelects();
     bindGlobalLookupInputs();
+    initPreparateurExtraPicker();
+    renderPreparateurPrincipal();
+    renderExtraPreparateurs();
     setDefaultDate();
     restoreActionDraft();
     loadRecent();
@@ -991,8 +1120,14 @@ async function submitAndNew() {
 }
 
 async function doSubmit(andNew) {
-    if (!parseInt(CURRENT_USER)) {
-        showToast("Veuillez sélectionner un préparateur dans l'en-tête de l'application", 'error');
+    const personne = CURRENT_PERSON || {};
+    if (!personne.fiche_id && !personne.preparateur_id) {
+        showToast(
+            COMPTOIR_CONTEXT
+                ? "Choisissez votre nom dans la barre « Je suis… » pour signer la saisie."
+                : "Veuillez sélectionner un préparateur dans l'en-tête de l'application",
+            'error'
+        );
         return;
     }
 
@@ -1048,7 +1183,9 @@ async function doSubmit(andNew) {
 
     const payload = {
         date_saisie: document.getElementById('date_saisie').value,
-        preparateur_id: parseInt(CURRENT_USER),
+        preparateur_id: personne.preparateur_id ? parseInt(personne.preparateur_id, 10) : null,
+        preparateur_fiche_id: personne.fiche_id || '',
+        preparateurs_supplementaires: extraPreparateurs.map(p => p.fiche_id).filter(Boolean),
         classe_id: parseInt(document.getElementById('classe_id').value) || null,
         referent_ids: selectedReferentIds.slice(),
         projet_nom: document.getElementById('projet_nom').value || '',
@@ -1139,6 +1276,11 @@ function resetForm() {
     selectedReferentIds = [];
     syncReferentHidden();
     renderSelectedReferents();
+    extraPreparateurs = [];
+    const extraInput = document.getElementById('prepExtraSearch');
+    if (extraInput) extraInput.value = '';
+    masquerSuggestionsExtra();
+    renderExtraPreparateurs();
     hideLookupSuggestions('classe_suggestions');
     hideLookupSuggestions('referent_suggestions');
     userChangedDate = false;
@@ -1171,7 +1313,7 @@ async function loadRecent() {
                 <td>${row.machine_nom || '<span class="text-muted">—</span>'}</td>
                 <td>${row.materiau_image_path ? `<img src="${row.materiau_image_path}" class="material-thumb me-2" alt="${row.materiau_nom || 'Matériau'}">` : ''}${row.materiau_nom || '<span class="text-muted">—</span>'}</td>
                 <td>${getDetailsText(row)}</td>
-                <td>${row.preparateur_nom || '<span class="text-muted">—</span>'}</td>
+                <td>${row.preparateur_nom ? row.preparateur_nom : '<span class="text-muted">—</span>'}${(row.preparateurs_supplementaires_noms || []).length ? `<div class="small text-muted">+ ${row.preparateurs_supplementaires_noms.join(', ')}</div>` : ''}</td>
                 <td>
                     <button class="btn btn-outline-danger btn-sm" onclick="deleteEntry(${row.id})">
                         <i class="bi bi-trash"></i>

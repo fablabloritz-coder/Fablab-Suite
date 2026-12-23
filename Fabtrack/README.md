@@ -624,6 +624,8 @@ compte Keycloak (SSO) ou compte admin local.
   dans `auteur_id`. Sans fiche reliée, le choix manuel provisoire est accepté
   s'il est fourni, sinon l'étape porte le nom affiché du compte. Les étapes et
   saisies antérieures ne sont jamais réécrites.
+- **Préparateurs issus de l'Annuaire** : les listes de choix de personne (sélecteur provisoire, ajout facultatif, étapes de mission, poste de comptoir) viennent des fiches actives de l'Annuaire de rôle `preparateur`, avec leur identifiant stable `h-XXXX` et le préparateur FabTrack relié quand la correspondance existe. Les comptes génériques non nominatifs (`Professeur`, `Eleve`, `EDUCATEUR SPORTIF`, `ASSISTANT EDUCATION`, `FABLAB Test`, `Préparateur A/B/C`…) ne sont plus proposés, mais restent intacts dans les données et l'historique. Si l'Annuaire n'est pas configuré ou ne répond pas, la liste retombe sur les préparateurs locaux actifs non génériques.
+- **Préparateur principal et ajout facultatif** : sur une saisie et sur une mission, le préparateur principal est la personne connectée (ou la personne active du poste de comptoir), affiché et imposé par le serveur. Un seul contrôle « + ajouter un préparateur » permet d'ajouter 0, 1 ou plusieurs fiches de l'Annuaire si quelqu'un d'autre a participé (facultatif). Les traces gardent la fiche principale (`consommations.preparateur_fiche_id`, `missions.preparateur_fiche_id`) et les fiches supplémentaires dans `consommation_preparateurs` et `mission_preparateurs` ; `preparateurs_supplementaires` est exposé par les API de détail et de liste. Les données existantes ne sont jamais réécrites, et les fiches génériques ou inconnues sont refusées côté API.
 - Sans SSO, le sélecteur manuel reste visible comme avant.
 
 | Variable | Rôle |
@@ -676,10 +678,20 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
   stock, création et suivi de mission. Paramètres, référentiel, sauvegardes et
   suppressions demandent toujours une connexion ; `admin_required` s'applique.
   Un poste validé puis révoqué perd l'accès à la requête suivante.
+- **Barre « Je suis… »** : sur les écrans de saisie et de missions d'un poste,
+  une barre visible affiche la personne active et les habitués du poste (5
+  derniers choix, avatars à initiales) en un clic, plus une recherche dans les
+  fiches de l'Annuaire. La personne reste active jusqu'au clic suivant, sans mot
+  de passe ni session admin : cookie durable signé `ft_poste_personne` (365
+  jours) lié au poste, synchronisé avec le cookie partagé du socle. Chaque clic
+  enregistre l'habitude dans `poste_personnes_recentes`. Les fiches génériques
+  ne sont jamais proposées.
 - **Traces** : `consommations` et `mission_steps` gagnent `identite_cle`,
-  `identite_nom`, `poste_id` et `poste_nom`. La clé est stable
-  (`preparateur:<id>`), le nom est un instantané ; les anciennes lignes gardent
-  leurs valeurs vides et ne sont jamais réécrites.
+  `identite_nom`, `poste_id` et `poste_nom`, ainsi que la fiche Annuaire
+  désignée (`preparateur_fiche_id`, `mission_steps.auteur_fiche_id`). La clé
+  garde la fiche stable (`fiche:h-XXXX`) sur un poste et `preparateur:<id>` pour
+  les anciennes déclarations locales ; le nom est un instantané ; les anciennes
+  lignes gardent leurs valeurs vides et ne sont jamais réécrites.
 - **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
   (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
   Le lien d'activation est fourni par le centre de contrôle.

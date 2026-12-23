@@ -7,7 +7,8 @@ from datetime import datetime
 
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
 from fabsuite_core.auth import admin_required
-from fabsuite_core.poste import require_poste_ou_admin, auteur_trace
+from fabsuite_core.poste import require_poste_ou_admin
+from poste_personne import auteur_trace_comptoir as auteur_trace
 from models import get_db
 from stock_logic import (
     CANONICAL_UNITS,

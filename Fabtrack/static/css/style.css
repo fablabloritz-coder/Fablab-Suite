@@ -1215,6 +1215,312 @@ main.ft-contenu {
     color: #a8e5c8;
 }
 
+/* ── Barre « Je suis… » des postes de comptoir ───────────── */
+.ft-je-suis {
+    margin: 0 26px 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--ft-border-clair);
+    border-radius: 12px;
+    background: var(--ft-card-bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.ft-je-suis-entete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    margin-bottom: 10px;
+}
+
+.ft-je-suis-titre-bloc {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ft-je-suis-titre {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ft-text);
+}
+
+.ft-je-suis-poste {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ft-text-muted);
+}
+
+.ft-je-suis-actif {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.10);
+    color: var(--ft-text);
+    font-size: 0.82rem;
+}
+
+.ft-je-suis-actif--vide {
+    background: rgba(180, 83, 9, 0.10);
+    color: #92400e;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.ft-je-suis-fiche {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.14);
+    color: var(--ft-primary);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.ft-je-suis-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    background: #0E7C5A;
+}
+
+.ft-je-suis-habitues {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 10px;
+}
+
+.ft-je-suis-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ft-text-muted);
+}
+
+.ft-je-suis-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ft-je-suis-form {
+    margin: 0;
+}
+
+.ft-je-suis-chip,
+.ft-je-suis-personne {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid var(--ft-border-clair);
+    border-radius: 999px;
+    background: var(--ft-card-bg);
+    color: var(--ft-text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.ft-je-suis-chip:hover,
+.ft-je-suis-chip:focus-visible,
+.ft-je-suis-personne:hover,
+.ft-je-suis-personne:focus-visible {
+    border-color: var(--ft-primary);
+    box-shadow: 0 0 0 3px rgba(14, 124, 90, 0.14);
+}
+
+.ft-je-suis-chip.is-active,
+.ft-je-suis-personne.is-active {
+    border-color: var(--ft-primary);
+    background: rgba(14, 124, 90, 0.12);
+    box-shadow: inset 0 0 0 1px var(--ft-primary);
+}
+
+.ft-je-suis-recherche {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ft-je-suis-liste {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 190px;
+    overflow-y: auto;
+}
+
+.ft-je-suis-personne {
+    border-radius: 10px;
+    padding-right: 14px;
+}
+
+.ft-je-suis-classe {
+    color: var(--ft-text-muted);
+    font-size: 0.74rem;
+    font-weight: 500;
+}
+
+[data-bs-theme="dark"] .ft-je-suis {
+    border-color: var(--ft-border-clair);
+}
+
+[data-bs-theme="dark"] .ft-je-suis-actif {
+    background: rgba(143, 217, 182, 0.12);
+}
+
+[data-bs-theme="dark"] .ft-je-suis-actif--vide {
+    background: rgba(251, 191, 36, 0.12);
+    color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .ft-je-suis-chip.is-active,
+[data-bs-theme="dark"] .ft-je-suis-personne.is-active {
+    background: rgba(143, 217, 182, 0.16);
+}
+
+/* ── Choix facultatif d'un préparateur supplémentaire ───── */
+.ft-prep-principal {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: rgba(14, 124, 90, 0.10);
+    color: var(--ft-text);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.ft-prep-principal--vide {
+    background: rgba(180, 83, 9, 0.10);
+    color: #92400e;
+}
+
+.ft-prep-extra {
+    margin-top: 10px;
+}
+
+.ft-prep-extra label {
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.ft-prep-extra-note {
+    font-weight: 500;
+    color: var(--ft-text-muted);
+}
+
+.ft-prep-extra-wrap {
+    position: relative;
+}
+
+.ft-prep-extra-suggestions {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--ft-border-clair);
+    border-radius: 10px;
+    background: var(--ft-card-bg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.ft-prep-extra-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 42px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ft-text);
+    text-align: left;
+    font-size: 0.86rem;
+}
+
+.ft-prep-extra-option:hover,
+.ft-prep-extra-option:focus-visible {
+    background: rgba(14, 124, 90, 0.10);
+}
+
+.ft-prep-extra-puce {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 5px 4px 10px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.12);
+    color: var(--ft-text);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.ft-prep-extra-puce button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ft-text-muted);
+    line-height: 1;
+}
+
+.ft-prep-extra-puce button:hover,
+.ft-prep-extra-puce button:focus-visible {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+}
+
+[data-bs-theme="dark"] .ft-prep-principal {
+    background: rgba(143, 217, 182, 0.12);
+}
+
+[data-bs-theme="dark"] .ft-prep-principal--vide {
+    background: rgba(251, 191, 36, 0.12);
+    color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .ft-prep-extra-puce button:hover,
+[data-bs-theme="dark"] .ft-prep-extra-puce button:focus-visible {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+}
+
+@media (max-width: 768px) {
+    .ft-je-suis {
+        margin-left: 14px;
+        margin-right: 14px;
+    }
+}
+
 /* ── Titres ──────────────────────────────────────────────── */
 .page-title {
     font-size: 26px;

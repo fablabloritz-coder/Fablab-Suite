@@ -201,6 +201,39 @@ def contexte_utilisateur_actif(identite=None, data_dir=None, env=None,
     identite = identite or current_identity()
     data_dir = data_dir if data_dir is not None else models.DATA_DIR
     if not getattr(identite, "est_authentifie", False):
+        # Poste de comptoir : la personne choisie dans « Je suis… » tient lieu
+        # de préparateur imposé, jusqu'au clic suivant.
+        try:
+            from poste_personne import personne_active
+            personne = personne_active()
+        except Exception:
+            personne = None
+        if personne and personne.get("fiche_id"):
+            contexte = _contexte(
+                identite, "relie",
+                fiche={
+                    "id": personne["fiche_id"],
+                    "nom": personne.get("nom", ""),
+                    "prenom": "",
+                    "libelle": personne.get("nom", ""),
+                    "type_code": "preparateur",
+                    "type_libelle": "Préparateur",
+                },
+                preparateur=(
+                    {"id": personne.get("preparateur_id"), "nom": personne.get("nom", "")}
+                    if personne.get("preparateur_id") else None
+                ),
+                env=env,
+            )
+            contexte["impose"] = True
+            contexte["source"] = "poste"
+            contexte["compte"] = {
+                "identifiant": "poste:" + personne["fiche_id"],
+                "nom": personne.get("nom", ""),
+                "email": "",
+                "source": "poste",
+            }
+            return contexte
         return _contexte(identite, "anonyme", env=env)
 
     if identite.source == SOURCE_LOCAL:

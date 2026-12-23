@@ -155,6 +155,22 @@ def register_blueprints(app):
         except Exception:
             logger.exception("Contexte utilisateur actif indisponible")
             contexte = {}
+        if isinstance(contexte, dict):
+            try:
+                import annuaire_personnes
+                contexte["personnes"] = annuaire_personnes.presentations_choix(
+                    annuaire_personnes.choix_personnes()
+                )
+            except Exception:
+                logger.exception("Liste des personnes de l'Annuaire indisponible")
+                contexte["personnes"] = []
+            try:
+                import poste_personne
+                comptoir = poste_personne.contexte_comptoir()
+                if comptoir:
+                    contexte["comptoir"] = comptoir
+            except Exception:
+                logger.exception("Contexte du poste de comptoir indisponible")
         return {"active_user_context": contexte}
 
 

@@ -515,8 +515,12 @@ let currentGroupBy = 'month';
 async function onReferenceDataLoaded() {
     // Populate activity filters
     const prepSel = document.getElementById('actFilterPrep');
-    REF_DATA.preparateurs.forEach(p => {
-        prepSel.innerHTML += `<option value="${p.id}">${p.nom}</option>`;
+    // Liste de l'Annuaire (fiches non génériques), pas les comptes génériques.
+    PERSONNES_CHOIX.filter(p => p.preparateur_id).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.preparateur_id;
+        opt.textContent = p.nom;
+        prepSel.appendChild(opt);
     });
     const machSel = document.getElementById('actFilterMachine');
     REF_DATA.machines.forEach(m => {

@@ -87,27 +87,23 @@ init_oidc_sso(app)
 # crée jamais de session administrateur et ces écritures ne durent pas : la
 # révocation coupe l'accès à la requête suivante (voir fabsuite_core/poste.py).
 def _personnes_comptoir():
-    """Préparateurs actifs proposés sur un poste de comptoir."""
+    """Personnes proposées sur un poste de comptoir : fiches de l'Annuaire."""
     try:
-        db = get_db()
-        try:
-            lignes = db.execute(
-                'SELECT id, nom FROM preparateurs WHERE actif = 1 ORDER BY nom'
-            ).fetchall()
-        finally:
-            db.close()
+        import annuaire_personnes
         return [
-            {'cle': f"preparateur:{ligne['id']}", 'nom': ligne['nom']}
-            for ligne in lignes
+            {'cle': personne['key'], 'nom': personne['libelle']}
+            for personne in annuaire_personnes.choix_personnes()
         ]
     except Exception:
         # Un référentiel illisible ne casse pas la page : liste vide.
-        logging.exception('Liste des préparateurs indisponible pour le comptoir')
+        logging.exception('Liste des personnes indisponible pour le comptoir')
         return []
 
 
 init_poste(app, app_name='fabtrack', data_dir=DATA_DIR)
 declarer_personnes(app, {'mode': 'liste', 'liste': _personnes_comptoir})
+from poste_personne import init_poste_personne
+init_poste_personne(app)
 
 # Correspondance route d'écriture FabTrack -> action de la politique d'accès.
 FABTRACK_ACCESS_ROUTES = {

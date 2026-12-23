@@ -14,8 +14,10 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, render_template, Response
 from fabsuite_core import oidc as oidc_core
 from fabsuite_core.auth import admin_required
-from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
+from fabsuite_core.poste import require_poste_ou_admin
+from poste_personne import auteur_trace_comptoir as auteur_trace
 from models import get_db
+import annuaire_personnes
 import utilisateur_actif
 
 bp = Blueprint('missions', __name__, url_prefix='/missions')
@@ -172,6 +174,7 @@ def _step_select_sql():
     """Extrait SQL d'une étape avec son auteur lisible (référentiel puis instantané)."""
     return '''
         SELECT s.id, s.mission_id, s.texte, s.created_at, s.auteur_id,
+               COALESCE(s.auteur_fiche_id, '') AS auteur_fiche_id,
                COALESCE(NULLIF(p.nom, ''), s.auteur_nom, '') AS auteur_nom,
                COALESCE(NULLIF(p.image_path, ''), s.auteur_image, '') AS auteur_image
         FROM mission_steps s
@@ -236,10 +239,129 @@ def _parse_epingle(value, default=0):
     return None
 
 
-def _mission_dict(row):
+def _contexte_impose_mission():
+    """Personne imposée par le compte connecté ou la personne du poste."""
+    try:
+        contexte = utilisateur_actif.contexte_utilisateur_actif()
+    except Exception:
+        return None
+    if not contexte.get('impose'):
+        return None
+    preparateur = contexte.get('preparateur') if isinstance(contexte.get('preparateur'), dict) else {}
+    fiche = contexte.get('fiche') if isinstance(contexte.get('fiche'), dict) else {}
+    try:
+        preparateur_id = int(preparateur.get('id')) if preparateur.get('id') else None
+    except (TypeError, ValueError):
+        preparateur_id = None
+    fiche_id = str(fiche.get('id') or '').strip()
+    nom = str(
+        fiche.get('libelle') or preparateur.get('nom')
+        or (contexte.get('compte') or {}).get('nom') or ''
+    ).strip()
+    if not fiche_id and not preparateur_id:
+        return None
+    return {
+        'fiche_id': fiche_id,
+        'preparateur_id': preparateur_id,
+        'nom': nom,
+        'key': f'fiche:{fiche_id}' if fiche_id else f'preparateur:{preparateur_id}',
+    }
+
+
+def _resoudre_principal_mission(db, payload):
+    impose = _contexte_impose_mission()
+    if impose:
+        return dict(impose), None
+    data = payload or {}
+    principal = data.get('preparateur_principal')
+    if isinstance(principal, dict):
+        fiche_id = principal.get('fiche_id') or principal.get('id') or ''
+        preparateur_id = principal.get('preparateur_id') or ''
+    else:
+        fiche_id = data.get('preparateur_fiche_id') or ''
+        preparateur_id = data.get('preparateur_id')
+    if isinstance(preparateur_id, str) and preparateur_id.startswith('fiche:'):
+        fiche_id = preparateur_id
+        preparateur_id = ''
+    fiche_id = str(fiche_id or '').strip()
+    if fiche_id.startswith('fiche:'):
+        fiche_id = fiche_id[len('fiche:'):]
+    choix, erreur = annuaire_personnes.resoudre_choix(
+        db, fiche_id=fiche_id, preparateur_id=preparateur_id
+    )
+    if erreur:
+        return None, erreur
+    if not choix:
+        return {'fiche_id': '', 'preparateur_id': None, 'nom': '', 'key': ''}, None
+    return {
+        'fiche_id': choix.get('fiche_id') or '',
+        'preparateur_id': choix.get('preparateur_id') or None,
+        'nom': choix.get('libelle') or choix.get('nom') or '',
+        'key': choix.get('key') or '',
+    }, None
+
+
+def _resoudre_extras_mission(db, payload, principal):
+    data = payload or {}
+    valeurs = data.get('preparateurs_supplementaires')
+    if valeurs is None:
+        valeurs = data.get('autres_preparateurs')
+    fiches, erreur = annuaire_personnes.resoudre_supplementaires(
+        valeurs, principal=principal, db=db
+    )
+    if erreur:
+        return None, erreur
+    return [
+        {
+            'fiche_id': f.get('fiche_id') or '',
+            'preparateur_id': f.get('preparateur_id') or None,
+            'nom': f.get('libelle') or f.get('nom') or '',
+        }
+        for f in fiches or ()
+    ], None
+
+
+def _replace_mission_preparateurs(db, mission_id, extras):
+    db.execute('DELETE FROM mission_preparateurs WHERE mission_id = ?', (mission_id,))
+    for ordre, extra in enumerate(extras or ()):
+        db.execute(
+            '''INSERT INTO mission_preparateurs
+               (mission_id, ordre, fiche_id, preparateur_id, nom)
+               VALUES (?, ?, ?, ?, ?)''',
+            (
+                mission_id, ordre, extra.get('fiche_id') or '',
+                extra.get('preparateur_id') or None, extra.get('nom') or '',
+            ),
+        )
+
+
+def _extras_par_mission(db, ids):
+    ids = [int(i) for i in ids if i]
+    resultat = {i: [] for i in ids}
+    if not ids:
+        return resultat
+    marques = ','.join('?' * len(ids))
+    for ligne in db.execute(
+        f'''SELECT mission_id, ordre, fiche_id, preparateur_id, nom
+            FROM mission_preparateurs
+            WHERE mission_id IN ({marques})
+            ORDER BY mission_id, ordre''',
+        ids,
+    ).fetchall():
+        resultat.setdefault(ligne['mission_id'], []).append(dict(ligne))
+    return resultat
+
+
+def _mission_dict(row, db=None):
     """Mission publique : le jeton interne d'idempotence ne sort jamais."""
     data = dict(row)
     data.pop('request_token', None)
+    if db is not None and data.get('id'):
+        extras = _extras_par_mission(db, [data['id']]).get(data['id'], [])
+        data['preparateurs_supplementaires'] = extras
+        data['preparateurs_supplementaires_noms'] = [
+            e.get('nom') or '' for e in extras if e.get('nom')
+        ]
     return data
 
 
@@ -275,7 +397,7 @@ def _history_filter(query):
 def _fetch_completed_missions(db, query=''):
     """Retourne les missions terminées (tri récentes d'abord), filtrées par recherche optionnelle."""
     where, params = _history_filter(query)
-    rows = [_mission_dict(r) for r in db.execute(
+    rows = [_mission_dict(r, db) for r in db.execute(
         f'''
         SELECT m.*, mc.nom AS categorie_nom, mc.couleur AS categorie_couleur, {_timeline_select_sql()}
         FROM missions m
@@ -621,7 +743,7 @@ def api_list():
                 m.id
             '''
         ).fetchall()
-        return jsonify({'success': True, 'data': [_mission_dict(r) for r in rows]})
+        return jsonify({'success': True, 'data': [_mission_dict(r, db) for r in rows]})
     finally:
         db.close()
 
@@ -919,7 +1041,7 @@ def api_history():
 
         return jsonify({
             'success': True,
-            'data': [_mission_dict(r) for r in rows],
+            'data': [_mission_dict(r, db) for r in rows],
             'pagination': {
                 'page': page,
                 'page_size': page_size,
@@ -1098,6 +1220,13 @@ def api_create():
         if not _service_disponible(db, service_id):
             return jsonify({'success': False, 'error': 'Service invalide'}), 400
 
+        principal, erreur_principal = _resoudre_principal_mission(db, data)
+        if erreur_principal:
+            return jsonify({'success': False, 'error': erreur_principal}), 400
+        extras, erreur_extras = _resoudre_extras_mission(db, data, principal)
+        if erreur_extras:
+            return jsonify({'success': False, 'error': erreur_extras}), 400
+
         # Rejeu de la même soumission : renvoyer la mission déjà créée.
         if request_token:
             existing = db.execute(
@@ -1106,15 +1235,18 @@ def api_create():
             ).fetchone()
             if existing:
                 mission = _fetch_mission_with_timeline(db, existing['id'])
-                return jsonify({'success': True, 'data': _mission_dict(mission)}), 200
+                return jsonify({'success': True, 'data': _mission_dict(mission, db)}), 200
 
         try:
             c = db.execute(
-                '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance, date_creation, request_token)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                '''INSERT INTO missions (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance, date_creation, request_token,
+                                        preparateur_id, preparateur_fiche_id, preparateur_nom)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                 (
                     titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance,
                     datetime.now().strftime('%Y-%m-%d %H:%M:%S'), request_token,
+                    principal.get('preparateur_id'), principal.get('fiche_id') or '',
+                    principal.get('nom') or '',
                 )
             )
         except sqlite3.IntegrityError:
@@ -1128,8 +1260,9 @@ def api_create():
             if not existing:
                 raise
             mission = _fetch_mission_with_timeline(db, existing['id'])
-            return jsonify({'success': True, 'data': _mission_dict(mission)}), 200
+            return jsonify({'success': True, 'data': _mission_dict(mission, db)}), 200
         mission_id = c.lastrowid
+        _replace_mission_preparateurs(db, mission_id, extras)
         _log_mission_event(db, mission_id, 'created', None, 'a_faire')
 
         # Si la mission est créée directement avancée, journaliser la transition.
@@ -1141,7 +1274,7 @@ def api_create():
 
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
-        return jsonify({'success': True, 'data': _mission_dict(mission)}), 201
+        return jsonify({'success': True, 'data': _mission_dict(mission, db)}), 201
     finally:
         db.close()
 
@@ -1199,22 +1332,56 @@ def api_update(mission_id):
         if not _service_disponible(db, service_id, existing['service_id']):
             return jsonify({'success': False, 'error': 'Service invalide'}), 400
 
+        champs_principal = (
+            'preparateur_principal', 'preparateur_fiche_id', 'preparateur_id'
+        )
+        impose = _contexte_impose_mission()
+        modifier_principal = impose is not None or any(k in data for k in champs_principal)
+        if modifier_principal:
+            principal, erreur_principal = _resoudre_principal_mission(db, data)
+            if erreur_principal:
+                return jsonify({'success': False, 'error': erreur_principal}), 400
+            prep_id = principal.get('preparateur_id')
+            prep_fiche_id = principal.get('fiche_id') or ''
+            prep_nom = principal.get('nom') or ''
+        else:
+            principal = {
+                'preparateur_id': existing['preparateur_id'],
+                'fiche_id': existing['preparateur_fiche_id'] if 'preparateur_fiche_id' in existing.keys() else '',
+                'nom': existing['preparateur_nom'] if 'preparateur_nom' in existing.keys() else '',
+            }
+            prep_id = principal.get('preparateur_id')
+            prep_fiche_id = principal.get('fiche_id') or ''
+            prep_nom = principal.get('nom') or ''
+        modifier_extras = (
+            'preparateurs_supplementaires' in data or 'autres_preparateurs' in data
+        )
+        extras = []
+        if modifier_extras:
+            extras, erreur_extras = _resoudre_extras_mission(db, data, principal)
+            if erreur_extras:
+                return jsonify({'success': False, 'error': erreur_extras}), 400
+
         old_statut = existing['statut']
 
         db.execute(
             '''UPDATE missions
                SET titre = ?, description = ?, category_id = ?, service_id = ?, statut = ?, priorite = ?, epingle = ?, ordre = ?,
-                   date_echeance = ?, updated_at = datetime('now','localtime')
+                   date_echeance = ?, preparateur_id = ?, preparateur_fiche_id = ?, preparateur_nom = ?,
+                   updated_at = datetime('now','localtime')
                WHERE id = ?''',
-            (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance, mission_id)
+            (titre, description, category_id, service_id, statut, priorite, epingle, ordre, date_echeance,
+             prep_id, prep_fiche_id, prep_nom, mission_id)
         )
+        if modifier_extras:
+            _replace_mission_preparateurs(db, mission_id, extras)
 
         if old_statut != statut:
             _log_mission_event(db, mission_id, 'status_changed', old_statut, statut)
 
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
-        return jsonify({'success': True, 'data': _mission_dict(mission)})
+        return jsonify({'success': True, 'data': _mission_dict(mission, db)})
     finally:
         db.close()
 
@@ -1249,7 +1416,7 @@ def api_epingle(mission_id):
         )
         db.commit()
         mission = _fetch_mission_with_timeline(db, mission_id)
-        return jsonify({'success': True, 'data': _mission_dict(mission)})
+        return jsonify({'success': True, 'data': _mission_dict(mission, db)})
     finally:
         db.close()
 
@@ -1294,17 +1461,26 @@ def api_steps_create(mission_id):
             return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
         trace = auteur_trace()
         actif = utilisateur_actif.contexte_utilisateur_actif()
-        if actif.get('impose') and isinstance(actif.get('preparateur'), dict):
-            # Compte connecté relié à une fiche Annuaire : le préparateur relié
-            # à cette fiche signe l'étape ; la trace garde la clé du compte.
-            try:
-                auteur_id, auteur_nom, auteur_image = _resolve_step_author(
-                    db, actif['preparateur'].get('id')
-                )
-            except ValueError:
-                auteur_id, auteur_nom, auteur_image = (
-                    None, (trace.get('nom') or '').strip(), ''
-                )
+        auteur_fiche_id = ''
+        if actif.get('impose'):
+            # Compte connecté ou personne du poste : la personne imposée signe
+            # l'étape. La fiche Annuaire reste enregistrée même sans préparateur local.
+            fiche = actif.get('fiche') if isinstance(actif.get('fiche'), dict) else {}
+            auteur_fiche_id = str(fiche.get('id') or '').strip()
+            preparateur = actif.get('preparateur') if isinstance(actif.get('preparateur'), dict) else {}
+            if preparateur.get('id'):
+                try:
+                    auteur_id, auteur_nom, auteur_image = _resolve_step_author(
+                        db, preparateur.get('id')
+                    )
+                except ValueError:
+                    auteur_id, auteur_nom, auteur_image = (
+                        None, (fiche.get('libelle') or trace.get('nom') or '').strip(), ''
+                    )
+            else:
+                auteur_id = None
+                auteur_nom = (fiche.get('libelle') or trace.get('nom') or '').strip()
+                auteur_image = ''
         elif oidc_core.configuration_depuis_env() is not None:
             # SSO configuré : la session dit qui agit (compte Keycloak ou
             # personne déclarée sur un poste). Sans fiche reliée, le choix
@@ -1329,22 +1505,35 @@ def api_steps_create(mission_id):
                 auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
             except ValueError:
                 return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
+
+        if not auteur_fiche_id and data.get('auteur_fiche_id'):
+            fiche_id = str(data.get('auteur_fiche_id') or '').strip()
+            if fiche_id.startswith('fiche:'):
+                fiche_id = fiche_id[len('fiche:'):]
+            choix, erreur = annuaire_personnes.resoudre_choix(db, fiche_id=fiche_id)
+            if erreur or not choix:
+                return jsonify({'success': False, 'error': 'Utilisateur inconnu'}), 400
+            auteur_fiche_id = choix.get('fiche_id') or ''
+            if not auteur_id:
+                auteur_id = choix.get('preparateur_id') or None
+                auteur_nom = choix.get('libelle') or choix.get('nom') or auteur_nom
+
         if created_at:
             cur = db.execute(
                 '''INSERT INTO mission_steps
-                   (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image,
+                   (mission_id, texte, created_at, auteur_id, auteur_fiche_id, auteur_nom, auteur_image,
                     identite_cle, identite_nom, poste_id, poste_nom)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image,
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (mission_id, texte, created_at, auteur_id, auteur_fiche_id, auteur_nom, auteur_image,
                  trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom']),
             )
         else:
             cur = db.execute(
                 '''INSERT INTO mission_steps
-                   (mission_id, texte, auteur_id, auteur_nom, auteur_image,
+                   (mission_id, texte, auteur_id, auteur_fiche_id, auteur_nom, auteur_image,
                     identite_cle, identite_nom, poste_id, poste_nom)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                (mission_id, texte, auteur_id, auteur_nom, auteur_image,
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (mission_id, texte, auteur_id, auteur_fiche_id, auteur_nom, auteur_image,
                  trace['cle'], trace['nom'], trace['poste_id'], trace['poste_nom']),
             )
         db.commit()

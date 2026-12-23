@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026121601
+FABTRACK_SCHEMA_VERSION = 2026122301
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -1271,6 +1271,7 @@ def _migrate_db(c):
     _ensure_missions_idempotence_schema(c)
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
+    _ensure_personnes_annuaire_schema(c)
     _backfill_mission_events(c)
     _sync_base_material_pack_into_image_library(c)
     _migrate_material_icons(c)
@@ -1453,6 +1454,64 @@ def _ensure_mission_steps_schema(c):
         if col not in scols:
             c.execute(f"ALTER TABLE mission_steps ADD COLUMN {col} TEXT DEFAULT ''")
     c.execute('CREATE INDEX IF NOT EXISTS idx_mission_steps_auteur ON mission_steps(auteur_id)')
+
+
+def _ensure_personnes_annuaire_schema(c):
+    """Traces stables des personnes Annuaire (sans toucher aux lignes existantes)."""
+    ccols = [r[1] for r in c.execute("PRAGMA table_info(consommations)").fetchall()]
+    if 'preparateur_fiche_id' not in ccols:
+        c.execute("ALTER TABLE consommations ADD COLUMN preparateur_fiche_id TEXT DEFAULT ''")
+
+    c.executescript('''
+        CREATE TABLE IF NOT EXISTS consommation_preparateurs (
+            consommation_id INTEGER NOT NULL,
+            ordre INTEGER NOT NULL DEFAULT 0,
+            fiche_id TEXT NOT NULL DEFAULT '',
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            PRIMARY KEY (consommation_id, ordre),
+            FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_conso_preps_conso
+            ON consommation_preparateurs(consommation_id);
+
+        CREATE TABLE IF NOT EXISTS mission_preparateurs (
+            mission_id INTEGER NOT NULL,
+            ordre INTEGER NOT NULL DEFAULT 0,
+            fiche_id TEXT NOT NULL DEFAULT '',
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            PRIMARY KEY (mission_id, ordre),
+            FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_mission_preps_mission
+            ON mission_preparateurs(mission_id);
+
+        CREATE TABLE IF NOT EXISTS poste_personnes_recentes (
+            poste_id TEXT NOT NULL,
+            fiche_id TEXT NOT NULL,
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            nb_choix INTEGER NOT NULL DEFAULT 1,
+            derniere_fois TEXT DEFAULT '',
+            PRIMARY KEY (poste_id, fiche_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_poste_recentes_date
+            ON poste_personnes_recentes(poste_id, derniere_fois DESC);
+    ''')
+
+    mcols = [r[1] for r in c.execute("PRAGMA table_info(missions)").fetchall()]
+    for col, spec in (
+        ('preparateur_id', 'INTEGER'),
+        ('preparateur_fiche_id', "TEXT DEFAULT ''"),
+        ('preparateur_nom', "TEXT DEFAULT ''"),
+    ):
+        if col not in mcols:
+            c.execute(f"ALTER TABLE missions ADD COLUMN {col} {spec}")
+
+    scols = [r[1] for r in c.execute("PRAGMA table_info(mission_steps)").fetchall()]
+    if 'auteur_fiche_id' not in scols:
+        c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_fiche_id TEXT DEFAULT ''")
 
 
 def _backfill_mission_events(c):
