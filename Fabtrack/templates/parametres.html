@@ -518,8 +518,9 @@
     <div class="row g-4">
         <div class="col-lg-4 settings-form-col">
             <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
+                <div class="card-header d-flex flex-wrap align-items-center gap-2">
                     <i class="bi bi-plus-circle text-primary"></i><strong id="refFormTitle">Ajouter un référent</strong>
+                    <span id="refRattachement" class="ms-auto"></span>
                 </div>
                 <div class="card-body">
                     <form onsubmit="return saveReferent(event)" id="refForm">
@@ -588,8 +589,9 @@
     <div class="row g-4">
         <div class="col-lg-4 settings-form-col">
             <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
+                <div class="card-header d-flex flex-wrap align-items-center gap-2">
                     <i class="bi bi-plus-circle text-primary"></i><strong id="prepFormTitle">Ajouter un préparateur</strong>
+                    <span id="prepRattachement" class="ms-auto"></span>
                 </div>
                 <div class="card-body">
                     <form onsubmit="return savePreparateur(event)" id="prepForm">
@@ -1910,6 +1912,18 @@ function resetClasseForm() {
 }
 
 // ========== RÉFÉRENTS ==========
+function pastilleRattachement(item) {
+    const r = item && item.rattachement;
+    if (!r) return '';
+    const etats = ['relie', 'a_confirmer', 'sans_fiche'];
+    const etat = etats.includes(r.etat) ? r.etat : 'sans_fiche';
+    const inactif = item.actif === 0 ? ' fs-rattachement--inactif' : '';
+    const url = r.url || r.url_correspondance || '/correspondance-annuaire';
+    const titre = r.titre || r.detail || '';
+    const libelle = r.libelle || 'Sans fiche';
+    return `<a class="fs-rattachement fs-rattachement--${etat}${inactif}" href="${esc(url)}" title="${esc(titre)}" aria-label="${esc(libelle + ' : ' + titre)}" data-etat="${esc(etat)}"><span aria-hidden="true">${esc(r.emoji || '❌')}</span><span class="fs-rattachement-texte">${esc(libelle)}</span></a>`;
+}
+
 function renderReferents() {
     const list = document.getElementById('referentsList');
     document.getElementById('refCount').textContent = REF_DATA.referents.length;
@@ -1918,11 +1932,12 @@ function renderReferents() {
     list.innerHTML = REF_DATA.referents.map(r => {
         const imgHtml = r.image_path ? `<img src="${r.image_path}" class="rounded-circle me-1 entity-img-prep">` : '';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-search="${toSearchText(r.nom, r.categorie)}">
-            <div class="d-flex align-items-center gap-2">
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-2" data-search="${toSearchText(r.nom, r.categorie)}">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                 <input type="checkbox" class="form-check-input" data-entity="referents" data-id="${r.id}" onchange="onCheckboxChange('referents',${r.id},this.checked)">
                 ${imgHtml}<span>${REF_CATEGORIES[r.categorie]||'📌'}</span>
                 <div><strong>${r.nom}</strong><br><small class="text-muted">${r.categorie||'—'}</small></div>
+                ${pastilleRattachement(r)}
             </div>
             <div class="d-flex gap-1">
                 <button class="btn btn-outline-primary btn-sm" onclick="editReferent(${r.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
@@ -1958,6 +1973,7 @@ function editReferent(id) {
     const preview = document.getElementById('refImgPreview');
     if (r.image_path) { preview.src = r.image_path; preview.style.display = ''; } else { preview.style.display = 'none'; }
     document.getElementById('refFormTitle').textContent = 'Modifier le référent';
+    document.getElementById('refRattachement').innerHTML = pastilleRattachement(r);
     document.getElementById('refSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
     document.getElementById('refCancelBtn').style.display = '';
     document.getElementById('newRefName').focus();
@@ -1966,6 +1982,7 @@ function editReferent(id) {
 function resetRefForm() {
     document.getElementById('editRefId').value = ''; document.getElementById('refForm').reset();
     document.getElementById('refImagePath').value = ''; document.getElementById('refImgPreview').style.display = 'none';
+    document.getElementById('refRattachement').innerHTML = '';
     document.getElementById('refFormTitle').textContent = 'Ajouter un référent';
     document.getElementById('refSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
     document.getElementById('refCancelBtn').style.display = 'none';
@@ -1982,10 +1999,11 @@ function renderPreparateurs() {
             ? `<img src="${p.image_path}" class="rounded-circle me-2 entity-img-prep">`
             : '<i class="bi bi-person-circle me-2 text-primary"></i>';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center py-3" data-search="${toSearchText(p.nom)}">
-            <div class="d-flex align-items-center">
-                <input type="checkbox" class="form-check-input me-2" data-entity="preparateurs" data-id="${p.id}" onchange="onCheckboxChange('preparateurs',${p.id},this.checked)">
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3" data-search="${toSearchText(p.nom)}">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="checkbox" class="form-check-input" data-entity="preparateurs" data-id="${p.id}" onchange="onCheckboxChange('preparateurs',${p.id},this.checked)">
                 ${prepVisual}<strong>${p.nom}</strong>
+                ${pastilleRattachement(p)}
             </div>
             <div class="d-flex gap-1">
                 <button class="btn btn-outline-primary btn-sm" onclick="editPreparateur(${p.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
@@ -2020,6 +2038,7 @@ function editPreparateur(id) {
     const preview = document.getElementById('prepImgPreview');
     if (p.image_path) { preview.src = p.image_path; preview.style.display = ''; } else { preview.style.display = 'none'; }
     document.getElementById('prepFormTitle').textContent = 'Modifier le préparateur';
+    document.getElementById('prepRattachement').innerHTML = pastilleRattachement(p);
     document.getElementById('prepSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
     document.getElementById('prepCancelBtn').style.display = '';
     document.getElementById('newPrepName').focus();
@@ -2028,6 +2047,7 @@ function editPreparateur(id) {
 function resetPrepForm() {
     document.getElementById('editPrepId').value = ''; document.getElementById('prepForm').reset();
     document.getElementById('prepImagePath').value = ''; document.getElementById('prepImgPreview').style.display = 'none';
+    document.getElementById('prepRattachement').innerHTML = '';
     document.getElementById('prepFormTitle').textContent = 'Ajouter un préparateur';
     document.getElementById('prepSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
     document.getElementById('prepCancelBtn').style.display = 'none';

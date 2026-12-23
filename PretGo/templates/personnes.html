@@ -73,6 +73,7 @@
                         <th data-sort="text">Prénom</th>
                         <th data-sort="text">Catégorie</th>
                         <th data-sort="text">Classe</th>
+                        <th>Annuaire</th>
                         <th data-sort="text">Email</th>
                         <th class="text-end" style="width: 220px">Actions</th>
                     </tr>
@@ -87,15 +88,15 @@
                                 <i class="bi bi-exclamation-triangle-fill"></i> Liste rouge
                             </span>
                             {% endif %}
-                            {% if p.id in a_rattacher %}
-                            <a href="{{ url_for('correspondance_annuaire.page_correspondance', q=(p.prenom ~ ' ' ~ p.nom)) }}"
-                               class="badge bg-warning text-dark ms-1 text-decoration-none"
-                               title="Absente de l'Annuaire FabHome : à rattacher">🏷️ À rattacher</a>
-                            {% endif %}
+
                         </td>
                         <td>{{ p.prenom }}</td>
                         <td><span class="cat-badge" style="{{ p.categorie | style_categorie }}">{{ p.categorie | label_categorie }}</span></td>
                         <td>{{ p.classe or '—' }}</td>
+                        <td class="text-nowrap">
+                            {% set indicateur = indicateurs.get(p.id) %}
+                            {% include '_pastille_rattachement.html' %}
+                        </td>
                         <td>{{ p.email or '—' }}</td>
                         <td class="text-end" style="white-space:nowrap;">
                             <div class="d-inline-flex align-items-center gap-1 justify-content-end">

@@ -7,7 +7,7 @@ la base de l'Annuaire ne sont jamais modifiées par cet écran.
 
 import logging
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request, session
 from fabsuite_core.auth import admin_required
 
 import correspondance_annuaire as corr
@@ -16,6 +16,23 @@ from utils import get_app_db
 
 bp = Blueprint("correspondance_annuaire", __name__)
 logger = logging.getLogger(__name__)
+
+_SESSION_ACTIFS = "corr_actifs_seulement"
+
+
+def _bool_arg(valeur, defaut=False):
+    if isinstance(valeur, bool):
+        return valeur
+    texte = str(valeur or "").strip().lower()
+    if texte in ("1", "true", "oui", "yes", "on"):
+        return True
+    if texte in ("0", "false", "non", "no", "off"):
+        return False
+    return defaut
+
+
+def _filtre_session():
+    return bool(session.get(_SESSION_ACTIFS, False))
 
 
 def _erreur(message, code=400):
@@ -63,11 +80,25 @@ def _table_meta(table, presente):
     }
 
 
-def _payload():
+def _payload(actifs_seulement=None):
     table_path, snapshot_path = _chemins()
     table = corr.lire_table_chemin(table_path) or corr.table_vide()
     personnes = _personnes()
-    actifs = sum(1 for personne in personnes if personne.get("actif"))
+    total_tous = len(personnes)
+    total_actifs = sum(1 for personne in personnes if personne.get("actif"))
+    if actifs_seulement is None:
+        actifs_seulement = _filtre_session()
+    actifs_seulement = bool(actifs_seulement)
+    personnes_filtrees = (
+        [p for p in personnes if p.get("actif")]
+        if actifs_seulement else personnes
+    )
+    actifs = sum(1 for personne in personnes_filtrees if personne.get("actif"))
+    filtre = {
+        "actifs_seulement": actifs_seulement,
+        "total_tous": total_tous,
+        "total_actifs": total_actifs,
+    }
     snapshot = corr.lire_snapshot_complet(snapshot_path)
     if not snapshot:
         return {
@@ -81,11 +112,12 @@ def _payload():
                 "source": "",
             },
             "table": _table_meta(table, False),
-            "compteurs": corr.compteurs_vides(len(personnes), actifs),
+            "compteurs": corr.compteurs_vides(len(personnes_filtrees), actifs),
+            "filtre": filtre,
             "liens_surs": 0,
             "entrees": [],
         }
-    etat = corr.construire_etat(snapshot["fiches"], personnes, table)
+    etat = corr.construire_etat(snapshot["fiches"], personnes_filtrees, table)
     return {
         "snapshot": {
             "present": True,
@@ -98,13 +130,14 @@ def _payload():
         },
         "table": _table_meta(table, True),
         "compteurs": etat["compteurs"],
+        "filtre": filtre,
         "liens_surs": sum(1 for e in etat["entrees"] if corr.est_lien_sur(e)),
         "entrees": etat["entrees"],
     }
 
 
-def _reponse_etat(extra=None):
-    data = _payload()
+def _reponse_etat(extra=None, actifs_seulement=None):
+    data = _payload(actifs_seulement)
     if extra:
         data.update(extra)
     return jsonify({"success": True, "data": data})
@@ -118,19 +151,50 @@ def _fiche_detail(fiche):
 @bp.route("/personnes/correspondance-annuaire")
 @admin_required
 def page_correspondance():
-    return render_template("correspondance_annuaire.html")
+    if "actifs" in request.args:
+        session[_SESSION_ACTIFS] = _bool_arg(request.args.get("actifs"), False)
+    return render_template(
+        "correspondance_annuaire.html",
+        actifs_seulement=_filtre_session(),
+    )
 
 
 @bp.route("/api/correspondance-annuaire/etat", methods=["GET"])
 @admin_required
 def api_etat():
     try:
-        return _reponse_etat()
+        if "actifs" in request.args:
+            actifs_seulement = _bool_arg(request.args.get("actifs"), False)
+        else:
+            actifs_seulement = _filtre_session()
+        return _reponse_etat(actifs_seulement=actifs_seulement)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
     except Exception:
         logger.exception("Lecture de la correspondance Annuaire impossible")
         return _erreur("Lecture de la correspondance impossible.", 500)
+
+
+@bp.route("/api/correspondance-annuaire/filtre", methods=["POST"])
+@admin_required
+def api_filtre():
+    """Mémorise le filtre « comptes actifs seulement » dans la session."""
+    data = request.get_json(silent=True) or {}
+    valeur = data.get("actifs_seulement")
+    if isinstance(valeur, bool):
+        actifs_seulement = valeur
+    elif isinstance(valeur, str):
+        actifs_seulement = _bool_arg(valeur, False)
+    else:
+        return _erreur("Valeur booléenne attendue pour actifs_seulement.")
+    session[_SESSION_ACTIFS] = actifs_seulement
+    try:
+        return _reponse_etat()
+    except corr.CorrespondanceErreur as erreur:
+        return _erreur(str(erreur))
+    except Exception:
+        logger.exception("Filtre de correspondance impossible")
+        return _erreur("Enregistrement du filtre impossible.", 500)
 
 
 @bp.route("/api/correspondance-annuaire/snapshot", methods=["POST"])
@@ -185,10 +249,14 @@ def api_confirmer_liens_surs():
         snapshot = corr.lire_snapshot_complet(snapshot_path)
         if not snapshot:
             return _erreur("Chargez l'Annuaire d'abord.")
+        actifs_seulement = _filtre_session()
+        personnes = _personnes()
+        if actifs_seulement:
+            personnes = [p for p in personnes if p.get("actif")]
         confirmes = corr.confirmer_liens_surs(
-            table_path, snapshot["fiches"], _personnes()
+            table_path, snapshot["fiches"], personnes
         )
-        data = _payload()
+        data = _payload(actifs_seulement)
         compteurs = data.get("compteurs") or {}
         data["confirmation"] = {
             "confirmes": confirmes,

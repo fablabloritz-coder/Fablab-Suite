@@ -1,0 +1,10 @@
+{% if indicateur %}
+<a class="fs-rattachement fs-rattachement--{{ indicateur.etat }}{% if not indicateur.get('actif', True) %} fs-rattachement--inactif{% endif %}"
+   href="{{ indicateur.url }}"
+   title="{{ indicateur.titre }}{% if not indicateur.get('actif', True) %} — compte inactif{% endif %}"
+   aria-label="{{ indicateur.libelle }} : {{ indicateur.titre }}{% if not indicateur.get('actif', True) %} — compte inactif{% endif %}"
+   data-etat="{{ indicateur.etat }}"
+   data-annuaire-id="{{ indicateur.annuaire_id or '' }}">
+    <span aria-hidden="true">{{ indicateur.emoji }}</span><span class="fs-rattachement-texte">{{ indicateur.libelle }}</span>
+</a>
+{% endif %}

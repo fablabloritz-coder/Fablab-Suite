@@ -2,12 +2,67 @@
 
 import sqlite3
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, url_for
 from fabsuite_core.auth import admin_required
+import correspondance_annuaire as corr_annuaire
+import models
 from models import get_db, init_db
 from stock_logic import CANONICAL_UNIT_NAMES, normalize_unit
 
 bp = Blueprint('api_reference', __name__)
+
+
+def _enrichir_rattachement(referents, preparateurs):
+    """Ajoute la pastille de rattachement Annuaire à chaque personne."""
+    indicateurs = corr_annuaire.indicateurs_rattachement(
+        {'referents': referents, 'preparateurs': preparateurs},
+        models.DATA_DIR,
+    )
+    base_fabhome = corr_annuaire.adresse_fabhome()
+    for type_local, items in (
+        ('referent', referents), ('preparateur', preparateurs),
+    ):
+        for personne in items:
+            cle = f"{type_local}:{personne.get('id')}"
+            ind = dict(indicateurs.get(cle) or corr_annuaire.indicateur_rattachement(
+                'non_rattache', '', fiche=None, fiche_connue=False,
+            ))
+            url_correspondance = url_for(
+                'correspondance_annuaire.page_correspondance', cle=cle,
+            )
+            if (
+                ind.get('etat') == 'relie'
+                and ind.get('annuaire_id')
+                and base_fabhome
+            ):
+                ind['url'] = (
+                    base_fabhome.rstrip('/') + '/annuaire/personne/'
+                    + str(ind['annuaire_id'])
+                )
+            else:
+                ind['url'] = url_correspondance
+            ind['url_correspondance'] = url_correspondance
+            personne['rattachement'] = ind
+
+
+def _payload_reference(db):
+    preparateurs = rows_to_list(db.execute(
+        'SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom'
+    ).fetchall())
+    referents = rows_to_list(db.execute(
+        'SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom'
+    ).fetchall())
+    _enrichir_rattachement(referents, preparateurs)
+    return {
+        'preparateurs': preparateurs,
+        'types_activite': rows_to_list(db.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
+        'machines': rows_to_list(db.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
+        'materiaux': rows_to_list(db.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
+        'machine_type_activite': rows_to_list(db.execute('SELECT * FROM machine_type_activite').fetchall()),
+        'machine_type_materiau': rows_to_list(db.execute('SELECT * FROM machine_type_materiau').fetchall()),
+        'classes': rows_to_list(db.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
+        'referents': referents,
+    }
 
 
 def rows_to_list(rows):
@@ -45,16 +100,7 @@ def api_reference():
     db = get_db()
     try:
         try:
-            return jsonify({
-                'preparateurs':  rows_to_list(db.execute('SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom').fetchall()),
-                'types_activite':rows_to_list(db.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
-                'machines':      rows_to_list(db.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
-                'materiaux':     rows_to_list(db.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
-                'machine_type_activite': rows_to_list(db.execute('SELECT * FROM machine_type_activite').fetchall()),
-                'machine_type_materiau': rows_to_list(db.execute('SELECT * FROM machine_type_materiau').fetchall()),
-                'classes':       rows_to_list(db.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
-                'referents':     rows_to_list(db.execute('SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom').fetchall()),
-            })
+            return jsonify(_payload_reference(db))
         except sqlite3.OperationalError as e:
             # Auto-répare les cas "no such table" observés après certaines réinitialisations.
             if 'no such table' not in str(e).lower():
@@ -63,16 +109,7 @@ def api_reference():
             init_db()
             db2 = get_db()
             try:
-                return jsonify({
-                    'preparateurs':  rows_to_list(db2.execute('SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom').fetchall()),
-                    'types_activite':rows_to_list(db2.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
-                    'machines':      rows_to_list(db2.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
-                    'materiaux':     rows_to_list(db2.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
-                    'machine_type_activite': rows_to_list(db2.execute('SELECT * FROM machine_type_activite').fetchall()),
-                    'machine_type_materiau': rows_to_list(db2.execute('SELECT * FROM machine_type_materiau').fetchall()),
-                    'classes':       rows_to_list(db2.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
-                    'referents':     rows_to_list(db2.execute('SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom').fetchall()),
-                })
+                return jsonify(_payload_reference(db2))
             finally:
                 db2.close()
     finally:

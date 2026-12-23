@@ -12,6 +12,8 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import unquote
 
 import app as app_module
 import correspondance_annuaire
@@ -398,6 +400,86 @@ class CorrespondanceMatchingTests(unittest.TestCase):
         self.assertEqual(len(fiches_json), 12)  # archive h-0010 incluse
         with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
             correspondance_annuaire.lire_annuaire_texte("")
+
+    def test_pastilles_indicateurs_trois_etats_archive_ambigu(self):
+        with tempfile.TemporaryDirectory(prefix="fabtrack-indics-") as tmp:
+            correspondance_annuaire.ecrire_snapshot(
+                correspondance_annuaire.chemin_snapshot(tmp), self.fiches
+            )
+            correspondance_annuaire.ecrire_table(
+                correspondance_annuaire.chemin_table(tmp), self.table
+            )
+            indicateurs = correspondance_annuaire.indicateurs_rattachement(
+                REFERENTIELS, tmp
+            )
+        relie = indicateurs["referent:1"]
+        self.assertEqual((relie["etat"], relie["emoji"], relie["libelle"]),
+                         ("relie", "✅", "Relié"))
+        self.assertEqual(relie["annuaire_id"], "h-0001")
+        self.assertFalse(relie["est_archive"])
+        ambigu = indicateurs["referent:3"]
+        self.assertEqual((ambigu["etat"], ambigu["emoji"], ambigu["libelle"]),
+                         ("a_confirmer", "🟡", "À confirmer"))
+        self.assertIn("Plusieurs candidats", ambigu["detail"])
+        divergent = indicateurs["referent:10"]
+        self.assertEqual(divergent["etat"], "a_confirmer")
+        self.assertIn("Rôle divergent", divergent["detail"])
+        absent = indicateurs["referent:6"]
+        self.assertEqual((absent["etat"], absent["emoji"], absent["libelle"]),
+                         ("sans_fiche", "❌", "Sans fiche"))
+        self.assertEqual(indicateurs["preparateur:4"]["etat"], "sans_fiche")
+        self.assertEqual(indicateurs["preparateur:1"]["etat"], "relie")
+
+        # Snapshot seul : calcul en mémoire, aucun fichier de table créé.
+        with tempfile.TemporaryDirectory(prefix="fabtrack-indics-snap-") as tmp:
+            correspondance_annuaire.ecrire_snapshot(
+                correspondance_annuaire.chemin_snapshot(tmp), self.fiches
+            )
+            sans_table = correspondance_annuaire.indicateurs_rattachement(
+                REFERENTIELS, tmp
+            )
+            self.assertEqual(sans_table["referent:1"]["etat"], "relie")
+            self.assertEqual(sans_table["referent:6"]["etat"], "sans_fiche")
+            self.assertFalse(
+                correspondance_annuaire.chemin_table(tmp).exists()
+            )
+
+        archive = correspondance_annuaire.indicateur_rattachement(
+            "rattache", "h-0010",
+            fiche={"id": "h-0010", "statut": "archive"},
+        )
+        self.assertEqual((archive["etat"], archive["emoji"]),
+                         ("a_confirmer", "🟡"))
+        self.assertTrue(archive["est_archive"])
+        self.assertIn("archivée", archive["detail"])
+        sans_annuaire = correspondance_annuaire.indicateur_rattachement(
+            "rattache", "h-0001", fiche=None,
+        )
+        self.assertEqual(sans_annuaire["etat"], "a_confirmer")
+        self.assertEqual(
+            correspondance_annuaire.adresse_fabhome({
+                "FABHOME_URL": "http://fabhome.test:3101/",
+            }),
+            "http://fabhome.test:3101",
+        )
+        self.assertEqual(
+            correspondance_annuaire.adresse_fabhome({
+                "FABHOME_OIDC_REDIRECT_URL": "http://192.168.1.65:3101/oidc/callback",
+            }),
+            "http://192.168.1.65:3101",
+        )
+        self.assertEqual(
+            correspondance_annuaire.adresse_fabhome(
+                {"FABHOME_PORT": "3101"}, dans_docker=True,
+            ),
+            "http://host.docker.internal:3101",
+        )
+        self.assertEqual(
+            correspondance_annuaire.adresse_fabhome(
+                {"FABHOME_PORT": "3101"}, dans_docker=False,
+            ),
+            "http://127.0.0.1:3101",
+        )
 
 
 class CorrespondanceCliTests(unittest.TestCase):
@@ -836,6 +918,133 @@ class CorrespondanceApiTests(unittest.TestCase):
         correspondance_annuaire.vider_cache()
         self.assertEqual(self.client.get("/api/consommations?per_page=10").status_code, 200)
         self.assertEqual(self.client.get(f"/api/consommations/{conso_id}").status_code, 200)
+
+    def test_reference_expose_pastilles_et_liens(self):
+        tableau = Path(self._tmpdir) / correspondance_annuaire.TABLE_FILENAME
+        sans_snapshot = self.client.get("/api/reference").get_json()
+        refs = {r["nom"]: r["rattachement"] for r in sans_snapshot["referents"]}
+        self.assertEqual(refs["Test Alpha"]["etat"], "sans_fiche")
+        self.assertEqual(refs["Test Alpha"]["emoji"], "❌")
+        self.assertEqual(refs["Test Alpha"]["libelle"], "Sans fiche")
+        self.assertFalse(tableau.exists())
+
+        self._charger_snapshot()
+        photo_avant = self._photo()
+        with patch.object(
+            correspondance_annuaire, "adresse_fabhome",
+            return_value="http://fabhome.test:3101",
+        ):
+            data = self.client.get("/api/reference").get_json()
+        self.assertEqual(self._photo(), photo_avant)
+        refs = {r["nom"]: r["rattachement"] for r in data["referents"]}
+        preps = {p["nom"]: p["rattachement"] for p in data["preparateurs"]}
+
+        alpha = refs["Test Alpha"]
+        self.assertEqual((alpha["etat"], alpha["emoji"], alpha["libelle"]),
+                         ("relie", "✅", "Relié"))
+        self.assertEqual(
+            alpha["url"],
+            "http://fabhome.test:3101/annuaire/personne/h-0001",
+        )
+        gamma = refs["Test Gamma"]
+        self.assertEqual((gamma["etat"], gamma["emoji"], gamma["libelle"]),
+                         ("a_confirmer", "🟡", "À confirmer"))
+        self.assertIn(
+            f"/correspondance-annuaire?cle=referent:{self.ref_gamma}",
+            unquote(gamma["url"]),
+        )
+        self.assertEqual(unquote(gamma["url"]), gamma["url_correspondance"])
+        absent = refs["Test Absent"]
+        self.assertEqual((absent["etat"], absent["emoji"], absent["libelle"]),
+                         ("sans_fiche", "❌", "Sans fiche"))
+        self.assertIn(
+            f"/correspondance-annuaire?cle=referent:{self.ref_absent}",
+            unquote(absent["url"]),
+        )
+        beta = preps["Test Beta"]
+        self.assertEqual((beta["etat"], beta["emoji"]),
+                         ("relie", "✅"))
+        self.assertEqual(
+            beta["url"],
+            "http://fabhome.test:3101/annuaire/personne/h-0002",
+        )
+
+        # Référent ajouté après la table non validée : repli par nom.
+        db = models.get_db()
+        try:
+            nouveau_id = db.execute(
+                "INSERT INTO referents (nom, categorie, actif) "
+                "VALUES ('Test Thêta', 'Professeur', 1)"
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
+        data = self.client.get("/api/reference").get_json()
+        nouveau = next(
+            r["rattachement"] for r in data["referents"]
+            if r["id"] == nouveau_id
+        )
+        self.assertEqual((nouveau["etat"], nouveau["emoji"]),
+                         ("relie", "✅"))
+        self.assertEqual(nouveau["annuaire_id"], "h-0011")
+
+        # Fiche archivée : candidat jaune, jamais vert, badge dans le détail.
+        db = models.get_db()
+        try:
+            archive_id = db.execute(
+                "INSERT INTO referents (nom, categorie, actif) "
+                "VALUES ('Test Archive', 'Professeur', 1)"
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
+        fiches = FICHES + [{
+            "id": "h-0099", "nom": "Archive", "prenom": "Test",
+            "type_code": "enseignant", "type_libelle": "Enseignant",
+            "classe": "", "date_naissance": "", "statut": "archive",
+        }]
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"nom_fichier": "annuaire.json",
+                  "contenu": json.dumps({"humains": fiches})},
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        etat = self.client.get("/api/correspondance-annuaire/etat").get_json()
+        entree_archive = next(
+            e for e in etat["data"]["entrees"]
+            if e["cle"] == f"referent:{archive_id}"
+        )
+        self.assertEqual(entree_archive["statut"], "rattache")
+        self.assertEqual(entree_archive["annuaire_id"], "h-0099")
+        self.assertTrue(entree_archive["fiche"]["est_archive"])
+        with patch.object(
+            correspondance_annuaire, "adresse_fabhome",
+            return_value="http://fabhome.test:3101",
+        ):
+            data = self.client.get("/api/reference").get_json()
+        archive = {
+            r["nom"]: r["rattachement"] for r in data["referents"]
+        }["Test Archive"]
+        self.assertEqual((archive["etat"], archive["emoji"], archive["libelle"]),
+                         ("a_confirmer", "🟡", "À confirmer"))
+        self.assertTrue(archive["est_archive"])
+        self.assertIn("archivée", archive["detail"])
+        self.assertTrue(archive["url"].startswith("/correspondance-annuaire"))
+
+        # Pages : pastille dans les paramètres et sélection dans la correspondance.
+        parametres = self.client.get("/parametres").get_data(as_text=True)
+        self.assertIn("pastilleRattachement", parametres)
+        self.assertIn('id="refRattachement"', parametres)
+        self.assertIn('id="prepRattachement"', parametres)
+        corr_page = self.client.get(
+            f"/correspondance-annuaire?cle=referent:{self.ref_gamma}"
+        ).get_data(as_text=True)
+        self.assertIn("selectionCle", corr_page)
+        self.assertIn("corrSelectionInfo", corr_page)
+        self.assertIn("corrVoirTout", corr_page)
+        self.assertIn("est_archive", corr_page)
+        self.assertIn("archivée", corr_page)
 
 
 class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):

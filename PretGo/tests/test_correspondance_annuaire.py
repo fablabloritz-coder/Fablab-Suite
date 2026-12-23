@@ -1011,16 +1011,18 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         ).get_json()["data"]["resultats"]
         self.assertEqual(aucun, [])
 
-        # Liens de navigation et badge « À rattacher ».
+        # Liens de navigation et pastille de rattachement.
         personnes = self.client.get("/personnes").get_data(as_text=True)
         self.assertIn("Correspondance Annuaire", personnes)
-        self.assertIn("À rattacher", personnes)
+        self.assertIn("fs-rattachement", personnes)
+        self.assertIn("Sans fiche", personnes)
         accueil = self.client.get("/").get_data(as_text=True)
         self.assertIn("Correspondance Annuaire", accueil)
 
         fiche_personne = f"/personnes/modifier/{self.ids['absent']}"
         avant = self.client.get(fiche_personne).get_data(as_text=True)
-        self.assertIn("À rattacher", avant)
+        self.assertIn("fs-rattachement--sans_fiche", avant)
+        self.assertIn("Sans fiche", avant)
 
         conn = database.get_db()
         try:
@@ -1043,9 +1045,254 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
             json={"personne_id": self.ids["absent"], "action": "laisser_tel_quel"},
         )
         apres = self.client.get(fiche_personne).get_data(as_text=True)
+        self.assertIn("fs-rattachement--sans_fiche", apres)
         self.assertNotIn("À rattacher", apres)
         apres_pret = self.client.get(f"/pret/{pret_id}").get_data(as_text=True)
         self.assertNotIn("À rattacher", apres_pret)
+
+    # ── Pastilles de rattachement et filtre actifs ────────────
+
+    def test_indicateur_trois_etats_archive_ambigu(self):
+        relie = corr.indicateur_rattachement({
+            "statut": "relie", "annuaire_id": "h-0001", "actif": True,
+            "fiche": {"id": "h-0001", "statut": "actif"},
+        })
+        self.assertEqual((relie["etat"], relie["emoji"], relie["libelle"]),
+                         ("relie", "✅", "Relié"))
+        self.assertFalse(relie["est_archive"])
+
+        archive = corr.indicateur_rattachement({
+            "statut": "relie", "annuaire_id": "h-0012", "actif": True,
+            "fiche": {"id": "h-0012", "statut": "archive"},
+        })
+        self.assertEqual((archive["etat"], archive["emoji"], archive["libelle"]),
+                         ("a_confirmer", "🟡", "À confirmer"))
+        self.assertTrue(archive["est_archive"])
+        self.assertIn("archivée", archive["detail"])
+
+        candidat_archive = corr.indicateur_rattachement({
+            "statut": "a_confirmer", "actif": True,
+            "candidats": [{"id": "h-0012", "est_archive": True}],
+        })
+        self.assertEqual(candidat_archive["etat"], "a_confirmer")
+        self.assertTrue(candidat_archive["est_archive"])
+        self.assertIn("archivée", candidat_archive["detail"])
+
+        divergence = corr.indicateur_rattachement({
+            "statut": "a_confirmer", "actif": True,
+            "divergence_nom": True, "candidats": [{"id": "h-0006"}],
+        })
+        self.assertEqual(divergence["etat"], "a_confirmer")
+        self.assertIn("divergence de nom", divergence["detail"])
+
+        ambigu = corr.indicateur_rattachement({
+            "statut": "ambigu", "actif": True,
+            "candidats": [{"id": "h-0003"}, {"id": "h-0004"}],
+        })
+        self.assertEqual((ambigu["etat"], ambigu["emoji"]),
+                         ("a_confirmer", "🟡"))
+        self.assertIn("Plusieurs candidats", ambigu["detail"])
+
+        sans_fiche = corr.indicateur_rattachement({
+            "statut": "sans_fiche", "actif": True,
+        })
+        self.assertEqual((sans_fiche["etat"], sans_fiche["emoji"],
+                          sans_fiche["libelle"]),
+                         ("sans_fiche", "❌", "Sans fiche"))
+
+    def test_filtre_actifs_session_compteurs_sans_ecriture(self):
+        self._charger_snapshot()
+        conn = database.get_db()
+        try:
+            personnes_avant = [tuple(r) for r in conn.execute(
+                "SELECT id, nom, prenom, categorie, actif FROM personnes ORDER BY id"
+            ).fetchall()]
+        finally:
+            conn.close()
+
+        tableau = Path(self._tmpdir) / corr.TABLE_FILENAME
+        self.assertFalse(tableau.exists())
+        tous = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
+        self.assertEqual(len(tous["entrees"]), 14)
+        self.assertEqual(tous["compteurs"]["total"], 14)
+        self.assertEqual(tous["compteurs"]["actifs"], 13)
+        self.assertEqual(tous["compteurs"]["inactifs"], 1)
+        self.assertEqual(tous["compteurs"]["sans_fiche"], 3)
+        self.assertEqual(tous["filtre"], {
+            "actifs_seulement": False, "total_tous": 14, "total_actifs": 13,
+        })
+        self.assertIn(self.ids["delta"],
+                      [e["personne_id"] for e in tous["entrees"]])
+
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/filtre",
+            json={"actifs_seulement": True},
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        actifs = reponse.get_json()["data"]
+        self.assertEqual(actifs["filtre"], {
+            "actifs_seulement": True, "total_tous": 14, "total_actifs": 13,
+        })
+        self.assertEqual(len(actifs["entrees"]), 13)
+        self.assertTrue(all(e["actif"] for e in actifs["entrees"]))
+        self.assertNotIn(self.ids["delta"],
+                         [e["personne_id"] for e in actifs["entrees"]])
+        self.assertEqual(actifs["compteurs"]["total"], 13)
+        self.assertEqual(actifs["compteurs"]["actifs"], 13)
+        self.assertEqual(actifs["compteurs"]["inactifs"], 0)
+        self.assertEqual(actifs["compteurs"]["sans_fiche"], 2)
+        self.assertEqual(actifs["compteurs"]["a_confirmer"], 8)
+        self.assertEqual(actifs["compteurs"]["ambigues"], 3)
+
+        # Le choix est conservé dans la session, sans écriture ni table.
+        session = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
+        self.assertEqual(len(session["entrees"]), 13)
+        self.assertTrue(session["filtre"]["actifs_seulement"])
+        lecture_tous = self.client.get(
+            "/api/correspondance-annuaire/etat?actifs=0"
+        ).get_json()["data"]
+        self.assertEqual(len(lecture_tous["entrees"]), 14)
+        self.assertFalse(lecture_tous["filtre"]["actifs_seulement"])
+        # La lecture avec ?actifs=0 ne modifie pas la session.
+        self.assertTrue(self.client.get(
+            "/api/correspondance-annuaire/etat"
+        ).get_json()["data"]["filtre"]["actifs_seulement"])
+        self.assertFalse(tableau.exists())
+
+        # La page accepte ?actifs= et mémorise le choix.
+        page = self.client.get("/correspondance-annuaire?actifs=1")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Comptes actifs seulement", html)
+        self.assertIn("corrActifsNb", html)
+        self.assertTrue(self.client.get(
+            "/api/correspondance-annuaire/etat"
+        ).get_json()["data"]["filtre"]["actifs_seulement"])
+
+        retour = self.client.post(
+            "/api/correspondance-annuaire/filtre",
+            json={"actifs_seulement": False},
+        ).get_json()["data"]
+        self.assertEqual(len(retour["entrees"]), 14)
+        self.assertFalse(tableau.exists())
+        conn = database.get_db()
+        try:
+            personnes_apres = [tuple(r) for r in conn.execute(
+                "SELECT id, nom, prenom, categorie, actif FROM personnes ORDER BY id"
+            ).fetchall()]
+        finally:
+            conn.close()
+        self.assertEqual(personnes_apres, personnes_avant)
+
+        refus = self.client.post(
+            "/api/correspondance-annuaire/filtre", json={"actifs_seulement": 1}
+        )
+        self.assertEqual(refus.status_code, 400)
+
+    def test_pastilles_liste_fiche_liens_et_inactif_gris(self):
+        self._charger_snapshot()
+        for payload in (
+            {"personne_id": self.ids["alpha"], "action": "rattacher",
+             "annuaire_id": "h-0001"},
+            {"personne_id": self.ids["zeta"], "action": "rattacher",
+             "annuaire_id": "h-0012"},
+        ):
+            reponse = self.client.post(
+                "/api/correspondance-annuaire/decision", json=payload,
+            )
+            self.assertEqual(reponse.status_code, 200, reponse.data)
+
+        with patch.object(corr, "adresses_fabhome",
+                          return_value=["http://fabhome.test:3101"]):
+            personnes = self.client.get("/personnes").get_data(as_text=True)
+            fiche_alpha = self.client.get(
+                f"/personnes/modifier/{self.ids['alpha']}"
+            ).get_data(as_text=True)
+            fiche_delta = self.client.get(
+                f"/personnes/modifier/{self.ids['delta']}"
+            ).get_data(as_text=True)
+            fiche_absente = self.client.get(
+                f"/personnes/modifier/{self.ids['absent']}"
+            ).get_data(as_text=True)
+            historique = self.client.get(
+                f"/personnes/historique/{self.ids['alpha']}"
+            ).get_data(as_text=True)
+
+        self.assertEqual(personnes.count('<a class="fs-rattachement'), 13)
+        self.assertIn("fs-rattachement--relie", personnes)
+        self.assertIn("Relié", personnes)
+        self.assertIn("fs-rattachement--a_confirmer", personnes)
+        self.assertIn("À confirmer", personnes)
+        self.assertIn("fs-rattachement--sans_fiche", personnes)
+        self.assertIn("Sans fiche", personnes)
+        self.assertNotIn("fs-rattachement--inactif", personnes)
+        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
+                      personnes)
+        self.assertIn(f"personne_id={self.ids['absent']}", personnes)
+        self.assertIn("actifs=1", personnes)
+
+        self.assertIn("fs-rattachement--relie", fiche_alpha)
+        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
+                      fiche_alpha)
+        self.assertIn("fs-rattachement--inactif", fiche_delta)
+        self.assertIn("compte inactif", fiche_delta)
+        self.assertIn("actifs=0", fiche_delta)
+        self.assertIn("fs-rattachement--sans_fiche", fiche_absente)
+        self.assertIn(f"personne_id={self.ids['absent']}", fiche_absente)
+        self.assertIn("actifs=1", fiche_absente)
+
+        # Lien vers l'écran de correspondance avec le compte sélectionné.
+        page = self.client.get(
+            f"/correspondance-annuaire?personne_id={self.ids['absent']}"
+            "&q=Test+Absent&actifs=0"
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("personneSelectionnee", page.get_data(as_text=True))
+        self.assertIn("Effacer la sélection", page.get_data(as_text=True))
+
+        self.assertIn("fs-rattachement--relie", historique)
+        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
+                      historique)
+
+    def test_confirmer_liens_surs_respecte_filtre_actifs(self):
+        self._ajouter("inactif_sur", "Unique", "Inactif", "personnel", actif=0)
+        fiches = [{
+            "id": "h-0100", "nom": "Unique", "prenom": "Inactif",
+            "type_code": "personnel", "type_libelle": "Personnel",
+            "classe": "", "date_naissance": "", "statut": "actif",
+        }]
+        self._charger_snapshot(fiches)
+        tableau = Path(self._tmpdir) / corr.TABLE_FILENAME
+        filtre = self.client.post(
+            "/api/correspondance-annuaire/filtre",
+            json={"actifs_seulement": True},
+        ).get_json()["data"]
+        self.assertEqual(filtre["liens_surs"], 0)
+        self.assertNotIn(self.ids["inactif_sur"],
+                         [e["personne_id"] for e in filtre["entrees"]])
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        conf = reponse.get_json()["data"]["confirmation"]
+        self.assertEqual(conf["confirmes"], 0)
+        self.assertFalse(tableau.exists())
+
+        tous = self.client.post(
+            "/api/correspondance-annuaire/filtre",
+            json={"actifs_seulement": False},
+        ).get_json()["data"]
+        self.assertEqual(tous["liens_surs"], 1)
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/confirmer-liens-surs", json={}
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual(
+            reponse.get_json()["data"]["confirmation"]["confirmes"], 1
+        )
+        self.assertTrue(tableau.exists())
+        table = json.loads(tableau.read_text(encoding="utf-8"))
+        self.assertIn(str(self.ids["inactif_sur"]), table["liens"])
 
 
 class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):

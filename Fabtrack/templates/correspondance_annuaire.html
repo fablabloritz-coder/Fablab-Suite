@@ -98,6 +98,8 @@
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="rattaches">Rattachées (<span id="corrTabRattaches">0</span>)</button>
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="toutes">Toutes (<span id="corrTabToutes">0</span>)</button>
             </div>
+            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis d-none" id="corrSelectionInfo"></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="corrVoirTout">Tout afficher</button>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-hover corr-table mb-0">
@@ -127,6 +129,7 @@
     var API = '/api/correspondance-annuaire';
     var etat = null;
     var filtre = 'a_verifier';
+    var selectionCle = '';
 
     function $(id) { return document.getElementById(id); }
     function echapper(valeur) {
@@ -175,15 +178,40 @@
     function lignesFiltrees() {
         if (!etat) return [];
         var entrees = etat.entrees || [];
+        if (selectionCle) {
+            return entrees.filter(function (e) { return e.cle === selectionCle; });
+        }
         if (filtre === 'a_verifier') return entrees.filter(function (e) { return e.statut === 'a_verifier'; });
         if (filtre === 'non_rattaches') return entrees.filter(function (e) { return e.statut === 'non_rattache'; });
         if (filtre === 'rattaches') return entrees.filter(function (e) { return e.statut === 'rattache'; });
         return entrees;
     }
 
+    function majSelection() {
+        var info = $('corrSelectionInfo');
+        var bouton = $('corrVoirTout');
+        if (!info || !bouton) return;
+        if (!etat || !selectionCle) {
+            info.classList.add('d-none');
+            bouton.classList.add('d-none');
+            return;
+        }
+        var choisie = (etat.entrees || []).filter(function (e) { return e.cle === selectionCle; })[0];
+        if (choisie) {
+            var typeLocal = choisie.type_local === 'referent' ? 'Référent' : 'Préparateur';
+            info.textContent = 'Compte sélectionné : ' + typeLocal + ' #' + choisie.id_local;
+        } else {
+            info.textContent = 'Compte sélectionné introuvable dans cette table';
+        }
+        info.classList.remove('d-none');
+        bouton.classList.remove('d-none');
+    }
+
     function cellulesFiche(entree) {
         if (entree.statut === 'rattache') {
-            var html = '<div><code>' + echapper(entree.annuaire_id || '—') + '</code></div>';
+            var html = '<div><code>' + echapper(entree.annuaire_id || '—') + '</code>' +
+                (entree.fiche && entree.fiche.est_archive
+                    ? ' <span class="badge text-bg-secondary">archivée</span>' : '') + '</div>';
             if (entree.methode === 'manuel') {
                 html += '<button type="button" class="btn btn-sm btn-outline-danger mt-1 btn-retirer" data-cle="' +
                     echapper(entree.cle) + '">Retirer la décision</button>';
@@ -201,6 +229,8 @@
             return candidats.map(function (c) {
                 return '<div class="corr-candidat">' +
                     '<span class="small">' + echapper(c.libelle) + '</span>' +
+                    (c.est_archive
+                        ? ' <span class="badge text-bg-secondary">archivée</span>' : '') +
                     '<button type="button" class="btn btn-sm btn-outline-primary btn-choisir" data-cle="' +
                     echapper(entree.cle) + '" data-aid="' + echapper(c.id) + '">Choisir ' + echapper(c.id) + '</button>' +
                     '</div>';
@@ -220,6 +250,7 @@
     }
 
     function rendreLignes() {
+        majSelection();
         var corps = $('corrCorps');
         var lignes = lignesFiltrees();
         if (!etat || !etat.table.present) {
@@ -237,7 +268,8 @@
             var typeLocal = e.type_local === 'referent' ? 'Référent' : 'Préparateur';
             var role = echapper(e.role || '—');
             if (!e.actif) role += ' <span class="badge text-bg-light text-muted">inactif</span>';
-            return '<tr>' +
+            var selectionnee = selectionCle && e.cle === selectionCle;
+            return '<tr' + (selectionnee ? ' class="table-active"' : '') + '>' +
                 '<td class="fw-semibold">' + typeLocal + ' #' + echapper(e.id_local) + '</td>' +
                 '<td>' + role + '</td>' +
                 '<td>' + badgeStatut(e) + '</td>' +
@@ -482,15 +514,27 @@
                 });
             }
         });
+        $('corrVoirTout').addEventListener('click', function () {
+            selectionCle = '';
+            filtre = 'toutes';
+            if (etat) rendre(etat);
+        });
         document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
             bouton.addEventListener('click', function () {
                 filtre = bouton.dataset.filtre;
+                selectionCle = '';
                 document.querySelectorAll('.corr-filtre').forEach(function (b) {
                     b.classList.toggle('active', b === bouton);
                 });
                 rendreLignes();
             });
         });
+        var params = new URLSearchParams(window.location.search);
+        var cle = params.get('cle') || '';
+        if (cle) {
+            selectionCle = cle;
+            filtre = 'toutes';
+        }
         charger();
     });
 })();

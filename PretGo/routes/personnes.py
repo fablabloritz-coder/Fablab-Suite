@@ -15,6 +15,46 @@ from pronote_gate import pronote_html_required
 
 bp = Blueprint('personnes', __name__)
 
+
+def _indicateurs_personnes(conn, personnes):
+    """Pastilles de rattachement Annuaire pour une liste de personnes."""
+    lignes = [dict(p) for p in personnes or [] if p is not None]
+    ids = [int(p['id']) for p in lignes]
+    if not ids:
+        return {}
+    calcules = corr.indicateurs_rattachement(conn, database.DATA_DIR, ids)
+    try:
+        adresses = corr.adresses_fabhome()
+        base_fabhome = str(adresses[0]).rstrip('/') if adresses else ''
+    except Exception:
+        base_fabhome = ''
+    indicateurs = {}
+    for personne in lignes:
+        personne_id = int(personne['id'])
+        actif = bool(personne.get('actif'))
+        ind = dict(calcules.get(personne_id) or corr.indicateur_rattachement({
+            'statut': 'sans_fiche', 'actif': actif,
+        }))
+        ind['actif'] = actif
+        if (
+            ind.get('etat') == 'relie'
+            and ind.get('annuaire_id')
+            and base_fabhome
+        ):
+            ind['url'] = (
+                base_fabhome + '/annuaire/personne/' + str(ind['annuaire_id'])
+            )
+        else:
+            ind['url'] = url_for(
+                'correspondance_annuaire.page_correspondance',
+                q=corr.nom_complet(personne.get('nom'), personne.get('prenom')),
+                personne_id=personne_id,
+                actifs='1' if actif else '0',
+            )
+        indicateurs[personne_id] = ind
+    return indicateurs
+
+
 @bp.route('/personnes')
 @admin_required
 def personnes():
@@ -94,9 +134,7 @@ def personnes():
         page=page,
         total_pages=total_pages,
         total=total,
-        a_rattacher=corr.personnes_a_rattacher(
-            conn, database.DATA_DIR, [p['id'] for p in personnes_list]
-        ),
+        indicateurs=_indicateurs_personnes(conn, personnes_list),
     )
 
 
@@ -165,12 +203,12 @@ def modifier_personne(personne_id):
 
     champs_custom = get_champs_personnalises('personne')
     valeurs_custom = get_valeurs_champs(personne_id, 'personne')
-    return render_template('modifier_personne.html', personne=personne,
-                           cats_personnes=get_categories_personnes(),
-                           champs_custom=champs_custom, valeurs_custom=valeurs_custom,
-                           a_rattacher=bool(personne_id in corr.personnes_a_rattacher(
-                               conn, database.DATA_DIR, [personne_id]
-                           )))
+    return render_template(
+        'modifier_personne.html', personne=personne,
+        cats_personnes=get_categories_personnes(),
+        champs_custom=champs_custom, valeurs_custom=valeurs_custom,
+        indicateur=_indicateurs_personnes(conn, [personne]).get(int(personne_id)),
+    )
 
 
 
@@ -768,7 +806,10 @@ def historique_personne(personne_id):
         'retournes': sum(1 for p in prets if p['retour_confirme']),
     }
 
-    return render_template('historique_personne.html',
-                           personne=personne, prets_data=prets_data, stats=stats)
+    return render_template(
+        'historique_personne.html',
+        personne=personne, prets_data=prets_data, stats=stats,
+        indicateur=_indicateurs_personnes(conn, [personne]).get(int(personne_id)),
+    )
 
 

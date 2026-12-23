@@ -142,10 +142,12 @@
                        placeholder="🔎 Rechercher un nom ou h-XXXX"
                        aria-label="Rechercher une personne ou une fiche">
                 <div class="form-check mb-0">
-                    <input class="form-check-input" type="checkbox" id="corrActifsSeulement">
-                    <label class="form-check-label small" for="corrActifsSeulement">👤 Actifs seulement</label>
+                    <input class="form-check-input" type="checkbox" id="corrActifsSeulement" {{ 'checked' if actifs_seulement else '' }}>
+                    <label class="form-check-label small" for="corrActifsSeulement">👤 Comptes actifs seulement (<span id="corrActifsNb">0</span>)</label>
                 </div>
                 <span class="small text-muted" id="corrAffichageInfo"></span>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis d-none" id="corrSelectionInfo"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="corrVoirTout">Effacer la sélection</button>
             </div>
             <div class="corr-lot-bar d-none" id="corrLotBar">
                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -222,7 +224,8 @@
     var etat = null;
     var filtre = 'toutes';
     var recherche = '';
-    var actifsSeulement = false;
+    var actifsSeulement = {{ 'true' if actifs_seulement else 'false' }};
+    var personneSelectionnee = '';
     var limite = LIMITE_PAS;
 
     function $(id) { return document.getElementById(id); }
@@ -422,16 +425,40 @@
     function lignesFiltrees() {
         if (!etat) return [];
         var entrees = etat.entrees || [];
+        if (personneSelectionnee) {
+            return entrees.filter(function (e) {
+                return String(e.personne_id) === String(personneSelectionnee);
+            });
+        }
         var q = normaliserRecherche(recherche.trim());
         return entrees.filter(function (e) {
             if (filtre !== 'toutes' && e.statut !== filtre) return false;
-            if (actifsSeulement && !e.actif) return false;
             if (q && extraitPourRecherche(e).indexOf(q) === -1) return false;
             return true;
         });
     }
 
+    function majSelection() {
+        var info = $('corrSelectionInfo');
+        var bouton = $('corrVoirTout');
+        if (!info || !bouton) return;
+        if (!etat || !personneSelectionnee) {
+            info.classList.add('d-none');
+            bouton.classList.add('d-none');
+            return;
+        }
+        var choisie = (etat.entrees || []).filter(function (e) {
+            return String(e.personne_id) === String(personneSelectionnee);
+        })[0];
+        info.textContent = choisie
+            ? 'Compte sélectionné : ' + choisie.prenom + ' ' + choisie.nom
+            : 'Compte sélectionné introuvable dans ce filtre';
+        info.classList.remove('d-none');
+        bouton.classList.remove('d-none');
+    }
+
     function rendreLignes() {
+        majSelection();
         var corps = $('corrCorps');
         var plus = $('corrPlus');
         if (!etat || !etat.snapshot || !etat.snapshot.present) {
@@ -459,7 +486,9 @@
             if (e.statut === 'sans_fiche' && !e.laisse_tel_quel) {
                 personne += '<div class="mt-1"><span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span></div>';
             }
-            return '<tr>' +
+            var selectionnee = personneSelectionnee &&
+                String(e.personne_id) === String(personneSelectionnee);
+            return '<tr' + (selectionnee ? ' class="table-active"' : '') + '>' +
                 '<td>' + personne + '</td>' +
                 '<td>' + badgeStatut(e) + '</td>' +
                 '<td class="small text-muted">' + echapper(e.libelle_motif || '') +
@@ -469,7 +498,12 @@
         }).join('');
         lierActions();
         $('corrAffichageInfo').textContent = visibles.length + ' affichée(s) sur ' + lignes.length;
-        $('corrPiedInfo').textContent = (etat.entrees || []).length + ' personne(s) au total';
+        var totalTous = (etat.filtre && etat.filtre.total_tous) || (etat.entrees || []).length;
+        var totalAffiche = (etat.entrees || []).length;
+        $('corrPiedInfo').textContent = actifsSeulement
+            ? totalAffiche + ' affichée(s) sur ' + totalTous +
+                ' personne(s) au total · filtre : comptes actifs seulement'
+            : totalTous + ' personne(s) au total';
         plus.classList.toggle('d-none', lignes.length <= limite);
         plus.innerHTML = '<i class="bi bi-chevron-down me-1"></i>Afficher plus (' +
             Math.max(0, lignes.length - limite) + ' restantes)';
@@ -481,6 +515,9 @@
         var table = etat.table || {};
         var compteurs = etat.compteurs || {};
         var present = !!snapshot.present;
+        actifsSeulement = !!(etat.filtre && etat.filtre.actifs_seulement);
+        $('corrActifsSeulement').checked = actifsSeulement;
+        $('corrActifsNb').textContent = (etat.filtre && etat.filtre.total_actifs) || 0;
 
         $('corrTotal').textContent = compteurs.total || 0;
         $('corrTotalDetail').textContent = (compteurs.actifs || 0) + ' actif(s) · ' +
@@ -772,6 +809,10 @@
             recherche = q;
             $('corrRecherche').value = q;
         }
+        var personneId = params.get('personne_id') || '';
+        if (personneId) {
+            personneSelectionnee = personneId;
+        }
         $('corrFichier').addEventListener('change', function (evt) {
             importerSnapshot(evt.target.files && evt.target.files[0]);
         });
@@ -800,13 +841,34 @@
         });
         $('corrRecherche').addEventListener('input', function (evt) {
             recherche = evt.target.value || '';
+            personneSelectionnee = '';
             limite = LIMITE_PAS;
             rendreLignes();
         });
-        $('corrActifsSeulement').addEventListener('change', function (evt) {
-            actifsSeulement = !!evt.target.checked;
-            limite = LIMITE_PAS;
-            rendreLignes();
+        $('corrActifsSeulement').addEventListener('change', async function (evt) {
+            var voulu = !!evt.target.checked;
+            evt.target.disabled = true;
+            try {
+                var data = await api('/filtre', {
+                    method: 'POST',
+                    body: JSON.stringify({ actifs_seulement: voulu })
+                });
+                personneSelectionnee = '';
+                limite = LIMITE_PAS;
+                rendre(data);
+            } catch (e) {
+                evt.target.checked = !voulu;
+                message(e.message, 'danger');
+            } finally {
+                evt.target.disabled = false;
+            }
+        });
+        $('corrVoirTout').addEventListener('click', function () {
+            personneSelectionnee = '';
+            recherche = '';
+            filtre = 'toutes';
+            $('corrRecherche').value = '';
+            if (etat) rendre(etat);
         });
         $('corrPlus').addEventListener('click', function () {
             limite += LIMITE_PAS;
@@ -815,6 +877,7 @@
         document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
             bouton.addEventListener('click', function () {
                 filtre = bouton.dataset.filtre;
+                personneSelectionnee = '';
                 limite = LIMITE_PAS;
                 document.querySelectorAll('.corr-filtre').forEach(function (b) {
                     b.classList.toggle('active', b === bouton);

@@ -137,7 +137,7 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Raison** : L'Annuaire est le référentiel humain unique ; créer automatiquement depuis une app ferait doublonner les fiches, et écraser l'ancienne valeur ferait perdre la trace des changements.
 - **Exemples** : Un compte PretGo sans candidat Annuaire s'affiche « sans fiche » avec « à rattacher » ; une classe locale différente de l'Annuaire est alignée sur l'Annuaire, l'ancienne classe restant dans l'instantané/historique.
 - **Comportement** : Absent → `sans fiche` + « à rattacher », aucune création ; divergence → valeur Annuaire retenue, ancienne valeur archivée dans l'historique.
-- **État** : Étiquette « à rattacher » appliquée dans la correspondance PretGo (948 sans fiche au 2026-12-23, dont 60 actifs) ; aucune création automatique dans le code. La conservation de l'ancienne valeur repose sur les instantanés et l'historique prévus par la synchro.
+- **État** : Étiquette « à rattacher » appliquée dans la correspondance PretGo (948 sans fiche au 2026-12-23, dont 60 actifs ; le filtre « Comptes actifs seulement » et la pastille unique sont précisés en R15 et R16) ; aucune création automatique dans le code. La conservation de l'ancienne valeur repose sur les instantanés et l'historique prévus par la synchro.
 
 ## 4. Import et données
 
@@ -158,6 +158,26 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Exemples** : Un CSV sans colonne `courriel` ne supprime pas le courriel existant ; un CSV qui ne fournit pas `pronote_id` ne l'efface pas ; une fiche sans `pronote_id` n'est jamais proposée en archive par l'import.
 - **Comportement** : Mise à jour limitée aux champs fournis ; champs protégés intacts ; conflits proposés à l'arbitrage humain.
 - **État** : Appliqué dans FabHome (import 1.55.x, gabarit et essai à blanc).
+
+## 5. Affichage et filtres
+
+### R15 — Le filtre « Comptes actifs seulement » de PretGo recalcule les compteurs et se mémorise en session, sans écrire
+
+- **Date** : 2026-12-23
+- **Règle** : Dans `/correspondance-annuaire` de PretGo, une bascule « Comptes actifs seulement (N) » limite les listes de candidats et le tableau des personnes aux comptes `actif = 1`, recalcule tous les compteurs affichés et laisse toujours la possibilité de tout afficher. Le choix est mémorisé dans la session ; filtrer n'écrit ni en base ni dans le stockage local.
+- **Raison** : Sur la bêta, 888 des 948 « sans fiche » sont d'anciens comptes inactifs ; Steven veut voir l'état réel des actifs sans perdre l'accès à la vue complète.
+- **Exemples** : Sur les données bêta du 2026-12-23, le filtre fait passer les « sans fiche » de 948 à 60 actifs et les compteurs du haut de 3 781 personnes à 2 884 actives ; « Voir tous les comptes » (ou décocher) ramène la vue complète. Un rechargement de la page conserve le choix de session.
+- **Comportement** : Filtre serveur dans `_payload(actifs_seulement)` ; session `corr_actifs_seulement` via `POST /api/correspondance-annuaire/filtre` et `?actifs=1|0` sur la page ; `GET /etat?actifs=1|0` pour la lecture ; les comptes inactifs sont exclus quand le filtre est actif ; la confirmation en lot des liens sûrs ne porte que sur les comptes visibles sous le filtre ; les actions existantes (confirmer les liens sûrs, lien manuel, laisser tel quel) restent inchangées et n'écrivent rien pendant le filtrage.
+- **État** : Appliqué dans PretGo (routes et gabarit `correspondance_annuaire.html`, tests `test_correspondance_annuaire.py` : filtre, session, compteurs, absence d'écriture). Captures clair/sombre dans `docs/captures/annuaire-rattachement-pastilles/`.
+
+### R16 — Une seule pastille de rattachement par compte, toujours emoji + couleur, cliquable vers la fiche ou la correspondance
+
+- **Date** : 2026-12-23
+- **Règle** : Chaque compte ou personne affiche un seul indicateur de rattachement à l'Annuaire, toujours emoji + couleur : ✅ vert « Relié » = lien confirmé vers une fiche active sans divergence ; 🟡 ambre « À confirmer » = candidat trouvé (y compris archive ou divergence) ou ambigu ; ❌ rouge sobre « Sans fiche » = aucun rattachement possible. Le badge « archivée » reste visible dans le détail de correspondance, jamais dans la pastille (l'infobulle précise l'archive ou la divergence). La pastille est cliquable : vers la fiche de l'Annuaire quand relié, sinon vers l'écran de correspondance avec le compte déjà sélectionné ; une infobulle et le texte court restent lisibles sur écran étroit.
+- **Raison** : Steven veut voir l'état de rattachement directement dans les apps, avec le principe simple ✅ si rattaché / ❌ sinon (note du 2026-12-23). Le 🟡 est conservé et validé pour ne pas confondre « à valider » avec « rien en face ».
+- **Exemples** : Fiche active unique → ✅ « Relié » dans la liste et la fiche PretGo, et pour le référent/préparateur FabTrack ; candidat unique divergent, archive unique, candidat archivé ou homonymie → 🟡 « À confirmer » ; compte sans candidat → ❌ « Sans fiche ». Un compte inactif sans fiche, visible seulement hors filtre actifs, porte la même pastille grisée avec « compte inactif » dans l'infobulle ; avec le filtre actifs, il est exclu.
+- **Comportement** : Dans PretGo, pastille dans `/personnes` (les actifs), la fiche de modification et l'historique ; dans FabTrack, pastille dans les listes Paramètres des référents et préparateurs, dans l'en-tête du formulaire d'édition et badge « archivée » dans le détail de correspondance. Lien fiche Annuaire `…/annuaire/personne/h-XXXX` quand relié, sinon lien de correspondance avec sélection (`personne_id`, `q`, `actifs` côté PretGo ; `cle=referent:<id>` ou `cle=preparateur:<id>` côté FabTrack), ligne surlignée et bouton « Effacer la sélection »/« Tout afficher ». Les comptes inactifs sont exclus par le filtre actifs seulement et grisés dans les rares vues qui les montrent. L'affichage ne crée ni ne confirme jamais aucun lien automatiquement.
+- **État** : Appliqué dans PretGo et FabTrack (module, routes, gabarits, styles clair/sombre, tests ciblés des trois états, archive, ambigu, liens et compteurs). FabTrack utilise la table locale si elle existe, avec repli par nom tant qu'elle n'est pas validée, et calcule en mémoire sans créer de fichier si seule la snapshot est présente. Captures clair/sombre synthétiques dans `docs/captures/annuaire-rattachement-pastilles/`.
 
 ---
 
