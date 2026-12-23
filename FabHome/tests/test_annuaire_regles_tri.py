@@ -527,22 +527,22 @@ class ReglesTriTests(unittest.TestCase):
 
     # ── Critère « ancien compte » et seuil réglable ────────────
 
-    def test_seuil_ancien_compte_defaut_10_mois_et_reglable(self):
-        self.assertEqual(self.tri.SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT, 10)
-        self.assertEqual(self.tri.get_seuil_ancien_compte(), 10)
+    def test_seuil_ancien_compte_defaut_8_mois_et_reglable(self):
+        self.assertEqual(self.tri.SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT, 8)
+        self.assertEqual(self.tri.get_seuil_ancien_compte(), 8)
         # La valeur par défaut est aussi écrite en base à l'initialisation.
         conn = self.models.get_db()
         try:
             ligne = conn.execute(
                 'SELECT value FROM annuaire_meta WHERE key=?',
                 ('regles_tri_seuil_ancien_compte_mois',)).fetchone()
-            self.assertEqual(ligne['value'], '10')
+            self.assertEqual(ligne['value'], '8')
         finally:
             conn.close()
         regle = next(r for r in self.tri.list_regles()
                      if r['action'] == 'ignorer')
         self.assertEqual(regle['conditions'][0]['champ'], 'ancien_compte')
-        self.assertIn('plus de 10 mois', regle['conditions_libelle'])
+        self.assertIn('plus de 8 mois', regle['conditions_libelle'])
         self.assertNotIn('04/03', regle['nom'])
 
         ok, err = self.tri.set_seuil_ancien_compte(12)
@@ -568,7 +568,7 @@ class ReglesTriTests(unittest.TestCase):
         texte = html_module.unescape(page.get_data(as_text=True))
         self.assertIn('Critère « ancien compte »', texte)
         self.assertIn('Seuil en mois', texte)
-        self.assertIn('Seuil en mois (défaut 10)', texte)
+        self.assertIn('Seuil en mois (défaut 8)', texte)
         self.assertIn('plus de 12 mois', texte)
         csrf = html_module.unescape(re.search(
             r'name="_csrf_token" value="([^"]+)"', texte).group(1))
@@ -596,11 +596,11 @@ class ReglesTriTests(unittest.TestCase):
         self.assertFalse(self.tri.condition_correspond(
             dict(ancien, pret_en_cours=True), condition, seuil_mois=8,
             maintenant='2026-12-23'))
-        # Activité récente : pas ancien à 10 mois, ancien à 6 mois.
+        # Activité récente : pas ancien à 8 mois, ancien à 6 mois.
         recent = {'actif': False, 'pret_en_cours': False,
                   'derniere_activite': '2026-06-01'}
         self.assertFalse(self.tri.condition_correspond(
-            recent, condition, seuil_mois=10, maintenant='2026-12-23'))
+            recent, condition, seuil_mois=8, maintenant='2026-12-23'))
         self.assertTrue(self.tri.condition_correspond(
             recent, condition, seuil_mois=6, maintenant='2026-12-23'))
         # Seuil plus large : le même compte n'est plus « ancien ».
@@ -611,16 +611,17 @@ class ReglesTriTests(unittest.TestCase):
             dict(ancien, derniere_activite=''), condition))
         self.assertFalse(self.tri.condition_correspond(
             dict(ancien, actif=None), condition))
-        # Seuil par défaut (10 mois) quand il n'est pas fourni : un compte
-        # inactif depuis 9 mois n'est pas « ancien », il le devient à 8 mois.
+        # Seuil par défaut (8 mois) quand il n'est pas fourni : un compte
+        # inactif depuis 8 mois moins un jour n'est pas « ancien », il le
+        # devient à 7 mois.
         self.assertTrue(self.tri.condition_correspond(
             ancien, condition, maintenant='2026-12-23'))
-        neuf_mois = {'actif': False, 'pret_en_cours': False,
-                     'derniere_activite': '2026-03-01'}
+        huit_mois = {'actif': False, 'pret_en_cours': False,
+                     'derniere_activite': '2026-04-24'}
         self.assertFalse(self.tri.condition_correspond(
-            neuf_mois, condition, maintenant='2026-12-23'))
+            huit_mois, condition, maintenant='2026-12-23'))
         self.assertTrue(self.tri.condition_correspond(
-            neuf_mois, condition, seuil_mois=9, maintenant='2026-12-23'))
+            huit_mois, condition, seuil_mois=7, maintenant='2026-12-23'))
 
     def test_changer_le_seuil_change_l_apercu_sans_redemarrage(self):
         regle = next(r for r in self.tri.list_regles()
@@ -631,11 +632,11 @@ class ReglesTriTests(unittest.TestCase):
             derniere_activite='2025-10-01')
         with patch.object(self.tri, 'recuperer_comptes_pretgo',
                           return_value=([compte], '')):
-            self.tri.set_seuil_ancien_compte(10)
+            self.tri.set_seuil_ancien_compte(8)
             avant = self.tri.simuler_apercu(maintenant='2026-12-23')
             self.tri.set_seuil_ancien_compte(18)
             apres = self.tri.simuler_apercu(maintenant='2026-12-23')
-        self.assertEqual(avant['seuil_ancien_compte_mois'], 10)
+        self.assertEqual(avant['seuil_ancien_compte_mois'], 8)
         self.assertEqual(apres['seuil_ancien_compte_mois'], 18)
         self.assertEqual(avant['correspondances'][regle['id']], 1)
         self.assertEqual(apres['correspondances'][regle['id']], 0)
