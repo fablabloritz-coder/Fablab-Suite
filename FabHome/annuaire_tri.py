@@ -157,7 +157,7 @@ _FIELDS_TEXTE = ('nom', 'prenom', 'nom_et_prenom')
 
 # ── Seuil du critère « ancien compte » (stocké en base avec les règles) ──
 
-SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT = 8
+SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT = 10
 SEUIL_ANCIEN_COMPTE_MOIS_MIN = 1
 SEUIL_ANCIEN_COMPTE_MOIS_MAX = 60
 _META_SEUIL_ANCIEN_COMPTE = 'regles_tri_seuil_ancien_compte_mois'
@@ -429,7 +429,7 @@ def get_seuil_ancien_compte(conn=None):
     """Seuil en mois du critère « ancien compte », lu en base à chaque appel.
 
     Stocké dans ``annuaire_meta`` avec les règles : le modifier dans l'écran
-    suffit, sans redémarrage. Valeur par défaut : 8 mois.
+    suffit, sans redémarrage. Valeur par défaut : 10 mois.
     """
     propre = conn is None
     conn = _connexion(conn)
@@ -537,11 +537,19 @@ def initialiser_regles_si_vide(conn=None):
     conn = _connexion(conn)
     try:
         modifiees = migrer_ancien_compte(conn)
+        seuil_init = conn.execute(
+            'SELECT 1 FROM annuaire_meta WHERE key=?',
+            (_META_SEUIL_ANCIEN_COMPTE,)).fetchone() is None
+        if seuil_init:
+            conn.execute(
+                'INSERT INTO annuaire_meta (key, value) VALUES (?, ?)',
+                (_META_SEUIL_ANCIEN_COMPTE,
+                 str(SEUIL_ANCIEN_COMPTE_MOIS_DEFAUT)))
         deja = conn.execute(
             "SELECT value FROM annuaire_meta "
             "WHERE key = 'regles_tri_initialisees'").fetchone()
         if deja is not None:
-            if propre and modifiees:
+            if propre and (modifiees or seuil_init):
                 conn.commit()
             return 0
         existe = conn.execute(
