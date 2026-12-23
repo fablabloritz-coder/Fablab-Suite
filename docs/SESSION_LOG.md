@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : filtre « comptes actifs seulement » et pastilles de rattachement
+
+**Fait**
+- PretGo `/correspondance-annuaire` : bascule « Comptes actifs seulement (N) » appliquée côté serveur (`_payload(actifs_seulement)`), qui filtre les listes de candidats et le tableau des personnes, recalcule les compteurs du haut, garde la vue complète et mémorise le choix dans la session (`corr_actifs_seulement`, `POST /api/correspondance-annuaire/filtre`, `?actifs=1|0`). La confirmation en lot des liens sûrs respecte le filtre actif (elle ne confirme pas les inactifs masqués). Aucune écriture en base ni dans le stockage local pendant le filtrage ; les liens de sélection (`personne_id`, `q`, `actifs`) surlignent la ligne et proposent « Effacer la sélection ».
+- Pastille unique de rattachement dans PretGo (liste des personnes, fiche d'une personne, historique) et FabTrack (listes des référents et préparateurs, en-tête du formulaire d'édition) : ✅ vert « Relié » (fiche active sans divergence), 🟡 ambre « À confirmer » (candidat, archive, divergence, homonymie ou rôle divergent), ❌ rouge sobre « Sans fiche ». Le badge « archivée » reste dans le détail de correspondance ; l'infobulle précise archive/divergence et « compte inactif ». Pastille cliquable vers la fiche Annuaire quand relié, sinon vers la correspondance avec le compte sélectionné (`?personne_id=…` côté PretGo, `?cle=referent:<id>`/`?cle=preparateur:<id>` côté FabTrack).
+- Comptes inactifs tranchés : exclus de l'affichage quand le filtre « Comptes actifs seulement » est actif ; dans les vues qui montrent un compte inactif (fiche personne), la pastille est grisée avec la mention « compte inactif » dans l'infobulle. Aucun lien automatique créé par l'affichage.
+- FabTrack : `adresse_fabhome()` déduit l'adresse FabHome (`FABHOME_URL`, `FABHOME_OIDC_REDIRECT_URL`, `FABSUITE_LOCAL_IP` + `FABHOME_PORT`, repli Docker `host.docker.internal`/`127.0.0.1` selon `FABHOME_PORT`, sinon `fabsuite_core.adresses.url_app("fabhome")`) ; `/api/reference` enrichit chaque référent et préparateur d'un bloc `rattachement` en lecture seule. La pastille FabTrack utilise la table locale, avec repli par nom tant qu'elle n'est pas validée, et aucun fichier de table n'est créé si seul le snapshot existe. Le détail de correspondance FabTrack affiche le badge « archivée » sur une fiche ou un candidat archivé.
+- Documentation : `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` complété par les règles R15 (filtre actifs) et R16 (pastille unique), avec renvoi depuis R11 ; captures synthétiques clair/sombre dans `docs/captures/annuaire-rattachement-pastilles/`.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 36 OK (dont 4 nouveaux tests : trois états/archive/ambigu, filtre actifs + session + compteurs sans écriture, pastilles liste/fiche/historique/liens/inactif grisé, confirmation en lot sous filtre actifs) ; FabTrack `test_correspondance_annuaire.py` 27 OK (dont 2 nouveaux tests : indicateurs trois états/archive/ambigu avec snapshot seul sans table, `/api/reference` enrichi + repli table non validée + archive + liens + pages) ; contrôle `tests.test_annuaire_regles_doc` OK ; `py_compile` et `git diff --check` OK ; revue de code effectuée et écarts corrigés (confirmation en lot sous filtre, badge « archivée » FabTrack, repli table non validée et adresse Docker, libellé « Effacer la sélection », CSS sombre dédupliqué).
+- Captures Playwright synthétiques (noms `FICTIF …`, aucune donnée réelle) regardées en clair et en sombre : PretGo liste des personnes (✅/🟡/❌), fiche Alpha, correspondance filtrée actifs (5 affichées sur 6, compteur 5) ; FabTrack référents et préparateurs (pastille dans la liste et dans l'en-tête d'édition), correspondance avec le référent #3 sélectionné et « Tout afficher », et détail d'une fiche archivée avec badge « archivée ». Aucune erreur JavaScript.
+- CI et PR à compléter après ouverture.
+
+**Non vérifié**
+- Les clics réels sur les liens de pastille vers la fiche FabHome et vers l'écran de correspondance n'ont pas été faits dans un navigateur connecté à la bêta (vérifiés par tests d'URL et captures); les données réelles de la bêta n'ont pas été modifiées ni parcourues à la main. Le déploiement bêta et les cinq ports seront vérifiés après fusion.
+
+**Prochaine action** : fusionner la PR sur `beta`, déployer la bêta, vérifier les cinq applications en 200, puis Steven clique les pastilles et le filtre sur les données réelles.
+
 ## 2026-12-23 — Annuaire : document vivant des règles de rapprochement
 
 **Fait**

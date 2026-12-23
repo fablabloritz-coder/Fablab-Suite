@@ -1131,6 +1131,70 @@ def compteurs_vides(total=0, actifs=0):
     }
 
 
+def indicateur_rattachement(entree):
+    """Pastille unique de rattachement pour une entrée de correspondance.
+
+    Trois états visibles, toujours emoji + couleur :
+    - ``relie`` (✅ vert) : lien confirmé vers une fiche active sans divergence ;
+    - ``a_confirmer`` (🟡 ambre) : candidat, homonymie, divergence ou archive ;
+    - ``sans_fiche`` (❌ rouge sobre) : aucun rattachement possible.
+    """
+    statut = str(entree.get("statut") or "")
+    fiche = entree.get("fiche") or {}
+    annuaire_id = str(entree.get("annuaire_id") or "")
+    actif = bool(entree.get("actif", True))
+    base = {
+        "actif": actif,
+        "annuaire_id": annuaire_id,
+        "est_archive": False,
+    }
+    if statut == "relie" and fiche:
+        est_archive = str(fiche.get("statut") or "actif") == "archive"
+        base["est_archive"] = est_archive
+        divergences = []
+        if entree.get("divergence_nom"):
+            divergences.append("nom")
+        if entree.get("divergence_categorie"):
+            divergences.append("catégorie")
+        if entree.get("divergence_date"):
+            divergences.append("date")
+        if est_archive:
+            return dict(base, etat="a_confirmer", emoji="🟡", libelle="À confirmer",
+                        detail="Fiche archivée — à confirmer",
+                        titre="Fiche archivée : lien à confirmer")
+        if divergences:
+            detail = "Lien à vérifier : divergence de " + ", ".join(divergences)
+            return dict(base, etat="a_confirmer", emoji="🟡", libelle="À confirmer",
+                        detail=detail, titre=detail)
+        return dict(base, etat="relie", emoji="✅", libelle="Relié",
+                    detail=f"Fiche active {annuaire_id}",
+                    titre=f"Relié à la fiche active {annuaire_id}")
+    if statut in ("a_confirmer", "ambigu"):
+        candidats = entree.get("candidats") or []
+        est_archive = any(c.get("est_archive") for c in candidats)
+        base["est_archive"] = est_archive
+        divergences = []
+        if entree.get("divergence_nom"):
+            divergences.append("nom")
+        if entree.get("divergence_categorie"):
+            divergences.append("catégorie")
+        if entree.get("divergence_date"):
+            divergences.append("date")
+        if statut == "ambigu":
+            detail = "Plusieurs candidats — à confirmer"
+        elif est_archive:
+            detail = "Fiche archivée — à confirmer"
+        elif divergences:
+            detail = "Lien à vérifier : divergence de " + ", ".join(divergences)
+        else:
+            detail = "Candidat trouvé — à confirmer"
+        return dict(base, etat="a_confirmer", emoji="🟡", libelle="À confirmer",
+                    detail=detail, titre=detail)
+    return dict(base, etat="sans_fiche", emoji="❌", libelle="Sans fiche",
+                detail="Aucun rattachement possible",
+                titre="Aucun rattachement possible — à rattacher")
+
+
 def construire_etat(fiches, personnes, table=None):
     """Construit les lignes et les compteurs, sans jamais écrire."""
     index = indexer_fiches(fiches or [])
@@ -1227,6 +1291,7 @@ def construire_etat(fiches, personnes, table=None):
         entree["libelle_statut"] = STATUTS_LIBELLES.get(entree["statut"], entree["statut"])
         entree["libelle_motif"] = MOTIFS_LIBELLES.get(entree["motif"], entree["motif"])
         _finaliser_divergences(entree)
+        entree["indicateur"] = indicateur_rattachement(entree)
         entrees.append(entree)
 
     entrees.sort(key=lambda e: (
@@ -1301,6 +1366,42 @@ def personnes_a_rattacher(conn, data_dir, personne_ids=None):
     except Exception:
         logger.exception("Lecture des personnes à rattacher impossible")
         return set()
+
+
+def indicateurs_rattachement(conn, data_dir, personne_ids=None):
+    """Pastilles de rattachement par identifiant de personne PretGo.
+
+    Lecture seule : aucun fichier ni aucune base n'est modifié. Sans snapshot
+    Annuaire, chaque personne demandée reçoit l'état ``sans_fiche``.
+    """
+    try:
+        personnes = lire_personnes_pretgo(conn, ids=personne_ids)
+    except Exception:
+        logger.exception("Lecture des personnes pour les pastilles impossible")
+        return {}
+    if not personnes:
+        return {}
+    try:
+        snapshot = lire_snapshot_complet(chemin_snapshot(data_dir))
+        try:
+            table = lire_table_chemin(chemin_table(data_dir))
+        except Exception:
+            logger.exception("Lecture de la table de correspondance impossible")
+            table = None
+        fiches = snapshot["fiches"] if snapshot else []
+        etat = construire_etat(fiches, personnes, table)
+        return {
+            int(entree["personne_id"]): entree["indicateur"]
+            for entree in etat["entrees"]
+        }
+    except Exception:
+        logger.exception("Calcul des pastilles de rattachement impossible")
+        return {
+            int(personne["id"]): indicateur_rattachement({
+                "statut": "sans_fiche", "actif": bool(personne.get("actif")),
+            })
+            for personne in personnes
+        }
 
 
 def reinitialiser_table(chemin, maintenant=None):

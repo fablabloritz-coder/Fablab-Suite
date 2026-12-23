@@ -285,3 +285,20 @@ img[alt="Signature"] { background: #263040 !important; border-radius: 8px; paddi
 [data-bs-theme="dark"] .pg-pied-lien {
     color: #9ca3af;
 }
+
+/* Pastilles de rattachement Annuaire : contraste adapté au thème sombre. */
+[data-bs-theme="dark"] .fs-rattachement--relie {
+    color: #bbf7d0;
+    background: #143d26;
+    border-color: #166534;
+}
+[data-bs-theme="dark"] .fs-rattachement--a_confirmer {
+    color: #fde68a;
+    background: #4a3410;
+    border-color: #92400e;
+}
+[data-bs-theme="dark"] .fs-rattachement--sans_fiche {
+    color: #fecaca;
+    background: #4c1d1d;
+    border-color: #991b1b;
+}

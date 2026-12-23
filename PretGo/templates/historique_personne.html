@@ -9,6 +9,7 @@
         </h1>
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <span class="fw-bold fs-5">{{ personne.prenom }} {{ personne.nom }}</span>
+            {% include '_pastille_rattachement.html' %}
             <span class="cat-badge" style="{{ personne.categorie | style_categorie }}">{{ personne.categorie | label_categorie }}</span>
             {% if personne.classe %}
             <span class="text-muted">{{ personne.classe }}</span>

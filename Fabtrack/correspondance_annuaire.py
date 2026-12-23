@@ -31,6 +31,7 @@ import threading
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 TABLE_SCHEMA_VERSION = 1
 TABLE_TYPE = "correspondance_annuaire_fabtrack"
@@ -1052,6 +1053,168 @@ def generer_rapport_cas(table, fiches):
         "",
     ])
     return "\n".join(lignes)
+
+
+def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
+                            fiche_connue=True):
+    """Pastille unique de rattachement (mêmes états et mots que PretGo).
+
+    ✅ ``relie`` : lien vers une fiche active.
+    🟡 ``a_confirmer`` : candidat, homonymie, rôle divergent, archive ou
+       fiche non vérifiable.
+    ❌ ``sans_fiche`` : aucun rattachement possible.
+    """
+    aid = str(annuaire_id or "")
+    base = {
+        "annuaire_id": aid,
+        "est_archive": False,
+    }
+    if statut == "rattache" and aid:
+        if fiche is None:
+            detail = "Lien à confirmer — Annuaire non chargé"
+            return dict(base, etat="a_confirmer", emoji="🟡",
+                        libelle="À confirmer", detail=detail, titre=detail)
+        est_archive = str(fiche.get("statut") or "actif") == "archive"
+        base["est_archive"] = est_archive
+        if est_archive:
+            detail = "Fiche archivée — à confirmer"
+            return dict(base, etat="a_confirmer", emoji="🟡",
+                        libelle="À confirmer", detail=detail, titre=detail)
+        return dict(base, etat="relie", emoji="✅", libelle="Relié",
+                    detail=f"Fiche active {aid}",
+                    titre=f"Relié à la fiche active {aid}")
+    if statut == "a_verifier":
+        if motif == "homonymie":
+            detail = "Plusieurs candidats — à confirmer"
+        elif motif == "role_divergent":
+            detail = "Rôle divergent — à confirmer"
+        else:
+            detail = "Candidat trouvé — à confirmer"
+        return dict(base, etat="a_confirmer", emoji="🟡",
+                    libelle="À confirmer", detail=detail, titre=detail)
+    if not fiche_connue:
+        detail = "Annuaire non chargé — aucun rattachement"
+    else:
+        detail = "Aucun rattachement possible"
+    return dict(base, etat="sans_fiche", emoji="❌", libelle="Sans fiche",
+                detail=detail, titre=detail + " — à rattacher")
+
+
+def indicateurs_rattachement(referentiels, data_dir):
+    """Pastilles de rattachement pour les référents et préparateurs actifs.
+
+    Lecture seule. Utilise la table locale si elle existe ; sinon calcule le
+    rattachement en mémoire depuis le snapshot, sans rien écrire. Sans
+    snapshot ni table, chaque personne reste « sans fiche ».
+    """
+    referentiels = referentiels or {}
+    try:
+        table, fiches = _charger_etat_fichiers(data_dir)
+    except Exception:
+        logger.exception("Lecture des fichiers de correspondance impossible")
+        table, fiches = None, None
+    fiches_par_id = {f["id"]: f for f in fiches or [] if f.get("id")}
+    index = indexer_fiches(fiches) if fiches else None
+    entrees_par_cle = {}
+    if isinstance(table, dict) and table.get("entrees"):
+        entrees_par_cle = {
+            e.get("cle"): e for e in table["entrees"] if isinstance(e, dict)
+        }
+    elif fiches:
+        try:
+            calculee = construire_table(fiches, referentiels)
+            entrees_par_cle = {
+                e.get("cle"): e for e in calculee["entrees"]
+            }
+        except Exception:
+            logger.exception("Calcul mémoire des pastilles de rattachement impossible")
+            entrees_par_cle = {}
+    resultat = {}
+    for type_local, items in (
+        ("referent", referentiels.get("referents") or []),
+        ("preparateur", referentiels.get("preparateurs") or []),
+    ):
+        for personne in items:
+            identifiant = personne.get("id")
+            if identifiant is None:
+                continue
+            cle = f"{type_local}:{identifiant}"
+            entree = entrees_par_cle.get(cle)
+            if entree:
+                statut = str(entree.get("statut") or "")
+                aid = str(entree.get("annuaire_id") or "")
+                fiche = fiches_par_id.get(aid) if aid else None
+                ind = indicateur_rattachement(
+                    statut, aid, fiche=fiche,
+                    motif=str(entree.get("motif") or ""),
+                    fiche_connue=fiches is not None,
+                )
+            else:
+                statut, aid, motif = "non_rattache", "", ""
+                fiche = None
+                table_non_validee = not (
+                    isinstance(table, dict) and table.get("validee")
+                )
+                if fiches and table_non_validee:
+                    role = (
+                        "Préparateur" if type_local == "preparateur"
+                        else str(personne.get("categorie") or "")
+                    )
+                    try:
+                        res = resoudre_personne(
+                            type_local, identifiant,
+                            str(personne.get("nom") or ""), role,
+                            fiches, table, index=index,
+                        )
+                        statut = str(res.get("statut") or "")
+                        aid = str(res.get("annuaire_id") or "")
+                        motif = str(res.get("motif") or "")
+                        if statut == "sans_identifiant":
+                            statut = "non_rattache"
+                        fiche = fiches_par_id.get(aid) if aid else None
+                    except Exception:
+                        logger.exception(
+                            "Repli par nom impossible pour la pastille %s", cle
+                        )
+                ind = indicateur_rattachement(
+                    statut, aid, fiche=fiche, motif=motif,
+                    fiche_connue=fiches is not None,
+                )
+            ind = dict(ind)
+            ind["cle"] = cle
+            ind["actif"] = bool(personne.get("actif", 1))
+            resultat[cle] = ind
+    return resultat
+
+
+def adresse_fabhome(env=None, dans_docker=None):
+    """Adresse de FabHome pour ouvrir une fiche de l'Annuaire depuis FabTrack."""
+    env = os.environ if env is None else env
+    if dans_docker is None:
+        dans_docker = os.path.exists("/.dockerenv")
+    explicite = str(env.get("FABHOME_URL") or "").strip().rstrip("/")
+    if explicite:
+        return explicite
+    redirect = str(env.get("FABHOME_OIDC_REDIRECT_URL") or "").strip()
+    if redirect:
+        morceaux = urlsplit(redirect)
+        if morceaux.scheme in ("http", "https") and morceaux.netloc:
+            return f"{morceaux.scheme}://{morceaux.netloc}"
+    ip_locale = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+    port = str(env.get("FABHOME_PORT") or "").strip()
+    if ip_locale and port:
+        return f"http://{ip_locale}:{port}"
+    if port:
+        hote = "host.docker.internal" if dans_docker else "127.0.0.1"
+        return f"http://{hote}:{port}"
+    try:
+        from fabsuite_core import adresses as fs_adresses
+        url = fs_adresses.url_app("fabhome")
+        if url:
+            return url.rstrip("/")
+    except Exception:
+        pass
+    return ""
 
 
 # ── CLI (production de la table et du rapport, sans écriture en base) ──

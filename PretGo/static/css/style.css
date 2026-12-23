@@ -1255,3 +1255,51 @@ body {
         padding-right: 26px;
     }
 }
+
+/* Pastille unique de rattachement Annuaire (mêmes classes dans FabTrack). */
+.fs-rattachement {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.16rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.fs-rattachement:hover,
+.fs-rattachement:focus-visible {
+    text-decoration: underline;
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+}
+.fs-rattachement--relie {
+    color: #166534;
+    background: #dcfce7;
+    border-color: #86efac;
+}
+.fs-rattachement--a_confirmer {
+    color: #92400e;
+    background: #fef3c7;
+    border-color: #fcd34d;
+}
+.fs-rattachement--sans_fiche {
+    color: #991b1b;
+    background: #fee2e2;
+    border-color: #fca5a5;
+}
+.fs-rattachement--inactif {
+    filter: grayscale(1);
+    opacity: 0.62;
+}
+@media (max-width: 575.98px) {
+    .fs-rattachement {
+        padding: 0.14rem 0.4rem;
+        font-size: 0.72rem;
+    }
+}

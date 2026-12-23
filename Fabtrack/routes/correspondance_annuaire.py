@@ -56,6 +56,11 @@ def _serialiser_entree(entree, fiches_par_id):
         for aid in entree.get("candidats") or []
         if aid in fiches_par_id
     ]
+    annuaire_id = entree.get("annuaire_id") or ""
+    fiche = (
+        _detail_fiche(fiches_par_id[annuaire_id])
+        if annuaire_id and annuaire_id in fiches_par_id else None
+    )
     return {
         "cle": entree.get("cle"),
         "type_local": entree.get("type_local"),
@@ -65,7 +70,8 @@ def _serialiser_entree(entree, fiches_par_id):
         "statut": entree.get("statut") or "",
         "motif": entree.get("motif") or "",
         "methode": entree.get("methode") or "",
-        "annuaire_id": entree.get("annuaire_id") or "",
+        "annuaire_id": annuaire_id,
+        "fiche": fiche,
         "nb_candidats": entree.get("nb_candidats", len(candidats)),
         "candidats": entree.get("candidats") or [],
         "source_nom": entree.get("source_nom") or "",
