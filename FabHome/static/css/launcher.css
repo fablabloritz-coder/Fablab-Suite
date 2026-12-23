@@ -1208,7 +1208,8 @@ body.lz-theme-dark .lz-flash--error {
 .lz-top .lz-check:focus-visible,
 .lz-top .lz-bell:focus-visible,
 .lz-top .lz-kc-console:focus-visible,
-.lz-connexion:focus-visible {
+.lz-connexion:focus-visible,
+.lz-connexion-toggle:focus-visible {
     outline: 2px solid var(--lz-brand-accent);
     outline-offset: 2px;
     box-shadow: none;
@@ -1441,7 +1442,14 @@ body.lz-theme-dark .lz-compte-lien--sortie {
     color: #fca5a5;
 }
 
-/* Hors session : un seul bouton, dans l'accent FabHome. */
+/* Hors session : bouton Connexion dans l'accent FabHome, avec un menu
+   déroulant pour la console Keycloak (même surface que le menu du compte). */
+.lz-connexion-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+}
+
 .lz-connexion {
     display: inline-flex;
     align-items: center;
@@ -1463,6 +1471,64 @@ body.lz-theme-dark .lz-compte-lien--sortie {
     border-color: #fbe89a;
     color: #292d30;
     text-decoration: none;
+}
+
+.lz-connexion-wrap .lz-connexion {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.lz-connexion-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+    border: 1px solid var(--lz-brand-accent);
+    border-left-color: rgba(41, 45, 48, 0.3);
+    border-radius: 0 8px 8px 0;
+    background: var(--lz-brand-accent);
+    color: #292d30;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.lz-connexion-toggle:hover,
+.lz-connexion-toggle:focus,
+.lz-connexion-toggle[aria-expanded="true"] {
+    background: #fbe89a;
+    border-color: #fbe89a;
+    color: #292d30;
+}
+
+.lz-connexion-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    min-width: 226px;
+    padding: 6px;
+    border: 1px solid var(--lz-border);
+    border-radius: 12px;
+    background: var(--lz-surface);
+    box-shadow: 0 12px 30px rgba(16, 24, 40, 0.18);
+}
+
+.lz-connexion-menu[hidden] {
+    display: none;
+}
+
+.lz-connexion-menu:not([hidden]) {
+    animation: lz-menu-in 0.14s ease-out;
+}
+
+.lz-connexion-console i {
+    color: #0b6fa4;
+}
+
+body.lz-theme-dark .lz-connexion-console i {
+    color: #75c4ed;
 }
 
 /* ── Pied de page : une marque, une version ───────────── */
@@ -1612,6 +1678,18 @@ body.lz-theme-dark .lz-foot-lien:focus {
 
     .lz-connexion {
         padding: 7px 10px;
+    }
+
+    .lz-connexion-toggle {
+        width: 26px;
+    }
+
+    .lz-connexion-menu {
+        position: fixed;
+        top: 60px;
+        right: 12px;
+        left: auto;
+        max-width: calc(100vw - 24px);
     }
 
     .lz-top {

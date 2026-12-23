@@ -116,15 +116,19 @@ def register_blueprints(app):
             ),
         }
 
-    # Raccourci vers la console Keycloak : réservé à une session admin.
+    # Raccourci vers la console Keycloak : dans l'en-tête pour une session
+    # admin, dans le menu « Connexion » quand personne n'est connecté. L'URL
+    # vient toujours des réglages OIDC existants, sans valeur codée en dur.
     @app.context_processor
     def _injecter_console_keycloak():
-        if not session.get("admin_logged_in"):
-            return {"console_keycloak_url": ""}
         try:
             import keycloak_comptes
 
             url = keycloak_comptes.url_console()
         except Exception:
             url = ""
-        return {"console_keycloak_url": url}
+        connecte = bool(session.get("admin_logged_in"))
+        return {
+            "console_keycloak_url": url if connecte else "",
+            "console_keycloak_url_connexion": "" if connecte else url,
+        }
