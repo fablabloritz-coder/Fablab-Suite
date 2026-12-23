@@ -161,11 +161,11 @@
     <div class="ft-barre-outils">
         {% if ua.etat == 'relie' %}
         <div class="ft-utilisateur-fige" id="activeUserFixe"
-             data-preparateur-id="{{ ua.preparateur.id }}"
+             data-preparateur-id="{{ ua.preparateur.id if ua.preparateur else '' }}"
              data-annuaire-id="{{ ua.fiche.id if ua.fiche else '' }}"
-             title="Utilisateur actif imposé par le compte connecté">
-            <span class="ft-utilisateur-etiquette">Utilisateur actif</span>
-            <strong class="ft-utilisateur-nom">{% if ua.fiche and ua.fiche.libelle %}{{ ua.fiche.libelle }}{% else %}{{ ua.preparateur.nom }}{% endif %}</strong>
+             title="{% if ua.source == 'poste' %}Personne active du poste de comptoir{% else %}Utilisateur actif imposé par le compte connecté{% endif %}">
+            <span class="ft-utilisateur-etiquette">{% if ua.source == 'poste' %}Personne active du poste{% else %}Utilisateur actif{% endif %}</span>
+            <strong class="ft-utilisateur-nom">{% if ua.fiche and ua.fiche.libelle %}{{ ua.fiche.libelle }}{% elif ua.preparateur %}{{ ua.preparateur.nom }}{% endif %}</strong>
             {% if ua.fiche and ua.fiche.id %}
             {% if ua.url_fiche %}
             <a class="ft-utilisateur-fiche" href="{{ ua.url_fiche }}" target="_blank" rel="noopener">fiche {{ ua.fiche.id }}</a>
@@ -180,7 +180,7 @@
             </select>
         </label>
         {% else %}
-        {% if ua.etat == 'non_rattache' %}
+        {% if ua.etat == 'non_rattache' and not ua.comptoir %}
         <div class="ft-bandeau-rattachement" id="activeUserBanner" role="status">
             <span class="ft-bandeau-rattachement-texte">
                 <strong>🏷️ compte non rattaché à une fiche</strong>
@@ -189,6 +189,7 @@
             <a class="ft-bandeau-rattachement-lien" href="{{ ua.url_correspondance or url_for('correspondance_annuaire.page_correspondance') }}">Ouvrir la correspondance</a>
         </div>
         {% endif %}
+        {% if not ua.comptoir %}
         <label class="ft-utilisateur{% if ua.etat == 'non_rattache' %} ft-utilisateur--provisoire{% endif %}" for="currentUser" id="activeUserChoice">
             <span class="ft-utilisateur-texte">
                 <span>Utilisateur actif</span>
@@ -201,7 +202,73 @@
             </select>
         </label>
         {% endif %}
+        {% endif %}
     </div>
+
+    {% if ua.comptoir %}
+    <section class="ft-je-suis" id="jeSuisBar" aria-label="Je suis…" data-url="{{ ua.comptoir.url_action }}">
+        <div class="ft-je-suis-entete">
+            <div class="ft-je-suis-titre-bloc">
+                <span class="ft-je-suis-titre">Je suis…</span>
+                <span class="ft-je-suis-poste">{{ ua.comptoir.poste.nom }}</span>
+            </div>
+            {% if ua.comptoir.personne %}
+            <div class="ft-je-suis-actif" id="jeSuisActif">
+                <span class="ft-je-suis-avatar" style="background: {{ ua.comptoir.personne.couleur }};" aria-hidden="true">{{ ua.comptoir.personne.initiales }}</span>
+                <span>Personne active : <strong>{{ ua.comptoir.personne.nom }}</strong></span>
+                <span class="ft-je-suis-fiche">fiche {{ ua.comptoir.personne.fiche_id }}</span>
+            </div>
+            {% else %}
+            <div class="ft-je-suis-actif ft-je-suis-actif--vide" id="jeSuisActif">
+                Aucune personne choisie. Cliquez sur votre nom pour signer la saisie.
+            </div>
+            {% endif %}
+        </div>
+        {% if ua.comptoir.habitues %}
+        <div class="ft-je-suis-habitues">
+            <span class="ft-je-suis-label">Habitués du poste</span>
+            <div class="ft-je-suis-chips">
+                {% for hab in ua.comptoir.habitues[:5] %}
+                <form method="post" action="{{ ua.comptoir.url_action }}" class="ft-je-suis-form">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="fiche_id" value="{{ hab.fiche_id }}">
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <button type="submit" class="ft-je-suis-chip{% if ua.comptoir.personne and ua.comptoir.personne.fiche_id == hab.fiche_id %} is-active{% endif %}"
+                            data-fiche-id="{{ hab.fiche_id }}" title="Choisir {{ hab.nom }}">
+                        <span class="ft-je-suis-avatar" style="background: {{ hab.couleur }};" aria-hidden="true">{{ hab.initiales }}</span>
+                        <span class="ft-je-suis-chip-nom">{{ hab.nom }}</span>
+                    </button>
+                </form>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div class="ft-je-suis-recherche">
+            <label class="visually-hidden" for="jeSuisRecherche">Rechercher une autre personne</label>
+            <input type="search" id="jeSuisRecherche" class="form-control"
+                   placeholder="Rechercher une autre personne…" autocomplete="off">
+            <div class="ft-je-suis-liste" id="jeSuisListe">
+                {% for f in ua.comptoir.fiches %}
+                <form method="post" action="{{ ua.comptoir.url_action }}" class="ft-je-suis-form ft-je-suis-item"
+                      data-nom="{{ f.nom|lower }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="fiche_id" value="{{ f.fiche_id }}">
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <button type="submit" class="ft-je-suis-personne{% if ua.comptoir.personne and ua.comptoir.personne.fiche_id == f.fiche_id %} is-active{% endif %}"
+                            data-fiche-id="{{ f.fiche_id }}">
+                        <span class="ft-je-suis-avatar" style="background: {{ f.couleur }};" aria-hidden="true">{{ f.initiales }}</span>
+                        <span class="ft-je-suis-personne-nom">{{ f.nom }}</span>
+                        {% if f.classe %}<small class="ft-je-suis-classe">{{ f.classe }}</small>{% endif %}
+                    </button>
+                </form>
+                {% endfor %}
+                {% if not ua.comptoir.fiches %}
+                <p class="text-muted small mb-0">Aucune fiche de l'Annuaire disponible pour le moment.</p>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
 
     {# Message global : une réponse illisible ou une panne réseau ne laisse
        plus la page vide. Le bouton relance le chargement sans recharger. #}
@@ -306,10 +373,65 @@ let REF_DATA = null;
 // Contexte fourni par le serveur : personne connectée et préparateur imposé
 // quand son compte est relié à une fiche de l'Annuaire.
 const ACTIVE_USER_CONTEXT = {{ active_user_context|tojson }};
+const PERSONNES_CHOIX = (ACTIVE_USER_CONTEXT && Array.isArray(ACTIVE_USER_CONTEXT.personnes))
+    ? ACTIVE_USER_CONTEXT.personnes : [];
+const COMPTOIR_CONTEXT = (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.comptoir)
+    ? ACTIVE_USER_CONTEXT.comptoir : null;
 let CURRENT_USER = safeGetItem('fabtrack_user', '');
-if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose && ACTIVE_USER_CONTEXT.preparateur) {
-    CURRENT_USER = String(ACTIVE_USER_CONTEXT.preparateur.id);
+let CURRENT_PERSON = { fiche_id: '', preparateur_id: '', nom: '', key: '' };
+
+function personneNormalisee(source) {
+    if (!source) return null;
+    const ficheId = String(source.fiche_id || source.id || '').trim();
+    const prepId = source.preparateur_id ? String(source.preparateur_id) : '';
+    const nom = String(source.nom || source.libelle || '').trim();
+    const key = String(source.key || source.cle || (ficheId ? 'fiche:' + ficheId : (prepId ? 'preparateur:' + prepId : '')));
+    if (!ficheId && !prepId && !nom) return null;
+    return { fiche_id: ficheId, preparateur_id: prepId, nom, key };
 }
+
+function personneDepuisContexte(ctx) {
+    if (!ctx) return null;
+    const fiche = (ctx.fiche && typeof ctx.fiche === 'object') ? ctx.fiche : {};
+    const prep = (ctx.preparateur && typeof ctx.preparateur === 'object') ? ctx.preparateur : {};
+    const compte = (ctx.compte && typeof ctx.compte === 'object') ? ctx.compte : {};
+    return personneNormalisee({
+        fiche_id: fiche.id || '',
+        preparateur_id: prep.id || '',
+        nom: fiche.libelle || prep.nom || compte.nom || '',
+        key: fiche.id ? 'fiche:' + fiche.id : (prep.id ? 'preparateur:' + prep.id : ''),
+    });
+}
+
+function definirPersonne(source, persister = true) {
+    const personne = personneNormalisee(source) || { fiche_id: '', preparateur_id: '', nom: '', key: '' };
+    CURRENT_PERSON = personne;
+    CURRENT_USER = personne.preparateur_id
+        ? String(personne.preparateur_id)
+        : (personne.key || '');
+    if (persister) {
+        safeSetItem('fabtrack_person', JSON.stringify(personne));
+        safeSetItem('fabtrack_user', CURRENT_USER);
+    }
+    return personne;
+}
+
+(function initialiserPersonneActive() {
+    let personne = null;
+    if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose) {
+        personne = personneDepuisContexte(ACTIVE_USER_CONTEXT);
+    }
+    if (!personne && COMPTOIR_CONTEXT && COMPTOIR_CONTEXT.personne) {
+        personne = personneNormalisee(COMPTOIR_CONTEXT.personne);
+    }
+    if (!personne) {
+        try {
+            const sauvee = JSON.parse(safeGetItem('fabtrack_person', '') || 'null');
+            if (sauvee && (sauvee.fiche_id || sauvee.preparateur_id)) personne = sauvee;
+        } catch (_) {}
+    }
+    if (personne) definirPersonne(personne, false);
+})();
 let _dataUnavailableRetry = null;
 
 // Message global « données indisponibles » : visible quand une réponse JSON
@@ -366,33 +488,99 @@ async function loadReferenceData() {
     }
 }
 
+function notifierPersonneChangee() {
+    if (typeof renderPreparateurPrincipal === 'function') renderPreparateurPrincipal();
+    if (typeof renderMissionPreparateurPrincipal === 'function') renderMissionPreparateurPrincipal();
+}
+
+function trouverPersonneChoisie(personne) {
+    if (!personne) return null;
+    if (personne.fiche_id) {
+        const parFiche = PERSONNES_CHOIX.find(p => String(p.fiche_id || '') === String(personne.fiche_id));
+        if (parFiche) return parFiche;
+    }
+    if (personne.key) {
+        const parCle = PERSONNES_CHOIX.find(p => String(p.key || '') === String(personne.key));
+        if (parCle) return parCle;
+    }
+    if (personne.preparateur_id) {
+        const parPrep = PERSONNES_CHOIX.find(p => String(p.preparateur_id || '') === String(personne.preparateur_id));
+        if (parPrep) return parPrep;
+    }
+    return null;
+}
+
 function populateUserSelect() {
     const sel = document.getElementById('currentUser');
     if (!sel) return;
-    if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose && ACTIVE_USER_CONTEXT.preparateur) {
-        // Compte connecté relié à une fiche : un seul utilisateur possible.
-        CURRENT_USER = String(ACTIVE_USER_CONTEXT.preparateur.id);
-        sel.innerHTML = '';
-        const opt = document.createElement('option');
-        opt.value = CURRENT_USER;
-        opt.textContent = ACTIVE_USER_CONTEXT.preparateur.nom;
-        opt.selected = true;
-        sel.appendChild(opt);
+    if (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.impose) {
+        // Compte connecté ou personne du poste : une seule personne active.
+        const p = personneDepuisContexte(ACTIVE_USER_CONTEXT)
+            || (COMPTOIR_CONTEXT && COMPTOIR_CONTEXT.personne ? personneNormalisee(COMPTOIR_CONTEXT.personne) : null);
+        if (p) {
+            definirPersonne(p, false);
+            sel.innerHTML = '';
+            const opt = document.createElement('option');
+            opt.value = CURRENT_USER || p.key;
+            opt.textContent = p.nom || p.key;
+            opt.selected = true;
+            sel.appendChild(opt);
+        }
+        notifierPersonneChangee();
         return;
     }
+
+    // Choix libre : liste de l'Annuaire (fiches non génériques) ou repli local.
+    let courante = trouverPersonneChoisie(CURRENT_PERSON);
+    if (!courante && CURRENT_USER) {
+        courante = PERSONNES_CHOIX.find(p => String(p.preparateur_id || '') === String(CURRENT_USER)
+            || String(p.key || '') === String(CURRENT_USER));
+    }
+    if (courante) {
+        definirPersonne(courante, true);
+    } else {
+        definirPersonne(null, false);
+    }
     sel.innerHTML = '<option value="">Choisir utilisateur...</option>';
-    (REF_DATA.preparateurs || []).forEach(p => {
+    PERSONNES_CHOIX.forEach(p => {
         const opt = document.createElement('option');
-        opt.value = p.id;
+        opt.value = p.key || (p.fiche_id ? 'fiche:' + p.fiche_id : 'preparateur:' + p.preparateur_id);
         opt.textContent = p.nom;
-        if (String(p.id) === CURRENT_USER) opt.selected = true;
+        opt.dataset.ficheId = p.fiche_id || '';
+        opt.dataset.preparateurId = p.preparateur_id || '';
+        if (courante && opt.value === (courante.key || '')) opt.selected = true;
         sel.appendChild(opt);
     });
     sel.addEventListener('change', () => {
-        CURRENT_USER = sel.value;
-        safeSetItem('fabtrack_user', CURRENT_USER);
+        const choix = PERSONNES_CHOIX.find(p => String(p.key || '') === String(sel.value));
+        if (choix) {
+            definirPersonne(choix, true);
+        } else {
+            definirPersonne(null, true);
+        }
+        notifierPersonneChangee();
+    });
+    notifierPersonneChangee();
+}
+
+function normaliserRecherche(texte) {
+    return String(texte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+function filtrerJeSuisBar() {
+    const input = document.getElementById('jeSuisRecherche');
+    if (!input) return;
+    const requete = normaliserRecherche(input.value);
+    document.querySelectorAll('#jeSuisListe .ft-je-suis-item').forEach(item => {
+        const nom = normaliserRecherche(item.dataset.nom || item.textContent || '');
+        item.style.display = !requete || nom.includes(requete) ? '' : 'none';
     });
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const input = document.getElementById('jeSuisRecherche');
+    if (input) input.addEventListener('input', filtrerJeSuisBar);
+});
 
 // ========== Toast Notifications ==========
 function showToast(message, type = 'success') {

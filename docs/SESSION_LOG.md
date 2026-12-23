@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — FabTrack : préparateurs de l'Annuaire et barre « Je suis… » au comptoir (PR #502)
+
+**Fait**
+- Préparateur principal = personne connectée (SSO relié) ou personne active du poste de comptoir, affiché et imposé côté interface et API ; un seul contrôle « + ajouter un préparateur » (facultatif) accepte 0, 1 ou plusieurs fiches de l'Annuaire sur les saisies et les missions. Traces stables : `consommations.preparateur_fiche_id`, `missions.preparateur_fiche_id`, `mission_steps.auteur_fiche_id`, tables `consommation_preparateurs` et `mission_preparateurs` ; aucune donnée existante réécrite. Schéma `2026122301` (migration idempotente).
+- Listes de personnes depuis les fiches actives `preparateur` non génériques de l'Annuaire (`annuaire_personnes.py`), avec identifiant stable `h-XXXX` et repli local non générique si l'Annuaire est indisponible. Comptes génériques masqués des choix (saisie, missions, historique, statistiques, comptoir) sans suppression ; refus côté API pour une fiche générique ou générique locale.
+- Postes de comptoir (`poste_personne.py`) : barre « Je suis… » sur les écrans de saisie et de missions, 5 habitués max en un clic (avatars à initiales, table `poste_personnes_recentes`) plus recherche Annuaire ; changement immédiat sans mot de passe par cookie durable signé `ft_poste_personne` (365 j) lié au poste et synchronisé avec le cookie partagé du socle ; trace `fiche:h-XXXX` + poste. Route `POST /comptoir/je-suis` (endpoint `fabsuite_poste.je_suis`) ; `g.ft_personne_poste` mis à jour pour la requête.
+- Documentation : sections « Utilisateur actif et compte connecté » et « Postes de comptoir » de `Fabtrack/README.md`.
+- Captures Playwright avant/après clair/sombre dans `docs/captures/fabtrack-preparateurs-comptoir/` (12 images : saisie, missions, comptoir).
+
+**Vérifié**
+- Tests dédiés `Fabtrack/tests/test_preparateurs_annuaire.py` 6/6 OK et tests ciblés 53/53 OK (principal imposé, extras 0/1/plusieurs, génériques absents, barre avec habitués + recherche, changement en un clic, cookie durable, traces).
+- FabTrack complet : 324 tests, seul échec `test_page_500_en_francais_sans_base` lié à Windows (`chmod 000` inopérant), 5 ignorés.
+- FabHome : 468 tests, 7 échecs d'environnement Windows (socket agent, port occupé, permissions), aucun fichier FabHome modifié. Racine : 1793 tests, échecs/erreurs d'environnement Windows (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun fichier racine modifié.
+- Captures examinées : thème clair/sombre, barre avec 3 habitués et recherche « Camille », picker avec Axel BRUA et Benjamin HIRTZ, modal mission avec Axel BRUA, aucun message ERREURS JS au banc Playwright.
+
+**Non vérifié**
+- Parcours réel sur la bêta après déploiement (compte SSO relié, poste de comptoir réel) et connexion Keycloak réelle non cliquée ; Annuaire bêta simulé par un serveur HTTP local pour les captures (repli local couvert par les tests).
+
+**Prochaine action** : après fusion de la PR #502, déployer la bêta puis vérifier la barre « Je suis… » sur un vrai poste de comptoir et le refus des comptes génériques.
+
 ## 2026-12-23 — FabTrack : « Utilisateur actif » issu du compte connecté et de sa fiche Annuaire
 
 **Fait**
