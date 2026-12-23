@@ -103,6 +103,8 @@ def empreinte_annuaire(fiches):
             normaliser_identite(fiche.get("classe")),
             fiche.get("annee_naissance") or "",
             bool(fiche.get("date_renseignee")),
+            str(fiche.get("tri_action") or ""),
+            str(fiche.get("tri_regle_nom") or ""),
         ])
     charge = json.dumps(canonique, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(charge.encode("utf-8")).hexdigest()
@@ -160,6 +162,10 @@ def _normaliser_fiche(brute):
         "annee_naissance": annee,
         "date_renseignee": date_renseignee,
         "statut": statut,
+        "tri_action": str(brute.get("tri_action") or "").strip(),
+        "tri_action_libelle": str(brute.get("tri_action_libelle") or "").strip(),
+        "tri_regle_id": brute.get("tri_regle_id"),
+        "tri_regle_nom": str(brute.get("tri_regle_nom") or "").strip(),
     }
 
 
@@ -278,6 +284,8 @@ def ecrire_snapshot(chemin, fiches):
             {k: f.get(k) for k in (
                 "id", "nom", "prenom", "type_code", "type_libelle", "classe",
                 "annee_naissance", "date_renseignee", "statut",
+                "tri_action", "tri_action_libelle", "tri_regle_id",
+                "tri_regle_nom",
             )}
             for f in sorted(fiches, key=lambda x: str(x.get("id") or ""))
         ],
@@ -1055,6 +1063,21 @@ def generer_rapport_cas(table, fiches):
     return "\n".join(lignes)
 
 
+def _classement_fiche(fiche, annuaire_id=""):
+    if not fiche:
+        return None
+    nom = str(fiche.get("tri_regle_nom") or "").strip()
+    if not nom:
+        return None
+    return {
+        "regle_id": fiche.get("tri_regle_id"),
+        "regle_nom": nom,
+        "action": str(fiche.get("tri_action") or ""),
+        "action_libelle": str(fiche.get("tri_action_libelle") or ""),
+        "annuaire_id": str(annuaire_id or fiche.get("id") or ""),
+    }
+
+
 def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
                             fiche_connue=True):
     """Pastille unique de rattachement (mêmes états et mots que PretGo).
@@ -1065,24 +1088,41 @@ def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
     ❌ ``sans_fiche`` : aucun rattachement possible.
     """
     aid = str(annuaire_id or "")
+    classement = _classement_fiche(fiche, aid)
     base = {
         "annuaire_id": aid,
         "est_archive": False,
     }
+    if classement:
+        base.update({
+            "regle_id": classement.get("regle_id"),
+            "regle_nom": classement.get("regle_nom"),
+            "regle_action": classement.get("action"),
+            "regle_action_libelle": classement.get("action_libelle"),
+        })
+
+    def sortie(**kwargs):
+        ind = dict(base, **kwargs)
+        if classement and classement.get("regle_nom"):
+            suffixe = " — Règle : " + classement["regle_nom"]
+            ind["titre"] = (ind.get("titre") or "") + suffixe
+            ind["detail"] = (ind.get("detail") or "") + suffixe
+        return ind
+
     if statut == "rattache" and aid:
         if fiche is None:
             detail = "Lien à confirmer — Annuaire non chargé"
-            return dict(base, etat="a_confirmer", emoji="🟡",
-                        libelle="À confirmer", detail=detail, titre=detail)
+            return sortie(etat="a_confirmer", emoji="🟡",
+                          libelle="À confirmer", detail=detail, titre=detail)
         est_archive = str(fiche.get("statut") or "actif") == "archive"
         base["est_archive"] = est_archive
         if est_archive:
             detail = "Fiche archivée — à confirmer"
-            return dict(base, etat="a_confirmer", emoji="🟡",
-                        libelle="À confirmer", detail=detail, titre=detail)
-        return dict(base, etat="relie", emoji="✅", libelle="Relié",
-                    detail=f"Fiche active {aid}",
-                    titre=f"Relié à la fiche active {aid}")
+            return sortie(etat="a_confirmer", emoji="🟡",
+                          libelle="À confirmer", detail=detail, titre=detail)
+        return sortie(etat="relie", emoji="✅", libelle="Relié",
+                      detail=f"Fiche active {aid}",
+                      titre=f"Relié à la fiche active {aid}")
     if statut == "a_verifier":
         if motif == "homonymie":
             detail = "Plusieurs candidats — à confirmer"
@@ -1090,14 +1130,14 @@ def indicateur_rattachement(statut, annuaire_id="", fiche=None, motif="",
             detail = "Rôle divergent — à confirmer"
         else:
             detail = "Candidat trouvé — à confirmer"
-        return dict(base, etat="a_confirmer", emoji="🟡",
-                    libelle="À confirmer", detail=detail, titre=detail)
+        return sortie(etat="a_confirmer", emoji="🟡",
+                      libelle="À confirmer", detail=detail, titre=detail)
     if not fiche_connue:
         detail = "Annuaire non chargé — aucun rattachement"
     else:
         detail = "Aucun rattachement possible"
-    return dict(base, etat="sans_fiche", emoji="❌", libelle="Sans fiche",
-                detail=detail, titre=detail + " — à rattacher")
+    return sortie(etat="sans_fiche", emoji="❌", libelle="Sans fiche",
+                  detail=detail, titre=detail + " — à rattacher")
 
 
 def indicateurs_rattachement(referentiels, data_dir):

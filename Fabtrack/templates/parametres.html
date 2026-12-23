@@ -1919,9 +1919,10 @@ function pastilleRattachement(item) {
     const etat = etats.includes(r.etat) ? r.etat : 'sans_fiche';
     const inactif = item.actif === 0 ? ' fs-rattachement--inactif' : '';
     const url = r.url || r.url_correspondance || '/correspondance-annuaire';
-    const titre = r.titre || r.detail || '';
+    const regle = r.regle_nom || '';
+    const titre = (r.titre || r.detail || '') + (regle ? ' — Règle : ' + regle : '');
     const libelle = r.libelle || 'Sans fiche';
-    return `<a class="fs-rattachement fs-rattachement--${etat}${inactif}" href="${esc(url)}" title="${esc(titre)}" aria-label="${esc(libelle + ' : ' + titre)}" data-etat="${esc(etat)}"><span aria-hidden="true">${esc(r.emoji || '❌')}</span><span class="fs-rattachement-texte">${esc(libelle)}</span></a>`;
+    return `<a class="fs-rattachement fs-rattachement--${etat}${inactif}" href="${esc(url)}" title="${esc(titre)}" aria-label="${esc(libelle + ' : ' + titre)}" data-etat="${esc(etat)}"${regle ? ` data-regle="${esc(regle)}"` : ''}><span aria-hidden="true">${esc(r.emoji || '❌')}</span><span class="fs-rattachement-texte">${esc(libelle)}</span>${regle ? `<span class="fs-rattachement-regle" aria-hidden="true" title="Classé par la règle : ${esc(regle)}">⚖️</span>` : ''}</a>`;
 }
 
 function renderReferents() {

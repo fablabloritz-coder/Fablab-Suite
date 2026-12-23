@@ -5,9 +5,12 @@ stockés dans un fichier JSON du dossier de données PretGo. La base PretGo et
 la base de l'Annuaire ne sont jamais modifiées par cet écran.
 """
 
+import hmac
 import logging
+import os
+from functools import wraps
 
-from flask import Blueprint, jsonify, render_template, request, session
+from flask import Blueprint, current_app, jsonify, render_template, request, session
 from fabsuite_core.auth import admin_required
 
 import correspondance_annuaire as corr
@@ -80,9 +83,11 @@ def _table_meta(table, presente):
     }
 
 
-def _payload(actifs_seulement=None):
+def _payload(actifs_seulement=None, classements=None, charger_classements=True):
     table_path, snapshot_path = _chemins()
     table = corr.lire_table_chemin(table_path) or corr.table_vide()
+    if classements is None and charger_classements:
+        classements = corr.recuperer_classements_fabhome()
     personnes = _personnes()
     total_tous = len(personnes)
     total_actifs = sum(1 for personne in personnes if personne.get("actif"))
@@ -117,7 +122,8 @@ def _payload(actifs_seulement=None):
             "liens_surs": 0,
             "entrees": [],
         }
-    etat = corr.construire_etat(snapshot["fiches"], personnes_filtrees, table)
+    etat = corr.construire_etat(
+        snapshot["fiches"], personnes_filtrees, table, classements=classements)
     return {
         "snapshot": {
             "present": True,
@@ -136,8 +142,9 @@ def _payload(actifs_seulement=None):
     }
 
 
-def _reponse_etat(extra=None, actifs_seulement=None):
-    data = _payload(actifs_seulement)
+def _reponse_etat(extra=None, actifs_seulement=None, charger_classements=True):
+    data = _payload(
+        actifs_seulement, charger_classements=charger_classements)
     if extra:
         data.update(extra)
     return jsonify({"success": True, "data": data})
@@ -237,7 +244,8 @@ def api_mettre_a_jour():
             "Le snapshot précédent est conservé.",
             500,
         )
-    return _reponse_etat({"rafraichissement": rafraichissement})
+    return _reponse_etat(
+        {"rafraichissement": rafraichissement}, charger_classements=False)
 
 
 @bp.route("/api/correspondance-annuaire/confirmer-liens-surs", methods=["POST"])
@@ -341,6 +349,83 @@ def api_reinitialiser():
         logger.exception("Réinitialisation de la correspondance locale impossible")
         return _erreur("Réinitialisation des liens locaux impossible.", 500)
     return _reponse_etat()
+
+
+def _jeton_inter_apps():
+    if "PRETGO_API_TOKEN" in current_app.config:
+        attendu = str(current_app.config.get("PRETGO_API_TOKEN") or "").strip()
+    else:
+        attendu = (os.environ.get("PRETGO_API_TOKEN") or "").strip()
+    fourni = (request.headers.get("X-FabSuite-Token") or "").strip()
+    if not fourni:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            fourni = auth[7:].strip()
+    return bool(
+        attendu and fourni
+        and hmac.compare_digest(fourni.encode("utf-8"), attendu.encode("utf-8"))
+    )
+
+
+def _inter_app_requis(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not _jeton_inter_apps():
+            return _erreur("Jeton inter-apps absent ou invalide.", 401)
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@bp.route("/api/fabsuite/comptes-annuaire", methods=["GET"])
+@_inter_app_requis
+def api_comptes_annuaire_fabsuite():
+    """Comptes PretGo et situation de correspondance pour l'aperçu FabHome.
+
+    Lecture seule, réservée au jeton partagé de la Suite. Ne renvoie que les
+    champs nécessaires aux règles de tri (aucune date de naissance, aucun
+    courriel, aucun historique).
+    """
+    try:
+        table_path, snapshot_path = _chemins()
+        table = corr.lire_table_chemin(table_path) or corr.table_vide()
+        personnes = _personnes()
+        snapshot = corr.lire_snapshot_complet(snapshot_path)
+        par_id = {}
+        if snapshot:
+            etat = corr.construire_etat(snapshot["fiches"], personnes, table)
+            par_id = {
+                int(e["personne_id"]): e for e in etat["entrees"]
+            }
+        comptes = []
+        for personne in personnes:
+            pid = int(personne["id"])
+            entree = par_id.get(pid) or {}
+            statut = str(entree.get("statut") or "sans_fiche")
+            fiche = entree.get("fiche")
+            if not fiche:
+                candidats = entree.get("candidats") or []
+                if len(candidats) == 1:
+                    fiche = candidats[0]
+            comptes.append({
+                "id": pid,
+                "nom": personne.get("nom") or "",
+                "prenom": personne.get("prenom") or "",
+                "categorie": personne.get("categorie") or "",
+                "classe": personne.get("classe") or "",
+                "actif": bool(personne.get("actif")),
+                "situation": statut,
+                "fiche_archivee": bool(
+                    fiche and str(fiche.get("statut") or "") == "archive"
+                ),
+            })
+        return jsonify({
+            "success": True,
+            "comptes": comptes,
+            "snapshot_present": bool(snapshot),
+        })
+    except Exception:
+        logger.exception("Lecture des comptes pour les règles de tri impossible")
+        return _erreur("Lecture des comptes impossible.", 500)
 
 
 @bp.route("/api/correspondance-annuaire/annuaire", methods=["GET"])

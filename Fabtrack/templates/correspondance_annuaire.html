@@ -9,6 +9,7 @@
 .corr-ligne-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 .corr-candidat { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .25rem; }
 .corr-table td { vertical-align: middle; }
+.corr-regle-tri { line-height: 1.25; }
 .corr-filtre.active { background: #0E7C5A; color: #fff; }
 </style>
 
@@ -273,7 +274,12 @@
                 '<td class="fw-semibold">' + typeLocal + ' #' + echapper(e.id_local) + '</td>' +
                 '<td>' + role + '</td>' +
                 '<td>' + badgeStatut(e) + '</td>' +
-                '<td>' + echapper(e.libelle || '') + '</td>' +
+                '<td>' + echapper(e.libelle || '') +
+                    (e.classement && e.classement.regle_nom
+                        ? '<div class="small text-muted corr-regle-tri" title="Règle de tri appliquée">⚖️ Règle : ' +
+                          echapper(e.classement.regle_nom) +
+                          (e.classement.action_libelle ? ' — ' + echapper(e.classement.action_libelle) : '') + '</div>'
+                        : '') + '</td>' +
                 '<td>' + cellulesFiche(e) + '</td>' +
                 '<td class="small text-muted">' + (e.statut === 'non_rattache' && e.motif ? echapper(e.motif === 'nom_incomplet' ? 'Nom incomplet' : 'Absent de l\'Annuaire') : '') + '</td>' +
                 '</tr>';

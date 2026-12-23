@@ -1,0 +1,326 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Règles de tri{% endblock %}
+{% block heading %}Règles de tri{% endblock %}
+{% block lede %}Des règles simples, dans l'ordre : si les conditions sont toutes vraies, l'action s'applique. Les règles sont livrées <strong>désactivées</strong> : rien ne change sur les comptes tant que vous ne les activez pas et que vous ne cliquez pas « Appliquer ». Aucune action ne crée ni ne modifie un lien de correspondance.{% endblock %}
+
+{% block content %}
+<div class="ann-tri-layout">
+  <section class="lz-admin-block ann-block">
+    <div class="ann-toolbar">
+      <div class="ann-counts">
+        <span class="ann-chip"><strong>{{ apercu.nb_regles }}</strong> règles</span>
+        <span class="ann-chip ann-chip--actif"><strong>{{ apercu.nb_actives }}</strong> active{{ 's' if apercu.nb_actives > 1 else '' }}</span>
+        <span class="ann-chip">{{ apercu.nb_fiches }} fiche{{ 's' if apercu.nb_fiches > 1 else '' }} Annuaire</span>
+        <span class="ann-chip">{{ apercu.nb_pretgo }} compte{{ 's' if apercu.nb_pretgo > 1 else '' }} PretGo</span>
+      </div>
+      <div class="ann-actions">
+        <form method="get" action="{{ url_for('annuaire.regles_tri') }}">
+          <input type="hidden" name="apercu" value="1">
+          <button class="btn btn-sm btn-primary" type="submit">
+            <i class="bi bi-play-circle" aria-hidden="true"></i>
+            Tester sur les données actuelles
+          </button>
+        </form>
+        <form method="post" action="{{ url_for('annuaire.regles_tri') }}"
+              data-tri-appliquer
+              data-nb-comptes="{{ apercu.actif.total|default(0) }}"
+              data-nb-actives="{{ apercu.nb_actives }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="appliquer">
+          <button class="btn btn-sm btn-danger" type="submit"
+                  {% if not apercu.nb_actives %}disabled{% endif %}
+                  title="{% if apercu.nb_actives %}Appliquer les règles actives{% else %}Activez au moins une règle pour appliquer{% endif %}">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            Appliquer
+          </button>
+        </form>
+      </div>
+    </div>
+
+    {% if apercu.avertissement %}
+    <div class="ann-alert ann-alert--warning" role="status">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      <div><strong>Lecture partielle :</strong> {{ apercu.avertissement }}</div>
+    </div>
+    {% endif %}
+
+    <p class="ann-note">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <strong>Vocabulaire fermé :</strong> pour les noms et prénoms, les accents, la casse et les caractères spéciaux sont ignorés (règle R1) ; les motifs techniques (<code>*</code>, <code>_</code>, <code>#</code>, <code>_10</code>, <code>S0</code>) sont reconnus tels quels. Plusieurs conditions se combinent en <strong>ET</strong> ; une règle n'a qu'<strong>une seule action</strong>. La première règle active qui correspond classe le compte ; une règle désactivée n'a aucun effet.
+    </p>
+  </section>
+
+  <section class="lz-admin-block ann-block" id="ann-tri-liste">
+    <h2 class="lz-admin-title">Règles dans l'ordre d'application</h2>
+    {% if regles %}
+    <div class="ann-tri-rules">
+      {% for regle in regles %}
+      <article class="ann-tri-rule {% if regle.actif %}is-active{% else %}is-inactive{% endif %}"
+               data-tri-regle="{{ regle.id }}">
+        <div class="ann-tri-rule-head">
+          <span class="ann-tri-order" title="Position dans l'ordre d'application">#{{ loop.index }}</span>
+          <div class="ann-tri-rule-title">
+            <h3>{{ regle.nom }}</h3>
+            <div class="ann-tri-meta">
+              {% if regle.actif %}
+              <span class="ann-badge ann-badge--actif">Active</span>
+              {% else %}
+              <span class="ann-badge ann-badge--archive">Inactive</span>
+              {% endif %}
+              <span class="ann-tri-action"><span aria-hidden="true">{{ regle.action_icone }}</span> {{ regle.action_court }}</span>
+              <span class="ann-tri-date">Ajoutée le {{ regle.cree_le[:10] if regle.cree_le else '—' }}</span>
+            </div>
+          </div>
+          <div class="ann-tri-rule-count" title="Comptes correspondant aux conditions aujourd'hui">
+            <strong>{{ regle.comptes_concernes }}</strong>
+            <span>compte{{ 's' if regle.comptes_concernes > 1 else '' }} concerné{{ 's' if regle.comptes_concernes > 1 else '' }}</span>
+          </div>
+        </div>
+
+        <div class="ann-tri-conditions">
+          <span class="ann-tri-si">SI</span>
+          <ul>
+            {% for condition in regle.conditions_detail %}
+            <li>
+              <span class="ann-tri-portee" title="Champ sur lequel porte cette condition">Porte sur : {{ condition.portee }}</span>
+              <span>{{ condition.libelle }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+          <span class="ann-tri-alors">ALORS</span>
+          <span class="ann-tri-alors-action">{{ regle.action_libelle }}</span>
+        </div>
+
+        <div class="ann-tri-rule-actions">
+          <form method="post" action="{{ url_for('annuaire.regles_tri') }}" class="d-inline">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="monter">
+            <input type="hidden" name="regle_id" value="{{ regle.id }}">
+            <button class="btn btn-sm btn-outline-secondary" type="submit"
+                    {% if loop.first %}disabled{% endif %}
+                    title="Monter la règle" aria-label="Monter la règle {{ regle.nom }}">
+              <i class="bi bi-arrow-up" aria-hidden="true"></i>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('annuaire.regles_tri') }}" class="d-inline">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="descendre">
+            <input type="hidden" name="regle_id" value="{{ regle.id }}">
+            <button class="btn btn-sm btn-outline-secondary" type="submit"
+                    {% if loop.last %}disabled{% endif %}
+                    title="Descendre la règle" aria-label="Descendre la règle {{ regle.nom }}">
+              <i class="bi bi-arrow-down" aria-hidden="true"></i>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('annuaire.regles_tri') }}" class="d-inline">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="basculer">
+            <input type="hidden" name="regle_id" value="{{ regle.id }}">
+            <button class="btn btn-sm {{ 'btn-outline-warning' if regle.actif else 'btn-outline-success' }}" type="submit">
+              <i class="bi {{ 'bi-pause-circle' if regle.actif else 'bi-play-circle' }}" aria-hidden="true"></i>
+              {{ 'Désactiver' if regle.actif else 'Activer' }}
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('annuaire.regles_tri') }}" class="d-inline"
+                data-tri-supprimer data-nom-regle="{{ regle.nom }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="supprimer">
+            <input type="hidden" name="regle_id" value="{{ regle.id }}">
+            <button class="btn btn-sm btn-outline-danger" type="submit">
+              <i class="bi bi-trash" aria-hidden="true"></i> Supprimer
+            </button>
+          </form>
+        </div>
+
+        <details class="ann-tri-edit">
+          <summary class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-pencil" aria-hidden="true"></i> Modifier la règle
+          </summary>
+          <form method="post" action="{{ url_for('annuaire.regles_tri') }}"
+                class="ann-tri-form" data-tri-form>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="modifier">
+            <input type="hidden" name="regle_id" value="{{ regle.id }}">
+            <div class="lz-field">
+              <label for="tri-nom-{{ regle.id }}">Nom de la règle <span class="ann-required">*</span></label>
+              <input id="tri-nom-{{ regle.id }}" name="nom" type="text" maxlength="120"
+                     value="{{ regle.nom }}" required autocomplete="off">
+            </div>
+            <fieldset class="ann-tri-fieldset">
+              <legend>Conditions (toutes doivent être vraies — ET)</legend>
+              <div class="ann-tri-cond-rows" data-tri-rows>
+                {% for condition in regle.conditions %}
+                <div class="ann-tri-cond-row" data-tri-row>
+                  <select name="cond_champ" data-tri-champ aria-label="Champ de la condition">
+                    {% for code in condition_order %}
+                    <option value="{{ code }}" {% if condition.champ == code %}selected{% endif %}>{{ conditions_vocab[code].libelle }}</option>
+                    {% endfor %}
+                  </select>
+                  <select name="cond_operateur" data-tri-operateur aria-label="Opérateur">
+                    {% for code in conditions_vocab.get(condition.champ, {}).get('operateurs', ['est']) %}
+                    <option value="{{ code }}" {% if condition.operateur == code %}selected{% endif %}>{{ operateurs_libelles.get(code, code) }}</option>
+                    {% endfor %}
+                  </select>
+                  <input name="cond_valeur" type="text" maxlength="120" value="{{ condition.valeur }}"
+                         data-tri-valeur placeholder="Valeur" aria-label="Valeur de la condition">
+                  <span class="ann-tri-portee" data-tri-portee>Porte sur : {{ conditions_vocab.get(condition.champ, {}).get('portee', '') }}</span>
+                  <button type="button" class="btn btn-sm btn-outline-danger" data-tri-retirer
+                          title="Retirer cette condition" aria-label="Retirer cette condition">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                </div>
+                {% endfor %}
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-tri-ajouter>
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Ajouter une condition
+              </button>
+            </fieldset>
+            <div class="lz-field">
+              <label for="tri-action-{{ regle.id }}">Action (une seule) <span class="ann-required">*</span></label>
+              <select id="tri-action-{{ regle.id }}" name="action_regle" required>
+                {% for code, definition in actions.items() %}
+                <option value="{{ code }}" {% if regle.action == code %}selected{% endif %}>{{ definition.icone }} {{ definition.libelle }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button class="btn btn-sm btn-primary" type="submit">
+              <i class="bi bi-check2" aria-hidden="true"></i> Enregistrer la règle
+            </button>
+          </form>
+        </details>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="ann-empty">
+      <i class="bi bi-funnel" aria-hidden="true"></i>
+      <strong>Aucune règle de tri.</strong> Créez une règle ci-dessous : elle sera désactivée par défaut.
+    </p>
+    {% endif %}
+  </section>
+
+  <section class="lz-admin-block ann-block" id="ann-tri-nouvelle">
+    <h2 class="lz-admin-title">Créer une règle</h2>
+    <form method="post" action="{{ url_for('annuaire.regles_tri') }}"
+          class="ann-tri-form ann-tri-form--new" data-tri-form>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="creer">
+      <div class="lz-field">
+        <label for="tri-nouveau-nom">Nom de la règle <span class="ann-required">*</span></label>
+        <input id="tri-nouveau-nom" name="nom" type="text" maxlength="120" required
+               placeholder="ex. Comptes de service — EXAMEN" autocomplete="off">
+      </div>
+      <fieldset class="ann-tri-fieldset">
+        <legend>Conditions (toutes doivent être vraies — ET)</legend>
+        <div class="ann-tri-cond-rows" data-tri-rows>
+          <div class="ann-tri-cond-row" data-tri-row>
+            <select name="cond_champ" data-tri-champ aria-label="Champ de la condition">
+              {% for code in condition_order %}
+              <option value="{{ code }}" {% if code == 'nom' %}selected{% endif %}>{{ conditions_vocab[code].libelle }}</option>
+              {% endfor %}
+            </select>
+            <select name="cond_operateur" data-tri-operateur aria-label="Opérateur">
+              <option value="contient">contient</option>
+            </select>
+            <input name="cond_valeur" type="text" maxlength="120" value=""
+                   data-tri-valeur placeholder="Valeur" aria-label="Valeur de la condition">
+            <span class="ann-tri-portee" data-tri-portee>Porte sur : Nom</span>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-tri-retirer
+                    title="Retirer cette condition" aria-label="Retirer cette condition">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-tri-ajouter>
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Ajouter une condition
+        </button>
+      </fieldset>
+      <div class="lz-field">
+        <label for="tri-nouvelle-action">Action (une seule) <span class="ann-required">*</span></label>
+        <select id="tri-nouvelle-action" name="action_regle" required>
+          {% for code, definition in actions.items() %}
+          <option value="{{ code }}">{{ definition.icone }} {{ definition.libelle }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <p class="ann-hint">La nouvelle règle est ajoutée à la fin, désactivée. Vous pourrez la réordonner, l'activer ou la tester avant toute application.</p>
+      <button class="btn btn-sm btn-primary" type="submit">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Créer la règle (désactivée)
+      </button>
+    </form>
+  </section>
+
+  {% if montrer_apercu %}
+  <section class="lz-admin-block ann-block" id="ann-tri-apercu">
+    <div class="ann-tri-apercu-head">
+      <h2 class="lz-admin-title">Aperçu sur les données actuelles</h2>
+      <span class="ann-badge ann-badge--inchange">Lecture seule — rien n'a été écrit</span>
+    </div>
+
+    <div class="ann-tri-apercu-block">
+      <h3>Si vous cliquez « Appliquer » maintenant</h3>
+      {% if apercu.nb_actives %}
+      <div class="ann-tri-summary">
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('classer_a_part', 0) }}</span><span>classé{{ 's' if apercu.actif.compteurs.get('classer_a_part', 0) > 1 else '' }} à part (test/service)</span></div>
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('copie_secondaire', 0) }}</span><span>copie{{ 's' if apercu.actif.compteurs.get('copie_secondaire', 0) > 1 else '' }} secondaire{{ 's' if apercu.actif.compteurs.get('copie_secondaire', 0) > 1 else '' }}</span></div>
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('ignorer', 0) }}</span><span>ignoré{{ 's' if apercu.actif.compteurs.get('ignorer', 0) > 1 else '' }}</span></div>
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('proposer_a_confirmer', 0) }}</span><span>proposé{{ 's' if apercu.actif.compteurs.get('proposer_a_confirmer', 0) > 1 else '' }} à confirmer</span></div>
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('interdire_lien_auto', 0) }}</span><span>lien automatique interdit</span></div>
+        <div><span class="ann-tri-num">{{ apercu.actif.compteurs.get('a_rattacher', 0) }}</span><span>à rattacher</span></div>
+      </div>
+      <p><strong>{{ apercu.actif.total }} compte{{ 's' if apercu.actif.total > 1 else '' }} seraient classés</strong> par {{ apercu.nb_actives }} règle{{ 's' if apercu.nb_actives > 1 else '' }} active{{ 's' if apercu.nb_actives > 1 else '' }}. Aucun lien ne serait créé ni modifié.</p>
+      {% else %}
+      <p class="ann-note"><i class="bi bi-info-circle" aria-hidden="true"></i> <strong>Aucune règle active :</strong> « Appliquer » ne modifierait rien. Activez les règles validées, puis relancez l'aperçu.</p>
+      {% endif %}
+    </div>
+
+    <div class="ann-tri-apercu-block">
+      <h3>Simulation de toutes les règles (y compris inactives), dans l'ordre</h3>
+      <p class="ann-muted">Pour vous aider à valider la liste avant toute activation : chaque règle est simulée comme si elle était active, dans l'ordre. Rien n'est enregistré.</p>
+      <div class="ann-tri-summary">
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('classer_a_part', 0) }}</span><span>classé{{ 's' if apercu.simulation.compteurs.get('classer_a_part', 0) > 1 else '' }} à part</span></div>
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('copie_secondaire', 0) }}</span><span>copie{{ 's' if apercu.simulation.compteurs.get('copie_secondaire', 0) > 1 else '' }} secondaire{{ 's' if apercu.simulation.compteurs.get('copie_secondaire', 0) > 1 else '' }}</span></div>
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('ignorer', 0) }}</span><span>ignoré{{ 's' if apercu.simulation.compteurs.get('ignorer', 0) > 1 else '' }}</span></div>
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('proposer_a_confirmer', 0) }}</span><span>proposé{{ 's' if apercu.simulation.compteurs.get('proposer_a_confirmer', 0) > 1 else '' }} à confirmer</span></div>
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('interdire_lien_auto', 0) }}</span><span>lien automatique interdit</span></div>
+        <div><span class="ann-tri-num">{{ apercu.simulation.compteurs.get('a_rattacher', 0) }}</span><span>à rattacher</span></div>
+      </div>
+      {% for bloc in apercu.details %}
+      <details class="ann-tri-apercu-regle" {% if bloc.nb and bloc.nb <= 15 %}open{% endif %}>
+        <summary>
+          <strong>#{{ loop.index }} {{ bloc.regle.nom }}</strong>
+          <span class="ann-badge {{ 'ann-badge--actif' if bloc.regle.actif else 'ann-badge--archive' }}">{{ 'Active' if bloc.regle.actif else 'Inactive' }}</span>
+          <span class="ann-tri-action">{{ bloc.regle.action_icone }} {{ bloc.regle.action_court }}</span>
+          <span class="ann-muted">— {{ bloc.nb }} compte{{ 's' if bloc.nb > 1 else '' }} touché{{ 's' if bloc.nb > 1 else '' }}</span>
+        </summary>
+        {% if bloc.comptes %}
+        <ul class="ann-tri-touches">
+          {% for compte in bloc.comptes %}
+          <li>
+            <span class="ann-tri-source">{{ compte.source }}</span>
+            <strong>{{ compte.affiche or '—' }}</strong>
+            <code>{{ compte.cible_id }}</code>
+            {% if compte.source == 'PretGo' and compte.situation == 'candidat_unique' %}<span class="ann-sub">1 candidat</span>{% endif %}
+            {% if compte.source == 'PretGo' and compte.situation == 'plusieurs_candidats' %}<span class="ann-sub">plusieurs candidats</span>{% endif %}
+            {% if compte.source == 'PretGo' and compte.situation == 'aucun_candidat' %}<span class="ann-sub">aucun candidat</span>{% endif %}
+            {% if compte.archive %}<span class="ann-sub">archivée</span>{% endif %}
+            {% if compte.actif == false %}<span class="ann-sub">inactif</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="ann-muted ann-tri-vide">Aucun compte touché.</p>
+        {% endif %}
+      </details>
+      {% endfor %}
+    </div>
+
+    <p class="ann-note">
+      <i class="bi bi-shield-check" aria-hidden="true"></i>
+      Aucune donnée n'a été écrite par cet aperçu. Le bouton « Appliquer » est séparé et demande une confirmation avant d'enregistrer les classements des règles actives, sans jamais créer ni modifier de lien.
+    </p>
+  </section>
+  {% endif %}
+</div>
+<script type="application/json" id="ann-tri-config">{{ tri_config|tojson }}</script>
+{% endblock %}

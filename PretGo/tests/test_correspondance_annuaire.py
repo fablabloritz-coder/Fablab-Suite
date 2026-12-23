@@ -1254,6 +1254,72 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
                       historique)
 
+    def test_classements_regles_tri_affiches_et_endpoint_inter_apps(self):
+        self._charger_snapshot()
+        corr.reinitialiser_cache_classements()
+        classements = {
+            f"pretgo:{self.ids['alpha']}": {
+                "regle_id": 4, "regle_nom": "Règle test Alpha",
+                "action": "a_rattacher", "action_libelle": "À rattacher",
+            },
+            "fiche:h-0012": {
+                "regle_id": 1, "regle_nom": "Règle préfixe",
+                "action": "copie_secondaire", "action_libelle": "Copie secondaire",
+            },
+        }
+        with patch.object(corr, "recuperer_classements_fabhome",
+                          return_value=classements):
+            etat = self.client.get(
+                "/api/correspondance-annuaire/etat"
+            ).get_json()["data"]
+            alpha = self._entree(etat, "alpha")
+            self.assertEqual(alpha["classement"]["regle_nom"], "Règle test Alpha")
+            self.assertEqual(alpha["classement"]["action"], "a_rattacher")
+            self.assertEqual(alpha["indicateur"]["regle_nom"], "Règle test Alpha")
+            self.assertIn("Règle : Règle test Alpha", alpha["indicateur"]["titre"])
+            zeta = self._entree(etat, "zeta")
+            self.assertEqual(zeta["annuaire_id"], "h-0012")
+            self.assertEqual(zeta["classement"]["regle_nom"], "Règle préfixe")
+
+            personnes = self.client.get("/personnes").get_data(as_text=True)
+            self.assertIn('data-regle="Règle test Alpha"', personnes)
+            self.assertIn("fs-rattachement-regle", personnes)
+            self.assertIn("⚖️", personnes)
+            fiche = self.client.get(
+                f"/personnes/modifier/{self.ids['alpha']}"
+            ).get_data(as_text=True)
+            self.assertIn("Règle : Règle test Alpha", fiche)
+            page = self.client.get("/correspondance-annuaire").get_data(as_text=True)
+            self.assertIn("corr-regle-tri", page)
+            self.assertIn("⚖️ Règle :", page)
+
+        # Endpoint inter-apps en lecture seule : jeton obligatoire, champs limités.
+        env = {"PRETGO_API_TOKEN": "jeton-inter-apps"}
+        with patch.dict(os.environ, env):
+            self.assertEqual(
+                self.client.get("/api/fabsuite/comptes-annuaire").status_code,
+                401,
+            )
+            refus = self.client.get(
+                "/api/fabsuite/comptes-annuaire",
+                headers={"X-FabSuite-Token": "mauvais"},
+            )
+            self.assertEqual(refus.status_code, 401)
+            reponse = self.client.get(
+                "/api/fabsuite/comptes-annuaire",
+                headers={"X-FabSuite-Token": "jeton-inter-apps"},
+            )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        data = reponse.get_json()
+        self.assertTrue(data["snapshot_present"])
+        un = next(c for c in data["comptes"] if c["id"] == self.ids["alpha"])
+        self.assertEqual(set(un), {
+            "id", "nom", "prenom", "categorie", "classe", "actif",
+            "situation", "fiche_archivee",
+        })
+        self.assertNotIn("pronote_id", json.dumps(data))
+        self.assertNotIn("date_naissance", json.dumps(data))
+
     def test_confirmer_liens_surs_respecte_filtre_actifs(self):
         self._ajouter("inactif_sur", "Unique", "Inactif", "personnel", actif=0)
         fiches = [{

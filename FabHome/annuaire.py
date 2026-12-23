@@ -1893,7 +1893,19 @@ def get_humains_for_apps():
     """
     conn = models.get_db()
     try:
-        return [dict(r) for r in conn.execute(
+        lignes = [dict(r) for r in conn.execute(
             _HUMAN_SELECT + 'ORDER BY h.id').fetchall()]
+        try:
+            import annuaire_tri
+            classements = annuaire_tri.classements_pour_fiches(conn=conn)
+        except Exception:
+            classements = {}
+        for ligne in lignes:
+            classement = classements.get(ligne.get('id')) or {}
+            ligne['tri_action'] = classement.get('action', '')
+            ligne['tri_action_libelle'] = classement.get('action_court', '')
+            ligne['tri_regle_id'] = classement.get('regle_id')
+            ligne['tri_regle_nom'] = classement.get('regle_nom', '')
+        return lignes
     finally:
         conn.close()

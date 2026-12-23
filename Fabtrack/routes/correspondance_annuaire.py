@@ -47,6 +47,10 @@ def _detail_fiche(fiche):
         "annee_naissance": fiche.get("annee_naissance") or "",
         "date_renseignee": bool(fiche.get("date_renseignee")),
         "libelle": corr.decrire_candidat(fiche),
+        "tri_action": fiche.get("tri_action") or "",
+        "tri_action_libelle": fiche.get("tri_action_libelle") or "",
+        "tri_regle_id": fiche.get("tri_regle_id"),
+        "tri_regle_nom": fiche.get("tri_regle_nom") or "",
     }
 
 
@@ -61,6 +65,22 @@ def _serialiser_entree(entree, fiches_par_id):
         _detail_fiche(fiches_par_id[annuaire_id])
         if annuaire_id and annuaire_id in fiches_par_id else None
     )
+    classement = None
+    candidates_classement = []
+    if fiche and fiche.get("tri_regle_nom"):
+        candidates_classement.append(fiche)
+    for candidat in candidats:
+        if candidat.get("tri_regle_nom"):
+            candidates_classement.append(candidat)
+            break
+    if candidates_classement:
+        source_cl = candidates_classement[0]
+        classement = {
+            "regle_id": source_cl.get("tri_regle_id"),
+            "regle_nom": source_cl.get("tri_regle_nom") or "",
+            "action": source_cl.get("tri_action") or "",
+            "action_libelle": source_cl.get("tri_action_libelle") or "",
+        }
     return {
         "cle": entree.get("cle"),
         "type_local": entree.get("type_local"),
@@ -77,6 +97,7 @@ def _serialiser_entree(entree, fiches_par_id):
         "source_nom": entree.get("source_nom") or "",
         "libelle": corr.decrire_cas(entree, fiches_par_id),
         "candidats_details": candidats,
+        "classement": classement,
     }
 
 

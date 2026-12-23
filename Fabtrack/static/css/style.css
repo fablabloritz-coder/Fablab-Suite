@@ -1346,3 +1346,5 @@ main.ft-contenu {
         font-size: 0.72rem;
     }
 }
+
+.fs-rattachement-regle { margin-left: .25rem; font-size: .82em; opacity: .85; }

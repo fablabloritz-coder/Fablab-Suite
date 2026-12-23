@@ -16,6 +16,8 @@
 .corr-badge-ambigu { background: #b45309; color: #fff; }
 .corr-badge-rattacher { background: #fde68a; color: #5b3a00; }
 .corr-nom-local { font-size: .8rem; color: var(--bs-secondary-color, #6c757d); }
+.corr-regle-tri { line-height: 1.25; }
+.fs-rattachement-regle { margin-left: .25rem; font-size: .82em; opacity: .85; }
 .corr-toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .corr-toolbar .form-control { min-height: 38px; max-width: 320px; }
 .corr-table code { font-size: .82em; }
@@ -485,6 +487,11 @@
                 (e.actif ? '' : ' · <span class="badge bg-secondary">inactif</span>') + '</div>';
             if (e.statut === 'sans_fiche' && !e.laisse_tel_quel) {
                 personne += '<div class="mt-1"><span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span></div>';
+            }
+            if (e.classement && e.classement.regle_nom) {
+                personne += '<div class="small text-muted mt-1 corr-regle-tri" title="Règle de tri appliquée">⚖️ Règle : ' +
+                    echapper(e.classement.regle_nom) +
+                    (e.classement.action_libelle ? ' — ' + echapper(e.classement.action_libelle) : '') + '</div>';
             }
             var selectionnee = personneSelectionnee &&
                 String(e.personne_id) === String(personneSelectionnee);

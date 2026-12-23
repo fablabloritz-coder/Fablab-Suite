@@ -840,6 +840,51 @@ class CorrespondanceApiTests(unittest.TestCase):
         gamma = [e for e in donnees["entrees"] if e["cle"] == f"referent:{self.ref_gamma}"][0]
         self.assertEqual(gamma["annuaire_id"], "h-0004")
 
+    def test_classements_regles_tri_exposes_et_pastille(self):
+        fiches = []
+        for fiche in FICHES:
+            copie = dict(fiche)
+            if copie["id"] == "h-0001":
+                copie.update({
+                    "tri_action": "a_rattacher",
+                    "tri_action_libelle": "À rattacher",
+                    "tri_regle_id": 12,
+                    "tri_regle_nom": "Règle test Alpha",
+                })
+            fiches.append(copie)
+        reponse = self.client.post(
+            "/api/correspondance-annuaire/snapshot",
+            json={"nom_fichier": "annuaire.json",
+                  "contenu": json.dumps({"humains": fiches})},
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        data = reponse.get_json()["data"]
+        alpha = next(e for e in data["entrees"]
+                     if e["cle"] == f"referent:{self.ref_alpha}")
+        self.assertEqual(alpha["classement"]["regle_nom"], "Règle test Alpha")
+        self.assertEqual(alpha["classement"]["action"], "a_rattacher")
+        self.assertEqual(alpha["classement"]["action_libelle"], "À rattacher")
+        self.assertEqual(alpha["candidats_details"][0]["tri_regle_nom"],
+                         "Règle test Alpha")
+
+        with patch.object(
+            correspondance_annuaire, "adresse_fabhome",
+            return_value="http://fabhome.test:3101",
+        ):
+            reference = self.client.get("/api/reference").get_json()
+        refs = {r["nom"]: r["rattachement"] for r in reference["referents"]}
+        alpha_ref = refs["Test Alpha"]
+        self.assertEqual(alpha_ref["regle_nom"], "Règle test Alpha")
+        self.assertEqual(alpha_ref["regle_action"], "a_rattacher")
+        self.assertIn("Règle : Règle test Alpha", alpha_ref["titre"])
+        page = self.client.get("/correspondance-annuaire").get_data(as_text=True)
+        self.assertIn("corr-regle-tri", page)
+        self.assertIn("⚖️ Règle :", page)
+        parametres = self.client.get("/parametres").get_data(as_text=True)
+        self.assertIn("fs-rattachement-regle", parametres)
+        self.assertIn("Classé par la règle", parametres)
+
     def test_table_corrompue_se_regenere_depuis_l_ecran(self):
         self._charger_snapshot()
         table_path = Path(self._tmpdir) / correspondance_annuaire.TABLE_FILENAME
