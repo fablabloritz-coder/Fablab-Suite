@@ -4,17 +4,6 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
-## 2026-12-23 — FabTrack : liste « + ajouter un préparateur » au-dessus de la page et tout l'Annuaire
-
-**Fait**
-- Empilement : la liste de suggestions est déplacée dans `<body>` et positionnée en `position: fixed` avec `z-index: 2000` (`ftPlacerSuggestions` dans `base.html`), sur la saisie et dans la modal de mission. Elle échappe au `transform` de survol des cartes, au cadre et au défilement de la modal, et reste au-dessus du bloc « Type d'activité » et du pied de la modal.
-- Contenu : nouveau choix `choix_personnes_supplementaires()` (toutes les fiches actives de l'Annuaire hors comptes génériques : élèves, enseignants, personnels, préparateurs), exposé dans `active_user_context.personnes_supplementaires` et utilisé uniquement par « + ajouter un préparateur » sur la saisie et les missions. La barre « Je suis… », le préparateur principal et le sélecteur provisoire restent sur la liste de rôle `preparateur`. Recherche par nom, classe et type conservée ; comptes génériques toujours exclus.
-- Fiche non préparateur : l'API `resoudre_supplementaires` accepte toute fiche active non générique ; la ligne de lien (`consommation_preparateurs` / `mission_preparateurs`) garde `fiche_id` `h-XXXX`, le nom figé et `preparateur_id` vide s'il n'y a pas de lien local, sans créer de fiche ni de préparateur local. Détail, liste et historique exposent le nom.
-- Documentation : section SSO de `Fabtrack/README.md` mise à jour.
-- Captures Playwright avant/après clair/sombre dans `docs/captures/fabtrack-preparateur-liste/` (8 images : saisie et modal de mission).
-
-**Prochaine action** : après fusion de la PR, déployer la bêta et vérifier la liste sur l'Annuaire réel (présence des élèves, enseignants, personnels et absence des comptes génériques).
-
 ## 2026-12-23 — FabHome : console Keycloak accessible depuis le menu « Connexion » déconnecté (PR #503)
 
 **Fait**

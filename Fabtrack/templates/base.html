@@ -377,10 +377,6 @@ const PERSONNES_CHOIX = (ACTIVE_USER_CONTEXT && Array.isArray(ACTIVE_USER_CONTEX
     ? ACTIVE_USER_CONTEXT.personnes : [];
 const COMPTOIR_CONTEXT = (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.comptoir)
     ? ACTIVE_USER_CONTEXT.comptoir : null;
-// Liste « + ajouter un préparateur » : tout l'Annuaire actif hors comptes
-// génériques (élèves, enseignants, personnels, préparateurs).
-const PERSONNES_SUPPLEMENTAIRES = (ACTIVE_USER_CONTEXT && Array.isArray(ACTIVE_USER_CONTEXT.personnes_supplementaires))
-    ? ACTIVE_USER_CONTEXT.personnes_supplementaires : PERSONNES_CHOIX;
 let CURRENT_USER = safeGetItem('fabtrack_user', '');
 let CURRENT_PERSON = { fiche_id: '', preparateur_id: '', nom: '', key: '' };
 
@@ -570,53 +566,6 @@ function populateUserSelect() {
 function normaliserRecherche(texte) {
     return String(texte || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
-
-// Place la liste de suggestions dans <body> en position fixed : elle échappe
-// au cadre, au défilement et au contexte d'empilement de la carte ou de la
-// modal, et reste au-dessus de tous les blocs suivants.
-function ftPlacerSuggestions(box, input) {
-    if (!box || !input) return;
-    if (box.parentElement !== document.body) document.body.appendChild(box);
-    const rect = input.getBoundingClientRect();
-    const marge = 8;
-    const largeur = Math.max(
-        220,
-        Math.min(Math.max(rect.width, 260), window.innerWidth - marge * 2)
-    );
-    const gauche = Math.max(
-        marge,
-        Math.min(rect.left, window.innerWidth - largeur - marge)
-    );
-    let top = rect.bottom + 4;
-    let maxHeight = Math.min(280, window.innerHeight - top - marge);
-    if (maxHeight < 140) {
-        const dessus = rect.top - 4 - marge;
-        if (dessus > maxHeight) {
-            maxHeight = Math.min(280, dessus);
-            top = Math.max(marge, rect.top - 4 - maxHeight);
-        }
-    }
-    box.style.position = 'fixed';
-    box.style.left = gauche + 'px';
-    box.style.top = top + 'px';
-    box.style.width = largeur + 'px';
-    box.style.right = 'auto';
-    box.style.maxHeight = Math.max(100, maxHeight) + 'px';
-    box.style.zIndex = '2000';
-    box.dataset.pourInput = input.id || '';
-}
-
-function ftRepositionnerSuggestions() {
-    document.querySelectorAll('.ft-prep-extra-suggestions').forEach(box => {
-        if (box.style.display === 'none') return;
-        const input = box.dataset.pourInput
-            ? document.getElementById(box.dataset.pourInput) : null;
-        if (input) ftPlacerSuggestions(box, input);
-    });
-}
-
-window.addEventListener('resize', ftRepositionnerSuggestions);
-window.addEventListener('scroll', ftRepositionnerSuggestions, true);
 
 function filtrerJeSuisBar() {
     const input = document.getElementById('jeSuisRecherche');

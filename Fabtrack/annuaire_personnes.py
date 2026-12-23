@@ -127,7 +127,7 @@ def _entree(fiche, preparateur_id="", preparateur_nom="") -> dict:
     }
 
 
-def _construire_fiches(humains, env=None, forcer=False, tous_types=False):
+def _construire_fiches(humains, env=None, forcer=False):
     candidates = []
     for fiche in humains or ():
         if not isinstance(fiche, dict):
@@ -139,7 +139,7 @@ def _construire_fiches(humains, env=None, forcer=False, tous_types=False):
         if statut != "actif":
             continue
         type_code = str(fiche.get("type_code") or "").strip().casefold()
-        if not tous_types and type_code not in ("preparateur", "préparateur"):
+        if type_code not in ("preparateur", "préparateur"):
             continue
         nom = str(fiche.get("nom") or "").strip()
         prenom = str(fiche.get("prenom") or "").strip()
@@ -185,7 +185,7 @@ def fiches_preparateurs(env=None, forcer=False, humains=None):
     env = os.environ if env is None else env
     base = corr.adresse_fabhome(env)
     jeton = str(env.get("PRETGO_API_TOKEN") or "").strip()
-    cle = ("preparateurs", str(models.DATA_DIR), base, jeton)
+    cle = (str(models.DATA_DIR), base, jeton)
     maintenant = time.monotonic()
     with _CACHE_LOCK:
         cache = _CACHE.get(cle)
@@ -196,40 +196,6 @@ def fiches_preparateurs(env=None, forcer=False, humains=None):
     if humains is None:
         return None
     fiches = _construire_fiches(humains, env=env, forcer=forcer)
-    with _CACHE_LOCK:
-        _CACHE[cle] = (maintenant, fiches)
-    return fiches
-
-
-def fiches_annuaire(env=None, forcer=False, humains=None):
-    """Toutes les fiches actives de l'Annuaire, hors comptes génériques.
-
-    Sert à la liste « + ajouter un préparateur » : élèves, enseignants,
-    personnels et préparateurs. Le lien local FabTrack est joint quand la
-    correspondance existante le donne ; sinon la fiche reste utilisable avec
-    son seul identifiant stable. Renvoie ``None`` si l'Annuaire est
-    injoignable.
-    """
-    if humains is not None:
-        return _construire_fiches(
-            humains, env=env, forcer=forcer, tous_types=True
-        )
-    env = os.environ if env is None else env
-    base = corr.adresse_fabhome(env)
-    jeton = str(env.get("PRETGO_API_TOKEN") or "").strip()
-    cle = ("annuaire", str(models.DATA_DIR), base, jeton)
-    maintenant = time.monotonic()
-    with _CACHE_LOCK:
-        cache = _CACHE.get(cle)
-        if not forcer and cache and maintenant - cache[0] < _CACHE_SECONDES:
-            return cache[1]
-
-    humains = utilisateur_actif.lire_humains_fabhome(env=env, forcer=forcer)
-    if humains is None:
-        return None
-    fiches = _construire_fiches(
-        humains, env=env, forcer=forcer, tous_types=True
-    )
     with _CACHE_LOCK:
         _CACHE[cle] = (maintenant, fiches)
     return fiches
@@ -288,8 +254,16 @@ def _choix_local(preparateur_id, nom):
     }
 
 
-def _choix_locaux(db=None):
-    """Repli : préparateurs locaux actifs non génériques."""
+def choix_personnes(db=None, env=None, forcer=False, humains=None):
+    """Liste unifiée pour les sélecteurs de personne.
+
+    Annuaire quand il répond (fiches non génériques uniquement), sinon repli
+    sur les préparateurs locaux actifs non génériques.
+    """
+    fiches = fiches_preparateurs(env=env, forcer=forcer, humains=humains)
+    if fiches is not None:
+        return fiches
+
     propre = db is None
     conn = models.get_db() if propre else db
     try:
@@ -311,34 +285,6 @@ def _choix_locaux(db=None):
         choix.append(_choix_local(identifiant, nom))
     choix.sort(key=lambda item: normaliser_texte(item["libelle"]))
     return choix
-
-
-def choix_personnes(db=None, env=None, forcer=False, humains=None):
-    """Liste unifiée pour les sélecteurs de personne.
-
-    Annuaire quand il répond (fiches de rôle Préparateur non génériques
-    uniquement), sinon repli sur les préparateurs locaux actifs non
-    génériques. La barre « Je suis… » et le préparateur principal utilisent
-    cette liste.
-    """
-    fiches = fiches_preparateurs(env=env, forcer=forcer, humains=humains)
-    if fiches is not None:
-        return fiches
-    return _choix_locaux(db)
-
-
-def choix_personnes_supplementaires(db=None, env=None, forcer=False,
-                                   humains=None):
-    """Liste du contrôle « + ajouter un préparateur » : tout l'Annuaire.
-
-    Toutes les fiches actives non génériques (élèves, enseignants,
-    personnels, préparateurs) quand l'Annuaire répond, sinon repli sur les
-    préparateurs locaux actifs non génériques.
-    """
-    fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
-    if fiches is not None:
-        return fiches
-    return _choix_locaux(db)
 
 
 def preparateur_local_pour_fiche(fiche):
@@ -398,17 +344,11 @@ def resoudre_choix(db=None, fiche_id="", preparateur_id="", env=None,
 
 def resoudre_supplementaires(valeurs, principal=None, db=None, env=None,
                              forcer=False, humains=None):
-    """Valide une liste de fiches supplémentaires, sans doublon ni le principal.
-
-    Accepte toutes les fiches actives de l'Annuaire hors comptes génériques.
-    Une fiche sans préparateur FabTrack relié reste valide : son identifiant
-    stable ``h-XXXX`` et son nom figé dans la ligne de lien suffisent, sans
-    créer de fiche ni de préparateur local inventé.
-    """
+    """Valide une liste de fiches supplémentaires, sans doublon ni le principal."""
     ids = personnes_extraites(valeurs)
     if not ids:
         return [], None
-    fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
+    fiches = fiches_preparateurs(env=env, forcer=forcer, humains=humains)
     if fiches is None:
         return None, "Annuaire indisponible pour vérifier les préparateurs"
     par_id = {f["fiche_id"]: f for f in fiches}
@@ -447,8 +387,6 @@ def presentations_choix(personnes):
             "initiales": p.get("initiales") or "",
             "couleur": p.get("couleur") or "",
             "classe": p.get("classe") or "",
-            "type_code": p.get("type_code") or "",
-            "type_libelle": p.get("type_libelle") or "",
         }
         for p in personnes or ()
     ]

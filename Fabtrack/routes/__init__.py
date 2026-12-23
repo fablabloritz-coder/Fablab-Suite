@@ -161,25 +161,9 @@ def register_blueprints(app):
                 contexte["personnes"] = annuaire_personnes.presentations_choix(
                     annuaire_personnes.choix_personnes()
                 )
-                # Liste du contrôle « + ajouter un préparateur » : tout
-                # l'Annuaire actif hors comptes génériques (élèves,
-                # enseignants, personnels, préparateurs). Injectée seulement
-                # sur la saisie et les missions pour ne pas alourdir les
-                # autres pages.
-                from flask import has_request_context, request
-                if (has_request_context()
-                        and request.endpoint in (
-                            "pages.index", "missions.missions_index"
-                        )):
-                    contexte["personnes_supplementaires"] = (
-                        annuaire_personnes.presentations_choix(
-                            annuaire_personnes.choix_personnes_supplementaires()
-                        )
-                    )
             except Exception:
                 logger.exception("Liste des personnes de l'Annuaire indisponible")
                 contexte["personnes"] = []
-                contexte["personnes_supplementaires"] = []
             try:
                 import poste_personne
                 comptoir = poste_personne.contexte_comptoir()

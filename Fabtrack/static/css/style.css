@@ -1433,16 +1433,13 @@ main.ft-contenu {
     position: relative;
 }
 
-/* La liste est déplacée dans <body> et positionnée en fixed par le JS
-   (ftPlacerSuggestions) : elle échappe au cadre, au défilement et au
-   contexte d'empilement de la carte ou de la modal, et passe au-dessus de
-   tous les blocs suivants. 2000 reste sous les toasts (9999). */
 .ft-prep-extra-suggestions {
-    position: fixed;
-    z-index: 2000;
+    position: absolute;
+    z-index: 30;
     left: 0;
-    top: 0;
-    max-height: 280px;
+    right: 0;
+    top: calc(100% + 4px);
+    max-height: 220px;
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--ft-border-clair);

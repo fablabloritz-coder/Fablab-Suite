@@ -153,7 +153,7 @@ function _escPrep(texte) {
 
 function fichesExtraDisponibles() {
     const vues = new Set();
-    return PERSONNES_SUPPLEMENTAIRES.filter(p => {
+    return PERSONNES_CHOIX.filter(p => {
         if (!p || !p.fiche_id) return false;
         if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) return false;
         if (vues.has(p.fiche_id)) return false;
@@ -205,27 +205,25 @@ function afficherSuggestionsExtra() {
     const requete = normaliserRecherche(input.value);
     const fiches = fichesExtraDisponibles().filter(p => {
         if (extraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return false;
-        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''} ${p.type_libelle || ''}`);
+        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''}`);
         return !requete || cle.includes(requete);
     }).slice(0, 30);
     if (!fiches.length) {
         box.innerHTML = '<div class="text-muted small px-2 py-1">Aucune fiche disponible.</div>';
-        ftPlacerSuggestions(box, input);
-        box.style.display = 'block';
+        box.style.display = '';
         return;
     }
     box.innerHTML = fiches.map(p => `
         <button type="button" class="ft-prep-extra-option" onclick="ajouterPreparateurExtra('${_escPrep(p.fiche_id)}')">
             <span class="ft-je-suis-avatar" style="background: ${_escPrep(p.couleur || '#0E7C5A')};">${_escPrep(p.initiales || '')}</span>
             <span>${_escPrep(p.nom)}</span>
-            ${(p.classe || p.type_libelle) ? `<small class="text-muted ms-auto">${_escPrep(p.classe || p.type_libelle)}</small>` : ''}
+            ${p.classe ? `<small class="text-muted ms-auto">${_escPrep(p.classe)}</small>` : ''}
         </button>`).join('');
-    ftPlacerSuggestions(box, input);
-    box.style.display = 'block';
+    box.style.display = '';
 }
 
 function ajouterPreparateurExtra(ficheId) {
-    const p = PERSONNES_SUPPLEMENTAIRES.find(x => String(x.fiche_id || '') === String(ficheId));
+    const p = PERSONNES_CHOIX.find(x => String(x.fiche_id || '') === String(ficheId));
     if (!p || !p.fiche_id) return;
     if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) {
         showToast('Cette personne est déjà le préparateur principal', 'info');
@@ -251,10 +249,7 @@ function initPreparateurExtraPicker() {
     input.addEventListener('focus', afficherSuggestionsExtra);
     input.addEventListener('input', afficherSuggestionsExtra);
     document.addEventListener('click', ev => {
-        if (!ev.target.closest('.ft-prep-extra-wrap')
-                && !ev.target.closest('.ft-prep-extra-suggestions')) {
-            masquerSuggestionsExtra();
-        }
+        if (!ev.target.closest('.ft-prep-extra-wrap')) masquerSuggestionsExtra();
     });
 }
 
