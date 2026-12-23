@@ -598,11 +598,33 @@ Keycloak ne répond pas (bandeau « Mode secours ») ; quand Keycloak répond, l
 page de connexion locale est masquée. La déconnexion ne renvoie vers FabDesk
 qu'en état `sso`.
 
-Quand le SSO est configuré, la vue Missions masque le sélecteur manuel de
-préparateur : c'est la session qui dit qui agit. Une nouvelle étape porte le nom
-lisible du compte Keycloak dans `auteur_nom`, avec `identite_cle` = `sub` et
-`identite_nom` = nom affiché. Les étapes antérieures gardent leurs valeurs et ne
-sont jamais réécrites. Sans SSO, le sélecteur reste visible et rien ne change.
+## Utilisateur actif et compte connecté
+
+Le sélecteur « Utilisateur actif » vient de la personne réellement connectée :
+compte Keycloak (SSO) ou compte admin local.
+
+- **Compte Keycloak relié à une fiche** : l'Annuaire FabHome est interrogé en
+  lecture seule (`/api/annuaire/humains`, jeton partagé) pour retrouver la fiche
+  active dont `keycloak_sub` est le `sub` du compte. Le préparateur FabTrack
+  relié à cette fiche par la correspondance (le même lien que les pastilles
+  ✅🟡❌) est imposé : nom et fiche affichés clairement, plus de choix libre. Les
+  saisies et les étapes de mission utilisent ce préparateur, et l'API refuse un
+  autre `preparateur_id` ou `auteur_id` envoyé par le client. La trace garde la
+  clé stable du compte (`identite_cle` = `sub`, `identite_nom` = nom affiché) en
+  plus de l'identifiant local du préparateur.
+- **Compte admin local partagé** (sans fiche dans l'Annuaire) ou **compte
+  Keycloak sans fiche / sans préparateur FabTrack relié** : aucune fiche n'est
+  inventée. Un bandeau « 🏷️ compte non rattaché à une fiche » s'affiche avec un
+  lien vers la page Correspondance, et le choix manuel reste disponible comme
+  secours provisoire (marqué « choix provisoire — non attribué à la personne
+  connectée »).
+- **Visiteur non connecté** : l'ancien sélecteur reste disponible.
+- **Missions** : quand le SSO est configuré, une étape portée par un compte relié
+  garde `identite_cle` = `sub` et reçoit l'identifiant du préparateur imposé
+  dans `auteur_id`. Sans fiche reliée, le choix manuel provisoire est accepté
+  s'il est fourni, sinon l'étape porte le nom affiché du compte. Les étapes et
+  saisies antérieures ne sont jamais réécrites.
+- Sans SSO, le sélecteur manuel reste visible comme avant.
 
 | Variable | Rôle |
 |---|---|

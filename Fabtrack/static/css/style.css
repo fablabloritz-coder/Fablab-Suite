@@ -1109,6 +1109,112 @@ main.ft-contenu {
     box-shadow: 0 0 0 3px rgba(14, 124, 90, 0.16);
 }
 
+/* Utilisateur actif imposé par le compte connecté (fiche Annuaire reliée). */
+.ft-utilisateur-fige {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--ft-text-muted);
+}
+
+.ft-utilisateur-nom {
+    font-size: 0.92rem;
+    color: var(--ft-text);
+}
+
+.ft-utilisateur-fiche {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.12);
+    color: var(--ft-primary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ft-utilisateur-fiche:hover,
+.ft-utilisateur-fiche:focus-visible {
+    text-decoration: underline;
+}
+
+/* Bandeau et choix provisoire quand le compte n'est relié à aucune fiche. */
+.ft-bandeau-rattachement {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    padding: 10px 14px;
+    border: 1px solid #fcd34d;
+    border-radius: 10px;
+    background: #fffbeb;
+    color: #78350f;
+    font-size: 0.82rem;
+}
+
+.ft-bandeau-rattachement-texte {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+
+.ft-bandeau-rattachement-detail {
+    color: #92400e;
+}
+
+.ft-bandeau-rattachement-lien {
+    color: #0E7C5A;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.ft-utilisateur-texte {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+}
+
+.ft-utilisateur--provisoire select {
+    border-style: dashed;
+    border-color: #b45309;
+}
+
+.ft-provisoire {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #92400e;
+}
+
+[data-bs-theme="dark"] .ft-bandeau-rattachement {
+    background: #3b2f12;
+    border-color: #a16207;
+    color: #fde68a;
+}
+
+[data-bs-theme="dark"] .ft-bandeau-rattachement-detail {
+    color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .ft-bandeau-rattachement-lien {
+    color: #8FD9B6;
+}
+
+[data-bs-theme="dark"] .ft-provisoire {
+    color: #fbbf24;
+}
+
+[data-bs-theme="dark"] .ft-utilisateur-fiche {
+    background: rgba(143, 217, 182, 0.16);
+    color: #a8e5c8;
+}
+
 /* ── Titres ──────────────────────────────────────────────── */
 .page-title {
     font-size: 26px;
@@ -1287,6 +1393,11 @@ main.ft-contenu {
 
     .ft-utilisateur {
         width: 100%;
+    }
+
+    .ft-utilisateur-texte {
+        align-items: flex-start;
+        text-align: left;
     }
 
     .ft-utilisateur select {

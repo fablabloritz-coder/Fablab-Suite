@@ -16,6 +16,7 @@ from fabsuite_core import oidc as oidc_core
 from fabsuite_core.auth import admin_required
 from fabsuite_core.poste import auteur_trace, require_poste_ou_admin
 from models import get_db
+import utilisateur_actif
 
 bp = Blueprint('missions', __name__, url_prefix='/missions')
 
@@ -1292,13 +1293,37 @@ def api_steps_create(mission_id):
         if not db.execute('SELECT id FROM missions WHERE id = ?', (mission_id,)).fetchone():
             return jsonify({'success': False, 'error': 'Mission non trouvée'}), 404
         trace = auteur_trace()
-        if oidc_core.configuration_depuis_env() is not None:
+        actif = utilisateur_actif.contexte_utilisateur_actif()
+        if actif.get('impose') and isinstance(actif.get('preparateur'), dict):
+            # Compte connecté relié à une fiche Annuaire : le préparateur relié
+            # à cette fiche signe l'étape ; la trace garde la clé du compte.
+            try:
+                auteur_id, auteur_nom, auteur_image = _resolve_step_author(
+                    db, actif['preparateur'].get('id')
+                )
+            except ValueError:
+                auteur_id, auteur_nom, auteur_image = (
+                    None, (trace.get('nom') or '').strip(), ''
+                )
+        elif oidc_core.configuration_depuis_env() is not None:
             # SSO configuré : la session dit qui agit (compte Keycloak ou
-            # personne déclarée sur un poste). Le choix manuel du préparateur
-            # n'est plus demandé ni utilisé.
+            # personne déclarée sur un poste). Sans fiche reliée, le choix
+            # manuel reste un secours provisoire accepté s'il est fourni.
             auteur_id = None
             auteur_nom = (trace.get('nom') or '').strip()
             auteur_image = ''
+            if (
+                actif.get('etat') == 'non_rattache'
+                and data.get('auteur_id') not in (None, '', 0, '0', False)
+            ):
+                try:
+                    auteur_id, auteur_nom, auteur_image = _resolve_step_author(
+                        db, data.get('auteur_id')
+                    )
+                except ValueError:
+                    auteur_id, auteur_nom, auteur_image = (
+                        None, (trace.get('nom') or '').strip(), ''
+                    )
         else:
             try:
                 auteur_id, auteur_nom, auteur_image = _resolve_step_author(db, data.get('auteur_id'))
