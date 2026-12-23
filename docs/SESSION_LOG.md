@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — Annuaire : moteur de règles de tri (écran Admin FabHome, aperçu seul, 14 règles désactivées)
+
+**Fait**
+- FabHome `annuaire_tri.py` (nouveau) : vocabulaire fermé de conditions en français simple (nom/prénom/nom ou prénom avec contient, commence par, est exactement ; compte actif ou non ; fiche archivée ; type élève/enseignant/personnel ; classe contient ; nom sans aucune lettre ; prénom vide ; situation de correspondance candidat unique / plusieurs candidats / aucun candidat) et six actions sans aucun lien automatique (classer à part, copie secondaire, ignorer, proposer à confirmer, interdire le lien automatique, marquer « à rattacher »). Conditions en ET, ordre d'application (première règle qui correspond gagne), R1 (lettres normalisées pour les valeurs ; motifs techniques `*`, `_`, `#`, `_10`, `S0` conservés). Évaluation pure, aperçu sans écriture, application séparée qui ne remplace que `annuaire_tri_classements`.
+- Tables `annuaire_regles_tri` et `annuaire_tri_classements` (migration `models.py`) ; liste initiale de **14 règles insérées désactivées** par marqueur `annuaire_meta.regles_tri_initialisees` (jamais réinsérées après suppression volontaire). Application refusée si PretGo est indisponible ou si aucune règle n'est active ; désactiver une règle retire ses classements ; supprimer une règle retire ses classements. Aucun lien de correspondance n'est créé ni modifié.
+- Écran Admin `GET/POST /annuaire/regles-tri` (réservé admin, CSRF) : liste ordonnée avec état actif/inactif, conditions et portée (Nom / Prénom / Nom et prénom / Compte / Fiche / Correspondance), action, date d'ajout, nombre de comptes concernés ; créer, modifier, monter/descendre, activer/désactiver, supprimer ; bouton « Tester sur les données actuelles » (`?apercu=1`) avec compteurs par action, simulation ordonnée de toutes les règles et liste des comptes touchés par règle ; bouton « Appliquer » séparé avec confirmation claire du nombre de comptes modifiés. Liens ajoutés dans la navigation Annuaire.
+- API `GET /api/annuaire/regles-tri/classements` (admin ou jeton inter-apps) ; `GET /api/annuaire/humains` enrichi de `tri_action`, `tri_action_libelle`, `tri_regle_id`, `tri_regle_nom`. Les snapshots PretGo et FabTrack conservent ces champs ; l'écran de correspondance affiche « ⚖️ Règle : … » et la pastille ajoute `⚖️` avec l'infobulle « Règle : … ».
+- Documentation : section 6 « Moteur de règles de tri » dans `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (vocabulaire, R1, aperçu/application, tableau des 14 règles et renvoi R7/R8/R11/R6) ; captures synthétiques clair/sombre dans `docs/captures/annuaire-regles-tri/` (écran règles, aperçu, correspondance PretGo et personnes avec règle).
+- Revue de code : application refusée sur lecture partielle, classements retirés à la désactivation, valeur courante conservée dans les listes déroulantes d'édition, R1 corrigé pour tirets/apostrophes/chiffres d'une valeur alphabétique, marqueur anti-réinsertion, code mort supprimé.
+
+**Vérifié**
+- Tests ciblés : FabHome `test_annuaire_regles_tri` 15 OK + `test_annuaire`, `test_access_policy`, `test_admin_writes` (88 OK au total) ; PretGo `tests.test_correspondance_annuaire` 37 OK (nouveau test classements affichés, pastille et endpoint jeton) ; FabTrack `test_correspondance_annuaire.py` 28 OK (nouveau test snapshot `tri_*`, `/api/reference` et pastille) ; `tests.test_annuaire_regles_doc` OK ; `py_compile`, `node --check`, `git diff --check` OK.
+- Captures Playwright synthétiques (noms `FICTIF …`, aucune donnée réelle) regardées en clair et en sombre : règles désactivées avec compteurs, aperçu sans écriture et liste des comptes touchés, correspondance PretGo avec « ⚖️ Règle : … », pastille avec `⚖️`. Aucune erreur JavaScript.
+
+- PR #494 ouverte sur `beta` (branche `feat/annuaire-regles-tri-beta`, commit `2cce616`) ; CI à vérifier avant fusion.
+
+**Non vérifié**
+- Les actions métier dans PretGo/FabTrack (ignorer, classer à part, interdire le lien automatique) ne changent pas encore les compteurs, les propositions ou les liens : cette mission livre le moteur, l'aperçu et l'affichage de la règle, sans écrire ni modifier les liens. Aucune règle n'a été activée ni appliquée sur les données de la bêta ; les compteurs réels seront relevés via l'aperçu après déploiement. Déploiement bêta et cinq ports à vérifier après fusion.
+
+**Prochaine action** : Steven valide la liste des 14 règles et les compteurs de l'aperçu, puis active seulement les règles retenues et clique sur « Appliquer » ; le branchement comportemental des actions dans les apps fera l'objet d'une mission dédiée.
+
 ## 2026-12-23 — Annuaire : filtre « comptes actifs seulement » et pastilles de rattachement
 
 **Fait**

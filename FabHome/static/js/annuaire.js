@@ -155,3 +155,154 @@
         }
     }
 })();
+
+// ── Règles de tri : constructeur de conditions (vocabulaire fermé) ──
+(function () {
+    'use strict';
+    var configNode = document.getElementById('ann-tri-config');
+    if (!configNode) return;
+    var config = {};
+    try { config = JSON.parse(configNode.textContent || '{}'); } catch (e) { return; }
+    var vocab = config.conditions || {};
+    var ops = config.operateurs || {};
+    var types = config.types || {};
+    var situations = config.situations || {};
+
+    function optionsForOperateur(champ, current) {
+        var def = vocab[champ] || {};
+        var liste = def.operateurs || ['est'];
+        return liste.map(function (code) {
+            return { value: code, label: ops[code] || code, selected: code === current };
+        });
+    }
+
+    function remplirSelection(select, items) {
+        select.replaceChildren();
+        items.forEach(function (item) {
+            var option = document.createElement('option');
+            option.value = String(item.value);
+            option.textContent = String(item.label);
+            if (item.selected) option.selected = true;
+            select.appendChild(option);
+        });
+    }
+
+    function majLigne(row) {
+        var champ = row.querySelector('[data-tri-champ]');
+        var op = row.querySelector('[data-tri-operateur]');
+        var val = row.querySelector('[data-tri-valeur]');
+        var portee = row.querySelector('[data-tri-portee]');
+        if (!champ || !op || !val) return;
+        var code = champ.value;
+        var def = vocab[code] || {};
+        var valeurCourante = val.value || '';
+        remplirSelection(op, optionsForOperateur(code, op.value));
+        if (portee) portee.textContent = 'Porte sur : ' + (def.portee || '');
+        if (def.valeurs) {
+            var select = document.createElement('select');
+            select.name = 'cond_valeur';
+            select.setAttribute('data-tri-valeur', '');
+            select.setAttribute('aria-label', 'Valeur de la condition');
+            var choix = def.valeurs.indexOf(valeurCourante) !== -1
+                ? valeurCourante : def.valeurs[0];
+            remplirSelection(select, def.valeurs.map(function (v) {
+                var libelle = v;
+                if (code === 'type') libelle = types[v] || v;
+                else if (code === 'situation') libelle = situations[v] || v;
+                else if (code === 'compte_actif' || code === 'fiche_archivee') libelle = (v === 'oui' ? 'Oui' : 'Non');
+                return { value: v, label: libelle, selected: v === choix };
+            }));
+            select.value = choix;
+            val.replaceWith(select);
+        } else if (def.valeur) {
+            if (val.tagName !== 'INPUT') {
+                var input = document.createElement('input');
+                input.name = 'cond_valeur';
+                input.type = 'text';
+                input.maxLength = 120;
+                input.placeholder = 'Valeur';
+                input.value = valeurCourante;
+                input.setAttribute('data-tri-valeur', '');
+                input.setAttribute('aria-label', 'Valeur de la condition');
+                val.replaceWith(input);
+            } else if (val.value !== valeurCourante) {
+                val.value = valeurCourante;
+            }
+        } else {
+            var hidden = document.createElement('input');
+            hidden.name = 'cond_valeur';
+            hidden.type = 'hidden';
+            hidden.value = '';
+            hidden.setAttribute('data-tri-valeur', '');
+            val.replaceWith(hidden);
+        }
+    }
+
+    function brancherForm(form) {
+        var rows = form.querySelector('[data-tri-rows]');
+        if (!rows) return;
+        function bindRow(row) {
+            var champ = row.querySelector('[data-tri-champ]');
+            if (champ) champ.addEventListener('change', function () { majLigne(row); });
+            var retirer = row.querySelector('[data-tri-retirer]');
+            if (retirer) retirer.addEventListener('click', function () {
+                if (rows.querySelectorAll('[data-tri-row]').length <= 1) return;
+                row.remove();
+            });
+        }
+        rows.querySelectorAll('[data-tri-row]').forEach(function (row) {
+            bindRow(row);
+            majLigne(row);
+        });
+        var ajouter = form.querySelector('[data-tri-ajouter]');
+        if (ajouter) ajouter.addEventListener('click', function () {
+            var premiere = rows.querySelector('[data-tri-row]');
+            if (!premiere) return;
+            var copie = premiere.cloneNode(true);
+            var champ = copie.querySelector('[data-tri-champ]');
+            if (champ) champ.value = 'nom';
+            var op = copie.querySelector('[data-tri-operateur]');
+            if (op) op.value = 'contient';
+            var val = copie.querySelector('[data-tri-valeur]');
+            if (val) {
+                if (val.tagName !== 'INPUT') {
+                    var input = document.createElement('input');
+                    input.name = 'cond_valeur';
+                    input.type = 'text';
+                    input.maxLength = 120;
+                    input.placeholder = 'Valeur';
+                    input.setAttribute('data-tri-valeur', '');
+                    input.setAttribute('aria-label', 'Valeur de la condition');
+                    val.replaceWith(input);
+                } else {
+                    val.value = '';
+                }
+            }
+            rows.appendChild(copie);
+            bindRow(copie);
+            majLigne(copie);
+        });
+    }
+    document.querySelectorAll('[data-tri-form]').forEach(brancherForm);
+
+    document.querySelectorAll('[data-tri-supprimer]').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            var nom = form.getAttribute('data-nom-regle') || 'cette règle';
+            if (!window.confirm('Supprimer la règle « ' + nom + ' » ? Les classements déjà appliqués par cette règle seront retirés.')) {
+                event.preventDefault();
+            }
+        });
+    });
+
+    var formAppliquer = document.querySelector('[data-tri-appliquer]');
+    if (formAppliquer) {
+        formAppliquer.addEventListener('submit', function (event) {
+            var nb = formAppliquer.getAttribute('data-nb-comptes') || '0';
+            var actives = formAppliquer.getAttribute('data-nb-actives') || '0';
+            var message = 'Appliquer les règles actives ?\n\n' +
+                nb + ' compte(s) seront classés par ' + actives + ' règle(s) active(s).\n' +
+                'Aucun lien de correspondance ne sera créé ni modifié.\n\nConfirmer ?';
+            if (!window.confirm(message)) event.preventDefault();
+        });
+    }
+})();

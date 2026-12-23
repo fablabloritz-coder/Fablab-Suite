@@ -22,7 +22,9 @@ def _indicateurs_personnes(conn, personnes):
     ids = [int(p['id']) for p in lignes]
     if not ids:
         return {}
-    calcules = corr.indicateurs_rattachement(conn, database.DATA_DIR, ids)
+    classements = corr.recuperer_classements_fabhome()
+    calcules = corr.indicateurs_rattachement(
+        conn, database.DATA_DIR, ids, classements=classements)
     try:
         adresses = corr.adresses_fabhome()
         base_fabhome = str(adresses[0]).rstrip('/') if adresses else ''

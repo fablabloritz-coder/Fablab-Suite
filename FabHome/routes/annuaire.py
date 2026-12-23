@@ -20,6 +20,7 @@ from flask import (
 )
 
 import annuaire
+import annuaire_tri
 import keycloak_comptes
 import models
 from fabsuite_core.auth import admin_required
@@ -681,6 +682,155 @@ def profils():
         ))
 
 
+def _conditions_depuis_formulaire(form):
+    champs = form.getlist('cond_champ')
+    operateurs = form.getlist('cond_operateur')
+    valeurs = form.getlist('cond_valeur')
+    conditions = []
+    for index, champ in enumerate(champs):
+        operateur = operateurs[index] if index < len(operateurs) else ''
+        valeur = valeurs[index] if index < len(valeurs) else ''
+        if not str(champ or '').strip():
+            continue
+        conditions.append({
+            'champ': str(champ).strip(),
+            'operateur': str(operateur).strip(),
+            'valeur': str(valeur or '').strip(),
+        })
+    return conditions
+
+
+def _vue_apercu_tri(apercu):
+    """Prépare l'affichage de l'aperçu (aucune écriture)."""
+    regles = apercu.get('regles') or []
+    simulation = apercu.get('simulation') or {}
+    par_regle = simulation.get('par_regle') or {}
+    details = []
+    for regle in regles:
+        bloc = par_regle.get(regle['id']) or {}
+        comptes = bloc.get('comptes') or []
+        details.append({
+            'regle': regle,
+            'comptes': comptes,
+            'nb': len(comptes),
+        })
+    return {
+        'regles': regles,
+        'details': details,
+        'actif': apercu.get('actif') or {},
+        'simulation': simulation,
+        'nb_regles': apercu.get('nb_regles', 0),
+        'nb_actives': apercu.get('nb_actives', 0),
+        'nb_fiches': apercu.get('nb_fiches', 0),
+        'nb_pretgo': apercu.get('nb_pretgo', 0),
+        'avertissement': apercu.get('avertissement', ''),
+    }
+
+
+@bp.route('/annuaire/regles-tri', methods=['GET', 'POST'])
+@admin_required
+def regles_tri():
+    """Écran Admin des règles de tri (aperçu et application séparés)."""
+    error = ''
+    if request.method == 'POST':
+        action = request.form.get('action', '')
+        if action == 'creer':
+            regle_id, err = annuaire_tri.creer_regle(
+                request.form.get('nom', ''),
+                _conditions_depuis_formulaire(request.form),
+                request.form.get('action_regle', ''),
+                actif=False)
+            if regle_id:
+                return redirect(url_for(
+                    'annuaire.regles_tri',
+                    ok='Règle créée, désactivée par défaut.'))
+            error = err
+        elif action == 'modifier':
+            ok, err = annuaire_tri.modifier_regle(
+                request.form.get('regle_id', ''),
+                request.form.get('nom', ''),
+                _conditions_depuis_formulaire(request.form),
+                request.form.get('action_regle', ''))
+            if ok:
+                return redirect(url_for(
+                    'annuaire.regles_tri', ok='Règle modifiée.'))
+            error = err
+        elif action == 'basculer':
+            actif, err = annuaire_tri.basculer_regle(
+                request.form.get('regle_id', ''))
+            if err:
+                error = err
+            else:
+                return redirect(url_for(
+                    'annuaire.regles_tri',
+                    ok=('Règle activée. Lancez « Appliquer » pour classer les '
+                        'comptes.' if actif else
+                        'Règle désactivée : ses classements sont retirés. '
+                        'Relancez « Appliquer » pour reclasser avec les '
+                        'autres règles actives.')))
+        elif action == 'supprimer':
+            ok, err = annuaire_tri.supprimer_regle(
+                request.form.get('regle_id', ''))
+            if ok:
+                return redirect(url_for(
+                    'annuaire.regles_tri', ok='Règle supprimée.'))
+            error = err
+        elif action in ('monter', 'descendre'):
+            ok, err = annuaire_tri.deplacer_regle(
+                request.form.get('regle_id', ''),
+                -1 if action == 'monter' else 1)
+            if ok:
+                return redirect(url_for(
+                    'annuaire.regles_tri', ok='Ordre d\'application mis à jour.'))
+            error = err
+        elif action == 'appliquer':
+            resultat = annuaire_tri.appliquer_regles()
+            if not resultat.get('ok'):
+                error = resultat.get('erreur') or 'Application impossible.'
+            else:
+                morceaux = [
+                    f"{resultat['total']} compte(s) classé(s) par "
+                    f"{resultat['regles_actives']} règle(s) active(s)",
+                ]
+                if resultat.get('modifies'):
+                    morceaux.append(f"{resultat['modifies']} modification(s)")
+                else:
+                    morceaux.append('aucune modification')
+                return redirect(url_for(
+                    'annuaire.regles_tri',
+                    ok=('✅ Application terminée : ' + ', '.join(morceaux)
+                        + '. Aucun lien de correspondance n\'a été créé ni '
+                        'modifié.')))
+        else:
+            error = 'Action inconnue.'
+
+    apercu_brut = annuaire_tri.simuler_apercu()
+    apercu = _vue_apercu_tri(apercu_brut)
+    return render_template(
+        'annuaire_regles_tri.html',
+        **_base_context(
+            regles=apercu['regles'],
+            apercu=apercu,
+            montrer_apercu=(
+                request.args.get('apercu') == '1'
+                or request.method == 'POST' and bool(error)),
+            actions=annuaire_tri.ACTIONS,
+            conditions_vocab=annuaire_tri.CONDITIONS,
+            condition_order=annuaire_tri.CONDITION_ORDER,
+            operateurs_libelles=annuaire_tri.OPERATEURS_LIBELLES,
+            type_libelles=annuaire_tri.TYPE_LIBELLES,
+            situation_libelles=annuaire_tri.SITUATION_LIBELLES,
+            tri_config={
+                'conditions': annuaire_tri.CONDITIONS,
+                'operateurs': annuaire_tri.OPERATEURS_LIBELLES,
+                'types': annuaire_tri.TYPE_LIBELLES,
+                'situations': annuaire_tri.SITUATION_LIBELLES,
+            },
+            error=error,
+            message=(request.args.get('ok') or '').strip(),
+        ))
+
+
 @bp.route('/annuaire/import/gabarit')
 @admin_required
 def import_template():
@@ -855,6 +1005,13 @@ def api_humains():
         acces=annuaire.ACCES_VALUES,
         statut=annuaire.STATUT_VALUES,
     )
+
+
+@bp.route('/api/annuaire/regles-tri/classements')
+@_admin_ou_jeton_inter_apps
+def api_regles_classements():
+    """Classements appliqués (lecture admin ou jeton inter-apps)."""
+    return jsonify(annuaire_tri.classements_pour_apps())
 
 
 @bp.route('/api/annuaire/profils')

@@ -24,6 +24,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime
@@ -161,6 +162,8 @@ def empreinte_annuaire(fiches):
             fiche.get("annee_naissance") or "",
             bool(fiche.get("date_renseignee")),
             str(fiche.get("pronote_id") or ""),
+            str(fiche.get("tri_action") or ""),
+            str(fiche.get("tri_regle_nom") or ""),
         ])
     charge = json.dumps(canonique, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(charge.encode("utf-8")).hexdigest()
@@ -217,6 +220,10 @@ def _normaliser_fiche(brute):
         "date_renseignee": date_renseignee,
         "pronote_id": str(brute.get("pronote_id") or "").strip(),
         "statut": statut,
+        "tri_action": str(brute.get("tri_action") or "").strip(),
+        "tri_action_libelle": str(brute.get("tri_action_libelle") or "").strip(),
+        "tri_regle_id": brute.get("tri_regle_id"),
+        "tri_regle_nom": str(brute.get("tri_regle_nom") or "").strip(),
     }
 
 
@@ -348,6 +355,8 @@ def ecrire_snapshot(chemin, fiches, nom_fichier="", source=""):
                     "id", "nom", "prenom", "type_code", "type_libelle", "classe",
                     "date_naissance", "annee_naissance", "date_renseignee",
                     "pronote_id", "statut",
+                    "tri_action", "tri_action_libelle", "tri_regle_id",
+                    "tri_regle_nom",
                 )
             }
             for f in sorted(fiches, key=lambda x: str(x.get("id") or ""))
@@ -550,6 +559,91 @@ def recuperer_annuaire_fabhome(base_url=None, jeton=None, timeout=4, env=None):
     ) from derniere_erreur_reseau
 
 
+_CLASSEMENTS_CACHE = {}
+
+
+def reinitialiser_cache_classements():
+    _CLASSEMENTS_CACHE.clear()
+
+
+def indexer_classements(liste):
+    """Indexe les classements FabHome par ``fiche:h-XXXX`` / ``pretgo:id``."""
+    out = {}
+    for item in liste or []:
+        if not isinstance(item, dict):
+            continue
+        cible_type = str(item.get("cible_type") or "").strip()
+        cible_id = str(item.get("cible_id") or "").strip()
+        if cible_type not in ("fiche", "pretgo") or not cible_id:
+            continue
+        out[f"{cible_type}:{cible_id}"] = {
+            "regle_id": item.get("regle_id"),
+            "regle_nom": str(item.get("regle_nom") or "").strip(),
+            "action": str(item.get("action") or "").strip(),
+            "action_libelle": str(
+                item.get("action_libelle") or item.get("action_court") or ""
+            ).strip(),
+            "applique_le": str(item.get("applique_le") or "").strip(),
+        }
+    return out
+
+
+def _lire_classements_fabhome_url(base_url, jeton, timeout):
+    url = base_url.rstrip("/") + "/api/annuaire/regles-tri/classements"
+    requete = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "X-FabSuite-Token": jeton,
+        },
+    )
+    with urlopen(requete, timeout=timeout) as reponse:
+        brut = reponse.read(4 * 1024 * 1024 + 1)
+    if len(brut) > 4 * 1024 * 1024:
+        return {}
+    try:
+        data = json.loads(brut.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("classements"), list):
+        return {}
+    return indexer_classements(data["classements"])
+
+
+def recuperer_classements_fabhome(base_url=None, jeton=None, timeout=2,
+                                  env=None):
+    """Lit les classements appliqués par les règles de tri (lecture seule).
+
+    En cas d'absence de configuration ou d'erreur, renvoie un dictionnaire vide
+    sans jamais bloquer les écrans de correspondance ou les pastilles.
+    """
+    env = os.environ if env is None else env
+    jeton = str(
+        jeton if jeton is not None else jeton_fabhome(env) or ""
+    ).strip()
+    if not jeton:
+        return {}
+    candidats = (
+        [str(base_url).strip().rstrip("/")] if base_url
+        else adresses_fabhome(env)
+    )
+    if not candidats:
+        return {}
+    cle_cache = (tuple(candidats), jeton)
+    maintenant = time.monotonic()
+    cache = _CLASSEMENTS_CACHE.get(cle_cache)
+    if cache and maintenant - cache[0] < 10:
+        return cache[1]
+    for adresse in candidats:
+        try:
+            classements = _lire_classements_fabhome_url(adresse, jeton, timeout)
+        except Exception:
+            continue
+        _CLASSEMENTS_CACHE[cle_cache] = (maintenant, classements)
+        return classements
+    return {}
+
+
 def mettre_a_jour_depuis_fabhome(chemin_snapshot, base_url=None, jeton=None,
                                  timeout=4, env=None):
     """Récupère l'Annuaire depuis FabHome et remplace le snapshot local."""
@@ -665,6 +759,10 @@ def detail_fiche(fiche, categorie_local="", nom_local="", date_locale=""):
         "compatible_categorie": categorie_compatible(categorie_local, fiche),
         "nom_divergent": noms_divergents(nom_local, fiche) if nom_local else False,
         "date_divergente": bool(date_locale and date_fiche and date_locale != date_fiche),
+        "tri_action": fiche.get("tri_action") or "",
+        "tri_action_libelle": fiche.get("tri_action_libelle") or "",
+        "tri_regle_id": fiche.get("tri_regle_id"),
+        "tri_regle_nom": fiche.get("tri_regle_nom") or "",
     }
 
 
@@ -1195,7 +1293,46 @@ def indicateur_rattachement(entree):
                 titre="Aucun rattachement possible — à rattacher")
 
 
-def construire_etat(fiches, personnes, table=None):
+def _classement_entree(entree, classements):
+    if not classements:
+        return None
+    pid = str(entree.get("personne_id") or "")
+    cl = classements.get("pretgo:" + pid)
+    if not cl:
+        fiche = entree.get("fiche")
+        if not fiche and len(entree.get("candidats") or []) == 1:
+            fiche = entree["candidats"][0]
+        aid = str((fiche or {}).get("id") or entree.get("annuaire_id") or "")
+        if aid:
+            cl = classements.get("fiche:" + aid)
+    if not cl:
+        return None
+    return {
+        "regle_id": cl.get("regle_id"),
+        "regle_nom": cl.get("regle_nom") or "",
+        "action": cl.get("action") or "",
+        "action_libelle": cl.get("action_libelle") or cl.get("action_court") or "",
+    }
+
+
+def _appliquer_classement_indicateur(indicateur, classement):
+    if not indicateur or not classement:
+        return indicateur
+    ind = dict(indicateur)
+    nom = str(classement.get("regle_nom") or "").strip()
+    if not nom:
+        return ind
+    ind["regle_id"] = classement.get("regle_id")
+    ind["regle_nom"] = nom
+    ind["regle_action"] = classement.get("action") or ""
+    ind["regle_action_libelle"] = classement.get("action_libelle") or ""
+    suffixe = " — Règle : " + nom
+    ind["titre"] = (ind.get("titre") or "") + suffixe
+    ind["detail"] = (ind.get("detail") or "") + suffixe
+    return ind
+
+
+def construire_etat(fiches, personnes, table=None, classements=None):
     """Construit les lignes et les compteurs, sans jamais écrire."""
     index = indexer_fiches(fiches or [])
     table = table or table_vide()
@@ -1291,7 +1428,10 @@ def construire_etat(fiches, personnes, table=None):
         entree["libelle_statut"] = STATUTS_LIBELLES.get(entree["statut"], entree["statut"])
         entree["libelle_motif"] = MOTIFS_LIBELLES.get(entree["motif"], entree["motif"])
         _finaliser_divergences(entree)
-        entree["indicateur"] = indicateur_rattachement(entree)
+        entree["classement"] = _classement_entree(entree, classements)
+        entree["indicateur"] = _appliquer_classement_indicateur(
+            indicateur_rattachement(entree), entree["classement"]
+        )
         entrees.append(entree)
 
     entrees.sort(key=lambda e: (
@@ -1368,7 +1508,7 @@ def personnes_a_rattacher(conn, data_dir, personne_ids=None):
         return set()
 
 
-def indicateurs_rattachement(conn, data_dir, personne_ids=None):
+def indicateurs_rattachement(conn, data_dir, personne_ids=None, classements=None):
     """Pastilles de rattachement par identifiant de personne PretGo.
 
     Lecture seule : aucun fichier ni aucune base n'est modifié. Sans snapshot
@@ -1389,7 +1529,7 @@ def indicateurs_rattachement(conn, data_dir, personne_ids=None):
             logger.exception("Lecture de la table de correspondance impossible")
             table = None
         fiches = snapshot["fiches"] if snapshot else []
-        etat = construire_etat(fiches, personnes, table)
+        etat = construire_etat(fiches, personnes, table, classements=classements)
         return {
             int(entree["personne_id"]): entree["indicateur"]
             for entree in etat["entrees"]

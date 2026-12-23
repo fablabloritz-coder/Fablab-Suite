@@ -179,6 +179,42 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Comportement** : Dans PretGo, pastille dans `/personnes` (les actifs), la fiche de modification et l'historique ; dans FabTrack, pastille dans les listes Paramètres des référents et préparateurs, dans l'en-tête du formulaire d'édition et badge « archivée » dans le détail de correspondance. Lien fiche Annuaire `…/annuaire/personne/h-XXXX` quand relié, sinon lien de correspondance avec sélection (`personne_id`, `q`, `actifs` côté PretGo ; `cle=referent:<id>` ou `cle=preparateur:<id>` côté FabTrack), ligne surlignée et bouton « Effacer la sélection »/« Tout afficher ». Les comptes inactifs sont exclus par le filtre actifs seulement et grisés dans les rares vues qui les montrent. L'affichage ne crée ni ne confirme jamais aucun lien automatiquement.
 - **État** : Appliqué dans PretGo et FabTrack (module, routes, gabarits, styles clair/sombre, tests ciblés des trois états, archive, ambigu, liens et compteurs). FabTrack utilise la table locale si elle existe, avec repli par nom tant qu'elle n'est pas validée, et calcule en mémoire sans créer de fichier si seule la snapshot est présente. Captures clair/sombre synthétiques dans `docs/captures/annuaire-rattachement-pastilles/`.
 
+## 6. Moteur de règles de tri (écran Admin FabHome)
+
+**Date** : 2026-12-23 · **Canal** : `beta` uniquement · **Action de Steven** : valider la liste avant toute activation.
+
+Le moteur de règles de tri reprend le principe « si … contient … alors … » de Thunderbird/Gmail, sans langage de programmation : écran **Annuaire → Règles de tri** dans FabHome, réservé aux admins. La liste initiale de **14 règles est livrée désactivée** ; aucune règle n'est active et rien n'est écrit sur les données tant que Steven n'a pas activé les règles retenues puis cliqué sur **Appliquer**.
+
+- **Vocabulaire fermé** : conditions `nom` (contient / commence par / est exactement), `prénom` (contient / commence par), `nom_et_prenom` (nom ou prénom : contient / commence par / est exactement), compte actif ou non, fiche archivée, type (élève, enseignant, personnel), classe contient, nom sans aucune lettre, prénom vide, situation de correspondance (candidat unique, plusieurs candidats, aucun candidat). Chaque condition affiche sa portée : **Nom**, **Prénom** ou **Nom et prénom**.
+- **Actions** (une seule par règle) : classer comme compte de test ou de service ; classer comme copie secondaire ; ignorer ; proposer à confirmer au lieu de relier ; interdire le lien automatique ; marquer « à rattacher ». **Aucune action ne crée ni ne modifie un lien de correspondance.**
+- **R1 appliquée** : pour les valeurs alphabétiques, seules les lettres normalisées comptent (accents, casse et caractères spéciaux ignorés) ; pour les motifs techniques (`*`, `_`, `#`, `_10`, `S0`), le texte est débarrassé des accents et de la casse mais garde les caractères techniques (un préfixe ne se confond pas avec une lettre du nom).
+- **Plusieurs conditions** dans une règle sont combinées en **ET**. Les règles s'appliquent dans l'ordre affiché ; la **première règle qui correspond** classe le compte. Une règle inactive n'a aucun effet.
+- **Aperçu séparé** : « Tester sur les données actuelles » calcule, sans écrire, les compteurs par action, les comptes touchés par chaque règle et une simulation de toutes les règles (y compris inactives) dans l'ordre. L'écran indique aussi, pour chaque règle, le nombre de comptes qui correspondent à ses conditions.
+- **Application séparée** : « Appliquer » demande une confirmation claire du nombre de comptes modifiés, remplace uniquement la table `annuaire_tri_classements` avec les règles actives, et ne touche jamais aux liens. Sans règle active, rien n'est écrit.
+- **Cibles** : fiches de l'Annuaire FabHome (`fiche`) et comptes locaux PretGo lus en lecture seule via l'API inter-apps `GET /api/fabsuite/comptes-annuaire` (`pretgo`). La condition « compte actif » vise les comptes PretGo ; « fiche archivée » vise les fiches Annuaire et la fiche candidate ou liée d'un compte PretGo.
+- **Affichage de la règle** : les classements des fiches sont propagés par `GET /api/annuaire/humains` (`tri_action`, `tri_action_libelle`, `tri_regle_id`, `tri_regle_nom`) dans les snapshots PretGo et FabTrack ; les classements PretGo sont lus par `GET /api/annuaire/regles-tri/classements` (admin ou jeton inter-apps). L'écran de correspondance PretGo et FabTrack affiche « ⚖️ Règle : … » et la pastille de rattachement ajoute `⚖️` avec l'infobulle « Règle : … ».
+
+### Les 14 règles initiales (désactivées)
+
+| # | Règle | Condition (ET) | Action | Lien document |
+|---:|---|---|---|---|
+| 1 | Compte de test ou de service — EXAMEN | Nom est exactement « EXAMEN » | Classer à part | R7 |
+| 2 | Compte de test ou de service — ESSAI | Nom est exactement « ESSAI » | Classer à part | R7 |
+| 3 | Compte de test ou de service — REZ | Nom est exactement « REZ » | Classer à part | R7 |
+| 4 | Compte de test ou de service — UFA | Nom est exactement « UFA » | Classer à part | R7 |
+| 5 | Copie secondaire — préfixe `*` | Nom ou prénom commence par `*` | Copie secondaire | R8 |
+| 6 | Copie secondaire — préfixe `_` | Nom ou prénom commence par `_` | Copie secondaire | R8 |
+| 7 | Copie secondaire — préfixe `#` | Nom ou prénom commence par `#` | Copie secondaire | R8 |
+| 8 | Copie secondaire — suffixe `_10` | Nom ou prénom contient `_10` | Copie secondaire | R8 |
+| 9 | Copie secondaire — S00x sans prénom | Nom commence par `S0` ET prénom vide | Copie secondaire | R8 |
+| 10 | Nom sans aucune lettre | Le nom ne contient aucune lettre | Copie secondaire | R8 |
+| 11 | Compte inactif — ignorer (déjà inactif dans PretGo) | Le compte n'est pas actif | Ignorer | R4, R15 |
+| 12 | Compte actif — un seul candidat à confirmer | Compte actif ET un seul candidat (à confirmer) | Proposer à confirmer | R2, R6 |
+| 13 | Compte actif — plusieurs candidats (ambigu) | Compte actif ET plusieurs candidats (ambigu) | Interdire le lien automatique | R2, R6 |
+| 14 | Compte actif — aucun candidat (à rattacher) | Compte actif ET aucun candidat | Marquer « à rattacher » | R11 |
+
+Les règles 5 à 10 ne visent pas les comptes de service déjà classés à part par les règles 1 à 4 (l'ordre d'application fait gagner la première règle). Les compteurs affichés dans l'écran sont datés par l'aperçu sur la bêta ; aucun chiffre de cette section n'est une autorisation d'écrire.
+
 ---
 
 ## Cas en attente de décision

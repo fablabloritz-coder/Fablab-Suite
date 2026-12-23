@@ -230,6 +230,7 @@ FABHOME_ACCESS_ROUTES = {
     'annuaire.compte_keycloak': 'fabhome.profiles.manage',
     'annuaire.archive_filter': 'fabhome.profiles.manage',
     'annuaire.types': 'fabhome.profiles.manage',
+    'annuaire.regles_tri': 'fabhome.profiles.manage',
     'annuaire.annee': 'fabhome.profiles.manage',
     'annuaire.profils': 'fabhome.profiles.manage',
     'annuaire.import_csv': 'fabhome.config.import_icon',

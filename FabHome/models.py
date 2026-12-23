@@ -281,6 +281,31 @@ def init_db():
                 REFERENCES annuaire_profils_autorisations(code)
                 ON DELETE CASCADE
         );
+        -- Règles de tri de l'Annuaire : conditions en ET, une action,
+        -- ordre d'application. Livrées désactivées par défaut.
+        CREATE TABLE IF NOT EXISTS annuaire_regles_tri (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            nom             TEXT NOT NULL,
+            conditions_json TEXT NOT NULL DEFAULT '[]',
+            action          TEXT NOT NULL,
+            actif           INTEGER NOT NULL DEFAULT 0,
+            ordre           INTEGER NOT NULL DEFAULT 0,
+            cree_le         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        -- Classements issus de l'application des règles actives. Aucune
+        -- ligne de cette table ne crée ni ne modifie un lien de correspondance.
+        CREATE TABLE IF NOT EXISTS annuaire_tri_classements (
+            cible_type  TEXT NOT NULL,
+            cible_id    TEXT NOT NULL,
+            regle_id    INTEGER NOT NULL,
+            regle_nom   TEXT NOT NULL,
+            action      TEXT NOT NULL,
+            applique_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (cible_type, cible_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_annuaire_tri_classements_regle
+            ON annuaire_tri_classements(regle_id);
     ''')
 
     # ── Migrations ────────────────────────────────────────
@@ -688,6 +713,14 @@ def init_db():
             "keycloak_username='' "
             "WHERE statut='archive' AND (keycloak_sub<>'' "
             "OR keycloak_username<>'')")
+
+    # Règles de tri : liste initiale proposée à Steven, toutes désactivées.
+    # Insérée seulement quand la table est vide (jamais après une décision).
+    try:
+        import annuaire_tri
+        annuaire_tri.initialiser_regles_si_vide(conn)
+    except Exception:
+        logger.warning("Initialisation des règles de tri ignorée", exc_info=True)
 
     stamp_schema_version(
         conn,
