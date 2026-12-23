@@ -151,10 +151,38 @@
                     <span class="lz-online-dot" aria-hidden="true"></span>
                     En ligne
                 </span>
+                {% if console_keycloak_url_connexion %}
+                <div class="lz-connexion-wrap">
+                    <a class="lz-connexion" href="{{ login_url }}">
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        <span>Connexion</span>
+                    </a>
+                    <button type="button" class="lz-connexion-toggle"
+                            data-lz-connexion-toggle
+                            aria-haspopup="true" aria-expanded="false"
+                            aria-controls="lz-connexion-menu"
+                            aria-label="Autres options de connexion"
+                            title="Autres options de connexion">
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div class="lz-connexion-menu" id="lz-connexion-menu"
+                         data-lz-connexion-menu role="menu"
+                         aria-label="Autres options de connexion" hidden>
+                        <a class="lz-compte-lien lz-connexion-console"
+                           href="{{ console_keycloak_url_connexion }}"
+                           role="menuitem" target="_blank"
+                           rel="noopener noreferrer">
+                            <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                            Console Keycloak
+                        </a>
+                    </div>
+                </div>
+                {% else %}
                 <a class="lz-connexion" href="{{ login_url }}">
                     <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                     <span>Connexion</span>
                 </a>
+                {% endif %}
                 {% endif %}
                 <button type="button"
                         class="btn btn-sm lz-theme-toggle"

@@ -528,6 +528,42 @@
         loadNotifications(false);
     }
 
+    /* ── Menu du bouton Connexion : console Keycloak ─────── */
+
+    var connexionToggle = document.querySelector('[data-lz-connexion-toggle]');
+    var connexionMenu = document.querySelector('[data-lz-connexion-menu]');
+
+    function setConnexionMenuOpen(open) {
+        if (!connexionToggle || !connexionMenu) return;
+        connexionMenu.hidden = !open;
+        connexionToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            var premier = connexionMenu.querySelector('a');
+            if (premier) premier.focus();
+        } else if (connexionMenu.contains(document.activeElement)) {
+            connexionToggle.focus();
+        }
+    }
+
+    if (connexionToggle && connexionMenu) {
+        connexionToggle.addEventListener('click', function (event) {
+            event.stopPropagation();
+            setConnexionMenuOpen(connexionMenu.hidden);
+        });
+        document.addEventListener('click', function (event) {
+            if (connexionMenu.hidden) return;
+            if (connexionMenu.contains(event.target)
+                    || connexionToggle.contains(event.target)) return;
+            setConnexionMenuOpen(false);
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !connexionMenu.hidden) {
+                setConnexionMenuOpen(false);
+                connexionToggle.focus();
+            }
+        });
+    }
+
     document.querySelectorAll('[data-tool-favicon]').forEach(function (image) {
         var icon = image.closest('.launchpad-app-icon');
         function show() {

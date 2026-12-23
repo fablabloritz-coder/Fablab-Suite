@@ -4,6 +4,24 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — FabHome : console Keycloak accessible depuis le menu « Connexion » déconnecté (PR #503)
+
+**Fait**
+- Le bouton « Connexion » reste un lien direct vers la connexion. Quand personne n'est connecté, un chevron ouvre un menu déroulant contenant « Console Keycloak » (nouvel onglet, `rel="noopener noreferrer"`), avec fermeture au clic extérieur et à Échap. Quand un compte est connecté, le bouton « Console Keycloak » reste dans l'en-tête et le menu du compte ne change pas.
+- Adresse toujours déduite de l'issuer OIDC actif (`FABSUITE_OIDC_ISSUER`) ou de la configuration Keycloak existante via `keycloak_comptes.url_console()` ; aucune adresse en dur, aucun secret exposé. Le contexte fournit l'URL séparément pour la session admin et pour le menu déconnecté ; l'Annuaire garde son comportement admin.
+- Documentation : ligne « Console Keycloak » mise à jour dans `FabHome/README.md`.
+- Captures Playwright avant/après clair/sombre dans `docs/captures/fabhome-console-keycloak/` (8 images : déconnecté et connecté).
+
+**Vérifié**
+- `FabHome/tests/test_launcher.py` 89/89 OK, dont lien présent dans le menu « Connexion » déconnecté, lien présent connecté dans l'en-tête, adresse correcte depuis l'issuer OIDC, absence si non configuré, bouton « Connexion » et page d'accueil inchangés. `node --check` sur `launcher.js` OK.
+- FabHome complet : 471 tests, 7 échecs d'environnement Windows (`psutil` absent pour `/api/health`, socket agent introuvable ×4, port occupé, permissions) ; aucun autre échec. Racine : 1793 tests, 118 échecs et 15 erreurs d'environnement Windows (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun fichier racine modifié.
+- Captures examinées : menu déconnecté ouvert avec « Console Keycloak » lisible en clair et en sombre, page connectée avec bouton « Console Keycloak » et menu du compte inchangés, aucun message `ERREURS_JS`.
+
+**Non vérifié**
+- Connexion Keycloak réelle non cliquée pour les captures (session admin locale du navigateur de test) ; lien vers la console non ouvert sur la bêta avant déploiement.
+
+**Prochaine action** : après fusion de la PR #503 et déploiement de la bêta, vérifier le HTML déconnecté de la bêta (lien « Console Keycloak » avec l'adresse issue de l'issuer actif).
+
 ## 2026-12-23 — FabTrack : préparateurs de l'Annuaire et barre « Je suis… » au comptoir (PR #502)
 
 **Fait**

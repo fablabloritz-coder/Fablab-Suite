@@ -210,7 +210,7 @@ Quand le SSO est configuré et que Keycloak répond :
   réutilise le mécanisme existant (jamais de rattachement automatique par nom
   ou courriel) ;
 - la déconnexion renvoie vers Keycloak avec `id_token_hint` et `post_logout_redirect_uri` pour fermer sa session puis revenir automatiquement sur la page de l'application ;
-- une session admin affiche un bouton « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire, avec l'adresse de la console déduite de l'issuer OIDC actif (aucune valeur codée en dur).
+- une session admin affiche un bouton « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire ; hors session, le même lien est dans le menu déroulant à côté du bouton « Connexion » du lanceur. L'adresse de la console est toujours déduite de l'issuer OIDC actif ou de la configuration Keycloak (aucune valeur codée en dur), et le bouton « Connexion » reste un lien direct vers la connexion.
 
 Quand Keycloak ne répond pas (mode **secours**), le formulaire local et le
 compte de secours `admin` redeviennent disponibles avec le bandeau « Mode
