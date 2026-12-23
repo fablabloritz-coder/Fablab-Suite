@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — FabTrack : champ Référent lié à l'Annuaire et rapprochement des référents (PR à compléter)
+
+**Fait**
+- Le champ Référent de FabTrack (saisie, modification dans l'historique, filtre Statistiques) choisit désormais une fiche de l'Annuaire via la règle `fabtrack.referents` du tableau « Champs liés aux apps » : aujourd'hui les enseignants actifs, recherche par nom et classe, choix multiple. Le bouton d'ajout local `+` est retiré du formulaire de saisie. Le module partagé `fabsuite_core/annuaire_champs.py` est réutilisé avec repli sur les défauts puis sur les référents locaux si FabHome ou l'Annuaire ne répond pas. Si la case texte libre de la règle est cochée, un nom libre est accepté ; sinon il est refusé avec un message.
+- Stockage : `consommations.referent_fiche_id`, `consommation_referents.fiche_id` et `referent_fiche_id` gardent l'identifiant stable `h-XXXX` et le nom figé au moment du choix ; `consommations.referent_id` et `consommation_referents.referent_id` restent remplis quand un référent local est relié. Aucune fiche n'est jamais créée dans l'Annuaire. Les requêtes d'affichage, d'export et de statistiques préfèrent le nom figé. Schéma FabTrack `2026122302`.
+- Rapprochement par lot (`referents_annuaire.py`) : le moteur existant (`correspondance_annuaire`) est rejoué sur tous les référents existants (normalisation `* _ @ #`, nom + prénom, rôle compatible) dès que FabHome répond. Les fiches actives uniques sont reliées automatiquement (`✅`), les homonymies et rôles divergents passent en `🟡`, les archives en `🟡`, les sans-fiche restent `❌` avec lien vers `/correspondance-annuaire?cle=referent:<id>`. L'historique et le nom figé ne changent pas ; `referents.annuaire_id` mémorise le lien.
+- L'écran de correspondance explique où ajouter une personne absente (FabHome → Annuaire → Ajouter une fiche, type Enseignant) et recharge l'Annuaire automatiquement quand FabHome est joignable. Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md` (référents lus dans le tableau), `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (R17 à R19).
+- Tests : nouveau `Fabtrack/tests/test_referents_annuaire.py` (règle, filtrage par type, règle changée, repli, stockage fiche/nom figé/id local, texte libre, rapprochement net/ambigu/sans fiche, historique et nom figé).
+- Captures Playwright avant/après dans `docs/captures/fabtrack-referents-annuaire/` (thèmes clair et sombre).
+
+**Vérifié**
+- FabTrack : 339 tests, 1 échec d'environnement Windows préexistant (`test_page_500_en_francais_sans_base`, `chmod 000` inopérant), 5 ignorés ; dont `test_referents_annuaire.py` 11/11 OK, `test_brouillon_saisie.py` 7/7 OK, `ruff check .` OK. Les tests ciblés préparateurs (10/10), multi-référents (9/9) et correspondance (36/36) sont verts.
+- FabHome : 479 tests, 7 échecs d'environnement Windows préexistants (santé `psutil`, sockets/ports occupés, permissions), aucun fichier FabHome modifié.
+- Racine : 1 793 tests, 118 échecs et 15 erreurs d'environnement Windows préexistants (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun lié à l'Annuaire ou aux référents ; `tests/contract_fabsuite.py` : 32 tests, 5 échecs `oidc_routes` préexistants hors de cette diff.
+- Captures Playwright examinées (12 images + README) : avant depuis le code bêta `80019b3` (bouton `+` local, clair/sombre), après avec liste Annuaire par nom et classe, sélection, pastilles ✅/🟡/❌ clair/sombre, correspondance d'un référent à rattacher et modification dans l'historique. Deux bugs JS de la modification (`normalizeLookup` et `hideLookupSuggestions` absents de `historique.html`) ont été corrigés grâce au banc navigateur.
+
+**Non vérifié**
+- La validation visuelle sur la bêta réelle sera confirmée après le redéploiement (captures faites sur base temporaire sans donnée du lycée, avec un Annuaire fictif). Les suites navigateur E2E existantes (`FABSUITE_E2E=1`, >65 s) n'ont pas été relancées en entier.
+
+**Prochaine action** : après fusion de la PR et redéploiement de la bêta, ouvrir `/correspondance-annuaire` pour vérifier les compteurs de référents reliés / à rattacher et la liste Enseignants dans la saisie.
+
 ## 2026-12-23 — Annuaire : tableau « Champs liés aux apps » et module partagé `fabsuite_core` (PR #506)
 
 **Fait**

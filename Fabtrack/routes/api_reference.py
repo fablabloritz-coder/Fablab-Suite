@@ -6,6 +6,7 @@ from flask import Blueprint, request, jsonify, url_for
 from fabsuite_core.auth import admin_required
 import correspondance_annuaire as corr_annuaire
 import models
+import referents_annuaire
 from models import get_db, init_db
 from stock_logic import CANONICAL_UNIT_NAMES, normalize_unit
 
@@ -46,6 +47,9 @@ def _enrichir_rattachement(referents, preparateurs):
 
 
 def _payload_reference(db):
+    # Rejoue le rapprochement des référents avec l'Annuaire quand il est
+    # joignable (no-op rapide si FabHome n'est pas configuré ou déjà synchronisé).
+    referents_annuaire.synchroniser_si_besoin(db=db)
     preparateurs = rows_to_list(db.execute(
         'SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom'
     ).fetchall())

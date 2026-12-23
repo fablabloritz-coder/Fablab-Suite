@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026122301
+FABTRACK_SCHEMA_VERSION = 2026122302
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -866,6 +866,7 @@ def init_db():
         nom TEXT NOT NULL UNIQUE,
         categorie TEXT DEFAULT 'Professeur',
         image_path TEXT DEFAULT '',
+        annuaire_id TEXT DEFAULT '',
         actif INTEGER DEFAULT 1
     );
 
@@ -915,6 +916,7 @@ def init_db():
         consommation_id INTEGER NOT NULL,
         ordre INTEGER NOT NULL DEFAULT 0,
         referent_id INTEGER,
+        fiche_id TEXT DEFAULT '',
         nom_referent TEXT DEFAULT '',
         PRIMARY KEY (consommation_id, ordre),
         FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE,
@@ -1146,6 +1148,8 @@ def _migrate_db(c):
         c.execute("ALTER TABLE referents ADD COLUMN categorie TEXT DEFAULT 'Professeur'")
     if 'image_path' not in rcols:
         c.execute("ALTER TABLE referents ADD COLUMN image_path TEXT DEFAULT ''")
+    if 'annuaire_id' not in rcols:
+        c.execute("ALTER TABLE referents ADD COLUMN annuaire_id TEXT DEFAULT ''")
 
     tcols = [r[1] for r in c.execute("PRAGMA table_info(types_activite)").fetchall()]
     if 'unite_defaut' not in tcols:
@@ -1187,6 +1191,7 @@ def _migrate_db(c):
             consommation_id INTEGER NOT NULL,
             ordre INTEGER NOT NULL DEFAULT 0,
             referent_id INTEGER,
+            fiche_id TEXT DEFAULT '',
             nom_referent TEXT DEFAULT '',
             PRIMARY KEY (consommation_id, ordre),
             FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE,
@@ -1461,6 +1466,12 @@ def _ensure_personnes_annuaire_schema(c):
     ccols = [r[1] for r in c.execute("PRAGMA table_info(consommations)").fetchall()]
     if 'preparateur_fiche_id' not in ccols:
         c.execute("ALTER TABLE consommations ADD COLUMN preparateur_fiche_id TEXT DEFAULT ''")
+    if 'referent_fiche_id' not in ccols:
+        c.execute("ALTER TABLE consommations ADD COLUMN referent_fiche_id TEXT DEFAULT ''")
+
+    crcols = [r[1] for r in c.execute("PRAGMA table_info(consommation_referents)").fetchall()]
+    if crcols and 'fiche_id' not in crcols:
+        c.execute("ALTER TABLE consommation_referents ADD COLUMN fiche_id TEXT DEFAULT ''")
 
     c.executescript('''
         CREATE TABLE IF NOT EXISTS consommation_preparateurs (

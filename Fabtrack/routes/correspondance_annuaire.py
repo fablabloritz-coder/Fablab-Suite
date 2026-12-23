@@ -17,6 +17,7 @@ from fabsuite_core.auth import admin_required
 
 import correspondance_annuaire as corr
 import models
+import referents_annuaire
 
 bp = Blueprint("correspondance_annuaire", __name__)
 logger = logging.getLogger(__name__)
@@ -224,6 +225,14 @@ def _table_avec_classes(table, fiches_raw, referentiels, classements):
     return effective
 
 
+def _appliquer_liens(table, fiches):
+    db = models.get_db()
+    try:
+        referents_annuaire.appliquer_liens_table(db, table, fiches)
+    finally:
+        db.close()
+
+
 def _reponse_etat(referentiels=None, forcer=False):
     return jsonify({
         "success": True,
@@ -290,6 +299,7 @@ def page_correspondance():
 @admin_required
 def api_etat():
     try:
+        referents_annuaire.synchroniser_si_besoin()
         return _reponse_etat()
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
@@ -325,6 +335,7 @@ def api_upload_snapshot():
             table["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_snapshot(snapshot_path, fiches)
         corr.ecrire_table(table_path, table)
+        _appliquer_liens(table, fiches_table)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
     except Exception:
@@ -408,6 +419,7 @@ def api_decision():
             nouvelle["annuaire_empreinte"] = corr.empreinte_annuaire(fiches)
             nouvelle["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_table(table_path, nouvelle)
+        _appliquer_liens(nouvelle, fiches_table)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
     except Exception:
@@ -420,6 +432,7 @@ def api_decision():
 @admin_required
 def api_regenerer():
     try:
+        referents_annuaire.synchroniser_si_besoin(forcer=True)
         table_path, snapshot_path = _chemins()
         fiches = corr.lire_snapshot_chemin(snapshot_path)
         if not fiches:
@@ -440,6 +453,7 @@ def api_regenerer():
             table["annuaire_empreinte"] = corr.empreinte_annuaire(fiches)
             table["referentiels_empreinte"] = corr.empreinte_referentiels(referentiels)
         corr.ecrire_table(table_path, table)
+        _appliquer_liens(table, fiches_table)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
     except Exception:
@@ -471,6 +485,8 @@ def api_validation():
             table, validee, fiches=fiches, referentiels=referentiels
         )
         corr.ecrire_table(table_path, table)
+        if fiches is not None:
+            _appliquer_liens(table, fiches)
     except corr.CorrespondanceErreur as erreur:
         return _erreur(str(erreur))
     except Exception:

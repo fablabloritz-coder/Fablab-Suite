@@ -381,6 +381,11 @@ const COMPTOIR_CONTEXT = (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.comptoir)
 // génériques (élèves, enseignants, personnels, préparateurs).
 const PERSONNES_SUPPLEMENTAIRES = (ACTIVE_USER_CONTEXT && Array.isArray(ACTIVE_USER_CONTEXT.personnes_supplementaires))
     ? ACTIVE_USER_CONTEXT.personnes_supplementaires : PERSONNES_CHOIX;
+// Champ Référent(s) : liste lue dans la règle fabtrack.referents (Annuaire).
+const PERSONNES_REFERENTS = (ACTIVE_USER_CONTEXT && Array.isArray(ACTIVE_USER_CONTEXT.personnes_referents))
+    ? ACTIVE_USER_CONTEXT.personnes_referents : [];
+const REGLE_REFERENTS = (ACTIVE_USER_CONTEXT && ACTIVE_USER_CONTEXT.regle_referents)
+    ? ACTIVE_USER_CONTEXT.regle_referents : { choix_multiple: true, texte_libre: false };
 let CURRENT_USER = safeGetItem('fabtrack_user', '');
 let CURRENT_PERSON = { fiche_id: '', preparateur_id: '', nom: '', key: '' };
 

@@ -974,6 +974,17 @@ def enrichir_consommations(lignes, data_dir=None, detail=False):
                 ligne["referent_annuaire_id"] = humains[0] if humains else None
         else:
             ligne["referent_annuaire_id"] = humains[0] if humains else None
+        if not ligne.get("referent_annuaire_id"):
+            fiche_stable = str(ligne.get("referent_fiche_id") or "").strip()
+            if not fiche_stable:
+                fiches_ligne = ligne.get("referent_fiches")
+                if isinstance(fiches_ligne, list):
+                    fiche_stable = next(
+                        (str(f or "").strip() for f in fiches_ligne if str(f or "").strip()),
+                        "",
+                    )
+            if fiche_stable:
+                ligne["referent_annuaire_id"] = fiche_stable
     return lignes
 
 

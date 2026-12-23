@@ -330,6 +330,317 @@ def choix_personnes(db=None, env=None, forcer=False, humains=None):
     return _choix_locaux(db)
 
 
+def regle_referents(env=None, forcer=False):
+    """Règle ``fabtrack.referents`` lue dans FabHome, avec repli par défaut."""
+    return champs_lies.regle_champ(
+        "fabtrack.referents", env=env, forcer=forcer
+    )
+
+
+def _type_annuaire_depuis_categorie(categorie):
+    cle = normaliser_texte(categorie)
+    if cle in ("professeur", "enseignant"):
+        return "enseignant"
+    if cle in ("agent technique", "administration", "preparateur"):
+        return "personnel"
+    return ""
+
+
+def _choix_local_referent(referent_id, nom, categorie="", annuaire_id=""):
+    nom = str(nom or "").strip()
+    return {
+        "key": f"referent:{referent_id}",
+        "fiche_id": str(annuaire_id or "").strip(),
+        "id": f"referent:{referent_id}",
+        "referent_id": int(referent_id),
+        "nom": nom,
+        "libelle": nom,
+        "nom_famille": nom,
+        "prenom": "",
+        "type_code": _type_annuaire_depuis_categorie(categorie),
+        "type_libelle": str(categorie or ""),
+        "classe": "",
+        "preparateur_id": "",
+        "preparateur_nom": "",
+        "initiales": initiales(nom),
+        "couleur": couleur_pastille(f"referent:{referent_id}"),
+        "local": True,
+    }
+
+
+def _choix_locaux_referents(db=None, regle=None):
+    """Repli : référents locaux actifs filtrés par la règle si possible."""
+    propre = db is None
+    conn = models.get_db() if propre else db
+    try:
+        lignes = conn.execute(
+            "SELECT id, nom, categorie, annuaire_id FROM referents "
+            "WHERE actif = 1 ORDER BY nom"
+        ).fetchall()
+    except Exception:
+        logger.exception("Lecture des référents locaux impossible")
+        lignes = []
+    finally:
+        if propre:
+            conn.close()
+    choix = []
+    for ligne in lignes:
+        nom = ligne["nom"] if "nom" in ligne.keys() else ligne[1]
+        if est_generique(nom):
+            continue
+        categorie = ligne["categorie"] if "categorie" in ligne.keys() else ""
+        if regle and not champs_lies.correspond(
+            regle, {"type_code": _type_annuaire_depuis_categorie(categorie)}
+        ):
+            continue
+        identifiant = ligne["id"] if "id" in ligne.keys() else ligne[0]
+        annuaire_id = (
+            ligne["annuaire_id"] if "annuaire_id" in ligne.keys() else ""
+        )
+        choix.append(_choix_local_referent(
+            identifiant, nom, categorie, annuaire_id or ""
+        ))
+    choix.sort(key=lambda item: normaliser_texte(item["libelle"]))
+    return choix
+
+
+def choix_referents(db=None, env=None, forcer=False, humains=None,
+                    regle=None):
+    """Liste du champ Référent(s), lue dans la règle ``fabtrack.referents``.
+
+    La source vient du tableau FabHome « Champs liés aux apps » (par défaut
+    les enseignants actifs de l'Annuaire). Si FabHome ne répond pas, la règle
+    par défaut s'applique ; si l'Annuaire lui-même est indisponible, repli
+    sur les référents locaux actifs filtrés par cette règle.
+    """
+    regle = regle or regle_referents(env=env, forcer=forcer)
+    fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
+    if fiches is None:
+        return _choix_locaux_referents(db, regle=regle)
+    return champs_lies.filtrer_humains(regle, fiches)
+
+
+def presentations_referents(personnes):
+    """Forme légère des choix référents exposée au gabarit et au JS."""
+    return [
+        {
+            "key": p.get("key") or "",
+            "fiche_id": p.get("fiche_id") or "",
+            "referent_id": p.get("referent_id") or "",
+            "nom": p.get("libelle") or p.get("nom") or "",
+            "initiales": p.get("initiales") or "",
+            "couleur": p.get("couleur") or "",
+            "classe": p.get("classe") or "",
+            "type_code": p.get("type_code") or "",
+            "type_libelle": p.get("type_libelle") or "",
+            "local": bool(p.get("local")),
+        }
+        for p in personnes or ()
+    ]
+
+
+def contexte_referents(db=None, env=None, forcer=False, humains=None):
+    """Choix + règle du champ Référent(s) pour l'interface."""
+    regle = regle_referents(env=env, forcer=forcer)
+    choix = choix_referents(
+        db=db, env=env, forcer=forcer, humains=humains, regle=regle
+    )
+    return {
+        "personnes_referents": presentations_referents(choix),
+        "regle_referents": {
+            "cle": regle.get("cle") or "fabtrack.referents",
+            "libelle": regle.get("libelle") or "Référents",
+            "source": regle.get("source") or {},
+            "choix_multiple": bool(regle.get("choix_multiple")),
+            "texte_libre": bool(regle.get("texte_libre")),
+        },
+    }
+
+
+def extraire_choix_referents(valeurs):
+    """Normalise les choix référents en clés stables, dans l'ordre.
+
+    Clés : ``fiche:h-XXXX``, ``referent:<id>``, ``libre:<nom>``. Les anciens
+    identifiants locaux nus restent acceptés (compatibilité).
+    """
+    if valeurs is None:
+        return []
+    if isinstance(valeurs, (str, int)):
+        valeurs = [valeurs]
+    if not isinstance(valeurs, (list, tuple)):
+        return []
+    cles = []
+    vues = set()
+    for valeur in valeurs:
+        if isinstance(valeur, dict):
+            brut = (
+                valeur.get("key") or valeur.get("cle")
+                or (f"fiche:{valeur.get('fiche_id')}" if valeur.get("fiche_id") else "")
+                or (f"referent:{valeur.get('referent_id')}" if valeur.get("referent_id") else "")
+                or (f"libre:{valeur.get('nom')}" if valeur.get("nom") and valeur.get("libre") else "")
+                or ""
+            )
+            brut = str(brut or "").strip()
+        else:
+            brut = str(valeur or "").strip()
+        if not brut:
+            continue
+        if brut.startswith("referent:fiche:"):
+            brut = "fiche:" + brut[len("referent:fiche:"):]
+        if brut.startswith("fiche:"):
+            identifiant = brut[len("fiche:"):].strip()
+            if not identifiant:
+                continue
+            cle = f"fiche:{identifiant}"
+        elif brut.startswith("referent:"):
+            identifiant = brut[len("referent:"):].strip()
+            if not identifiant.isdigit() or int(identifiant) <= 0:
+                continue
+            cle = f"referent:{int(identifiant)}"
+        elif brut.startswith("libre:"):
+            nom = brut[len("libre:"):].strip()
+            if not nom:
+                continue
+            cle = f"libre:{nom}"
+        elif brut.isdigit():
+            if int(brut) <= 0:
+                continue
+            cle = f"referent:{int(brut)}"
+        elif re.match(r"^h-\d{4,}$", brut):
+            cle = f"fiche:{brut}"
+        else:
+            cle = f"libre:{brut}"
+        if cle in vues:
+            continue
+        vues.add(cle)
+        cles.append(cle)
+    return cles
+
+
+def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
+                       liens_existants=None, regle=None):
+    """Résout les choix référents vers les liens à stocker.
+
+    Renvoie ``(liens, erreur)``. Chaque lien porte ``referent_id`` (ou None),
+    ``fiche_id`` (ou chaîne vide) et ``nom`` figé au moment du choix. Aucune
+    fiche n'est jamais créée dans l'Annuaire.
+    """
+    cles = extraire_choix_referents(valeurs)
+    if not cles:
+        return [], None
+    regle = regle or regle_referents(env=env, forcer=forcer)
+    if not regle.get("choix_multiple") and len(cles) > 1:
+        return None, "Un seul référent est autorisé par la règle."
+
+    fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
+    par_fiche = {f["fiche_id"]: f for f in fiches or ()}
+    autorisees = (
+        {f["fiche_id"]: f for f in champs_lies.filtrer_humains(regle, fiches)}
+        if fiches is not None else {}
+    )
+    existants = {}
+    for lien in liens_existants or ():
+        aid = str((lien or {}).get("fiche_id") or "").strip()
+        if aid:
+            existants[aid] = lien
+
+    propre = db is None
+    conn = models.get_db() if propre else db
+    liens = []
+    try:
+        for cle in cles:
+            if cle.startswith("fiche:"):
+                fid = cle[len("fiche:"):]
+                fiche = autorisees.get(fid)
+                if not fiche:
+                    if fid in existants:
+                        ancien = existants[fid]
+                        liens.append({
+                            "id": ancien.get("referent_id"),
+                            "referent_id": ancien.get("referent_id"),
+                            "fiche_id": fid,
+                            "nom": str(ancien.get("nom") or ""),
+                        })
+                        continue
+                    if fid in par_fiche:
+                        return None, (
+                            "Cette fiche de l'Annuaire n'est pas autorisée par "
+                            "la règle du champ référent."
+                        )
+                    if fiches is None:
+                        ligne = conn.execute(
+                            "SELECT id, nom FROM referents "
+                            "WHERE annuaire_id = ? AND actif = 1 ORDER BY id LIMIT 1",
+                            (fid,),
+                        ).fetchone()
+                        if ligne:
+                            liens.append({
+                                "id": int(ligne["id"]),
+                                "referent_id": int(ligne["id"]),
+                                "fiche_id": fid,
+                                "nom": str(ligne["nom"] or "").strip(),
+                            })
+                            continue
+                        return None, (
+                            "Annuaire indisponible pour vérifier cette fiche."
+                        )
+                    return None, f"Fiche de l'Annuaire inconnue ou inactive : {fid}"
+                nom = str(fiche.get("libelle") or fiche.get("nom") or "").strip()
+                if not nom:
+                    return None, f"Fiche de l'Annuaire sans nom : {fid}"
+                ligne = conn.execute(
+                    "SELECT id FROM referents WHERE annuaire_id = ? "
+                    "AND actif = 1 ORDER BY id LIMIT 1",
+                    (fid,),
+                ).fetchone()
+                referent_id = int(ligne["id"]) if ligne else None
+                liens.append({
+                    "id": referent_id,
+                    "referent_id": referent_id,
+                    "fiche_id": fid,
+                    "nom": nom,
+                })
+            elif cle.startswith("referent:"):
+                rid = int(cle[len("referent:"):])
+                ligne = conn.execute(
+                    "SELECT id, nom, annuaire_id FROM referents WHERE id=?",
+                    (rid,),
+                ).fetchone()
+                if not ligne:
+                    # Compatibilité avec l'ancien comportement : un identifiant
+                    # local inconnu est ignoré, jamais inventé.
+                    continue
+                nom = str(ligne["nom"] or "").strip()
+                if not nom:
+                    continue
+                fid = str(ligne["annuaire_id"] or "").strip()
+                liens.append({
+                    "id": rid,
+                    "referent_id": rid,
+                    "fiche_id": fid,
+                    "nom": nom,
+                })
+            elif cle.startswith("libre:"):
+                if not regle.get("texte_libre"):
+                    return None, (
+                        "Le texte libre n'est pas autorisé pour le champ référent."
+                    )
+                nom = cle[len("libre:"):].strip()
+                if not nom:
+                    continue
+                liens.append({
+                    "id": None,
+                    "referent_id": None,
+                    "fiche_id": "",
+                    "nom": nom,
+                    "libre": True,
+                })
+    finally:
+        if propre:
+            conn.close()
+    return liens, None
+
+
 def choix_personnes_supplementaires(db=None, env=None, forcer=False,
                                    humains=None):
     """Liste du contrôle « + ajouter un préparateur » lue dans la règle.
