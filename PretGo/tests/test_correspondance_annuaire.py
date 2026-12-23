@@ -187,18 +187,27 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
 
     # ── Lecture JSON / CSV ────────────────────────────────────
 
-    def test_lecture_json_filtre_archive_et_invalide(self):
+    def test_lecture_json_inclut_archive_et_ignore_invalide(self):
         fiches, ignorees = corr.lire_annuaire_texte(_snapshot_json())
         self.assertEqual(ignorees, 1)
-        self.assertEqual(len(fiches), 12)
-        self.assertNotIn("h-0012", {f["id"] for f in fiches})
-        self.assertEqual(fiches[0]["type_code"], "eleve")
-        self.assertEqual(fiches[0]["type_libelle"], "Élève")
+        self.assertEqual(len(fiches), 13)
+        par_id = {f["id"]: f for f in fiches}
+        self.assertIn("h-0012", par_id)
+        self.assertEqual(par_id["h-0012"]["statut"], "archive")
+        self.assertNotIn("x-invalide", par_id)
+        self.assertEqual(par_id["h-0001"]["type_code"], "eleve")
+        self.assertEqual(par_id["h-0001"]["type_libelle"], "Élève")
 
     def test_lecture_csv_export_fabhome(self):
         fiches, ignorees = corr.lire_annuaire_texte(CSV_FICHIER)
         self.assertEqual(ignorees, 1)
-        self.assertEqual([f["id"] for f in fiches], ["h-1001", "h-1003"])
+        self.assertEqual(
+            [f["id"] for f in fiches], ["h-1001", "h-1002", "h-1003"]
+        )
+        self.assertEqual(
+            next(f for f in fiches if f["id"] == "h-1002")["statut"],
+            "archive",
+        )
         premiere = fiches[0]
         self.assertEqual(premiere["type_code"], "eleve")
         self.assertEqual(premiere["date_naissance"], "2011-02-03")
@@ -305,6 +314,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         etat = self._charger_snapshot()
         self.assertTrue(etat["snapshot"]["present"])
         self.assertEqual(etat["snapshot"]["actifs"], 12)
+        self.assertEqual(etat["snapshot"]["archivees"], 1)
         self.assertEqual(etat["ignorees"], 1)
         self.assertEqual(len(etat["entrees"]), 14)
         compteurs = etat["compteurs"]
@@ -312,10 +322,10 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(compteurs["actifs"], 13)
         self.assertEqual(compteurs["inactifs"], 1)
         self.assertEqual(compteurs["reliees"], 0)
-        self.assertEqual(compteurs["a_confirmer"], 7)
+        self.assertEqual(compteurs["a_confirmer"], 8)
         self.assertEqual(compteurs["ambigues"], 3)
-        self.assertEqual(compteurs["sans_fiche"], 4)
-        self.assertEqual(compteurs["sans_fiche_a_rattacher"], 4)
+        self.assertEqual(compteurs["sans_fiche"], 3)
+        self.assertEqual(compteurs["sans_fiche_a_rattacher"], 3)
         self.assertEqual(compteurs["sans_fiche_laisses"], 0)
 
         alpha = self._entree(etat, "alpha")
@@ -360,7 +370,11 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(absent["motif"], "absent_annuaire")
 
         zeta = self._entree(etat, "zeta")
-        self.assertEqual(zeta["statut"], "sans_fiche")
+        self.assertEqual(zeta["statut"], "a_confirmer")
+        self.assertEqual(zeta["motif"], "nom_unique")
+        self.assertEqual(zeta["annuaire_id"], "h-0012")
+        self.assertTrue(zeta["candidats"][0]["est_archive"])
+        self.assertEqual(zeta["candidats"][0]["statut"], "archive")
         solo = self._entree(etat, "solo")
         self.assertEqual(solo["motif"], "nom_incomplet")
 
@@ -385,7 +399,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["compteurs"]["reliees"], 1)
-        self.assertEqual(etat["compteurs"]["a_confirmer"], 6)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 7)
         alpha = self._entree(etat, "alpha")
         self.assertEqual(alpha["statut"], "relie")
         self.assertEqual(alpha["fiche"]["id"], "h-0001")
@@ -430,7 +444,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["compteurs"]["reliees"], 0)
-        self.assertEqual(etat["compteurs"]["a_confirmer"], 7)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 8)
         self.assertEqual(self._entree(etat, "alpha")["statut"], "a_confirmer")
         table = json.loads(chemin.read_text(encoding="utf-8"))
         self.assertNotIn(str(self.ids["alpha"]), table["liens"])
@@ -460,7 +474,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
 
         self.assertEqual(corr.personnes_a_rattacher(
             database.get_db(), self._tmpdir
-        ), {self.ids["absent"], self.ids["delta"], self.ids["zeta"], self.ids["solo"]})
+        ), {self.ids["absent"], self.ids["delta"], self.ids["solo"]})
 
         reponse = self.client.post(
             "/api/correspondance-annuaire/decision",
@@ -470,7 +484,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 1)
-        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 3)
+        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 2)
         absent = self._entree(etat, "absent")
         self.assertTrue(absent["laisse_tel_quel"])
         self.assertEqual(absent["motif"], "laisse_tel_quel")
@@ -486,7 +500,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 0)
-        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 4)
+        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 3)
         self.assertFalse(self._entree(etat, "absent")["laisse_tel_quel"])
 
         # Le filtrage par identifiants sert aux badges sans recalcul complet.
@@ -506,9 +520,9 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
-        self.assertEqual(etat["compteurs"]["a_confirmer"], 6)
-        self.assertEqual(etat["compteurs"]["sans_fiche"], 5)
-        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 4)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 7)
+        self.assertEqual(etat["compteurs"]["sans_fiche"], 4)
+        self.assertEqual(etat["compteurs"]["sans_fiche_a_rattacher"], 3)
         self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 1)
         alpha = self._entree(etat, "alpha")
         self.assertEqual(alpha["statut"], "sans_fiche")
@@ -533,7 +547,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
-        self.assertEqual(etat["compteurs"]["a_confirmer"], 7)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 8)
         self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 1)
 
         # L'historique local est exposé en lecture pour l'écran.
@@ -548,7 +562,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
 
     def test_liens_surs_regle_exclut_ambigu_sans_fiche_et_pronote(self):
         etat = self._charger_snapshot()
-        self.assertEqual(etat["liens_surs"], 6)
+        self.assertEqual(etat["liens_surs"], 7)
         surs = corr.liens_surs(
             corr.lire_snapshot_chemin(Path(self._tmpdir) / corr.SNAPSHOT_FILENAME),
             corr.lire_personnes_pretgo(database.get_db()),
@@ -557,10 +571,10 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(
             cles,
             {self.ids[c] for c in ("alpha", "beta", "epsilon", "petit",
-                                   "moreau", "eta")},
+                                   "moreau", "eta", "zeta")},
         )
         # Ambiguës, sans fiche et laissées telles quelles sont exclues.
-        for cle in ("gamma", "martin", "durand", "absent", "zeta", "solo",
+        for cle in ("gamma", "martin", "durand", "absent", "solo",
                     "delta"):
             with self.subTest(cle=cle):
                 self.assertFalse(corr.est_lien_sur(self._entree(etat, cle)))
@@ -576,7 +590,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
                   "action": "laisser_tel_quel"},
         )
         etat = self.client.get("/api/correspondance-annuaire/etat").get_json()["data"]
-        self.assertEqual(etat["liens_surs"], 5)
+        self.assertEqual(etat["liens_surs"], 6)
 
     def test_confirmer_liens_surs_route_bilan_et_detachement(self):
         self._charger_snapshot()
@@ -597,24 +611,26 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         data = reponse.get_json()["data"]
-        self.assertEqual(data["confirmation"]["confirmes"], 6)
+        self.assertEqual(data["confirmation"]["confirmes"], 7)
         # Reste 1 \u00e0 confirmer (dupont, Pronote), 3 ambigu\u00ebs et
-        # 3 personnes sans fiche \u00e0 rattacher (la 4e est laiss\u00e9e telle quelle).
-        self.assertEqual(data["confirmation"]["restant_a_trancher"], 7)
+        # 2 personnes sans fiche \u00e0 rattacher (la 3e est laiss\u00e9e telle quelle).
+        self.assertEqual(data["confirmation"]["restant_a_trancher"], 6)
         self.assertEqual(data["liens_surs"], 0)
         compteurs = data["compteurs"]
-        self.assertEqual(compteurs["reliees"], 6)
+        self.assertEqual(compteurs["reliees"], 7)
         self.assertEqual(compteurs["a_confirmer"], 1)
         self.assertEqual(compteurs["ambigues"], 3)
-        self.assertEqual(compteurs["sans_fiche"], 4)
+        self.assertEqual(compteurs["sans_fiche"], 3)
         self.assertEqual(compteurs["sans_fiche_laisses"], 1)
-        self.assertEqual(compteurs["sans_fiche_a_rattacher"], 3)
+        self.assertEqual(compteurs["sans_fiche_a_rattacher"], 2)
 
         alpha = self._entree(data, "alpha")
         self.assertEqual(alpha["statut"], "relie")
         self.assertEqual(alpha["fiche"]["id"], "h-0001")
         self.assertEqual(alpha["lien_annuaire_id"], "h-0001")
         self.assertEqual(self._entree(data, "petit")["fiche"]["id"], "h-0009")
+        self.assertEqual(self._entree(data, "zeta")["statut"], "relie")
+        self.assertEqual(self._entree(data, "zeta")["fiche"]["id"], "h-0012")
 
         # Les cas ambigus restent intacts, avec leurs candidats.
         gamma = self._entree(data, "gamma")
@@ -624,7 +640,6 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(self._entree(data, "durand")["statut"], "ambigu")
         self.assertEqual(self._entree(data, "martin")["statut"], "ambigu")
         # Les cas sans fiche et laissés tels quels restent ignorés.
-        self.assertEqual(self._entree(data, "zeta")["statut"], "sans_fiche")
         absent = self._entree(data, "absent")
         self.assertEqual(absent["statut"], "sans_fiche")
         self.assertTrue(absent["laisse_tel_quel"])
@@ -635,13 +650,14 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
 
         chemin = Path(self._tmpdir) / corr.TABLE_FILENAME
         table = json.loads(chemin.read_text(encoding="utf-8"))
-        self.assertEqual(len(table["liens"]), 6)
+        self.assertEqual(len(table["liens"]), 7)
         self.assertNotIn(str(self.ids["absent"]), table["liens"])
         self.assertNotIn(str(self.ids["gamma"]), table["liens"])
         self.assertEqual(table["historique"][-1]["action"],
                          "confirmer_liens_surs")
-        self.assertEqual(table["historique"][-1]["nombre"], 6)
-        for cle in ("alpha", "beta", "epsilon", "petit", "moreau", "eta"):
+        self.assertEqual(table["historique"][-1]["nombre"], 7)
+        for cle in ("alpha", "beta", "epsilon", "petit", "moreau", "eta",
+                    "zeta"):
             with self.subTest(cle=cle):
                 lien = table["liens"][str(self.ids[cle])]
                 self.assertEqual(lien["historique"][-1]["action"], "rattacher")
@@ -666,7 +682,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         )
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
-        self.assertEqual(etat["compteurs"]["reliees"], 5)
+        self.assertEqual(etat["compteurs"]["reliees"], 6)
         self.assertEqual(self._entree(etat, "alpha")["statut"], "a_confirmer")
         self.assertEqual(etat["liens_surs"], 1)
 
@@ -700,7 +716,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["compteurs"]["reliees"], 0)
-        self.assertEqual(etat["compteurs"]["a_confirmer"], 7)
+        self.assertEqual(etat["compteurs"]["a_confirmer"], 8)
         self.assertEqual(etat["compteurs"]["sans_fiche_laisses"], 0)
         self.assertEqual(etat["table"]["liens_enregistres"], 0)
         self.assertEqual(etat["table"]["historique"], 0)
@@ -800,6 +816,20 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("détachez le lien", reponse.get_json()["error"])
 
+        # Une archive doublon d'une active est refusée comme cible manuelle.
+        doublon = {
+            "id": "h-0099", "nom": "Alpha", "prenom": "Test",
+            "type_code": "eleve", "type_libelle": "Élève", "statut": "archive",
+        }
+        self._charger_snapshot(FICHES + [doublon])
+        refus = self.client.post(
+            "/api/correspondance-annuaire/decision",
+            json={"personne_id": self.ids["beta"], "action": "rattacher",
+                  "annuaire_id": "h-0099"},
+        )
+        self.assertEqual(refus.status_code, 400, refus.data)
+        self.assertIn("doublon", refus.get_json()["error"])
+
         for contenu in ("", "pas du json", '{"humains": []}'):
             with self.subTest(contenu=contenu):
                 reponse = self.client.post(
@@ -826,6 +856,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         data = reponse.get_json()["data"]
         self.assertEqual(data["snapshot"]["actifs"], 12)
+        self.assertEqual(data["snapshot"]["archivees"], 1)
         self.assertEqual(data["snapshot"]["source"], "fabhome")
         self.assertEqual(data["rafraichissement"]["ignorees"], 1)
         self.assertEqual(self._entree(data, "alpha")["statut"], "a_confirmer")
@@ -887,6 +918,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         etat = reponse.get_json()["data"]
         self.assertEqual(etat["snapshot"]["actifs"], 2)
+        self.assertEqual(etat["snapshot"]["archivees"], 1)
         self.assertEqual(etat["ignorees"], 1)
         self.assertEqual(etat["snapshot"]["nom_fichier"], "annuaire.csv")
         self.assertEqual(etat["compteurs"]["sans_fiche"], 14)
@@ -1014,6 +1046,115 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertNotIn("À rattacher", apres)
         apres_pret = self.client.get(f"/pret/{pret_id}").get_data(as_text=True)
         self.assertNotIn("À rattacher", apres_pret)
+
+
+class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):
+    """Règle 2026-12-23 : ignorer les caractères spéciaux des noms/prénoms."""
+
+    @staticmethod
+    def _fiche(identifiant, nom, prenom, type_code="enseignant", statut="actif"):
+        return {
+            "id": identifiant, "nom": nom, "prenom": prenom,
+            "type_code": type_code, "type_libelle": type_code,
+            "statut": statut,
+        }
+
+    @staticmethod
+    def _personne(nom_complet, categorie="enseignant", actif=True):
+        return {
+            "id": 1, "nom_complet": nom_complet,
+            "categorie": categorie, "actif": actif,
+        }
+
+    def _classer(self, fiches, personne):
+        normalisees, _ = corr.normaliser_fiches(fiches)
+        return corr.classifier_personne(personne, corr.indexer_fiches(normalisees))
+
+    def test_tokens_identite_ignore_caracteres_speciaux_et_chiffres(self):
+        cas = {
+            "_AGENOR": ["agenor"],
+            "*JAUZE": ["jauze"],
+            "@Jean#Luc": ["jean", "luc"],
+            "LEROY_10": ["leroy"],
+            "Élève-2": ["eleve"],
+            "Marie_Claire": ["marie", "claire"],
+        }
+        for valeur, attendu in cas.items():
+            with self.subTest(valeur=valeur):
+                self.assertEqual(corr.tokens_identite(valeur), attendu)
+
+    def test_compte_special_rapproche_archive_unique_a_confirmer(self):
+        resultat = self._classer(
+            [self._fiche("h-2582", "_AGENOR", "Laurent", statut="archive")],
+            self._personne("Laurent AGENOR"),
+        )
+        self.assertEqual(resultat["statut"], "a_confirmer")
+        self.assertEqual(resultat["motif"], "nom_unique")
+        self.assertEqual(resultat["annuaire_id"], "h-2582")
+        self.assertTrue(resultat["candidats"][0]["est_archive"])
+        self.assertIn("archivée", resultat["candidats"][0]["libelle"])
+
+    def test_caracteres_speciaux_des_deux_cotes(self):
+        resultat = self._classer(
+            [self._fiche("h-3001", "Dupont", "Marie", type_code="personnel")],
+            self._personne("*DUPONT_10 @Marie", categorie="agent"),
+        )
+        self.assertEqual(resultat["statut"], "a_confirmer")
+        self.assertEqual(resultat["annuaire_id"], "h-3001")
+
+    def test_plusieurs_archives_apres_normalisation_restent_ambigues(self):
+        resultat = self._classer(
+            [
+                self._fiche("h-4001", "_MARTIN", "Paul", statut="archive"),
+                self._fiche("h-4002", "*MARTIN", "Paul", statut="archive"),
+            ],
+            self._personne("Paul MARTIN"),
+        )
+        self.assertEqual(resultat["statut"], "ambigu")
+        self.assertEqual(resultat["motif"], "homonymie")
+        self.assertEqual({c["id"] for c in resultat["candidats"]},
+                         {"h-4001", "h-4002"})
+
+    def test_fiche_active_prioritaire_sur_archive_doublon(self):
+        fiches, _ = corr.normaliser_fiches([
+            self._fiche("h-2710", "DORN", "Claire", statut="actif"),
+            self._fiche("h-2639", "_DORN", "Claire", statut="archive"),
+        ])
+        index = corr.indexer_fiches(fiches)
+        self.assertIn("h-2710", index["fiches"])
+        self.assertNotIn("h-2639", index["fiches"])
+        resultat = corr.classifier_personne(
+            self._personne("Claire DORN"), index
+        )
+        self.assertEqual(resultat["statut"], "a_confirmer")
+        self.assertEqual(resultat["annuaire_id"], "h-2710")
+        self.assertEqual([c["id"] for c in resultat["candidats"]], ["h-2710"])
+        self.assertFalse(resultat["candidats"][0]["est_archive"])
+
+    def test_archive_categorie_incompatible_reste_sans_fiche(self):
+        resultat = self._classer(
+            [self._fiche("h-2621", "*JAUZE", "Théo", statut="archive")],
+            self._personne("Théo JAUZE", categorie="eleve", actif=False),
+        )
+        self.assertEqual(resultat["statut"], "sans_fiche")
+        self.assertEqual(resultat["motif"], "absent_annuaire")
+
+    def test_snapshot_conserve_archivees_et_empreinte(self):
+        fiches, _ = corr.normaliser_fiches([
+            self._fiche("h-0001", "Alpha", "Test"),
+            self._fiche("h-0002", "_AGENOR", "Laurent", statut="archive"),
+        ])
+        with tempfile.TemporaryDirectory(prefix="pretgo-snap-") as tmp:
+            chemin = Path(tmp) / corr.SNAPSHOT_FILENAME
+            corr.ecrire_snapshot(chemin, fiches, "test.json")
+            complet = corr.lire_snapshot_complet(chemin)
+        self.assertEqual(complet["actifs"], 1)
+        self.assertEqual(complet["archivees"], 1)
+        self.assertEqual(len(complet["fiches"]), 2)
+        self.assertNotEqual(
+            corr.empreinte_annuaire(fiches),
+            corr.empreinte_annuaire([f for f in fiches if f["statut"] == "actif"]),
+        )
 
 
 if __name__ == "__main__":

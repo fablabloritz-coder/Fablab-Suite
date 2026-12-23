@@ -283,8 +283,9 @@
 
         var info = $('corrSnapshotInfo');
         if (snapshot.present) {
-            info.textContent = snapshot.actifs + ' fiches actives · empreinte ' +
-                String(snapshot.empreinte || '').slice(0, 12) + '…';
+            info.textContent = snapshot.actifs + ' fiches actives' +
+                ((snapshot.archivees || 0) ? ' + ' + snapshot.archivees + ' archivées' : '') +
+                ' · empreinte ' + String(snapshot.empreinte || '').slice(0, 12) + '…';
         } else {
             info.textContent = 'Aucun snapshot Annuaire chargé.';
         }
@@ -416,6 +417,7 @@
             rendre(data);
             var ignorees = data.ignorees || 0;
             toast('Annuaire chargé : ' + data.snapshot.actifs + ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
                 (ignorees ? ' (' + ignorees + ' lignes ignorées)' : '') + '.');
         } catch (e) {
             message(e.message, 'danger');

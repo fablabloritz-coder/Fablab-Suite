@@ -74,6 +74,7 @@ def _payload():
             "snapshot": {
                 "present": False,
                 "actifs": 0,
+                "archivees": 0,
                 "empreinte": None,
                 "enregistre_le": "",
                 "nom_fichier": "",
@@ -89,6 +90,7 @@ def _payload():
         "snapshot": {
             "present": True,
             "actifs": snapshot["actifs"],
+            "archivees": snapshot.get("archivees", 0),
             "empreinte": snapshot["empreinte"],
             "enregistre_le": snapshot["enregistre_le"],
             "nom_fichier": snapshot["nom_fichier"],
@@ -236,10 +238,18 @@ def api_decision():
             snapshot = corr.lire_snapshot_complet(snapshot_path)
             if not snapshot:
                 return _erreur("Chargez l'Annuaire d'abord.")
-            if annuaire_id not in {f["id"] for f in snapshot["fiches"]}:
+            candidates = corr.indexer_fiches(snapshot["fiches"])["fiches"]
+            if annuaire_id not in candidates:
+                if any(
+                    f.get("id") == annuaire_id for f in snapshot["fiches"]
+                ):
+                    return _erreur(
+                        "Cette fiche archivée fait doublon avec une fiche active. "
+                        "Choisissez la fiche active."
+                    )
                 return _erreur(
-                    "Fiche Annuaire introuvable dans l'Annuaire chargé "
-                    "(elle est peut-être archivée)."
+                    "Fiche Annuaire introuvable dans l'Annuaire chargé. "
+                    "Mettez-le à jour depuis FabHome puis réessayez."
                 )
         corr.enregistrer_decision(
             table_path, personne, action, annuaire_id=annuaire_id

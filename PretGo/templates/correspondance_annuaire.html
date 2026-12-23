@@ -151,7 +151,7 @@
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <span class="small" id="corrLotInfo"></span>
                     <button type="button" class="btn btn-sm btn-primary ms-auto" id="corrConfirmerSurs"
-                            title="Confirme d'un coup les propositions non ambiguës : une seule fiche active correspond au nom et au prénom.">
+                            title="Confirme d'un coup les propositions non ambiguës : une seule fiche (active ou archivée) correspond au nom et au prénom.">
                         <i class="bi bi-check2-all me-1"></i>✅ Confirmer les liens sûrs (<span id="corrSursNb">0</span>)
                     </button>
                 </div>
@@ -308,9 +308,12 @@
 
     function blocFiche(fiche, boutons) {
         if (!fiche) return '';
+        var badgeArchive = fiche.est_archive
+            ? ' <span class="badge bg-secondary ms-1">archivée</span>'
+            : '';
         return '<div class="corr-candidat">' +
             '<div class="fw-semibold">🏛️ ' + echapper(fiche.nom_complet || '—') +
-            ' <code class="ms-1">' + echapper(fiche.id) + '</code></div>' +
+            ' <code class="ms-1">' + echapper(fiche.id) + '</code>' + badgeArchive + '</div>' +
             '<div class="small text-muted">' + echapper(fiche.libelle || '') + '</div>' +
             (badgesDivergence(fiche) ? '<div class="mt-1">' + badgesDivergence(fiche) + '</div>' : '') +
             (boutons ? '<div class="corr-ligne-actions mt-1">' + boutons + '</div>' : '') +
@@ -503,7 +506,9 @@
             var source = snapshot.source === 'fabhome'
                 ? ' · mis à jour depuis FabHome'
                 : (snapshot.nom_fichier ? ' · ' + snapshot.nom_fichier : '');
-            info.textContent = '🏛️ ' + (snapshot.actifs || 0) + ' fiches actives · empreinte ' +
+            info.textContent = '🏛️ ' + (snapshot.actifs || 0) + ' fiches actives' +
+                ((snapshot.archivees || 0) ? ' + ' + snapshot.archivees + ' archivées' : '') +
+                ' · empreinte ' +
                 String(snapshot.empreinte || '').slice(0, 12) + '…' +
                 (snapshot.enregistre_le ? ' · chargé le ' + snapshot.enregistre_le : '') +
                 source;
@@ -536,7 +541,7 @@
         $('corrLotBar').classList.toggle('d-none', !present);
         $('corrConfirmerSurs').disabled = !present || surs === 0;
         $('corrLotInfo').textContent = surs > 0
-            ? '✅ ' + surs + ' proposition(s) non ambiguë(s) : le nom et le prénom correspondent à une seule fiche active de l\'Annuaire.'
+            ? '✅ ' + surs + ' proposition(s) non ambiguë(s) : le nom et le prénom correspondent à une seule fiche de l\'Annuaire (active ou archivée).'
             : 'Aucune proposition non ambiguë restante à confirmer.';
 
         var alerte = $('corrAlerteSansFiche');
@@ -586,6 +591,7 @@
             var rafraichissement = data.rafraichissement || {};
             message('✅ Annuaire mis à jour depuis FabHome : ' + (data.snapshot.actifs || 0) +
                 ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
                 ((rafraichissement.ignorees || 0) ? ' (' + rafraichissement.ignorees + ' ligne(s) ignorée(s))' : '') +
                 '. Les propositions sont à valider : rien n\'est confirmé automatiquement.', 'success');
         } catch (e) {
@@ -602,7 +608,7 @@
         if (!surs) return;
         var compteurs = etat.compteurs || {};
         $('corrModalConfirmerSursCorps').innerHTML =
-            '<p>Vous allez confirmer <strong>' + surs + ' lien(s)</strong> en une seule fois : les propositions 🟡 non ambiguës, où le nom et le prénom correspondent à une seule fiche active de l\'Annuaire.</p>' +
+            '<p>Vous allez confirmer <strong>' + surs + ' lien(s)</strong> en une seule fois : les propositions 🟡 non ambiguës, où le nom et le prénom correspondent à une seule fiche de l\'Annuaire (active ou archivée).</p>' +
             '<p class="mb-2">Ne seront pas modifiés : 🟠 ' + (compteurs.ambigues || 0) +
             ' ambiguë(s) (homonymes), ⚪ ' + (compteurs.sans_fiche || 0) +
             ' sans fiche et les personnes laissées telles quelles.</p>' +
@@ -749,7 +755,9 @@
             limite = LIMITE_PAS;
             var ignorees = data.ignorees || 0;
             message('🏛️ Annuaire chargé depuis le fichier de secours : ' + (data.snapshot.actifs || 0) +
-                ' fiches actives' + (ignorees ? ' (' + ignorees + ' ligne(s) ignorée(s))' : '') + '.', 'success');
+                ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
+                (ignorees ? ' (' + ignorees + ' ligne(s) ignorée(s))' : '') + '.', 'success');
         } catch (e) {
             message(e.message, 'danger');
         } finally {

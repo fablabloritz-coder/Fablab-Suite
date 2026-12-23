@@ -1,13 +1,15 @@
 """Correspondance PretGo -> Annuaire FabHome.
 
-Propose, pour chaque personne PretGo, une fiche active de l'Annuaire FabHome.
+Propose, pour chaque personne PretGo, une fiche active ou archivée de
+l'Annuaire FabHome.
 Rien n'est jamais confirmé automatiquement : l'utilisateur confirme une
 proposition, tranche une homonymie ou laisse une personne sans fiche. Les liens
 confirmés et les décisions sont conservés dans un fichier JSON du dossier de
 données PretGo.
 
 Le module ne modifie jamais la base de l'Annuaire ni les tables métier de
-PretGo. Le snapshot Annuaire local contient les fiches actives chargées depuis
+PretGo. Le snapshot Annuaire local contient les fiches actives et archivées
+chargées depuis
 l'export JSON/CSV de FabHome ; il n'est jamais versionné.
 """
 
@@ -100,7 +102,15 @@ def normaliser_identite(valeur):
 
 
 def tokens_identite(valeur):
-    return re.findall(r"[a-z0-9]+", normaliser_identite(valeur))
+    """Jetons alphabétiques d'un nom ou prénom, sans caractères spéciaux.
+
+    Les accents, la casse, les chiffres et tout caractère non alphabétique
+    (``*``, ``_``, ``@``, ``#``, ponctuation) sont ignorés pour le
+    rapprochement des noms et prénoms.
+    """
+    texte = unicodedata.normalize("NFKD", str(valeur or ""))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return re.findall(r"[a-z]+", texte.casefold())
 
 
 def _cle_compacte(valeur):
@@ -135,14 +145,15 @@ def nom_complet(nom, prenom):
 
 
 def empreinte_annuaire(fiches):
-    """Empreinte stable des fiches actives (noms normalisés, sans les exposer)."""
+    """Empreinte stable des fiches actives et archivées (sans les exposer)."""
     canonique = []
     for fiche in sorted(
-        (f for f in fiches if str(f.get("statut") or "actif") == "actif"),
+        (fiches or ()),
         key=lambda f: str(f.get("id") or ""),
     ):
         canonique.append([
             fiche.get("id") or "",
+            str(fiche.get("statut") or "actif"),
             normaliser_identite(fiche.get("nom")),
             normaliser_identite(fiche.get("prenom")),
             fiche.get("type_code") or "",
@@ -210,7 +221,12 @@ def _normaliser_fiche(brute):
 
 
 def normaliser_fiches(brutes):
-    """Normalise une liste brute et ne garde que les fiches actives valides."""
+    """Normalise une liste brute et garde les fiches actives et archivées.
+
+    Les fiches archivées restent des personnes de l'Annuaire pour le
+    rapprochement ; seul leur statut est conservé pour l'affichage et pour la
+    règle « la fiche active est prioritaire sur sa copie archivée ».
+    """
     par_id = {}
     ignorees = 0
     for brute in brutes or ():
@@ -218,7 +234,8 @@ def normaliser_fiches(brutes):
         if not fiche:
             ignorees += 1
             continue
-        if fiche["statut"] != "actif":
+        if fiche["statut"] not in ("actif", "archive"):
+            ignorees += 1
             continue
         par_id[fiche["id"]] = fiche
     return [par_id[k] for k in sorted(par_id)], ignorees
@@ -284,7 +301,7 @@ def lire_annuaire_texte(texte):
                 "sans fichier à télécharger."
             )
         raise CorrespondanceErreur(
-            "Aucune fiche Annuaire active avec un identifiant interne valide dans "
+            "Aucune fiche Annuaire avec un identifiant interne valide dans "
             "ce fichier. Cliquez sur « Mettre à jour depuis l'Annuaire » pour lire "
             "FabHome directement, sans fichier à télécharger."
         )
@@ -320,6 +337,7 @@ def ecrire_snapshot(chemin, fiches, nom_fichier="", source=""):
         "type": SNAPSHOT_TYPE,
         "empreinte": empreinte_annuaire(fiches),
         "actifs": sum(1 for f in fiches if f.get("statut", "actif") == "actif"),
+        "archivees": sum(1 for f in fiches if f.get("statut") == "archive"),
         "enregistre_le": datetime.now().isoformat(timespec="seconds"),
         "nom_fichier": Path(str(nom_fichier or "")).name[:120],
         "source": str(source or "").strip()[:40],
@@ -356,10 +374,11 @@ def lire_snapshot_complet(chemin):
             brutes = data.get("humains", [])
     fiches, _ = normaliser_fiches(brutes)
     if not fiches:
-        raise CorrespondanceErreur("Snapshot Annuaire local sans fiche active.")
+        raise CorrespondanceErreur("Snapshot Annuaire local sans fiche.")
     return {
         "fiches": fiches,
-        "actifs": len(fiches),
+        "actifs": sum(1 for f in fiches if f.get("statut", "actif") == "actif"),
+        "archivees": sum(1 for f in fiches if f.get("statut") == "archive"),
         "empreinte": empreinte_annuaire(fiches),
         "enregistre_le": str(data.get("enregistre_le") or "") if isinstance(data, dict) else "",
         "nom_fichier": str(data.get("nom_fichier") or "") if isinstance(data, dict) else "",
@@ -451,7 +470,7 @@ def _lire_annuaire_fabhome_url(base_url, jeton, timeout):
 
 
 def recuperer_annuaire_fabhome(base_url=None, jeton=None, timeout=4, env=None):
-    """Lit l'Annuaire FabHome et renvoie les fiches actives normalisées.
+    """Lit l'Annuaire FabHome et renvoie les fiches actives et archivées normalisées.
 
     Le snapshot local n'est écrit qu'après une réponse valide. En cas
     d'échec, une erreur claire est levée et rien n'est modifié.
@@ -501,7 +520,7 @@ def recuperer_annuaire_fabhome(base_url=None, jeton=None, timeout=4, env=None):
         fiches, ignorees = normaliser_fiches(data["humains"])
         if not fiches:
             raise CorrespondanceErreur(
-                "Aucune fiche active dans l'Annuaire FabHome. "
+                "Aucune fiche dans l'Annuaire FabHome. "
                 "Le snapshot précédent est conservé."
             )
         return fiches, ignorees
@@ -614,6 +633,8 @@ def decrire_candidat(fiche):
     morceaux = [
         str(fiche.get("type_libelle") or fiche.get("type_code") or "Type inconnu"),
     ]
+    if str(fiche.get("statut") or "actif") == "archive":
+        morceaux.append("archivée")
     if fiche.get("classe"):
         morceaux.append(f"classe {fiche['classe']}")
     if fiche.get("annee_naissance"):
@@ -627,6 +648,7 @@ def decrire_candidat(fiche):
 
 def detail_fiche(fiche, categorie_local="", nom_local="", date_locale=""):
     date_fiche = fiche.get("date_naissance") or ""
+    statut = str(fiche.get("statut") or "actif").strip().casefold()
     return {
         "id": fiche.get("id") or "",
         "nom": fiche.get("nom") or "",
@@ -634,6 +656,8 @@ def detail_fiche(fiche, categorie_local="", nom_local="", date_locale=""):
         "nom_complet": nom_complet(fiche.get("nom"), fiche.get("prenom")),
         "type_code": fiche.get("type_code") or "",
         "type_libelle": fiche.get("type_libelle") or fiche.get("type_code") or "",
+        "statut": statut,
+        "est_archive": statut == "archive",
         "classe": fiche.get("classe") or "",
         "annee_naissance": fiche.get("annee_naissance") or "",
         "date_renseignee": bool(fiche.get("date_renseignee")),
@@ -644,7 +668,21 @@ def detail_fiche(fiche, categorie_local="", nom_local="", date_locale=""):
     }
 
 
+def _signature_identite(fiche):
+    return " ".join(sorted(tokens_identite(
+        f"{fiche.get('nom') or ''} {fiche.get('prenom') or ''}"
+    )))
+
+
 def indexer_fiches(fiches):
+    """Indexe les fiches actives et archivées.
+
+    Une copie archivée qui porte la même identité normalisée qu'une fiche
+    active (par exemple ``_LAMBERT`` et ``LAMBERT``) n'est ajoutée ni aux
+    index de candidats ni à ``index["fiches"]`` : la fiche active est
+    prioritaire pour éviter un faux doublon ou une fausse homonymie, y compris
+    pour une décision manuelle.
+    """
     index = {
         "fiches": {},
         "by_sig": defaultdict(list),
@@ -653,11 +691,21 @@ def indexer_fiches(fiches):
         "by_prenom": defaultdict(list),
         "by_pronote": defaultdict(list),
     }
+    valides = []
     for fiche in fiches or ():
-        if str(fiche.get("statut") or "actif") != "actif":
+        statut = str(fiche.get("statut") or "actif").strip().casefold()
+        if statut not in ("actif", "archive"):
             continue
         identifiant = str(fiche.get("id") or "").strip()
         if not _ID_ANNUAIRE_RE.match(identifiant):
+            continue
+        valides.append((fiche, statut, identifiant))
+    signatures_actives = {
+        _signature_identite(fiche)
+        for fiche, statut, _ in valides if statut == "actif"
+    }
+    for fiche, statut, identifiant in valides:
+        if statut == "archive" and _signature_identite(fiche) in signatures_actives:
             continue
         index["fiches"][identifiant] = fiche
         toks_nom = tokens_identite(fiche.get("nom"))
@@ -691,7 +739,8 @@ def _dedupe_par_id(fiches):
 
 
 def candidats_par_nom(nom_local, index):
-    """Candidats Annuaire pour un nom local (ordre, casse et accents ignorés)."""
+    """Candidats Annuaire pour un nom local (ordre, casse, accents et
+    caractères spéciaux ignorés)."""
     toks = tokens_identite(nom_local)
     if not toks:
         return [], "vide"
@@ -714,7 +763,7 @@ def candidats_par_nom(nom_local, index):
 
 
 def rechercher_fiches(fiches, requete, limite=25):
-    """Recherche des fiches actives par identifiant ou par nom."""
+    """Recherche des fiches actives ou archivées par identifiant ou par nom."""
     brut = str(requete or "").strip()
     if not brut:
         return []
@@ -722,10 +771,12 @@ def rechercher_fiches(fiches, requete, limite=25):
     q_tokens = tokens_identite(brut)
     q_id = brut.casefold()
     resultats = []
+    recherche_id = bool(_ID_ANNUAIRE_RE.match(q_id))
     for fiche in sorted(fiches or (), key=lambda f: str(f.get("id") or "")):
         identifiant = str(fiche.get("id") or "")
-        if _ID_ANNUAIRE_RE.match(q_id) and identifiant.casefold().startswith(q_id):
-            resultats.append(fiche)
+        if recherche_id:
+            if identifiant.casefold().startswith(q_id):
+                resultats.append(fiche)
         else:
             nom = fiche.get("nom") or ""
             prenom = fiche.get("prenom") or ""
@@ -790,6 +841,15 @@ def classifier_personne(personne, index):
         )
 
     fiches, _methode_nom = candidats_par_nom(nom_personne, index)
+    # Une fiche archivée n'est retenue que si sa catégorie est compatible :
+    # un élève homonyme d'un ancien enseignant archivé reste sans fiche.
+    fiches = [
+        f for f in fiches
+        if not (
+            str(f.get("statut") or "actif") == "archive"
+            and categorie_compatible(categorie, f) is False
+        )
+    ]
     if not fiches:
         return _resultat(
             "sans_fiche", "absent_annuaire", [], categorie, nom_personne, local_dob,
@@ -988,9 +1048,9 @@ def est_lien_sur(entree):
     """True pour une proposition sans ambiguïté : nom + prénom uniques.
 
     Seuls les cas « À confirmer » par nom et prénom, avec une seule fiche
-    active candidate et sans ancien lien, sont retenus. Les ambiguïtés, les
-    personnes sans fiche, les laissées telles quelles et les fiches disparues
-    sont écartées.
+    candidate (active ou archivée) et sans ancien lien, sont retenus. Les
+    ambiguïtés, les personnes sans fiche, les laissées telles quelles et les
+    fiches disparues sont écartées.
     """
     if not isinstance(entree, dict) or entree.get("statut") != "a_confirmer":
         return False
