@@ -75,18 +75,27 @@ def normaliser_identite(valeur):
 
 
 def tokens_identite(valeur):
-    return re.findall(r"[a-z0-9]+", normaliser_identite(valeur))
+    """Jetons alphabétiques d'un nom ou prénom, sans caractères spéciaux.
+
+    Les accents, la casse, les chiffres et tout caractère non alphabétique
+    (``*``, ``_``, ``@``, ``#``, ponctuation) sont ignorés pour le
+    rapprochement des noms et prénoms.
+    """
+    texte = unicodedata.normalize("NFKD", str(valeur or ""))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return re.findall(r"[a-z]+", texte.casefold())
 
 
 def empreinte_annuaire(fiches):
-    """Empreinte stable des fiches actives (noms normalisés, sans les exposer)."""
+    """Empreinte stable des fiches actives et archivées (sans les exposer)."""
     canonique = []
     for fiche in sorted(
-        (f for f in fiches if str(f.get("statut") or "actif") == "actif"),
+        (fiches or ()),
         key=lambda f: str(f.get("id") or ""),
     ):
         canonique.append([
             fiche.get("id") or "",
+            str(fiche.get("statut") or "actif"),
             normaliser_identite(fiche.get("nom")),
             normaliser_identite(fiche.get("prenom")),
             fiche.get("type_code") or "",
@@ -154,7 +163,12 @@ def _normaliser_fiche(brute):
 
 
 def normaliser_fiches(brutes):
-    """Normalise une liste brute et ne garde que les fiches actives valides."""
+    """Normalise une liste brute et garde les fiches actives et archivées.
+
+    Les fiches archivées restent des personnes de l'Annuaire pour le
+    rapprochement ; leur statut est conservé pour l'affichage et pour la règle
+    « la fiche active est prioritaire sur sa copie archivée ».
+    """
     par_id = {}
     ignorees = 0
     for brute in brutes or ():
@@ -162,7 +176,8 @@ def normaliser_fiches(brutes):
         if not fiche:
             ignorees += 1
             continue
-        if fiche["statut"] != "actif":
+        if fiche["statut"] not in ("actif", "archive"):
+            ignorees += 1
             continue
         par_id[fiche["id"]] = fiche
     return [par_id[k] for k in sorted(par_id)], ignorees
@@ -206,7 +221,7 @@ def lire_annuaire_texte(texte):
     fiches, ignorees = normaliser_fiches(brutes)
     if not fiches:
         raise CorrespondanceErreur(
-            "Aucune fiche Annuaire active valide (identifiants h-XXXX requis)."
+            "Aucune fiche Annuaire valide (identifiants h-XXXX requis)."
         )
     return fiches, ignorees
 
@@ -230,7 +245,7 @@ def lire_annuaire_depuis_db(chemin):
             "h.date_naissance, h.statut "
             "FROM annuaire_humains h "
             "LEFT JOIN annuaire_types t ON t.code = h.type_code "
-            "WHERE h.statut = 'actif' ORDER BY h.id"
+            "ORDER BY h.id"
         ).fetchall()
     except sqlite3.Error:
         raise CorrespondanceErreur("Base Annuaire FabHome illisible ou introuvable.") from None
@@ -240,7 +255,7 @@ def lire_annuaire_depuis_db(chemin):
     brutes = [dict(ligne) for ligne in lignes]
     fiches, ignorees = normaliser_fiches(brutes)
     if not fiches:
-        raise CorrespondanceErreur("Aucune fiche Annuaire active dans cette base.")
+        raise CorrespondanceErreur("Aucune fiche Annuaire dans cette base.")
     return fiches, ignorees
 
 
@@ -257,6 +272,7 @@ def ecrire_snapshot(chemin, fiches):
         "type": "annuaire_snapshot_fabtrack",
         "empreinte": empreinte_annuaire(fiches),
         "actifs": sum(1 for f in fiches if f.get("statut", "actif") == "actif"),
+        "archivees": sum(1 for f in fiches if f.get("statut") == "archive"),
         "fiches": [
             {k: f.get(k) for k in (
                 "id", "nom", "prenom", "type_code", "type_libelle", "classe",
@@ -272,7 +288,7 @@ def ecrire_snapshot(chemin, fiches):
 
 
 def lire_snapshot_chemin(chemin):
-    """Lit le snapshot JSON local et renvoie les fiches actives normalisées."""
+    """Lit le snapshot JSON local et renvoie les fiches actives et archivées."""
     chemin = Path(chemin)
     if not chemin.exists():
         return None
@@ -287,7 +303,7 @@ def lire_snapshot_chemin(chemin):
             brutes = data.get("humains", [])
     fiches, _ = normaliser_fiches(brutes)
     if not fiches:
-        raise CorrespondanceErreur("Snapshot Annuaire local sans fiche active.")
+        raise CorrespondanceErreur("Snapshot Annuaire local sans fiche.")
     return fiches
 
 
@@ -324,7 +340,7 @@ def lire_referentiels_depuis_db(chemin):
 # ── Rapprochement ─────────────────────────────────────────────
 
 def _cle_compacte(valeur):
-    return re.sub(r"[^a-z0-9]+", "", normaliser_identite(valeur))
+    return "".join(tokens_identite(valeur))
 
 
 def types_pour_role(role_local):
@@ -337,7 +353,20 @@ def role_compatible(role_local, fiche):
     return (fiche.get("type_code") or "") in types_pour_role(role_local)
 
 
+def _signature_identite(fiche):
+    return " ".join(sorted(tokens_identite(
+        f"{fiche.get('nom') or ''} {fiche.get('prenom') or ''}"
+    )))
+
+
 def indexer_fiches(fiches):
+    """Indexe les fiches actives et archivées pour le rapprochement.
+
+    Une copie archivée de même identité normalisée qu'une fiche active (par
+    exemple ``_LAMBERT`` et ``LAMBERT``) est ignorée dans les index de
+    candidats et dans ``index["fiches"]`` : la fiche active est prioritaire
+    pour éviter un faux doublon, y compris pour une décision manuelle.
+    """
     index = {
         "fiches": {},
         "by_sig": defaultdict(list),
@@ -345,11 +374,21 @@ def indexer_fiches(fiches):
         "by_nom": defaultdict(list),
         "by_prenom": defaultdict(list),
     }
+    valides = []
     for fiche in fiches or ():
-        if str(fiche.get("statut") or "actif") != "actif":
+        statut = str(fiche.get("statut") or "actif").strip().casefold()
+        if statut not in ("actif", "archive"):
             continue
         identifiant = str(fiche.get("id") or "").strip()
         if not _ID_ANNUAIRE_RE.match(identifiant):
+            continue
+        valides.append((fiche, statut, identifiant))
+    signatures_actives = {
+        _signature_identite(fiche)
+        for fiche, statut, _ in valides if statut == "actif"
+    }
+    for fiche, statut, identifiant in valides:
+        if statut == "archive" and _signature_identite(fiche) in signatures_actives:
             continue
         index["fiches"][identifiant] = fiche
         toks_nom = tokens_identite(fiche.get("nom"))
@@ -461,7 +500,7 @@ def _classer_par_nom(nom_local, role_local, index):
 
 def nettoyer_decisions(decisions, referentiels, index_annuaire):
     """Garde seulement les décisions portant sur une personne locale et une
-    fiche Annuaire active existantes."""
+    fiche Annuaire existante (active ou archivée non doublon)."""
     cles_valides = set()
     for ref in referentiels.get("referents", []):
         cles_valides.add(f"referent:{ref['id']}")
@@ -527,7 +566,12 @@ def construire_table(fiches, referentiels, decisions=None, validee=False):
         "type": TABLE_TYPE,
         "annuaire_empreinte": empreinte_annuaire(fiches or []),
         "referentiels_empreinte": empreinte_referentiels(referentiels),
-        "annuaire_actifs": len(index["fiches"]),
+        "annuaire_actifs": sum(
+            1 for f in fiches or [] if str(f.get("statut") or "actif") == "actif"
+        ),
+        "annuaire_archivees": sum(
+            1 for f in fiches or [] if str(f.get("statut") or "") == "archive"
+        ),
         "validee": bool(validee),
         "decisions_manuelles": decisions_propres,
         "compteurs": _compteurs(entrees),
@@ -846,9 +890,11 @@ def rechercher_fiches(fiches, requete, limite=25):
     q_tokens = tokens_identite(brut)
     q_id = brut.casefold()
     resultats = []
+    recherche_id = bool(_ID_ANNUAIRE_RE.match(q_id))
     for fiche in sorted(fiches or (), key=lambda f: str(f.get("id") or "")):
-        if _ID_ANNUAIRE_RE.match(q_id) and fiche["id"].casefold().startswith(q_id):
-            resultats.append(fiche)
+        if recherche_id:
+            if fiche["id"].casefold().startswith(q_id):
+                resultats.append(fiche)
         else:
             nom = fiche.get("nom") or ""
             prenom = fiche.get("prenom") or ""
@@ -870,6 +916,8 @@ def decrire_candidat(fiche):
         str(fiche.get("id") or ""),
         str(fiche.get("type_libelle") or fiche.get("type_code") or "Type inconnu"),
     ]
+    if str(fiche.get("statut") or "actif") == "archive":
+        morceaux.append("archivée")
     if fiche.get("classe"):
         morceaux.append(f"classe {fiche['classe']}")
     if fiche.get("annee_naissance"):

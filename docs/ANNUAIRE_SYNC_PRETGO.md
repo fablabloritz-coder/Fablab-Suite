@@ -122,7 +122,8 @@ nominatif ; aucune source alternative (MME/ENT) n'est implémentée ni testée.
 
 L'écran `/correspondance-annuaire` (ou `/personnes/correspondance-annuaire`,
 menu Admin → Correspondance Annuaire) rapproche les personnes PretGo des fiches
-actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
+actives et archivées de l'Annuaire FabHome. Il est indépendant de la synchro
+Pronote.
 
 - **Mise à jour depuis FabHome** : le bouton « Mettre à jour depuis l'Annuaire »
   lit directement `GET /api/annuaire/humains` sur FabHome (jeton partagé de la
@@ -144,9 +145,29 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
   le jeton partagé `PRETGO_API_TOKEN` (en-tête `X-FabSuite-Token` ou
   `Authorization: Bearer`) pour ce seul appel serveur à serveur. Sans jeton
   valide, la réponse reste 401/302 comme avant.
+- **Normalisation des noms** : seules les lettres comptent dans le nom et le
+  prénom (accents, casse, ordre des mots, chiffres et caractères spéciaux
+  `*`, `_`, `@`, `#`, tirets et ponctuation ignorés). Un compte local comme
+  `Laurent AGENOR` correspond donc à la fiche `_AGENOR` comme à une fiche
+  active `AGENOR`.
+- **Fiches archivées** : les fiches `archive` de l'Annuaire restent des
+  personnes rapprochables (snapshot et index de candidats), sans être
+  désarchivées. Quand une fiche active et une fiche archivée ont la même
+  identité normalisée (doublon technique, ex. `_LAMBERT` et `LAMBERT`), la
+  fiche active est prioritaire et l'archive est retirée des candidats. Une
+  archive de catégorie incompatible avec la personne locale est ignorée (un
+  élève homonyme d'un ancien enseignant archivé reste sans fiche). Les fiches
+  archivées ne captent aucun compte Keycloak (voir § Keycloak ci-dessous) :
+  seul le lien PretGo ↔ Annuaire (personne) est concerné ici.
+- **Keycloak** : l'archivage d'une fiche Annuaire reste exclusif pour la
+  connexion : une fiche archivée ne porte ni `keycloak_sub` ni compte de
+  connexion et ne peut pas capter un compte Keycloak. Le rapprochement
+  PretGo ↔ Annuaire est indépendant de la connexion ; aucune archive n'a de
+  `keycloak_sub` ni de `profil_code`, donc aucun conflit.
 - **Proposition** : identifiant Pronote identique s'il existe des deux côtés,
   puis nom + prénom normalisés (avec date de naissance si les deux côtés en ont
-  une). Un nom unique produit une proposition « À confirmer » ; plusieurs
+  une). Un nom unique produit une proposition « À confirmer » (fiche active ou
+  archivée, cette dernière signalée par un badge « archivée ») ; plusieurs
   candidats restent « Ambiguës » ; une personne absente est « Sans fiche » avec
   l'étiquette « à rattacher ». Rien n'est confirmé automatiquement et aucune
   fiche n'est créée.
@@ -161,7 +182,7 @@ actives de l'Annuaire FabHome. Il est indépendant de la synchro Pronote.
 - **Confirmer les liens sûrs** : le bouton « Confirmer les liens sûrs »
   confirme en une fois toutes les propositions 🟡 non ambiguës, c'est-à-dire
   les cas « À confirmer » par nom + prénom (`nom_unique` ou `nom_et_date`) avec
-  une seule fiche active candidate et sans ancien lien. Les 🟠 ambiguës
+  une seule fiche candidate (active ou archivée) et sans ancien lien. Les 🟠 ambiguës
   (homonymes), les ⚪ sans fiche, les personnes laissées telles quelles, les
   fiches disparues et les rapprochements par identifiant Pronote au nom
   divergent restent hors du lot. Rien n'est automatique : c'est un clic de

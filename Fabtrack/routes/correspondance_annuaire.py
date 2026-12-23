@@ -41,6 +41,8 @@ def _detail_fiche(fiche):
         "id": fiche.get("id"),
         "type_code": fiche.get("type_code"),
         "type_libelle": fiche.get("type_libelle"),
+        "statut": fiche.get("statut") or "actif",
+        "est_archive": str(fiche.get("statut") or "actif") == "archive",
         "classe": fiche.get("classe") or "",
         "annee_naissance": fiche.get("annee_naissance") or "",
         "date_renseignee": bool(fiche.get("date_renseignee")),
@@ -79,7 +81,12 @@ def _etat_payload(referentiels=None):
     fiches_par_id = {f["id"]: f for f in fiches or ()}
     snapshot = {
         "present": fiches is not None,
-        "actifs": len(fiches or []),
+        "actifs": sum(
+            1 for f in fiches or [] if str(f.get("statut") or "actif") == "actif"
+        ),
+        "archivees": sum(
+            1 for f in fiches or [] if str(f.get("statut") or "") == "archive"
+        ),
         "empreinte": corr.empreinte_annuaire(fiches) if fiches else None,
     }
     if table is None:
@@ -90,6 +97,7 @@ def _etat_payload(referentiels=None):
                 "validee": False,
                 "annuaire_empreinte": None,
                 "annuaire_actifs": 0,
+                "annuaire_archivees": 0,
                 "compteurs": corr.compteurs_vides(),
                 "decisions_manuelles": [],
                 "snapshot_correspond": False,
@@ -115,6 +123,7 @@ def _etat_payload(referentiels=None):
             "validee": bool(table.get("validee")),
             "annuaire_empreinte": table.get("annuaire_empreinte"),
             "annuaire_actifs": table.get("annuaire_actifs", 0),
+            "annuaire_archivees": table.get("annuaire_archivees", 0),
             "compteurs": table.get("compteurs") or corr.compteurs_vides(),
             "decisions_manuelles": decisions,
             "snapshot_correspond": bool(
@@ -225,9 +234,15 @@ def api_decision():
         }
         if cle not in cles_valides:
             return _erreur("Personne locale inconnue.")
-        fiches_actives = {f["id"] for f in fiches}
-        if annuaire_id and annuaire_id not in fiches_actives:
-            return _erreur("Fiche Annuaire inconnue ou inactive.")
+        if annuaire_id:
+            candidates = corr.indexer_fiches(fiches)["fiches"]
+            if annuaire_id not in candidates:
+                if any(f.get("id") == annuaire_id for f in fiches):
+                    return _erreur(
+                        "Cette fiche archivée fait doublon avec une fiche active. "
+                        "Choisissez la fiche active."
+                    )
+                return _erreur("Fiche Annuaire inconnue ou inactive.")
         decisions = dict(table.get("decisions_manuelles") or {})
         if annuaire_id:
             decisions[cle] = annuaire_id

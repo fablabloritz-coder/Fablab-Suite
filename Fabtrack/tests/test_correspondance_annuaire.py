@@ -383,13 +383,19 @@ class CorrespondanceMatchingTests(unittest.TestCase):
             "sans-id;Ignore;Test;enseignant;;;actif\n"
         )
         fiches, ignorees = correspondance_annuaire.lire_annuaire_texte(csv_texte)
-        self.assertEqual([f["id"] for f in fiches], ["h-0001", "h-0002"])
+        self.assertEqual(
+            [f["id"] for f in fiches], ["h-0001", "h-0002", "h-0003"]
+        )
+        self.assertEqual(
+            next(f for f in fiches if f["id"] == "h-0003")["statut"],
+            "archive",
+        )
         self.assertEqual(fiches[0]["type_code"], "enseignant")
         self.assertEqual(ignorees, 1)
         json_texte = json.dumps({"humains": FICHES})
         fiches_json, ignorees_json = correspondance_annuaire.lire_annuaire_texte(json_texte)
         self.assertEqual(ignorees_json, 0)
-        self.assertEqual(len(fiches_json), 11)  # l'archive h-0010 est exclue
+        self.assertEqual(len(fiches_json), 12)  # archive h-0010 incluse
         with self.assertRaises(correspondance_annuaire.CorrespondanceErreur):
             correspondance_annuaire.lire_annuaire_texte("")
 
@@ -624,16 +630,18 @@ class CorrespondanceApiTests(unittest.TestCase):
         # Décisions invalides refusées.
         for corps in (
             {"cle": f"referent:{self.ref_gamma}", "annuaire_id": "h-9999"},
+            {"cle": f"referent:{self.ref_gamma}", "annuaire_id": "h-0010"},
             {"cle": "referent:99999", "annuaire_id": "h-0001"},
             {"cle": "", "annuaire_id": "h-0001"},
         ):
-            self.assertEqual(
-                self.client.post(
+            with self.subTest(corps=corps):
+                refus = self.client.post(
                     "/api/correspondance-annuaire/decision",
                     json=corps, headers=self.headers,
-                ).status_code,
-                400,
-            )
+                )
+                self.assertEqual(refus.status_code, 400)
+                if corps.get("annuaire_id") == "h-0010":
+                    self.assertIn("doublon", refus.get_json()["error"])
 
         # Régénération : la décision est conservée.
         regen = self.client.post(
@@ -828,6 +836,132 @@ class CorrespondanceApiTests(unittest.TestCase):
         correspondance_annuaire.vider_cache()
         self.assertEqual(self.client.get("/api/consommations?per_page=10").status_code, 200)
         self.assertEqual(self.client.get(f"/api/consommations/{conso_id}").status_code, 200)
+
+
+class CorrespondanceCaracteresSpeciauxTests(unittest.TestCase):
+    """Règle 2026-12-23 : ignorer les caractères spéciaux des noms/prénoms."""
+
+    @staticmethod
+    def _fiche(identifiant, nom, prenom, type_code="enseignant", statut="actif"):
+        return {
+            "id": identifiant, "nom": nom, "prenom": prenom,
+            "type_code": type_code, "type_libelle": type_code,
+            "statut": statut,
+        }
+
+    def _table(self, fiches, nom, categorie="Professeur"):
+        normalisees, _ = correspondance_annuaire.normaliser_fiches(fiches)
+        referentiels = {
+            "referents": [
+                {"id": 1, "nom": nom, "categorie": categorie, "actif": 1}
+            ],
+            "preparateurs": [],
+        }
+        table = correspondance_annuaire.construire_table(normalisees, referentiels)
+        return _entrees(table)["referent:1"]
+
+    def test_tokens_identite_ignore_caracteres_speciaux_et_chiffres(self):
+        cas = {
+            "_AGENOR": ["agenor"],
+            "*JAUZE": ["jauze"],
+            "@Jean#Luc": ["jean", "luc"],
+            "LEROY_10": ["leroy"],
+            "Élève-2": ["eleve"],
+        }
+        for valeur, attendu in cas.items():
+            with self.subTest(valeur=valeur):
+                self.assertEqual(
+                    correspondance_annuaire.tokens_identite(valeur), attendu
+                )
+
+    def test_archive_unique_rattachee_automatiquement(self):
+        entree = self._table(
+            [self._fiche("h-2582", "_AGENOR", "Laurent", statut="archive")],
+            "Laurent AGENOR",
+        )
+        self.assertEqual(entree["statut"], "rattache")
+        self.assertEqual(entree["motif"], "nom_unique")
+        self.assertEqual(entree["methode"], "auto")
+        self.assertEqual(entree["annuaire_id"], "h-2582")
+
+    def test_caracteres_speciaux_des_deux_cotes(self):
+        entree = self._table(
+            [self._fiche("h-3001", "Dupont", "Marie", type_code="personnel")],
+            "*DUPONT_10 @Marie", categorie="Agent technique",
+        )
+        self.assertEqual(entree["statut"], "rattache")
+        self.assertEqual(entree["annuaire_id"], "h-3001")
+
+    def test_plusieurs_archives_restent_ambigues(self):
+        entree = self._table(
+            [
+                self._fiche("h-4001", "_MARTIN", "Paul", statut="archive"),
+                self._fiche("h-4002", "*MARTIN", "Paul", statut="archive"),
+            ],
+            "Paul MARTIN",
+        )
+        self.assertEqual(entree["statut"], "a_verifier")
+        self.assertEqual(entree["motif"], "homonymie")
+        self.assertEqual(entree["candidats"], ["h-4001", "h-4002"])
+        self.assertEqual(entree["annuaire_id"], "")
+
+    def test_fiche_active_prioritaire_sur_archive_doublon(self):
+        entree = self._table(
+            [
+                self._fiche("h-2710", "DORN", "Claire", statut="actif"),
+                self._fiche("h-2639", "_DORN", "Claire", statut="archive"),
+            ],
+            "Claire DORN",
+        )
+        self.assertEqual(entree["statut"], "rattache")
+        self.assertEqual(entree["annuaire_id"], "h-2710")
+        self.assertEqual(entree["candidats"], ["h-2710"])
+
+    def test_archive_doublon_exclue_des_cibles_et_des_candidats(self):
+        fiches, _ = correspondance_annuaire.normaliser_fiches([
+            self._fiche("h-2710", "DORN", "Claire", statut="actif"),
+            self._fiche("h-2639", "_DORN", "Claire", statut="archive"),
+        ])
+        index = correspondance_annuaire.indexer_fiches(fiches)
+        self.assertIn("h-2710", index["fiches"])
+        self.assertNotIn("h-2639", index["fiches"])
+        referentiels = {
+            "referents": [
+                {"id": 1, "nom": "Claire DORN", "categorie": "Professeur", "actif": 1}
+            ],
+            "preparateurs": [],
+        }
+        table = correspondance_annuaire.construire_table(
+            fiches, referentiels, decisions={"referent:1": "h-2639"}
+        )
+        entree = _entrees(table)["referent:1"]
+        self.assertEqual(entree["statut"], "rattache")
+        self.assertEqual(entree["annuaire_id"], "h-2710")
+        self.assertEqual(table["decisions_manuelles"], {})
+
+    def test_archive_role_divergent_jamais_rattachee(self):
+        entree = self._table(
+            [self._fiche("h-2621", "*JAUZE", "Théo", statut="archive")],
+            "Théo JAUZE", categorie="Agent technique",
+        )
+        self.assertEqual(entree["statut"], "a_verifier")
+        self.assertEqual(entree["motif"], "role_divergent")
+        self.assertEqual(entree["annuaire_id"], "")
+
+    def test_snapshot_conserve_les_archivees(self):
+        fiches, _ = correspondance_annuaire.normaliser_fiches([
+            self._fiche("h-0001", "Alpha", "Test"),
+            self._fiche("h-0002", "_AGENOR", "Laurent", statut="archive"),
+        ])
+        with tempfile.TemporaryDirectory(prefix="fabtrack-snap-") as tmp:
+            chemin = Path(tmp) / correspondance_annuaire.SNAPSHOT_FILENAME
+            correspondance_annuaire.ecrire_snapshot(chemin, fiches)
+            relues = correspondance_annuaire.lire_snapshot_chemin(chemin)
+            charge = json.loads(chemin.read_text(encoding="utf-8"))
+        self.assertEqual(len(relues), 2)
+        self.assertEqual({f["statut"] for f in relues}, {"actif", "archive"})
+        self.assertEqual(charge["actifs"], 1)
+        self.assertEqual(charge["archivees"], 1)
 
 
 if __name__ == "__main__":
