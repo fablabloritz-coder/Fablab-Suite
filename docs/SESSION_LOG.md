@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — FabTrack : « Utilisateur actif » issu du compte connecté et de sa fiche Annuaire
+
+**Fait**
+- FabTrack résout la personne connectée (session SSO Keycloak `oidc_sub` ou compte admin local `admin`) via la lecture seule de l'API FabHome `/api/annuaire/humains` (jeton `PRETGO_API_TOKEN`, `FABHOME_URL`), retrouve la fiche active par `keycloak_sub`, puis le préparateur FabTrack relié par la correspondance existante (`preparateurs_pour_fiche`, même lien que les pastilles ✅🟡❌).
+- Compte relié : fiche et préparateur imposés dans l'interface (nom et `fiche h-XXXX` affichés, sélecteur masqué) et côté API (`api_consommations` création simple/batch et `api_missions` étapes refusent un autre choix) ; les traces gardent `identite_cle` = `sub` (ou `admin`) en plus de l'identifiant du préparateur.
+- Compte admin local partagé (`raison=admin_partage`) ou compte Keycloak sans fiche/préparateur : aucune fiche inventée, bandeau « 🏷️ compte non rattaché à une fiche » avec lien vers `/correspondance-annuaire`, choix manuel conservé et marqué « choix provisoire — non attribué à la personne connectée ». Visiteur non connecté : ancien sélecteur inchangé.
+- PretGo : aucun sélecteur « Utilisateur actif » équivalent (le choix de la personne y concerne l'emprunteur d'un prêt) ; non modifié.
+- Documentation : section « Utilisateur actif et compte connecté » dans `Fabtrack/README.md`.
+- Bêta : PR #500 fusionnée sur `beta` (`afdecad`), déployée.
+
+**Vérifié**
+- Tests : `Fabtrack/tests/test_utilisateur_actif.py` 11/11 OK (compte relié, compte non relié, admin local, anonyme, garde-fous API) ; FabTrack complet 318 tests, seul échec `test_page_500_en_francais_sans_base` lié à Windows (`chmod 000` inopérant, 302 au lieu de 500), 5 ignorés ; FabHome 468 tests, 7 échecs d'environnement Windows (socket agent, port occupé, permissions), aucun fichier FabHome modifié ; racine ciblé 43 OK (hors modules non compatibles Windows) ; CI PR #500 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, parc 500 PC).
+- Bêta : compte admin local → bandeau + choix provisoire visibles, aucun préparateur imposé ; compte SSO de Steven (`sub 63feeb26-ea5a-4d79-afd6-654c7981c69e`, session signée) → état `relie`, fiche `h-2961` (Steven LE FRANCOIS) et préparateur FabTrack 1 imposés, bandeau absent, sélecteur masqué.
+- Captures Playwright clair/sombre dans `docs/captures/fabtrack-utilisateur-actif/` : `avant-clair.png`, `avant-sombre.png` (avant) ; `apres-clair.png`, `apres-sombre.png` (admin local, bandeau + choix provisoire) ; `apres-relie-clair.png`, `apres-relie-sombre.png` (compte relié, fiche imposée).
+
+**Non vérifié**
+- Parcours de connexion Keycloak réel dans un navigateur non cliqué (session SSO simulée par cookie signé avec le `sub` de Steven) ; aucun enregistrement réel créé sur la bêta pour tester les garde-fous API en direct (couverts par les tests unitaires). Thème sombre et rendu vérifiés sur la page Saisie uniquement.
+
+**Prochaine action** : Steven se connecte avec son vrai compte Keycloak sur la bêta et vérifie que l'utilisateur actif affiché est bien sa fiche `h-2961` ; pour les comptes non rattachés, ouvrir le lien « Ouvrir la correspondance » pour rattacher la fiche.
+
 ## 2026-12-23 — Annuaire : 14 règles de tri activées sur la bêta, critère « ancien compte » recalculé et seuil 8 mois réglable
 
 **Fait**
