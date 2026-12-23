@@ -136,6 +136,21 @@ def est_admin_partage(identifiant):
     return bool(attendu and fourni and fourni.casefold() == attendu.casefold())
 
 
+def est_admin_partage_session(donnees_session):
+    """Vrai si la session SSO appartient au compte admin partagé de la Suite.
+
+    Même contrôle que partout ailleurs : le nom vient de la configuration
+    (``FABSUITE_ADMIN_PARTAGE_USERNAME``, sinon ``shared_admin.username``).
+    Calculé à chaque rendu pour reconnaître aussi une session ouverte avant
+    l'ajout du contrôle, sans marqueur de session séparé.
+    """
+    if not hasattr(donnees_session, "get"):
+        return False
+    # Seul le nom de compte Keycloak (preferred_username) compte : le nom
+    # d'affichage (admin_username) ne doit jamais masquer un bandeau.
+    return est_admin_partage(donnees_session.get("oidc_username"))
+
+
 def _mtime(chemin):
     try:
         return os.path.getmtime(chemin)

@@ -197,7 +197,11 @@ Quand le SSO est configuré et que Keycloak répond :
 - le **compte admin partagé de la Suite** (compte Keycloak de service, hors
   Annuaire) est reconnu administrateur sans fiche : il ne voit jamais l'état
   « 🏷️ à rattacher ». Son nom vient de `FABSUITE_ADMIN_PARTAGE_USERNAME`, sinon
-  de `shared_admin.username` dans `keycloak/config.json` (aucune valeur en dur) ;
+  de `shared_admin.username` dans `keycloak/config.json` (aucune valeur en dur).
+  Un même contrôle sert au bandeau, à la page Annuaire, à l'écran de
+  rattachement et à la liste des comptes à rattacher ; il est calculé à chaque
+  rendu, donc une session SSO ouverte avant ce contrôle ne voit pas non plus le
+  bandeau ;
 - un autre compte Keycloak sans fiche est **« 🏷️ à rattacher »** : un bandeau
   clair (couleur FabHome) dans l'application et un état dédié dans l'Annuaire
   expliquent qu'un administrateur doit le relier à une fiche active. Le lien
@@ -276,7 +280,9 @@ et l'état activé sont gardés en mémoire courte (cache 15 s, timeout 3 s).
   (identifiant stable) est unique parmi les fiches et `keycloak_username` sert
   à l'affichage ;
 - le **compte admin partagé** est exclu des listes « à rattacher » et des
-  comptes proposés au rattachement : il reste hors Annuaire ;
+  comptes proposés au rattachement par le même contrôle de configuration que le
+  bandeau et l'écran de rattachement : il reste hors Annuaire avec tous les
+  droits d'administration sans fiche ;
 - une fiche **archivée ne capte plus de compte** : l'archivage détache le
   compte Keycloak (le profil et les droits restent), une fiche archivée refuse
   tout nouveau rattachement et une migration détache les anciens comptes
@@ -392,6 +398,17 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Depuis FabHome 1.53.0, un admin dispose d'un bouton « Console Keycloak » et la déconnexion revient automatiquement dans l'application ; le realm `fabsuite` est réglé en français par défaut et les URL de déconnexion des cinq clients sont posées par `fabsuite_keycloak.py`. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.56.2 — 2026-12-23
+
+#### Compte admin partagé : même contrôle partout, sans bandeau à rattacher
+
+- Compte admin partagé de la Suite : un seul contrôle sert partout (bandeau, page Annuaire, écran de rattachement, liste des comptes à rattacher). Il lit FABSUITE_ADMIN_PARTAGE_USERNAME, sinon shared_admin.username de keycloak/config.json, sans nom en dur, et s'applique à chaque rendu : une session SSO ouverte avant ce correctif ne voit plus le bandeau « Compte Keycloak à rattacher ».
+- Le compte admin partagé reste hors Annuaire avec tous les droits d'administration sans fiche, n'est jamais proposé au rattachement et l'écran /annuaire/rattacher-compte?compte=admin affiche un titre et un texte cohérents « hors Annuaire ».
+- Un autre compte Keycloak sans fiche garde le bandeau « à rattacher », reste listé dans l'Annuaire, et aucun écran n'affiche l'ancien message « aucun profil, aucun droit ».
+- Tests : session ancienne sans marqueur reconnue, configuration sans nom en dur, exclusion des listes à rattacher, parcours de rattachement d'un compte personnel et affichage cohérent.
+
+---
 
 ### v1.56.1 — 2026-12-23
 

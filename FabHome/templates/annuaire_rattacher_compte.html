@@ -1,7 +1,7 @@
 {% extends "annuaire_base.html" %}
-{% block title %}Rattacher un compte Keycloak{% endblock %}
-{% block heading %}🏷️ Rattacher un compte Keycloak{% endblock %}
-{% block lede %}Un compte Keycloak sans fiche est <strong>à rattacher</strong>. Choisissez vous-même la fiche de la personne : rien n'est rattaché automatiquement par le nom ou le courriel.{% endblock %}
+{% block title %}{% if admin_partage %}Compte administrateur partagé{% else %}Rattacher un compte Keycloak{% endif %}{% endblock %}
+{% block heading %}{% if admin_partage %}🛡️ Compte administrateur partagé{% else %}🏷️ Rattacher un compte Keycloak{% endif %}{% endblock %}
+{% block lede %}{% if admin_partage %}Ce compte de service est hors Annuaire : il garde tous les droits d'administration sans fiche et il n'a pas à être rattaché à une personne.{% else %}Un compte Keycloak sans fiche est <strong>à rattacher</strong>. Choisissez vous-même la fiche de la personne : rien n'est rattaché automatiquement par le nom ou le courriel.{% endif %}{% endblock %}
 
 {% block content %}
 <section class="lz-admin-block ann-block">

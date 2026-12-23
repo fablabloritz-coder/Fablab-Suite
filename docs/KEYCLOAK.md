@@ -241,9 +241,13 @@ Règles appliquées aux cinq applications :
   rattachement). Le compte admin partagé de la Suite, hors Annuaire, est
   reconnu administrateur sans fiche (nom lu dans
   `FABSUITE_ADMIN_PARTAGE_USERNAME`, sinon `shared_admin.username` de
-  `keycloak/config.json`) et ne voit jamais cet état. Une fiche archivée ne
-  capte plus de compte Keycloak. Les profils à cases et les droits restent dans
-  l'Annuaire de FabHome et ne sont jamais modifiés par la connexion.
+  `keycloak/config.json`) et ne voit jamais cet état. Un même contrôle de
+  configuration sert au bandeau, à la page Annuaire, à l'écran de rattachement
+  et à la liste des comptes à rattacher ; il est évalué à chaque rendu, donc
+  une session SSO ouverte avant l'ajout du contrôle est reconnue sans
+  reconnexion. Une fiche archivée ne capte plus de compte Keycloak. Les profils
+  à cases et les droits restent dans l'Annuaire de FabHome et ne sont jamais
+  modifiés par la connexion.
 - **FabTrack** : quand le SSO est configuré, la session dit qui agit. Dans la
   vue Missions, le sélecteur manuel de préparateur est masqué et une nouvelle
   étape porte le nom lisible du compte Keycloak dans `auteur_nom` (instantané),

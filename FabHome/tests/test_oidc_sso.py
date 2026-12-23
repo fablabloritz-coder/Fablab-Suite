@@ -505,14 +505,15 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertNotIn("oidc_fiche_id", session)
         self.assertEqual(session.get("oidc_profil"), "")
         self.assertFalse(session.get("oidc_annuaire_rattache"))
-        page = self.client.get("/annuaire")
-        texte = page.get_data(as_text=True)
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("data-sso-sans-annuaire", texte)
-        self.assertIn("Compte Keycloak à rattacher", texte)
-        self.assertIn("Rattacher ce compte à une fiche", texte)
-        self.assertNotIn("aucun profil, aucun droit", texte.lower())
-        self.assertNotIn("sans personne rattachée", texte.lower())
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-sso-sans-annuaire", texte)
+            self.assertIn("Compte Keycloak à rattacher", texte)
+            self.assertIn("Rattacher ce compte à une fiche", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+            self.assertNotIn("sans personne rattachée", texte.lower())
 
     def test_compte_admin_partage_reconnu_sans_fiche_et_sans_avertissement(self):
         self._activer_sso()
@@ -540,7 +541,8 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(self._localiser(response), "/admin")
         session = self._session()
         self.assertTrue(session["admin_logged_in"])
-        self.assertTrue(session["oidc_admin_partage"])
+        self.assertEqual(session.get("oidc_username"), "service-partage-test")
+        self.assertNotIn("oidc_admin_partage", session)
         self.assertNotIn("oidc_fiche_id", session)
         self.assertFalse(session["oidc_annuaire_rattache"])
         for chemin in ("/", "/annuaire"):
@@ -549,6 +551,86 @@ class FabHomeOidcSsoTests(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertNotIn("data-sso-sans-annuaire", texte)
             self.assertNotIn("Compte Keycloak à rattacher", texte)
+        guide = self.client.get(
+            "/annuaire/rattacher-compte?compte=service-partage-test"
+        )
+        texte_guide = guide.get_data(as_text=True)
+        self.assertEqual(guide.status_code, 200)
+        self.assertIn("hors Annuaire", texte_guide)
+        self.assertIn("Compte administrateur partagé", texte_guide)
+        self.assertNotIn("Un compte Keycloak sans fiche est", texte_guide)
+        self.assertNotIn("Rattacher à cette fiche", texte_guide)
+
+    def test_session_ancienne_sans_marqueur_reconnait_admin_partage(self):
+        # Session ouverte avant l'ajout du contrôle : ni marqueur de session
+        # admin partagé ni fiche, mais le nom Keycloak est celui de la config.
+        self._activer_sso()
+        self._env({
+            "FABSUITE_ADMIN_PARTAGE_USERNAME": "admin",
+            "FABSUITE_KEYCLOAK_COMPTES_MODE": "simule",
+            "FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON": (
+                '[{"sub": "sub-admin", "username": "admin"},'
+                ' {"sub": "sub-alice", "username": "alice"}]'
+            ),
+        })
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_role"] = "admin"
+            sess["admin_username"] = "Compte admin FabLab Suite"
+            sess["oidc_sub"] = "sub-admin"
+            sess["oidc_username"] = "admin"
+            sess["oidc_email"] = ""
+            sess["session_version"] = 0
+
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn("data-sso-sans-annuaire", texte)
+            self.assertNotIn("Compte Keycloak à rattacher", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        annuaire = self.client.get("/annuaire").get_data(as_text=True)
+        self.assertIn("1 compte Keycloak à rattacher", annuaire)
+        self.assertIn("compte=alice", annuaire)
+        self.assertNotIn("compte=admin", annuaire)
+        guide = self.client.get("/annuaire/rattacher-compte?compte=admin")
+        texte_guide = guide.get_data(as_text=True)
+        self.assertEqual(guide.status_code, 200)
+        self.assertIn("hors Annuaire", texte_guide)
+        self.assertIn("Compte administrateur partagé", texte_guide)
+        self.assertNotIn("Un compte Keycloak sans fiche est", texte_guide)
+        self.assertNotIn("Rattacher à cette fiche", texte_guide)
+
+    def test_nom_affiche_admin_ne_masque_pas_le_bandeau_d_un_compte_personnel(self):
+        self._activer_sso()
+        self._env({
+            "FABSUITE_ADMIN_PARTAGE_USERNAME": "admin",
+            "FABSUITE_KEYCLOAK_COMPTES_MODE": "simule",
+            "FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON": (
+                '[{"sub": "sub-admin", "username": "admin"},'
+                ' {"sub": "sub-alice", "username": "alice"}]'
+            ),
+        })
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_role"] = "admin"
+            sess["admin_username"] = "admin"
+            sess["oidc_sub"] = "sub-alice"
+            sess["oidc_username"] = "alice"
+            sess["oidc_email"] = ""
+            sess["session_version"] = 0
+
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-sso-sans-annuaire", texte)
+            self.assertIn("Compte Keycloak à rattacher", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        annuaire = self.client.get("/annuaire").get_data(as_text=True)
+        self.assertIn("1 compte Keycloak à rattacher", annuaire)
+        self.assertIn("compte=alice", annuaire)
+        self.assertNotIn("compte=admin", annuaire)
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()

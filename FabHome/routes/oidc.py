@@ -40,10 +40,10 @@ def _rattacher_annuaire(identite, revendications):
     """Lit la fiche Annuaire liée au sub du compte ; aucun droit n'est écrit."""
     if _est_admin_partage(identite):
         # Le compte admin partagé reste hors Annuaire : il garde les droits
-        # d'administration de la Suite et ne demande jamais de fiche.
-        marqueurs = _sans_fiche()
-        marqueurs["oidc_admin_partage"] = True
-        return marqueurs
+        # d'administration de la Suite et ne demande jamais de fiche. Le
+        # bandeau et l'Annuaire le reconnaissent au même contrôle de
+        # configuration à chaque rendu.
+        return _sans_fiche()
     try:
         import annuaire
 

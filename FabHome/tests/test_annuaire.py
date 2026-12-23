@@ -2364,6 +2364,9 @@ class AnnuaireTests(unittest.TestCase):
         texte_guide = html_module.unescape(guide.get_data(as_text=True))
         self.assertEqual(guide.status_code, 200)
         self.assertIn('hors Annuaire', texte_guide)
+        self.assertIn('Compte administrateur partagé', texte_guide)
+        self.assertIn("tous les droits d'administration sans fiche", texte_guide)
+        self.assertNotIn('Un compte Keycloak sans fiche est', texte_guide)
         self.assertNotIn('Rattacher à cette fiche', texte_guide)
         second, _ = self.annuaire.create_humain({
             'nom': 'Durand', 'prenom': 'Luc', 'type': 'externe',
