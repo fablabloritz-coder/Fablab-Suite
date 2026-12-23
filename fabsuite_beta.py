@@ -30,7 +30,7 @@ DATA_PATHS = dict(modes.APP_DATA_PATHS)
 # Les cinq applications tournent en conteneurs separes : la beta joigne ses
 # propres ports par host.docker.internal, jamais ceux du stable.
 CONTAINER_URLS = tuple(
-    f"{app['env_prefix']}_URL" for app in modes.APPS if app["id"] != "fabhome"
+    f"{app['env_prefix']}_URL" for app in modes.APPS
 )
 
 # Prefixes retires de la copie : une beta ne doit pas se connecter au SSO avec
@@ -165,7 +165,6 @@ def beta_urls(ports):
     return {
         f"{app['env_prefix']}_URL": f"http://host.docker.internal:{ports[app['port_key']]}"
         for app in modes.APPS
-        if app["id"] != "fabhome"
     }
 
 

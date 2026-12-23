@@ -89,6 +89,9 @@ class EnvironnementBetaTest(unittest.TestCase):
 
     def test_urls_inter_apps_vers_les_ports_beta(self):
         self.assertEqual(
+            self.valeurs["FABHOME_URL"], "http://host.docker.internal:3101"
+        )
+        self.assertEqual(
             self.valeurs["PRETGO_URL"], "http://host.docker.internal:5100"
         )
         self.assertEqual(
