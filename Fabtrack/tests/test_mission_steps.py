@@ -68,15 +68,16 @@ class MissionStepsApiTests(unittest.TestCase):
         self.assertEqual(len(steps), 1)
 
     def _preparateur(self, nom, image=''):
-        r = self.client.post(
-            '/api/preparateurs',
-            json={'nom': nom, 'image_path': image},
-            headers=access_headers(app_module.app, 'fabtrack.ref.manage'),
-        )
-        self.assertEqual(r.status_code, 200, r.data)
-        body = r.get_json()
-        self.assertTrue(body.get('success'), body)
-        return int(body['id'])
+        db = models.get_db()
+        try:
+            cur = db.execute(
+                "INSERT INTO preparateurs (nom, image_path, actif) VALUES (?, ?, 1)",
+                (nom, image),
+            )
+            db.commit()
+            return int(cur.lastrowid)
+        finally:
+            db.close()
 
     def test_auteur_enregistre_et_expose_sur_la_liste(self):
         mid = self._mission()
@@ -104,12 +105,14 @@ class MissionStepsApiTests(unittest.TestCase):
 
         # Renommer le préparateur met à jour l'affichage (jointure par id).
         nouveau_nom = nom + ' (renommée)'
-        r = self.client.put(
-            f'/api/preparateurs/{prep_id}',
-            json={'nom': nouveau_nom, 'image_path': image},
-            headers=access_headers(app_module.app, 'fabtrack.ref.manage'),
-        )
-        self.assertEqual(r.status_code, 200, r.data)
+        db = models.get_db()
+        try:
+            db.execute(
+                'UPDATE preparateurs SET nom=? WHERE id=?', (nouveau_nom, prep_id),
+            )
+            db.commit()
+        finally:
+            db.close()
         mission = next(m for m in self.client.get('/missions/api/list').get_json()['data'] if m['id'] == mid)
         self.assertEqual(mission['derniere_etape_auteur_nom'], nouveau_nom)
 

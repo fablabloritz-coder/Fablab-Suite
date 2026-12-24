@@ -330,6 +330,14 @@ def choix_personnes(db=None, env=None, forcer=False, humains=None):
     return _choix_locaux(db)
 
 
+def url_ajout_fiche(env=None):
+    """Adresse FabHome de l'écran d'ajout d'une fiche Annuaire."""
+    base = corr.adresse_fabhome(env)
+    if not base:
+        return ""
+    return base.rstrip("/") + "/annuaire/ajouter"
+
+
 def regle_referents(env=None, forcer=False):
     """Règle ``fabtrack.referents`` lue dans FabHome, avec repli par défaut."""
     return champs_lies.regle_champ(

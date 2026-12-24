@@ -1071,9 +1071,10 @@ class CorrespondanceApiTests(unittest.TestCase):
         alpha = refs["Test Alpha"]
         self.assertEqual((alpha["etat"], alpha["emoji"], alpha["libelle"]),
                          ("relie", "✅", "Relié"))
-        self.assertEqual(
-            alpha["url"],
-            "http://fabhome.test:3101/annuaire/personne/h-0001",
+        self.assertEqual(alpha["url"], alpha["url_correspondance"])
+        self.assertIn(
+            f"/correspondance-annuaire?cle=referent:{self.ref_alpha}",
+            unquote(alpha["url"]),
         )
         gamma = refs["Test Gamma"]
         self.assertEqual((gamma["etat"], gamma["emoji"], gamma["libelle"]),
@@ -1093,9 +1094,10 @@ class CorrespondanceApiTests(unittest.TestCase):
         beta = preps["Test Beta"]
         self.assertEqual((beta["etat"], beta["emoji"]),
                          ("relie", "✅"))
-        self.assertEqual(
-            beta["url"],
-            "http://fabhome.test:3101/annuaire/personne/h-0002",
+        self.assertEqual(beta["url"], beta["url_correspondance"])
+        self.assertIn(
+            f"/correspondance-annuaire?cle=preparateur:{self.prep_id}",
+            unquote(beta["url"]),
         )
 
         # Référent ajouté après la table non validée : repli par nom.
@@ -1164,8 +1166,10 @@ class CorrespondanceApiTests(unittest.TestCase):
         # Pages : pastille dans les paramètres et sélection dans la correspondance.
         parametres = self.client.get("/parametres").get_data(as_text=True)
         self.assertIn("pastilleRattachement", parametres)
-        self.assertIn('id="refRattachement"', parametres)
-        self.assertIn('id="prepRattachement"', parametres)
+        self.assertIn('id="section-referents"', parametres)
+        self.assertIn('id="section-preparateurs"', parametres)
+        self.assertNotIn('id="refForm"', parametres)
+        self.assertNotIn('id="prepForm"', parametres)
         corr_page = self.client.get(
             f"/correspondance-annuaire?cle=referent:{self.ref_gamma}"
         ).get_data(as_text=True)

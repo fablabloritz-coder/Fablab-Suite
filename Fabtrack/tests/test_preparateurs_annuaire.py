@@ -725,6 +725,34 @@ class PreparateursAnnuaireTests(unittest.TestCase):
             400,
         )
 
+    def test_mission_et_historique_avec_fiches_annuaire(self):
+        client = self._client_sso()
+        r = self._mission(
+            client,
+            titre="Mission historique Annuaire",
+            preparateurs_supplementaires=["h-3001"],
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        mission = r.get_json()["data"]
+        self.assertEqual(mission["preparateur_fiche_id"], "h-3003")
+        self.assertEqual(mission["preparateur_nom"], "Steven LE FRANCOIS")
+        self.assertEqual(
+            mission["preparateurs_supplementaires_noms"], ["Axel BRUA"]
+        )
+
+        r_statut = client.put(
+            f"/missions/api/{mission['id']}", json={"statut": "termine"}
+        )
+        self.assertEqual(r_statut.status_code, 200, r_statut.data)
+
+        historique = client.get("/missions/api/history").get_json()["data"]
+        ligne = next(m for m in historique if m["id"] == mission["id"])
+        self.assertEqual(ligne["preparateur_fiche_id"], "h-3003")
+        self.assertEqual(ligne["preparateur_nom"], "Steven LE FRANCOIS")
+        self.assertEqual(
+            ligne["preparateurs_supplementaires_noms"], ["Axel BRUA"]
+        )
+
     # ── Poste de comptoir : barre « Je suis… » ─────────────────────────────
 
     def test_barre_je_suis_habitudes_recherche_et_changement_en_un_clic(self):
