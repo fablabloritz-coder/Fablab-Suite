@@ -116,6 +116,9 @@ class FakeHttp:
         if url.endswith("/protocol/openid-connect/token"):
             return 200, {"access_token": "jeton-test"}
         if url.endswith("/partial-export?exportClients=true&exportGroupsAndRoles=true"):
+            # Keycloak 26 : GET repond 404, seul POST exporte le realm.
+            if method != "POST":
+                return 404, {"error": "RESTEASY003210: Could not find resource"}
             return 200, {"realm": "fabsuite", "clients": [{"clientId": "fabhome"}]}
         if url.endswith("/admin/realms") and method == "POST":
             self.realm_existe = True
@@ -586,6 +589,11 @@ class InstallationTests(BaseTests):
         # Aucun conteneur n'a ete lance.
         self.assertFalse(any("up -d" in " ".join(c[0]) for c in self.runner.commandes))
 
+    @unittest.skipIf(
+        os.name == "nt",
+        "le faux docker shell n'existe pas sous Windows : le CLI utiliserait "
+        "le vrai Docker de la machine (installateur reel avec noms par defaut)",
+    )
     def test_cli_docker_indisponible_sort_en_2_avec_json(self):
         # Le CLI complet, sur un dossier temporaire avec un faux docker.
         faux_bin = Path(self._tmp.name) / "bin"
