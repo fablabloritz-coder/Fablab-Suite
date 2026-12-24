@@ -9,7 +9,8 @@
         "Le compte admin partagé reste hors Annuaire avec tous les droits d'administration sans fiche, n'est jamais proposé au rattachement et l'écran /annuaire/rattacher-compte?compte=admin affiche un titre et un texte cohérents « hors Annuaire ».",
         "Un autre compte Keycloak sans fiche garde le bandeau « à rattacher », reste listé dans l'Annuaire, et aucun écran n'affiche l'ancien message « aucun profil, aucun droit ».",
         "Tests : session ancienne sans marqueur reconnue, configuration sans nom en dur, exclusion des listes à rattacher, parcours de rattachement d'un compte personnel et affichage cohérent."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.56.2"
     },
     {
       "version": "1.56.1",
@@ -19,8 +20,7 @@
         "Page « La connexion SSO n'a pas abouti » : elle ne bloque plus. Le bouton « Réessayer la connexion » relance le parcours SSO avec une destination sûre, sans repasser par /admin/login. Un bouton « Utiliser la connexion locale de secours » ouvre le formulaire local immédiatement après l'échec, pendant 15 minutes ; le libellé générique « Réessayer avec FabDesk » est retiré.",
         "Le bouton « Connexion » garde le comportement décidé : parcours SSO par défaut quand Keycloak répond, formulaire local automatique quand Keycloak ne répond pas (mode secours), et désormais accessible aussi après un échec SSO. La page d'échec suit le thème clair ou sombre du poste.",
         "Le module partagé du mode SSO est identique dans les cinq applications ; les tests couvrent la relance, le retour au formulaire local après échec, l'expiration de la fenêtre de secours et la copie identique du socle."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.56.1"
+      ]
     },
     {
       "version": "1.56.0",
@@ -31,8 +31,7 @@
         "Compte admin partagé de la Suite : il est reconnu administrateur sans fiche dans l'Annuaire, reste hors Annuaire (exclu des listes à rattacher et du rattachement) et ne voit jamais l'avertissement. Son nom vient de FABSUITE_ADMIN_PARTAGE_USERNAME, sinon de shared_admin.username dans keycloak/config.json, sans valeur en dur.",
         "Fiche archivée : elle ne capte plus de compte Keycloak. L'archivage détache le compte (le profil et les droits restent), une fiche archivée refuse tout nouveau rattachement et une migration détache les anciens comptes restés sur des fiches archivées. Seules les fiches actives comptent dans l'état des comptes.",
         "Tests : rattachement explicite par l'écran guidé, compte admin partagé exclu, archivage sans capture de compte, unicité et migration."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.56.0"
+      ]
     },
     {
       "version": "1.55.1",
@@ -43,8 +42,7 @@
         "Sans fiche correspondante, la page l'indique clairement (« Aucune fiche à archiver ») ; si les fiches du filtre sont déjà archivées, elle le dit aussi. Sans filtre « contient », une aide indique comment afficher le bouton d'archivage.",
         "Archivage seulement : aucune suppression définitive, aucun changement de droits et aucun appel Keycloak (inchangé).",
         "Tests : position du panneau au-dessus de la liste, libellé du bouton, messages sans résultat et fiches déjà archivées."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.55.1"
+      ]
     },
     {
       "version": "1.55.0",
@@ -56,8 +54,7 @@
         "Archivage seulement : les fiches passent au statut Archivé sans suppression définitive ; le compte Keycloak, le profil et les droits ne changent pas et rien n'est envoyé à Keycloak.",
         "Import CSV/Pronote : réglage GUI « Ignorer les fiches dont le nom ou le prénom contient ces caractères » (défaut _#* activé), modifiable et enregistré dans l'Annuaire ; les lignes exclues sont comptées et listées, sans écriture, et ne provoquent pas de départ en archive.",
         "Tests : filtre littéral _, # et *, archivage groupé limité aux fiches affichées, conservation du profil et du compte Keycloak, réglage d'import persistant, fenêtre de mot de passe sur les pages Annuaire ; capture navigateur locale de la fenêtre, du filtre et de la confirmation."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.55.0"
+      ]
     },
     {
       "version": "1.54.0",
@@ -68,8 +65,7 @@
         "Import CSV de l'Annuaire : colonnes facultatives pronote_id et date_naissance acceptées en plus du gabarit à 10 colonnes ; date validée au format ISO AAAA-MM-JJ et identifiant Pronote en double dans le fichier refusé, avec des messages qui ne recopient jamais les valeurs.",
         "Association à l'import : par id prioritaire quand il est rempli, sinon par pronote_id ; les clés et dates déjà connues sont conservées quand le CSV ne les fournit pas, une fiche sans pronote_id n'est jamais proposée en archive, et un conflit de pronote_id n'écrase rien.",
         "Écran d'import : colonnes facultatives et règles d'association, de blocage et de préservation affichées ; tests unittest sur l'import des deux colonnes, la mise à jour par pronote_id, l'idempotence, les fiches sans pronote_id et la migration."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.54.0"
+      ]
     },
     {
       "version": "1.53.0",
@@ -91,8 +87,7 @@
         "La connexion SSO ne rattache une fiche que par keycloak_sub ; un compte Keycloak sans personne rattachée n'a ni profil ni droit, avec un avertissement visible. Les personnes extérieures sans compte restent listées. La fiche d'une personne affiche son profil et les droits qui en découlent.",
         "Keycloak injoignable : l'Annuaire reste lisible, les rattachements enregistrés s'affichent, l'édition du rattachement est désactivée avec une explication et toute écriture est refusée. Le compte local de secours reste le seul repli de connexion.",
         "Mode simulé (FABSUITE_KEYCLOAK_COMPTES_MODE=simule), cache court et délai réseau ; tests unitaires rattachement, droits, unicité, lecture seule et panne Keycloak. Aucun changement pour les quatre autres applications."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.52.0"
+      ]
     },
     {
       "version": "1.51.0",
