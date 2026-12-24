@@ -107,7 +107,7 @@
         <strong><i class="bi bi-file-earmark-arrow-down me-1"></i> Gabarits CSV (modèles d'import)</strong>
     </div>
     <div class="card-body px-4">
-        <p class="text-muted small mb-3">Téléchargez un gabarit CSV, remplissez-le, puis importez-le ci-dessous.</p>
+        <p class="text-muted small mb-3">Téléchargez un gabarit CSV pour les machines ou les matériaux, remplissez-le, puis importez-le ci-dessous.</p>
         <div class="row g-2">
             <div class="col-6 col-md-4 col-lg-2">
                 <a href="/api/template/machines" class="btn btn-outline-secondary w-100 btn-sm">
@@ -117,21 +117,6 @@
             <div class="col-6 col-md-4 col-lg-2">
                 <a href="/api/template/materiaux" class="btn btn-outline-secondary w-100 btn-sm">
                     <i class="bi bi-box-seam d-block mb-1 fs-5"></i> Matériaux
-                </a>
-            </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <a href="/api/template/classes" class="btn btn-outline-secondary w-100 btn-sm">
-                    <i class="bi bi-mortarboard d-block mb-1 fs-5"></i> Classes
-                </a>
-            </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <a href="/api/template/referents" class="btn btn-outline-secondary w-100 btn-sm">
-                    <i class="bi bi-person-badge d-block mb-1 fs-5"></i> Référents
-                </a>
-            </div>
-            <div class="col-6 col-md-4 col-lg-2">
-                <a href="/api/template/preparateurs" class="btn btn-outline-secondary w-100 btn-sm">
-                    <i class="bi bi-people d-block mb-1 fs-5"></i> Préparateurs
                 </a>
             </div>
         </div>
@@ -144,15 +129,27 @@
         <strong><i class="bi bi-upload me-1"></i> Importer un fichier CSV</strong>
     </div>
     <div class="card-body px-4">
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <i class="bi bi-person-vcard me-1"></i>
+                <strong>Les personnes viennent uniquement de l'Annuaire FabHome</strong>
+                (classes, référents, préparateurs). Aucun import CSV ne crée de fiche locale.
+                Pour ajouter une personne, passez par l'Annuaire.
+            </div>
+            {% if annuaire_ajouter_url %}
+            <a href="{{ annuaire_ajouter_url }}" class="btn btn-sm btn-primary" target="_blank" rel="noopener">
+                <i class="bi bi-person-plus"></i> Ajouter une fiche dans l'Annuaire
+            </a>
+            {% else %}
+            <span class="small text-muted">Ouvrez FabHome → Annuaire → Ajouter une fiche.</span>
+            {% endif %}
+        </div>
         <div class="row g-3 align-items-end">
             <div class="col-md-4">
                 <label class="form-label small fw-bold">Type de données</label>
                 <select id="importEntity" class="form-select">
                     <option value="machines">Machines</option>
                     <option value="materiaux">Matériaux</option>
-                    <option value="classes">Classes</option>
-                    <option value="referents">Référents</option>
-                    <option value="preparateurs">Préparateurs</option>
                 </select>
             </div>
             <div class="col-md-5">
@@ -361,7 +358,10 @@ async function doImport() {
             showToast(`${data.imported} élément(s) importé(s)`, 'success');
             fileInput.value = '';
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle me-1"></i> Erreur: ${data.error || 'Inconnu'}</div>`;
+            const lienAnnuaire = data.annuaire_url
+                ? ` <a href="${data.annuaire_url}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire</a>`
+                : '';
+            resultDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle me-1"></i> Erreur: ${data.error || 'Inconnu'}${lienAnnuaire}</div>`;
             showToast('Erreur lors de l\'import', 'error');
         }
     } catch (err) {
