@@ -322,6 +322,57 @@ def _presentation(fiche, local=None, source="annuaire"):
     }
 
 
+def noms_courants(env=None, forcer=False, humains=None):
+    """Noms Annuaire courants par identifiant de fiche (vivant ou snapshot)."""
+    if humains is not None:
+        fiches, _ = corr.normaliser_fiches(humains)
+    else:
+        fiches = _lire_fiches(env=env)
+        if fiches:
+            fiches, _ = corr.normaliser_fiches(fiches)
+    noms = {}
+    for fiche in fiches or ():
+        if not isinstance(fiche, dict):
+            continue
+        fiche_id = str(fiche.get("id") or fiche.get("fiche_id") or "").strip()
+        nom = str(fiche.get("nom") or "").strip()
+        prenom = str(fiche.get("prenom") or "").strip()
+        if fiche_id and (nom or prenom):
+            noms[fiche_id] = {
+                "nom": nom,
+                "prenom": prenom,
+                "nom_complet": _libelle(nom, prenom),
+                "statut": str(fiche.get("statut") or "actif").strip(),
+            }
+    return noms
+
+
+def rafraichir_annuaire_nom(conn, noms=None, env=None, forcer=False, humains=None):
+    """Met à jour ``personnes.annuaire_nom`` pour les fiches liées connues."""
+    noms = noms if noms is not None else noms_courants(
+        env=env, forcer=forcer, humains=humains
+    )
+    if not noms:
+        return 0
+    rows = conn.execute(
+        "SELECT id, annuaire_id, annuaire_nom FROM personnes "
+        "WHERE IFNULL(annuaire_id, '') <> ''"
+    ).fetchall()
+    modifies = 0
+    for row in rows:
+        fiche = noms.get(str(row["annuaire_id"] or "").strip())
+        libelle = str((fiche or {}).get("nom_complet") or "").strip()
+        if libelle and libelle != str(row["annuaire_nom"] or "").strip():
+            conn.execute(
+                "UPDATE personnes SET annuaire_nom = ? WHERE id = ?",
+                (libelle, row["id"]),
+            )
+            modifies += 1
+    if modifies:
+        conn.commit()
+    return modifies
+
+
 def _choix_depuis_fiches(fiches, locaux):
     index = _indexer_locaux(locaux)
     entrees = []
@@ -602,10 +653,7 @@ def resoudre_emprunteur(form, conn, env=None, forcer=False, regle=None,
                 """
                 UPDATE personnes
                 SET annuaire_id = ?,
-                    annuaire_nom = CASE
-                        WHEN IFNULL(annuaire_nom, '') = '' THEN ?
-                        ELSE annuaire_nom
-                    END
+                    annuaire_nom = ?
                 WHERE id = ?
                 """,
                 (fiche_id, fiche.get("nom") or "", personne_id),
@@ -646,18 +694,11 @@ def resoudre_emprunteur(form, conn, env=None, forcer=False, regle=None,
         }
 
     if libre and regle.get("texte_libre"):
-        personne_id = _creer_personne(
-            conn,
-            nom=libre,
-            prenom="",
-            categorie="non_enseignant",
+        # Ne jamais créer de personne locale : la fiche se crée dans l'Annuaire.
+        raise ValueError(
+            "La saisie libre est réservée à une mention de prêt : créez la "
+            "fiche dans l'Annuaire FabHome."
         )
-        conn.commit()
-        return {
-            "personne_id": int(personne_id),
-            "fiche_id": "",
-            "nom": libre,
-        }
 
     if fiche_id or libre:
         raise ValueError(

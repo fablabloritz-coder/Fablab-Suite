@@ -99,6 +99,26 @@ def personnes():
     query += ' ORDER BY categorie, nom, prenom LIMIT ? OFFSET ?'
     params.extend([par_page, offset])
     personnes_list = conn.execute(query, params).fetchall()
+    noms_courants = {}
+    try:
+        noms_courants = annuaire.noms_courants()
+        annuaire.rafraichir_annuaire_nom(conn, noms_courants)
+    except Exception:
+        logger.warning("Noms Annuaire indisponibles pour la liste des personnes")
+    personnes_affichees = []
+    for row in personnes_list:
+        p = dict(row)
+        courant = noms_courants.get(str(p.get('annuaire_id') or '').strip())
+        if courant:
+            p['nom_affiche'] = courant.get('nom') or p.get('nom') or ''
+            p['prenom_affiche'] = courant.get('prenom') or ''
+        elif str(p.get('annuaire_nom') or '').strip():
+            p['nom_affiche'] = str(p.get('annuaire_nom') or '').strip()
+            p['prenom_affiche'] = ''
+        else:
+            p['nom_affiche'] = p.get('nom') or ''
+            p['prenom_affiche'] = p.get('prenom') or ''
+        personnes_affichees.append(p)
 
     # Comptages par catégorie : une seule requête groupée, quel que soit le
     # nombre de catégories configurées.
@@ -119,7 +139,7 @@ def personnes():
 
     return render_template(
         'personnes.html',
-        personnes=personnes_list,
+        personnes=personnes_affichees,
         filtre=filtre,
         recherche=recherche,
         comptages=comptages,
@@ -127,7 +147,7 @@ def personnes():
         page=page,
         total_pages=total_pages,
         total=total,
-        indicateurs=_indicateurs_personnes(conn, personnes_list),
+        indicateurs=_indicateurs_personnes(conn, personnes_affichees),
         annuaire_ajouter_url=annuaire.url_ajout_fiche(),
     )
 

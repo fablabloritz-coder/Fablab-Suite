@@ -188,14 +188,19 @@ class EmprunteurAnnuaireTests(unittest.TestCase):
                     humains=self.humains,
                     regle=self._regle(texte_libre=False),
                 )
-            resultat = annuaire_personnes.resoudre_emprunteur(
-                {'emprunteur_libre': 'Personne Libre'},
-                conn,
-                humains=self.humains,
-                regle=self._regle(texte_libre=True),
+            avant = conn.execute('SELECT COUNT(*) FROM personnes').fetchone()[0]
+            with self.assertRaises(ValueError) as ctx:
+                annuaire_personnes.resoudre_emprunteur(
+                    {'emprunteur_libre': 'Personne Libre'},
+                    conn,
+                    humains=self.humains,
+                    regle=self._regle(texte_libre=True),
+                )
+            self.assertIn("créez la fiche dans l'Annuaire", str(ctx.exception))
+            self.assertEqual(
+                conn.execute('SELECT COUNT(*) FROM personnes').fetchone()[0],
+                avant,
             )
-            self.assertEqual(resultat['fiche_id'], '')
-            self.assertEqual(resultat['nom'], 'Personne Libre')
         finally:
             conn.close()
 
