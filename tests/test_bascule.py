@@ -4,6 +4,7 @@ Tout se passe dans des dossiers temporaires avec des bases SQLite
 synthétiques : aucune connexion SSH, aucun conteneur, aucune donnée réelle.
 """
 
+import json
 import os
 import sqlite3
 import sys
@@ -363,6 +364,89 @@ class BasculerTest(BasculeBase):
         self.assertFalse(resultat["ok"])
         self.assertEqual(resultat["etape"], "sauvegarde")
         self.assertFalse(any("stop" in " ".join(c) for c in journal))
+
+
+class VerifierAppsTest(unittest.TestCase):
+    """La sonde de sante de la bascule ne bloque pas FabInventory (401)."""
+
+    def _verifier(self, reponses_attendues):
+        appels = []
+
+        class Reponse:
+            def __init__(self, status, corps=b"{}"):
+                self.status = status
+                self._corps = corps
+
+            def read(self):
+                return self._corps
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def faux_urlopen(url, timeout=3):
+            appels.append(url)
+            for app, (statut, corps) in reponses_attendues.items():
+                if f":{bascule.ports_de(env)[app]}" in url:
+                    if app == "fabinventory":
+                        if url.endswith("/api/fabsuite/manifest"):
+                            raise AssertionError("FabInventory ne doit pas sonder le manifeste")
+                        if url.endswith("/admin/login"):
+                            return Reponse(statut, corps)
+                    if url.endswith("/api/fabsuite/manifest"):
+                        return Reponse(statut, corps)
+            raise OSError("injoignable")
+
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        origine = bascule.urllib.request.urlopen
+        bascule.urllib.request.urlopen = faux_urlopen
+        try:
+            return bascule.verifier_apps(str(ROOT), env, attente_sec=1), appels
+        finally:
+            bascule.urllib.request.urlopen = origine
+
+    def _corps_manifestes(self):
+        corps = {}
+        for app in bascule.APPS:
+            version = bascule._version_apps(str(ROOT), app)
+            corps[app] = (
+                200,
+                json.dumps({"version": version}).encode("utf-8"),
+            )
+        return corps
+
+    def test_fabinventory_sonde_sur_admin_login(self):
+        corps = self._corps_manifestes()
+        corps["fabinventory"] = (200, b"<html>connexion</html>")
+        reponses, appels = self._verifier(corps)
+        self.assertTrue(reponses["fabinventory"]["ok"], reponses)
+        self.assertEqual(reponses["fabinventory"]["version"], "")
+        self.assertTrue(any(url.endswith(":5590/admin/login") for url in appels))
+        self.assertTrue(
+            all(
+                "/api/fabsuite/manifest" not in url
+                for url in appels
+                if ":5590" in url
+            )
+        )
+        for app in bascule.APPS:
+            if app != "fabinventory":
+                self.assertTrue(reponses[app]["ok"], reponses)
+
+    def test_version_servie_differente_refusee(self):
+        corps = self._corps_manifestes()
+        corps["fabhome"] = (200, json.dumps({"version": "0.0.0"}).encode("utf-8"))
+        reponses, _appels = self._verifier(corps)
+        self.assertFalse(reponses["fabhome"]["ok"])
+        self.assertIn("version", reponses["fabhome"]["error"])
 
 
 class CompatibiliteStructureTest(unittest.TestCase):

@@ -488,6 +488,14 @@ def _version_apps(dossier_code, app):
     return trouve.group(1) if trouve else ""
 
 
+# FabInventory exige une session admin sur toutes ses API : son manifeste
+# repond 401 sans session. La page de connexion, publique, sert de sonde de
+# demarrage (meme choix que smoke_test_apps.py et le healthcheck Docker).
+SONDES_PUBLIQUES = {
+    "fabinventory": "/admin/login",
+}
+
+
 def verifier_apps(dossier_code, env, attente_sec=90):
     ports = ports_de(env)
     restants = {app: p for app, p in ports.items()}
@@ -495,6 +503,17 @@ def verifier_apps(dossier_code, env, attente_sec=90):
     reponses = {}
     while time.time() < fin and restants:
         for app, port in list(restants.items()):
+            sonde = SONDES_PUBLIQUES.get(app)
+            if sonde:
+                url = f"http://{modes.LOOPBACK}:{port}{sonde}"
+                try:
+                    with urllib.request.urlopen(url, timeout=3) as reponse:
+                        if reponse.status == 200:
+                            reponses[app] = {"ok": True, "version": ""}
+                            restants.pop(app, None)
+                except Exception:
+                    continue
+                continue
             url = (
                 f"http://{modes.LOOPBACK}:{port}"
                 f"{modes.CHEMIN_MANIFESTE_SUITE}"
