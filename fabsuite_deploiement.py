@@ -152,7 +152,7 @@ APP_HEALTHCHECK_PATHS = {
     "fabtrack": "/api/reference",
     "pretgo": "/",
     "fabboard": "/",
-    "fabinventory": modes.CHEMIN_SANTE_SUITE,
+    "fabinventory": "/admin/login",
 }
 APP_MEMORY_LIMITS = {
     app["id"]: ("640m" if app["id"] == "fabhome" else "768m")
