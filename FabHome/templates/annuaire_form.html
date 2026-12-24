@@ -16,9 +16,12 @@
     </div>
     {% endif %}
 
-    <form class="lz-form ann-form" method="post"
+    <form class="lz-form ann-form" method="post" data-ann-once
           action="{{ url_for('annuaire.edit', human_id=human.id) if is_edit else url_for('annuaire.add') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        {% if not is_edit %}
+        <input type="hidden" name="_submission_token" value="{{ submission_token }}">
+        {% endif %}
 
         <div class="lz-field">
             <label for="ann-nom">Nom <span class="ann-required">*</span></label>

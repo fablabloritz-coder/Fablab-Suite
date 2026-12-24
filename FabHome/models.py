@@ -766,78 +766,93 @@ def get_profile(profile_id):
 
 def create_profile(name, icon='👤', color='#6c757d'):
     conn = get_db()
-    cur = conn.execute(
-        'INSERT INTO profiles (name, icon, color) VALUES (?,?,?)',
-        (name, icon, color))
-    profile_id = cur.lastrowid
-    
-    # Créer les réglages par défaut pour le nouveau profil
-    for k, v in {
-        'title': "Ma Page d'Accueil",
-        'theme': 'auto',
-        'home_mode': 'grid',
-        'background_url': '',
-        'search_provider': 'google',
-        'grid_cols': '4',
-        'grid_rows': '3',
-        'camera_urls': '',
-        'refresh_interval': '30',
-        'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
-        'launchpad_blur': str(SUITE_BLUR_DEFAULT),
-        'launchpad_tint': str(SUITE_TINT_DEFAULT),
-        'welcome_name': 'Steven',
-    }.items():
-        conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
-                     (profile_id, k, v))
-    
-    # Créer une page par défaut
-    conn.execute('INSERT INTO pages (profile_id, name, icon, sort_order) VALUES (?, ?, ?, ?)',
-                 (profile_id, 'Accueil', 'bi-house', 0))
-    
-    # Créer les widgets par défaut
-    for wtype, cfg, en, order in [
-        ('search',   '{"provider":"google"}', 1, 0),
-        ('clock',    '{}', 1, 1),
-        ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
-        ('health',   '{}', 0, 3),
-        ('camera',   '{"streams":[]}', 0, 5),
-    ]:
-        conn.execute(
-            'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (?,?,?,?,?)',
-            (profile_id, wtype, cfg, en, order))
-    
-    conn.commit()
-    conn.close()
-    return profile_id
+    try:
+        cur = conn.execute(
+            'INSERT INTO profiles (name, icon, color) VALUES (?,?,?)',
+            (name, icon, color))
+        profile_id = cur.lastrowid
+
+        # Créer les réglages par défaut pour le nouveau profil
+        for k, v in {
+            'title': "Ma Page d'Accueil",
+            'theme': 'auto',
+            'home_mode': 'grid',
+            'background_url': '',
+            'search_provider': 'google',
+            'grid_cols': '4',
+            'grid_rows': '3',
+            'camera_urls': '',
+            'refresh_interval': '30',
+            'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
+            'launchpad_blur': str(SUITE_BLUR_DEFAULT),
+            'launchpad_tint': str(SUITE_TINT_DEFAULT),
+            'welcome_name': 'Steven',
+        }.items():
+            conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
+                         (profile_id, k, v))
+
+        # Créer une page par défaut
+        conn.execute('INSERT INTO pages (profile_id, name, icon, sort_order) VALUES (?, ?, ?, ?)',
+                     (profile_id, 'Accueil', 'bi-house', 0))
+
+        # Créer les widgets par défaut
+        for wtype, cfg, en, order in [
+            ('search',   '{"provider":"google"}', 1, 0),
+            ('clock',    '{}', 1, 1),
+            ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
+            ('health',   '{}', 0, 3),
+            ('camera',   '{"streams":[]}', 0, 5),
+        ]:
+            conn.execute(
+                'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (?,?,?,?,?)',
+                (profile_id, wtype, cfg, en, order))
+
+        conn.commit()
+        return profile_id
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def update_profile(profile_id, name=None, icon=None, color=None):
     conn = get_db()
-    fields = []
-    params = []
-    if name is not None:
-        fields.append('name=?')
-        params.append(name)
-    if icon is not None:
-        fields.append('icon=?')
-        params.append(icon)
-    if color is not None:
-        fields.append('color=?')
-        params.append(color)
-    if fields:
-        params.append(profile_id)
-        conn.execute('UPDATE profiles SET ' + ','.join(fields) + ' WHERE id=?', params)
-        conn.commit()
-    conn.close()
+    try:
+        fields = []
+        params = []
+        if name is not None:
+            fields.append('name=?')
+            params.append(name)
+        if icon is not None:
+            fields.append('icon=?')
+            params.append(icon)
+        if color is not None:
+            fields.append('color=?')
+            params.append(color)
+        if fields:
+            params.append(profile_id)
+            conn.execute('UPDATE profiles SET ' + ','.join(fields) + ' WHERE id=?', params)
+            conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def delete_profile(profile_id):
     if profile_id == 1:
         return  # Ne pas supprimer le profil par défaut
     conn = get_db()
-    conn.execute('DELETE FROM profiles WHERE id=?', (profile_id,))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute('DELETE FROM profiles WHERE id=?', (profile_id,))
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 # ── Réglages ──────────────────────────────────────────────

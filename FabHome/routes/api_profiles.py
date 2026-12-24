@@ -1,6 +1,7 @@
 """FabHome — Blueprint : API profils + réglages."""
 
 import logging
+import sqlite3
 
 from flask import Blueprint, jsonify, request, session
 
@@ -15,6 +16,30 @@ def set_current_profile_id(profile_id):
     session['profile_id'] = profile_id
 
 
+def _json_object():
+    """Corps JSON objet, ou None pour une requête malformée."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def _json_invalide():
+    return jsonify(error='Requête JSON invalide'), 400
+
+
+def _nom_profil_existe(name, sauf_id=None):
+    cible = str(name or '').strip().casefold()
+    if not cible:
+        return None
+    for profil in models.get_profiles():
+        if sauf_id is not None and profil.get('id') == sauf_id:
+            continue
+        if str(profil.get('name') or '').strip().casefold() == cible:
+            return profil
+    return None
+
+
 @bp.route('/api/profiles', methods=['GET'])
 def api_get_profiles():
     return jsonify(profiles=models.get_profiles(),
@@ -23,15 +48,26 @@ def api_get_profiles():
 
 @bp.route('/api/profiles', methods=['POST'])
 def api_create_profile():
+    data = _json_object()
+    if data is None:
+        return _json_invalide()
     try:
-        data = request.get_json() or {}
         name = (data.get('name') or '').strip()
         if not name:
             return jsonify(error='Nom requis'), 400
-        profile_id = models.create_profile(
-            name[:50],
-            (data.get('icon') or '👤')[:10],
-            (data.get('color') or '#6c757d')[:20])
+        name = name[:50]
+        existant = _nom_profil_existe(name)
+        if existant:
+            return jsonify(
+                error=f"Le profil « {existant['name']} » existe déjà."), 409
+        try:
+            profile_id = models.create_profile(
+                name,
+                (data.get('icon') or '👤')[:10],
+                (data.get('color') or '#6c757d')[:20])
+        except sqlite3.IntegrityError:
+            return jsonify(
+                error=f"Le profil « {name} » existe déjà."), 409
         return jsonify(id=profile_id), 201
     except Exception as e:
         logger.error(f"Erreur création profil: {e}")
@@ -40,20 +76,47 @@ def api_create_profile():
 
 @bp.route('/api/profiles/<int:profile_id>', methods=['PUT'])
 def api_update_profile(profile_id):
-    data = request.get_json() or {}
-    models.update_profile(
-        profile_id,
-        name=data.get('name'),
-        icon=data.get('icon'),
-        color=data.get('color'))
+    data = _json_object()
+    if data is None:
+        return _json_invalide()
+    existant = models.get_profile(profile_id)
+    if not existant:
+        return jsonify(error='Profil introuvable'), 404
+    name = data.get('name')
+    if name is not None:
+        name = str(name).strip()[:50]
+        if not name:
+            return jsonify(error='Nom requis'), 400
+        doublon = _nom_profil_existe(name, sauf_id=profile_id)
+        if doublon:
+            return jsonify(
+                error=f"Le profil « {doublon['name']} » existe déjà."), 409
+    try:
+        models.update_profile(
+            profile_id,
+            name=name,
+            icon=(str(data.get('icon'))[:10] if data.get('icon') is not None else None),
+            color=(str(data.get('color'))[:20] if data.get('color') is not None else None))
+    except sqlite3.IntegrityError:
+        return jsonify(
+            error=f"Le profil « {name} » existe déjà."), 409
+    except Exception as e:
+        logger.error(f"Erreur mise à jour profil: {e}")
+        return jsonify(error='Erreur interne'), 500
     return jsonify(ok=True)
 
 
 @bp.route('/api/profiles/<int:profile_id>', methods=['DELETE'])
 def api_delete_profile(profile_id):
     if profile_id == 1:
-        return jsonify(error='Cannot delete default profile'), 400
-    models.delete_profile(profile_id)
+        return jsonify(error='Impossible de supprimer le profil principal.'), 400
+    if not models.get_profile(profile_id):
+        return jsonify(error='Profil introuvable'), 404
+    try:
+        models.delete_profile(profile_id)
+    except sqlite3.Error as e:
+        logger.error(f"Erreur suppression profil: {e}")
+        return jsonify(error='Suppression du profil impossible.'), 500
     if get_current_profile_id() == profile_id:
         set_current_profile_id(1)
     return jsonify(ok=True)
@@ -61,10 +124,16 @@ def api_delete_profile(profile_id):
 
 @bp.route('/api/profiles/switch', methods=['POST'])
 def api_switch_profile():
-    data = request.get_json() or {}
+    data = _json_object()
+    if data is None:
+        return _json_invalide()
     profile_id = data.get('profile_id')
     if not profile_id:
         return jsonify(error='profile_id requis'), 400
+    try:
+        profile_id = int(profile_id)
+    except (TypeError, ValueError):
+        return jsonify(error='Profil introuvable'), 404
     profile = models.get_profile(profile_id)
     if not profile:
         return jsonify(error='Profil introuvable'), 404
@@ -81,7 +150,9 @@ def api_update_theme():
     Même clé ``theme`` que le tableau de bord : une seule source de vérité.
     Le reste des réglages demeure réservé à l'administrateur via /api/settings.
     """
-    data = request.get_json(silent=True) or {}
+    data = _json_object()
+    if data is None:
+        return _json_invalide()
     theme = str(data.get('theme') or '').strip().lower()
     if theme not in ('auto', 'light', 'dark'):
         return jsonify(error='Thème invalide'), 400
@@ -92,7 +163,11 @@ def api_update_theme():
 @bp.route('/api/settings', methods=['PUT'])
 def api_update_settings():
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if data is None:
+            return _json_invalide()
+        if not isinstance(data, dict):
+            return _json_invalide()
         if not data:
             return jsonify(error='Données manquantes'), 400
         if 'home_mode' in data and str(data.get('home_mode')) not in ('grid', 'launchpad'):
