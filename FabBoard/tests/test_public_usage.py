@@ -75,7 +75,7 @@ class PublicDashboardTests(unittest.TestCase):
                      "/api/widgets", "/api/parametres", "/api/medias",
                      "/api/sources", "/api/sources/by-type/fabtrack",
                      "/api/sources/types", "/api/worker/status",
-                     "/api/cache/1", "/api/tenor/search"):
+                     "/api/cache/1"):
             with self.subTest(path=path):
                 reponse = self.client.get(path)
                 self.assertEqual(reponse.status_code, 401, path)

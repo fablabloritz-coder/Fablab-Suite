@@ -791,7 +791,6 @@ def _extract_gif_url_from_html(html_text, base_url=''):
     patterns = [
         r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
         r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']',
-        r'https://media\.tenor\.com/[^"\'\s>]+?\.gif(?:\?[^"\'\s>]*)?',
         r'https://[^"\'\s>]+?\.gif(?:\?[^"\'\s>]*)?',
     ]
 
@@ -869,13 +868,6 @@ def resolve_gif_url():
 
     except (http_requests.RequestException, ValueError):
         return jsonify({'success': False, 'error': 'Erreur réseau', 'url': raw_url}), 502
-
-
-@bp.route('/api/tenor/search')
-@admin_required
-def tenor_search():
-    """Endpoint désactivé - Tenor n'est plus disponible."""
-    return jsonify({'error': 'L\'API Tenor n\'est plus disponible.'}), 410
 
 
 def _wmo_to_description(code):

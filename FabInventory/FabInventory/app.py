@@ -2052,23 +2052,6 @@ STATUT_BADGE = {
 }
 
 
-def _logiciel_full(db, logiciel_id):
-    """Retourne logiciel + ses versions + plugins + guide."""
-    log = db.execute("SELECT * FROM logiciels WHERE id = ?", (logiciel_id,)).fetchone()
-    if not log:
-        return None
-    versions = db.execute(
-        "SELECT * FROM logiciel_versions WHERE logiciel_id = ? ORDER BY id DESC", (logiciel_id,)
-    ).fetchall()
-    plugins = db.execute(
-        "SELECT * FROM logiciel_plugins WHERE logiciel_id = ? ORDER BY nom", (logiciel_id,)
-    ).fetchall()
-    guide = db.execute(
-        "SELECT * FROM logiciel_guides WHERE logiciel_id = ?", (logiciel_id,)
-    ).fetchone()
-    return dict(log), [dict(v) for v in versions], [dict(p) for p in plugins], dict(guide) if guide else None
-
-
 def _demande_detail(db, demande_id):
     row = db.execute("""
         SELECT d.*, pt.email AS prof_email, pt.nom AS prof_nom,
@@ -4980,7 +4963,6 @@ FOLLOWUP_STATUS_LABELS = {
     "to_install": "À installer",
     "resolved": "Résolu",
 }
-FOLLOWUP_STATUS_ORDER = {"to_install": 0, "pending": 1, "intentional": 2, "resolved": 3}
 LICENSE_TYPE_LABELS = {
     "": "—",
     "reseau": "Réseau",
