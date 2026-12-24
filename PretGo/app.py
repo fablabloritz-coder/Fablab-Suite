@@ -191,14 +191,11 @@ init_admin_auth(
 # Le registre partagé vit dans <parent du data>/comptoir (ou
 # FABSUITE_COMPTOIR_DIR). Aucun compte administrateur n'est créé ni prolongé :
 # le poste n'ouvre que les écritures réversibles (voir require_poste_ou_admin).
-import comptoir_personnes  # noqa: E402  (module local, après DATA_DIR)
+from poste_personne import init_poste_personne, personnes_socle  # noqa: E402
 
 init_poste(app, app_name='pretgo', data_dir=DATA_DIR)
-declarer_personnes(app, {
-    'mode': 'libre',
-    'liste': comptoir_personnes.lister,
-    'enregistrer': comptoir_personnes.enregistrer,
-})
+declarer_personnes(app, {'mode': 'liste', 'liste': personnes_socle})
+init_poste_personne(app)
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
@@ -232,9 +229,7 @@ PRETGO_ACCESS_ROUTES = {
     # Proposés : suppressions, référentiels, réglages
     'prets.supprimer_pret': 'pretgo.loan.delete',
     'reservations.supprimer_reservation': 'pretgo.reservation.delete',
-    'personnes.ajouter_personne': 'pretgo.people.manage',
-    'personnes.modifier_personne': 'pretgo.people.manage',
-    'personnes.supprimer_personne': 'pretgo.people.manage',
+    'personnes.relancer_rapprochement': 'pretgo.people.manage',
     'personnes.importer_personnes': 'pretgo.people.manage',
     'personnes.preparer_import_pronote': 'pretgo.people.manage',
     'personnes.appliquer_import': 'pretgo.people.manage',
@@ -256,6 +251,7 @@ PRETGO_ACCESS_ROUTES = {
     'annuaire.appliquer': 'pretgo.annuaire.sync',
     'correspondance_annuaire.api_upload_snapshot': 'pretgo.people.manage',
     'correspondance_annuaire.api_mettre_a_jour': 'pretgo.people.manage',
+    'correspondance_annuaire.api_filtre': 'pretgo.people.manage',
     'correspondance_annuaire.api_confirmer_liens_surs': 'pretgo.people.manage',
     'correspondance_annuaire.api_decision': 'pretgo.people.manage',
     'correspondance_annuaire.api_reinitialiser': 'pretgo.people.manage',

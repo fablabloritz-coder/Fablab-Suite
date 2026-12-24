@@ -11,7 +11,7 @@ from reservations_logic import (
     find_reservation_conflicts_for_loan,
     parse_db_datetime,
 )
-from fabsuite_core.poste import auteur_trace
+from poste_personne import auteur_trace_comptoir as auteur_trace
 import correspondance_annuaire as corr
 import database
 import annuaire_personnes as annuaire

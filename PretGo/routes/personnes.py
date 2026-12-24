@@ -1,11 +1,14 @@
 """PretGo — Blueprint : personnes"""
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 
-from utils import get_app_db, admin_required, get_categories_personnes, get_champs_personnalises, get_valeurs_champs, sauver_valeurs_champs
+from utils import get_app_db, admin_required, get_categories_personnes, get_champs_personnalises, sauver_valeurs_champs
 import csv
 import io
+import logging
 import unicodedata
+from urllib.parse import urlencode
 
+import annuaire_personnes as annuaire
 import correspondance_annuaire as corr
 import database
 import personnes_import
@@ -14,6 +17,7 @@ from pronote_config import PRONOTE_SETTINGS_PATH
 from pronote_gate import pronote_html_required
 
 bp = Blueprint('personnes', __name__)
+logger = logging.getLogger(__name__)
 
 
 def _indicateurs_personnes(conn, personnes):
@@ -25,11 +29,6 @@ def _indicateurs_personnes(conn, personnes):
     classements = corr.recuperer_classements_fabhome()
     calcules = corr.indicateurs_rattachement(
         conn, database.DATA_DIR, ids, classements=classements)
-    try:
-        adresses = corr.adresses_fabhome()
-        base_fabhome = str(adresses[0]).rstrip('/') if adresses else ''
-    except Exception:
-        base_fabhome = ''
     indicateurs = {}
     for personne in lignes:
         personne_id = int(personne['id'])
@@ -38,21 +37,13 @@ def _indicateurs_personnes(conn, personnes):
             'statut': 'sans_fiche', 'actif': actif,
         }))
         ind['actif'] = actif
-        if (
-            ind.get('etat') == 'relie'
-            and ind.get('annuaire_id')
-            and base_fabhome
-        ):
-            ind['url'] = (
-                base_fabhome + '/annuaire/personne/' + str(ind['annuaire_id'])
-            )
-        else:
-            ind['url'] = url_for(
-                'correspondance_annuaire.page_correspondance',
-                q=corr.nom_complet(personne.get('nom'), personne.get('prenom')),
-                personne_id=personne_id,
-                actifs='1' if actif else '0',
-            )
+        # Toutes les pastilles mènent à l'écran de correspondance, avec la
+        # personne et le filtre d'activité pré-sélectionnés.
+        ind['url'] = '/correspondance-annuaire?' + urlencode({
+            'q': corr.nom_complet(personne.get('nom'), personne.get('prenom')),
+            'personne_id': personne_id,
+            'actifs': '1' if actif else '0',
+        })
         indicateurs[personne_id] = ind
     return indicateurs
 
@@ -137,108 +128,34 @@ def personnes():
         total_pages=total_pages,
         total=total,
         indicateurs=_indicateurs_personnes(conn, personnes_list),
+        annuaire_ajouter_url=annuaire.url_ajout_fiche(),
     )
 
 
-
-@bp.route('/personnes/ajouter', methods=['GET', 'POST'])
+@bp.route('/personnes/relancer-rapprochement', methods=['POST'])
 @admin_required
-def ajouter_personne():
-    if request.method == 'POST':
-        nom = request.form.get('nom', '').strip().upper()
-        prenom = request.form.get('prenom', '').strip().title()
-        categorie = request.form.get('categorie', '')
-        classe = request.form.get('classe', '').strip()
-        email = request.form.get('email', '').strip().lower()
-
-        if not nom or not prenom or not categorie:
-            flash('Veuillez remplir tous les champs obligatoires.', 'danger')
-        else:
-            conn = get_app_db()
-            conn.execute(
-                'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
-                (nom, prenom, categorie, classe, email)
-            )
-            conn.commit()
-            personne_id_new = conn.execute('SELECT last_insert_rowid()').fetchone()[0]
-            # Sauvegarder les champs personnalisés
-            sauver_valeurs_champs(personne_id_new, 'personne', request.form)
-            flash(f'{prenom} {nom} a été ajouté(e) avec succès !', 'success')
-            return redirect(url_for('personnes.personnes'))
-
-    cats = get_categories_personnes()
-    champs_custom = get_champs_personnalises('personne')
-    return render_template('ajouter_personne.html', cats_personnes=cats, champs_custom=champs_custom)
-
-
-
-@bp.route('/personnes/modifier/<int:personne_id>', methods=['GET', 'POST'])
-@admin_required
-def modifier_personne(personne_id):
-    conn = get_app_db()
-
-    if request.method == 'POST':
-        nom = request.form.get('nom', '').strip().upper()
-        prenom = request.form.get('prenom', '').strip().title()
-        categorie = request.form.get('categorie', '')
-        classe = request.form.get('classe', '').strip()
-        email = request.form.get('email', '').strip().lower()
-
-        if not nom or not prenom or not categorie:
-            flash('Veuillez remplir tous les champs obligatoires.', 'danger')
-        else:
-            conn.execute(
-                'UPDATE personnes SET nom=?, prenom=?, categorie=?, classe=?, email=? WHERE id=?',
-                (nom, prenom, categorie, classe, email, personne_id)
-            )
-            conn.commit()
-            # Sauvegarder les champs personnalisés
-            sauver_valeurs_champs(personne_id, 'personne', request.form)
-            flash('Personne modifiée avec succès !', 'success')
-            return redirect(url_for('personnes.personnes'))
-
-    personne = conn.execute('SELECT * FROM personnes WHERE id = ?', (personne_id,)).fetchone()
-
-    if not personne:
-        flash('Personne non trouvée.', 'danger')
-        return redirect(url_for('personnes.personnes'))
-
-    champs_custom = get_champs_personnalises('personne')
-    valeurs_custom = get_valeurs_champs(personne_id, 'personne')
-    return render_template(
-        'modifier_personne.html', personne=personne,
-        cats_personnes=get_categories_personnes(),
-        champs_custom=champs_custom, valeurs_custom=valeurs_custom,
-        indicateur=_indicateurs_personnes(conn, [personne]).get(int(personne_id)),
-    )
-
-
-
-@bp.route('/personnes/supprimer/<int:personne_id>', methods=['POST'])
-@admin_required
-def supprimer_personne(personne_id):
-    conn = get_app_db()
-
-    # Vérifier si la personne a des prêts en cours (non retournés)
-    prets_actifs = conn.execute(
-        'SELECT COUNT(*) FROM prets WHERE personne_id = ? AND retour_confirme = 0',
-        (personne_id,)
-    ).fetchone()[0]
-
-    if prets_actifs > 0:
-        personne = conn.execute(
-            'SELECT nom, prenom FROM personnes WHERE id = ?', (personne_id,)
-        ).fetchone()
+def relancer_rapprochement():
+    """Rejoue le rapprochement par lot avec le moteur existant."""
+    try:
+        resultat = annuaire.synchroniser(confirmer_surs=True)
+    except corr.CorrespondanceErreur as exc:
+        flash(f"Rapprochement impossible : {exc}", 'danger')
+    except Exception:
+        logger.exception("Rapprochement par lot impossible")
         flash(
-            f'Impossible de supprimer {personne["prenom"]} {personne["nom"]} : '
-            f'{prets_actifs} prêt(s) en cours. Effectuez d\'abord le retour du matériel.',
-            'danger'
+            "Le rapprochement a échoué. Consultez le journal pour le détail.",
+            'danger',
         )
-        return redirect(url_for('personnes.personnes'))
-
-    conn.execute('UPDATE personnes SET actif = 0 WHERE id = ?', (personne_id,))
-    conn.commit()
-    flash('Personne supprimée avec succès.', 'success')
+    else:
+        compteurs = resultat.get('compteurs') or {}
+        flash(
+            "Rapprochement relancé : "
+            f"{resultat.get('confirmes', 0)} lien(s) sûr(s) confirmé(s), "
+            f"{compteurs.get('reliees', 0)} relié(s), "
+            f"{compteurs.get('a_confirmer', 0)} à confirmer, "
+            f"{compteurs.get('sans_fiche', 0)} sans fiche.",
+            'success',
+        )
     return redirect(url_for('personnes.personnes'))
 
 

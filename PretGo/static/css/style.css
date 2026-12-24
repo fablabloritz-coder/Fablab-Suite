@@ -1321,3 +1321,204 @@ body {
 
 .fs-rattachement-regle { margin-left: .25rem; font-size: .82em; opacity: .85; }
 .corr-regle-tri { line-height: 1.25; }
+
+/* ── Barre « Je suis… » des postes de comptoir (composant FabTrack) ───── */
+.ft-je-suis {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 12px;
+    background: var(--pg-card-bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.ft-je-suis-entete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    margin-bottom: 10px;
+}
+
+.ft-je-suis-titre-bloc {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ft-je-suis-titre {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--pg-ink);
+}
+
+.ft-je-suis-poste {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--pg-text-muted);
+}
+
+.ft-je-suis-actif {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.10);
+    color: var(--pg-ink);
+    font-size: 0.82rem;
+}
+
+.ft-je-suis-actif--vide {
+    background: rgba(180, 83, 9, 0.10);
+    color: #92400e;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.ft-je-suis-fiche {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(14, 124, 90, 0.14);
+    color: var(--primary);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.ft-je-suis-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    background: #0E7C5A;
+}
+
+.ft-je-suis-habitues {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 10px;
+}
+
+.ft-je-suis-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--pg-text-muted);
+}
+
+.ft-je-suis-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ft-je-suis-form {
+    margin: 0;
+}
+
+.ft-je-suis-chip,
+.ft-je-suis-personne {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid var(--pg-border-clair);
+    border-radius: 999px;
+    background: var(--pg-card-bg);
+    color: var(--pg-ink);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.ft-je-suis-chip:hover,
+.ft-je-suis-chip:focus-visible,
+.ft-je-suis-personne:hover,
+.ft-je-suis-personne:focus-visible {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(14, 124, 90, 0.14);
+}
+
+.ft-je-suis-chip.is-active,
+.ft-je-suis-personne.is-active {
+    border-color: var(--primary);
+    background: rgba(14, 124, 90, 0.12);
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.ft-je-suis-recherche {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ft-je-suis-liste {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 190px;
+    overflow-y: auto;
+}
+
+.ft-je-suis-personne {
+    border-radius: 10px;
+    padding-right: 14px;
+}
+
+.ft-je-suis-classe {
+    color: var(--pg-text-muted);
+    font-size: 0.74rem;
+    font-weight: 500;
+}
+
+[data-bs-theme="dark"] .ft-je-suis {
+    border-color: #374151;
+    background: #1f2937;
+}
+
+[data-bs-theme="dark"] .ft-je-suis-titre,
+[data-bs-theme="dark"] .ft-je-suis-actif {
+    color: #e5e7eb;
+}
+
+[data-bs-theme="dark"] .ft-je-suis-actif {
+    background: rgba(143, 217, 182, 0.12);
+}
+
+[data-bs-theme="dark"] .ft-je-suis-actif--vide {
+    background: rgba(251, 191, 36, 0.12);
+    color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .ft-je-suis-chip,
+[data-bs-theme="dark"] .ft-je-suis-personne {
+    background: #111827;
+    border-color: #374151;
+    color: #e5e7eb;
+}
+
+[data-bs-theme="dark"] .ft-je-suis-chip.is-active,
+[data-bs-theme="dark"] .ft-je-suis-personne.is-active {
+    background: rgba(143, 217, 182, 0.16);
+}
+
+@media (max-width: 768px) {
+    .ft-je-suis {
+        padding: 12px;
+    }
+}

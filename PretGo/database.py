@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026122301
+PRETGO_SCHEMA_VERSION = 2026122401
 
 
 def get_db():
@@ -540,6 +540,22 @@ def init_db():
             FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
         )
     ''')
+
+    # ── Habitués du poste de comptoir (barre « Je suis… ») ──
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS poste_personnes_recentes (
+            poste_id TEXT NOT NULL,
+            fiche_id TEXT NOT NULL,
+            nom TEXT DEFAULT '',
+            nb_choix INTEGER NOT NULL DEFAULT 1,
+            derniere_fois TEXT DEFAULT '',
+            PRIMARY KEY (poste_id, fiche_id)
+        )
+    ''')
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_poste_recentes_date '
+        'ON poste_personnes_recentes(poste_id, derniere_fois DESC)'
+    )
 
     # ── Migration table reservations (colonnes complémentaires) ──
     for col, default in [
