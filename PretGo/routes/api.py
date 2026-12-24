@@ -167,7 +167,7 @@ def api_upload_image():
 @admin_required
 def api_supprimer_image():
     """Supprime une image de la bibliothèque (si plus utilisée)."""
-    filename = request.json.get('filename', '')
+    filename = (request.get_json(silent=True) or {}).get('filename', '')
     if not filename or not allowed_file(filename):
         return jsonify({'error': 'Fichier invalide'}), 400
     chemin = os.path.join(UPLOAD_FOLDER, secure_filename(filename))

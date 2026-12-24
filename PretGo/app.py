@@ -7,7 +7,8 @@ Pour lancer : python app.py
 Puis ouvrir http://localhost:5000
 """
 
-from flask import Flask, request, session, g, abort, render_template
+from flask import Flask, request, session, g, abort, render_template, jsonify
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 from database import (
     init_db, get_db, get_setting, purge_legacy_admin_settings,
     DATA_DIR, PRETGO_SCHEMA_VERSION,
@@ -342,6 +343,26 @@ a { display: inline-block; margin-top: 1rem; padding: .5rem 1rem;
 </main>
 </body>
 </html>"""
+
+
+@app.errorhandler(BadRequest)
+@app.errorhandler(UnsupportedMediaType)
+def requete_invalide(e):
+    """JSON malforme ou requete invalide : erreur francaise, jamais de trace."""
+    code = getattr(e, 'code', 400) or 400
+    if request.path.startswith(('/api/', '/admin/')) or request.is_json:
+        return jsonify({
+            'error': 'Requête invalide : données JSON mal formées ou incomplètes.'
+        }), code
+    return (
+        '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+        '<title>Requête invalide — PretGo</title></head><body>'
+        '<main><h1>Requête invalide</h1>'
+        '<p>La requête envoyée est incomplète ou mal formée.</p>'
+        '<a href="/">Retour à l\'accueil</a></main></body></html>',
+        code,
+        {'Content-Type': 'text/html; charset=utf-8'},
+    )
 
 
 @app.errorhandler(500)

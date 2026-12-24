@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026122401
+PRETGO_SCHEMA_VERSION = 2026122402
 
 
 def get_db():
@@ -555,6 +555,20 @@ def init_db():
     cursor.execute(
         'CREATE INDEX IF NOT EXISTS idx_poste_recentes_date '
         'ON poste_personnes_recentes(poste_id, derniere_fois DESC)'
+    )
+
+    # ── Jetons de soumission idempotente (prets, retours) ──
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS soumissions_idempotence (
+            cle TEXT PRIMARY KEY,
+            action TEXT NOT NULL,
+            cible_id INTEGER DEFAULT NULL,
+            cree_le TEXT NOT NULL
+        )
+    ''')
+    cursor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_soumissions_idempotence_date '
+        'ON soumissions_idempotence(cree_le)'
     )
 
     # ── Migration table reservations (colonnes complémentaires) ──

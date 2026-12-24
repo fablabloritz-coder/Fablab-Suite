@@ -54,6 +54,7 @@ function initAutocomplete() {
     if (!searchInput) return;
 
     let timeout = null;
+    let rechercheSeq = 0;
 
     function preparerEmprunteur(emprunteur) {
         return Object.assign({}, emprunteur, {
@@ -122,16 +123,26 @@ function initAutocomplete() {
         const rawQuery = this.value || '';
         const query = rawQuery.replace(/\s+/g, ' ').trim();
         clearTimeout(timeout);
+        rechercheSeq += 1;
         resultsDiv.innerHTML = '';
         if (query.length < 1) {
             resultsDiv.style.display = 'none';
             return;
         }
 
+        const seq = rechercheSeq;
         timeout = setTimeout(() => {
+            if (seq !== rechercheSeq) return;
+            resultsDiv.innerHTML =
+                '<div class="autocomplete-item" aria-live="polite"><em>Recherche…</em></div>';
+            resultsDiv.style.display = 'block';
             fetch('/api/annuaire/emprunteurs?q=' + encodeURIComponent(query))
-                .then(response => response.ok ? response.json() : [])
+                .then(response => {
+                    if (!response.ok) throw new Error('recherche ' + response.status);
+                    return response.json();
+                })
                 .then(data => {
+                    if (seq !== rechercheSeq) return;
                     resultsDiv.innerHTML = '';
                     data = (data || []).map(preparerEmprunteur)
                         .filter(emprunteur => emprunteur.nom);
@@ -161,7 +172,13 @@ function initAutocomplete() {
                     resultsDiv.style.display = 'block';
                 })
                 .catch(err => {
+                    if (seq !== rechercheSeq) return;
                     console.error('Erreur recherche emprunteur:', err);
+                    resultsDiv.innerHTML =
+                        '<div class="autocomplete-item text-danger"><em>'
+                        + 'Recherche impossible (réseau ou serveur indisponible).'
+                        + '</em></div>';
+                    resultsDiv.style.display = 'block';
                 });
         }, 200);
     });
