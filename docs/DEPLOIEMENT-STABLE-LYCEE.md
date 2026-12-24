@@ -130,6 +130,18 @@ s'appliquent). La bêta n'est pas touchée. Vérifier que la stable répond sur
 
   Garder ces deux fichiers jusqu'à la validation complète.
 
+- **Relancer la bêta** avant la bascule par le GUI : le bouton
+  « Revenir à la stable » n'apparaît que si le centre de contrôle voit des
+  conteneurs bêta en marche (sinon il croit que la stable est déjà active et
+  refuse la bascule). La bascule s'occupe ensuite de l'arrêter :
+
+  ```bash
+  cd ~/fablab-suite-beta && ./fabsuite_beta.sh start
+  ```
+
+  Ce redémarrage est inutile si vous utilisez la commande de secours de la
+  section 4.1.
+
 ## 4. Reprendre les données de la bêta dans la stable
 
 ### 4.1 Bascule officielle (recommandée)
@@ -204,8 +216,11 @@ done
 ```
 
 Ne pas copier les fichiers `-wal` et `-shm` seuls : les conteneurs étant
-arrêtés proprement, les bases copiées sont complètes. Redémarrer ensuite la
-stable (section 6).
+arrêtés proprement, les bases copiées sont complètes. Vérifier aussi les URLs
+des tuiles FabHome (`suite_apps`) : elles doivent pointer sur les ports de la
+stable (`3001`, `5555`, `5000`, `5580`, `5590`) et non sur les ports bêta
+(`3101`, `5655`, `5100`, `5680`, `5690`). Redémarrer ensuite la stable
+(section 6).
 
 ## 5. Keycloak : realm, comptes et sauvegardes
 
