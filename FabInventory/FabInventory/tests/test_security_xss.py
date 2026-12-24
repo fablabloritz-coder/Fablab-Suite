@@ -1,8 +1,10 @@
 """Tests du Lot 5 : protections des ecritures admin et rendu sans innerHTML brut."""
 import os
+import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot5-")
@@ -458,6 +460,83 @@ class SecurityXssTests(unittest.TestCase):
         self.assertFalse(
             os.path.exists(os.path.join(_APP_DIR, "templates", "prof", "guide.html"))
         )
+
+    def test_routes_retirees_repondent_proprement(self):
+        for chemin in (
+            "/admin/profs",
+            "/prof/jeton",
+            "/personnes/ajouter",
+            "/personnes/modifier/1",
+        ):
+            with self.subTest(chemin=chemin):
+                reponse = self.client.get(chemin)
+                self.assertEqual(reponse.status_code, 404)
+                self.assertEqual(
+                    reponse.content_type.split(";")[0], "text/html"
+                )
+                texte = reponse.get_data(as_text=True)
+                self.assertNotIn("Traceback", texte)
+                self.assertNotIn('{"error"', texte)
+
+        for methode, chemin in (
+            ("get", "/api/missions"),
+            ("post", "/api/referents"),
+            ("post", "/api/preparateurs"),
+            ("post", "/api/import/classes"),
+            ("post", "/api/template/referents"),
+        ):
+            with self.subTest(chemin=chemin):
+                reponse = getattr(self.client, methode)(chemin, json={})
+                self.assertEqual(reponse.status_code, 404)
+                self.assertEqual(
+                    reponse.content_type.split(";")[0], "application/json"
+                )
+                self.assertEqual(
+                    reponse.get_json(), {"error": "Ressource introuvable"}
+                )
+                self.assertNotIn("Traceback", reponse.get_data(as_text=True))
+
+    def test_aucun_gabarit_ne_reference_une_route_morte(self):
+        interdits = (
+            "/admin/profs",
+            "/prof/",
+            "/api/prof/",
+            "/personnes/ajouter",
+            "/api/missions",
+            "/api/referents",
+            "/api/preparateurs",
+        )
+        templates = Path(_APP_DIR) / "templates"
+        adapter = app.url_map.bind("localhost")
+        for chemin in sorted(templates.rglob("*.html")):
+            source = chemin.read_text(encoding="utf-8")
+            for interdit in interdits:
+                with self.subTest(gabarit=chemin.name, motif=interdit):
+                    self.assertNotIn(interdit, source)
+            for endpoint in re.findall(
+                r"url_for\(\s*['\"]([^'\"]+)['\"]", source
+            ):
+                with self.subTest(gabarit=chemin.name, endpoint=endpoint):
+                    self.assertIn(endpoint, app.view_functions)
+            for cible in re.findall(
+                r"(?:href|action)=[\"'](/[^\"'{}%#?\s]+)", source
+            ):
+                if cible.startswith(
+                    ("/static/", "/uploads/", "/api/fabsuite/", "/fabsuite/")
+                ) or cible.endswith("/"):
+                    continue
+                existe = False
+                for methode in ("GET", "POST", "PUT", "DELETE", "PATCH"):
+                    try:
+                        adapter.match(cible, method=methode)
+                        existe = True
+                        break
+                    except Exception:
+                        continue
+                with self.subTest(gabarit=chemin.name, cible=cible):
+                    self.assertTrue(
+                        existe, f"{chemin.name} pointe vers {cible}"
+                    )
 
 
 if __name__ == "__main__":
