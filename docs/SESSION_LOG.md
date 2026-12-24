@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — FabInventory : professeurs retirés et accès admin unique (pièce 4, PR #514)
+
+**Fait**
+- Gestion des professeurs retirée de `FabInventory/FabInventory/app.py` : routes `/admin/profs*`, `/prof/<token>`, `/prof/<token>/guide/<id>`, `/api/prof/<token>/demandes*` supprimées ; gabarits `templates/admin/profs.html` et `templates/prof/{catalogue,guide,token_invalide}.html` supprimés ; compteur « Professeurs actifs » et entrée de menu retirés. Les tables `prof_tokens` et `demandes.prof_token_id` restent en place, sans suppression ; dashboard, `/admin/demandes` et l'export PDF affichent le professeur en lecture seule avec la mention « l'Annuaire de FabHome fait foi ».
+- Accès d'outil interne : garde globale `_require_admin_for_all` fermant toutes les pages et API sans session admin, hors `/admin/login`, parcours OIDC (`/oidc/login`, `/oidc/callback`) et fichiers statiques ; sans session, une page renvoie `302` vers `/admin/login` et une API répond `401` ; un rôle non admin reçoit `403`. Routes publiques historiques fermées (`/`, `/search`, `/compare`, `/roadmaps`, `/sante`, `/reseau`, `/rapports`, `/healthz`, `/robots.txt`, `/api/software`, `/api/category-stats`, `/api/compare`, `/api/fabsuite/*`, exports). Healthchecks Docker et générateur `fabsuite_deploiement.py` alignés sur `/admin/login`.
+- Tests : modules FabInventory adaptés (anonyme / staff / admin) + test exhaustif de toutes les routes existantes anonymes, conservation des données historiques et absence des routes professeurs ; E2E racine (`tests/e2e/apps.py`, `support.py`) adapté au parcours anonyme redirigé vers la connexion. Docs : `README.md`, `docs/FABINVENTORY_FONCTIONNEMENT.md`, `docs/IDENTITY.md`, `docs/APPLICATIONS.md`. Captures synthétiques avant/après clair/sombre : `docs/captures/fabinventory-admin-only/` (9 images + README).
+
+**Vérifié**
+- `cd FabInventory/FabInventory && python -m ruff check .` OK ; `python tests/run_all.py` : 55 modules OK ; `python scripts/generer_deploiement.py --check` : 18 fichiers alignés.
+- E2E ciblés FabInventory : `test_smoke.SmokeTests.test_fabinventory` OK et `test_acces_admin.AccesAdminTests.test_reglages_et_demande_de_mot_de_passe_fabinventory` OK. Captures relues visuellement (clair/sombre).
+- CI PR #514 verte (unittest racine, unittest FabInventory, Playwright, CodeQL, analyses, PowerShell, Parc 500 PC) après alignement du healthcheck généré. PR fusionnée dans `beta` (`621f0d8`).
+- Bêta redéployée après fusion (`DEPLOY_EXIT=0`) : FabHome 200, FabTrack 200, PretGo 200, FabBoard 200, FabInventory `/admin/login` → OIDC → Keycloak 200 (conteneur `fabinventory-beta` healthy). Sans session : `/`, `/admin/`, `/healthz`, `/robots.txt` → 302 `/admin/login` ; `/admin/profs`, `/prof/prof-token` → 404 ; `/api/software`, `/api/fabsuite/health` → 401 JSON ; `/static/css/style.css` → 200. Templates professeurs absents du conteneur ; base bêta `prof_tokens=0`, `demandes=0` (aucune donnée existante supprimée).
+
+**Non vérifié**
+- Le parcours administrateur authentifié sur la bêta réelle (pas de session admin sur la bêta) : catalogue, demandes et dashboard sont couverts par la suite FabInventory et les E2E locaux. FabInventory ne porte ni stock ni prêts ; FabTrack et PretGo répondent 200 sur la bêta, sans parcours métier authentifié réel.
+- Le thème sombre des captures est simulé dans le navigateur (FabInventory n'a pas de bascule de thème intégrée).
+
+**Prochaine action** : se connecter à FabInventory sur la bêta avec un compte admin de la suite et confirmer visuellement le dashboard, le catalogue et les demandes historiques en lecture seule.
+
 ## 2026-12-24 — FabTrack : réglages Référents et Préparateurs en consultation (PR #512)
 
 **Fait**
