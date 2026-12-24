@@ -4,6 +4,30 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — Plus aucun lien mort : PT-1/PT-10 (PR #521), FT-10 (PR #522), fiche absente FabHome (PR #523), FB-3 (PR #524), FI-3 (PR #525)
+
+**Fait**
+- PretGo (PR #521) : PT-1 — la recherche sans résultat de `/admin/liste-rouge` renvoie vers l'ajout d'une fiche dans l'Annuaire (`/annuaire/ajouter`, nouvel onglet), ou affiche « Aucune fiche existante. » si FabHome n'est pas configuré, au lieu du lien mort `/personnes/ajouter`. PT-10 — la reprise d'un brouillon de prêt relit la fiche par son identifiant stable (`GET /api/annuaire/emprunteurs?fiche_id=…`) et affiche le nom courant, sinon « Fiche absente »/« Fiche indisponible » en vidant les identifiants périmés ; un cookie de poste dont la fiche a disparu n'affiche plus l'ancien nom, affiche « Fiche absente » et les cookies périmés sont retirés. Tables et fichiers historiques intacts.
+- FabTrack (PR #522) : FT-10 — `onReferenceDataLoaded()` traite `#donnees_test` comme `#personnalisation` et `#fablab` ; le lien « Ouvrir Paramètres → Données de test » de `/export` ouvre directement la section Données de test.
+- FabHome (PR #523) : une fiche absente ou supprimée affiche une page 404 propre « Fiche absente » (identifiant, retour à l'Annuaire, bouton Ajouter une fiche) sur `/annuaire/personne/<id>` et `/annuaire/personne/<id>/modifier` ; un POST `compte-keycloak` sur fiche absente redirige vers `/annuaire` avec un message clair, sans modification.
+- FabBoard (PR #524) : FB-3 — suppression des fichiers orphelins `templates/widgets/missions.html`, `static/js/dashboard_legacy.js`, `test_api.py` et `create_demo_slide.py` ; `/api/missions` répond une 404 JSON propre ; compatibilité des slides existantes conservée.
+- FabInventory (PR #525) : FI-3 — `MEMORY.md` aligné sur l'accès admin unique (toutes pages/écritures avec session admin, sauf `/admin/login`, OIDC et statiques ; portail professeur par jeton supprimé ; `/api/compare` exige une session).
+- Tests : nouveaux `PretGo/tests/test_liens_morts.py`, `Fabtrack/tests/test_liens_morts.py`, `FabHome/tests/test_liens_morts.py`, `FabBoard/tests/test_liens_morts.py` et cas ajoutés dans `test_liste_rouge.py`, `test_emprunteur_annuaire.py`, `test_personnes_comptoir_personne.py`, `test_security_xss.py`. Chaque test vérifie qu'une route retirée répond proprement (404 HTML/JSON, sans trace) et qu'aucun gabarit ne référence de route morte, d'endpoint `url_for` absent ou de lien littéral cassé.
+- Docs : `AUDIT-GLOBAL-SUITE.md` marque FT-10, PT-1, PT-10, FB-3 et FI-3 « Corrigé (PR #…) » et signale la page Fiche absente FabHome ; captures avant/après clair/sombre : `docs/captures/2026-12-24-liens-morts/` (12 images + README).
+
+**Vérifié**
+- `ruff check .` OK dans chaque app touchée (PretGo, FabTrack, FabHome, FabBoard, FabInventory) ; `tests/test_codeql_config.py` racine OK (aucun `.bind(` hors liste).
+- Suites : PretGo 590 tests (4 échecs préexistants connus : 3 tests de jeton inter-apps dans `test_correspondance_annuaire.py` + `test_erreur_500_sans_base`, 200 au lieu de 500), E2E brouillon `FABSUITE_E2E=1 python -m unittest tests.test_brouillon_navigateur` OK ; FabTrack 352 tests (1 échec préexistant `test_page_500_en_francais_sans_base`, 302 au lieu de 500 sous Windows) ; FabHome 483 tests (7 échecs préexistants liés à l'environnement : santé 501, sockets de `test_password_suite`, `port_state` Windows) ; FabBoard 512 tests OK ; FabInventory `python tests/run_all.py` OK (55 modules).
+- Captures relues visuellement : liste rouge PretGo (lien `/personnes/ajouter` avant, lien Annuaire après), Paramètres FabTrack depuis `/export` (Types d'activité avant, Données de test après), fiche `h-9999` FabHome (redirection accueil avant, page 404 « Fiche absente » après), en clair et en sombre.
+- CI des PR #521 à #525 verte ; PR fusionnées dans `beta` (`6cfeb00`, `6be4244`, `52693e4`, `4a8d643`, `4d64d4a`).
+- Bêta `servlefchr` : `prepare` sur `4d64d4a2` ; images PretGo, FabTrack, FabHome, FabBoard et FabInventory reconstruites et conteneurs recréés ; cinq conteneurs `*-beta` healthy ; FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680 → HTTP 200 ; FabInventory 5690 → `/admin/login` 302 → OIDC → Keycloak 200 ; marqueurs vérifiés dans les conteneurs (lien Annuaire liste rouge, `#donnees_test`, `annuaire_fiche_absente.html`, fichiers orphelins absents, `MEMORY.md` aligné) ; `GET /api/template/classes` FabTrack et `GET /api/missions` FabBoard → 404 JSON ; `/admin/liste-rouge` PretGo → 302 connexion. Rien sur `main`, stable non touchée.
+
+**Non vérifié**
+- Le parcours authentifié sur la bêta réelle (pas de session admin ouverte) : seuls les réponses HTTP, marqueurs et journaux des conteneurs ont été contrôlés à distance ; les écrans sont couverts par les tests et captures locales synthétiques.
+- Le rendu réel de la bêta déployée n'est pas couvert par les captures ; les captures « après » viennent du code bêta fusionné en local.
+
+**Prochaine action** : se connecter en admin sur la bêta pour confirmer visuellement la liste rouge PretGo, le lien Données de test FabTrack et la page Fiche absente FabHome, puis traiter les constats restants de `AUDIT-GLOBAL-SUITE.md`.
+
 ## 2026-12-24 — Imports de personnes fermés : FabTrack FT-1 (PR #518) et PretGo PT-3 (PR #519)
 
 **Fait**
