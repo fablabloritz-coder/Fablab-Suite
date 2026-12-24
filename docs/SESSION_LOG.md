@@ -4,7 +4,7 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
-## 2026-12-24 — FabBoard : réglages réservés admin, affichage TV public (pièce 5)
+## 2026-12-24 — FabBoard : réglages réservés admin, affichage TV public (pièce 5, PR #516)
 
 **Fait**
 - `FabBoard/admin_guard.py` : garde locale qui enveloppe `fabsuite_core.auth.admin_required` (page sans session → `/admin/login`, API → `401` JSON) et ajoute le contrôle du rôle `admin` (`403` JSON ou page française « Accès refusé » pour une session non admin ou sans rôle). Elle déclare les endpoints d'affichage public et les flux de connexion exemptés.
@@ -19,12 +19,15 @@ action imperative.
 - `cd FabBoard && python -m unittest discover -s tests` : 508 tests OK ; `python -m ruff check .` OK.
 - E2E ciblés FabBoard : `test_smoke.SmokeTests.test_fabboard` et `test_acces_admin.AccesAdminTests.test_reglages_et_demande_de_mot_de_passe_fabboard` OK (captures `docs/captures/acces-admin/` restaurées).
 - Captures relues visuellement (avant API lisible, après 401 JSON, page 403 français, Board public clair/sombre).
+- CI PR #516 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; PR fusionnée dans `beta` (`3fa2a84`).
+- Bêta redéployée après fusion (`DEPLOY_EXIT=0`) : cinq apps HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory `/admin/login` → OIDC → Keycloak 200) ; conteneurs `*-beta` healthy.
+- FabBoard bêta sans compte : `/`, `/ecran/2`, `/api/display/config` (seuls `font_family`, `police_dashboard`, `refresh_interval` renvoyés), `/api/display/slides?ecran=1`, `/api/theme`, `/api/display/status-banner`, `/api/display/override-status`, `/api/server-time`, `/api/dashboard/data` → 200 ; `/slides`, `/parametres`, `/medias`, `/test-api` → 302 `/admin/login` ; `/api/slides`, `/api/slides/1`, `/api/parametres`, `/api/sources`, `/api/sources/types`, `/api/sources/by-type/fabtrack`, `/api/layouts`, `/api/widgets`, `/api/medias`, `/api/worker/status`, `/api/cache/1`, `/api/tenor/search` → 401 JSON `{"error":"Authentification administrateur requise"}`.
 
 **Non vérifié**
 - La vérification du compte Keycloak rattaché au profil admin de l'Annuaire depuis FabBoard : le contrôle commun existant pose `admin_role=admin` pour tout compte SSO du realm, comme sur les autres applications hors FabHome.
-- Le parcours authentifié sur la bêta réelle (pas de session admin sur la bêta) : vérifié en local par tests et E2E ; la bêta est vérifiée sans compte (Board public et refus des réglages).
+- Le parcours administrateur authentifié sur la bêta réelle (pas de session admin sur la bêta) : couvert par les tests et E2E locaux ; la bêta est vérifiée sans compte (Board public et refus des réglages).
 
-**Prochaine action** : fusionner la PR dans `beta`, redéployer la bêta, puis vérifier le Board public sans compte et le refus des routes de paramètres sur la bêta.
+**Prochaine action** : se connecter à FabBoard sur la bêta avec un compte admin de la suite pour confirmer visuellement les réglages, puis vérifier le rattachement au profil admin de l'Annuaire pour les comptes Keycloak (hors FabHome).
 
 ## 2026-12-24 — FabInventory : professeurs retirés et accès admin unique (pièce 4, PR #514)
 
