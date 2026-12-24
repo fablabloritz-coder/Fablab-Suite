@@ -14,11 +14,12 @@ bp = Blueprint('api_reference', __name__)
 
 
 def _enrichir_rattachement(referents, preparateurs):
-    """Ajoute la pastille de rattachement Annuaire à chaque personne."""
+    """Ajoute la pastille de rattachement et le nom Annuaire courant."""
     indicateurs = corr_annuaire.indicateurs_rattachement(
         {'referents': referents, 'preparateurs': preparateurs},
         models.DATA_DIR,
     )
+    noms_courants = corr_annuaire.noms_courants(models.DATA_DIR)
     for type_local, items in (
         ('referent', referents), ('preparateur', preparateurs),
     ):
@@ -35,6 +36,8 @@ def _enrichir_rattachement(referents, preparateurs):
             ind['url'] = url_correspondance
             ind['url_correspondance'] = url_correspondance
             personne['rattachement'] = ind
+            aid = str(personne.get('annuaire_id') or ind.get('annuaire_id') or '').strip()
+            personne['nom_annuaire'] = noms_courants.get(aid, '') if aid else ''
 
 
 def _payload_reference(db):
