@@ -859,10 +859,8 @@ def admin_reset_db_partiel():
         'prets': 'Prêts / Historique',
         'reservations': 'Réservations',
         'cat_materiel': 'Catégories matériel',
-        'cat_personnes': 'Catégories personnes',
         'lieux': 'Lieux',
         'champs_materiel': 'Champs personnalisés matériel',
-        'champs_personnes': 'Champs personnalisés personnes',
     }
 
     selected = {s for s in selected if s in labels}
@@ -920,12 +918,6 @@ def admin_reset_db_partiel():
             flash('Impossible de réinitialiser "Catégories matériel" sans "Matériel" tant que des matériels existent.', 'danger')
             return redirect(url_for('admin.admin_reglages'))
 
-    if 'cat_personnes' in selected and 'personnes' not in selected:
-        nb_pers = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
-        if nb_pers > 0:
-            flash('Impossible de réinitialiser "Catégories personnes" sans "Personnes" tant que des personnes existent.', 'danger')
-            return redirect(url_for('admin.admin_reglages'))
-
     try:
         # 1) Prêts / historique
         if 'prets' in selected:
@@ -972,23 +964,7 @@ def admin_reset_db_partiel():
             for nom, prefixe in categories_defaut:
                 conn.execute('INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)', (nom, prefixe))
 
-        # 5) Catégories personnes
-        if 'cat_personnes' in selected:
-            conn.execute('DELETE FROM categories_personnes')
-            categories_personnes_defaut = [
-                ('eleve', 'Élève', 'bi-mortarboard', '#e8f0fe', '#1a73e8', 1),
-                ('enseignant', 'Enseignant', 'bi-person-workspace', '#e6f4ea', '#0d904f', 2),
-                ('agent', 'Agent', 'bi-person-badge', '#fef7e0', '#ea8600', 3),
-                ('non_enseignant', 'Non enseignant', 'bi-person', '#f1f3f4', '#5f6368', 4),
-            ]
-            for row in categories_personnes_defaut:
-                conn.execute(
-                    '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
-                       VALUES (?, ?, ?, ?, ?, ?)''',
-                    row
-                )
-
-        # 6) Lieux
+        # 5) Lieux
         if 'lieux' in selected:
             if 'prets' not in selected:
                 conn.execute('UPDATE prets SET lieu_id = NULL')
@@ -996,11 +972,9 @@ def admin_reset_db_partiel():
             for nom_lieu in ['Salle informatique', 'CDI', 'Salle de réunion', 'Bureau administratif', 'Atelier', 'Gymnase']:
                 conn.execute('INSERT INTO lieux (nom) VALUES (?)', (nom_lieu,))
 
-        # 7) Champs personnalisés
+        # 6) Champs personnalisés matériel
         if 'champs_materiel' in selected:
             conn.execute("DELETE FROM champs_personnalises WHERE entite = 'materiel'")
-        if 'champs_personnes' in selected:
-            conn.execute("DELETE FROM champs_personnalises WHERE entite = 'personne'")
 
         conn.commit()
 
@@ -1580,18 +1554,17 @@ def export_statistiques():
 @bp.route('/admin/champs-personnalises')
 @admin_required
 def champs_personnalises():
-    """Gestion des champs personnalisés pour personnes et matériel."""
+    """Gestion des champs personnalisés du matériel uniquement.
+
+    Les champs et catégories de personne locaux sont périmés : l'Annuaire
+    FabHome fait foi. Les anciennes valeurs restent en base pour l'historique.
+    """
     conn = get_app_db()
-    champs_personnes = conn.execute(
-        'SELECT * FROM champs_personnalises WHERE entite = ? ORDER BY ordre, id',
-        ('personne',)
-    ).fetchall()
     champs_materiel = conn.execute(
         'SELECT * FROM champs_personnalises WHERE entite = ? ORDER BY ordre, id',
         ('materiel',)
     ).fetchall()
     return render_template('champs_personnalises.html',
-                           champs_personnes=champs_personnes,
                            champs_materiel=champs_materiel)
 
 
@@ -1600,7 +1573,14 @@ def champs_personnalises():
 @admin_required
 def ajouter_champ_personnalise():
     """Ajouter un champ personnalisé."""
-    entite = request.form.get('entite', 'personne')
+    entite = request.form.get('entite', 'materiel') or 'materiel'
+    if entite != 'materiel':
+        flash(
+            "Les champs personnalisés de personne ne sont plus gérés dans "
+            "PretGo : utilisez l'Annuaire FabHome.",
+            'warning',
+        )
+        return redirect(url_for('admin.champs_personnalises'))
     label = request.form.get('label', '').strip()
     type_champ = request.form.get('type_champ', 'texte')
     options = request.form.get('options', '').strip()
@@ -1630,8 +1610,7 @@ def ajouter_champ_personnalise():
     )
     conn.commit()
 
-    type_label = 'personne' if entite == 'personne' else 'matériel'
-    flash(f'Champ « {label} » ajouté pour les fiches {type_label}.', 'success')
+    flash(f'Champ « {label} » ajouté pour les fiches matériel.', 'success')
     return redirect(url_for('admin.champs_personnalises'))
 
 
@@ -1643,8 +1622,15 @@ def supprimer_champ_personnalise(champ_id):
     conn = get_app_db()
     champ = conn.execute('SELECT label, entite FROM champs_personnalises WHERE id = ?', (champ_id,)).fetchone()
     if champ:
+        if champ['entite'] != 'materiel':
+            flash(
+                "Ce champ de personne est conservé pour l'historique : "
+                "les champs de personne sont gérés dans l'Annuaire FabHome.",
+                'warning',
+            )
+            return redirect(url_for('admin.champs_personnalises'))
         conn.execute('DELETE FROM valeurs_champs_personnalises WHERE champ_id = ?', (champ_id,))
-        conn.execute('DELETE FROM champs_personnalises WHERE id = ?', (champ_id,))
+        conn.execute('DELETE FROM champs_personnalises WHERE id = ? AND entite = ?', (champ_id, 'materiel'))
         conn.commit()
         flash(f'Champ « {champ["label"]} » supprimé.', 'success')
     return redirect(url_for('admin.champs_personnalises'))
@@ -1665,11 +1651,21 @@ def modifier_champ_personnalise(champ_id):
         return redirect(url_for('admin.champs_personnalises'))
 
     conn = get_app_db()
+    existant = conn.execute(
+        'SELECT entite FROM champs_personnalises WHERE id = ?', (champ_id,)
+    ).fetchone()
+    if existant and existant['entite'] != 'materiel':
+        flash(
+            "Ce champ de personne est conservé pour l'historique : "
+            "les champs de personne sont gérés dans l'Annuaire FabHome.",
+            'warning',
+        )
+        return redirect(url_for('admin.champs_personnalises'))
     conn.execute(
         '''UPDATE champs_personnalises
            SET label = ?, type_champ = ?, options = ?, obligatoire = ?
-           WHERE id = ?''',
-        (label, type_champ, options, obligatoire, champ_id)
+           WHERE id = ? AND entite = ?''',
+        (label, type_champ, options, obligatoire, champ_id, 'materiel')
     )
     conn.commit()
     flash(f'Champ « {label} » modifié.', 'success')
@@ -1687,7 +1683,11 @@ def reordonner_champs():
 
     conn = get_app_db()
     for i, champ_id in enumerate(data['ordre']):
-        conn.execute('UPDATE champs_personnalises SET ordre = ? WHERE id = ?', (i, champ_id))
+        conn.execute(
+            "UPDATE champs_personnalises SET ordre = ? "
+            "WHERE id = ? AND entite = 'materiel'",
+            (i, champ_id),
+        )
     conn.commit()
     return jsonify({'success': True})
 

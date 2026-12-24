@@ -1340,6 +1340,7 @@ def compteurs_vides(total=0, actifs=0):
         "techniques": 0,
         "actifs_ignores": 0,
         "actifs_techniques": 0,
+        "sans_fiche_actifs": 0,
     }
 
 
@@ -1689,6 +1690,12 @@ def _compter(entrees, personnes):
                 compteurs["sans_fiche_laisses"] += 1
             else:
                 compteurs["sans_fiche_a_rattacher"] += 1
+    # PT-8 : personnes actives sans fiche Annuaire (toutes confondues :
+    # à confirmer, ambiguës, sans fiche, techniques) pour la liste filtrée.
+    compteurs["sans_fiche_actifs"] = sum(
+        1 for e in entrees
+        if e.get("actif") and e.get("statut") != "relie"
+    )
     return compteurs
 
 

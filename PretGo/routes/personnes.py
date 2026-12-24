@@ -58,9 +58,13 @@ def personnes():
     par_page = 50
 
     query = '''SELECT p.*,
-                      CASE WHEN lr.personne_id IS NULL THEN 0 ELSE 1 END AS liste_rouge
+                      CASE WHEN EXISTS (
+                          SELECT 1 FROM liste_rouge lr
+                          WHERE lr.personne_id = p.id
+                             OR (p.annuaire_id <> ''
+                                 AND lr.annuaire_id = p.annuaire_id)
+                      ) THEN 1 ELSE 0 END AS liste_rouge
                FROM personnes p
-               LEFT JOIN liste_rouge lr ON lr.personne_id = p.id
                WHERE p.actif = 1'''
     count_query = 'SELECT COUNT(*) FROM personnes WHERE actif = 1'
     params = []
@@ -586,111 +590,42 @@ def telecharger_gabarit():
 @bp.route('/categories-personnes', methods=['GET', 'POST'])
 @admin_required
 def categories_personnes_admin():
-    conn = get_app_db()
+    """Écran retiré : les catégories de personnes viennent de l'Annuaire.
 
-    if request.method == 'POST':
-        libelle = request.form.get('libelle', '').strip()
-        icone = request.form.get('icone', 'bi-person').strip()
-        couleur_bg = request.form.get('couleur_bg', '#f1f3f4').strip()
-        couleur_text = request.form.get('couleur_text', '#5f6368').strip()
-
-        if not libelle:
-            flash('Le libellé est obligatoire.', 'danger')
-        else:
-            # Générer une clé à partir du libellé
-            cle = libelle.lower().strip()
-            cle = unicodedata.normalize('NFD', cle)
-            cle = cle.encode('ascii', 'ignore').decode('ascii')
-            cle = cle.replace(' ', '_').replace("'", '').replace('-', '_')
-            # Ne garder que alphanumériques et underscores
-            cle = ''.join(c for c in cle if c.isalnum() or c == '_')
-
-            # Déterminer l'ordre (après le dernier)
-            max_ordre = conn.execute('SELECT MAX(ordre) FROM categories_personnes').fetchone()[0] or 0
-
-            try:
-                conn.execute(
-                    '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
-                       VALUES (?, ?, ?, ?, ?, ?)''',
-                    (cle, libelle, icone, couleur_bg, couleur_text, max_ordre + 1)
-                )
-                conn.commit()
-                flash(f'Catégorie « {libelle} » ajoutée !', 'success')
-            except Exception:
-                flash('Cette catégorie existe déjà.', 'warning')
-        return redirect(url_for('personnes.categories_personnes_admin'))
-
-    cats = conn.execute('SELECT * FROM categories_personnes ORDER BY ordre, libelle').fetchall()
-
-    # Compter le nombre de personnes par catégorie
-    comptages = {}
-    for cat in cats:
-        comptages[cat['cle']] = conn.execute(
-            'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-        ).fetchone()[0]
-
-    return render_template('categories_personnes.html', categories=cats, comptages=comptages)
+    La route reste déclarée pour la politique d'accès (même action) mais ne
+    modifie plus aucune donnée locale. Les catégories déjà stockées restent
+    lisibles pour les libellés historiques.
+    """
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "cet écran n'est plus utilisé.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 
 @bp.route('/categories-personnes/modifier/<int:cat_id>', methods=['POST'])
 @admin_required
 def modifier_categorie_personne(cat_id):
-    conn = get_app_db()
-    libelle = request.form.get('libelle', '').strip()
-    icone = request.form.get('icone', 'bi-person').strip()
-    couleur_bg = request.form.get('couleur_bg', '#f1f3f4').strip()
-    couleur_text = request.form.get('couleur_text', '#5f6368').strip()
-
-    if libelle:
-        conn.execute(
-            '''UPDATE categories_personnes SET libelle=?, icone=?, couleur_bg=?, couleur_text=?
-               WHERE id=?''',
-            (libelle, icone, couleur_bg, couleur_text, cat_id)
-        )
-        conn.commit()
-        flash('Catégorie modifiée.', 'success')
-    return redirect(url_for('personnes.categories_personnes_admin'))
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "aucune modification locale n'a été enregistrée.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 
 @bp.route('/categories-personnes/supprimer/<int:cat_id>', methods=['POST'])
 @admin_required
 def supprimer_categorie_personne(cat_id):
-    conn = get_app_db()
-    cat = conn.execute('SELECT cle, libelle FROM categories_personnes WHERE id = ?', (cat_id,)).fetchone()
-    if not cat:
-        flash('Catégorie introuvable.', 'danger')
-        return redirect(url_for('personnes.categories_personnes_admin'))
-
-    nb = conn.execute(
-        'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-    ).fetchone()[0]
-
-    if nb > 0:
-        # Vérifier si une catégorie de remplacement est fournie
-        remplacement_id = request.form.get('remplacement_id', '').strip()
-        if not remplacement_id:
-            flash(f'Impossible de supprimer « {cat["libelle"]} » : {nb} personne(s) utilisent cette catégorie.', 'danger')
-            return redirect(url_for('personnes.categories_personnes_admin'))
-        # Récupérer la clé de la catégorie de remplacement
-        cat_rempl = conn.execute(
-            'SELECT cle, libelle FROM categories_personnes WHERE id = ?', (remplacement_id,)
-        ).fetchone()
-        if not cat_rempl or cat_rempl['cle'] == cat['cle']:
-            flash('Catégorie de remplacement invalide.', 'danger')
-            return redirect(url_for('personnes.categories_personnes_admin'))
-        # Réaffecter toutes les personnes
-        conn.execute(
-            'UPDATE personnes SET categorie = ? WHERE actif = 1 AND categorie = ?',
-            (cat_rempl['cle'], cat['cle'])
-        )
-        flash(f'{nb} personne(s) réaffectée(s) vers « {cat_rempl["libelle"]} ».', 'info')
-
-    conn.execute('DELETE FROM categories_personnes WHERE id = ?', (cat_id,))
-    conn.commit()
-    flash(f'Catégorie « {cat["libelle"]} » supprimée.', 'success')
-    return redirect(url_for('personnes.categories_personnes_admin'))
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "aucune catégorie locale n'a été supprimée.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 

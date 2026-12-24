@@ -54,10 +54,13 @@
                             </div>
                             <div id="lr-results" class="autocomplete-results" style="display:none"></div>
                         </div>
+                        <input type="hidden" name="annuaire_id" id="lr-annuaire-id" value="">
                         <input type="hidden" name="personne_id" id="lr-personne-id" value="">
                         <div id="lr-selected" class="mt-2" style="display:none"></div>
                         <div class="form-text">
-                            Si la personne est déjà signalée, le nouveau motif remplacera l'ancien.
+                            Les fiches proposées viennent de l'Annuaire FabHome
+                            (règle <code>pretgo.liste_rouge.personne</code>).
+                            Si la fiche est déjà signalée, le nouveau motif remplacera l'ancien.
                         </div>
                     </div>
                     <div class="mb-3">
@@ -96,15 +99,19 @@
                             {% for entree in entrees %}
                             <tr class="{% if not entree.actif %}table-secondary{% endif %}">
                                 <td>
-                                    <strong>{{ entree.nom }} {{ entree.prenom }}</strong>
+                                    <strong>{{ entree.nom_affiche }}</strong>
                                     {% if entree.actif %}
                                     <span class="badge bg-success ms-1">Actif</span>
                                     {% else %}
                                     <span class="badge bg-secondary ms-1">Inactif</span>
                                     {% endif %}
+                                    {% if entree.annuaire_id %}
+                                    <span class="badge bg-primary-subtle text-primary-emphasis ms-1">Annuaire {{ entree.annuaire_id }}</span>
+                                    {% endif %}
                                     <div class="small text-muted">
-                                        {{ entree.categorie | label_categorie }}
+                                        {% if entree.categorie %}{{ entree.categorie | label_categorie }}{% else %}Fiche de l'Annuaire{% endif %}
                                         {% if entree.classe %} — {{ entree.classe }}{% endif %}
+                                        {% if not entree.annuaire_id %} — signalement local historique{% endif %}
                                     </div>
                                 </td>
                                 <td style="white-space: pre-wrap; min-width: 14rem;">{{ entree.raison }}</td>
@@ -151,10 +158,11 @@
 (function () {
     const recherche = document.getElementById('lr-search');
     const resultats = document.getElementById('lr-results');
+    const annuaireId = document.getElementById('lr-annuaire-id');
     const personneId = document.getElementById('lr-personne-id');
     const selection = document.getElementById('lr-selected');
     const bouton = document.getElementById('lr-submit');
-    if (!recherche || !resultats || !personneId || !selection || !bouton) return;
+    if (!recherche || !resultats || !annuaireId || !personneId || !selection || !bouton) return;
     const annuaireAjouterUrl = {{ annuaire_ajouter_url|tojson }};
 
     let minuterie = null;
@@ -166,12 +174,14 @@
     }
 
     function choisir(personne) {
-        personneId.value = personne.id;
-        recherche.value = personne.nom + ' ' + personne.prenom;
+        annuaireId.value = personne.fiche_id || '';
+        personneId.value = personne.personne_id || '';
+        recherche.value = personne.nom || '';
         selection.innerHTML =
             '<div class="alert alert-info py-2 mb-0">'
-            + '<strong>' + esc(personne.nom) + ' ' + esc(personne.prenom) + '</strong>'
+            + '<strong>' + esc(personne.nom || '') + '</strong>'
             + (personne.classe ? ' <span class="text-muted">(' + esc(personne.classe) + ')</span>' : '')
+            + (personne.fiche_id ? ' <code>' + esc(personne.fiche_id) + '</code>' : '')
             + (personne.liste_rouge
                 ? '<div class="small text-danger mt-1"><i class="bi bi-exclamation-triangle-fill"></i> Déjà signalé : le motif sera remplacé.</div>'
                 : '')
@@ -184,6 +194,7 @@
     recherche.addEventListener('input', function () {
         const requete = this.value.replace(/\s+/g, ' ').trim();
         clearTimeout(minuterie);
+        annuaireId.value = '';
         personneId.value = '';
         bouton.disabled = true;
         selection.style.display = 'none';
@@ -192,7 +203,7 @@
             return;
         }
         minuterie = setTimeout(function () {
-            fetch('/api/personnes?q=' + encodeURIComponent(requete))
+            fetch('/api/annuaire/liste-rouge?q=' + encodeURIComponent(requete))
                 .then(function (reponse) { return reponse.json(); })
                 .then(function (personnes) {
                     resultats.innerHTML = '';
@@ -206,10 +217,12 @@
                         personnes.forEach(function (personne) {
                             const item = document.createElement('div');
                             item.className = 'autocomplete-item';
-                            item.innerHTML = '<div class="name">' + esc(personne.nom) + ' ' + esc(personne.prenom)
+                            const details = personne.type_libelle || personne.categorie_libelle || 'Fiche Annuaire';
+                            item.innerHTML = '<div class="name">' + esc(personne.nom || '')
                                 + (personne.liste_rouge ? ' <span class="badge bg-danger">Liste rouge</span>' : '')
-                                + '</div><div class="details">' + esc(personne.categorie_label || personne.categorie)
-                                + (personne.classe ? ' — ' + esc(personne.classe) : '') + '</div>';
+                                + '</div><div class="details">' + esc(details)
+                                + (personne.classe ? ' — ' + esc(personne.classe) : '')
+                                + (personne.fiche_id ? ' — ' + esc(personne.fiche_id) : '') + '</div>';
                             item.addEventListener('click', function () { choisir(personne); });
                             resultats.appendChild(item);
                         });
@@ -229,9 +242,9 @@
     });
 
     document.getElementById('formListeRouge').addEventListener('submit', function (evenement) {
-        if (!personneId.value) {
+        if (!annuaireId.value && !personneId.value) {
             evenement.preventDefault();
-            alert('Sélectionnez une personne dans la liste.');
+            alert('Sélectionnez une fiche dans la liste.');
         }
     });
 })();

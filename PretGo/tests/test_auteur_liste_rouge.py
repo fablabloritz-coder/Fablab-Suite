@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -48,8 +49,8 @@ class AuteurListeRougeTests(unittest.TestCase):
             conn.execute('DELETE FROM liste_rouge')
             conn.execute('DELETE FROM personnes')
             self.personne_id = conn.execute(
-                "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
-                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1)"
+                "INSERT INTO personnes (nom, prenom, categorie, classe, actif, annuaire_id) "
+                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1, 'h-9001')"
             ).lastrowid
             conn.commit()
         finally:
@@ -66,11 +67,19 @@ class AuteurListeRougeTests(unittest.TestCase):
             session['must_change_password'] = False
 
     def _ajouter(self, raison='Matériel non restitué'):
-        return self.admin.post(
-            '/admin/liste-rouge/ajouter',
-            data={'personne_id': str(self.personne_id), 'raison': raison},
-            follow_redirects=True,
-        )
+        fiche = {
+            'personne_id': self.personne_id,
+            'annuaire_id': 'h-9001',
+            'nom': 'DUPONT Alice',
+        }
+        with mock.patch(
+            'routes.liste_rouge.annuaire.fiche_liste_rouge', return_value=fiche
+        ):
+            return self.admin.post(
+                '/admin/liste-rouge/ajouter',
+                data={'personne_id': str(self.personne_id), 'raison': raison},
+                follow_redirects=True,
+            )
 
     def _entree(self):
         conn = database.get_db()

@@ -52,6 +52,11 @@
 
     <div id="corrMessage" class="alert d-none" role="alert"></div>
     <div id="corrAlerteSansFiche" class="alert alert-warning d-none" role="status"></div>
+    <div id="corrInfoActifsSansFiche" class="alert alert-info d-none" role="status">
+        👤 <strong>Personnes actives sans fiche Annuaire</strong> : aucune fiche n'est créée automatiquement
+        et aucune personne n'est archivée automatiquement. Choisissez une fiche existante pour la rattacher,
+        ou « Laisser tel quel » : un administrateur tranche.
+    </div>
 
     <div class="row g-3 mb-3">
         <div class="col-12 col-sm-6 col-lg">
@@ -133,6 +138,7 @@
                 <div class="fw-semibold"><i class="bi bi-people me-1"></i>Personnes PretGo et fiches Annuaire</div>
                 <div class="btn-group btn-group-sm ms-auto flex-wrap" role="group" aria-label="Filtrer les personnes">
                     <button type="button" class="btn btn-outline-secondary corr-filtre active" data-filtre="toutes">Toutes (<span id="corrTabToutes">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="actifs_sans_fiche">👤 Actifs sans fiche (<span id="corrTabActifsSansFiche">0</span>)</button>
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="a_confirmer">🟡 À confirmer (<span id="corrTabAConfirmer">0</span>)</button>
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ambigu">🟠 Ambiguës (<span id="corrTabAmbigues">0</span>)</button>
                     <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="sans_fiche">⚪ Sans fiche (<span id="corrTabSansFiche">0</span>)</button>
@@ -461,7 +467,9 @@
         }
         var q = normaliserRecherche(recherche.trim());
         return entrees.filter(function (e) {
-            if (filtre === 'toutes') {
+            if (filtre === 'actifs_sans_fiche') {
+                if (!(e.actif && e.statut !== 'relie')) return false;
+            } else if (filtre === 'toutes') {
                 if (e.statut === 'ignore' || e.statut === 'technique') return false;
             } else if (e.statut !== filtre) {
                 return false;
@@ -492,6 +500,10 @@
 
     function rendreLignes() {
         majSelection();
+        var infoActifs = $('corrInfoActifsSansFiche');
+        if (infoActifs) {
+            infoActifs.classList.toggle('d-none', filtre !== 'actifs_sans_fiche');
+        }
         var corps = $('corrCorps');
         var plus = $('corrPlus');
         if (!etat || !etat.snapshot || !etat.snapshot.present) {
@@ -573,6 +585,7 @@
             ? (compteurs.sans_fiche_a_rattacher || 0) + ' à rattacher · ' + (compteurs.sans_fiche_laisses || 0) + ' laissée(s)'
             : 'Chargez l\'Annuaire';
         $('corrTabToutes').textContent = compteurs.total || 0;
+        $('corrTabActifsSansFiche').textContent = present ? (compteurs.sans_fiche_actifs || 0) : '—';
         $('corrTabAConfirmer').textContent = present ? (compteurs.a_confirmer || 0) : '—';
         $('corrTabAmbigues').textContent = present ? (compteurs.ambigues || 0) : '—';
         $('corrTabSansFiche').textContent = present ? (compteurs.sans_fiche || 0) : '—';

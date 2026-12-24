@@ -149,13 +149,15 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         )
         self.assertEqual(rejoue.status_code, 302, rejoue.data)
         self.assertEqual(self.client.get("/acces-admin").status_code, 200)
+        # PT-5 : les catégories de personnes ne sont plus modifiables dans
+        # PretGo (l'Annuaire fait foi) ; l'action d'accès reste protégée.
         conn = database.get_db()
         try:
             ligne = conn.execute(
                 "SELECT libelle FROM categories_personnes WHERE libelle = ?",
                 (libelle,),
             ).fetchone()
-            self.assertIsNotNone(ligne)
+            self.assertIsNone(ligne)
         finally:
             conn.close()
 
