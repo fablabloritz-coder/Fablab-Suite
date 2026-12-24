@@ -67,11 +67,17 @@ class IntegritySeedTests(unittest.TestCase):
     def test_seed_initial_n_est_pas_rejoue(self):
         with app.app_context():
             db = get_db()
+            # Aucun compte local n'est cree d'office sur une base neuve.
             self.assertEqual(
                 db.execute("SELECT COUNT(*) AS c FROM admin_users WHERE username = 'admin'").fetchone()["c"],
-                1,
+                0,
             )
             self.assertEqual(db.execute("SELECT COUNT(*) AS c FROM logiciels").fetchone()["c"], 3)
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('admin', 'hash', 'admin', 1)"
+            )
+            db.commit()
             db.execute("DELETE FROM admin_users WHERE username = 'admin'")
             db.execute("DELETE FROM logiciels")
             db.commit()

@@ -51,7 +51,7 @@ class SoftwareCoverageTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="coverage-admin-password")
 
     def _add_logiciel(self, name):
         with app.app_context():

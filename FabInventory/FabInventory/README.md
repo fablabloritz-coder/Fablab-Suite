@@ -94,10 +94,14 @@ ouverte reste valide jusqu'à sa déconnexion.
 FabInventory partage le socle OIDC commun (`fabsuite_core/oidc_routes.py`) :
 `/oidc/login` (PKCE S256, `state`, `nonce`), `/oidc/callback`, session,
 déconnexion vers le fournisseur, bandeau « Mode secours » et connexion locale
-de secours quand Keycloak ne répond pas. Sans configuration OIDC complète, le
-mode local reste inchangé et les routes `/oidc/*` répondent 404. En mode SSO,
-la page `/admin/login` est masquée et redirige vers `/oidc/login` ; en mode
-secours, elle rouvre le formulaire local avec le bandeau.
+de secours quand Keycloak ne répond pas. Depuis la décision du 24 décembre 2026,
+toute la suite passe par Keycloak, même à la première connexion. En mode SSO,
+`/admin/login` n'affiche que le bouton « Se connecter avec FabDesk (Keycloak) »
+et le lien discret « Keycloak indisponible ? » ; le formulaire local n'est pas
+proposé et un POST local sans secours est redirigé vers `/oidc/login`. En mode
+secours, le formulaire local revient automatiquement avec le bandeau. Sans
+configuration OIDC complète (mode local), la page affiche le badge « Keycloak
+non configuré » et l'explication ; les routes `/oidc/*` répondent 404.
 
 Les routes historiques `/admin/login` et `/admin/logout` sont conservées. La
 session OIDC reçoit `auth_epoch` et `last_activity` comme la connexion locale ;
@@ -117,80 +121,44 @@ les autres applications) pour lire l'Annuaire FabHome en lecture seule et
 afficher le nom courant des demandes historiques (FI-1). Sans ces variables ou
 si FabHome ne répond pas, le nom figé reste affiché.
 
-## Première connexion administrateur
+## Connexion et compte de secours local
 
-Au tout premier démarrage (base vide, aucune clé `initial_seed` en base),
-l'application crée un unique compte, comme PretGo :
+La connexion normale passe par **Keycloak**. L'application ne crée plus aucun
+compte au démarrage : plus de seed `admin` / `1234`, plus de drapeau
+`admin_password_is_default`, et `ADMIN_PASSWORD` n'est plus lu. Une base
+existante garde ses comptes et son historique.
 
-- **identifiant : `admin`**
-- **mot de passe : `1234`**
+- **Keycloak configuré et joignable** : seul le bouton Keycloak est proposé sur
+  `/admin/login`. Le lien discret « Keycloak indisponible ? » ouvre le
+  formulaire local si besoin.
+- **Keycloak injoignable** : formulaire local automatique avec bandeau et badge
+  « Mode secours ».
+- **Keycloak non configuré** : badge « Keycloak non configuré » et explication ;
+  le formulaire local n'est proposé que si un compte administrateur actif existe.
 
-La connexion avec `admin` / `1234` n'ouvre pas le dashboard : elle mène à
-**Paramètres**, qui demande de choisir un nouveau mot de passe (6 caractères
-minimum). Tant que ce changement n'est pas fait, les autres pages de
-l'administration redirigent vers Paramètres. Le nouveau mot de passe remplace
-`1234` immédiatement et la session continue avec lui.
-
-`ADMIN_PASSWORD` permet de fournir directement un mot de passe initial
-(installation scriptée, machine exposée) : définie et non vide au premier
-démarrage, elle remplace `1234` et aucun changement n'est imposé. Le seed n'a
-lieu qu'une fois — modifier la variable après coup ne change plus rien ; le mot
-de passe se change ensuite dans **Admin → Paramètres**. Aucun fichier de mot de
-passe n'est généré.
-
-**Base existante** : à la première mise à jour vers cette version, une base qui
-n'a pas encore le drapeau `admin_password_is_default` est basculée **une seule
-fois** sur `admin` / `1234` (ou sur `ADMIN_PASSWORD` si elle est définie) et le
-changement est imposé à la connexion suivante. Une base déjà passée par ce
-mécanisme, y compris une base neuve, n'est plus touchée.
-
-> **Sécurité** : tant que `1234` n'a pas été changé, toute personne joignant
-> l'application peut ouvrir Paramètres. Sur une machine exposée, définissez
-> `ADMIN_PASSWORD` dans le `.env` avant le premier lancement.
-
-### En Docker
-
-Les trois composes de la suite transmettent `ADMIN_PASSWORD` depuis le `.env`.
-Laisser la variable vide donne le compte `admin` / `1234` avec changement
-imposé ; la renseigner évite le mot de passe par défaut :
+**Compte de secours local** : il se règle dans le lanceur ou avec le CLI local :
 
 ```bash
-# .env — optionnel
-ADMIN_PASSWORD=UnMotDePasseProvisoire
+python3 suite_admin.py auth reset --app fabinventory --generate --yes
+# ou mot de passe choisi sur l'entrée standard (jamais en argument)
+printf '%s\n' "$NOUVEAU_MOT_DE_PASSE" | \
+  python3 suite_admin.py auth reset --app fabinventory --password-stdin --yes
 ```
 
-### Réinitialisation si le mot de passe est perdu
+Sur une base existante dont le mot de passe hash vérifie encore `1234` (ancien
+compte historique), la connexion locale force le changement vers **Paramètres**
+(6 caractères minimum) : le hachage réel est contrôlé à chaque connexion, sans
+drapeau. Une fois changé, la session continue avec le nouveau mot de passe. Le
+nouveau mot de passe doit être différent de `1234`.
+
+### Si le mot de passe local est perdu
 
 Il n'existe pas d'écran « mot de passe oublié » : la page Paramètres exige
 l'ancien mot de passe et la page Comptes exclut volontairement les
-administrateurs. Le compte se réinitialise donc directement en base, avec le
-même hachage que l'application (Werkzeug). **Arrêtez l'application** et
-sauvegardez la base avant l'opération.
-
-Docker, depuis le dossier du `docker-compose.yml` utilisé — on remet le compte
-`admin` sur `1234` et on réarme le changement obligatoire :
-
-```bash
-docker compose stop fabinventory
-docker compose run --rm --no-deps fabinventory cp /data/fabinventory.db /data/fabinventory.db.bak
-docker compose run --rm --no-deps fabinventory python -c 'import sqlite3; from werkzeug.security import generate_password_hash; db = sqlite3.connect("/data/fabinventory.db"); db.execute("UPDATE admin_users SET password_hash = ?, is_active = 1 WHERE username = ?", (generate_password_hash("1234"), "admin")); db.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", ("admin_password_is_default", "1")); db.commit(); print(db.total_changes, "ligne(s) mise(s) a jour")'
-docker compose start fabinventory
-```
-
-Installation manuelle (hors Docker) — la même commande, avec le chemin réel de
-la base (`DB_PATH`, `/data/fabinventory.db` par défaut) :
-
-```bash
-python -c 'import sqlite3; from werkzeug.security import generate_password_hash; db = sqlite3.connect("/data/fabinventory.db"); db.execute("UPDATE admin_users SET password_hash = ?, is_active = 1 WHERE username = ?", (generate_password_hash("1234"), "admin")); db.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", ("admin_password_is_default", "1")); db.commit(); print(db.total_changes, "ligne(s) mise(s) a jour")'
-```
-
-Après redémarrage, `admin` / `1234` rouvre Paramètres et impose un nouveau mot de
-passe. Pour fixer directement un autre mot de passe, remplacez `1234` par la
-valeur voulue et écrivez `0` dans `admin_password_is_default` : aucun changement
-ne sera alors demandé. Si aucune ligne n'est mise à jour, la ligne `admin` a été
-supprimée : réinsérez-la avec un `password_hash` généré de la même façon, ou
-restaurez `fabinventory.db.bak` en arrêtant l'application et en remplaçant
-`/data/fabinventory.db`.
+administrateurs. Utilisez `suite_admin.py auth reset` ci-dessus (sauvegarde et
+révocation des sessions incluses). En dernier recours, en base SQLite, après
+arrêt et sauvegarde de l'application, remplacez le hash par un mot de passe
+choisi avec Werkzeug ; ne remettez pas `1234` comme mot de passe local.
 
 ## Installation rapide (Docker)
 
@@ -327,7 +295,6 @@ lieu d'être ignorée.
 | `DB_PATH` | `/data/fabinventory.db` | Chemin de la base SQLite |
 | `UPLOAD_FOLDER` | `/data/uploads` | Dossier d'upload |
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
-| `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
 | `FABSUITE_SESSION_IDLE_MINUTES` | `1440` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Le cookie est persistant. Les fichiers statiques ne comptent pas comme une activité. |
 

@@ -25,7 +25,12 @@ from werkzeug.security import check_password_hash  # noqa: E402
 
 import app as app_module  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import (  # noqa: E402
+    LOCAL_PASSWORD,
+    login_admin,
+    reset_temp_db,
+    seed_admin,
+)
 
 NOUVEAU = "phrase-solide-2026"
 
@@ -38,6 +43,7 @@ class AdminPasswordPageTests(unittest.TestCase):
     def setUp(self):
         with app.app_context():
             reset_temp_db(init_db)
+            seed_admin(get_db())
         self.client = app.test_client()
 
     def _connexion(self):
@@ -72,7 +78,7 @@ class AdminPasswordPageTests(unittest.TestCase):
             response = self.client.post(
                 "/admin/password",
                 data={
-                    "current_password": "1234",
+                    "current_password": LOCAL_PASSWORD,
                     "new_password": NOUVEAU,
                     "confirm_password": NOUVEAU,
                 },
@@ -93,7 +99,7 @@ class AdminPasswordPageTests(unittest.TestCase):
             response = self.client.post(
                 "/admin/password",
                 data={
-                    "current_password": "1234",
+                    "current_password": LOCAL_PASSWORD,
                     "new_password": "1234",
                     "confirm_password": "1234",
                 },
@@ -117,7 +123,7 @@ class AdminPasswordPageTests(unittest.TestCase):
             response = self.client.post(
                 "/admin/password",
                 data={
-                    "current_password": "1234",
+                    "current_password": LOCAL_PASSWORD,
                     "new_password": NOUVEAU,
                     "confirm_password": NOUVEAU,
                 },
@@ -202,7 +208,7 @@ class AdminPasswordPageTests(unittest.TestCase):
                 response = self.client.post(
                     "/admin/password",
                     data={
-                        "current_password": "1234",
+                        "current_password": LOCAL_PASSWORD,
                         "new_password": NOUVEAU,
                         "confirm_password": NOUVEAU,
                     },

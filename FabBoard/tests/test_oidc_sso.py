@@ -34,6 +34,8 @@ ENV_SSO = {
 URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
+LOCAL_PASSWORD = "FabBoard-Local-2026!"
+
 
 def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
     return {
@@ -70,6 +72,9 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         from routes import oidc as sso_module
 
         cls.sso = sso_module
+        from fabsuite_core import sso_mode as sso_mode_module
+
+        cls.sso_mode = sso_mode_module
 
     @classmethod
     def _isoler_auth(cls):
@@ -77,7 +82,9 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         cls._orig_auth = (store.data_dir, store.path)
         store.data_dir = cls._tmpdir
         store.path = os.path.join(cls._tmpdir, "admin_auth.json")
-        store.ensure_account()
+        ok, message = store.reset_password(LOCAL_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
         journal = cls.app.extensions.get("fabsuite_audit")
         cls._orig_audit = None
         if journal is not None:
@@ -106,6 +113,18 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess.clear()
         self.appels = {}
+        self._sonde(False)
+
+    def _sonde(self, repond=True):
+        self.sso_mode.definir_sonde(lambda config: repond)
+        self.sso_mode.reinitialiser_cache()
+        self.sso_mode.etat_actuel(attendre=True)
+        self.addCleanup(self.sso_mode.definir_sonde, None)
+        self.addCleanup(self.sso_mode.reinitialiser_cache)
+
+    def tearDown(self):
+        self.sso_mode.definir_sonde(None)
+        self.sso_mode.reinitialiser_cache()
 
     def _env(self, valeurs):
         patcher = mock.patch.dict(os.environ, valeurs)
@@ -256,37 +275,61 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         self.assertEqual(self._localiser(retour), "/admin")
         self.assertTrue(self._session()["admin_logged_in"])
 
-    def test_connexion_locale_intacte_avec_sso(self):
+    def test_connexion_locale_fermee_en_mode_keycloak(self):
         self._activer_sso()
+        self._sonde(True)
 
         response = self.client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
 
-        # Le compte local reste soumis à son changement de mot de passe initial.
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/password", self._localiser(response))
+        self.assertTrue(self._localiser(response).startswith("/oidc/login"))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_secours_local_par_lien_discret_en_mode_keycloak(self):
+        self._activer_sso()
+        self._sonde(True)
+        page = self.client.get("/admin/login?secours=1")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("<form", texte)
+        self.assertIn("Connexion locale de secours", texte)
+        response = self.client.post(
+            "/admin/login",
+            data={
+                "username": "admin",
+                "password": LOCAL_PASSWORD,
+                "secours": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("/oidc/login", self._localiser(response))
         self.assertTrue(self._session()["admin_logged_in"])
-        self.assertEqual(self._session()["admin_role"], "admin")
 
     # ── Bouton de la page de connexion ─────────────────────────────────────
 
     def test_bouton_affiche_quand_configure(self):
         self._activer_sso()
+        self._sonde(True)
 
         page = self.client.get("/admin/login")
         texte = page.get_data(as_text=True)
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Se connecter avec FabDesk", texte)
-        self.assertIn('data-fabsuite-sso="bouton"', texte)
-        self.assertIn('href="/oidc/login"', texte)
-        # Le formulaire local reste intact.
-        self.assertIn('name="password"', texte)
+        self.assertIn("Se connecter avec FabDesk (Keycloak)", texte)
+        self.assertIn('data-fabsuite-sso="page"', texte)
+        self.assertIn('href="/oidc/login', texte)
+        self.assertIn("Keycloak indisponible ?", texte)
+        # En mode Keycloak, aucun formulaire local n'est proposé.
+        self.assertNotIn("<form", texte)
+        self.assertNotIn('name="password"', texte)
         self.assertEqual(texte.count("Se connecter avec FabDesk"), 1)
 
-    def test_bouton_reste_apres_un_echec_de_connexion_locale(self):
+    def test_erreur_locale_en_secours_garde_le_lien_keycloak(self):
         self._activer_sso()
+        self._sonde(False)
 
         page = self.client.post(
             "/admin/login", data={"username": "admin", "password": "faux"}
@@ -295,10 +338,12 @@ class FabBoardOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(page.status_code, 200)
         self.assertIn("incorrect", texte.lower())
-        self.assertIn("Se connecter avec FabDesk", texte)
+        self.assertIn("Mode secours", texte)
+        self.assertIn("Réessayer la connexion Keycloak", texte)
 
     def test_bouton_conserve_le_next(self):
         self._activer_sso()
+        self._sonde(True)
 
         texte = self.client.get("/admin/login?next=/admin").get_data(as_text=True)
 
@@ -348,7 +393,7 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=state", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
         message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("a expiré ou ne correspond pas", message)
+        self.assertIn("La connexion SSO n'a pas abouti", message)
 
     def test_callback_sans_state_en_session_refuse(self):
         self._activer_sso()

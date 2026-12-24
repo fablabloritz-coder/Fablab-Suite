@@ -157,20 +157,9 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertIn("software_name_norm", _colonnes(db, "software_index"))
             self.assertIn("role", _colonnes(db, "admin_users"))
             self.assertIn("is_active", _colonnes(db, "admin_users"))
+            # Une base neuve ne cree plus de compte admin local par defaut.
             self.assertEqual(
-                db.execute("SELECT COUNT(*) AS c FROM admin_users").fetchone()["c"], 1
-            )
-            self.assertEqual(
-                db.execute(
-                    "SELECT role FROM admin_users WHERE username = 'admin'"
-                ).fetchone()["role"],
-                "admin",
-            )
-            self.assertEqual(
-                db.execute(
-                    "SELECT is_active FROM admin_users WHERE username = 'admin'"
-                ).fetchone()["is_active"],
-                1,
+                db.execute("SELECT COUNT(*) AS c FROM admin_users").fetchone()["c"], 0
             )
 
     def test_migrations_non_rejouees_sur_base_a_jour(self):
@@ -322,7 +311,7 @@ class SchemaMigrationTests(unittest.TestCase):
         self.assertEqual(rangs["ancien-tech"], ("admin", 1))
         # Un rôle inconnu reste refusé : seule la connexion `technicien` migre.
         self.assertEqual(rangs["ancien-vide"], ("", 0))
-        self.assertEqual(rangs["admin"], ("admin", 1))
+        self.assertNotIn("admin", rangs)
 
     def test_migration_15_reconstruit_les_preferences_par_utilisateur(self):
         """La preference partagee de la v14 ne fuit pas vers un compte."""

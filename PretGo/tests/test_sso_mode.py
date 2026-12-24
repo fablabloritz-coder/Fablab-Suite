@@ -25,6 +25,8 @@ SSO_ENV = {
     "FABSUITE_OIDC_REDIRECT_URL": "http://localhost/oidc/callback",
 }
 
+LOCAL_PASSWORD = "PretGo-Local-2026!"
+
 
 class SsoModeTests(unittest.TestCase):
     @classmethod
@@ -40,9 +42,18 @@ class SsoModeTests(unittest.TestCase):
 
         app_module.app.config.update(TESTING=True)
         cls.app = app_module.app
+        store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, "admin_auth.json")
+        ok, message = store.reset_password(LOCAL_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
@@ -68,19 +79,56 @@ class SsoModeTests(unittest.TestCase):
         self.assertEqual(sso_mode.etat_actuel(attendre=True), sso_mode.STATE_LOCAL)
         html = self.client.get("/admin/login").get_data(as_text=True)
         self.assertIn("<form", html)
+        self.assertIn("Keycloak non configuré", html)
+        self.assertIn("mode secours local", html)
+        self.assertIn('data-fs-keycloak-missing="1"', html)
+        self.assertNotIn("Se connecter avec FabDesk", html)
         self.assertNotIn("fs-sso-secours", html)
+        # Le compte de secours réglé par le lanceur ouvre l'application.
+        login = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
+        )
+        self.assertEqual(login.status_code, 302)
 
-    def test_sso_masque_la_connexion_locale(self):
+    def test_sso_n_affiche_que_keycloak_et_masque_le_formulaire_local(self):
         self.assertEqual(self._mode(), sso_mode.STATE_SSO)
-        for methode in ("get", "post"):
-            with self.subTest(methode=methode):
-                reponse = getattr(self.client, methode)(
-                    "/admin/login",
-                    data={"username": "admin", "password": "admin"} if methode == "post" else None,
-                )
-                self.assertEqual(reponse.status_code, 302)
-                self.assertTrue(reponse.headers["Location"].startswith("/oidc/login"))
-                self.assertNotIn("<form", reponse.get_data(as_text=True))
+        reponse = self.client.get("/admin/login")
+        self.assertEqual(reponse.status_code, 200)
+        html = reponse.get_data(as_text=True)
+        self.assertIn("Se connecter avec FabDesk (Keycloak)", html)
+        self.assertIn('href="/oidc/login', html)
+        self.assertIn("Keycloak indisponible ?", html)
+        self.assertIn("secours=1", html)
+        self.assertNotIn("<form", html)
+        self.assertNotIn('name="password"', html)
+        self.assertNotIn("1234", html)
+        # Un ancien formulaire POST local ne contourne pas Keycloak.
+        post = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
+        )
+        self.assertEqual(post.status_code, 302)
+        self.assertTrue(post.headers["Location"].startswith("/oidc/login"))
+        self.assertNotIn("<form", post.get_data(as_text=True))
+
+    def test_lien_discret_ouvre_le_secours_local(self):
+        self._mode()
+        reponse = self.client.get("/admin/login?secours=1")
+        self.assertEqual(reponse.status_code, 200)
+        html = reponse.get_data(as_text=True)
+        self.assertIn("<form", html)
+        self.assertIn("Connexion locale de secours", html)
+        login = self.client.post(
+            "/admin/login",
+            data={
+                "username": "admin",
+                "password": LOCAL_PASSWORD,
+                "secours": "1",
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+        self.assertNotIn("/oidc/login", login.headers.get("Location", ""))
 
     def _ouvrir_secours_local(self):
         with self.client.session_transaction() as session_test:
@@ -94,9 +142,7 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("La connexion SSO n'a pas abouti", html)
         self.assertIn("Réessayer la connexion", html)
         self.assertNotIn("Utiliser la connexion locale de secours", html)
-        self.assertEqual(
-            self.client.get("/admin/login?secours=1").status_code, 302
-        )
+        self.assertEqual(self.client.get("/admin/login?secours=1").status_code, 200)
 
     def test_echec_sso_propose_relance_et_connexion_locale_de_secours(self):
         self._mode()
@@ -117,12 +163,11 @@ class SsoModeTests(unittest.TestCase):
 
     def test_apres_echec_sso_le_formulaire_local_redevient_accessible(self):
         self._mode()
-        # Sans refus SSO préalable, la porte locale reste masquée.
-        self.assertEqual(
-            self.client.get("/admin/login?secours=1").status_code, 302
-        )
         self._ouvrir_secours_local()
-        self.assertEqual(self.client.get("/admin/login").status_code, 302)
+        # Sans paramètre secours, la page ne propose que Keycloak.
+        page = self.client.get("/admin/login")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("<form", page.get_data(as_text=True))
         reponse = self.client.get("/admin/login?secours=1")
         self.assertEqual(reponse.status_code, 200)
         self.assertIn("<form", reponse.get_data(as_text=True))
@@ -135,7 +180,7 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("<form", reponse.get_data(as_text=True))
         reponse = self.client.post(
             "/admin/login",
-            data={"username": "admin", "password": "1234"},
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
         self.assertEqual(reponse.status_code, 302)
         self.assertNotIn("/oidc/login", reponse.headers.get("Location", ""))
@@ -144,9 +189,13 @@ class SsoModeTests(unittest.TestCase):
         self._mode()
         with self.client.session_transaction() as session_test:
             session_test[sso_mode.CLE_SECOURS_LOCAL] = 1
-        self.assertEqual(
-            self.client.get("/admin/login?secours=1").status_code, 302
+        # Fenêtre expirée : un POST local sans le lien discret repart vers Keycloak.
+        reponse = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
+        self.assertEqual(reponse.status_code, 302)
+        self.assertTrue(reponse.headers["Location"].startswith("/oidc/login"))
 
     def test_sso_ne_change_aucune_autre_page(self):
         self._mode()
@@ -159,7 +208,15 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("<form", html)
         self.assertIn("fs-sso-secours", html)
         self.assertIn("Mode secours", html)
+        self.assertIn("Keycloak ne répond pas", html)
+        self.assertIn('data-fs-secours-badge="1"', html)
         self.assertIn("fs-sso-secours", self.client.get("/").get_data(as_text=True))
+        login = self.client.post(
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
+        )
+        self.assertEqual(login.status_code, 302)
+        self.assertNotIn("/oidc/login", login.headers.get("Location", ""))
 
     def test_retour_automatique_quand_le_fournisseur_repond(self):
         self._mode(False)
@@ -167,7 +224,10 @@ class SsoModeTests(unittest.TestCase):
         sso_mode.definir_sonde(lambda config: True)
         sso_mode.rafraichir()
         self.assertNotIn("fs-sso-secours", self.client.get("/").get_data(as_text=True))
-        self.assertEqual(self.client.get("/admin/login").status_code, 302)
+        page = self.client.get("/admin/login")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Se connecter avec FabDesk (Keycloak)", page.get_data(as_text=True))
+        self.assertNotIn("<form", page.get_data(as_text=True))
 
     def test_sonde_en_erreur_ne_produit_jamais_de_500(self):
         os.environ.update(SSO_ENV)
@@ -190,12 +250,12 @@ class SsoModeTests(unittest.TestCase):
         sso_mode.etat_actuel()
         self.assertEqual(len(appels), 1)
 
-    def test_sante_dit_le_mot_de_passe_d_usine_en_mode_sso(self):
+    def test_sante_ne_signale_plus_de_mot_de_passe_d_usine(self):
         self._mode()
         sante = self.client.get("/api/fabsuite/health").get_json()
         self.assertEqual(sante["etat"], "sso")
-        self.assertTrue(sante["mot_de_passe_admin_par_defaut"])
-        self.assertIn("usine", sante["avertissement"])
+        self.assertFalse(sante["mot_de_passe_admin_par_defaut"])
+        self.assertEqual(sante["avertissement"], "")
 
 
 if __name__ == "__main__":

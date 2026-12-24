@@ -25,7 +25,7 @@ if _APP_DIR not in sys.path:
 
 from app import app, get_db, init_db  # noqa: E402
 from fabsuite_core import sso_mode  # noqa: E402
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import LOCAL_PASSWORD, login_admin, reset_temp_db, seed_admin  # noqa: E402
 import oidc_routes  # noqa: E402
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
@@ -70,6 +70,7 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.client = app.test_client()
         with app.app_context():
             reset_temp_db(init_db)
+            seed_admin(get_db())
         sso_mode.reinitialiser_cache()
         sso_mode.definir_sonde(lambda config: True)
 
@@ -137,7 +138,9 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
 
         page = self.client.get("/admin/login")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("<form", page.get_data(as_text=True))
+        html = page.get_data(as_text=True)
+        self.assertIn("<form", html)
+        self.assertIn("Keycloak non configuré", html)
 
     # ── Démarrage du parcours ──────────────────────────────────────────────
 
