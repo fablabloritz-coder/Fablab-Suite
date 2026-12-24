@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from werkzeug.test import EnvironBuilder
+
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 for _chemin in (_APP_DIR, _TESTS_DIR):
@@ -72,7 +74,9 @@ class LiensMortsFabBoardTests(unittest.TestCase):
             session["admin_role"] = "admin"
 
     def _chemin_existe(self, chemin):
-        adapter = self.app.url_map.bind("localhost")
+        adapter = self.app.url_map.bind_to_environ(
+            EnvironBuilder().get_environ()
+        )
         for methode in ("GET", "POST", "PUT", "DELETE"):
             try:
                 adapter.match(chemin, method=methode)
