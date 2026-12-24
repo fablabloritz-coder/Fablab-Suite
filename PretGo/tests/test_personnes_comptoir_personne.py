@@ -7,6 +7,7 @@
   (défaut : profil Administrateur) et mémorise le choix par fiche stable.
 """
 
+import json
 import os
 import re
 import shutil
@@ -31,6 +32,7 @@ from fabsuite_core import poste as poste_module  # noqa: E402
 
 
 class PersonnesComptoirTests(unittest.TestCase):
+    ADMIN_PASSWORD = 'PretGo-Test-Admin-2026!'
 
     @classmethod
     def setUpClass(cls):
@@ -89,6 +91,19 @@ class PersonnesComptoirTests(unittest.TestCase):
         cls.app = app_module.app
         cls.app.config.update(TESTING=True, SECRET_KEY='test-personnes-comptoir')
         cls.app.config[poste_module.ENV_COMPTOIR] = cls.comptoir
+        store = cls.app.extensions['fabsuite_auth']
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, 'admin_auth.json')
+        ok, message = store.reset_password(cls.ADMIN_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        data['session_version'] = 0
+        data.pop('password_changed_at', None)
+        with open(store.path, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
         cls.client = cls.app.test_client()
 
         conn = database.get_db()
@@ -114,6 +129,8 @@ class PersonnesComptoirTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions['fabsuite_auth']
+        store.data_dir, store.path = cls._orig_store
         cls._env_patcher.stop()
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
@@ -198,7 +215,7 @@ class PersonnesComptoirTests(unittest.TestCase):
     def _confirmer_acces(self, action_id='pretgo.people.manage'):
         return self.client.post(
             '/acces-admin/api/confirmer',
-            json={'action_id': action_id, 'password': '1234'},
+            json={'action_id': action_id, 'password': self.ADMIN_PASSWORD},
         )
 
     # ── Écran Personnes : consultation seule ─────────────────

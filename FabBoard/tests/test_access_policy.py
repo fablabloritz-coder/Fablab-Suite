@@ -42,6 +42,7 @@ class FabBoardAccessPolicyTests(unittest.TestCase):
         ]
         app_module._db_initialized = True
         store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
         store.data_dir = _TMP
         store.path = os.path.join(_TMP, "admin_auth.json")
         ok, message = store.reset_password(TEST_PASSWORD)
@@ -56,6 +57,8 @@ class FabBoardAccessPolicyTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         models.DB_PATH = _ORIG_DB
         shutil.rmtree(_TMP, ignore_errors=True)
 

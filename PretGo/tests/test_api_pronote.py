@@ -40,6 +40,11 @@ class ApiPronoteTests(unittest.TestCase):
 
         import app as app_module
 
+        cls._orig_config = {
+            key: app_module.app.config[key]
+            for key in ("TESTING", "SECRET_KEY", "PRETGO_API_TOKEN")
+            if key in app_module.app.config
+        }
         app_module.app.config.update(
             TESTING=True,
             SECRET_KEY="test-api-pronote",
@@ -49,6 +54,11 @@ class ApiPronoteTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        for key in ("TESTING", "SECRET_KEY", "PRETGO_API_TOKEN"):
+            if key in cls._orig_config:
+                cls.app.config[key] = cls._orig_config[key]
+            else:
+                cls.app.config.pop(key, None)
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)

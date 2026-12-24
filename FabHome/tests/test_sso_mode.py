@@ -45,7 +45,11 @@ class SsoModeTests(unittest.TestCase):
 
         app_module.app.config["TESTING"] = True
         cls.app = app_module.app
-        ok, message = cls.app.extensions["fabsuite_auth"].reset_password(
+        store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, "admin_auth.json")
+        ok, message = store.reset_password(
             LOCAL_PASSWORD
         )
         if not ok:
@@ -53,6 +57,8 @@ class SsoModeTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         if cls._old_db is None:
             os.environ.pop("FABHOME_DB", None)
         else:
