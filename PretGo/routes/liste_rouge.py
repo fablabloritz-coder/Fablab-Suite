@@ -15,6 +15,7 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 
 from fabsuite_core.identity import auteur_courant
 from utils import admin_required, get_app_db
+import annuaire_personnes as annuaire
 
 bp = Blueprint('liste_rouge', __name__)
 
@@ -38,6 +39,7 @@ def admin_liste_rouge():
         entrees=entrees,
         actifs=sum(1 for entree in entrees if entree['actif']),
         inactifs=sum(1 for entree in entrees if not entree['actif']),
+        annuaire_ajouter_url=annuaire.url_ajout_fiche(),
     )
 
 

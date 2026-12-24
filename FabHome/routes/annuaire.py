@@ -367,12 +367,23 @@ def rattacher_compte():
         ))
 
 
+def _render_fiche_absente(human_id):
+    """Page propre pour un lien vers une fiche absente ou supprimée."""
+    return render_template(
+        'annuaire_fiche_absente.html',
+        **_base_context(
+            human_id=human_id,
+            message=(request.args.get('ok') or '').strip(),
+            error=(request.args.get('err') or '').strip(),
+        )), 404
+
+
 @bp.route('/annuaire/personne/<human_id>')
 @admin_required
 def detail(human_id):
     human = annuaire.get_humain(human_id)
     if not human:
-        abort(404)
+        return _render_fiche_absente(human_id)
     etat_comptes = _etat_comptes_keycloak()
     compte_trouve = None
     if human.get('keycloak_sub') and etat_comptes.get('etat') == 'ok':
@@ -403,7 +414,10 @@ def compte_keycloak(human_id):
     """Rattache ou détache le compte Keycloak d'une fiche (jamais Keycloak)."""
     human = annuaire.get_humain(human_id)
     if not human:
-        abort(404)
+        return _redirect_annuaire(
+            url_for('annuaire.index'), 'err',
+            "Fiche absente : cette fiche n'existe plus dans l'Annuaire. "
+            "Aucune modification n'a été enregistrée.")
     action = (request.form.get('action') or '').strip()
     next_url = _next_annuaire()
     etat = _etat_comptes_keycloak(force=True)
@@ -486,7 +500,7 @@ def add():
 def edit(human_id):
     human = annuaire.get_humain(human_id)
     if not human:
-        abort(404)
+        return _render_fiche_absente(human_id)
     errors = []
     if request.method == 'POST':
         values = _form_values(request.form, human)

@@ -70,8 +70,16 @@ def api_personnes():
 
 @bp.route('/api/annuaire/emprunteurs')
 def api_annuaire_emprunteurs():
-    """Recherche des emprunteurs autorisés par la règle pretgo.emprunteur."""
+    """Recherche des emprunteurs autorisés par la règle pretgo.emprunteur.
+
+    Accepte ``fiche_id`` pour retrouver une fiche précise lors de la reprise
+    d'un brouillon, sans dépendre de son ancien nom.
+    """
     conn = get_app_db()
+    fiche_id = (request.args.get('fiche_id') or '').strip()
+    if fiche_id:
+        fiche = annuaire.emprunteur_par_fiche(conn, fiche_id)
+        return jsonify([fiche] if fiche else [])
     q = (request.args.get('q') or '').strip()
     return jsonify(annuaire.rechercher_emprunteurs(conn, q))
 
