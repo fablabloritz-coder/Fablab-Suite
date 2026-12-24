@@ -132,6 +132,43 @@ class AnnuaireChampsTests(unittest.TestCase):
         self.assertEqual(regle["source"], {
             "mode": "types", "valeurs": ["enseignant"]})
 
+    def test_migration_actualise_libelle_description_et_ordre(self):
+        conn = self.models.get_db()
+        try:
+            conn.execute(
+                "UPDATE annuaire_champs_lies SET libelle=?, description=?, "
+                "ordre=? WHERE cle=?",
+                ("Ancien libellé", "Ancienne description", 99,
+                 "fabtrack.preparateur_supplementaire"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.champs.enregistrer_champ(
+            "fabtrack.preparateur_supplementaire", "types", ["enseignant"],
+            choix_multiple=False, texte_libre=True)
+        self.models.init_db()
+        regle = self._regle("fabtrack.preparateur_supplementaire")
+        self.assertEqual(regle["libelle"], "Préparateur supplémentaire")
+        self.assertEqual(
+            regle["description"],
+            "Liste « + ajouter un préparateur » sur les saisies et les missions FabTrack.",
+        )
+        conn = self.models.get_db()
+        try:
+            ordre = conn.execute(
+                "SELECT ordre FROM annuaire_champs_lies WHERE cle=?",
+                ("fabtrack.preparateur_supplementaire",),
+            ).fetchone()["ordre"]
+        finally:
+            conn.close()
+        self.assertEqual(ordre, 1)
+        # Les choix utilisateur restent intacts.
+        self.assertEqual(regle["source"], {
+            "mode": "types", "valeurs": ["enseignant"]})
+        self.assertFalse(regle["choix_multiple"])
+        self.assertTrue(regle["texte_libre"])
+
     # ── Écran admin ──────────────────────────────────────────────
 
     def test_ecran_admin_lisible_une_ligne_par_champ_et_résumé(self):

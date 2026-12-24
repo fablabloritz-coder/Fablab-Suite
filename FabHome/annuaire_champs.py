@@ -8,8 +8,10 @@ règle dit quelle liste de fiches l'application propose pour ce champ :
 - ``source.mode = 'profils'`` : un ou plusieurs profils (codes stables).
 
 Les valeurs par défaut vivent à UN seul endroit :
-``fabsuite_core/annuaire_champs.json``. La migration les recopie dans la base
-seulement si la clé manque : un choix fait dans l'écran n'est jamais écrasé.
+``fabsuite_core/annuaire_champs.json``. La migration crée les clés manquantes
+et actualise ``libelle``, ``description`` et ``ordre`` des clés existantes,
+sans jamais écraser les choix faits dans l'écran (source, choix multiple,
+texte libre, modifiable).
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ def _vers_bool(valeur):
 
 
 def initialiser_champs(conn):
-    """Crée la table et sème les champs connus qui manquent (idempotent)."""
+    """Crée la table, sème les champs manquants et actualise leurs libellés."""
     conn.execute(_TABLE_SQL)
     existants = {
         row["cle"] for row in conn.execute(
@@ -55,6 +57,20 @@ def initialiser_champs(conn):
     }
     for ordre, regle in enumerate(socle.charger_defaults()):
         if regle["cle"] in existants:
+            conn.execute(
+                "UPDATE annuaire_champs_lies "
+                "SET libelle=?, description=?, ordre=? "
+                "WHERE cle=? AND (libelle<>? OR description<>? OR ordre<>?)",
+                (
+                    regle["libelle"],
+                    regle["description"],
+                    ordre,
+                    regle["cle"],
+                    regle["libelle"],
+                    regle["description"],
+                    ordre,
+                ),
+            )
             continue
         conn.execute(
             "INSERT OR IGNORE INTO annuaire_champs_lies "
