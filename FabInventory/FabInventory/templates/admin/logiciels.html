@@ -358,23 +358,39 @@
       });
     });
   }
-  document.querySelectorAll('form[method="POST"]').forEach(function (form) {
-    form.addEventListener('submit', function (event) {
+  function brancher() {
+    // Ecoute apres le socle d'acces (acces.js est charge en defer) : si le
+    // socle intercepte le premier envoi pour demander le mot de passe, il a
+    // deja appele preventDefault et on ne desactive pas le bouton avant son
+    // renvoi via requestSubmit.
+    document.addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+      if (event.defaultPrevented) return;
       if (form.dataset.submitting === '1') {
         event.preventDefault();
         return;
       }
       form.dataset.submitting = '1';
-      form.querySelectorAll('button[type="submit"]').forEach(function (bouton) {
-        bouton.disabled = true;
-        bouton.setAttribute('aria-busy', 'true');
-      });
-    });
-  });
+      window.setTimeout(function () {
+        form.querySelectorAll('button[type="submit"]').forEach(function (bouton) {
+          bouton.disabled = true;
+          bouton.setAttribute('aria-busy', 'true');
+        });
+      }, 0);
+    }, false);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', brancher);
+  } else {
+    brancher();
+  }
   // Retour arriere : le navigateur peut restaurer la page depuis son cache.
   window.addEventListener('pageshow', function () {
     document.querySelectorAll('form[method="POST"]').forEach(function (form) {
       delete form.dataset.submitting;
+      delete form.dataset.fsAccesEnvoi;
     });
     activerBoutons(true);
   });
