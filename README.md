@@ -16,6 +16,8 @@ Suivez ces quatre étapes, dans cet ordre. Vous n'avez pas besoin de connaître 
 
 4. **Suivez la fenêtre qui s'ouvre.** Choisissez « Je n'en ai pas encore » si le serveur n'est pas prêt, puis laissez le guide vous accompagner. Au premier écran de connexion, utilisez le nom d'utilisateur et le mot de passe Ubuntu créés à l'étape 1. Le centre de contrôle installe la suite, pose une clé SSH et propose un raccourci sur le bureau.
 
+Cette commande installe le canal stable (`main`). Pour tester le canal bêta (`beta`) sans toucher au stable, voir « Choisir le canal » dans la section Installation recommandée.
+
 Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md](INSTALL_UBUNTU.md). Le parcours d'un débutant, les gênes trouvées et les corrections sont dans [docs/utilisateur-naif.md](docs/utilisateur-naif.md).
 
 ## Les cinq applications
@@ -144,6 +146,23 @@ d'installation elle-même ne change pas : voir la section suivante.
 
 ## Installation recommandée (méthode unique)
 
+### Choisir le canal : stable (`main`) ou bêta (`beta`)
+
+Le canal se choisit dans la commande du lanceur, pas après l'installation.
+La commande stable télécharge `run_fabsuite_ssh.ps1` depuis `main` et installe
+le canal stable. Pour tester le canal bêta, prenez le même script dans la
+branche `beta` et ajoutez `-Branch beta` : le lanceur charge l'interface du
+canal bêta et prépare le workspace bêta. Un essai bêta ne modifie pas la
+stable : la bêta vit dans `~/fablab-suite-beta`, avec des ports +100 et des
+données séparées (détail : [docs/CANAL_BETA.md](docs/CANAL_BETA.md)).
+
+| Canal | Source | Commande PowerShell |
+|---|---|---|
+| Stable (recommandé pour un usage réel) | `main` | voir ci-dessous, sans `-Branch` |
+| Bêta (essai avant livraison) | `beta` | `.../beta/run_fabsuite_ssh.ps1` avec `-Branch beta` |
+
+#### Canal stable (`main`)
+
 Lancer le GUI depuis Windows (PowerShell) — utilise le cache local, télécharge si absent :
 
 ```powershell
@@ -154,6 +173,20 @@ Forcer la mise à jour vers la dernière version (ajouter `-Update`) :
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main/run_fabsuite_ssh.ps1'))) -Update"
+```
+
+#### Canal bêta (`beta`)
+
+Lancer le GUI du canal bêta depuis Windows (PowerShell) :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/beta/run_fabsuite_ssh.ps1'))) -Branch beta"
+```
+
+Forcer la mise à jour (ajouter `-Update`) :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/beta/run_fabsuite_ssh.ps1'))) -Branch beta -Update"
 ```
 
 Cette commande :
@@ -334,17 +367,25 @@ Déploiement et maintenance d'un serveur Ubuntu distant :
 
 ```bash
 cp .env.example .env
-# FabInventory refuse de démarrer sans clé non vide.
-export FLASK_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+# FabInventory refuse de démarrer sans clé non vide : écrite dans .env (créée une fois).
+python3 scripts/ensure_secret_key.py .env
 # Jeton partagé PretGo/FabBoard : généré une seule fois, jamais à saisir.
 python3 scripts/ensure_pretgo_token.py .env
 docker compose up -d --build
 ```
 
-Le jeton `PRETGO_API_TOKEN` est commun à PretGo et FabBoard. Le script
-`scripts/ensure_pretgo_token.py` le crée s'il est absent ou vide dans `.env`,
-puis conserve la valeur existante. Une valeur modifiée volontairement est
-respectée au redémarrage suivant : elle n'est jamais régénérée.
+Sous Windows, remplacez `python3` par `python` (ou `py -3`) : l'alias
+`python3` n'est pas toujours installé.
+
+Le script `scripts/ensure_secret_key.py` écrit `FLASK_SECRET_KEY` dans `.env`
+s'il est absent ou vide, puis conserve la valeur existante. Le compose, le
+lanceur et le GUI local lisent ainsi la clé sans dépendre d'une variable
+exportée dans le shell courant. Le script `scripts/ensure_pretgo_token.py` crée
+de la même façon le jeton `PRETGO_API_TOKEN`, commun à PretGo et FabBoard, s'il
+est absent ou vide dans `.env` ; une valeur modifiée volontairement est
+respectée au redémarrage suivant et n'est jamais régénérée.
+
+Pour tester la branche `beta` en local, clonez cette branche (`git clone --branch beta <dépôt>`) avant ces étapes. Le compose racine garde les ports locaux ci-dessous ; l'installation serveur bêta utilise les ports +100 (voir `docs/CANAL_BETA.md`).
 
 Accès local :
 - FabHome : `http://localhost:3001`
@@ -352,6 +393,33 @@ Accès local :
 - PretGo : `http://localhost:5000`
 - FabBoard : `http://localhost:5580`
 - FabInventory : `http://localhost:5590`
+
+### Démarrage direct en Python (sans Docker)
+
+Ce chemin sert au développement ou au diagnostic, sans Docker. Créez un environnement virtuel et installez les dépendances des cinq applications (voir « Smoke test des cinq applications » ci-dessous) :
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r Fabtrack/requirements.txt -r FabBoard/requirements.txt \
+  -r PretGo/requirements.txt -r FabHome/requirements.txt -r FabInventory/FabInventory/requirements.txt
+```
+
+Activez l'environnement (`.venv/bin/activate` sous Linux/macOS, `.venv\Scripts\activate` sous Windows), puis lancez chaque application dans son propre terminal. Les applications ne lisent pas `.env` automatiquement : chargez-le dans le shell avant de lancer les commandes (`set -a; . ./.env; set +a` sous Linux/macOS ; sous PowerShell, définissez les variables avec `$env:FLASK_SECRET_KEY = "..."`).
+
+| Application | Commande depuis la racine | Port local | Variables utiles | Données locales |
+|---|---|---|---|---|
+| FabHome | `cd FabHome && python app.py` | 3000 (`PORT`, `FABHOME_APP_PORT` prioritaire) | `FABHOME_DATA`, `FABHOME_DB`, `FABHOME_SECRET` (sinon clé persistée dans `secret_key.txt`) | `FabHome/data/` |
+| Fabtrack | `cd Fabtrack && python app.py` | 5555 fixe | `FLASK_SECRET_KEY`, `FABHOME_URL`, `PRETGO_API_TOKEN` | `Fabtrack/data/` et `Fabtrack/static/uploads/` |
+| PretGo | `cd PretGo && python app.py` | 5000 fixe | `FLASK_SECRET_KEY`, `FABHOME_URL`, `PRETGO_API_TOKEN` | `PretGo/data/` et `PretGo/static/uploads/materiel/` |
+| FabBoard | `cd FabBoard && python app.py` | 5580 (`FABBOARD_PORT` ; `PORT` ignoré) | `FABTRACK_URL`, `PRETGO_URL`, `PRETGO_API_TOKEN` | `FabBoard/data/` |
+| FabInventory | `cd FabInventory/FabInventory && DB_PATH=./data/fabinventory.db UPLOAD_FOLDER=./data/uploads SECRET_KEY="$FLASK_SECRET_KEY" PORT=5590 python app.py` | 5590 (`PORT`) | `SECRET_KEY` (forte, 32 caractères minimum), `ADMIN_PASSWORD` optionnel | chemins fixés par `DB_PATH` et `UPLOAD_FOLDER` |
+
+Précisions :
+- `DB_PATH` et `UPLOAD_FOLDER` ne sont lues que par FabInventory. Sans elles, FabInventory vise `/data/fabinventory.db` et `/data/uploads`, chemins du conteneur, et échoue en local.
+- FabInventory lit `SECRET_KEY` (pas `FLASK_SECRET_KEY` directement) : en local, recopiez la valeur de `.env`, par exemple `export SECRET_KEY="$FLASK_SECRET_KEY"` sous Linux/macOS, ou définissez `$env:SECRET_KEY` sous PowerShell.
+- Fabtrack et PretGo gardent leurs ports fixes 5555 et 5000 ; les variables `FABTRACK_PORT` et `PRETGO_PORT` de `.env` ne servent qu'à Docker Compose. FabHome écoute sur 3000 en direct et sur 3001 via Docker.
+- Pour que les applications se joignent en direct, remplacez les adresses de service Docker de `.env` par les adresses locales : `FABHOME_URL=http://127.0.0.1:3000`, `FABTRACK_URL=http://127.0.0.1:5555`, `PRETGO_URL=http://127.0.0.1:5000`.
+- Les données de Fabtrack, PretGo et FabBoard restent dans leur dossier `data/` local ; aucun `DB_PATH` n'est lu par ces trois applications.
 
 ### Installation serveur Ubuntu manuelle
 
