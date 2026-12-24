@@ -7,7 +7,7 @@ import json
 import math
 import os
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 from fabsuite_core.pronote import enabled as pronote_enabled
 from planning import lire_planning
@@ -708,14 +708,6 @@ def migrate_db():
 
     conn.commit()
     conn.close()
-
-
-def reset_db():
-    """Réinitialise la base de données (ATTENTION : supprime toutes les données)."""
-    if os.path.exists(DB_PATH):
-        os.remove(DB_PATH)
-    init_db()
-    print('[FabBoard] Base de données réinitialisée')
 
 
 # ========== PHASE 1.5 : FONCTIONS SLIDES ==========

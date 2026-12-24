@@ -753,8 +753,7 @@ Pour déployer toute la suite en une commande, utilisez le `docker-compose.yml` 
 │   │   └── style.css       # Styles personnalisés
 │   ├── js/
 │   │   └── app.js          # JavaScript front-end
-│   ├── uploads/             # Images de matériel uploadées
-│   └── exemple_personnes.csv
+│   └── uploads/             # Images de matériel uploadées
 └── templates/               # Templates Jinja2 (35 fichiers)
     ├── base.html            # Layout principal (navbar, Bootstrap 5, mode sombre)
     ├── index.html           # Tableau de bord / prêts en cours (paginé)

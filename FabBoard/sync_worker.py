@@ -10,7 +10,6 @@ import json
 from datetime import datetime, timedelta
 from models import get_db
 import requests
-from urllib.parse import quote
 import os
 from urllib.parse import urlparse
 

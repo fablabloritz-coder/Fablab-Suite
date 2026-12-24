@@ -140,17 +140,6 @@ TOOLS = (
     },
 )
 
-# Versions affichées en pied de page, dans l'ordre de la maquette. Seules
-# FabHome et les apps déjà annoncées à la suite sont renseignées : aucune
-# lecture réseau n'est faite pour remplir cette ligne.
-VERSION_APPS = (
-    ('fabhome', 'FabHome', 'FH'),
-    ('pretgo', 'PretGo', 'PG'),
-    ('fabtrack', 'Fabtrack', 'FT'),
-    ('fabboard', 'FabBoard', 'FB'),
-    ('fabinventory', 'FabInventory', 'FI'),
-)
-
 _CLIENT = None
 _CLIENT_KEY = None
 
@@ -247,15 +236,6 @@ def get_pretgo_client():
     return _CLIENT
 
 
-def clear_pretgo_cache():
-    """Vide le cache (tests et diagnostic)."""
-    global _CLIENT, _CLIENT_KEY
-    if _CLIENT is not None:
-        _CLIENT.clear_cache()
-    _CLIENT = None
-    _CLIENT_KEY = None
-
-
 # ── Bandeau du jour ───────────────────────────────────────
 
 def _registered_link(app):
@@ -304,29 +284,6 @@ def _date_label(day=None):
     day = day or date.today()
     number = '1er' if day.day == 1 else str(day.day)
     return f"{_JOURS[day.weekday()]} {number} {_MOIS[day.month - 1]}"
-
-
-def _versions(apps):
-    """Version de chaque app, sans appel réseau ni requête supplémentaire.
-
-    FabHome vient de ``APP_VERSION`` ; les autres de leur dernière annonce
-    dans ``suite_apps`` (manifeste), lue une seule fois par page. Une app
-    jamais annoncée reste en « — » plutôt que d'inventer une version.
-    """
-    installed = {
-        (app.get('app_id') or '').strip(): (app.get('version') or '').strip()
-        for app in apps
-    }
-    rows = []
-    for app_id, name, short in VERSION_APPS:
-        version = (APP_VERSION if app_id == 'fabhome'
-                   else installed.get(app_id, ''))
-        rows.append({
-            'name': name,
-            'short': short,
-            'version': version or '—',
-        })
-    return rows
 
 
 def _safe_tool_background(value):

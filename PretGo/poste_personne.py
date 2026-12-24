@@ -278,16 +278,6 @@ def auteur_trace_comptoir():
     return auteur_trace_socle()
 
 
-def identite_fiche_courante():
-    """Identifiant stable de la fiche Annuaire de la personne active, ou ``''``."""
-    poste = poste_courant()
-    if poste:
-        personne = personne_active()
-        if personne and personne.get("fiche_id") and not personne.get("absente"):
-            return str(personne["fiche_id"])
-    return ""
-
-
 def je_suis():
     poste = poste_courant()
     if not poste:
