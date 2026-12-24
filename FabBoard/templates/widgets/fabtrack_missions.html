@@ -1006,12 +1006,35 @@
         return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
     }
 
+    // Un hôte interne Docker ou localhost n'est pas joignable depuis un autre
+    // poste du LAN : on le remplace par l'hôte de la page courante.
+    function urlNavigateur(url) {
+        const brut = String(url || '').trim();
+        if (!/^https?:\/\//i.test(brut)) return brut;
+        try {
+            const parsed = new URL(brut);
+            const hote = parsed.hostname.toLowerCase();
+            if (hote === 'host.docker.internal' || hote === 'localhost'
+                || hote === '127.0.0.1' || hote === '::1' || hote === '[::1]') {
+                const hotePage = window.location && window.location.hostname
+                    ? String(window.location.hostname).replace(/^\[|\]$/g, '') : '';
+                if (hotePage) parsed.hostname = hotePage;
+                else if (hote === 'host.docker.internal') parsed.hostname = '127.0.0.1';
+            }
+            return parsed.href;
+        } catch (e) {
+            return brut;
+        }
+    }
+
     // Résout la photo du préparateur : URL absolue gardée telle quelle, chemin
     // relatif Fabtrack préfixé par l'URL de la source (ou de Fabtrack).
     function imageUrl(chemin) {
         const brut = String(chemin || '').trim();
         if (!brut) return '';
-        if (/^(https?:)?\/\//i.test(brut) || /^data:/i.test(brut)) return brut;
+        if (/^(https?:)?\/\//i.test(brut) || /^data:/i.test(brut)) {
+            return /^data:/i.test(brut) ? brut : urlNavigateur(brut);
+        }
         const store = window.FabBoardStore;
         let base = '';
         if (sourceId && store && store.getSource(sourceId)) {
@@ -1020,7 +1043,7 @@
         if (!base && store && store.data) base = store.data.fabtrack_url || '';
         base = String(base || '').replace(/\/+$/, '');
         if (!base) return brut;
-        return base + (brut.charAt(0) === '/' ? brut : '/' + brut);
+        return urlNavigateur(base + (brut.charAt(0) === '/' ? brut : '/' + brut));
     }
 
     function avatarHtml(nom, image) {
