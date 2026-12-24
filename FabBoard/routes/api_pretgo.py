@@ -15,6 +15,7 @@ from flask import Blueprint, current_app, jsonify, request
 from fabsuite_core import pronote as pronote_feature
 from fabsuite_core.pretgo_client import STATE_UNAVAILABLE, PretGoClient
 from models import get_db, menu_semaine_hidden
+import annuaire_noms
 
 bp = Blueprint("api_pretgo", __name__)
 
@@ -198,6 +199,8 @@ def clear_pretgo_cache():
 
 def _json_result(result):
     body = result.to_dict()
+    if body.get("data") is not None:
+        body["data"] = annuaire_noms.enrichir_tournee(body["data"])
     body["success"] = result.state != STATE_UNAVAILABLE
     response = jsonify(body)
     response.headers["Cache-Control"] = "no-store"

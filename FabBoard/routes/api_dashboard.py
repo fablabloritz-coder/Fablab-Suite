@@ -205,7 +205,10 @@ def dashboard_data():
                 fabtrack_error = err
 
         summary = (fabtrack_data or {}).get('summary', {})
-        activites = (fabtrack_data or {}).get('consommations', [])
+        import annuaire_noms
+        activites = annuaire_noms.enrichir_consommations(
+            (fabtrack_data or {}).get('consommations', [])
+        )
         machines = (fabtrack_data or {}).get('machines', [])
         missions = (fabtrack_data or {}).get('missions', [])
         depassements = (fabtrack_data or {}).get('depassements', []) or []
