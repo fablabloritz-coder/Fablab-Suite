@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — FabBoard : réglages réservés admin, affichage TV public (pièce 5)
+
+**Fait**
+- `FabBoard/admin_guard.py` : garde locale qui enveloppe `fabsuite_core.auth.admin_required` (page sans session → `/admin/login`, API → `401` JSON) et ajoute le contrôle du rôle `admin` (`403` JSON ou page française « Accès refusé » pour une session non admin ou sans rôle). Elle déclare les endpoints d'affichage public et les flux de connexion exemptés.
+- `FabBoard/app.py` : garde centrale `_require_admin_for_settings` fermant toutes les pages et API hors affichage public, contrôle du rôle sur `_require_admin_for_api_writes`, complétion du rôle admin après connexion locale réussie et pour la session partagée d'un admin local (le SSO porte déjà `admin_role`), gestionnaire `403` français, nouveau gabarit `templates/403.html`.
+- Routes de réglages fermées et décorées `@admin_required` : `GET /api/slides`, `GET /api/slides/<id>`, `/api/layouts`, `/api/widgets`, `/api/medias`, `/api/sources`, `/api/sources/by-type/<type>`, `/api/sources/types`, `/api/worker/status`, `/api/cache/<id>`, `/api/tenor/search`, `GET /api/parametres` (les écritures l'étaient déjà), plus pages `/slides`, `/parametres`, `/medias`, `/test-api` et `/acces-admin` via le contrôle de rôle.
+- Nouvelle route publique `/api/display/config` limitée à `refresh_interval`, `police_dashboard`, `font_family`, `ecran_1_orientation`, `ecran_2_orientation`, `animations_reduites`, `transition_slides` ; `static/js/dashboard.js` et `templates/base.html` l'utilisent au lieu de `/api/parametres`.
+- Affichage public assaini : `/api/widget-data/<id>` ne renvoie plus `source_nom` (ni identifiants) et le détail d'erreur FabTrack de `/api/dashboard/data` devient générique. Les lectures TV restent publiques : `/`, `/ecran/<n>`, `/api/display/config`, `/api/display/slides`, `/api/display/status-banner`, `/api/display/override-status`, `/api/theme` GET, `/api/server-time`, `/api/dashboard/data`, `/api/widget-data/<id>`, `/api/meteo`, `/api/gif/resolve`, `POST /api/widgets/<code>/render`, `/api/fabtrack/summary`, `/api/fabtrack/consommations`, `/api/pretgo/tournee`, `/api/pretgo/menus`, plus `/api/fabsuite/*`, connexion/OIDC/profil et statiques.
+- Tests : `test_admin_only.py` exhaustif (chaque règle non publique porte la garde, refus anonyme 401/302, rôle non admin 403, absence de rôle 403, session partagée admin, config minimale, absence de nom/jeton dans `widget-data`, erreur FabBoard masquée) ; `test_public_usage.py` adapté (lectures d'affichage publiques, lectures de réglages fermées, rôle non admin) ; sessions admin complétées dans `test_contract_fabsuite`, `test_sql_budget`, `test_pretgo_widgets`, `test_csrf_autonome` ; rôle admin vérifié après connexion locale dans `test_oidc_sso`.
+- Docs : `docs/IDENTITY.md` §3, `docs/APPLICATIONS.md`, `FabBoard/README.md`. Captures synthétiques avant/après clair/sombre : `docs/captures/fabboard-admin-only/` (10 images + README).
+
+**Vérifié**
+- `cd FabBoard && python -m unittest discover -s tests` : 508 tests OK ; `python -m ruff check .` OK.
+- E2E ciblés FabBoard : `test_smoke.SmokeTests.test_fabboard` et `test_acces_admin.AccesAdminTests.test_reglages_et_demande_de_mot_de_passe_fabboard` OK (captures `docs/captures/acces-admin/` restaurées).
+- Captures relues visuellement (avant API lisible, après 401 JSON, page 403 français, Board public clair/sombre).
+
+**Non vérifié**
+- La vérification du compte Keycloak rattaché au profil admin de l'Annuaire depuis FabBoard : le contrôle commun existant pose `admin_role=admin` pour tout compte SSO du realm, comme sur les autres applications hors FabHome.
+- Le parcours authentifié sur la bêta réelle (pas de session admin sur la bêta) : vérifié en local par tests et E2E ; la bêta est vérifiée sans compte (Board public et refus des réglages).
+
+**Prochaine action** : fusionner la PR dans `beta`, redéployer la bêta, puis vérifier le Board public sans compte et le refus des routes de paramètres sur la bêta.
+
 ## 2026-12-24 — FabInventory : professeurs retirés et accès admin unique (pièce 4, PR #514)
 
 **Fait**

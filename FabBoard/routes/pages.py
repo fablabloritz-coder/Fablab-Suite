@@ -5,7 +5,7 @@ Pages HTML : dashboard, slides, paramètres, médias, test-api
 
 from flask import Blueprint, render_template, abort
 
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import get_theme
 
 bp = Blueprint('pages', __name__)

@@ -5,10 +5,11 @@ Architecture blueprints + fabsuite_core
 """
 
 from flask import (Flask, render_template, request, jsonify, session,
-                   redirect, url_for)
+                   redirect, url_for, abort)
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
 from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.auth import init_admin_auth
+from admin_guard import ROLE_ADMIN, is_admin_session, is_public_endpoint
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from sync_worker import start_sync_worker, stop_sync_worker
@@ -91,8 +92,8 @@ init_admin_auth(
     # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
     # verrouillé après 30 minutes. L'affichage TV reste une page normale.
     admin_zone_paths=('/parametres',),
-    # Le dashboard lit /api/parametres à chaque chargement : seule
-    # l'écriture de ces réglages est verrouillée.
+    # Le dashboard public lit /api/display/config ; les réglages complets
+    # (/api/parametres et les autres API de configuration) sont réservés admin.
     admin_zone_write_paths=('/api/parametres',),
 )
 
@@ -101,11 +102,40 @@ init_admin_auth(
 init_oidc_sso(app)
 
 
+@app.after_request
+def _marquer_role_admin_connexion_locale(response):
+    """Le compte local admin de la suite pose le role attendu par FabBoard."""
+    if (
+        request.endpoint == 'fabsuite_admin.login'
+        and session.get('admin_logged_in')
+        and 'admin_role' not in session
+    ):
+        session['admin_role'] = ROLE_ADMIN
+    return response
+
+
+@app.before_request
+def _completer_role_admin_partage():
+    """Session partagee d'un admin local de la suite : role admin.
+
+    Le cookie commun pose ``admin_logged_in`` sans role ; chaque application
+    garde son controle. Une session SSO, elle, porte deja ``admin_role``.
+    """
+    if (
+        session.get('admin_logged_in')
+        and session.get('fabsuite_shared_admin')
+        and 'admin_role' not in session
+        and not session.get('oidc_sub')
+    ):
+        session['admin_role'] = ROLE_ADMIN
+    return None
+
+
 @app.before_request
 def _require_admin_for_api_writes():
-    """Les ecritures d'API configurent l'affichage : connexion requise.
+    """Les ecritures d'API configurent l'affichage : connexion admin requise.
 
-    Le dashboard TV et ses widgets sont en lecture seule (GET) : ils restent
+    Le dashboard TV et ses widgets sont en lecture seule : ils restent
     accessibles sans compte, comme prevu par le mode cle en main.
     """
     if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -120,6 +150,30 @@ def _require_admin_for_api_writes():
         return None
     if not session.get('admin_logged_in'):
         return jsonify(error='Authentification administrateur requise'), 401
+    if not is_admin_session():
+        return jsonify(error='Action réservée aux administrateurs'), 403
+    return None
+
+
+@app.before_request
+def _require_admin_for_settings():
+    """Ferme chaque page et API de reglages hors affichage public.
+
+    Sans session : page renvoyee vers la connexion, API refusee en JSON.
+    Session sans role admin : refus 403 (JSON pour les API). Les endpoints
+    d'affichage public et les flux de connexion sont exemptes.
+    """
+    if request.endpoint is None or is_public_endpoint(request.endpoint):
+        return None
+    is_api = '/api/' in request.path or request.path.endswith('/api')
+    if not session.get('admin_logged_in'):
+        if is_api:
+            return jsonify(error='Authentification administrateur requise'), 401
+        return redirect(url_for('fabsuite_admin.login'))
+    if not is_admin_session():
+        if is_api:
+            return jsonify(error='Action réservée aux administrateurs'), 403
+        abort(403)
     return None
 
 
@@ -183,6 +237,14 @@ def page_not_found(e):
     if request.path.startswith('/api/'):
         return jsonify({'error': 'Ressource introuvable'}), 404
     return render_template('base.html'), 404
+
+
+@app.errorhandler(403)
+def forbidden(error):
+    """Session sans role admin : refuse l'acces aux reglages."""
+    if request.path.startswith('/api/') or '/api/' in request.path:
+        return jsonify({'error': 'Action réservée aux administrateurs'}), 403
+    return render_template('403.html'), 403
 
 
 @app.errorhandler(500)

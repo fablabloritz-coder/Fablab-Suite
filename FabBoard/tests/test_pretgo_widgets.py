@@ -90,6 +90,10 @@ class PretGoWidgetTests(unittest.TestCase):
             from access_support import enable_auto_access
             enable_auto_access(app_module.app)
             cls.client = app_module.app.test_client()
+        with cls.client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
 
         from routes import api_pretgo
         cls.api_pretgo = api_pretgo

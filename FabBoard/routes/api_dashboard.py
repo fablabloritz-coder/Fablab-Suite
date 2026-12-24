@@ -4,7 +4,7 @@ Dashboard data, paramètres, thème, météo, GIF resolver, heure serveur
 """
 
 from flask import Blueprint, request, jsonify
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import get_db, get_theme, update_theme
 from planning import lire_planning, planning_configure
 from datetime import datetime, timedelta
@@ -237,7 +237,8 @@ def dashboard_data():
             'missions': missions,
             'depassements': depassements,
             'fabtrack_url': fabtrack_url,
-            'fabtrack_error': fabtrack_error,
+            # Message generique : aucun detail reseau ou chemin serveur public.
+            'fabtrack_error': 'FabTrack indisponible' if fabtrack_error else '',
             'timestamp': datetime.now().isoformat(),
         })
     finally:
@@ -261,17 +262,15 @@ def widget_data(source_id):
                 'success': True,
                 'data': cached,
                 'source_type': source['type'],
-                'source_nom': source['nom'],
             })
 
         return jsonify({
             'success': False,
             'error': 'Pas de données en cache. Vérifiez que la source est active et synchronisée.',
             'source_type': source['type'],
-            'source_nom': source['nom'],
         }), 404
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -280,9 +279,38 @@ def widget_data(source_id):
 # PARAMÈTRES
 # ============================================================
 
+# Seules ces valeurs servent l'affichage TV sans compte. Toute autre clé de
+# configuration reste dans /api/parametres, réservé aux administrateurs.
+PUBLIC_DISPLAY_PARAMETRES = (
+    'refresh_interval',
+    'police_dashboard',
+    'font_family',
+    'ecran_1_orientation',
+    'ecran_2_orientation',
+    'animations_reduites',
+    'transition_slides',
+)
+
+
+@bp.route('/api/display/config')
+def display_config():
+    """Configuration minimale d'affichage lue par le dashboard public."""
+    db = get_db()
+    try:
+        placeholders = ','.join('?' * len(PUBLIC_DISPLAY_PARAMETRES))
+        rows = db.execute(
+            f'SELECT cle, valeur FROM parametres WHERE cle IN ({placeholders})',
+            PUBLIC_DISPLAY_PARAMETRES,
+        ).fetchall()
+        return jsonify({row['cle']: row['valeur'] for row in rows})
+    finally:
+        db.close()
+
+
 @bp.route('/api/parametres')
+@admin_required
 def get_parametres():
-    """Retourne tous les paramètres."""
+    """Retourne tous les paramètres (réglages, administrateurs uniquement)."""
     db = get_db()
     try:
         params = _rows_to_list(db.execute('SELECT * FROM parametres').fetchall())
@@ -841,6 +869,7 @@ def resolve_gif_url():
 
 
 @bp.route('/api/tenor/search')
+@admin_required
 def tenor_search():
     """Endpoint désactivé - Tenor n'est plus disponible."""
     return jsonify({'error': 'L\'API Tenor n\'est plus disponible.'}), 410

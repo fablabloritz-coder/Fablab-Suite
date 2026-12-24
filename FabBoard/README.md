@@ -437,21 +437,47 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 ---
 
+## 🔐 Accès : affichage public, réglages admin
+
+- **Affichage TV public, sans compte, en lecture seule.** `/`, `/ecran/<n>`, les
+  fichiers statiques et les lectures d'affichage (configuration minimale,
+  slides publiées, thème, bandeau d'état, données du dashboard et des widgets,
+  météo, rendu des widgets, proxies FabTrack/PretGo) restent accessibles à un
+  visiteur anonyme. Le rafraîchissement automatique continue de fonctionner.
+- **Réglages réservés au compte admin de la suite.** Les pages `/slides`,
+  `/parametres`, `/medias`, `/test-api` et toutes les API de configuration
+  (slides, widgets, layouts, réglages, rotation, couleurs, médias, sources,
+  cache, statut worker, menu de la semaine via la politique d'accès) exigent
+  une session admin avec le rôle `admin` : compte local admin, session
+  partagée d'un admin local ou compte Keycloak admin. Sans session, une page
+  renvoie vers `/admin/login` et une API répond `401` en JSON ; une session
+  sans rôle admin reçoit `403` (page française « Accès refusé » ou JSON).
+- **Configuration d'affichage minimale.** Le dashboard public lit
+  `/api/display/config`, limité à `refresh_interval`, `police_dashboard`,
+  `font_family`, `ecran_1_orientation`, `ecran_2_orientation`,
+  `animations_reduites` et `transition_slides`. `/api/parametres` n'est plus
+  lisible sans compte.
+- **Pas de donnée sensible dans l'affichage public.** `/api/widget-data/<id>`
+  n'expose plus le nom de la source ; les erreurs FabTrack sont génériques.
+  Les URL de sources et identifiants restent réservés aux administrateurs.
+
 ## 🔌 API REST
 
 ### Dashboard
 
 | Méthode | Endpoint | Description |
 |---|---|---|
+| `GET` | `/api/display/config` | Configuration minimale d'affichage (public) |
+| `GET` | `/api/display/slides?ecran=<n>` | Slides publiées pour l'écran (public) |
 | `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, machines) |
-| `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique |
+| `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique (sans nom ni identifiants) |
 | `GET` | `/api/meteo?ville=Nancy,FR` | Météo par ville |
 
 ### Slides & Widgets
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/slides` | Liste des slides avec widgets |
+| `GET` | `/api/slides` | Liste des slides avec widgets (admin) |
 | `POST` | `/api/slides` | Créer une slide |
 | `PUT` | `/api/slides/<id>` | Modifier une slide |
 | `DELETE` | `/api/slides/<id>` | Supprimer une slide |
@@ -468,7 +494,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/sources` | Liste des sources configurées |
+| `GET` | `/api/sources` | Liste des sources configurées (admin) |
 | `POST` | `/api/sources` | Ajouter une source |
 | `PUT` | `/api/sources/<id>` | Modifier une source |
 | `DELETE` | `/api/sources/<id>` | Supprimer une source |
@@ -479,8 +505,8 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/parametres` | Lire les paramètres |
-| `PUT` | `/api/parametres` | Modifier les paramètres |
+| `GET` | `/api/parametres` | Lire tous les paramètres (admin) |
+| `PUT` | `/api/parametres` | Modifier les paramètres (admin) |
 
 ---
 
@@ -531,7 +557,7 @@ FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pro
 - `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
 - `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus`, borné à la semaine en cours.
 
-Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur), car `/api/parametres` est public.
+Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur). `/api/parametres` est réservé aux administrateurs et `/api/display/config`, public, ne renvoie que les réglages d'affichage.
 
 | Widget | Options |
 |---|---|

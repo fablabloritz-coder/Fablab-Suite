@@ -4,7 +4,7 @@ CRUD sources de données, cache, sync worker
 """
 
 from flask import Blueprint, request, jsonify
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import get_db
 import json
 import os
@@ -413,6 +413,7 @@ def get_cached_source_data(source_id):
 # ============================================================
 
 @bp.route('/api/sources/by-type/<source_type>')
+@admin_required
 def sources_by_type(source_type):
     """Liste les sources actives d'un type donné."""
     db = get_db()
@@ -428,6 +429,7 @@ def sources_by_type(source_type):
 
 
 @bp.route('/api/sources')
+@admin_required
 def get_sources():
     """Liste toutes les sources de données configurées."""
     db = get_db()
@@ -442,6 +444,7 @@ def get_sources():
 
 
 @bp.route('/api/sources/types', methods=['GET'])
+@admin_required
 def get_source_types():
     """Liste les types de sources supportés et leurs métadonnées."""
     data = [
@@ -708,6 +711,7 @@ def resync_source(id):
 # ============================================================
 
 @bp.route('/api/worker/status', methods=['GET'])
+@admin_required
 def worker_status():
     """Retourne l'état du sync worker et des caches sources."""
     from sync_worker import get_sync_worker, start_sync_worker
@@ -855,6 +859,7 @@ def fabtrack_consommations():
 
 
 @bp.route('/api/cache/<int:source_id>', methods=['GET'])
+@admin_required
 def get_cache(source_id):
     """Récupère les données en cache pour une source."""
     try:

@@ -267,6 +267,7 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/password", self._localiser(response))
         self.assertTrue(self._session()["admin_logged_in"])
+        self.assertEqual(self._session()["admin_role"], "admin")
 
     # ── Bouton de la page de connexion ─────────────────────────────────────
 

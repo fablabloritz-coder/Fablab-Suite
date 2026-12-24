@@ -66,6 +66,10 @@ Cas d'usage:
 - afficher missions en cours
 - diffuser informations synthétiques sur écran
 
+Accès:
+- affichage TV **public sans compte**, en lecture seule : `/`, `/ecran/<n>`, `/api/display/config` (réglages d'affichage limités), `/api/display/slides` et lectures des widgets ; aucun nom, e-mail, jeton ni erreur serveur dans ces réponses
+- paramètres et API de configuration **réservés au compte admin de la suite** (local admin, session partagée admin ou Keycloak admin) : slides, widgets, layouts, réglages, rotation, couleurs, médias, sources, cache, menu de la semaine ; sans session une page renvoie vers `/admin/login` et une API répond `401` JSON, un rôle non admin reçoit `403`
+
 ## FabInventory (inventaire IT)
 
 Rôle:
