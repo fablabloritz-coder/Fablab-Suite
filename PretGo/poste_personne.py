@@ -58,7 +58,7 @@ def _lire_durable():
     return donnees if isinstance(donnees, dict) else None
 
 
-def _personne_publique(fiche_id, nom, cle=""):
+def _personne_publique(fiche_id, nom, cle="", absente=False):
     fiche_id = str(fiche_id or "").strip()
     nom = str(nom or "").strip()
     if not fiche_id or not nom:
@@ -70,6 +70,7 @@ def _personne_publique(fiche_id, nom, cle=""):
         "cle": cle or f"fiche:{fiche_id}",
         "initiales": initiales(nom),
         "couleur": couleur_pastille(fiche_id),
+        "absente": bool(absente),
     }
 
 
@@ -92,8 +93,6 @@ def _resoudre_cle(cle, nom=""):
         fiche = annuaire_personnes.resoudre_fiche(fiche_id)
         if fiche:
             return _depuis_fiche(fiche)
-        if fiche_id and nom:
-            return _personne_publique(fiche_id, nom)
     return None
 
 
@@ -124,7 +123,7 @@ def personne_active():
             fiche = annuaire_personnes.resoudre_fiche(fiche_id)
             if fiche:
                 return _depuis_fiche(fiche)
-            return _personne_publique(fiche_id, nom)
+            return _personne_publique(fiche_id, "Fiche absente", absente=True)
     socle = personne_declaree()
     if socle:
         return _resoudre_cle(socle.get("cle"), socle.get("nom"))
@@ -269,7 +268,7 @@ def auteur_trace_comptoir():
     """Trace à figer : personne du poste (cookie durable) sinon socle."""
     poste = poste_courant()
     personne = personne_active() if poste else None
-    if personne:
+    if personne and not personne.get("absente"):
         return {
             "cle": personne.get("cle") or f"fiche:{personne.get('fiche_id', '')}",
             "nom": personne.get("nom") or "",
@@ -284,7 +283,7 @@ def identite_fiche_courante():
     poste = poste_courant()
     if poste:
         personne = personne_active()
-        if personne and personne.get("fiche_id"):
+        if personne and personne.get("fiche_id") and not personne.get("absente"):
             return str(personne["fiche_id"])
     return ""
 
@@ -336,6 +335,11 @@ def init_poste_personne(app):
         poste = poste_courant()
         personne = getattr(g, "pg_personne_poste", None)
         if not poste or not personne or not personne.get("fiche_id"):
+            return reponse
+        if personne.get("absente"):
+            # La fiche du cookie durable n'existe plus : retirer le nom figé.
+            reponse.delete_cookie(COOKIE_DURABLE, path="/")
+            reponse.delete_cookie(nom_cookie_personne(), path="/")
             return reponse
         # Le socle vérifie la date du jour : on rafraîchit son cookie pour que
         # le sélecteur partagé et les traces voient la même personne.

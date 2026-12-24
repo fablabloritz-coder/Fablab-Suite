@@ -896,33 +896,83 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 const label = row.querySelector('.linked-label');
                 if (label && !label.textContent.trim()) label.textContent = 'Objet lié';
             });
-            const pid = (document.getElementById('personne_id')?.value || '').trim();
-            const fid = (document.getElementById('emprunteur_fiche_id')?.value || '').trim();
+            const pidInput = document.getElementById('personne_id');
+            const fidInput = document.getElementById('emprunteur_fiche_id');
+            const pid = (pidInput?.value || '').trim();
+            const fid = (fidInput?.value || '').trim();
             const selectedDiv = document.getElementById('personne-selected');
             const searchInput = document.getElementById('personne-search');
             if ((pid || fid) && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
                 const searchBox = searchInput.closest('.search-box');
                 if (searchBox) searchBox.style.display = 'none';
-                const label = (searchInput.value || '').trim()
-                    || (fid ? 'Fiche ' + fid : ('Personne #' + pid));
-                selectedDiv.innerHTML =
+                const initialLabel = (searchInput.value || '').trim()
+                    || (fid ? 'Fiche ' + fid : 'Fiche indisponible');
+                const restaurerCadre = (contenu) => {
+                    selectedDiv.innerHTML = contenu
+                        + '<div id="prets-actifs-zone"></div>';
+                    selectedDiv.style.display = 'block';
+                };
+                const boutonChanger = '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+                    + '<i class="bi bi-x-lg"></i> Changer</button>';
+                const afficherEmprunteur = (fiche) => {
+                    const nom = (fiche.nom || fiche.display || '').trim() || initialLabel;
+                    if (fiche.personne_id && pidInput) pidInput.value = String(fiche.personne_id);
+                    if (fiche.fiche_id && fidInput) fidInput.value = fiche.fiche_id;
+                    searchInput.value = nom;
+                    restaurerCadre(
+                        '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
+                        + '<div><strong>' + escapeHtml(nom) + '</strong></div>'
+                        + boutonChanger + '</div>'
+                    );
+                    majAlerteListeRouge(!!fiche.liste_rouge);
+                };
+                const afficherFicheAbsente = (message) => {
+                    if (pidInput) pidInput.value = '';
+                    if (fidInput) fidInput.value = '';
+                    searchInput.value = '';
+                    majAlerteListeRouge(false);
+                    restaurerCadre(
+                        '<div class="alert alert-warning d-flex justify-content-between align-items-center mb-0">'
+                        + '<div><strong>Fiche absente</strong> — ' + escapeHtml(message) + '</div>'
+                        + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+                        + '<i class="bi bi-x-lg"></i> Choisir une autre personne</button></div>'
+                    );
+                    if (window.FabSuiteBrouillon && window.FabSuiteBrouillon.save) {
+                        try { window.FabSuiteBrouillon.save(); } catch (e) {}
+                    }
+                };
+                // Libellé neutre immédiat, puis nom courant de la fiche.
+                restaurerCadre(
                     '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
-                    + '<div><strong>' + escapeHtml(label) + '</strong></div>'
-                    + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
-                    + '<i class="bi bi-x-lg"></i> Changer</button></div>'
-                    + '<div id="prets-actifs-zone"></div>';
-                selectedDiv.style.display = 'block';
+                    + '<div><strong>' + escapeHtml(initialLabel) + '</strong></div>'
+                    + boutonChanger + '</div>'
+                );
                 majAlerteListeRouge(false);
-                fetch('/api/annuaire/emprunteurs?q=' + encodeURIComponent(label))
-                    .then(r => r.ok ? r.json() : [])
+                const url = fid
+                    ? '/api/annuaire/emprunteurs?fiche_id=' + encodeURIComponent(fid)
+                    : '/api/annuaire/emprunteurs?q=' + encodeURIComponent(initialLabel);
+                fetch(url)
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error('recherche')))
                     .then(list => {
                         const fiche = (list || []).find(e =>
                             (fid && e.fiche_id === fid)
-                            || (pid && String(e.personne_id) === pid)
+                            || (!fid && pid && String(e.personne_id) === pid)
                         );
-                        if (fiche) majAlerteListeRouge(!!fiche.liste_rouge);
+                        if (fiche) {
+                            afficherEmprunteur(fiche);
+                        } else {
+                            afficherFicheAbsente(
+                                "cette fiche n'existe plus dans l'Annuaire. "
+                                + 'Choisissez une autre personne.'
+                            );
+                        }
                     })
-                    .catch(() => {});
+                    .catch(() => {
+                        afficherFicheAbsente(
+                            "impossible de vérifier cette fiche dans l'Annuaire. "
+                            + 'Choisissez une autre personne.'
+                        );
+                    });
             }
         } finally {
             restaurationBrouillon = false;

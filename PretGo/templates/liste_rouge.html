@@ -155,6 +155,7 @@
     const selection = document.getElementById('lr-selected');
     const bouton = document.getElementById('lr-submit');
     if (!recherche || !resultats || !personneId || !selection || !bouton) return;
+    const annuaireAjouterUrl = {{ annuaire_ajouter_url|tojson }};
 
     let minuterie = null;
 
@@ -197,7 +198,10 @@
                     resultats.innerHTML = '';
                     if (!personnes.length) {
                         resultats.innerHTML = '<div class="autocomplete-item"><em>Aucun résultat. '
-                            + '<a href="/personnes/ajouter">Ajouter une personne</a></em></div>';
+                            + (annuaireAjouterUrl
+                                ? '<a href="' + esc(annuaireAjouterUrl) + '" target="_blank" rel="noopener">Ajouter une fiche dans l\'Annuaire</a>'
+                                : 'Aucune fiche existante.')
+                            + '</em></div>';
                     } else {
                         personnes.forEach(function (personne) {
                             const item = document.createElement('div');

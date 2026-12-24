@@ -215,7 +215,13 @@
                     <span class="ft-je-suis-titre">Je suis…</span>
                     <span class="ft-je-suis-poste">{{ barre_comptoir.poste.nom }}</span>
                 </div>
-                {% if barre_comptoir.personne %}
+                {% if barre_comptoir.personne and barre_comptoir.personne.absente %}
+                <div class="ft-je-suis-actif" id="jeSuisActif" data-fiche-absente="1">
+                    <span class="ft-je-suis-avatar" aria-hidden="true">!</span>
+                    <span>Personne active : <strong>Fiche absente</strong></span>
+                    <span class="ft-je-suis-fiche">fiche {{ barre_comptoir.personne.fiche_id }} introuvable dans l'Annuaire</span>
+                </div>
+                {% elif barre_comptoir.personne %}
                 <div class="ft-je-suis-actif" id="jeSuisActif">
                     <span class="ft-je-suis-avatar" style="background: {{ barre_comptoir.personne.couleur }};" aria-hidden="true">{{ barre_comptoir.personne.initiales }}</span>
                     <span>Personne active : <strong>{{ barre_comptoir.personne.nom }}</strong></span>

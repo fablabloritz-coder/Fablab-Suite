@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -147,6 +148,25 @@ class ListeRougeTests(unittest.TestCase):
         reponse = self.client.get('/admin/liste-rouge')
         self.assertEqual(reponse.status_code, 302)
         self.assertIn('/admin/login', reponse.headers['Location'])
+
+    def test_page_admin_ne_contient_plus_le_lien_mort(self):
+        with mock.patch.dict(
+            os.environ, {'FABHOME_URL': 'http://fabhome.exemple:3101'}
+        ):
+            page = self.admin.get('/admin/liste-rouge')
+        self.assertEqual(page.status_code, 200)
+        texte = page.get_data(as_text=True)
+        self.assertNotIn('/personnes/ajouter', texte)
+        self.assertIn('http://fabhome.exemple:3101/annuaire/ajouter', texte)
+        self.assertIn('Ajouter une fiche dans', texte)
+
+    def test_page_admin_sans_adresse_fabhome_garde_un_message_clair(self):
+        with mock.patch.dict(os.environ, {'FABHOME_URL': ''}):
+            page = self.admin.get('/admin/liste-rouge')
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('/personnes/ajouter', texte)
+        self.assertIn('Aucune fiche existante.', texte)
 
     def test_ajout_affiche_nom_et_motif(self):
         reponse = self._ajouter('Dégradation constatée')
