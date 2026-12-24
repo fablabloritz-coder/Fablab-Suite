@@ -1,9 +1,9 @@
 """Tests du rôle unique administrateur : matrice des permissions.
 
-Il n'existe plus que deux profils : le visiteur sans session, qui lit les pages
-publiques du parc, et l'administrateur, qui ouvre tout l'espace /admin et les
-écritures d'inventaire. Un compte au rôle inconnu est refusé : il n'est plus
-converti en technicien à la connexion.
+FabInventory est un outil interne reserve aux administrateurs de la suite :
+sans session, toute page renvoie vers la connexion et toute API repond 401.
+Un compte au role inconnu ou technicien est refuse (403) ; un compte admin
+ouvre tout l'espace /admin, les pages et les API d'inventaire.
 """
 import io
 import json
@@ -37,7 +37,6 @@ ADMIN_GET = [
     "/admin/masters",
     "/admin/demandes",
     "/admin/logiciels",
-    "/admin/profs",
     "/admin/wiki",
     "/admin/settings",
     "/admin/journal",
@@ -52,10 +51,10 @@ STAFF_READS = [
     "/rapports",
 ]
 
-# Routes /admin ouvertes sans session : connexion et sortie.
+# Seule la page de connexion reste ouverte sans session ; la sortie exige
+# une session admin comme le reste de l'application.
 ADMIN_PUBLIC_ENDPOINTS = {
     "admin_login",
-    "admin_logout",
 }
 
 
@@ -416,11 +415,18 @@ class AdminRoleTests(unittest.TestCase):
         self._session_sans_role()
         self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
         self.assertEqual(self.client.get("/rapports").status_code, 403)
+        self.assertEqual(self.client.get("/").status_code, 403)
+        self.assertEqual(self.client.get("/api/software").status_code, 403)
+        self.assertEqual(
+            self.client.get("/api/fabsuite/health").status_code, 403
+        )
 
     def test_session_avec_role_technicien_refusee(self):
         self._session_sans_role("technicien")
         self.assertEqual(self.client.get("/admin/logiciels").status_code, 403)
         self.assertEqual(self.client.get("/rapports").status_code, 403)
+        self.assertEqual(self.client.get("/").status_code, 403)
+        self.assertEqual(self.client.get("/api/software").status_code, 403)
 
     def test_session_sans_role_n_ecrit_pas(self):
         self._session_sans_role()
@@ -444,10 +450,125 @@ class AdminRoleTests(unittest.TestCase):
         self.assertIn("/admin/login", response.headers["Location"])
         self.assertIsNone(self._master_id("PC-ANON"))
 
-    def test_anonyme_lit_les_pages_publiques(self):
-        for path in ("/", "/search?q=firefox", "/compare", "/roadmaps"):
+    def test_anonyme_est_renvoye_sur_toutes_les_pages(self):
+        for path in (
+            "/",
+            "/search?q=firefox",
+            "/compare",
+            "/roadmaps",
+            "/sante",
+            "/rapports",
+            "/reseau",
+            "/master/new",
+            "/admin/profs",
+        ):
             with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 200)
+                response = self.client.get(path)
+                if path == "/admin/profs":
+                    self.assertEqual(response.status_code, 404)
+                    continue
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(
+                    response.headers["Location"].endswith("/admin/login")
+                )
+
+    def test_anonyme_recoit_401_sur_les_api(self):
+        for path in (
+            "/api/software",
+            "/api/category-stats",
+            "/api/fabsuite/health",
+            "/api/fabsuite/status",
+            "/api/fabsuite/notifications",
+            "/api/fabsuite/manifest",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(
+                    response.get_json()["error"],
+                    "Authentification admin requise",
+                )
+        for method, path in (
+            ("post", "/api/compare"),
+            ("post", "/api/flag"),
+            ("patch", "/api/admin/demandes/1"),
+        ):
+            with self.subTest(path=path):
+                response = getattr(self.client, method)(path, json={})
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(
+                    response.get_json()["error"],
+                    "Authentification admin requise",
+                )
+        self.assertEqual(self.client.get("/healthz").status_code, 302)
+        self.assertEqual(self.client.get("/robots.txt").status_code, 302)
+
+    def test_toutes_les_routes_existantes_sont_fermees_aux_anonymes(self):
+        exempts = {
+            "static",
+            "admin_login",
+            "oidc_sso.login",
+            "oidc_sso.callback",
+        }
+        for rule in app.url_map.iter_rules():
+            if "GET" not in rule.methods:
+                continue
+            if rule.endpoint in exempts or rule.endpoint.endswith(".static"):
+                continue
+            path = _url(rule)
+            with self.subTest(endpoint=rule.endpoint, path=path):
+                response = self.client.get(path)
+                if path.startswith("/api/"):
+                    self.assertEqual(response.status_code, 401, path)
+                    self.assertEqual(
+                        response.get_json()["error"],
+                        "Authentification admin requise",
+                    )
+                else:
+                    self.assertEqual(response.status_code, 302, path)
+                    self.assertIn(
+                        "/admin/login", response.headers["Location"], path
+                    )
+
+    def test_gestion_des_profs_supprimee(self):
+        self._login_admin()
+        self.assertEqual(self.client.get("/admin/profs").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                "/admin/profs/add",
+                data={"email": "x@example.test", "nom": "X"},
+            ).status_code,
+            404,
+        )
+        self.assertEqual(self.client.get("/prof/jeton").status_code, 404)
+        self.assertEqual(
+            self.client.post("/api/prof/jeton/demandes", json={}).status_code,
+            404,
+        )
+
+    def test_staff_lit_le_catalogue_et_les_donnees_metier(self):
+        """Le role unique admin accede au catalogue, aux masters et aux demandes."""
+        self._login_admin()
+        for path in (
+            "/",
+            "/admin/",
+            "/admin/logiciels",
+            "/admin/demandes",
+            "/admin/masters",
+            "/sante",
+            "/rapports",
+            "/reseau",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.assertEqual(
+            self.client.get("/api/software").status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get("/api/category-stats").status_code,
+            200,
+        )
 
 
 if __name__ == "__main__":

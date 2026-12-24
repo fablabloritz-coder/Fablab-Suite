@@ -29,7 +29,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Exports des rapports** : licences (avec l'information manquante) et logiciels importants (master, version, catégorie, note, licence, une ligne par version installée) en CSV. La liste des importants est aussi disponible en checklist imprimable pour tout le parc (`/rapports/export/importants/checklist`) et par master, avec un PDF serveur pour chaque checklist (`/rapports/export/importants/pdf`).
 - **Sauvegarde et restauration complète** : archive ZIP autonome (base SQLite cohérente, uploads, manifeste et SHA256) téléchargeable depuis **Admin → Sauvegarde**, restauration guidée (archive acceptée jusqu'à 128 Mo) avec vérification d'intégrité et refus d'un schéma plus récent, copie `fabinventory-before-restore-*.db` avant remplacement, alerte sur `/sante` après 48 h et outil `tools/backup.py` pour une tâche planifiée. Les imports de scans HTML restent limités à 32 Mo.
 - **Journal d'audit** : chaque écriture (import, nouveau scan, suppression et restauration, flag logiciel, checklist, décision d'absence, paramètres) est journalisée avec son auteur, sa cible, son IP et un résumé. Page admin `/admin/journal` filtrable par utilisateur, action et période, export CSV et rétention configurable (365 jours par défaut, 0 = illimité).
-- **Un seul rôle administrateur** : `admin_users.role` ne connaît plus que `admin`. Un visiteur sans session lit les pages publiques du parc ; toute écriture et tout l'espace `/admin` demandent une session administrateur. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
+- **Un seul rôle administrateur, outil interne** : `admin_users.role` ne connaît plus que `admin`. FabInventory est réservé aux administrateurs de la suite : toutes les pages et API demandent une session administrateur (compte local admin, compte de la suite ou profil admin Keycloak). Seuls `/admin/login`, le parcours OIDC de connexion et les fichiers statiques restent accessibles sans session ; une page sans session renvoie vers `/admin/login` et une API répond `401`. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
 - **Gestion des comptes** : page `/admin/comptes` réservée aux administrateurs — création d'un compte administrateur, réinitialisation de son mot de passe, désactivation et réactivation. Un compte ne peut pas agir sur lui-même. Les actions sont journalisées, sans jamais recopier de mot de passe.
 - **Historique** : chaque scan est conservé, avec provenance du script et avertissements de collecte
 - **Évolution d'un master** : comparez deux scans du même poste (logiciels, système, disques, réseau, services)
@@ -39,7 +39,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Renommage master** : le bouton Modifier permet de changer le nom du master, son label et ses notes
 - **Mise à jour avec confirmation** : upload d'un nouveau fichier pour un master avec comparatif avant/après puis validation explicite
 - **Suivi des absences** : chaque logiciel absent est « à vérifier » par défaut ; choisissez « Retiré volontairement » ou « À installer ». Les lignes se cochent et s'enregistrent globalement, et l'aperçu d'un nouveau scan applique une décision à toute une sélection. Le staff filtre la file par licence, catégorie ou note (métadonnées du dernier scan et du flag) ; les décisions et checklists enregistrées restent consultables dans l'historique. La liste ponctuelle est propre au master et se ferme automatiquement quand le logiciel réapparaît.
-- **API FabSuite** : endpoints `/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`
+- **API FabSuite** : endpoints `/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`, réservés à une session administrateur (401 sans session)
 
 ## Comptes et rôles
 
@@ -47,12 +47,19 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 
 | Rôle | Accès |
 |---|---|
-| `admin` | Tout : inventaire, catalogue, paramètres, professeurs, demandes, journal d'audit. |
+| `admin` | Tout : inventaire, catalogue, paramètres, demandes historiques, journal d'audit. |
 
-Un visiteur sans session garde les lectures publiques du parc. Une session sans
-rôle `admin` et un compte au rôle vide ou inconnu sont refusés. La migration 18
+Un visiteur sans session n'accède à aucune page ni API : les pages le renvoient
+vers `/admin/login`, les API répondent `401`. Une session sans rôle `admin` et
+un compte au rôle vide ou inconnu sont refusés (`403`). La migration 18
 convertit une fois les anciens comptes techniciens en administrateurs : ils
 gardent leur mot de passe et leur état actif.
+
+La gestion des professeurs a été retirée : les écrans et routes `/admin/profs*`,
+le portail `/prof/<token>` et les API `/api/prof/*` n'existent plus. Les tables
+`prof_tokens` et `demandes.prof_token_id` sont conservées sans suppression pour
+l'historique et les exports ; les informations professeur y sont en lecture
+seule et l'Annuaire de FabHome fait foi pour les personnes.
 
 Les comptes administrateurs se gèrent dans **Admin → Comptes** (`/admin/comptes`) :
 
@@ -290,7 +297,7 @@ lieu d'être ignorée.
 - Backend : Flask + SQLite
 - Frontend : Bootstrap 5 + JavaScript vanilla
 - Déploiement : Docker / Docker Compose
-- Compatible : Fablab-Suite (`/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`)
+- Compatible : Fablab-Suite (`/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`, avec session administrateur)
 
 ## Variables d'environnement
 

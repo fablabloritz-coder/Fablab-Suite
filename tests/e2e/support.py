@@ -343,6 +343,29 @@ class SmokeRun:
 
     def anonymous(self) -> None:
         with self.step("parcours-anonyme"):
+            if self.spec.anonymous_login_required:
+                # Application interne : l'accueil anonyme mène à la connexion
+                # et l'API FabSuite refuse l'appel sans session admin.
+                response = self.page.goto(
+                    self.base + "/", wait_until="domcontentloaded"
+                )
+                status = response.status if response else "?"
+                assert response is not None and response.ok, (
+                    f"/ : HTTP {status}"
+                )
+                assert self.page.url.split("?")[0].endswith(LOGIN_PATH), (
+                    f"/ : redirection attendue vers {LOGIN_PATH}, URL {self.page.url}"
+                )
+                assert "Espace administration" in self.page.content(), (
+                    "page de connexion introuvable après redirection anonyme"
+                )
+                api = self.context.request.get(
+                    self.base + "/api/fabsuite/health", max_redirects=0
+                )
+                assert api.status == 401, (
+                    f"/api/fabsuite/health anonyme : HTTP {api.status} {api.text()}"
+                )
+                return
             for path, marker in self.spec.public_pages:
                 response = self.page.goto(
                     self.base + path, wait_until="domcontentloaded"

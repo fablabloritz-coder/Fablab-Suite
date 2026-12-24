@@ -6,6 +6,11 @@
   <h3 class="fw-bold mb-0"><i class="bi bi-inbox me-2 text-primary"></i>Demandes</h3>
 </div>
 
+<div class="alert alert-secondary small mb-4" role="note">
+  <i class="bi bi-info-circle me-1"></i>
+  Les professeurs affichés proviennent de l'historique en lecture seule : FabInventory ne gère plus de professeurs et l'Annuaire de FabHome fait foi pour les personnes.
+</div>
+
 <!-- Filtres -->
 <div class="card border-0 shadow-sm mb-4">
   <div class="card-body">
@@ -46,7 +51,7 @@
       <thead class="table-light">
         <tr>
           <th>#</th>
-          <th>Prof</th>
+          <th>Professeur (historique)</th>
           <th>Logiciel</th>
           <th>Version</th>
           <th>Date</th>
@@ -103,7 +108,7 @@
       </div>
       <div class="modal-body">
         <dl class="row mb-3" id="modalDetails">
-          <dt class="col-4">Professeur</dt><dd class="col-8" id="mProf">—</dd>
+          <dt class="col-4">Professeur (historique)</dt><dd class="col-8" id="mProf">—</dd>
           <dt class="col-4">Email</dt><dd class="col-8" id="mEmail">—</dd>
           <dt class="col-4">Logiciel</dt><dd class="col-8" id="mLogiciel">—</dd>
           <dt class="col-4">Version</dt><dd class="col-8" id="mVersion">—</dd>
@@ -112,6 +117,9 @@
           <dt class="col-4">Déjà présent</dt>
           <dd class="col-8" id="mCoverage">—</dd>
         </dl>
+        <p class="small text-muted">
+          Les informations professeur sont en lecture seule (historique) ; l'Annuaire de FabHome fait foi.
+        </p>
         <div class="mb-3">
           <label class="form-label fw-semibold">Statut</label>
           <select id="modalStatut" class="form-select">

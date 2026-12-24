@@ -52,26 +52,47 @@ deviennent gênants.
   `app_meta.initial_seed`.
 - SQLite est en `journal_mode=WAL` et `synchronous=NORMAL` (repli silencieux si
   le montage ne le supporte pas).
-- `/healthz` exécute un `SELECT 1` et renvoie 200/500.
+- `/healthz` exécute un `SELECT 1` et renvoie 200/500 pour une session administrateur (sans session : redirection vers `/admin/login`).
 - `_ensure_software_index_ready()` répare un index partiel, pas seulement un
   index vide.
 
-## 5. Sécurité
+## 5. Sécurité et accès administrateur unique
 
-- `/admin/*` et les API admin exigent une session (`admin_required`).
+- **Outil interne, accès admin uniquement** : une garde globale
+  `_require_admin_for_all` ferme chaque page et chaque API sans session
+  administrateur (compte local admin, compte de la suite ou profil admin
+  Keycloak). Seules la page de connexion (`/admin/login`), le parcours OIDC de
+  connexion (`/oidc/login`, `/oidc/callback`) et les fichiers statiques
+  (`/static/*`, statiques partagés `fabsuite_*`) restent accessibles sans
+  session. Sans session, une page renvoie `302` vers `/admin/login` et une API
+  répond `401` en JSON ; une session au rôle non admin reçoit `403`.
+- Les routes publiques historiques sont fermées une par une : `/`, `/upload`,
+  `/master/*`, `/search`, `/compare`, `/roadmaps`, `/sante`, `/reseau`,
+  `/rapports`, `/healthz`, `/robots.txt`, `/api/software`,
+  `/api/category-stats`, `/api/compare`, `/api/fabsuite/*` et les exports.
+- Les healthchecks Docker interrogent `/admin/login` (la page de connexion
+  répond 200 sans session) au lieu de `/api/fabsuite/health`.
+- **Gestion des professeurs retirée** : plus d'écran `/admin/profs`, plus de
+  CRUD `/admin/profs*`, plus de portail `/prof/<token>` ni d'API
+  `/api/prof/*` ; les gabarits correspondants sont supprimés. Les tables
+  `prof_tokens` et `demandes.prof_token_id` existantes sont conservées, sans
+  aucune suppression : les demandes historiques, l'export PDF et le dashboard
+  affichent le professeur en **lecture seule**, avec la mention « l'Annuaire de
+  FabHome fait foi ». Les actions héritées du catalogue d'accès partagé
+  `fabinventory.request` et `fabinventory.admin.teacher_links` restent dans le
+  catalogue commun mais ne sont plus branchées sur une route.
 - `/admin/reindex-software` est protégé et dispose d'un bouton avec confirmation.
 - Les entrées `/api/flag`, `/api/software`, `/api/compare` et les curseurs
   keyset sont validés ; les erreurs renvoient 400 au lieu d'un 500.
 - Les rendus JS échappent les dates, sources, catégories, noms de masters et
-  noms de fichiers CSV.
-- Les guides Markdown sont rendus par `marked` puis filtrés par `DOMPurify`.
+  noms de fichiers CSV. Les guides Markdown ne sont plus rendus publiquement :
+  ils restent éditables dans **Admin → Guides / Wiki** et échappés par Jinja
+  dans les champs de formulaire.
 - Le mot de passe admin par défaut déclenche une alerte dans le dashboard ;
   `SESSION_COOKIE_SAMESITE=Lax` et `HTTPONLY` sont actifs. `Secure` est
   automatique quand la requête arrive en HTTPS par un proxy de confiance
   (`TRUSTED_PROXIES` + `X-Forwarded-Proto: https`) ; `COOKIE_SECURE=1` reste
   possible pour le forcer.
-- **Reste à trancher :** les écritures inventaire publiques (upload, flags,
-  roadmap) ne sont pas encore protégées. La lecture publique est conservée.
 
 ## 6. Import HTML
 

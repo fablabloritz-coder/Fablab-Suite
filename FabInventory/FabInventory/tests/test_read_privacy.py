@@ -160,28 +160,35 @@ class ReadPrivacyTests(unittest.TestCase):
                 "        'mot_de_passe')",
                 (SECRET_PACK_NOTE, SECRET_PACK_NOTE),
             )
-            db.execute(
+            prof_id = db.execute(
                 "INSERT INTO prof_tokens (email, nom, token, actif) "
                 "VALUES ('prof@example.test', 'Prof Test', ?, 1)",
                 (PROF_TOKEN,),
-            )
+            ).lastrowid
             logiciel_id = db.execute(
                 "INSERT INTO logiciels (nom, actif) VALUES (?, 1)",
                 (PROF_SOFTWARE,),
             ).lastrowid
-            db.execute(
+            version_id = db.execute(
                 "INSERT INTO logiciel_versions "
                 "(logiciel_id, numero_version, type_licence, gratuit_education, "
                 " url_download, commentaires) "
                 "VALUES (?, '9.9', 'Gratuit', 1, ?, ?)",
                 (logiciel_id, SECRET_PROF_URL, SECRET_PROF_COMMENT),
-            )
+            ).lastrowid
+            demande_id = db.execute(
+                "INSERT INTO demandes "
+                "(prof_token_id, logiciel_id, version_id, statut, precisions) "
+                "VALUES (?, ?, ?, 'Demandé', 'Demande historique')",
+                (prof_id, logiciel_id, version_id),
+            ).lastrowid
             db.commit()
             self.master_id = master_id
             self.snapshot_id = snapshot_id
             self.older_snapshot_id = older_snapshot_id
             self.prep_id = prep_id
             self.logiciel_id = logiciel_id
+            self.demande_id = demande_id
 
         self.anonymous = app.test_client()
         self.admin = app.test_client()
@@ -221,28 +228,34 @@ class ReadPrivacyTests(unittest.TestCase):
         )
 
     def test_anonyme_est_redirige_sur_les_lectures_sensibles(self):
-        exports = self._export_paths()
         for path in self._protected_paths():
             with self.subTest(path=path):
-                if path in exports:
-                    # En-tête vide explicite : le helper de test ne doit pas
-                    # ajouter de jeton pour vérifier le refus anonyme.
-                    response = self.anonymous.get(
-                        path,
-                        headers={
-                            "Accept": "application/json",
-                            "X-FabSuite-Access-Token": "",
-                        },
-                    )
-                    self.assertEqual(response.status_code, 403, path)
-                    self.assertEqual(
-                        response.get_json()["code"],
-                        "access_password_required",
-                    )
-                    continue
-                response = self.anonymous.get(path)
+                response = self.anonymous.get(
+                    path,
+                    headers={
+                        "Accept": "application/json",
+                        "X-FabSuite-Access-Token": "",
+                    },
+                )
                 self.assertEqual(response.status_code, 302, path)
-                self.assertTrue(response.headers["Location"].endswith("/admin/login"))
+                self.assertTrue(
+                    response.headers["Location"].endswith("/admin/login"), path
+                )
+
+    def test_anonyme_recoit_401_sur_les_api(self):
+        for path in (
+            "/api/software",
+            "/api/category-stats",
+            "/api/fabsuite/health",
+            "/api/fabsuite/status",
+        ):
+            with self.subTest(path=path):
+                response = self.anonymous.get(path)
+                self.assertEqual(response.status_code, 401, path)
+                self.assertEqual(
+                    response.get_json()["error"],
+                    "Authentification admin requise",
+                )
 
     def test_admin_accede_aux_lectures_sensibles(self):
         for client, label in ((self.admin, "admin"),):
@@ -252,19 +265,21 @@ class ReadPrivacyTests(unittest.TestCase):
 
     def test_note_de_licence_masquee_sur_master_public(self):
         public = self.anonymous.get(f"/master/{self.master_id}")
-        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.status_code, 302)
+        self.assertTrue(public.headers["Location"].endswith("/admin/login"))
         public_html = public.get_data(as_text=True)
-        self.assertIn("Firefox", public_html)
+        self.assertNotIn("Firefox", public_html)
         self.assertNotIn(SECRET_NOTE, public_html)
 
         staff_html = self.admin.get(f"/master/{self.master_id}").get_data(as_text=True)
+        self.assertIn("Firefox", staff_html)
         self.assertIn(SECRET_NOTE, staff_html)
 
     def test_notes_generales_masquees_sur_master_public(self):
-        public_html = self.anonymous.get(
-            f"/master/{self.master_id}"
-        ).get_data(as_text=True)
-        self.assertIn("PC-PRIV", public_html)
+        public = self.anonymous.get(f"/master/{self.master_id}")
+        self.assertEqual(public.status_code, 302)
+        public_html = public.get_data(as_text=True)
+        self.assertNotIn("PC-PRIV", public_html)
         self.assertNotIn(SECRET_MASTER_NOTE, public_html)
 
         for client, label in ((self.admin, "admin"),):
@@ -305,9 +320,9 @@ class ReadPrivacyTests(unittest.TestCase):
                     self.assertEqual(client.get(path).status_code, 200, path)
 
     def test_license_type_masque_sur_master_public(self):
-        public_html = self.anonymous.get(
-            f"/master/{self.master_id}"
-        ).get_data(as_text=True)
+        public = self.anonymous.get(f"/master/{self.master_id}")
+        self.assertEqual(public.status_code, 302)
+        self.assertNotIn(SECRET_NOTE, public.get_data(as_text=True))
         staff_html = self.admin.get(
             f"/master/{self.master_id}"
         ).get_data(as_text=True)
@@ -317,10 +332,7 @@ class ReadPrivacyTests(unittest.TestCase):
             self.assertIsNotNone(match)
             return json.loads(match.group(1))
 
-        public_flags = flags_from(public_html)
         staff_flags = flags_from(staff_html)
-        self.assertEqual(public_flags["Firefox"]["license_type"], "")
-        self.assertEqual(public_flags["Firefox"]["note"], "")
         self.assertEqual(staff_flags["Firefox"]["license_type"], "reseau")
         self.assertEqual(staff_flags["Firefox"]["note"], SECRET_NOTE)
 
@@ -328,11 +340,11 @@ class ReadPrivacyTests(unittest.TestCase):
         public = self.anonymous.get(
             f"/master/{self.master_id}/evolution"
         )
-        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.status_code, 302)
+        self.assertTrue(public.headers["Location"].endswith("/admin/login"))
         public_html = public.get_data(as_text=True)
-        # La comparaison logicielle reste visible pour tous.
-        self.assertIn("Firefox", public_html)
-        self.assertIn("7-Zip", public_html)
+        self.assertNotIn("Firefox", public_html)
+        self.assertNotIn("7-Zip", public_html)
         self.assertNotIn("Numero serie", public_html)
         self.assertNotIn("Avant (IP / MAC)", public_html)
         for secret in (
@@ -360,14 +372,22 @@ class ReadPrivacyTests(unittest.TestCase):
             self.assertIn(secret, staff_html)
 
     def test_api_compare_ne_divulgue_pas_reseau_ni_serie(self):
-        response = self.anonymous.post(
+        anonyme = self.anonymous.post(
+            "/api/compare",
+            json={"a": self.older_snapshot_id, "b": self.snapshot_id},
+        )
+        self.assertEqual(anonyme.status_code, 401)
+        self.assertEqual(
+            anonyme.get_json()["error"], "Authentification admin requise"
+        )
+
+        response = self.admin.post(
             "/api/compare",
             json={"a": self.older_snapshot_id, "b": self.snapshot_id},
         )
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         body = json.dumps(payload)
-        # La comparaison logicielle reste disponible.
         self.assertIn("Firefox", body)
         self.assertIn("7-Zip", body)
         self.assertNotIn("network", payload)
@@ -382,22 +402,51 @@ class ReadPrivacyTests(unittest.TestCase):
         ):
             self.assertNotIn(secret, body)
 
-    def test_portail_prof_ne_serialise_pas_url_ni_commentaires(self):
-        html = self.anonymous.get(f"/prof/{PROF_TOKEN}").get_data(as_text=True)
-        self.assertIn(PROF_SOFTWARE, html)
-        self.assertIn("9.9", html)
-        self.assertNotIn(SECRET_PROF_URL, html)
-        self.assertNotIn(SECRET_PROF_COMMENT, html)
+    def test_portail_prof_supprime_et_historique_conserve(self):
+        for client, label in ((self.anonymous, "anonyme"), (self.admin, "admin")):
+            for method, path in (
+                ("get", f"/prof/{PROF_TOKEN}"),
+                ("get", f"/prof/{PROF_TOKEN}/guide/{self.logiciel_id}"),
+                ("post", f"/api/prof/{PROF_TOKEN}/demandes"),
+            ):
+                with self.subTest(client=label, path=path):
+                    response = getattr(client, method)(path, json={})
+                    self.assertEqual(response.status_code, 404, path)
 
-    def test_portail_prof_accessible_sans_session_admin(self):
-        response = self.anonymous.get(f"/prof/{PROF_TOKEN}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(PROF_SOFTWARE, response.get_data(as_text=True))
+        with app.app_context():
+            db = get_db()
+            prof = db.execute(
+                "SELECT nom, token, actif FROM prof_tokens WHERE token = ?",
+                (PROF_TOKEN,),
+            ).fetchone()
+            self.assertIsNotNone(prof)
+            self.assertEqual(prof["nom"], "Prof Test")
+            version = db.execute(
+                "SELECT url_download, commentaires FROM logiciel_versions WHERE logiciel_id = ?",
+                (self.logiciel_id,),
+            ).fetchone()
+            self.assertEqual(version["url_download"], SECRET_PROF_URL)
+            self.assertEqual(version["commentaires"], SECRET_PROF_COMMENT)
+            self.assertIsNotNone(
+                db.execute(
+                    "SELECT id FROM demandes WHERE id = ?", (self.demande_id,)
+                ).fetchone()
+            )
 
-        guide = self.anonymous.get(
-            f"/prof/{PROF_TOKEN}/guide/{self.logiciel_id}"
-        )
-        self.assertEqual(guide.status_code, 200)
+        demandes = self.admin.get("/admin/demandes").get_data(as_text=True)
+        self.assertIn("Prof Test", demandes)
+        self.assertIn("Demande historique", demandes)
+        self.assertIn("lecture seule", demandes)
+        self.assertIn("Annuaire de FabHome", demandes)
+        self.assertNotIn("href=\"/admin/profs\"", demandes)
+
+        export = self.admin.get(
+            "/admin/export-pdf", query_string={"statut": "Demandé"}
+        ).get_data(as_text=True)
+        self.assertIn("Prof Test", export)
+        self.assertIn("Annuaire de FabHome", export)
+        self.assertNotIn(SECRET_PROF_URL, export)
+        self.assertNotIn(SECRET_PROF_COMMENT, export)
 
 
 if __name__ == "__main__":

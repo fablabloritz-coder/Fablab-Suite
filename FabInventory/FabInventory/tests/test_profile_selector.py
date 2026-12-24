@@ -59,19 +59,24 @@ class ProfileSelectorTests(unittest.TestCase):
         for cle in OIDC_VARS:
             os.environ.pop(cle, None)
 
-    def test_entete_seul_controle_hors_session(self):
-        html = self.client.get("/").get_data(as_text=True)
-        self.assertEqual(html.count('class="navbar-nav ms-auto fi-compte"'), 1)
+    def test_sans_session_redirection_et_page_de_connexion_sans_selecteur(self):
+        reponse = self.client.get("/")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertTrue(reponse.headers["Location"].endswith("/admin/login"))
+
+        html = self.client.get("/admin/login").get_data(as_text=True)
         self.assertNotIn("data-fs-profil", html)
-        self.assertIn("fi-btn-connexion", html)
-        self.assertIn('href="/admin/login"', html)
+        self.assertNotIn('class="navbar-nav ms-auto fi-compte"', html)
         self.assertNotIn("Quitter le poste", html)
 
-    def test_les_pages_publiques_ne_demandent_pas_de_connexion(self):
+    def test_les_pages_sans_session_renvoient_a_la_connexion(self):
         for chemin in ("/", "/roadmaps", "/search", "/compare"):
             with self.subTest(chemin=chemin):
                 reponse = self.client.get(chemin)
-                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(reponse.status_code, 302)
+                self.assertTrue(
+                    reponse.headers["Location"].endswith("/admin/login")
+                )
 
     def test_entete_connecte_avatar_et_nom(self):
         login_admin(self.client)

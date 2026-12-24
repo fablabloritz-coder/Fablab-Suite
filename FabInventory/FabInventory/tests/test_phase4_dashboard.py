@@ -10,7 +10,7 @@ _APP_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _APP_DIR not in _sys.path:
     _sys.path.insert(0, _APP_DIR)
 
-from tests.support import reset_temp_db
+from tests.support import login_admin, reset_temp_db
 
 _MODULE_TMP = _tempfile.mkdtemp(prefix="fabinventory-tests-")
 _os.environ["DB_PATH"] = _os.path.join(_MODULE_TMP, "test.db")
@@ -46,6 +46,7 @@ class Phase4CategoryDashboardTests(unittest.TestCase):
                 db.execute("INSERT INTO software_index (master_id, snapshot_id, software_name, software_version, software_editor, software_source, software_category) VALUES (?, ?, ?, ?, ?, ?, ?)",
                            (master_id, snapshot_id, name, version, editor, source, category))
             db.commit()
+        login_admin(self.client)
 
     def test_01_api_category_stats_endpoint(self):
         """Test: /api/category-stats endpoint returns category distribution"""

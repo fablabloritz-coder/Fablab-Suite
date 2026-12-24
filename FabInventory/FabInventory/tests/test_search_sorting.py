@@ -45,6 +45,8 @@ class SearchSortingRouteTests(unittest.TestCase):
         cls.app = fabinventory_app.app
         cls.app.config.update(TESTING=True)
         enable_auto_access(cls.app)
+        from tests.support import login_admin
+        cls._login_admin = staticmethod(login_admin)
 
     @classmethod
     def tearDownClass(cls):
@@ -53,6 +55,7 @@ class SearchSortingRouteTests(unittest.TestCase):
     def setUp(self):
         self.client = self.app.test_client()
         self._reset_db()
+        self._login_admin(self.client)
 
     def _reset_db(self):
         db = sqlite3.connect(os.environ["DB_PATH"])

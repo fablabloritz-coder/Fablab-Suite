@@ -147,7 +147,6 @@ class SessionPolicyTests(unittest.TestCase):
             "/admin/masters",
             "/admin/demandes",
             "/admin/logiciels",
-            "/admin/profs",
             "/admin/wiki",
             "/admin/settings",
             "/admin/journal",

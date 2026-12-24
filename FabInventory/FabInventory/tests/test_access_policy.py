@@ -127,11 +127,18 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
                     action_id = mapped
                 self.assertIsNotNone(politique.action(action_id))
                 utilisees.add(action_id)
+        # Actions heritees du catalogue partage qui n'ont plus de route dans
+        # FabInventory : la gestion des professeurs et le portail lie ont ete
+        # retires, sans toucher au catalogue partage commun aux cinq apps.
+        actions_heritees_sans_route = {
+            "fabinventory.request",
+            "fabinventory.admin.teacher_links",
+        }
         attendues = {
             item["id"]
             for item in politique.catalogue()
             if item["app"] == "fabinventory"
-        }
+        } - actions_heritees_sans_route
         self.assertEqual(utilisees, attendues)
 
     def test_action_cochee_refusee_puis_acceptee_et_session_conservee(self):
@@ -226,10 +233,9 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
                 anonyme_refus = anonyme.get(
                     url, headers={"Accept": "application/json"}
                 )
-                self.assertEqual(anonyme_refus.status_code, 403, anonyme_refus.data)
-                self.assertEqual(
-                    anonyme_refus.get_json()["code"],
-                    "access_password_required",
+                self.assertEqual(anonyme_refus.status_code, 302, anonyme_refus.data)
+                self.assertTrue(
+                    anonyme_refus.headers["Location"].endswith("/admin/login")
                 )
 
         # La page de recherche normale n'est pas un export.

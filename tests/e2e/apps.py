@@ -13,6 +13,7 @@ class AppSpec:
     protected_path: str
     protected_payload: dict
     protected_body: str = "form"  # "form", "json" ou "csrf"
+    anonymous_login_required: bool = False
     forced_path: str = "/admin/password"
     change_fields: tuple[str, str, str] = (
         "current_password",
@@ -71,7 +72,9 @@ SPECS = {
     "fabinventory": AppSpec(
         key="fabinventory",
         cwd="FabInventory/FabInventory",
-        public_pages=(("/", "FabInventory"),),
+        # Outil interne : aucune page publique, tout renvoie vers la connexion.
+        public_pages=(),
+        anonymous_login_required=True,
         admin_path="/admin/",
         admin_marker="Dashboard",
         protected_path="/admin/settings",
