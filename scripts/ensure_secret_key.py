@@ -101,6 +101,8 @@ def ensure_secret_key(
             output[-1] += newline
         output.append(assignment + newline)
 
+    # Écriture volontaire dans .env : la clé doit y être persistée pour Compose.
+    # codeql[py/clear-text-storage-sensitive-data]
     path.write_bytes("".join(output).encode("utf-8"))
     return key, True
 
@@ -130,8 +132,12 @@ def main() -> int:
 
     if not args.quiet:
         if created:
+            # N'affiche que le nom de la variable, jamais la clé.
+            # codeql[py/clear-text-logging-sensitive-data]
             print(f"[secret] {SECRET_ENV_VAR} généré dans {args.env_file}")
         else:
+            # N'affiche que le nom de la variable, jamais la clé.
+            # codeql[py/clear-text-logging-sensitive-data]
             print(f"[secret] {SECRET_ENV_VAR} déjà configuré, conservé")
     return 0
 
