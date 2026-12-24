@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — Imports de personnes fermés : FabTrack FT-1 (PR #518) et PretGo PT-3 (PR #519)
+
+**Fait**
+- FabTrack (`routes/api_consommations.py`, `routes/pages.py`, `templates/export.html`) : `classes`, `referents` et `preparateurs` retirés des gabarits, du sélecteur et de l'import CSV ; ces routes répondent `404` JSON avec un message clair et `annuaire_url`. L'écran `/export` affiche l'alerte « Les personnes viennent uniquement de l'Annuaire FabHome » et un bouton vers `/annuaire/ajouter`. Machines, matériaux, stock et missions inchangés ; exports et imports machines/matériaux conservés.
+- PretGo (`routes/personnes.py`, `templates/importer.html`, `admin_dashboard.html`, `admin_rentree.html`, `annuaire_sync.html`) : mode « ajouter » supprimé ; `/personnes/importer` devient un rapprochement CSV → Annuaire en lecture seule (trouvées, homonymes, absentes, incomplètes), avec renvoi vers `/annuaire/ajouter` et vers la correspondance. Aucune écriture base (personnes, prêts, réservations, journaux) ; un ancien POST `mode=ajouter` est refusé avec un message, sans création. Tables, colonnes et fichiers historiques conservés en lecture (`personnes`, `comptoir_personnes.json`, `personnes_import.py`, routes Pronote, correspondance FabTrack).
+- Tests : nouveau `Fabtrack/tests/test_import_personnes.py` (7 tests : refus gabarits/imports personnes sans création, entité inconnue, machines/matériaux inchangés, page `/export` et lien Annuaire) ; `PretGo/tests/test_personnes_import.py` réécrit (11 tests : zéro création/modification/désactivation locale, prêts/réservations avec `emprunteur_fiche_id` et `emprunteur_nom` intacts, homonymes, absente, Annuaire indisponible, fichier vide, nom incomplet, CSV virgule/majuscules) ; `test_annuaire_sync.py` et `test_liste_rouge.py` adaptés.
+- Docs : `Fabtrack/README.md`, `PretGo/README.md`, `docs/ANNUAIRE_SYNC_PRETGO.md`, `docs/ANNUAIRE-CHAMPS-LIES.md` ; `AUDIT-GLOBAL-SUITE.md` marque FT-1 « Corrigé (PR #518) » et PT-3 « Corrigé (PR #519) ». Captures avant/après clair/sombre : `docs/captures/2026-12-24-imports-personnes/` (10 images + README).
+
+**Vérifié**
+- `python -m ruff check Fabtrack PretGo` OK ; `test_import_personnes` 7/7 OK ; `test_personnes_import` 11/11 OK ; modules ciblés PretGo (`test_personnes_import`, `test_annuaire_sync`, `test_liste_rouge`, `test_pronote_desactive`) OK ; `release_notes_gen.py --check` OK pour FabTrack et PretGo.
+- Suites complètes : FabTrack 349 tests (1 échec préexistant `test_page_500.py::test_page_500_en_francais_sans_base`, 302 au lieu de 500 sous Windows) ; PretGo 583 tests (4 échecs préexistants : 3 tests de jeton inter-apps dans `test_correspondance_annuaire.py` et `test_erreur_500_sans_base.test_page_500_en_francais_sans_base`, 200 au lieu de 500). Aucun échec lié à ces changements.
+- Captures relues visuellement : `/export` FabTrack et `/personnes/importer` PretGo avant/après en clair et sombre ; résultat de rapprochement avec DUPONT trouvée et NOUVEAU absente + lien d'ajout.
+- CI des PR #518 et #519 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; PR fusionnées dans `beta` (`07a4d3b`, `f0036d7`).
+- Bêta `servlefchr` : `prepare` sur `f0036d7`, images FabTrack et PretGo reconstruites et conteneurs recréés ; cinq apps HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690 → `/admin/login` 302 → `/oidc/login` → Keycloak 200) ; cinq conteneurs `*-beta` healthy ; marqueurs FT-1/PT-3 présents dans les conteneurs ; `GET /api/template/classes` FabTrack → `404` JSON avec `annuaire_url` ; `/personnes/importer` PretGo → `302` vers la connexion. Rien sur `main`, stable non touchée.
+
+**Non vérifié**
+- Le parcours authentifié sur la bêta réelle (pas de session admin ouverte) : l'écran `/export` et le formulaire `/personnes/importer` avec un compte et un CSV réel sont couverts par les tests et captures locales, pas par une connexion sur la bêta.
+- La vérification visuelle de la bêta déployée elle-même (seuls les marqueurs dans les conteneurs et les réponses HTTP ont été contrôlés à distance).
+
+**Prochaine action** : se connecter en admin sur la bêta, ouvrir `/export` FabTrack et `/personnes/importer` PretGo pour confirmer visuellement les nouveaux écrans, puis traiter les constats suivants de `AUDIT-GLOBAL-SUITE.md`.
+
 ## 2026-12-24 — FabBoard : réglages réservés admin, affichage TV public (pièce 5, PR #516)
 
 **Fait**
