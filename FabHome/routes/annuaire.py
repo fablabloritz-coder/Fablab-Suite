@@ -10,6 +10,8 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+import re
+import secrets
 import sqlite3
 from functools import wraps
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -471,22 +473,51 @@ def compte_keycloak(human_id):
     return _redirect_annuaire(next_url, 'err', 'Action inconnue.')
 
 
+def _jeton_soumission():
+    """Jeton aléatoire court, stocké dans le formulaire d'ajout."""
+    return secrets.token_urlsafe(24)
+
+
 @bp.route('/annuaire/ajouter', methods=['GET', 'POST'])
 @admin_required
 def add():
     values = _form_values({})
     errors = []
+    token = _jeton_soumission()
     if request.method == 'POST':
         values = _form_values(request.form)
-        human_id, errors = annuaire.create_humain(values)
+        token = (request.form.get('_submission_token') or '').strip()
+        if not re.fullmatch(r'[A-Za-z0-9_-]{16,128}', token):
+            token = ''
+        deja_traitee = False
+        try:
+            if token:
+                human_id, errors, deja_traitee = (
+                    annuaire.create_humain_idempotent(values, token))
+            else:
+                human_id, errors = annuaire.create_humain(values)
+        except sqlite3.Error:
+            logger.exception("Annuaire : création de fiche impossible")
+            human_id = None
+            errors = [
+                "L'enregistrement de la fiche a échoué à cause d'une "
+                "erreur de base de données. Réessayez dans un instant."]
         if human_id:
+            if deja_traitee:
+                return redirect(url_for(
+                    'annuaire.detail', human_id=human_id,
+                    ok="Cette fiche a déjà été créée : aucune nouvelle "
+                       "fiche n'a été ajoutée."))
             return redirect(url_for('annuaire.detail', human_id=human_id,
                                     ok='Fiche créée dans l\'Annuaire.'))
+        if not token:
+            token = _jeton_soumission()
     return render_template(
         'annuaire_form.html',
         **_base_context(
             values=values,
             errors=errors,
+            submission_token=token,
             types=annuaire.list_types(),
             profils=annuaire.list_profils(),
             is_edit=False,
@@ -504,7 +535,14 @@ def edit(human_id):
     errors = []
     if request.method == 'POST':
         values = _form_values(request.form, human)
-        ok, errors = annuaire.update_humain(human_id, values)
+        try:
+            ok, errors = annuaire.update_humain(human_id, values)
+        except sqlite3.Error:
+            logger.exception("Annuaire : modification de fiche impossible")
+            ok = False
+            errors = [
+                "L'enregistrement de la fiche a échoué à cause d'une "
+                "erreur de base de données. Réessayez dans un instant."]
         if ok:
             return redirect(url_for('annuaire.detail', human_id=human_id,
                                     ok='Fiche modifiée.'))

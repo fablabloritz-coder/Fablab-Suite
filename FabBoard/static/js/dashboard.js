@@ -21,6 +21,8 @@ const ecranDe = (valeur) => (Number(valeur) === 2 ? 2 : 1);
 const FabBoardStore = {
     /** Données issues de /api/dashboard/data */
     data: null,
+    /** Vrai si le dernier chargement de /api/dashboard/data a echoue. */
+    dashboardError: false,
     /** Données par source : { sourceId: data } */
     sourceData: {},
     /** Données météo par ville : { ville: data } */
@@ -75,9 +77,19 @@ const FabBoardStore = {
         // 1) Données dashboard principales
         promises.push(
             fetch('/api/dashboard/data')
-                .then(r => r.json())
-                .then(d => { this.data = d; })
-                .catch(e => console.error('Store: erreur dashboard/data', e))
+                .then(r => {
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.json();
+                })
+                .then(d => {
+                    this.data = d;
+                    this.dashboardError = false;
+                    hideDataUnavailable();
+                })
+                .catch(e => {
+                    this.dashboardError = true;
+                    console.error('Store: erreur dashboard/data', e);
+                })
         );
 
         // 2) Données par source
@@ -117,6 +129,13 @@ const FabBoardStore = {
 
         // Notifier tous les widgets
         document.dispatchEvent(new CustomEvent('fabboard:refresh'));
+
+        if (this.dashboardError) {
+            showDataUnavailable();
+            // Les widgets qui restent sur « Chargement… » recoivent un etat
+            // d'erreur explicite (le bouton « Réessayer » reste disponible).
+            setTimeout(afficherErreurChargementWidgets, 0);
+        }
     },
 
     /** Raccourci : clé depuis data principale. */
@@ -437,6 +456,20 @@ function hideDataUnavailable() {
     if (box) box.hidden = true;
 }
 
+function afficherErreurChargementWidgets() {
+    if (!FabBoardStore.dashboardError || FabBoardStore.data) return;
+    document.querySelectorAll('.dashboard-widget').forEach(cellule => {
+        if (!cellule.querySelector('.spinner-border, .missions-chargement, .widget-empty--inline, .dep-vide, .pm-loading, .pt-loading, .pm-week, .pt-date')) return;
+        cellule.innerHTML = `
+            <div class="widget-error">
+                <i class="bi bi-exclamation-triangle" style="font-size: 2rem; color: #fbbf24;"></i>
+                <p><strong>Données indisponibles</strong></p>
+                <small>Impossible de charger les données du tableau de bord. Cliquez sur « Réessayer ».</small>
+            </div>
+        `;
+    });
+}
+
 async function retryDataUnavailable() {
     const bouton = document.getElementById('data-unavailable-retry');
     if (!bouton || bouton.disabled) return;
@@ -673,6 +706,9 @@ async function displayCurrentSlide() {
         );
     }
     await Promise.all(renderPromises);
+    if (FabBoardStore.dashboardError && !FabBoardStore.data) {
+        afficherErreurChargementWidgets();
+    }
     poserAmbiantsVerreHalo(container.querySelector('.dashboard-grid'));
     
     // Mettre à jour l'horloge immédiatement

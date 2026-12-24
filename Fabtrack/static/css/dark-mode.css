@@ -163,6 +163,10 @@
     border-bottom-color: #374151;
 }
 
+[data-bs-theme="dark"] .lookup-suggestion-empty {
+    color: #9ca3af;
+}
+
 [data-bs-theme="dark"] .lookup-suggestion-item:hover,
 [data-bs-theme="dark"] .lookup-suggestion-item.active {
     background: #16332A;

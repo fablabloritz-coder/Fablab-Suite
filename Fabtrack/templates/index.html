@@ -713,7 +713,12 @@ function renderReferentSuggestions() {
         .filter(choice => !selectedReferents.some(ref => ref.key === choice.key));
     const saisie = (input.value || '').trim();
     if (!matches.length && !(saisie && REGLE_REFERENTS.texte_libre)) {
-        hideLookupSuggestions('referent_suggestions');
+        if (saisie) {
+            box.innerHTML = '<div class="lookup-suggestion-empty">Aucun référent trouvé</div>';
+            box.style.display = 'block';
+        } else {
+            hideLookupSuggestions('referent_suggestions');
+        }
         return;
     }
 
@@ -1165,12 +1170,31 @@ function parseSurfaceValue(raw) {
 }
 
 /* ========== SUBMIT ========== */
+function setSubmitBusy(busy) {
+    ['submitBtn', 'submitAndNewBtn'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = Boolean(busy);
+    });
+}
+
 async function submitForm() {
-    await doSubmit(false);
+    if (document.getElementById('submitBtn')?.disabled) return;
+    setSubmitBusy(true);
+    try {
+        await doSubmit(false);
+    } finally {
+        setSubmitBusy(false);
+    }
 }
 
 async function submitAndNew() {
-    await doSubmit(true);
+    if (document.getElementById('submitAndNewBtn')?.disabled) return;
+    setSubmitBusy(true);
+    try {
+        await doSubmit(true);
+    } finally {
+        setSubmitBusy(false);
+    }
 }
 
 async function doSubmit(andNew) {
@@ -1306,6 +1330,10 @@ async function doSubmit(andNew) {
                 resetActions();
             } else {
                 resetForm();
+            }
+            // Un rechargement ou un retour ne doit pas ressaisir la saisie.
+            if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.clear === 'function') {
+                window.FabSuiteBrouillon.clear();
             }
             loadRecent();
         } else {
