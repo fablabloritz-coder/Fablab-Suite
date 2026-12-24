@@ -30,7 +30,7 @@ renvoient au fichier qui les porte.
 | Choix | Ce que voit la personne | Ce qu'il faut | État dans le code |
 |---|---|---|---|
 | **Compte administrateur local** | Une page de connexion par application. Départ `admin` / `1234`, mot de passe changé à la première connexion. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
-| **SSO (Keycloak ou autre fournisseur OIDC)** | Un bouton « Se connecter avec FabDesk ». Le formulaire local est masqué. | Un serveur d'identité, un client OIDC par application, un groupe administrateur. | Code présent dans les cinq applications ; le Compose ne transmet les variables qu'à quatre d'entre elles (voir §5). |
+| **SSO (Keycloak ou autre fournisseur OIDC)** | Un bouton « Se connecter avec FabDesk ». Le formulaire local est masqué. | Un serveur d'identité, un client OIDC par application, un groupe administrateur pour les apps qui l'utilisent (aucun groupe requis pour les cinq applications de la suite). | Code présent dans les cinq applications ; les composes transmettent les variables à chacune d'elles. |
 
 Deux précisions qui évitent les malentendus :
 
@@ -41,17 +41,22 @@ Deux précisions qui évitent les malentendus :
   n'importe laquelle des cinq applications — changement forcé de la première
   connexion comme changement volontaire — écrit le même mot de passe dans les
   cinq, puis relit les cinq comptes. Les sessions ouvertes sur les cinq
-  applications sont alors fermées. FabInventory est la seule application qui
-  sait créer plusieurs comptes locaux par personne, avec un rôle administrateur
-  ou technicien (`FabInventory/FabInventory/app.py`, page `/admin/comptes`) ;
-  ces comptes-là restent locaux. En mode SSO, le changement ne touche que le
+  applications sont alors fermées. En mode SSO, le changement ne touche que le
   compte de secours local de l'application où il est fait.
-- **Le SSO donne un compte par personne, avec un seul niveau.** Une identité
-  doit appartenir au groupe administrateur ; hors de ce groupe elle est
-  authentifiée puis refusée. Il n'existe pas de niveau « visiteur / staff /
-  admin » : seulement authentifié ou non (`docs/IDENTITY.md`). La seule
-  hiérarchie du produit est celle des comptes locaux de FabInventory
-  (administrateur, technicien).
+- **FabInventory n'a qu'un compte local, le compte admin partagé de la suite.**
+  Ce compte est reconnu administrateur sans fiche Annuaire ; Keycloak reste la
+  connexion des personnes. Les deux servent seulement à entrer dans le logiciel
+  et à accéder à ses fonctions : FabInventory ne crée pas de doublon de compte
+  admin local (`/admin/comptes/add` refuse la création) et la page `/admin/comptes`
+  explique ce choix. La table `admin_users` et le compte existant sont conservés ;
+  un éventuel compte local historique hors compte partagé reste gérable. Il n'y
+  a plus de rôle technicien (migration 18).
+- **Le SSO donne un compte par personne, avec un seul niveau.** Pour les cinq
+  applications de la suite, `FABSUITE_OIDC_ADMIN_GROUP` est vide : tout compte
+  du realm ouvre la session, sans groupe requis (voir `docs/IDENTITY.md`). Il
+  n'existe pas de niveau « visiteur / staff / admin » : seulement authentifié
+  ou non, et la seule hiérarchie locale Restante est le rôle unique `admin` de
+  FabInventory.
 
 ### Les trois états de connexion
 

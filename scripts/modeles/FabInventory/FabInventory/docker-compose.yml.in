@@ -29,6 +29,11 @@ services:
       - DB_PATH=/data/@@APP_DB_FILE_FABINVENTORY@@
       - UPLOAD_FOLDER=/data/uploads
       - PORT=@@APP_PORT_FABINVENTORY@@
+      # Annuaire : noms courants des demandes historiques (FI-1).
+      - FABHOME_URL=${FABHOME_URL:-}
+      - PRETGO_API_TOKEN=${PRETGO_API_TOKEN:-}
+    extra_hosts:
+      - "@@HOST_DOCKER_INTERNAL@@:@@HOST_GATEWAY@@"
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:

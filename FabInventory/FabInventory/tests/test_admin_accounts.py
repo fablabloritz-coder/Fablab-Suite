@@ -1,9 +1,10 @@
-"""Tests de la gestion des comptes : création, mot de passe, désactivation.
+"""Tests des comptes : compte admin partagé unique, secours, legacy.
 
-La page `/admin/comptes` est la seule page de comptes. Elle est réservée aux
-administrateurs et ne gère que des comptes administrateurs, jamais le compte
-connecté. La page de connexion reste inchangée : un compte désactivé est refusé
-comme un mauvais mot de passe.
+Le compte local de FabInventory est le compte admin partagé de la suite
+(`suite_admin_username`) : reconnu administrateur sans fiche Annuaire, il ne se
+réinitialise ni ne se désactive depuis `/admin/comptes`, et aucun autre compte
+local ne peut être créé. Keycloak reste la connexion des personnes. Un éventuel
+compte local historique hors compte partagé reste listé et gérable.
 """
 import os
 import sys
@@ -48,6 +49,19 @@ class AdminAccountsTests(unittest.TestCase):
                 "VALUES (?, ?, 'admin')",
                 (ADMIN_USER, generate_password_hash(ADMIN_PASSWORD)),
             )
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_admin_username', ?)",
+                (ADMIN_USER,),
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_credential_id', 'marqueur-commun')"
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('admin_password_is_default', '0')"
+            )
             db.commit()
         self.client = app.test_client()
 
@@ -65,17 +79,16 @@ class AdminAccountsTests(unittest.TestCase):
     def _logout(self):
         self.client.get("/admin/logout")
 
-    def _create(self, username="admin-1", password="admin-pass-2"):
-        response = self.client.post(
-            "/admin/comptes/add",
-            data={
-                "username": username,
-                "password": password,
-                "confirm_password": password,
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        return username
+    def _create_legacy(self, username="compte-legacy", password="legacy-pass",
+                       role="admin"):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role) "
+                "VALUES (?, ?, ?)",
+                (username, generate_password_hash(password), role),
+            )
+            db.commit()
 
     def _account(self, username):
         with app.app_context():
@@ -90,7 +103,7 @@ class AdminAccountsTests(unittest.TestCase):
 
     # ── compte de secours commun ─────────────────────────────────────────────
 
-    def test_compte_de_secours_avec_identifiant_personnalise(self):
+    def test_compte_partage_avec_identifiant_personnalise(self):
         with app.app_context():
             db = get_db()
             db.execute(
@@ -108,6 +121,7 @@ class AdminAccountsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(self._session().get("admin_logged_in"))
         self.assertEqual(self._session().get("admin_username"), "secours.fablab")
+        self.assertEqual(self.client.get("/admin/comptes").status_code, 200)
 
     def test_changement_local_efface_le_marqueur_suite(self):
         with app.test_request_context("/"):
@@ -135,59 +149,41 @@ class AdminAccountsTests(unittest.TestCase):
             ).fetchone()
             self.assertIsNone(marqueur)
 
-    # ── création ─────────────────────────────────────────────────────────────
+    # ── création : un seul compte local, le partagé ──────────────────────────
 
-    def test_admin_cree_un_administrateur_qui_peut_se_connecter(self):
+    def test_creation_locale_refusee_et_aucun_doublon(self):
         self._login_admin()
-        self._create()
-
-        account = self._account("admin-1")
-        self.assertEqual(account["role"], "admin")
-        self.assertEqual(account["is_active"], 1)
-
-        self._logout()
-        response = self._login("admin-1", "admin-pass-2")
-        self.assertEqual(response.headers["Location"], "/admin/")
-        self.assertTrue(self._session().get("admin_logged_in"))
-
-    def test_creation_refusee_si_champs_invalides(self):
-        self._login_admin()
-        for data in (
-            {"username": "", "password": "motdepasse", "confirm_password": "motdepasse"},
-            {"username": "admin-2", "password": "court", "confirm_password": "court"},
-            {"username": "admin-2", "password": "motdepasse", "confirm_password": "autre"},
-        ):
-            self.assertEqual(
-                self.client.post("/admin/comptes/add", data=data).status_code, 302
-            )
-        self.assertIsNone(self._account("admin-2"))
-
-        self._create("admin-3", "motdepasse")
-        self.client.post(
+        with app.app_context():
+            avant = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
+        response = self.client.post(
             "/admin/comptes/add",
             data={
-                "username": "admin-3",
-                "password": "motdepasse",
-                "confirm_password": "motdepasse",
+                "username": "admin-1",
+                "password": "admin-pass-2",
+                "confirm_password": "admin-pass-2",
             },
         )
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNone(self._account("admin-1"))
         with app.app_context():
-            self.assertEqual(
-                get_db().execute(
-                    "SELECT COUNT(*) AS c FROM admin_users WHERE username = 'admin-3'"
-                ).fetchone()["c"],
-                1,
-            )
+            apres = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
+        self.assertEqual(apres, avant)
+        body = self.client.get("/admin/comptes").get_data(as_text=True)
+        self.assertIn("Un seul compte local est autorisé", body)
+        self.assertNotIn("/admin/comptes/add", body)
 
-    # ── mot de passe ─────────────────────────────────────────────────────────
+    # ── mot de passe et désactivation d'un compte historique ─────────────────
 
-    def test_mot_de_passe_reinitialise(self):
+    def test_mot_de_passe_reinitialise_pour_un_compte_historique(self):
+        self._create_legacy("admin-1", "admin-pass-2")
         self._login_admin()
-        self._create()
         account = self._account("admin-1")
         endpoint = f"/admin/comptes/{account['id']}/password"
 
-        # Un mot de passe trop court est refusé et ne change rien.
         self.client.post(
             endpoint, data={"password": "court", "confirm_password": "court"}
         )
@@ -211,11 +207,9 @@ class AdminAccountsTests(unittest.TestCase):
             self._login("admin-1", "nouveau-pass").headers["Location"], "/admin/"
         )
 
-    # ── désactivation ────────────────────────────────────────────────────────
-
     def test_desactivation_bloque_la_connexion_puis_reactivation(self):
+        self._create_legacy("admin-1", "admin-pass-2")
         self._login_admin()
-        self._create()
         account = self._account("admin-1")
 
         response = self.client.post(f"/admin/comptes/{account['id']}/toggle")
@@ -234,17 +228,23 @@ class AdminAccountsTests(unittest.TestCase):
             self._login("admin-1", "admin-pass-2").headers["Location"], "/admin/"
         )
 
-    def test_admin_ne_se_desactive_pas_et_ne_se_reinitialise_pas_ici(self):
-        self._login_admin()
-        admin = self._account(ADMIN_USER)
+    def test_compte_partage_protege_meme_en_session_keycloak(self):
+        self._create_legacy()
+        shared = self._account(ADMIN_USER)
+        with self.client.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_role"] = "admin"
+            session["admin_username"] = "Alice Fablab"
+            session["oidc_sub"] = "utilisateur-1"
+            session["auth_epoch"] = 0
+            session["must_change_password"] = False
 
-        self.client.post(f"/admin/comptes/{admin['id']}/toggle")
+        self.client.post(f"/admin/comptes/{shared['id']}/toggle")
         self.client.post(
-            f"/admin/comptes/{admin['id']}/password",
+            f"/admin/comptes/{shared['id']}/password",
             data={"password": "pirate-pass", "confirm_password": "pirate-pass"},
         )
         self.assertEqual(self._account(ADMIN_USER)["is_active"], 1)
-        # Une action refusée n'écrit rien dans le journal non plus.
         with app.app_context():
             self.assertEqual(
                 get_db().execute("SELECT COUNT(*) AS c FROM audit_log").fetchone()["c"],
@@ -259,14 +259,7 @@ class AdminAccountsTests(unittest.TestCase):
 
     def test_compte_au_role_inconnu_refuse_puis_desactivable(self):
         """Un rôle inconnu ne connecte pas, mais reste gérable par un admin."""
-        with app.app_context():
-            db = get_db()
-            db.execute(
-                "INSERT INTO admin_users (username, password_hash, role) "
-                "VALUES (?, ?, '')",
-                ("compte-legacy", generate_password_hash("legacy-pass")),
-            )
-            db.commit()
+        self._create_legacy("compte-legacy", "legacy-pass", role="")
 
         self._logout()
         self.assertEqual(self._login("compte-legacy", "legacy-pass").status_code, 200)
@@ -300,23 +293,31 @@ class AdminAccountsTests(unittest.TestCase):
         )
         self.assertIsNone(self._account("compte-x"))
 
-    # ── page et journal ──────────────────────────────────────────────────────
+    # ── page, accès et journal ───────────────────────────────────────────────
 
-    def test_page_comptes_liste_les_administrateurs(self):
+    def test_admin_local_sans_fiche_annuaire_accede_aux_fonctions(self):
         self._login_admin()
-        self._create()
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/comptes").status_code, 200)
+
+    def test_page_comptes_explique_le_choix_et_liste_les_comptes(self):
+        self._create_legacy("admin-1")
+        self._login_admin()
 
         body = self.client.get("/admin/comptes").get_data(as_text=True)
         self.assertIn(ADMIN_USER, body)
         self.assertIn("admin-1", body)
+        self.assertIn("Compte partagé de la suite", body)
+        self.assertIn("Keycloak", body)
+        self.assertIn("sans fiche Annuaire", body)
         self.assertIn("Administrateur", body)
         self.assertNotIn("Technicien", body)
-        self.assertIn("Votre compte", body)
+        self.assertNotIn("/admin/comptes/add", body)
         self.assertIn("Désactiver", body)
 
     def test_actions_journalisees_sans_mot_de_passe(self):
+        self._create_legacy("admin-1", "admin-pass-2")
         self._login_admin()
-        self._create()
         account = self._account("admin-1")
         self.client.post(
             f"/admin/comptes/{account['id']}/password",
@@ -331,7 +332,7 @@ class AdminAccountsTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual(
             [row["action"] for row in rows],
-            ["account_create", "account_password", "account_toggle"],
+            ["account_password", "account_toggle"],
         )
         self.assertTrue(all(row["username"] == ADMIN_USER for row in rows))
         summaries = " ".join(row["summary"] for row in rows)

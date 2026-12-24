@@ -1,5 +1,16 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-12-24 (comptes harmonisés, FI-2).** Le compte admin local
+> de FabInventory est le compte admin partagé de la suite
+> (`suite_admin_username`) : reconnu administrateur sans fiche Annuaire, il ne
+> se réinitialise ni ne se désactive plus depuis `/admin/comptes`, même via une
+> session Keycloak. `/admin/comptes/add` refuse de créer un autre compte local
+> (pas de doublon admin) ; Keycloak reste la connexion des personnes. La table
+> `admin_users` et le compte existant sont conservés ; un éventuel compte
+> historique hors compte partagé reste listé et gérable. Les composes
+> transmettent `FABHOME_URL` et `PRETGO_API_TOKEN` à FabInventory (FI-1) et
+> `FABHOME_URL` à FabBoard (FB-2).
+
 > **Mise à jour 2026-12-04 (catalogue des logiciels découverts).** Chaque
 > import alimente `software_catalog` (migration 13), une ligne par nom
 > normalisé avec la dernière version, l'éditeur, la catégorie et les dates de
