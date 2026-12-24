@@ -135,8 +135,9 @@ _reset_favicon_cache()
 
 # ============================================================
 #  ADMINISTRATION
-#  Compte unique admin / 1234, changement de mot de passe impose a la
-#  premiere connexion. Le cookie est propre a FabHome.
+#  Connexion Keycloak par defaut ; compte local de secours regle par le
+#  lanceur ou suite_admin.py (1234 n'ouvre jamais une application sans
+#  changement). Le cookie est propre a FabHome.
 # ============================================================
 
 init_admin_auth(
