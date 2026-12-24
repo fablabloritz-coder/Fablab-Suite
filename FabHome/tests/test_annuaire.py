@@ -1401,6 +1401,44 @@ class AnnuaireTests(unittest.TestCase):
             set(a['section'] for a in actions),
             set(s[0] for s in self.annuaire.ACTION_SECTIONS))
 
+    def test_actions_historiques_fabinventory_retirees_mais_profils_existants_lisibles(self):
+        actions = {a['id'] for a in self.annuaire.catalogue_actions()}
+        self.assertNotIn('fabinventory.request', actions)
+        self.assertNotIn('fabinventory.admin.teacher_links', actions)
+        self.assertNotIn(
+            'fabinventory.request',
+            self.annuaire.get_profil('coordinateur')['droits'])
+        conn = self.models.get_db()
+        try:
+            conn.execute(
+                "INSERT INTO annuaire_profils_autorisations "
+                "(code, nom, description, systeme, ordre) "
+                "VALUES ('legacy', 'Ancien', '', 0, 99)")
+            conn.execute(
+                "INSERT INTO annuaire_profils_droits (profil_code, action) "
+                "VALUES ('legacy', 'fabinventory.request')")
+            conn.execute(
+                "INSERT INTO annuaire_profils_droits (profil_code, action) "
+                "VALUES ('legacy', 'annuaire.consulter')")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(
+            self.annuaire.get_profil('legacy')['droits'],
+            ['annuaire.consulter', 'fabinventory.request'])
+        code, error = self.annuaire.create_profil(
+            'Nouveau', '', ['annuaire.consulter', 'fabinventory.request'])
+        self.assertEqual(error, '')
+        self.assertEqual(
+            self.annuaire.get_profil(code)['droits'], ['annuaire.consulter'])
+        error = self.annuaire.update_profil(
+            'legacy', 'Ancien', '',
+            ['annuaire.consulter', 'fabinventory.request'])
+        self.assertEqual(error, '')
+        self.assertEqual(
+            self.annuaire.get_profil('legacy')['droits'],
+            ['annuaire.consulter', 'fabinventory.request'])
+
     def test_creation_edition_suppression_profil(self):
         code, error = self.annuaire.create_profil(
             'Bénévole', 'Aide ponctuelle', ['annuaire.consulter'])

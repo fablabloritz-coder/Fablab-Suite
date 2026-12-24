@@ -78,7 +78,6 @@ class CatalogueTests(unittest.TestCase):
             "pretgo.reset",
             "pretgo.demo",
             "fabinventory.admin.catalog",
-            "fabinventory.admin.teacher_links",
             "fabinventory.admin.space",
             "fabinventory.admin.trash",
             "fabinventory.admin.backup",

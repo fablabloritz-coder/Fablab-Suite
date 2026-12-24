@@ -78,9 +78,10 @@ deviennent gênants.
   `prof_tokens` et `demandes.prof_token_id` existantes sont conservées, sans
   aucune suppression : les demandes historiques, l'export PDF et le dashboard
   affichent le professeur en **lecture seule**, avec la mention « l'Annuaire de
-  FabHome fait foi ». Les actions héritées du catalogue d'accès partagé
-  `fabinventory.request` et `fabinventory.admin.teacher_links` restent dans le
-  catalogue commun mais ne sont plus branchées sur une route.
+  FabHome fait foi ». Les actions héritées `fabinventory.request` et
+  `fabinventory.admin.teacher_links` sont retirées des catalogues et des
+  profils par défaut ; les droits déjà enregistrés dans d'anciens profils
+  restent lisibles dans FabHome, sans être proposés aux nouveaux profils.
 - `/admin/reindex-software` est protégé et dispose d'un bouton avec confirmation.
 - Les entrées `/api/flag`, `/api/software`, `/api/compare` et les curseurs
   keyset sont validés ; les erreurs renvoient 400 au lieu d'un 500.

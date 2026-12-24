@@ -209,7 +209,7 @@ ACTIONS = (
     _action(
         "fabtrack.ref.manage",
         "fabtrack",
-        "Gérer les classes, référents, préparateurs, services, types d'activité, catégories",
+        "Gérer les classes, services, types d'activité, catégories et la correspondance Annuaire (référents et préparateurs en lecture seule)",
         LEVEL_CHECKED,
     ),
     _action(
@@ -321,7 +321,7 @@ ACTIONS = (
     _action(
         "pretgo.people.manage",
         "pretgo",
-        "Personnes (ajouter, modifier, supprimer, importer)",
+        "Correspondance Annuaire de PretGo (rapprocher, importer, relancer)",
         LEVEL_CHECKED,
     ),
     _action(
@@ -416,12 +416,6 @@ ACTIONS = (
         LEVEL_FREE,
     ),
     _action(
-        "fabinventory.request",
-        "fabinventory",
-        "Proposer une demande d'installation par le lien prof et l'annuler",
-        LEVEL_FREE,
-    ),
-    _action(
         "fabinventory.master.delete",
         "fabinventory",
         "Supprimer un master",
@@ -449,12 +443,6 @@ ACTIONS = (
         "fabinventory.admin.catalog",
         "fabinventory",
         "Catalogue des logiciels (ajouter, modifier, supprimer, versions, plugins, alias)",
-        LEVEL_LOCKED,
-    ),
-    _action(
-        "fabinventory.admin.teacher_links",
-        "fabinventory",
-        "Liens profs (ajouter, révoquer, réactiver, régénérer)",
         LEVEL_LOCKED,
     ),
     _action(

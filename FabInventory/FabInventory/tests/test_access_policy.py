@@ -74,13 +74,11 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
             "fabinventory.preparation": "free",
             "fabinventory.roadmap.edit": "free",
             "fabinventory.snapshot": "free",
-            "fabinventory.request": "free",
             "fabinventory.master.delete": "checked",
             "fabinventory.master.software.remove": "checked",
             "fabinventory.preparation.delete": "checked",
             "fabinventory.request.review": "checked",
             "fabinventory.admin.catalog": "locked",
-            "fabinventory.admin.teacher_links": "locked",
             "fabinventory.admin.space": "locked",
             "fabinventory.admin.trash": "locked",
             "fabinventory.admin.backup": "locked",
@@ -127,18 +125,17 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
                     action_id = mapped
                 self.assertIsNotNone(politique.action(action_id))
                 utilisees.add(action_id)
-        # Actions heritees du catalogue partage qui n'ont plus de route dans
-        # FabInventory : la gestion des professeurs et le portail lie ont ete
-        # retires, sans toucher au catalogue partage commun aux cinq apps.
-        actions_heritees_sans_route = {
-            "fabinventory.request",
-            "fabinventory.admin.teacher_links",
-        }
+        # Les actions historiques sans route ont ete retirees du catalogue
+        # partage : chaque action restante est branchee sur une route.
+        self.assertNotIn("fabinventory.request", {
+            item["id"] for item in politique.catalogue()})
+        self.assertNotIn("fabinventory.admin.teacher_links", {
+            item["id"] for item in politique.catalogue()})
         attendues = {
             item["id"]
             for item in politique.catalogue()
             if item["app"] == "fabinventory"
-        } - actions_heritees_sans_route
+        }
         self.assertEqual(utilisees, attendues)
 
     def test_action_cochee_refusee_puis_acceptee_et_session_conservee(self):
