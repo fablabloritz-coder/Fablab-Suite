@@ -2445,14 +2445,30 @@ CSV_TEMPLATES = {
                    'Exemple Machine;Impression 3D;1;Marque;300x300 mm;100W;Description;ajout\n'),
     'materiaux':  ('nom;unite;machines\n'
                    'Exemple Matériau;g;Creality CR10-S,Raise 3D Pro\n'),
-    'classes':    ('nom\n501\n502\nBTS CPRP\n'),
-    'referents':  ('nom;categorie\n'
-                   'M. Dupont;Professeur\nMme Martin;Agent technique\nEntreprise X;Demande extérieure\n'),
-    'preparateurs':('nom\nJean Martin\nMarie Curie\n'),
 }
+
+# Les personnes (classes, référents, préparateurs) viennent uniquement de
+# l'Annuaire FabHome. Ces entités restent reconnues pour renvoyer un refus
+# explicite aux anciens appels, sans jamais créer de fiche locale.
+PERSON_CSV_ENTITIES = ('classes', 'referents', 'preparateurs')
+
+
+def _refus_import_personnes():
+    return jsonify({
+        'success': False,
+        'error': (
+            "L'import CSV de personnes n'est plus disponible : l'Annuaire "
+            "FabHome est la seule source des personnes. Ajoutez ou modifiez "
+            "la fiche dans l'Annuaire."
+        ),
+        'annuaire_url': annuaire_personnes.url_ajout_fiche(),
+    }), 404
+
 
 @bp.route('/api/template/<entity>')
 def api_download_template(entity):
+    if entity in PERSON_CSV_ENTITIES:
+        return _refus_import_personnes()
     tpl = CSV_TEMPLATES.get(entity)
     if not tpl:
         return jsonify({'error':'Gabarit inconnu'}), 404
@@ -2465,7 +2481,11 @@ def api_download_template(entity):
 @bp.route('/api/import/<entity>', methods=['POST'])
 @admin_required
 def api_import_csv(entity):
-    """Import en masse depuis un fichier CSV."""
+    """Import en masse depuis un fichier CSV (machines et matériaux seulement)."""
+    if entity in PERSON_CSV_ENTITIES:
+        return _refus_import_personnes()
+    if entity not in CSV_TEMPLATES:
+        return jsonify({'success':False,'error':'Entité inconnue'}), 404
     if 'file' not in request.files:
         return jsonify({'success':False,'error':'Aucun fichier'}), 400
     f = request.files['file']
@@ -2494,19 +2514,6 @@ def api_import_csv(entity):
                 elif entity == 'materiaux':
                     db.execute('INSERT OR IGNORE INTO materiaux (nom,unite) VALUES (?,?)',
                                (row['nom'].strip(), row.get('unite','').strip()))
-
-                elif entity == 'classes':
-                    db.execute('INSERT OR IGNORE INTO classes (nom) VALUES (?)', (row['nom'].strip(),))
-
-                elif entity == 'referents':
-                    cat = row.get('categorie','Professeur').strip() or 'Professeur'
-                    db.execute('INSERT OR IGNORE INTO referents (nom,categorie) VALUES (?,?)',
-                               (row['nom'].strip(), cat))
-
-                elif entity == 'preparateurs':
-                    db.execute('INSERT OR IGNORE INTO preparateurs (nom) VALUES (?)', (row['nom'].strip(),))
-                else:
-                    return jsonify({'success':False,'error':'Entité inconnue'}), 400
 
                 imported += 1
             except Exception as e:
