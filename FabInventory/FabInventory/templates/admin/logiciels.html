@@ -59,6 +59,7 @@
                       {% if v.gratuit_education %}<i class="bi bi-mortarboard-fill text-success ms-1" title="Gratuit éducation"></i>{% endif %}
                     </span>
                     <form method="POST" action="/admin/logiciels/{{ l.id }}/versions/{{ v.id }}/delete" class="ms-2">
+                      <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
                       <button type="submit" class="btn btn-link text-danger btn-sm p-0" onclick="return confirm('Supprimer cette version ?')">
                         <i class="bi bi-x"></i>
                       </button>
@@ -91,6 +92,7 @@
                       {% if p.optionnel %}<span class="text-muted">(opt.)</span>{% endif %}
                     </span>
                     <form method="POST" action="/admin/logiciels/{{ l.id }}/plugins/{{ p.id }}/delete" class="ms-2">
+                      <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
                       <button type="submit" class="btn btn-link text-danger btn-sm p-0" onclick="return confirm('Supprimer ce plugin ?')">
                         <i class="bi bi-x"></i>
                       </button>
@@ -117,6 +119,7 @@
               <form method="POST" action="/admin/logiciels/{{ l.id }}/delete"
                     data-confirm="Supprimer définitivement {{ l.nom }} et toutes ses demandes ?"
                     onsubmit="return confirm(this.dataset.confirm)">
+                <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
                 <button type="submit" class="btn btn-outline-danger btn-sm w-100">
                   <i class="bi bi-trash me-1"></i>Supprimer
                 </button>
@@ -142,6 +145,7 @@
               <div class="badge bg-white text-dark border d-inline-flex align-items-center gap-1">
                 {{ a.alias_nom }}
                 <form method="POST" action="/admin/logiciels/{{ l.id }}/aliases/{{ a.id }}/delete" class="d-inline">
+                  <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
                   <button type="submit" class="btn btn-link text-danger p-0 lh-1"
                           title="Supprimer cet alias" aria-label="Supprimer l'alias {{ a.alias_nom }}">
                     <i class="bi bi-x"></i>
@@ -152,6 +156,7 @@
             </div>
             {% endif %}
             <form method="POST" action="/admin/logiciels/{{ l.id }}/aliases/add" class="d-flex gap-2">
+              <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
               <input type="text" name="alias_nom" class="form-control form-control-sm"
                      placeholder="ex: Microsoft Office LTSC 2021" required>
               <button type="submit" class="btn btn-outline-primary btn-sm">Ajouter</button>
@@ -166,6 +171,7 @@
   <div class="modal fade" id="modalEdit{{ l.id }}" tabindex="-1">
     <div class="modal-dialog">
       <form method="POST" action="/admin/logiciels/{{ l.id }}/edit" class="modal-content">
+        <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
         <div class="modal-header"><h5 class="modal-title">Modifier « {{ l.nom }} »</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <div class="mb-3">
@@ -220,6 +226,7 @@
   <div class="modal fade" id="modalVersion{{ l.id }}" tabindex="-1">
     <div class="modal-dialog">
       <form method="POST" action="/admin/logiciels/{{ l.id }}/versions/add" class="modal-content">
+        <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
         <div class="modal-header"><h5 class="modal-title">Ajouter une version — {{ l.nom }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <div class="mb-3">
@@ -255,6 +262,7 @@
   <div class="modal fade" id="modalPlugin{{ l.id }}" tabindex="-1">
     <div class="modal-dialog">
       <form method="POST" action="/admin/logiciels/{{ l.id }}/plugins/add" class="modal-content">
+        <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
         <div class="modal-header"><h5 class="modal-title">Ajouter un plugin — {{ l.nom }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <div class="mb-3">
@@ -286,6 +294,7 @@
 <div class="modal fade" id="modalAjout" tabindex="-1">
   <div class="modal-dialog">
     <form method="POST" action="/admin/logiciels/add" class="modal-content">
+      <input type="hidden" name="_submission_token" value="{{ jeton_soumission() }}">
       <div class="modal-header"><h5 class="modal-title">Ajouter un logiciel</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <div class="mb-3">
@@ -332,4 +341,59 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function activerBoutons(actif) {
+    document.querySelectorAll('form[method="POST"]').forEach(function (form) {
+      form.querySelectorAll('button[type="submit"]').forEach(function (bouton) {
+        bouton.disabled = !actif;
+        if (actif) {
+          bouton.removeAttribute('aria-busy');
+        } else {
+          bouton.setAttribute('aria-busy', 'true');
+        }
+      });
+    });
+  }
+  function brancher() {
+    // Ecoute apres le socle d'acces (acces.js est charge en defer) : si le
+    // socle intercepte le premier envoi pour demander le mot de passe, il a
+    // deja appele preventDefault et on ne desactive pas le bouton avant son
+    // renvoi via requestSubmit.
+    document.addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+      if (event.defaultPrevented) return;
+      if (form.dataset.submitting === '1') {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.submitting = '1';
+      window.setTimeout(function () {
+        form.querySelectorAll('button[type="submit"]').forEach(function (bouton) {
+          bouton.disabled = true;
+          bouton.setAttribute('aria-busy', 'true');
+        });
+      }, 0);
+    }, false);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', brancher);
+  } else {
+    brancher();
+  }
+  // Retour arriere : le navigateur peut restaurer la page depuis son cache.
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('form[method="POST"]').forEach(function (form) {
+      delete form.dataset.submitting;
+      delete form.dataset.fsAccesEnvoi;
+    });
+    activerBoutons(true);
+  });
+})();
+</script>
 {% endblock %}
