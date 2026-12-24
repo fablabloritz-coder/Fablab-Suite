@@ -572,6 +572,13 @@ class AnnuaireChampsContractTests(unittest.TestCase):
                 self.assertFalse(regles["pretgo.emprunteur"]["choix_multiple"])
                 self.assertEqual(regles["pretgo.comptoir_personne"]["source"],
                                  {"mode": "profils", "valeurs": ["administrateur"]})
+                self.assertEqual(
+                    regles["pretgo.liste_rouge.personne"]["source"],
+                    {"mode": "tout", "valeurs": []})
+                self.assertFalse(
+                    regles["pretgo.liste_rouge.personne"]["choix_multiple"])
+                self.assertFalse(
+                    regles["pretgo.liste_rouge.personne"]["texte_libre"])
                 self.assertFalse(
                     regles["fabtrack.preparateur_principal"]["modifiable"])
                 self.assertFalse(regles["fabtrack.je_suis"]["modifiable"])

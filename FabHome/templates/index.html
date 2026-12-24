@@ -13,10 +13,10 @@
 
 <!-- ═══ HEADER SYSTÈME ═══ -->
 <header class="system-header">
-    <!-- Profil + Logo -->
+    <!-- Ambiance + Logo -->
     <div class="system-header-left">
         <div class="header-profile" id="profileSelector">
-            <button class="header-profile-btn" id="currentProfileBtn" title="Changer de profil">
+            <button class="header-profile-btn" id="currentProfileBtn" title="Changer d'ambiance">
                 <span class="profile-icon">{{ current_profile.icon if current_profile else '👤' }}</span>
                 <span class="profile-name">{{ current_profile.name if current_profile else 'Principal' }}</span>
                 <i class="bi bi-chevron-down"></i>
@@ -36,11 +36,11 @@
                 <hr style="margin: 8px 0; border-color: rgba(255,255,255,0.1);">
                 <div class="profile-item profile-add" data-action="add-profile">
                     <i class="bi bi-plus-circle"></i>
-                    <span>Nouveau profil</span>
+                    <span>Nouvelle ambiance</span>
                 </div>
                 <div class="profile-item profile-manage" data-action="manage-profiles">
                     <i class="bi bi-gear"></i>
-                    <span>Gérer les profils</span>
+                    <span>Gérer les ambiances</span>
                 </div>
             </div>
         </div>

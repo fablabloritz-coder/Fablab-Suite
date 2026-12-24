@@ -106,6 +106,11 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   `/personnes/importer` ne crée plus de personne locale : il rapproche le
   fichier de l'Annuaire en lecture seule et renvoie les absents vers
   `/annuaire/ajouter`.
+- Le champ `pretgo.liste_rouge.personne` est déclaré dans ce tableau (tout
+  l'Annuaire, choix simple, texte libre non, modifiable) pour que la liste
+  rouge de PretGo passe par l'Annuaire et sorte du tableau local. La bascule
+  de l'écran et des routes PretGo vers cette clé est prévue dans la mission
+  PretGo suivante ; cette mission ne livre que la clé et le contrat partagé.
 
 - Les écrans de réglages FabTrack **Référents** et **Préparateurs**
   (`/parametres`) sont maintenant des consultations de l'existant : les
@@ -139,6 +144,7 @@ PretGo, FabBoard et FabInventory/FabInventory, contrôlée par
 | `fabtrack.preparateur_supplementaire` | FabTrack | Tout l'Annuaire | Multiple | Non | Oui |
 | `pretgo.emprunteur` | PretGo | Tout l'Annuaire | Simple | Non | Oui |
 | `pretgo.comptoir_personne` | PretGo | Profil : Administrateur (`administrateur`) | Simple | Non | Oui |
+| `pretgo.liste_rouge.personne` | PretGo | Tout l'Annuaire | Simple | Non | Oui |
 | `fabtrack.preparateur_principal` | FabTrack | Type : Préparateur (`preparateur`) | Simple | Non | Non (lecture seule) |
 | `fabtrack.je_suis` | FabTrack | Type : Préparateur (`preparateur`) | Simple | Non | Non (lecture seule) |
 

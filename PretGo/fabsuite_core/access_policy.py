@@ -510,7 +510,7 @@ ACTIONS = (
     _action(
         "fabhome.profile.display",
         "fabhome",
-        "Changer de profil d'affichage",
+        "Changer d'ambiance",
         LEVEL_FREE,
     ),
     _action("fabhome.theme", "fabhome", "Choisir le thème", LEVEL_FREE),

@@ -89,6 +89,7 @@ class AnnuaireChampsTests(unittest.TestCase):
                 "fabtrack.preparateur_supplementaire",
                 "pretgo.emprunteur",
                 "pretgo.comptoir_personne",
+                "pretgo.liste_rouge.personne",
                 "fabtrack.preparateur_principal",
                 "fabtrack.je_suis",
             },
@@ -117,6 +118,14 @@ class AnnuaireChampsTests(unittest.TestCase):
             "mode": "profils", "valeurs": ["administrateur"]})
         self.assertFalse(comptoir["choix_multiple"])
         self.assertFalse(comptoir["texte_libre"])
+
+        liste_rouge = regles["pretgo.liste_rouge.personne"]
+        self.assertEqual(liste_rouge["app"], "pretgo")
+        self.assertEqual(liste_rouge["source"], {
+            "mode": "tout", "valeurs": []})
+        self.assertFalse(liste_rouge["choix_multiple"])
+        self.assertFalse(liste_rouge["texte_libre"])
+        self.assertTrue(liste_rouge["modifiable"])
 
         # Les autres champs connus sont listés en lecture seule.
         for cle in ("fabtrack.preparateur_principal", "fabtrack.je_suis"):
@@ -180,6 +189,8 @@ class AnnuaireChampsTests(unittest.TestCase):
         self.assertIn("Tout l&#39;Annuaire · Choix multiple · Texte libre : non", html)
         self.assertIn("Type : Enseignant · Choix multiple · Texte libre : non", html)
         self.assertIn("Profil : Administrateur · Choix simple · Texte libre : non", html)
+        self.assertIn("pretgo.liste_rouge.personne", html)
+        self.assertIn('data-champ="pretgo.liste_rouge.personne"', html)
         self.assertIn("Lecture seule", html)
         self.assertIn('data-champ="fabtrack.preparateur_supplementaire"', html)
 
@@ -269,6 +280,10 @@ class AnnuaireChampsTests(unittest.TestCase):
             self.assertEqual(
                 regles["pretgo.comptoir_personne"]["source"],
                 {"mode": "profils", "valeurs": ["administrateur"]},
+            )
+            self.assertEqual(
+                regles["pretgo.liste_rouge.personne"]["source"],
+                {"mode": "tout", "valeurs": []},
             )
             for regle in data["champs"]:
                 self.assertEqual(
