@@ -1025,103 +1025,19 @@ def admin_generer_demo():
     #  1. LECTURE DYNAMIQUE DES CATÉGORIES EXISTANTES
     # ══════════════════════════════════════════════════════════
 
-    # ── Catégories de personnes ──
-    cats_personnes = conn.execute(
-        'SELECT cle, libelle FROM categories_personnes WHERE actif = 1 ORDER BY ordre'
-    ).fetchall()
-    cats_personnes_cles = [c['cle'] for c in cats_personnes]
-
     # ── Catégories de matériel (avec préfixes) ──
     cats_materiel = conn.execute(
         'SELECT id, nom, prefixe_inventaire FROM categories_materiel ORDER BY nom'
     ).fetchall()
 
-    if not cats_personnes_cles:
-        flash("Aucune catégorie de personnes active. Créez-en au moins une avant de générer la démo.", 'warning')
-        return redirect(url_for('admin.admin_dashboard'))
     if not cats_materiel:
         flash("Aucune catégorie de matériel. Créez-en au moins une avant de générer la démo.", 'warning')
         return redirect(url_for('admin.admin_dashboard'))
 
     # ══════════════════════════════════════════════════════════
-    #  2. PERSONNES DE DÉMONSTRATION (dynamique)
+    #  2. PERSONNES : la démo n'en crée plus (l'Annuaire fait foi)
     # ══════════════════════════════════════════════════════════
-
-    # Banque de noms réutilisable
-    noms_banque = [
-        ('Martin', 'Lucas'), ('Dubois', 'Emma'), ('Bernard', 'Léo'),
-        ('Petit', 'Chloé'), ('Robert', 'Nathan'), ('Richard', 'Jade'),
-        ('Moreau', 'Hugo'), ('Simon', 'Manon'), ('Laurent', 'Thomas'),
-        ('Leroy', 'Camille'), ('Roux', 'Enzo'), ('David', 'Léa'),
-        ('Bertrand', 'Mathis'), ('Morel', 'Sarah'), ('Dupont', 'Marie'),
-        ('Lefebvre', 'Pierre'), ('Garcia', 'Sophie'), ('Fournier', 'Jean'),
-        ('Girard', 'François'), ('Bonnet', 'Catherine'), ('Mercier', 'Julie'),
-        ('Boyer', 'Antoine'), ('Blanc', 'Clara'), ('Guérin', 'Maxime'),
-        ('Faure', 'Alice'), ('Rousseau', 'Arthur'), ('Fontaine', 'Inès'),
-        ('Chevalier', 'Raphaël'), ('Robin', 'Louise'), ('Masson', 'Gabriel'),
-    ]
-    classes_demo = [
-        '2nde 1', '2nde 3', '2nde 5', '1ère STI2D', '1ère G1', '1ère G2',
-        'Tle S1', 'Tle S2', 'Tle STMG', 'Tle L', 'BTS SIO 1', 'BTS SIO 2',
-    ]
-
-    # Données spécifiques par clé de catégorie connue (avec classe ou non)
-    cats_avec_classe = {'eleve', 'etudiant', 'stagiaire', 'apprenti'}
-
-    # Répartition : première catégorie = 50 %, les autres se partagent le reste
-    nb_total_personnes = min(len(noms_banque), 24)
-    nb_par_cat = {}
-    if len(cats_personnes_cles) == 1:
-        nb_par_cat[cats_personnes_cles[0]] = nb_total_personnes
-    else:
-        nb_premiere = max(4, nb_total_personnes // 2)
-        reste = nb_total_personnes - nb_premiere
-        nb_par_cat[cats_personnes_cles[0]] = nb_premiere
-        nb_autres = max(1, len(cats_personnes_cles) - 1)
-        par_autre = max(2, reste // nb_autres)
-        for cle in cats_personnes_cles[1:]:
-            nb_par_cat[cle] = par_autre
-
-    idx_nom = 0
     personnes_ids = []
-    for cle in cats_personnes_cles:
-        nb = nb_par_cat.get(cle, 2)
-        a_classe = cle in cats_avec_classe
-        for i in range(nb):
-            if idx_nom >= len(noms_banque):
-                break
-            nom, prenom = noms_banque[idx_nom]
-            classe = random.choice(classes_demo) if a_classe else ''
-            # Email fictif pour ~60 % des personnes (plus réaliste)
-            if random.random() < 0.6:
-                domaines = ['ecole.fr', 'lycee-exemple.fr', 'college-demo.net', 'etablissement.edu']
-                email_base = f'{prenom.lower()}.{nom.lower()}'.replace('é', 'e').replace('è', 'e').replace('ë', 'e').replace('ê', 'e').replace('à', 'a').replace('ç', 'c').replace('ï', 'i').replace('î', 'i').replace('ô', 'o').replace('ü', 'u').replace('û', 'u')
-                email = f'{email_base}@{random.choice(domaines)}'
-            else:
-                email = ''
-            try:
-                cursor = conn.execute(
-                    'INSERT INTO personnes (nom, prenom, categorie, classe, email, actif) VALUES (?, ?, ?, ?, ?, 1)',
-                    (nom, prenom, cle, classe, email)
-                )
-                personnes_ids.append(cursor.lastrowid)
-            except Exception:
-                personnes_ids.append(None)
-            idx_nom += 1
-
-    # Quelques personnes inactives (simulation rentrée / départs)
-    personnes_inactives = [
-        ('ANCIEN', 'Paul', cats_personnes_cles[0], '3A', ''),
-        ('PARTIE', 'Lucie', cats_personnes_cles[0], '2nde 3', ''),
-    ]
-    for nom, prenom, cat, classe, email in personnes_inactives:
-        try:
-            conn.execute(
-                'INSERT INTO personnes (nom, prenom, categorie, classe, email, actif) VALUES (?, ?, ?, ?, ?, 0)',
-                (nom, prenom, cat, classe, email)
-            )
-        except Exception:
-            pass
 
     # ══════════════════════════════════════════════════════════
     #  2b. LIEUX DE DÉMONSTRATION
@@ -1409,12 +1325,11 @@ def admin_generer_demo():
 
     conn.commit()
 
-    nb_pers = len([p for p in personnes_ids if p is not None])
     nb_mat = len([m for m in materiels_ids if m is not None])
     nb_lieux = conn.execute('SELECT COUNT(*) FROM lieux WHERE actif = 1').fetchone()[0]
     _audit.info('DEMO_GENERATED depuis %s', request.remote_addr)
-    flash(f'Base de démonstration générée : {nb_pers} personnes, {nb_mat} matériels, '
-          f'{nb_lieux} lieux et des prêts de test.', 'success')
+    flash(f'Base de démonstration générée : {nb_mat} matériels et '
+          f'{nb_lieux} lieux (aucune personne locale créée).', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
 

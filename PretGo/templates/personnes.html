@@ -105,14 +105,14 @@
                     {% for p in personnes %}
                     <tr>
                         <td>
-                            <strong>{{ p.nom }}</strong>
+                            <strong>{{ p.nom_affiche }}</strong>
                             {% if p.liste_rouge %}
                             <span class="badge bg-danger ms-1" title="Cette personne est sur liste rouge">
                                 <i class="bi bi-exclamation-triangle-fill"></i> Liste rouge
                             </span>
                             {% endif %}
                         </td>
-                        <td>{{ p.prenom }}</td>
+                        <td>{{ p.prenom_affiche }}</td>
                         <td><span class="cat-badge" style="{{ p.categorie | style_categorie }}">{{ p.categorie | label_categorie }}</span></td>
                         <td>{{ p.classe or '—' }}</td>
                         <td class="text-nowrap">
