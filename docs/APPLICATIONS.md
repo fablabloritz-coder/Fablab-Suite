@@ -16,7 +16,7 @@ Cas d'usage:
 - ouvrir rapidement chaque application
 - superviser les alertes consolidées
 
-## Fabtrack (production et atelier)
+## FabTrack (production et atelier)
 
 Rôle:
 - suivi des machines et disponibilités
@@ -53,7 +53,7 @@ Cas d'usage:
 
 Rôle:
 - afficher les informations de la suite sur écran (dashboard)
-- consommer les données de Fabtrack/PretGo en lecture
+- consommer les données de FabTrack/PretGo en lecture
 - afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote (widgets masqués par défaut tant que `FABSUITE_PRONOTE_ENABLED` n'est pas activé ; le Menu de la semaine demande aussi `FABSUITE_MENU_SEMAINE_ENABLED=1`)
 - présenter des widgets dynamiques et des slides
 
@@ -99,7 +99,7 @@ Les cinq applications partagent le même contrat d'administration :
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
 - l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres, sauf FabInventory, outil interne dont toutes les pages et API demandent une session admin.
 
-Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) sans seed automatique et avec un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe. **Son compte admin local est le compte admin partagé de la suite** (`suite_admin_username`), reconnu administrateur sans fiche Annuaire ; **Keycloak reste la connexion** des personnes. Les deux servent seulement à entrer dans le logiciel et à accéder à ses fonctions : la page `/admin/comptes` explique ce choix, `/admin/comptes/add` refuse de créer un doublon de compte local, et le compte partagé n'est ni réinitialisé ni désactivé depuis cette page. La table `admin_users` et le compte existant sont conservés ; un éventuel compte local historique hors compte partagé reste listé et gérable.
+Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, FabTrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) sans seed automatique et avec un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe. **Son compte admin local est le compte admin partagé de la suite** (`suite_admin_username`), reconnu administrateur sans fiche Annuaire ; **Keycloak reste la connexion** des personnes. Les deux servent seulement à entrer dans le logiciel et à accéder à ses fonctions : la page `/admin/comptes` explique ce choix, `/admin/comptes/add` refuse de créer un doublon de compte local, et le compte partagé n'est ni réinitialisé ni désactivé depuis cette page. La table `admin_users` et le compte existant sont conservés ; un éventuel compte local historique hors compte partagé reste listé et gérable.
 
 ### Règle de synchronisation de `fabsuite_core`
 
@@ -132,7 +132,7 @@ Le script `scripts/sync_fabsuite_core.py` automatise ce contrôle et cette recop
 
 Au dernier contrôle (2026-12-22), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.1.0` partout.
 
-Récupération : supprimer `data/admin_auth.json` dans l'application concernée. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
+Récupération : ne pas supprimer `data/admin_auth.json` (cela retire le secours local de l'application). Utiliser `python3 suite_admin.py auth reset --app <application> --generate --yes`, ou régler le compte de secours dans le lanceur. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
 
 ## Communication inter-apps
 
@@ -148,7 +148,7 @@ Endpoints FabSuite standard:
 ## Ports par défaut
 
 - FabHome: 3001 (container 3000)
-- Fabtrack: 5555
+- FabTrack : 5555
 - PretGo: 5000
 - FabBoard: 5580
 - FabInventory: 5590

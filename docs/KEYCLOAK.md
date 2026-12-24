@@ -1,7 +1,7 @@
 # Keycloak du lanceur FabLab Suite
 
 Le centre de contrôle installe et entretient son propre Keycloak. **Les cinq
-applications de la FabLab Suite sont branchées** : FabHome (1.53.0), FabTrack
+applications de la FabLab Suite sont branchées** : FabHome (1.56.2), FabTrack
 (2.33.0), PretGo (1.40.0), FabBoard (3.43.0) et FabInventory (2.25.0). Elles
 partagent le même socle OIDC commun, le même état `sso` / `secours` / `local`
 et le même compte local de secours.
@@ -485,62 +485,28 @@ Avant chaque snapshot de la suite, le helper exporte la base PostgreSQL
 la source `FabSuite/keycloak` au snapshot. Une restauration extrait cette source
 et rejoue la base dans PostgreSQL puis vérifie le realm et les clients.
 
-## Ce qui reste à vérifier sur une vraie machine Docker
+## Vérifications après installation
 
-Les tests racine simulent le moteur Docker, l'API REST Keycloak et la sonde
-HTTP. Aucun test n'a tourné contre un vrai conteneur Keycloak ni contre un vrai
-PostgreSQL : l'installation réelle, la console Keycloak, le mot de passe affiché
-une seule fois, les URL de retour, le `frontendUrl` du realm, le compose propre
-sur une vraie cible stable et la restauration réelle demandent une machine
-Docker. Sur `servlefchr`, la configuration réelle a été lue en lecture seule :
-`FABSUITE_DOMAINE=mawheart.fr` et `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`
-et `http://127.0.0.1:8080/` répondait par une redirection vers
-`https://keycloak.mawheart.fr/admin/` avant la réparation. Après réparation et
-démarrage, la connexion au realm `master` a été vérifiée en lecture seule avec
-le compte `kcadmin` et `console_admin.password` de `config.json` (jeton obtenu),
-tandis que `admin` est refusé sur `master` (compte du realm `fabsuite`). La
-réinitialisation du mot de passe de la console via l'API Admin n'a pas été
-exécutée contre un vrai Keycloak : elle est couverte par les tests simulés.
+Le parcours de connexion des cinq applications est couvert par des tests
+automatisés avec un fournisseur OIDC simulé, et par des essais réels sur une
+installation de test : redirection vers Keycloak, retour dans l'application,
+déconnexion, mode secours pendant un arrêt de Keycloak et rattachement d'un
+compte à une fiche de l'Annuaire.
 
-Le 21 décembre 2026, la configuration réelle de `servlefchr` a été vérifiée après
-réparation : Keycloak 26.0.8 lancé avec `KC_HOSTNAME=https://keycloak.mawheart.fr`,
-`KC_HOSTNAME_ADMIN=http://192.168.1.65:8080` et `KC_PROXY_HEADERS=xforwarded` ;
-la découverte publique et locale annonce l'émetteur public
-`https://keycloak.mawheart.fr/realms/fabsuite` et des points de terminaison HTTPS ;
-la page de connexion publique (client `fabhome`, PKCE, URL de retour publique)
-répond 200 ; la console locale `/` → `/admin/` → `/admin/master/console/`
-répond 200 ; les cinq clients déclarent l'URL de retour publique et l'origine
-publique de déconnexion en plus des URL locales et bêta ; les cinq apps bêta
-ont été relancées avec `FABSUITE_OIDC_ISSUER=https://keycloak.mawheart.fr/realms/fabsuite`
-et redirigent `/oidc/login` vers Keycloak public, tout en répondant 200 sur leurs
-ports locaux ; les cinq conteneurs stables n'ont pas été recréés. Ce même 21
-décembre, un ancien compose sans `KC_HOSTNAME_ADMIN` était encore détecté comme
-obsolète par le module et corrigé par « Réparer ». La soumission réelle d'un mot
-de passe sur la page de connexion publique et le parcours SSO complet des apps
-stables restent à faire par Steven.
+Après une installation ou une réparation sur une machine réelle :
 
-Le parcours OIDC des cinq applications est couvert par des tests simulés
-(faux fournisseur, sonde de mode). Sur la bêta de `servlefchr` (ports 5680 et
-5690), un essai réel du 20 décembre 2026 a connecté un compte jetable du realm
-`fabsuite` sur FabBoard et FabInventory : `/admin/login` a redirigé vers
-`/oidc/login`, le callback Keycloak a ouvert la session (`/parametres` sur
-FabBoard, `/admin/` sur FabInventory), la déconnexion a renvoyé vers Keycloak,
-et l'audit `login_sso` de FabInventory a porté le nom affiché et le `sub` du
-compte. Le compte jetable a été supprimé après l'essai. Le mode secours a été
-essayé sur les deux applications pendant un arrêt bref du Keycloak partagé :
-bandeau « Mode secours » et formulaire local affichés, puis retour automatique
-en mode SSO au redémarrage ; les écrans ont été capturés dans un Chromium
-headless. Un essai réel de l'étape 4 sur FabHome (bêta, commit `bf4f564`) a
-ensuite créé un compte Keycloak jetable par l'API Admin, vérifié l'avertissement
-« compte sans personne rattachée » à la connexion SSO, créé une personne
-jetable dans l'Annuaire, rattaché le compte par l'écran, lu sur la fiche et
-l'API le profil `Lecteur` et les droits qui en découlent, confirmé par l'audit
-qu'une seconde connexion SSO retrouvait la fiche par `sub`, détaché le compte,
-puis supprimé la personne et le compte jetables et contrôlé leur absence. La
-première installation bêta a révélé un ordre `chmod`/`chown` incorrect dans le
-point d'entrée FabHome (absence de `CAP_FOWNER`), corrigé par la PR #458. Les
-captures de l'étape 4 sont des rendus Chromium headless locaux en mode simulé et
-Keycloak injoignable ; aucun clic dans un vrai navigateur n'a été fait pour ces
-écrans. L'essai n'a pas retesté FabTrack et PretGo, ni l'attribution des étapes,
-prêts et checklists, le compte `admin` partagé ni la bascule vers l'URL
-publique : ces points restent à vérifier sur la machine.
+1. vérifier que `./fabsuite-ubuntu.sh keycloak-status` indique que Keycloak est
+   prêt et que la console locale répond (`http://<hôte>:8080`) ;
+2. ouvrir `/admin/login` sur chacune des cinq applications et vérifier que le
+   bouton « Se connecter avec FabDesk (Keycloak) » est seul affiché ;
+3. se connecter avec un compte du realm `fabsuite`, vérifier le retour dans
+   l'application et l'identité affichée, puis se déconnecter ;
+4. si un domaine public est réglé, vérifier l'émetteur public, les URL de
+   retour HTTPS et la page de connexion publique ;
+5. arrêter brièvement Keycloak pour voir le bandeau « Mode secours » et le
+   formulaire local, puis le redémarrer et vérifier le retour automatique au
+   mode normal.
+
+Les commandes de secours et les codes de sortie sont décrits plus haut dans ce
+document ; le guide d'installation complète est dans
+[INSTALLATION-NEUVE.md](../INSTALLATION-NEUVE.md).

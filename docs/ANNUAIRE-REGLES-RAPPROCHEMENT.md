@@ -1,6 +1,6 @@
 # Règles de tri, de rapprochement et de classification de l'Annuaire
 
-**Document unique et vivant** · dernière mise à jour : 2026-12-23 · canal `beta`.
+**Document unique et vivant** · dernière mise à jour : 2026-12-24.
 
 Ce document rassemble les règles décidées par Steven pour trier, rapprocher et
 classer les personnes et les comptes entre l'Annuaire FabHome, PretGo,
@@ -17,8 +17,7 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - Documents liés : `docs/ANNUAIRE_SYNC_PRETGO.md` (synchro Pronote et écrans
   de correspondance), `docs/KEYCLOAK.md` (connexion, comptes, rôles),
   `docs/IDENTITY.md` (identité et secours local), `FabHome/README.md`
-  (Annuaire, import CSV, profils), `docs/SESSION_LOG.md` (historique des
-  chantiers).
+  (Annuaire, import CSV, profils),   `docs/SESSION_LOG.md` (historique des évolutions).
 
 ## Vocabulaire des comportements
 
@@ -43,7 +42,7 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Raison** : Les comptes réels mélangent accents, majuscules, préfixes et suffixes ; sans cette normalisation, des personnes identiques restaient sans fiche ou devenaient des homonymes.
 - **Exemples** : `Élodie MARTIN-2` et `MARTIN Élodie` donnent la même signature de lettres ; `@MARTIN#`, `MARTIN_10` et `MARTIN*` se rapprochent de `MARTIN` ; `S00x` ne contient que des lettres `sx` et reste traité comme copie technique (R8).
 - **Comportement** : Rapprochement sur lettres normalisées uniquement. L'affichage garde le nom d'origine de chaque source.
-- **État** : Appliqué dans PretGo et FabTrack (PR #490, commit `7cc75e6`). La recherche de fiches Annuaire utilise la même normalisation.
+- **État** : Appliqué dans PretGo et FabTrack. La recherche de fiches Annuaire utilise la même normalisation.
 
 ### R2 — L'ordre des clés de rapprochement est fixe et le nom seul n'est jamais une clé
 
@@ -81,7 +80,7 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Raison** : Des personnes réelles n'existaient plus que sous forme de fiche archivée (enseignants partis) ; les laisser hors candidats créait des « sans fiche » à tort, tandis qu'un doublon archive ne doit pas masquer la fiche active.
 - **Exemples** : `_MARTIN` Laurent (archive, enseignant) est proposé avec le badge « archivée » pour un compte enseignant sans équivalent actif. Si `_MARTIN` et `MARTIN` existent tous deux, seule la fiche active `MARTIN` est candidate ; une décision manuelle vers `_MARTIN` est refusée explicitement. Deux archives de même nom restent ambiguës.
 - **Comportement** : Archive retenue comme candidate marquée « archivée » ; doublon archive d'une active → `refusé` ; deux archives même nom → `ambigu`.
-- **État** : Appliqué dans PretGo et FabTrack (index de candidats, snapshots, badges, API de décision manuelle, PR #490).
+- **État** : Appliqué dans PretGo et FabTrack (index de candidats, snapshots, badges, API de décision manuelle).
 
 ### R6 — Aucune liaison automatique en cas de doute ; une archive de catégorie ou de rôle incompatible est refusée
 
@@ -90,7 +89,7 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 - **Raison** : Un faux rattachement peut attribuer des droits ou des prêts à la mauvaise personne ; le doute doit être tranché par un humain.
 - **Exemples** : Un élève homonyme d'un ancien enseignant archivé → archive refusée, aucune proposition ; deux fiches actives du même nom sans date de naissance → ambigu ; rôle FabTrack « Préparateur » face à une fiche « Enseignant » → à vérifier, pas de rattachement automatique.
 - **Comportement** : Candidat unique sans doute → `à confirmer` (PretGo) ou proposition soumise à validation de la table (FabTrack) ; doute → `ambigu` / à vérifier ; archive incompatible → `refusé`.
-- **État** : Appliqué dans PretGo et FabTrack (PR #490 ; filtrage des archives incompatibles côté PretGo, non-rattachement automatique côté FabTrack).
+- **État** : Appliqué dans PretGo et FabTrack (filtrage des archives incompatibles côté PretGo, non-rattachement automatique côté FabTrack).
 
 ### R7 — Les comptes de test/service sont classés à part, ce ne sont pas des personnes
 
@@ -165,8 +164,8 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 
 - **Date** : 2026-12-23
 - **Règle** : Dans `/correspondance-annuaire` de PretGo, une bascule « Comptes actifs seulement (N) » limite les listes de candidats et le tableau des personnes aux comptes `actif = 1`, recalcule tous les compteurs affichés et laisse toujours la possibilité de tout afficher. Le choix est mémorisé dans la session ; filtrer n'écrit ni en base ni dans le stockage local.
-- **Raison** : Sur la bêta, 888 des 948 « sans fiche » sont d'anciens comptes inactifs ; Steven veut voir l'état réel des actifs sans perdre l'accès à la vue complète.
-- **Exemples** : Sur les données bêta du 2026-12-23, le filtre fait passer les « sans fiche » de 948 à 60 actifs et les compteurs du haut de 3 781 personnes à 2 884 actives ; « Voir tous les comptes » (ou décocher) ramène la vue complète. Un rechargement de la page conserve le choix de session.
+- **Raison** : Sur les données de référence, 888 des 948 « sans fiche » sont d'anciens comptes inactifs ; on veut voir l'état réel des actifs sans perdre l'accès à la vue complète.
+- **Exemples** : Sur les données de référence du 2026-12-23, le filtre fait passer les « sans fiche » de 948 à 60 actifs et les compteurs du haut de 3 781 personnes à 2 884 actives ; « Voir tous les comptes » (ou décocher) ramène la vue complète. Un rechargement de la page conserve le choix de session.
 - **Comportement** : Filtre serveur dans `_payload(actifs_seulement)` ; session `corr_actifs_seulement` via `POST /api/correspondance-annuaire/filtre` et `?actifs=1|0` sur la page ; `GET /etat?actifs=1|0` pour la lecture ; les comptes inactifs sont exclus quand le filtre est actif ; la confirmation en lot des liens sûrs ne porte que sur les comptes visibles sous le filtre ; les actions existantes (confirmer les liens sûrs, lien manuel, laisser tel quel) restent inchangées et n'écrivent rien pendant le filtrage.
 - **État** : Appliqué dans PretGo (routes et gabarit `correspondance_annuaire.html`, tests `test_correspondance_annuaire.py` : filtre, session, compteurs, absence d'écriture). Captures clair/sombre dans `docs/captures/annuaire-rattachement-pastilles/`.
 
@@ -181,9 +180,9 @@ datée plus récente ici, **la règle la plus récente de ce document prime**.
 
 ## 6. Moteur de règles de tri (écran Admin FabHome)
 
-**Date** : 2026-12-23 · **Canal** : `beta` uniquement · **Liste validée par Steven le 2026-12-23**.
+**Date** : 2026-12-23 · **Liste validée le 2026-12-23**.
 
-Le moteur de règles de tri reprend le principe « si … contient … alors … » de Thunderbird/Gmail, sans langage de programmation : écran **Annuaire → Règles de tri** dans FabHome, réservé aux admins. La liste initiale de **14 règles est livrée désactivée** ; depuis la validation de Steven le 2026-12-23, les 14 règles sont **activées sur la bêta** et leurs classements appliqués (voir § 7 pour l'avant/après des compteurs). Le bouton **Désactiver** reste disponible en un clic sur chaque règle : il retire immédiatement ses classements, puis « Appliquer » reclasse avec les autres règles actives. Le classement manuel de Steven reste toujours prioritaire.
+Le moteur de règles de tri reprend le principe « si … contient … alors … » de Thunderbird/Gmail, sans langage de programmation : écran **Annuaire → Règles de tri** dans FabHome, réservé aux admins. La liste initiale de **14 règles est livrée désactivée** ; depuis la validation du 2026-12-23, les 14 règles sont **activées** et leurs classements appliqués (voir la fin du document pour l'avant/après des compteurs). Le bouton **Désactiver** reste disponible en un clic sur chaque règle : il retire immédiatement ses classements, puis « Appliquer » reclasse avec les autres règles actives. Le classement manuel reste toujours prioritaire.
 
 - **Vocabulaire fermé** : conditions `nom` (contient / commence par / est exactement), `prénom` (contient / commence par), `nom_et_prenom` (nom ou prénom : contient / commence par / est exactement), compte actif ou non, **ancien compte** (inactif, sans prêt en cours, dernière activité de plus de N mois), fiche archivée, type (élève, enseignant, personnel), classe contient, nom sans aucune lettre, prénom vide, situation de correspondance (candidat unique, plusieurs candidats, aucun candidat). Chaque condition affiche sa portée : **Nom**, **Prénom** ou **Nom et prénom**.
 - **Actions** (une seule par règle) : classer comme compte de test ou de service ; classer comme copie secondaire ; ignorer ; proposer à confirmer au lieu de relier ; interdire le lien automatique ; marquer « à rattacher ». **Aucune action ne crée ni ne modifie un lien de correspondance.**
@@ -213,7 +212,7 @@ Le moteur de règles de tri reprend le principe « si … contient … alors …
 | 13 | Compte actif — plusieurs candidats (ambigu) | Compte actif ET plusieurs candidats (ambigu) | Interdire le lien automatique | R2, R6 |
 | 14 | Compte actif — aucun candidat (à rattacher) | Compte actif ET aucun candidat | Marquer « à rattacher » | R11 |
 
-Les règles 5 à 10 ne visent pas les comptes de service déjà classés à part par les règles 1 à 4 (l'ordre d'application fait gagner la première règle). Les compteurs affichés dans l'écran sont datés par l'aperçu sur la bêta.
+Les règles 5 à 10 ne visent pas les comptes de service déjà classés à part par les règles 1 à 4 (l'ordre d'application fait gagner la première règle). Les compteurs affichés dans l'écran sont datés par l'aperçu de l'installation de référence.
 
 ### Critère « ancien compte » et seuil réglable (2026-12-23)
 
@@ -253,11 +252,11 @@ seul `annuaire_tri_classements` porte l'état appliqué.
 - Un classement manuel de Steven (lien confirmé, lien manuel FabTrack ou « laissée telle quelle » PretGo) reste toujours prioritaire sur une règle ; le classement est alors marqué `prioritaire_manuel` pour l'affichage.
 - Quand une règle est désactivée ou supprimée, FabHome retire ses classements ; PretGo et FabTrack lisent une liste vide, effacent les anciens champs `tri_*` et les compteurs reviennent exactement à l'état normal, sans toucher aux décisions manuelles.
 - Le bouton « Appliquer » affiche après coup un bilan : nombre de comptes par action, ajouts/changements/retraits, et compteurs de correspondance **avant / après** pour PretGo et FabTrack (endpoints `GET /api/fabsuite/compteurs-correspondance?fresh=1`, protégés par le jeton inter-apps). Si une application n'est pas configurée ou répond mal, le bilan l'indique sans annuler l'application.
-- Variables de déploiement : `PRETGO_API_TOKEN`, `FABHOME_URL` et `FABSUITE_LOCAL_IP` côté FabTrack ; `FABTRACK_URL` et `PRETGO_API_TOKEN` côté FabHome ; `PRETGO_API_TOKEN` et `FABHOME_URL` côté PretGo. `FABHOME_PORT` n'est pas injecté dans les applications (garde-fou P39) : la bêta génère `FABHOME_URL=http://host.docker.internal:<port bêta de FabHome>` (3101 au 2026-12-23) et le compose racine passe `http://fabhome:3000` par défaut.
+- Variables de déploiement : `PRETGO_API_TOKEN`, `FABHOME_URL` et `FABSUITE_LOCAL_IP` côté FabTrack ; `FABTRACK_URL` et `PRETGO_API_TOKEN` côté FabHome ; `PRETGO_API_TOKEN` et `FABHOME_URL` côté PretGo. `FABHOME_PORT` n'est pas injecté dans les applications (garde-fou P39) : le compose racine passe `http://fabhome:3000` par défaut.
 
-### Activation sur la bêta au 2026-12-23
+### Activation des règles au 2026-12-23
 
-Les **14 règles sont actives** sur la base bêta depuis le 2026-12-23 (PR #495, fusionnée sur `beta` au commit `bd2186d`, déployée par `fabsuite_beta.sh prepare && install`). `1 073` classements sont appliqués : `72` fiches de l'Annuaire et `1 001` comptes PretGo. Aucune liaison automatique n'est créée ; le classement manuel de Steven reste prioritaire et le bouton « Désactiver » de chaque règle retire ses classements en un clic (puis « Appliquer »).
+Les **14 règles sont actives** depuis le 2026-12-23 sur l'installation de référence. `1 073` classements sont appliqués : `72` fiches de l'Annuaire et `1 001` comptes PretGo. Aucune liaison automatique n'est créée ; le classement manuel reste prioritaire et le bouton « Désactiver » de chaque règle retire ses classements en un clic (puis « Appliquer »).
 
 | Action | Avant (0 règle active) | Après (14 règles actives) | Comptes concernés |
 | --- | ---: | ---: | --- |
@@ -271,11 +270,11 @@ Les **14 règles sont actives** sur la base bêta depuis le 2026-12-23 (PR #495,
 
 Le seuil « ancien compte » est de **8 mois** (valeur par défaut en base, réglable dans l'écran). Le compteur de prévisualisation avant application donnait 1 077 correspondances brutes ; l'ordre « première règle qui gagne » en retient 1 073 (3 anciens comptes déjà classés par une règle précédente et 1 « à rattacher » déjà pris).
 
-Compteurs de correspondance PretGo avant / après activation : `inactifs` 897 → 18, `ignores` 0 → 875, `techniques` 0 → 5, `sans_fiche` 948 → 68, `actifs` 2 884 → 2 883, `total` 3 781 → 2 901 ; les autres compteurs restent stables (`reliees` 2 780, `ambigues` 16, `a_confirmer` 37, `actifs_reliees` 2 771, `actifs_sans_fiche` 60 → 59). FabTrack : aucun compteur enregistré sur la bêta (`present: false`), compteurs à zéro avant et après.
+Compteurs de correspondance PretGo avant / après activation : `inactifs` 897 → 18, `ignores` 0 → 875, `techniques` 0 → 5, `sans_fiche` 948 → 68, `actifs` 2 884 → 2 883, `total` 3 781 → 2 901 ; les autres compteurs restent stables (`reliees` 2 780, `ambigues` 16, `a_confirmer` 37, `actifs_reliees` 2 771, `actifs_sans_fiche` 60 → 59). FabTrack : aucun compteur enregistré pour l'installation de référence (`present: false`), compteurs à zéro avant et après.
 
-### Vérification visuelle du 2026-12-23 (Playwright sur la bêta)
+### Vérification visuelle du 2026-12-23 (Playwright)
 
-Vérifié dans un vrai navigateur Chromium (Playwright, fenêtre 1400 × 1000) sur `http://192.168.1.65:3101/annuaire/regles-tri` de la bêta, avec une session admin :
+Vérifié dans un navigateur Chromium (Playwright, fenêtre 1400 × 1000) sur l'écran `/annuaire/regles-tri`, avec une session admin :
 
 - **Encart « Critère ancien compte »** : visible, texte « plus de 8 mois », champ « Seuil en mois (défaut 8) » de type nombre (bornes 1 à 60), valeur `8`, modifiable, bouton « Enregistrer le seuil ». Captures : `docs/captures/annuaire-regles-tri-seuil/clair.png` et `docs/captures/annuaire-regles-tri-seuil/sombre.png` (1400 × 6348 px, encart visible en haut).
 - **Seuil réglable sans redémarrage** : passage de `8` à `12` mois → texte « plus de 12 mois » ; la règle 11 affiche « 0 compte concerné » et l'aperçu « Si vous cliquez Appliquer maintenant » passe à `189` comptes (0 ignoré). À 12 mois, plus aucun inactif ne dépasse le seuil (les inactifs historiques datent du 2026-03-04, soit environ 9,6 mois). Retour à `8` mois → règle 11 « 887 comptes concernés », aperçu `884` ignorés et `1 073` comptes classés. Le seuil est resté à 8 mois à la fin.
@@ -317,7 +316,7 @@ Non vérifié lors de cette séance : aucun autre navigateur que Chromium, aucun
 
 ## Cas en attente de décision
 
-Chiffres relevés le **2026-12-23** sur la bêta, en lecture seule, avec le
+Chiffres relevés le **2026-12-23** sur l'installation de référence, en lecture seule, avec le
 snapshot de l'Annuaire **2 957 fiches actives + 72 archivées** et avant tout
 clic de confirmation des liens sûrs. Aucune donnée nominative n'est reprise
 ici ; les listes détaillées restent hors dépôt.
@@ -327,7 +326,7 @@ ici ; les listes détaillées restent hors dépôt.
 | **Ambiguës PretGo** | **16** | Plusieurs candidats, ou identifiant/date divergents ; aucune liaison automatique. Toutes sont actives. | Choisir une fiche, ou laisser « sans fiche » ; l'outil ne tranche pas seul. |
 | **Sans fiche actifs PretGo** | **60** | Actifs sans candidat retenu ; étiquette « à rattacher ». | Créer/rattacher la fiche dans l'Annuaire, ou laisser à rattacher ; aucune création automatique. |
 | **Archives hors classe 1** | **29** | Sur 72 archives : 6 doublons d'une active, 37 cas classe 1 (enseignants uniques), 29 restantes dont des comptes service à prénom vide. | Dire ce qu'on fait de ces 29 archives (les garder archivées, les classer à part / copies secondaires, ou les rattacher) ; jamais de suppression. |
-| **Cas FabTrack** | **19** | 19 entrées « à vérifier » sur 416 (327 rattachés / 19 à vérifier / 70 non rattachés), après simulation sur copies avec les archives. | Trancher dans `/correspondance-annuaire` (homonymies, rôles divergents) ; aucune table de correspondance n'est encore validée sur la bêta. |
+| **Cas FabTrack** | **19** | 19 entrées « à vérifier » sur 416 (327 rattachés / 19 à vérifier / 70 non rattachés), après simulation sur copies avec les archives. | Trancher dans `/correspondance-annuaire` (homonymies, rôles divergents) ; aucune table de correspondance n'est encore validée. |
 
 **Contexte utile** : 948 personnes PretGo sont sans fiche toutes catégories
 (dont 60 actives et 888 inactives) ; 2 780 liens sont déjà enregistrés et
@@ -351,7 +350,7 @@ total : 327 rattachés, 19 à vérifier, 70 non rattachés.
 3. **Anonymiser** : aucun nom, prénom, courriel, date de naissance ou identifiant de personne réelle ; utiliser des exemples fictifs ou les libellés techniques validés.
 4. **Mettre à jour les compteurs datés** de la section « Cas en attente de décision » quand un lot est traité ou qu'un snapshot change.
 5. **Lancer le contrôle** : `python -m unittest tests.test_annuaire_regles_doc -v` (ou `python3` sous Linux). Il vérifie l'existence du document, le renvoi depuis le README, les sections obligatoires, et qu'**aucune règle ne manque de date**.
-6. **Faire la PR sur `beta` uniquement**, avec tests et CI verts, puis déployer la bêta et vérifier les cinq applications.
+6. **Après modification**, vérifier les cinq applications et les compteurs avant/après.
 
 Modèle à copier pour une nouvelle règle :
 
@@ -363,7 +362,7 @@ Modèle à copier pour une nouvelle règle :
 - **Raison** : une ligne, le pourquoi métier.
 - **Exemples** : cas fictif ou anonymisé, avant/après si utile.
 - **Comportement** : relié / à confirmer / ambigu / sans fiche / refusé / classé à part / copie secondaire.
-- **État** : appliqué, partiel ou à appliquer, avec PR/commit si connu.
+- **État** : appliqué, partiel ou à appliquer, avec les applications concernées.
 ```
 
 Le contrôle vérifie aussi qu'une règle sans date déclenche bien une erreur

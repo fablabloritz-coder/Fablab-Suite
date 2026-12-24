@@ -1,6 +1,6 @@
 # L'identité dans la FabLab Suite
 
-Ce document est le contrat commun à toutes les applications (FabHome, Fabtrack,
+Ce document est le contrat commun à toutes les applications (FabHome, FabTrack,
 FabBoard, PretGo, FabInventory). Il dit ce qu'est une identité, ce que veut dire
 « connecté », et ce qui est permis sans être connecté. En cas de doute dans une
 application, c'est ce texte qui tranche.
@@ -39,7 +39,7 @@ Il existe deux portes d'entrée, et une seule notion à l'arrivée :
   sont décrits au §4.
 
 Les deux portes écrivent le même état dans la session, avec la clé historique
-`admin_logged_in` conservée : une session ouverte avant ce chantier reste
+`admin_logged_in` conservée : une session ouverte avant ce changement reste
 valide, et aucune application n'a besoin de savoir par quelle porte la personne
 est entrée. Aucun module de la suite n'importe Keycloak ni ne dépend de lui :
 le fournisseur pourra changer sans toucher aux applications.
@@ -55,7 +55,7 @@ le fournisseur pourra changer sans toucher aux applications.
   **L'affichage TV de FabBoard reste public** : `/`, `/ecran/<n>`, la
   configuration minimale d'affichage `/api/display/config`, les slides
   publiées et les lectures des widgets restent accessibles sans compte, y
-  compris le rafraîchissement automatique. Fabtrack public, les pages
+  compris le rafraîchissement automatique. FabTrack public, les pages
   consultables de PretGo, les plannings et les listes restent accessibles à un
   visiteur anonyme, exactement comme aujourd'hui.
 - **Contrôle admin de la suite.** Les réglages de FabBoard passent par la
@@ -124,14 +124,14 @@ Depuis P59, deux traces suivent ce contrat :
 Les enregistrements antérieurs gardent leur nom et un identifiant vide : ils
 restent lisibles tels quels et ne sont jamais réécrits.
 
-Les traces de Fabtrack (consommation, étape de mission) enregistrent désormais
+Les traces de FabTrack (consommation, étape de mission) enregistrent désormais
 deux choses en plus du préparateur choisi dans le référentiel : `identite_cle`
 avec `identite_nom` (la clé stable et le nom figé de la personne déclarée sur
 un poste, sinon de la session) et `poste_id` avec `poste_nom` (d'où l'action
 est partie). Le préparateur du référentiel reste une référence métier.
 Les traces antérieures gardent des chaînes vides et ne sont jamais réécrites.
 
-Conséquence pour Fabtrack (appliquée depuis la version 2.32.0) : quand le SSO
+Conséquence pour FabTrack (appliquée depuis la version 2.32.0) : quand le SSO
 est configuré, le choix manuel du préparateur devient inutile — c'est la
 session qui dit qui agit — et le sélecteur disparaît de la vue Missions. Une
 étape ajoutée porte alors le nom lisible du compte Keycloak dans `auteur_nom`
@@ -237,7 +237,7 @@ les deux copiés à l'identique. Il enregistre un blueprint qui masque la page d
 connexion locale en mode SSO et fournit `fs_sso` aux gabarits ; les applications
 l'installent avant leur garde d'authentification (voir §4).
 
-Le sélecteur est branché dans **les cinq applications** : FabHome, Fabtrack,
+Le sélecteur est branché dans **les cinq applications** : FabHome, FabTrack,
 FabBoard, PretGo et FabInventory. Sur l'affichage public de FabBoard (la TV du
 couloir), il n'apparaît pas tant que personne n'est connecté : une plaque
 « Se connecter » n'y a rien à faire. Dans FabInventory, le composant réutilise
@@ -256,9 +256,9 @@ fournisseur.
 
 Un poste de comptoir est un ordinateur partagé — comptoir des prêts, poste
 atelier — déclaré une fois par un administrateur depuis le centre de contrôle.
-Il ouvre ensuite Fabtrack et PretGo sans mot de passe.
+Il ouvre ensuite FabTrack et PretGo sans mot de passe.
 
-- **Un registre unique**, `comptoir/postes.json`, partagé par Fabtrack et
+- **Un registre unique**, `comptoir/postes.json`, partagé par FabTrack et
   PretGo (monté en lecture seule). Il porte l'identifiant stable, le nom du
   poste, son secret et la date de révocation. Un poste révoqué perd l'accès à
   la requête suivante : le registre est relu dès que le fichier change.
@@ -273,7 +273,7 @@ Il ouvre ensuite Fabtrack et PretGo sans mot de passe.
   un poste, seules les écritures réversibles passent ; le panneau admin, les
   suppressions, les réglages et les exports protégés exigent une connexion.
 - **La personne déclarée n'est pas une preuve.** Elle dit qui elle est : un
-  clic dans la liste des préparateurs pour Fabtrack, un nom tapé pour PretGo.
+  clic dans la liste des préparateurs pour FabTrack, un nom tapé pour PretGo.
   La trace enregistre la clé stable, le nom figé et le poste.
 - **L'activation se fait par origine** : un cookie ne traverse pas deux ports,
   donc chaque application reçoit son lien (`:5555`, `:5000`). Un navigateur
@@ -291,7 +291,7 @@ et la carte « Postes de comptoir » du centre de contrôle, en mode avancé.
 
 - Relier au compte les écritures qui ne portent encore aucun auteur
   (notamment FabHome et FabBoard), et trancher si le préparateur choisi dans
-  Fabtrack doit disparaître au profit de la personne déclarée (voir « Qui a
+  FabTrack doit disparaître au profit de la personne déclarée (voir « Qui a
   fait quoi »).
 - Permettre un jour de déposer un avatar depuis l'interface, et de le stocker
   proprement (le fichier manuel reste le repli).
