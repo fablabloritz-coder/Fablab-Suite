@@ -10,7 +10,7 @@ import json
 import os
 import time
 import requests as http_requests
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, urlunparse
 from datetime import datetime, timedelta
 
 bp = Blueprint('api_sources', __name__)
@@ -25,6 +25,75 @@ def _normalize_base_url(url):
     if not url:
         return ''
     return url.strip().rstrip('/')
+
+
+_HOTES_INTERNES = {'host.docker.internal', 'localhost', '127.0.0.1', '::1', '0.0.0.0'}
+
+
+def _hote_navigateur():
+    """Hote joignable par le navigateur : FABSUITE_LOCAL_IP, sinon l'hote de la requete."""
+    ip = str(os.environ.get('FABSUITE_LOCAL_IP') or '').strip().strip('[]')
+    if ip:
+        return ip
+    try:
+        from flask import has_request_context, request
+        if has_request_context():
+            hote = (urlparse(f"//{request.host}").hostname or '').strip()
+            if hote:
+                return hote
+    except Exception:
+        pass
+    return '127.0.0.1'
+
+
+def _url_navigateur(url, type_source='fabtrack'):
+    """Retourne une URL utilisable depuis un poste du LAN.
+
+    Les URLs internes (`host.docker.internal`, `localhost`, `127.0.0.1`) restent
+    valables cote serveur Docker, mais ne doivent jamais etre envoyees telles
+    quelles au navigateur : on remplace l'hote par FABSUITE_LOCAL_IP (ou par
+    l'hote courant de la requete) en conservant le port et le chemin.
+    """
+    url = _normalize_base_url(url)
+    if not url:
+        return ''
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return url
+    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+        return url
+    hote = (parsed.hostname or '').lower()
+    if hote not in _HOTES_INTERNES:
+        return url
+    hote_public = _hote_navigateur()
+    if not hote_public:
+        return url
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None and type_source == 'fabtrack':
+        try:
+            port = int(str(os.environ.get('FABTRACK_PORT') or '').strip() or 5555)
+        except ValueError:
+            port = 5555
+    netloc = hote_public
+    if ':' in netloc and not netloc.startswith('['):
+        netloc = f'[{netloc}]'
+    if port is not None:
+        netloc += f':{port}'
+    return urlunparse(parsed._replace(netloc=netloc))
+
+
+def _sanitize_urls_navigateur(data, type_source='fabtrack'):
+    """Copie un payload de cache en remplaçant les URLs internes a afficher."""
+    if not isinstance(data, dict):
+        return data
+    copie = dict(data)
+    if copie.get('source_url'):
+        copie['source_url'] = _url_navigateur(copie['source_url'], type_source)
+    return copie
 
 
 def _is_running_in_docker():
@@ -289,6 +358,8 @@ def _serialize_source_public(source_row):
 
     source['credentials_json'] = '***' if has_credentials else '{}'
     source['has_credentials'] = has_credentials
+    if source.get('url'):
+        source['url'] = _url_navigateur(source['url'], source.get('type') or '')
 
     if source.get('derniere_erreur'):
         source['status'] = 'error'
@@ -336,7 +407,11 @@ def _coerce_source_payload(data, existing=None):
             fallback_url = _default_fabtrack_url()
             if fallback_url and not _is_localhost_url(fallback_url):
                 url = fallback_url
-
+        # L'admin voit l'URL publique dans le formulaire ; s'il l'enregistre
+        # sans la modifier, conserver l'URL interne configuree cote serveur.
+        if existing and existing.get('url') and _normalize_base_url(existing['url']) != url:
+            if _url_navigateur(existing['url'], payload.get('type') or '') == url:
+                url = _normalize_base_url(existing['url'])
         payload['url'] = url
     else:
         payload['url'] = existing['url']
@@ -422,7 +497,11 @@ def sources_by_type(source_type):
             'SELECT id, nom, type, url, actif, derniere_sync, derniere_erreur FROM sources WHERE type = ? ORDER BY actif DESC, nom',
             (source_type,)
         ).fetchall()
-        sources = [dict(r) for r in rows]
+        sources = []
+        for r in rows:
+            source = dict(r)
+            source['url'] = _url_navigateur(source.get('url'), source.get('type') or source_type)
+            sources.append(source)
         return jsonify({'success': True, 'data': sources})
     finally:
         db.close()
@@ -452,7 +531,7 @@ def get_source_types():
             'code': code,
             'label': meta['label'],
             'description': meta['description'],
-            'default_url': meta['default_url'],
+            'default_url': _url_navigateur(meta['default_url'], code),
         }
         for code, meta in SUPPORTED_SOURCE_TYPES.items()
     ]
@@ -866,7 +945,7 @@ def get_cache(source_id):
         data = get_cached_source_data(source_id)
         if data is None:
             return jsonify({'error': 'Pas de cache valide pour cette source'}), 404
-        return jsonify({'success': True, 'data': data})
+        return jsonify({'success': True, 'data': _sanitize_urls_navigateur(data)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

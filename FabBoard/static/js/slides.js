@@ -182,6 +182,8 @@ let currentSlides = [];
 let currentLayouts = [];
 let currentWidgets = [];
 let selectedSlideId = null;
+let slideSubmitToken = '';
+let slideSaveEnCours = false;
 let sortableInstance = null;
 let isRenderingSlides = false; // Flag pour éviter les rendus concurrents
 let currentEditingWidgetConfig = null; // Contexte d'édition config avancée
@@ -970,9 +972,17 @@ function renderWidgetPosition(slide, position) {
 }
 
 // ========== MODAL : Ajouter/Modifier Slide ==========
+function genererJetonSoumission() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+    }
+    return 'slide-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14);
+}
+
 function openAddSlideModal() {
     document.getElementById('slideModalTitle').textContent = 'Nouvelle Slide';
     document.getElementById('slideId').value = '';
+    slideSubmitToken = genererJetonSoumission();
     document.getElementById('slideName').value = '';
     document.getElementById('slideDuration').value = '30';
     const ecranNouvelleSlide = document.getElementById('slideEcran');
@@ -1005,6 +1015,7 @@ function openAddSlideModal() {
 function editSlide(slideId) {
     const slide = currentSlides.find(s => s.id === slideId);
     if (!slide) return;
+    slideSubmitToken = '';
     
     document.getElementById('slideModalTitle').textContent = 'Modifier la Slide';
     document.getElementById('slideId').value = slide.id;
@@ -1097,6 +1108,7 @@ function selectLayout(layoutId) {
 }
 
 async function saveSlide() {
+    if (slideSaveEnCours) return;
     const slideId = document.getElementById('slideId').value;
     const nom = document.getElementById('slideName').value.trim();
     const temps_affichage = parseInt(document.getElementById('slideDuration').value);
@@ -1158,6 +1170,13 @@ async function saveSlide() {
         planning = { jours, debut, fin, priorite };
     }
 
+    const boutonEnregistrer = document.getElementById('btnSaveSlide');
+    const libelleBouton = boutonEnregistrer ? boutonEnregistrer.innerHTML : '';
+    slideSaveEnCours = true;
+    if (boutonEnregistrer) {
+        boutonEnregistrer.disabled = true;
+        boutonEnregistrer.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Enregistrement…';
+    }
     try {
         const data = { nom, layout_id, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, ecran, planning };
         let result;
@@ -1189,22 +1208,39 @@ async function saveSlide() {
             newSlideId = slideId;
             showToast('Slide modifiée avec succès', 'success');
         } else {
-            // Création
+            // Création idempotente : le même jeton (double clic, réessai) renvoie
+            // la slide déjà créée au lieu d'en créer une seconde.
+            data.request_token = slideSubmitToken || genererJetonSoumission();
+            slideSubmitToken = data.request_token;
             result = await apiCall('/api/slides', 'POST', data);
-            currentSlides.push(result.data);
+            const indexExistante = currentSlides.findIndex(s => s.id === result.data.id);
+            if (indexExistante >= 0) currentSlides[indexExistante] = result.data;
+            else currentSlides.push(result.data);
             newSlideId = result.data.id;
-            showToast('Slide créée avec succès', 'success');
+            slideSubmitToken = '';
+            showToast(
+                result.deja_creee ? 'Cette slide était déjà enregistrée' : 'Slide créée avec succès',
+                result.deja_creee ? 'info' : 'success'
+            );
         }
         
         renderSlidesList();
         selectSlide(parseInt(newSlideId));
         
         // Fermer le modal
-        bootstrap.Modal.getInstance(document.getElementById('slideModal')).hide();
+        const modalSlide = document.getElementById('slideModal');
+        const instanceModal = modalSlide ? bootstrap.Modal.getInstance(modalSlide) : null;
+        if (instanceModal) instanceModal.hide();
         
     } catch (error) {
         showToast(error.message || 'Erreur lors de l\'enregistrement', 'error');
         console.error(error);
+    } finally {
+        slideSaveEnCours = false;
+        if (boutonEnregistrer) {
+            boutonEnregistrer.disabled = false;
+            boutonEnregistrer.innerHTML = libelleBouton;
+        }
     }
 }
 

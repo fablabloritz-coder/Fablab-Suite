@@ -156,6 +156,7 @@ def dashboard_data():
     from routes.api_sources import (
         _normalize_base_url, _resolve_fabtrack_base_url,
         _extract_fabtrack_payload, get_cached_source_data,
+        _url_navigateur,
     )
     from sync_worker import normaliser_imprimante
 
@@ -236,7 +237,7 @@ def dashboard_data():
             'machines': machines,
             'missions': missions,
             'depassements': depassements,
-            'fabtrack_url': fabtrack_url,
+            'fabtrack_url': _url_navigateur(fabtrack_url, 'fabtrack'),
             # Message generique : aucun detail reseau ou chemin serveur public.
             'fabtrack_error': 'FabTrack indisponible' if fabtrack_error else '',
             'timestamp': datetime.now().isoformat(),
@@ -248,7 +249,7 @@ def dashboard_data():
 @bp.route('/api/widget-data/<int:source_id>')
 def widget_data(source_id):
     """Récupère les données cachées d'une source pour un widget."""
-    from routes.api_sources import get_cached_source_data
+    from routes.api_sources import get_cached_source_data, _sanitize_urls_navigateur
 
     db = get_db()
     try:
@@ -260,7 +261,7 @@ def widget_data(source_id):
         if cached is not None:
             return jsonify({
                 'success': True,
-                'data': cached,
+                'data': _sanitize_urls_navigateur(cached, source['type']),
                 'source_type': source['type'],
             })
 
@@ -325,7 +326,9 @@ def update_parametre(cle):
     """Modifier un paramètre."""
     db = get_db()
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Requête JSON invalide'}), 400
         valeur = data.get('valeur', '')
 
         if cle in ('slide_repli_1', 'slide_repli_2'):
