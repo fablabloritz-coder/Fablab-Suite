@@ -129,7 +129,7 @@ class AdminPasswordPageTests(unittest.TestCase):
                 },
             )
         html = response.get_data(as_text=True)
-        self.assertIn("Fabtrack", html)
+        self.assertIn("FabTrack", html)
         self.assertIn("dossier de données absent", html)
         self.assertIn("Réessayer ces applications", html)
         with self.client.session_transaction() as session:
