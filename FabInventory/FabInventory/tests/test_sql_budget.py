@@ -27,6 +27,7 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
+from tests.support import login_admin  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 
 BUDGETS = {
@@ -44,6 +45,7 @@ class SqlQueryBudgetTests(unittest.TestCase):
             init_db()
             cls._ajouter_masters(12)
         cls.client = app.test_client()
+        login_admin(cls.client)
 
     @classmethod
     def _ajouter_masters(cls, nombre):

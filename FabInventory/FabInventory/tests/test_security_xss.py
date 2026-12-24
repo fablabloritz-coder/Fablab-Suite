@@ -47,8 +47,8 @@ class SecurityXssTests(unittest.TestCase):
         # Une reponse normale et une reponse d'erreur suffisent : le hook
         # s'applique globalement, quel que soit le statut.
         for path, expected_status in (
-            ("/", 200),
-            ("/prof/token-inconnu", 403),
+            ("/admin/login", 200),
+            ("/api/software", 401),
         ):
             with self.subTest(path=path):
                 # Accept-Encoding vérifie aussi que la compression ne perd pas
@@ -393,15 +393,21 @@ class SecurityXssTests(unittest.TestCase):
                     response.get_json()["error"], "Authentification admin requise"
                 )
 
-    def test_les_post_de_lecture_et_le_portail_prof_restent_publics(self):
+    def test_api_compare_et_portail_prof_sont_fermes_aux_anonymes(self):
         anonymous = app.test_client()
 
         comparison = anonymous.post("/api/compare", json={})
-        self.assertNotEqual(comparison.status_code, 401)
-
-        prof = anonymous.post("/api/prof/token-inconnu/demandes", json={})
-        self.assertEqual(prof.status_code, 403)
-        self.assertEqual(prof.get_json()["error"], "Token invalide")
+        self.assertEqual(comparison.status_code, 401)
+        self.assertEqual(
+            comparison.get_json()["error"], "Authentification admin requise"
+        )
+        for method, path in (
+            ("get", "/prof/token-inconnu"),
+            ("post", "/api/prof/token-inconnu/demandes"),
+        ):
+            with self.subTest(path=path):
+                response = getattr(anonymous, method)(path, json={})
+                self.assertEqual(response.status_code, 404)
 
     def test_confirmations_ne_mettent_pas_de_donnees_dans_le_js(self):
         for name in (
@@ -444,11 +450,14 @@ class SecurityXssTests(unittest.TestCase):
         self.assertIn("esc(String(value))", source)
         self.assertIn("esc(label)", source)
 
-    def test_guide_et_catalogue_echappent_les_donnees_utilisateur(self):
-        self.assertIn("escHtml(item.titre", _template("prof/guide.html"))
-        self.assertIn("escHtml(item.solution", _template("prof/guide.html"))
-        self.assertIn("escHtml(p.nom)", _template("prof/catalogue.html"))
+    def test_wiki_admin_et_upload_echappent_les_donnees_utilisateur(self):
+        wiki = _template("admin/wiki.html")
+        self.assertIn("{{ guide.guide_markdown if guide else '' }}", wiki)
+        self.assertNotIn("|safe", wiki)
         self.assertIn("escHtml(f.name)", _template("upload.html"))
+        self.assertFalse(
+            os.path.exists(os.path.join(_APP_DIR, "templates", "prof", "guide.html"))
+        )
 
 
 if __name__ == "__main__":

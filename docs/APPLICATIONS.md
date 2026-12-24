@@ -72,6 +72,9 @@ Rôle:
 - centraliser les inventaires logiciels des masters
 - suivre les versions, licences, absences et l'évolution du parc
 - produire les rapports et exports d'audit
+- outil interne réservé aux administrateurs : toutes les pages et API exigent
+  une session admin (hors `/admin/login`, parcours OIDC et fichiers statiques) ;
+  la gestion des professeurs a été retirée, l'Annuaire de FabHome fait foi
 
 Pour qui:
 - équipe informatique du FabLab
@@ -90,7 +93,7 @@ Les cinq applications partagent le même contrat d'administration :
 - changement du mot de passe imposé à la première connexion ;
 - un cookie et une clé de signature par application (`fabsuite_<app>_session`, sous-clé HMAC de la clé de base de l'application), donc aucune connexion croisée entre deux ports ; FabHome lit `FABHOME_SECRET`, les autres applications lisent `FLASK_SECRET_KEY` (FabInventory : `SECRET_KEY`) ;
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
-- l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
+- l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres, sauf FabInventory, outil interne dont toutes les pages et API demandent une session admin.
 
 Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe.
 

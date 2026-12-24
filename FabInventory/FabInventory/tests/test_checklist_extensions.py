@@ -190,7 +190,7 @@ class ChecklistExtensionsTests(unittest.TestCase):
         self.assertIn(b"Firefox", pdf.get_data())
         self.assertNotIn(b"7-Zip", pdf.get_data())
 
-    def test_absences_masquent_licence_et_note_aux_anonymes(self):
+    def test_absences_et_licence_reservees_admin(self):
         page = self.client.get(
             f"/master/{self.master_id}/absences?license=licensed"
         ).get_data(as_text=True)
@@ -203,9 +203,10 @@ class ChecklistExtensionsTests(unittest.TestCase):
         public = anonymous.get(
             f"/master/{self.master_id}/absences?license=licensed"
         )
-        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.status_code, 302)
+        self.assertTrue(public.headers["Location"].endswith("/admin/login"))
         public_html = public.get_data(as_text=True)
-        self.assertIn("Firefox", public_html)
+        self.assertNotIn("Firefox", public_html)
         self.assertNotIn("Cle reseau", public_html)
         self.assertNotIn('name="license"', public_html)
         self.assertNotIn("Sous licence", public_html)

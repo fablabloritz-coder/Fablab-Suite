@@ -1,15 +1,15 @@
 """Tests : pages d'administration du catalogue logiciels (suite 10).
 
-`/admin/logiciels` et `/admin/profs` affichent des compteurs (versions,
-plugins, demandes). Ces compteurs etaient lus avec une requete par ligne ;
-le cout doit rester constant quand le catalogue grossit, et les valeurs
-affichees doivent rester justes.
+`/admin/logiciels` affiche des compteurs (versions, plugins, demandes).
+Ces compteurs etaient lus avec une requete par ligne ; le cout doit rester
+constant quand le catalogue grossit, et les valeurs affichees doivent rester
+justes. La page `/admin/profs` a ete retiree avec la gestion des professeurs ;
+les demandes historiques gardent leurs compteurs.
 
 Ce module s'execute dans son propre processus via `tests/run_all.py` : `app.py`
 fige son chemin de base a l'import.
 """
 import os
-import re
 import sqlite3
 import sys
 import tempfile
@@ -30,9 +30,8 @@ from app import app, get_db, init_db  # noqa: E402
 
 CARTE_MARQUEUR = 'class="accordion-item border-0 shadow-sm mb-2"'
 
-# Budget absolu : marge large au-dessus de la mesure de reference (9 et 3).
+# Budget absolu : marge large au-dessus de la mesure de reference.
 BUDGET_LOGICIELS = 20
-BUDGET_PROFS = 10
 
 
 def _versions(db):
@@ -205,18 +204,18 @@ class AdminCatalogueTests(unittest.TestCase):
         self.assertIn("Aucune version.", carte)
         self.assertIn("Aucun plugin.", carte)
 
-    def test_profs_affichent_le_nombre_de_demandes(self):
-        html = self._page("/admin/profs")
-        attendus = {"ProfZero": "0", "ProfUn": "1", "ProfQuatre": "4"}
-        for nom, attendu in attendus.items():
-            ligne = _bloc(html, "<tr>", nom)
-            compteur = re.search(
-                r'badge bg-light text-dark border">(\d+)</span>', ligne
+    def test_page_profs_supprimee_et_donnees_conservees(self):
+        self.assertEqual(self.client.get("/admin/profs").status_code, 404)
+        with app.app_context():
+            db = get_db()
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) AS c FROM prof_tokens").fetchone()["c"],
+                3,
             )
-            self.assertIsNotNone(
-                compteur, f"compteur de demandes introuvable pour {nom}"
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) AS c FROM demandes").fetchone()["c"],
+                5,
             )
-            self.assertEqual(compteur.group(1), attendu, nom)
 
     # ── Cout constant ─────────────────────────────────────
 
@@ -225,13 +224,6 @@ class AdminCatalogueTests(unittest.TestCase):
         self.assertLessEqual(
             requetes, BUDGET_LOGICIELS,
             f"{requetes} requetes SQL pour /admin/logiciels",
-        )
-
-    def test_cout_sql_des_profs_reste_dans_son_budget(self):
-        requetes = self._compter_sql("/admin/profs")
-        self.assertLessEqual(
-            requetes, BUDGET_PROFS,
-            f"{requetes} requetes SQL pour /admin/profs",
         )
 
     def test_ajouter_20_logiciels_ne_change_pas_le_nombre_de_requetes(self):
@@ -257,24 +249,6 @@ class AdminCatalogueTests(unittest.TestCase):
         self.assertLessEqual(
             apres, avant + 2,
             f"{avant} requetes puis {apres} apres 20 logiciels de plus",
-        )
-
-    def test_ajouter_20_professeurs_ne_change_pas_le_nombre_de_requetes(self):
-        avant = self._compter_sql("/admin/profs")
-        with app.app_context():
-            db = get_db()
-            for index in range(20):
-                db.execute(
-                    "INSERT INTO prof_tokens (email, nom, token)"
-                    " VALUES (?, ?, ?)",
-                    (f"volume{index}@example.test", f"VolumeP{index}",
-                     f"token-volume-{index}"),
-                )
-            db.commit()
-        apres = self._compter_sql("/admin/profs")
-        self.assertLessEqual(
-            apres, avant + 2,
-            f"{avant} requetes puis {apres} apres 20 professeurs de plus",
         )
 
     # ── Index des demandes (migration 16) ─────────────────

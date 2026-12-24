@@ -159,14 +159,21 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("<form", html)
         self.assertIn("fs-sso-secours", html)
         self.assertIn("Mode secours", html)
-        self.assertIn("fs-sso-secours", self.client.get("/").get_data(as_text=True))
+        self.assertEqual(self.client.get("/").status_code, 302)
+        self.assertIn(
+            "fs-sso-secours", self.client.get("/admin/login").get_data(as_text=True)
+        )
 
     def test_retour_automatique_quand_le_fournisseur_repond(self):
         self._mode(False)
-        self.assertIn("fs-sso-secours", self.client.get("/").get_data(as_text=True))
+        self.assertIn(
+            "fs-sso-secours", self.client.get("/admin/login").get_data(as_text=True)
+        )
         sso_mode.definir_sonde(lambda config: True)
         sso_mode.rafraichir()
-        self.assertNotIn("fs-sso-secours", self.client.get("/").get_data(as_text=True))
+        self.assertNotIn(
+            "fs-sso-secours", self.client.get("/admin/login").get_data(as_text=True)
+        )
 
     def test_sonde_en_erreur_ne_produit_jamais_de_500(self):
         os.environ.update(SSO_ENV)
@@ -191,13 +198,14 @@ class SsoModeTests(unittest.TestCase):
 
     def test_statut_et_sante_disent_l_etat_et_le_mot_de_passe_d_usine(self):
         self._mode()
-        statut = self.client.get("/api/fabsuite/status").get_json()
+        self.assertEqual(self.client.get("/api/fabsuite/status").status_code, 401)
+        sante = app.test_client()
+        login_admin(sante)
+        statut = sante.get("/api/fabsuite/status").get_json()
         self.assertEqual(statut["etat"], "sso")
         self.assertTrue(statut["mot_de_passe_admin_par_defaut"])
         self.assertIn("usine", statut["avertissement"])
 
-        sante = app.test_client()
-        login_admin(sante)
         html = sante.get("/sante").get_data(as_text=True)
         self.assertIn("data-fs-sso-sante", html)
         self.assertIn("usine", html)

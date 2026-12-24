@@ -205,7 +205,7 @@
           </div>
           <div class="form-check">
             <input type="checkbox" class="form-check-input" name="actif" id="actifEdit{{ l.id }}" {% if l.actif %}checked{% endif %}>
-            <label class="form-check-label" for="actifEdit{{ l.id }}">Actif (visible par les profs)</label>
+            <label class="form-check-label" for="actifEdit{{ l.id }}">Actif (visible dans le catalogue admin)</label>
           </div>
         </div>
         <div class="modal-footer">
@@ -263,7 +263,7 @@
           </div>
           <div class="form-check">
             <input type="checkbox" class="form-check-input" name="optionnel" id="opt{{ l.id }}" checked>
-            <label class="form-check-label" for="opt{{ l.id }}">Optionnel (le prof peut cocher/décocher)</label>
+            <label class="form-check-label" for="opt{{ l.id }}">Optionnel lors d'une demande</label>
           </div>
         </div>
         <div class="modal-footer">

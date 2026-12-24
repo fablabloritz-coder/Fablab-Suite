@@ -289,10 +289,6 @@ def _complete_shared_admin_session():
 CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _CSRF_EXEMPT_ENDPOINTS = {
     "static",
-    "healthz",
-    "api_compare",
-    "api_prof_creer_demande",
-    "api_prof_annuler_demande",
 }
 
 def _csrf_value():
@@ -1801,16 +1797,26 @@ def _audit_filter_args(args):
     }
 
 
-# ─── PROTECTION DES ÉCRITURES ────────────────────────────────────────────────
-# Toute ecriture exige une session admin ; les lectures restent publiques.
-# Le portail professeur (token dedie) et la comparaison (POST en lecture seule)
-# gardent leur acces propre.
-_PUBLIC_WRITE_ENDPOINTS = {
+# ─── ACCÈS ADMINISTRATEUR UNIQUE ─────────────────────────────────────────────
+# FabInventory est un outil interne : toutes les pages et API exigent une
+# session administrateur (compte local, compte de la suite ou profil admin
+# Keycloak). Seuls la page de connexion, le parcours OIDC de connexion et
+# les fichiers statiques restent accessibles sans session.
+_ADMIN_ONLY_EXEMPT_ENDPOINTS = {
+    "static",
     "admin_login",
-    "api_compare",
-    "api_prof_creer_demande",
-    "api_prof_annuler_demande",
+    "oidc_sso.login",
+    "oidc_sso.callback",
 }
+
+
+def _admin_only_exempt(endpoint):
+    """Vrai pour la connexion et les fichiers statiques uniquement."""
+    if not endpoint:
+        return True
+    if endpoint in _ADMIN_ONLY_EXEMPT_ENDPOINTS:
+        return True
+    return endpoint == "static" or endpoint.endswith(".static")
 
 
 @app.before_request
@@ -1825,6 +1831,32 @@ def _revoke_stale_admin_session():
     if session_epoch != _auth_epoch(get_db()):
         session.clear()
     return None
+
+
+@app.before_request
+def _require_admin_for_all():
+    """Ferme chaque page et chaque API sans session administrateur."""
+    if _admin_only_exempt(request.endpoint):
+        return None
+    if not session.get("admin_logged_in"):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Authentification admin requise"}), 401
+        if request.path == "/admin/password":
+            return redirect(url_for("admin_login", next=url_for("admin_password")))
+        if request.path == "/admin/unlock":
+            return redirect(url_for("admin_login", next=url_for("admin_settings")))
+        return redirect(url_for("admin_login"))
+    if _current_role() != ROLE_ADMIN:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Action réservée aux administrateurs"}), 403
+        abort(403)
+    return None
+
+
+# ─── PROTECTION DES ÉCRITURES ────────────────────────────────────────────────
+# Les écritures gardent leur garde propre (401 JSON ou redirection) pour
+# rester défendues même si une route future oubliait la garde globale.
+_PUBLIC_WRITE_ENDPOINTS = {"admin_login"}
 
 
 @app.before_request
@@ -2396,7 +2428,6 @@ def admin_dashboard():
     """).fetchall()
 
     nb_logiciels = db.execute("SELECT COUNT(*) AS c FROM logiciels WHERE actif = 1").fetchone()['c']
-    nb_profs = db.execute("SELECT COUNT(*) AS c FROM prof_tokens WHERE actif = 1").fetchone()['c']
 
     # ── Inventaire ──
     nb_masters = db.execute(
@@ -2428,7 +2459,6 @@ def admin_dashboard():
         top_logiciels=top_logiciels,
         recentes=recentes,
         nb_logiciels=nb_logiciels,
-        nb_profs=nb_profs,
         nb_masters=nb_masters,
         nb_snapshots=nb_snapshots,
         nb_couverts=nb_couverts,
@@ -2788,86 +2818,6 @@ def admin_logiciels_alias_delete(logiciel_id, alias_id):
     db.commit()
     flash("Alias supprimé.", "success")
     return redirect(url_for('admin_logiciels'))
-
-
-@app.route("/admin/profs")
-@admin_required
-def admin_profs():
-    db = get_db()
-    profs = db.execute("SELECT * FROM prof_tokens ORDER BY nom").fetchall()
-    # Un seul comptage groupé plutôt qu'une requête par professeur.
-    demandes_par_prof = {
-        row["prof_token_id"]: row["c"]
-        for row in db.execute(
-            "SELECT prof_token_id, COUNT(*) AS c FROM demandes GROUP BY prof_token_id"
-        ).fetchall()
-    }
-    result = []
-    for p in profs:
-        prof = dict(p)
-        prof['nb_demandes'] = demandes_par_prof.get(p['id'], 0)
-        result.append(prof)
-    return render_template("admin/profs.html",
-        profs=result,
-        admin_user=_get_admin_user(),
-    )
-
-
-@app.route("/admin/profs/add", methods=["POST"])
-@admin_required
-def admin_profs_add():
-    import uuid
-    email = (request.form.get("email") or "").strip().lower()
-    nom = (request.form.get("nom") or "").strip()
-    if not email or not nom:
-        flash("Email et nom sont obligatoires.", "error")
-        return redirect(url_for('admin_profs'))
-    token = str(uuid.uuid4())
-    db = get_db()
-    try:
-        db.execute(
-            "INSERT INTO prof_tokens (email, nom, token) VALUES (?,?,?)",
-            (email, nom, token)
-        )
-        db.commit()
-        lien = url_for('prof_catalogue', token=token, _external=True)
-        flash(f"Professeur « {nom} » ajouté. Lien d'accès : {lien}", "success")
-    except Exception:
-        flash("Cet email est déjà enregistré.", "error")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/revoke", methods=["POST"])
-@admin_required
-def admin_profs_revoke(prof_id):
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET actif=0 WHERE id=?", (prof_id,))
-    db.commit()
-    flash("Token révoqué.", "warning")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/activate", methods=["POST"])
-@admin_required
-def admin_profs_activate(prof_id):
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET actif=1 WHERE id=?", (prof_id,))
-    db.commit()
-    flash("Token réactivé.", "success")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/regen", methods=["POST"])
-@admin_required
-def admin_profs_regen(prof_id):
-    import uuid
-    new_token = str(uuid.uuid4())
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET token=?, actif=1 WHERE id=?", (new_token, prof_id))
-    db.commit()
-    lien = url_for('prof_catalogue', token=new_token, _external=True)
-    flash(f"Nouveau lien généré : {lien}", "success")
-    return redirect(url_for('admin_profs'))
 
 
 @app.route("/admin/wiki")
@@ -3645,176 +3595,6 @@ def admin_audit_export():
             "adresse_ip",
         ],
         "FabInventory-Journal-Audit.csv",
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# SECTION : PORTAIL PROFESSEURS (accès via token UUID)
-# ═══════════════════════════════════════════════════════════════════════════════
-
-def _get_prof_by_token(token):
-    """Retourne le prof si son token est actif, sinon None."""
-    db = get_db()
-    prof = db.execute(
-        "SELECT * FROM prof_tokens WHERE token=? AND actif=1", (token,)
-    ).fetchone()
-    return dict(prof) if prof else None
-
-
-@app.route("/prof/<token>")
-def prof_catalogue(token):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return render_template("prof/token_invalide.html"), 403
-    db = get_db()
-    nb_masters_total = db.execute(
-        "SELECT COUNT(*) AS c FROM masters WHERE workflow_type='inventory'"
-    ).fetchone()['c']
-    logiciels = db.execute(
-        "SELECT * FROM logiciels WHERE actif=1 ORDER BY categorie, nom"
-    ).fetchall()
-    # Set des logiciels déjà demandés par ce prof et pas encore terminés
-    demandes_en_cours = set(
-        r['logiciel_id'] for r in db.execute("""
-            SELECT logiciel_id FROM demandes
-            WHERE prof_token_id=? AND statut NOT IN ('Installé','Refusé')
-        """, (prof['id'],)).fetchall()
-    )
-    result = []
-    for log in logiciels:
-        l = dict(log)
-        # Seules les colonnes utilisees par le portail sont serialisees :
-        # url_download et commentaires restent reserves a l'administration.
-        l['versions'] = [dict(v) for v in db.execute(
-            "SELECT id, numero_version, type_licence, gratuit_education "
-            "FROM logiciel_versions WHERE logiciel_id=? ORDER BY id DESC",
-            (l['id'],)
-        ).fetchall()]
-        l['plugins'] = [dict(p) for p in db.execute(
-            "SELECT * FROM logiciel_plugins WHERE logiciel_id=? ORDER BY nom", (l['id'],)
-        ).fetchall()]
-        l['nb_masters_total'] = nb_masters_total
-        l['demande_en_cours'] = l['id'] in demandes_en_cours
-        result.append(l)
-
-    coverage = _coverage_for_logiciels(db, result)
-    for l in result:
-        l['nb_masters'] = coverage.get(l['id'], 0)
-
-    mes_demandes = db.execute("""
-        SELECT d.id, d.statut, d.date_demande, d.precisions,
-               l.nom AS logiciel_nom, lv.numero_version
-        FROM demandes d
-        JOIN logiciels l ON l.id = d.logiciel_id
-        LEFT JOIN logiciel_versions lv ON lv.id = d.version_id
-        WHERE d.prof_token_id = ?
-        ORDER BY d.date_demande DESC
-    """, (prof['id'],)).fetchall()
-
-    categories = sorted(set(l['categorie'] for l in result if l['categorie']))
-    return render_template("prof/catalogue.html",
-        prof=prof,
-        logiciels=result,
-        categories=categories,
-        mes_demandes=mes_demandes,
-        STATUT_BADGE=STATUT_BADGE,
-        token=token,
-    )
-
-
-@app.route("/api/prof/<token>/demandes", methods=["POST"])
-def api_prof_creer_demande(token):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return jsonify({"error": "Token invalide"}), 403
-
-    data = request.get_json(silent=True) or {}
-    logiciel_id = data.get("logiciel_id")
-    version_id = data.get("version_id")
-    precisions = (data.get("precisions") or "").strip()
-    plugin_ids = data.get("plugin_ids") or []
-
-    if not logiciel_id:
-        return jsonify({"error": "logiciel_id obligatoire"}), 400
-
-    db = get_db()
-    log = db.execute("SELECT id FROM logiciels WHERE id=? AND actif=1", (logiciel_id,)).fetchone()
-    if not log:
-        return jsonify({"error": "Logiciel introuvable"}), 404
-
-    # Validation version
-    if version_id:
-        ver = db.execute(
-            "SELECT id FROM logiciel_versions WHERE id=? AND logiciel_id=?",
-            (version_id, logiciel_id)
-        ).fetchone()
-        if not ver:
-            version_id = None
-
-    # Empêcher les doublons (même prof, même logiciel, demande en cours)
-    existing = db.execute("""
-        SELECT id FROM demandes
-        WHERE prof_token_id=? AND logiciel_id=? AND statut NOT IN ('Installé','Refusé')
-    """, (prof['id'], logiciel_id)).fetchone()
-    if existing:
-        return jsonify({"error": "Vous avez déjà une demande en cours pour ce logiciel."}), 409
-
-    db.execute(
-        "INSERT INTO demandes (prof_token_id, logiciel_id, version_id, precisions) VALUES (?,?,?,?)",
-        (prof['id'], logiciel_id, version_id, precisions)
-    )
-    demande_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()['id']
-
-    # Plugins sélectionnés
-    for pid in plugin_ids:
-        plug = db.execute(
-            "SELECT id FROM logiciel_plugins WHERE id=? AND logiciel_id=?",
-            (pid, logiciel_id)
-        ).fetchone()
-        if plug:
-            db.execute(
-                "INSERT OR IGNORE INTO demande_plugins (demande_id, plugin_id) VALUES (?,?)",
-                (demande_id, pid)
-            )
-    db.commit()
-    return jsonify({"ok": True, "demande_id": demande_id})
-
-
-@app.route("/api/prof/<token>/demandes/<int:demande_id>/cancel", methods=["POST"])
-def api_prof_annuler_demande(token, demande_id):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return jsonify({"error": "Token invalide"}), 403
-    db = get_db()
-    demande = db.execute(
-        "SELECT id, statut FROM demandes WHERE id=? AND prof_token_id=?",
-        (demande_id, prof['id'])
-    ).fetchone()
-    if not demande:
-        return jsonify({"error": "Demande introuvable"}), 404
-    if demande['statut'] not in ('Demandé', 'Validé'):
-        return jsonify({"error": "Cette demande ne peut plus être annulée."}), 400
-    db.execute("DELETE FROM demandes WHERE id=?", (demande_id,))
-    db.commit()
-    return jsonify({"ok": True})
-
-
-@app.route("/prof/<token>/guide/<int:logiciel_id>")
-def prof_guide(token, logiciel_id):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return render_template("prof/token_invalide.html"), 403
-    db = get_db()
-    logiciel = db.execute("SELECT * FROM logiciels WHERE id=? AND actif=1", (logiciel_id,)).fetchone()
-    if not logiciel:
-        flash("Logiciel introuvable.", "error")
-        return redirect(url_for('prof_catalogue', token=token))
-    guide = db.execute("SELECT * FROM logiciel_guides WHERE logiciel_id=?", (logiciel_id,)).fetchone()
-    return render_template("prof/guide.html",
-        prof=prof,
-        logiciel=logiciel,
-        guide=guide,
-        token=token,
     )
 
 
@@ -9769,7 +9549,7 @@ def _action_export_search(args=None):
 
 FABINVENTORY_ACCESS_ROUTES = {
     # Gestes quotidiens : masters, logiciels, préparation, feuille de route,
-    # snapshots, demandes d'installation par le lien prof.
+    # snapshots, validation des demandes d'installation.
     "master_new": "fabinventory.master.create_edit",
     "master_update": "fabinventory.master.create_edit",
     "master_edit": "fabinventory.master.create_edit",
@@ -9788,8 +9568,6 @@ FABINVENTORY_ACCESS_ROUTES = {
     "minimal_pack_add_item": "fabinventory.roadmap.edit",
     "minimal_pack_update_item": "fabinventory.roadmap.edit",
     "snapshot_delete": "fabinventory.snapshot",
-    "api_prof_creer_demande": "fabinventory.request",
-    "api_prof_annuler_demande": "fabinventory.request",
     # Proposés : suppressions et validation des demandes
     "master_delete": "fabinventory.master.delete",
     "master_software_manual_delete": "fabinventory.master.software.remove",
@@ -9807,10 +9585,6 @@ FABINVENTORY_ACCESS_ROUTES = {
     "admin_logiciels_plugin_delete": "fabinventory.admin.catalog",
     "admin_logiciels_alias_add": "fabinventory.admin.catalog",
     "admin_logiciels_alias_delete": "fabinventory.admin.catalog",
-    "admin_profs_add": "fabinventory.admin.teacher_links",
-    "admin_profs_revoke": "fabinventory.admin.teacher_links",
-    "admin_profs_activate": "fabinventory.admin.teacher_links",
-    "admin_profs_regen": "fabinventory.admin.teacher_links",
     "admin_wiki_save": "fabinventory.admin.space",
     "admin_accounts_add": "fabinventory.admin.space",
     "admin_accounts_password": "fabinventory.admin.space",

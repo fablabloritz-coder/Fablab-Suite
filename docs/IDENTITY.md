@@ -42,10 +42,12 @@ le fournisseur pourra changer sans toucher aux applications.
 
 ## 3. Lecture libre, écriture authentifiée
 
-- **Lire ne demande jamais de connexion.** Fabtrack public, l'affichage TV de
-  FabBoard, les pages consultables de PretGo, les plannings, les listes :
-  tout reste accessible à un visiteur anonyme, exactement comme aujourd'hui.
-  Aucune page publique existante ne doit se mettre à exiger une connexion.
+- **Lire ne demande jamais de connexion**, sauf FabInventory : outil interne
+  réservé aux administrateurs de la suite, il exige une session admin pour
+  toutes ses pages et API (hors `/admin/login`, parcours OIDC de connexion et
+  fichiers statiques). Fabtrack public, l'affichage TV de FabBoard, les pages
+  consultables de PretGo, les plannings, les listes restent accessibles à un
+  visiteur anonyme, exactement comme aujourd'hui.
 - **Modifier demande une identité authentifiée.** Pages d'administration,
   API qui écrivent, imports, suppressions : elles passent par la garde
   commune `require_authenticated`. Sans connexion, une page renvoie vers le

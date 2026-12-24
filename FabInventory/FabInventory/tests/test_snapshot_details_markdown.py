@@ -83,25 +83,23 @@ class SnapshotDetailsMarkdownTests(unittest.TestCase):
         self.assertIn("Intel Ethernet", html)
         self.assertIn("192.168.1.20", html)
 
-    def test_guide_markdown_est_rendu_et_filtre(self):
+    def test_guide_markdown_est_stocke_et_echappe_dans_admin(self):
         with app.app_context():
             db = get_db()
-            prof_id = db.execute(
-                "INSERT INTO prof_tokens (email, nom, token) VALUES ('g@example.test', 'G', 'tok-guide')"
-            ).lastrowid
             logiciel_id = db.execute("INSERT INTO logiciels (nom) VALUES ('GuideApp')").lastrowid
             db.execute(
                 "INSERT INTO logiciel_guides (logiciel_id, guide_markdown) VALUES (?, ?)",
                 (logiciel_id, "# Guide\n\n**Important**\n\n<script>alert(1)</script>"),
             )
             db.commit()
-            self.assertTrue(prof_id)
 
-        html = self.client.get(f"/prof/tok-guide/guide/{logiciel_id}").get_data(as_text=True)
-        self.assertIn("marked.parse", html)
-        self.assertIn("DOMPurify.sanitize", html)
+        html = self.client.get(f"/admin/wiki?logiciel_id={logiciel_id}").get_data(as_text=True)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
         self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertEqual(
+            self.client.get(f"/prof/tok-guide/guide/{logiciel_id}").status_code,
+            404,
+        )
 
 
 if __name__ == "__main__":

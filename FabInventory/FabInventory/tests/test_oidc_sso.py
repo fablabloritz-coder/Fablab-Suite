@@ -4,7 +4,7 @@ Aucun appel réseau : les fonctions de ``fabsuite_core.oidc`` qui parlent au
 fournisseur sont remplacées par des doubles, comme dans les tests des quatre
 autres applications. On couvre le parcours complet (state, nonce, PKCE), les
 refus, l'inertie quand le SSO est désactivé, et la non-régression des rôles
-FabInventory (admin unique, portail professeur).
+FabInventory (admin unique, application entière réservée aux admins).
 """
 
 import os
@@ -394,10 +394,11 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
             sess["admin_username"] = "inconnu"
             sess["auth_epoch"] = 0
 
-        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/").status_code, 403)
         self.assertEqual(self.client.get("/admin/").status_code, 403)
+        self.assertEqual(self.client.get("/api/software").status_code, 403)
 
-    def test_portail_prof_public_reste_accessible(self):
+    def test_portail_prof_supprime_et_donnees_conservees(self):
         with app.app_context():
             db = get_db()
             db.execute(
@@ -406,12 +407,18 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
             )
             db.commit()
 
-        page = self.client.get("/prof/jeton-prof-ok")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("Prof Test", page.get_data(as_text=True))
-
-    def test_jeton_prof_invalide_refuse(self):
-        self.assertEqual(self.client.get("/prof/inconnu").status_code, 403)
+        self.assertEqual(self.client.get("/prof/jeton-prof-ok").status_code, 404)
+        self.assertEqual(self.client.get("/prof/inconnu").status_code, 404)
+        self.assertEqual(
+            self.client.post("/api/prof/jeton-prof-ok/demandes", json={}).status_code,
+            404,
+        )
+        with app.app_context():
+            prof = get_db().execute(
+                "SELECT nom FROM prof_tokens WHERE token = 'jeton-prof-ok'"
+            ).fetchone()
+        self.assertIsNotNone(prof)
+        self.assertEqual(prof["nom"], "Prof Test")
 
 
 if __name__ == "__main__":
