@@ -19,7 +19,7 @@ Vous gérez le matériel informatique d'un établissement scolaire (collège, ly
 - **Suivre qui a emprunté quoi** et depuis quand
 - **Être alerté des retards** de restitution
 - **Gérer un inventaire** de matériel avec numéros de série, étiquettes, images
-- **Importer/exporter** facilement des listes de personnes et de matériel en CSV
+- **Exporter** facilement des listes en CSV, **rapprocher** un fichier CSV de personnes avec l'Annuaire et importer le matériel en CSV
 - **Imprimer des étiquettes** avec code-barres pour le matériel
 - **Consulter des statistiques** détaillées sur l’activité de prêt
 - **Personnaliser l’interface** : thème couleur, mode sombre, champs dynamiques
@@ -40,7 +40,7 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 ### Gestion des personnes
 - Fiche personne avec nom, prénom, catégorie (élève, enseignant, agent…) et classe
 - Catégories personnalisables avec icônes, couleurs et badges visuels
-- Import CSV en masse (avec gabarit dynamique et aperçu des premières lignes avant envoi)
+- Rapprochement CSV avec l'Annuaire FabHome (lecture seule : aucune création, modification ni désactivation locale ; les personnes absentes renvoient vers l'ajout d'une fiche dans l'Annuaire)
 - Suppression logique (soft delete) — les personnes avec des prêts actifs sont protégées
 
 ### Inventaire de matériel
@@ -91,7 +91,7 @@ Cette application tourne **en local** sur votre poste — aucun serveur externe,
 
 ### Import / Export
 - Export CSV : prêts (tous / en cours), personnes, inventaire, alertes
-- Import CSV : personnes, inventaire (avec détection des doublons)
+- Import CSV : rapprochement des personnes avec l'Annuaire (lecture seule), inventaire (avec détection des doublons)
 - Gabarits CSV dynamiques : les fichiers téléchargeables reflètent automatiquement les catégories configurées dans l'application
 
 ---
@@ -255,7 +255,8 @@ repli) écrivent dans `parametres`, sans modifier le schéma.
 ### Annuaire et synchro Pronote
 
 > **Désactivée par défaut** avec le reste de l'intégration Pronote
-> (`FABSUITE_PRONOTE_ENABLED=0`). L'import CSV des personnes reste disponible.
+> (`FABSUITE_PRONOTE_ENABLED=0`). Le rapprochement CSV avec l'Annuaire reste
+> disponible (lecture seule, aucune création de personne locale).
 
 
 La page **`/annuaire/synchronisation`** (bouton « Synchro Pronote » sur
@@ -283,9 +284,14 @@ réservation à venir. Les ajouts, changements de classe, réactivations et
 désactivations ne s'appliquent qu'aux lignes cochées ; chaque application est
 journalisée dans l'interface. Aucune synchro ne tourne en tâche de fond.
 
-Sans Pronote, l'import CSV reste le chemin complet : l'aperçu des premières
-lignes s'affiche après le choix du fichier, et le mode « Synchroniser » protège
-désormais aussi les personnes ayant une réservation à venir.
+Sans Pronote, l'écran **`/personnes/importer`** ne crée, ne modifie et ne
+désactive plus aucune personne : il **rapproche en lecture seule** un fichier
+CSV avec l'Annuaire FabHome (personnes trouvées, homonymes, absentes). Une
+personne absente renvoie vers l'ajout d'une fiche dans l'Annuaire
+(`/annuaire/ajouter`). Les prêts et réservations existants gardent leurs liens
+(`emprunteur_fiche_id`, `emprunteur_nom`). L'ancien mode « Ajouter » est
+supprimé ; la table locale `personnes`, les catégories, champs et journaux
+historiques restent en place en lecture pour l'historique.
 
 Pour brancher un CSV, une saisie manuelle ou un autre ENT, voir
 **`docs/ANNUAIRE_SYNC_PRETGO.md`**.

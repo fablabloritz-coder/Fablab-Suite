@@ -129,30 +129,17 @@ class ListeRougeTests(unittest.TestCase):
             donnees['admin_password'] = mot_de_passe
         return self.client.post('/nouveau-pret', data=donnees)
 
-    def _importer(self, contenu):
-        apercu = self.admin.post(
-            '/personnes/importer',
-            data={
-                'fichier_csv': (io.BytesIO(contenu.encode('utf-8')), 'liste.csv'),
-                'mode': 'synchroniser',
-            },
-            content_type='multipart/form-data',
-            follow_redirects=True,
-        )
-        html = apercu.get_data(as_text=True)
-        token = re.search(r'name="token" value="([^"]+)"', html)
-        if not token:
-            return apercu
-        choix = {
-            nom: 'prendre'
-            for nom in set(re.findall(r'name="(choix_[^"]+)"', html))
-        }
-        choix['token'] = token.group(1)
-        return self.admin.post(
-            '/personnes/importer/appliquer',
-            data=choix,
-            follow_redirects=True,
-        )
+    def _maj_personne(self, **champs):
+        conn = database.get_db()
+        try:
+            sets = ', '.join(f'{cle} = ?' for cle in champs)
+            conn.execute(
+                f'UPDATE personnes SET {sets} WHERE id = ?',
+                (*champs.values(), self.personne_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     # ── gestion admin ───────────────────────────────────────
 
@@ -381,23 +368,23 @@ class ListeRougeTests(unittest.TestCase):
         self._ajouter('Suivi disciplinaire')
         identifiant = self.personne_id
 
-        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;5A\n')
+        # L'import CSV ne modifie plus les personnes : la désactivation puis la
+        # réactivation se font sur la même fiche, sans perdre le signalement.
+        self._maj_personne(classe='5A')
         personne = self._personne()
         self.assertEqual(personne['id'], identifiant)
         self.assertEqual(personne['classe'], '5A')
         self.assertEqual(personne['actif'], 1)
         self.assertIsNotNone(self._entree())
 
-        # Absente de la nouvelle liste : la fiche est désactivée, pas le signalement.
-        self._importer('nom;prenom;categorie;classe\nMARTIN;Bob;eleve;5B\n')
+        self._maj_personne(actif=0)
         personne = self._personne()
         self.assertEqual(personne['actif'], 0)
         self.assertIsNotNone(self._entree())
         page = self.admin.get('/admin/liste-rouge')
         self.assertIn('Inactif', page.get_data(as_text=True))
 
-        # Retour l'année suivante : même fiche, même signalement.
-        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;4A\n')
+        self._maj_personne(actif=1, classe='4A')
         personne = self._personne()
         self.assertEqual(personne['id'], identifiant)
         self.assertEqual(personne['actif'], 1)

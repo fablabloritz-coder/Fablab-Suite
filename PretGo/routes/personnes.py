@@ -200,183 +200,175 @@ def _import_summary(result) -> str:
     return 'Import appliqué : ' + ', '.join(parts) + '.'
 
 
+def _sans_accents(texte):
+    texte = unicodedata.normalize('NFD', str(texte or ''))
+    return ''.join(c for c in texte if not unicodedata.combining(c)).strip().casefold()
+
+
+def _lire_csv_personnes(contenu):
+    """Lit un CSV de noms pour le rapprochement, sans aucune écriture."""
+    premiere = contenu.split('\n', 1)[0]
+    if ';' in premiere:
+        delimiter = ';'
+    elif '\t' in premiere:
+        delimiter = '\t'
+    else:
+        delimiter = ','
+    lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiter)
+    entetes = {
+        _sans_accents(champ): champ
+        for champ in (lecteur.fieldnames or [])
+        if str(champ or '').strip()
+    }
+
+    def lire(ligne, *noms):
+        for nom in noms:
+            original = entetes.get(_sans_accents(nom))
+            if original:
+                valeur = str(ligne.get(original) or '').strip()
+                if valeur:
+                    return valeur
+        return ''
+
+    synonymes = {
+        'eleve': 'eleve', 'etudiant': 'eleve',
+        'professeur': 'enseignant', 'prof': 'enseignant',
+        'agent technique': 'personnel', 'agent': 'personnel',
+    }
+    enregistrements = []
+    for ligne in lecteur:
+        nom = lire(ligne, 'nom')
+        prenom = lire(ligne, 'prenom')
+        if nom.startswith('#'):
+            continue
+        if not nom and not prenom:
+            continue
+        categorie = lire(ligne, 'categorie').casefold()
+        categorie = synonymes.get(_sans_accents(categorie), categorie)
+        enregistrements.append({
+            'nom': nom,
+            'prenom': prenom,
+            'categorie': categorie,
+            'classe': lire(ligne, 'classe'),
+            'email': lire(ligne, 'email', 'e-mail', 'courriel').lower(),
+            'date_naissance': lire(ligne, 'date_naissance'),
+        })
+    return enregistrements
+
+
+def _rapprocher_csv_annuaire(enregistrements):
+    """Compare les noms du CSV à l'Annuaire FabHome, sans rien écrire."""
+    fiches = annuaire.fiches_annuaire(forcer=True)
+    if fiches is None:
+        return {
+            'erreur': (
+                "L'Annuaire FabHome est indisponible : le rapprochement n'a pas "
+                "pu être effectué. Aucune personne n'a été créée ni modifiée. "
+                "Réessayez quand FabHome répond, ou ajoutez la fiche dans l'Annuaire."
+            ),
+            'lignes': [],
+            'total': len(enregistrements),
+            'trouvees': 0, 'ambigues': 0, 'absentes': 0, 'incompletes': 0,
+        }
+
+    normalisees, _ = corr.normaliser_fiches(fiches)
+    index = corr.indexer_fiches(normalisees)
+    comptes = {'trouvees': 0, 'ambigues': 0, 'absentes': 0, 'incompletes': 0}
+    lignes = []
+    for enregistrement in enregistrements:
+        resultat = corr.classifier_personne(enregistrement, index)
+        statut = resultat.get('statut')
+        candidats = resultat.get('candidats') or []
+        if statut == 'a_confirmer' and candidats:
+            etat = 'trouvee'
+        elif statut == 'ambigu':
+            etat = 'ambigu'
+        elif resultat.get('motif') == 'nom_incomplet':
+            etat = 'incomplete'
+        else:
+            etat = 'absente'
+        cle_compte = {
+            'trouvee': 'trouvees', 'ambigu': 'ambigues',
+            'absente': 'absentes', 'incomplete': 'incompletes',
+        }[etat]
+        comptes[cle_compte] += 1
+        lignes.append({
+            **enregistrement,
+            'etat': etat,
+            'motif': resultat.get('motif') or '',
+            'candidats': candidats,
+        })
+    return {
+        'erreur': None,
+        'lignes': lignes,
+        'total': len(lignes),
+        **comptes,
+    }
+
+
 @bp.route('/personnes/importer', methods=['GET', 'POST'])
 @admin_required
 def importer_personnes():
-    champs_custom = [dict(ch) for ch in get_champs_personnalises('personne')]
-    custom_by_name = {ch['nom_champ']: ch for ch in champs_custom}
-
-    if request.method == 'POST':
-        if 'fichier_csv' not in request.files:
-            flash('Aucun fichier sélectionné.', 'danger')
-            return redirect(request.url)
-
-        fichier = request.files['fichier_csv']
-        if fichier.filename == '':
-            flash('Aucun fichier sélectionné.', 'danger')
-            return redirect(request.url)
-
-        if not fichier.filename.lower().endswith('.csv'):
-            flash('Veuillez sélectionner un fichier CSV (.csv).', 'danger')
-            return redirect(request.url)
-
-        mode = request.form.get('mode', 'ajouter')  # 'ajouter' ou 'synchroniser'
-
-        try:
-            contenu = fichier.read().decode('utf-8-sig')
-
-            # Détection automatique du délimiteur
-            first_line = contenu.split('\n')[0]
-            if ';' in first_line:
-                delimiter = ';'
-            elif '\t' in first_line:
-                delimiter = '\t'
-            else:
-                delimiter = ','
-
-            lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiter)
-
-            conn = get_app_db()
-            if mode == 'synchroniser':
-                try:
-                    records = personnes_import.parse_csv(
-                        contenu,
-                        custom_fields=champs_custom,
-                        categories=get_categories_personnes(),
-                    )
-                except personnes_import.ImportVideError as exc:
-                    flash(str(exc), 'warning')
-                    return render_template(
-                        'importer.html',
-                        champs_custom=champs_custom,
-                        journal=personnes_import.read_log(conn),
-                        config_url=PRONOTE_SETTINGS_PATH,
-                    )
-                diff = personnes_import.build_import_diff(
-                    conn, records, custom_fields=champs_custom
-                )
-                token = None
-                if diff.has_difference:
-                    token = personnes_import.save_draft(
-                        conn, fichier.filename or 'Fichier CSV', records
-                    )
-                conn.commit()
-                return _import_preview(
-                    conn,
-                    diff,
-                    source=fichier.filename or 'Fichier CSV',
-                    token=token,
-                    custom_fields=champs_custom,
-                )
-
-            ajoutes = 0
-            ignores = 0
-
-            # Pré-charger les catégories (hors boucle pour performance)
-            cats_db = get_categories_personnes()
-            cats_by_cle = {c['cle']: c['cle'] for c in cats_db}
-            cats_by_libelle = {c['libelle'].lower(): c['cle'] for c in cats_db}
-            synonymes = {
-                'élève': 'eleve', 'etudiant': 'eleve', 'étudiant': 'eleve', 'elève': 'eleve',
-                'professeur': 'enseignant', 'prof': 'enseignant',
-            }
-
-            for ligne in lecteur:
-                # Accepter différents noms de colonnes
-                nom = (ligne.get('nom') or ligne.get('Nom') or '').strip().upper()
-                prenom = (ligne.get('prenom') or ligne.get('Prenom')
-                          or ligne.get('Prénom') or ligne.get('prénom') or '').strip().title()
-                categorie = (ligne.get('categorie') or ligne.get('Categorie')
-                             or ligne.get('Catégorie') or ligne.get('catégorie') or '').strip().lower()
-                classe = (ligne.get('classe') or ligne.get('Classe') or '').strip()
-                email = (ligne.get('email') or ligne.get('Email') or ligne.get('e-mail') or ligne.get('E-mail') or ligne.get('courriel') or ligne.get('Courriel') or '').strip().lower()
-
-                # Colonnes des champs personnalisés: custom_<nom_champ>
-                custom_form_data = {}
-                for nom_champ, champ in custom_by_name.items():
-                    colonne = f'custom_{nom_champ}'
-                    valeur = (ligne.get(colonne) or '').strip()
-                    if champ.get('type_champ') == 'case_a_cocher':
-                        valeur_norm = valeur.lower()
-                        if valeur_norm in ('1', 'true', 'vrai', 'oui', 'yes', 'x'):
-                            custom_form_data[colonne] = 'oui'
-                        else:
-                            custom_form_data[colonne] = ''
-                    else:
-                        custom_form_data[colonne] = valeur
-
-                # Ignorer les lignes vides ou les séparateurs de catégorie
-                if not nom or not prenom:
-                    continue
-                if nom.startswith('#'):
-                    continue
-
-                if categorie in cats_by_cle:
-                    categorie = cats_by_cle[categorie]
-                elif categorie in cats_by_libelle:
-                    categorie = cats_by_libelle[categorie]
-                elif categorie in synonymes:
-                    categorie = synonymes[categorie]
-                elif not categorie:
-                    categorie = 'non_enseignant'
-                # Sinon : garder la valeur telle quelle (catégorie personnalisée)
-
-                # Vérifier les doublons : par email (prioritaire) ou nom+prénom+catégorie
-                existant = None
-                if email:
-                    existant = conn.execute(
-                        'SELECT id FROM personnes WHERE email = ? AND email != ?',
-                        (email, '')
-                    ).fetchone()
-                if not existant:
-                    existant = conn.execute(
-                        'SELECT id FROM personnes WHERE nom = ? AND prenom = ? AND categorie = ?',
-                        (nom, prenom, categorie)
-                    ).fetchone()
-
-                if existant:
-                    # Le mode « ajouter » ignore toujours un doublon.
-                    ignores += 1
-                else:
-                    cursor = conn.execute(
-                        'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
-                        (nom, prenom, categorie, classe, email)
-                    )
-                    sauver_valeurs_champs(cursor.lastrowid, 'personne', custom_form_data)
-                    ajoutes += 1
-
-            conn.commit()
-
-            # Construire le message récapitulatif
-            parts = []
-            if ajoutes > 0:
-                parts.append(f'{ajoutes} ajoutée(s)')
-            if ignores > 0:
-                parts.append(f'{ignores} doublon(s) ignoré(s)')
-
-            if parts:
-                flash(f'Import terminé : {", ".join(parts)}.', 'success')
-            else:
-                flash('Aucune donnée importée. Vérifiez le format du fichier.', 'warning')
-
-            return redirect(url_for('personnes.personnes'))
-
-        except Exception as e:
-            flash(f"Erreur lors de l'import : {str(e)}", 'danger')
-            return redirect(request.url)
-
+    """Rapproche un CSV de noms avec l'Annuaire, en lecture seule."""
     conn = get_app_db()
     rapport = None
     rapport_id = request.args.get('rapport', type=int)
     if rapport_id:
         rapport = personnes_import.read_log_entry(conn, rapport_id)
-    return render_template(
-        'importer.html',
-        champs_custom=champs_custom,
-        journal=personnes_import.read_log(conn),
-        rapport=rapport,
-        config_url=PRONOTE_SETTINGS_PATH,
-    )
+    contexte = {
+        'journal': personnes_import.read_log(conn),
+        'rapport': rapport,
+        'rapprochement': None,
+        'fichier': '',
+        'annuaire_ajouter_url': annuaire.url_ajout_fiche(),
+    }
+
+    if request.method == 'POST':
+        if request.form.get('mode') == 'ajouter':
+            flash(
+                "Le mode « Ajouter » a été supprimé : aucune personne n'est créée "
+                "dans PretGo. Le fichier sert uniquement au rapprochement avec l'Annuaire.",
+                'warning',
+            )
+        if 'fichier_csv' not in request.files or not request.files['fichier_csv'].filename:
+            flash('Aucun fichier sélectionné.', 'danger')
+            return render_template('importer.html', **contexte)
+        fichier = request.files['fichier_csv']
+        if not fichier.filename.lower().endswith('.csv'):
+            flash('Veuillez sélectionner un fichier CSV (.csv).', 'danger')
+            return render_template('importer.html', **contexte)
+        try:
+            contenu = fichier.read().decode('utf-8-sig')
+        except UnicodeDecodeError:
+            flash('Le fichier CSV doit être encodé en UTF-8.', 'danger')
+            return render_template('importer.html', **contexte)
+        try:
+            enregistrements = _lire_csv_personnes(contenu)
+        except csv.Error as exc:
+            flash(f'Fichier CSV illisible : {exc}', 'danger')
+            return render_template('importer.html', **contexte)
+        if not enregistrements:
+            flash(
+                "Aucune personne n'a été lue dans le fichier. Vérifiez que les "
+                "colonnes nom et prénom contiennent des valeurs.",
+                'warning',
+            )
+            return render_template('importer.html', **contexte)
+
+        contexte['fichier'] = fichier.filename or 'Fichier CSV'
+        contexte['rapprochement'] = _rapprocher_csv_annuaire(enregistrements)
+        resultat = contexte['rapprochement']
+        if not resultat.get('erreur'):
+            absentes = resultat['absentes'] + resultat['incompletes']
+            flash(
+                f"Rapprochement terminé : {resultat['trouvees']} trouvée(s) dans "
+                f"l'Annuaire, {resultat['ambigues']} homonyme(s), {absentes} absente(s). "
+                "Aucune personne n'a été créée ni modifiée dans PretGo.",
+                'info',
+            )
+        return render_template('importer.html', **contexte)
+
+    return render_template('importer.html', **contexte)
 
 
 @bp.route('/personnes/importer/pronote', methods=['POST'])

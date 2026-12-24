@@ -12,8 +12,14 @@ droits élèves n'a pu être faite depuis ce poste** (voir §7).
 
 ## 1. Ce que fait la synchro
 
-PretGo garde sa table `personnes` comme **source de vérité locale**. Pronote ne
-sert qu'à **proposer un diff** :
+> **L'Annuaire FabHome est la seule source des personnes.** Depuis la correction
+> PT-3 (24/12/2026), l'écran `/personnes/importer` ne crée, ne modifie et ne
+> désactive plus aucune personne : il rapproche le fichier CSV de l'Annuaire en
+> lecture seule et renvoie les absents vers `/annuaire/ajouter`. La table locale
+> `personnes` reste en place comme historique (prêts, réservations, liste
+> rouge) ; le code Pronote ci-dessous reste désactivé par défaut (PT-4 latent).
+
+Pronote ne sert qu'à **proposer un diff** :
 
 - **ajout** d'un élève présent dans Pronote et absent de PretGo, avec sa classe ;
 - **classe** : seule la colonne `classe` change ;
@@ -90,7 +96,7 @@ cette liste :
 
 | Source | Où brancher | Ce qui change |
 |---|---|---|
-| CSV | import existant `/personnes/importer` (aperçu des 8 premières lignes, modes ajouter/synchroniser) | aucun code : le CSV reste le secours sans Pronote |
+| CSV | `/personnes/importer` : rapprochement lecture seule avec l'Annuaire (personnes trouvées, homonymes, absentes ; renvoi vers `/annuaire/ajouter`) | aucune création ni modification de personne locale |
 | MME / autre ENT | nouveau `PretGo/pronote_annuaire.py` équivalent, par ex. `PretGo/annuaire_ent.py` | une fonction `fetch_students() -> list[SourcePerson]` |
 | Saisie manuelle | pages Personnes existantes | rien : la synchro ne touche pas les personnes sans `pronote_id` |
 
@@ -115,8 +121,9 @@ compte ayant les droits élèves :
    doit être bloqué avec le motif ; un élève libre doit passer inactif.
 
 Limites assumées : les libellés de droits Pronote ne sont pas vérifiés sur un
-serveur réel ; l'import CSV affiche un aperçu du fichier, pas un diff
-nominatif ; aucune source alternative (MME/ENT) n'est implémentée ni testée.
+serveur réel ; le rapprochement CSV avec l'Annuaire affiche un résultat par
+ligne (trouvée, homonyme, absente) sans aucune écriture ; aucune source
+alternative (MME/ENT) n'est implémentée ni testée.
 
 ## 8. Correspondance avec l'Annuaire FabHome
 
