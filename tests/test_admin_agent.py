@@ -47,11 +47,26 @@ class _Serveur:
         self.agent = agent_mod.Agent(args)
         self.thread = threading.Thread(target=self.agent.serve, daemon=True)
         self.thread.start()
+        # Le fichier de socket existe des bind() : il faut aussi attendre
+        # listen(), sinon _check peut se connecter avant l'ecoute et echouer
+        # au hasard selon la charge du runner.
         limite = time.time() + 5
-        while not self.socket_path.exists() and time.time() < limite:
-            time.sleep(0.02)
-        if not self.socket_path.exists():
-            raise RuntimeError("la socket de test n'a pas ete creee")
+        en_ecoute = False
+        while time.time() < limite and not en_ecoute:
+            if self.socket_path.exists():
+                essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                essai.settimeout(0.2)
+                try:
+                    essai.connect(str(self.socket_path))
+                    en_ecoute = True
+                except OSError:
+                    time.sleep(0.02)
+                finally:
+                    essai.close()
+            else:
+                time.sleep(0.02)
+        if not en_ecoute:
+            raise RuntimeError("la socket de test n'ecoute pas")
 
 
 @unittest.skipIf(
