@@ -535,6 +535,20 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('title="Ajoutée par Ada Lovelace"', html)
         self.assertIn('Relancé le service', html)
 
+    def test_photo_avatar_hote_docker_remplace_par_hote_page(self):
+        html = self._html('etape_photo_hote_docker')
+        self.assertIn(
+            'src="http://192.168.1.65:5655/static/uploads/ada.png"', html
+        )
+        self.assertNotIn('host.docker.internal', html)
+
+    def test_photo_avatar_localhost_remplace_par_hote_page(self):
+        html = self._html('etape_photo_localhost')
+        self.assertIn(
+            'src="http://192.168.1.65:5555/static/uploads/ada.png"', html
+        )
+        self.assertNotIn('localhost:5555', html)
+
     def test_photo_avatar_relative_prefixee_par_fabtrack(self):
         html = self._html('etape_photo_avatar')
         self.assertIn(

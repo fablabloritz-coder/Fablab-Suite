@@ -578,11 +578,12 @@ class SeuilsAlerteTests(unittest.TestCase):
         from datetime import datetime as dt
 
         trois_d = str(self.type_ids['3d'])
-        aujourd_hui = dt.now().strftime('%Y-%m-%d')
+        maintenant = dt.now()
+        aujourd_hui = maintenant.strftime('%Y-%m-%d')
         self._enregistrer({trois_d: 500}, depuis=None)
 
         payload = {
-            'date_saisie': f'{aujourd_hui} 10:00',
+            'date_saisie': maintenant.strftime('%Y-%m-%d %H:%M'),
             'preparateur_id': self.prep_id,
             'projet_nom': 'Saisie periode desactivee',
             'actions': [{

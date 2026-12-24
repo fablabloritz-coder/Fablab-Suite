@@ -226,6 +226,7 @@ function executer(config, missions, options) {
         ? Object.assign({ missions: missions }, options.source)
         : null;
     const fauxWindow = {
+        location: options.location || undefined,
         FabBoardStore: {
             data: donneesStore,
             getSource: function (id) {
@@ -410,6 +411,40 @@ const scenarios = {
                 priorite: 2,
                 derniere_etape_texte: 'Relancé le service',
                 derniere_etape_auteur_nom: 'Ada "AL" Lovelace',
+            }),
+        ],
+    },
+    // Hote interne Docker remplace par l'hote de la page (poste du LAN).
+    etape_photo_hote_docker: {
+        config: {},
+        location: { hostname: '192.168.1.65' },
+        data: { fabtrack_url: 'http://host.docker.internal:5655' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
+            }),
+        ],
+    },
+    // Localhost serveur remplace lui aussi par l'hote de la page.
+    etape_photo_localhost: {
+        config: {},
+        location: { hostname: '192.168.1.65' },
+        data: { fabtrack_url: 'http://localhost:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
             }),
         ],
     },
@@ -773,6 +808,7 @@ for (const nom of Object.keys(scenarios)) {
     const scenario = scenarios[nom];
     sortie.scenarios[nom] = executer(scenario.config, scenario.missions, {
         data: scenario.data,
+        location: scenario.location,
         source: scenario.source,
         source_id: scenario.source_id,
         tickBanniere: scenario.tickBanniere,

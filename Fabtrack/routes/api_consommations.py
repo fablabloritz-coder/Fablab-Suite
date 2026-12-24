@@ -26,6 +26,38 @@ from stock_logic import (
 
 bp = Blueprint('api_consommations', __name__)
 
+# Petite tolerance pour une horloge de poste legerement en avance.
+TOLERANCE_DATE_FUTURE = timedelta(minutes=5)
+
+
+def _valider_date_saisie(value, *, defaut=None):
+    """Valide et normalise une date de saisie ; renvoie (date, erreur).
+
+    Formats acceptes : AAAA-MM-JJ HH:MM[:SS] et AAAA-MM-JJTHH:MM[:SS]
+    (datetime-local). Une date illisible ou dans le futur au-dela de la
+    tolerance est refusee avec un message francais.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if defaut is not None:
+            return defaut, None
+        return None, 'La date de saisie est obligatoire.'
+    if not isinstance(value, str):
+        return None, 'La date de saisie est invalide.'
+    texte = value.strip().replace('T', ' ')
+    formats = (
+        ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M:%S'),
+        ('%Y-%m-%d %H:%M', '%Y-%m-%d %H:%M'),
+    )
+    for format_entree, format_sortie in formats:
+        try:
+            date_valeur = datetime.strptime(texte, format_entree)
+        except ValueError:
+            continue
+        if date_valeur > datetime.now() + TOLERANCE_DATE_FUTURE:
+            return None, 'La date de saisie ne peut pas être dans le futur.'
+        return date_valeur.strftime(format_sortie), None
+    return None, 'La date de saisie est invalide (format attendu : AAAA-MM-JJ HH:MM).'
+
 
 def _contexte_impose():
     """Préparateur imposé par le compte connecté ou la personne du poste."""
@@ -1134,7 +1166,16 @@ def api_get_consommation(id):
 def api_create_consommation():
     data = request.get_json(); db = get_db()
     try:
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'error': 'Données invalides'}), 400
         payload = dict(data or {})
+        date_valide, erreur_date = _valider_date_saisie(
+            payload.get('date_saisie'),
+            defaut=datetime.now().strftime('%Y-%m-%d %H:%M'),
+        )
+        if erreur_date:
+            return jsonify({'success': False, 'error': erreur_date}), 400
+        payload['date_saisie'] = date_valide
         principal, erreur_principal = _resoudre_principal(db, payload)
         if erreur_principal:
             return jsonify({'success': False, 'error': erreur_principal}), 400
@@ -1246,12 +1287,20 @@ def api_create_consommation():
 def api_create_consommation_batch():
     """Crée plusieurs consommations en une seule requête (multi-action saisie)."""
     data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'Données invalides'}), 400
     actions = data.get('actions', [])
     if not actions:
         return jsonify({'success': False, 'error': 'Aucune action fournie'}), 400
+    date_valide, erreur_date = _valider_date_saisie(
+        data.get('date_saisie'),
+        defaut=datetime.now().strftime('%Y-%m-%d %H:%M'),
+    )
+    if erreur_date:
+        return jsonify({'success': False, 'error': erreur_date}), 400
 
     common = {
-        'date_saisie': data.get('date_saisie', datetime.now().strftime('%Y-%m-%d %H:%M')),
+        'date_saisie': date_valide,
         'preparateur_id': data.get('preparateur_id'),
         'classe_id': data.get('classe_id'),
         'referent_ids': data.get('referent_ids', data.get('referent_id')),
@@ -1375,10 +1424,13 @@ def api_create_consommation_batch():
         db.commit()
         return jsonify({'success': True, 'ids': ids, 'count': len(ids),
                         'avertissements_stock': warnings_stock}), 201
-    except Exception as e:
+    except Exception:
         db.rollback()
         logging.exception('Enregistrement batch impossible')
-        return jsonify({'success': False, 'error': str(e)}), 400
+        return jsonify({
+            'success': False,
+            'error': 'Enregistrement impossible (données invalides)',
+        }), 400
     finally:
         db.close()
 
@@ -1467,12 +1519,21 @@ def api_delete_consommation(id):
 def api_update_consommation(id):
     data = request.get_json(); db = get_db()
     try:
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'error': 'Données invalides'}), 400
         ancien = db.execute(
             'SELECT * FROM consommations WHERE id=?', (id,)).fetchone()
         if not ancien:
             return jsonify({'success': False, 'error': 'Saisie introuvable'}), 404
 
         payload = dict(data or {})
+        if 'date_saisie' in payload:
+            date_valide, erreur_date = _valider_date_saisie(payload.get('date_saisie'))
+            if erreur_date:
+                return jsonify({'success': False, 'error': erreur_date}), 400
+            payload['date_saisie'] = date_valide
+        else:
+            payload['date_saisie'] = ancien['date_saisie']
         champs_principal = ('preparateur_principal', 'preparateur_fiche_id', 'preparateur_id')
         if any(k in payload for k in champs_principal):
             principal, erreur_principal = _resoudre_principal(db, payload)
@@ -1603,10 +1664,13 @@ def api_update_consommation(id):
         )
         db.commit()
         return jsonify({'success': True, 'avertissements_stock': warnings_stock})
-    except Exception as e:
+    except Exception:
         db.rollback()
         logging.exception('Modification de consommation impossible')
-        return jsonify({'success':False,'error':str(e)}), 400
+        return jsonify({
+            'success': False,
+            'error': 'Modification impossible (données invalides)',
+        }), 400
     finally:
         db.close()
 

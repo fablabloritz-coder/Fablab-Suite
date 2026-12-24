@@ -232,6 +232,20 @@ atexit.register(_shutdown_worker_on_exit)
 # ERROR HANDLERS
 # ============================================================
 
+@app.errorhandler(400)
+def bad_request(error):
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Requête invalide : données JSON illisibles'}), 400
+    return error
+
+
+@app.errorhandler(415)
+def unsupported_media_type(error):
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Requête invalide : corps JSON attendu'}), 400
+    return error
+
+
 @app.errorhandler(404)
 def page_not_found(e):
     if request.path.startswith('/api/'):

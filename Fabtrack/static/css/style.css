@@ -281,6 +281,13 @@ main.ft-contenu {
     outline-offset: -2px;
 }
 
+.lookup-suggestion-empty {
+    padding: 0.72rem 0.95rem;
+    color: var(--ft-muted, #6b7280);
+    font-size: 0.92rem;
+    font-style: italic;
+}
+
 /* ============================================
    BUTTONS — Tactile
    ============================================ */

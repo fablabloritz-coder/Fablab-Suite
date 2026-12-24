@@ -276,6 +276,28 @@ def page_not_found(e):
         return jsonify({'success': False, 'error': 'Ressource introuvable'}), 404
     return render_template('base.html', page='erreur'), 404
 
+
+@app.errorhandler(400)
+def bad_request(e):
+    """JSON malforme ou requete invalide : reponse JSON courte, jamais de trace."""
+    if _is_api_path():
+        return jsonify({
+            'success': False,
+            'error': 'Requête invalide (JSON malformé ou données incorrectes)',
+        }), 400
+    return render_template('erreur.html'), 400
+
+
+@app.errorhandler(415)
+def unsupported_media_type(e):
+    if _is_api_path():
+        return jsonify({
+            'success': False,
+            'error': 'Corps JSON attendu (Content-Type: application/json)',
+        }), 415
+    return render_template('erreur.html'), 415
+
+
 @app.errorhandler(500)
 def internal_error(e):
     if _is_api_path():

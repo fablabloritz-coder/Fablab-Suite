@@ -305,6 +305,15 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_slides_actif ON slides(actif);
     CREATE INDEX IF NOT EXISTS idx_slide_widgets_slide ON slide_widgets(slide_id);
     CREATE INDEX IF NOT EXISTS idx_sources_cache_source ON sources_cache(source_id);
+
+    -- Jetons de soumission : deux envois du meme formulaire ne creent qu'une
+    -- ressource (double clic, reessai apres coupure reseau).
+    CREATE TABLE IF NOT EXISTS idempotence_soumissions (
+        cle TEXT PRIMARY KEY,
+        cible TEXT NOT NULL DEFAULT 'slide',
+        ressource_id INTEGER,
+        cree_le TEXT DEFAULT (datetime('now','localtime'))
+    );
     ''')
 
     # Insérer les paramètres par défaut si la table est vide
@@ -466,6 +475,17 @@ def migrate_db():
     """Migrations incrémentales pour les bases de données existantes."""
     conn = get_db()
     c = conn.cursor()
+
+    # Table d'idempotence : la creation idempotente des slides fonctionne aussi
+    # sur les bases existantes, sans toucher aux slides deja presentes.
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS idempotence_soumissions (
+            cle TEXT PRIMARY KEY,
+            cible TEXT NOT NULL DEFAULT 'slide',
+            ressource_id INTEGER,
+            cree_le TEXT DEFAULT (datetime('now','localtime'))
+        )
+    ''')
 
     # Migration : style visuel global du tableau de bord.
     # Les bases existantes passent au style Pundus par défaut ; le style

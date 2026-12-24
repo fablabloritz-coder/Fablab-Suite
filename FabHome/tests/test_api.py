@@ -74,9 +74,68 @@ class FabHomeApiTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("error", reponse.get_json())
 
+    def test_creation_profil_doublon_renvoie_409_sans_trace(self):
+        premier = self.client.post("/api/profiles", json={"name": "Doublon 409"})
+        self.assertEqual(premier.status_code, 201)
+        try:
+            second = self.client.post(
+                "/api/profiles", json={"name": "  doublon 409  "})
+            self.assertEqual(second.status_code, 409)
+            corps = second.get_json()
+            self.assertIn("existe déjà", corps["error"])
+            self.assertNotIn("UNIQUE", second.get_data(as_text=True))
+            self.assertNotIn("traceback", second.get_data(as_text=True).lower())
+
+            existence = {
+                p["name"]: p["id"]
+                for p in self.client.get("/api/profiles").get_json()["profiles"]
+            }
+            autre = self.models.create_profile("Autre 409")
+            try:
+                renommage = self.client.put(
+                    f"/api/profiles/{autre}",
+                    json={"name": "doublon 409"})
+                self.assertEqual(renommage.status_code, 409)
+                self.assertIn("existe déjà", renommage.get_json()["error"])
+                self.assertIn("Doublon 409", existence)
+            finally:
+                self.models.delete_profile(autre)
+        finally:
+            profil = next(
+                (p for p in self.models.get_profiles()
+                 if p["name"] == "Doublon 409"), None)
+            if profil:
+                self.models.delete_profile(profil["id"])
+
+    def test_profils_json_malforme_et_identifiant_invalide(self):
+        for methode, url in (
+            ("post", "/api/profiles"),
+            ("put", "/api/profiles/1"),
+            ("post", "/api/profiles/switch"),
+            ("put", "/api/theme"),
+            ("put", "/api/settings"),
+        ):
+            with self.subTest(url=url, methode=methode):
+                reponse = getattr(self.client, methode)(
+                    url, data="{bad", content_type="application/json")
+                self.assertEqual(reponse.status_code, 400)
+                self.assertIn("JSON invalide", reponse.get_json()["error"])
+
+        absent = self.client.put(
+            "/api/profiles/999999", json={"name": "Fantôme"})
+        self.assertEqual(absent.status_code, 404)
+        self.assertIn("introuvable", absent.get_json()["error"])
+        suppression = self.client.delete("/api/profiles/999999")
+        self.assertEqual(suppression.status_code, 404)
+        self.assertIn("introuvable", suppression.get_json()["error"])
+        changement = self.client.post(
+            "/api/profiles/switch", json={"profile_id": "abc"})
+        self.assertEqual(changement.status_code, 404)
+
     def test_suppression_du_profil_par_defaut_refusee(self):
         reponse = self.client.delete("/api/profiles/1")
         self.assertEqual(reponse.status_code, 400)
+        self.assertIn("Impossible", reponse.get_json()["error"])
 
     # ── Usage courant sans connexion ──────────────────────────────
     # L'administration ne doit jamais bloquer la consultation du dashboard.
