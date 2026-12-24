@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — PretGo : Personnes en consultation et barre « Je suis… » (pièce 3b, PR #510)
+
+**Fait**
+- Écran **Personnes** (`PretGo/routes/personnes.py`, `templates/personnes.html`) : consultation seule des personnes en base, pastilles ✅ Relié / 🟡 À confirmer / ❌ Sans fiche toutes cliquables vers `/correspondance-annuaire` (personne et filtre d'activité pré-sélectionnés), bouton « Relancer le rapprochement » qui appelle `annuaire_personnes.synchroniser(confirmer_surs=True)` (liens sûrs confirmés, cas 🟡 conservés), phrase et renvoi `/annuaire/ajouter` calculé depuis `FABHOME_URL`. Raccourci « Personnes » ajouté dans « Accès rapide » de `admin_reglages.html`. Routes `ajouter_personne`, `modifier_personne` et `supprimer_personne` retirées (404) ainsi que toutes leurs entrées ; gabarits `ajouter_personne.html` et `modifier_personne.html` supprimés. Les personnes existantes et leur historique de prêts restent intacts ; aucune suppression de personne.
+- Barre **« Je suis… »** des postes de comptoir PretGo (`PretGo/poste_personne.py`, même composant et principe que FabTrack, style repris dans `style.css` et `dark-mode.css`) : liste des fiches actives non génériques de l'Annuaire filtrée par `pretgo.comptoir_personne` (défaut : profil Administrateur), recherche, 5 habitués par poste (`poste_personnes_recentes`, schéma `2026122401`), choix en un clic mémorisé par identifiant de fiche stable dans un cookie durable `pg_poste_personne` (365 j, lié au poste) synchronisé avec le cookie partagé du socle. La trace des prêts/retours garde `fiche:h-XXXX`, le nom figé et le poste (`auteur_trace_comptoir` dans `routes/prets.py`). Le provider du socle passe en mode `liste` alimenté par `poste_personne.personnes_socle()`. Correctif au passage : le cache de `annuaire_personnes.fiches_annuaire()` ne mémorise plus les fiches brutes avant filtrage actif/générique.
+- Fichier de noms libres `comptoir_personnes.json` : `comptoir_personnes.py` est neutralisé (`lister()` renvoie `[]`, `enregistrer()` ne fait rien, aucun accès au fichier). Le fichier reste en place s'il existe, intact et non lu ; sur la bêta, aucun `/app/data/comptoir_personnes.json` n'était présent avant ni après le déploiement (rien supprimé).
+- Tests : nouveau `PretGo/tests/test_personnes_comptoir_personne.py` (consultation sans boutons et routes 404, lien `/annuaire/ajouter`, rapprochement par lot, règle `pretgo.comptoir_personne`, barre filtrée, cookie durable par fiche, habitués) ; `test_pret_comptoir.py` adapté (snapshot Annuaire admin, `POST /comptoir/je-suis`, clé `fiche:h-9001`, test de neutralisation du fichier) ; `test_correspondance_annuaire.py` adapté aux écrans sans modification de personne. Mapping d'accès `personnes.relancer_rapprochement` ajouté (`pretgo.people.manage`) et `correspondance_annuaire.api_filtre` complété.
+- Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures Playwright synthétiques avant/après clair/sombre : `docs/captures/pretgo-personnes-comptoir/` (8 images + README).
+
+**Vérifié**
+- Tests ciblés séparés : `test_personnes_comptoir_personne` 3 OK, `test_pret_comptoir` 10 OK, `test_correspondance_annuaire` 47 OK, `test_access_policy` 6 OK, `test_emprunteur_annuaire` 7 OK, `test_personnes_compteurs` 6 OK, `test_profile_selector` 4 OK, `test_droits_comptoir` 6 OK. `ruff check .` OK ; `git diff --check` OK.
+- Suite PretGo complète : 588 tests, 4 échecs non liés à la diff — `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, préexistant) et 3 tests de jeton inter-apps de `test_correspondance_annuaire` qui passent seuls (pollution d'ordre préexistante).
+- CI PR #510 verte (racine après relance d'un test `test_admin_agent` instable, Playwright, CodeQL, PowerShell, FabInventory, analyses). Captures synthétiques relues.
+- Bêta redéployée après fusion de la PR #510 (`DEPLOY_EXIT=0`) : cinq apps en HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690), `/nouveau-pret` en 200 ; `/personnes/ajouter` et `/personnes/modifier/1` en 404 ; schéma PretGo `2026122401` et table `poste_personnes_recentes` présentes.
+
+**Non vérifié**
+- Le parcours navigateur cliqué sur la bêta réelle après redéploiement (captures et tests sur base synthétique locale) : écran Personnes authentifié, clic sur « Relancer le rapprochement » et choix dans la barre sur un poste de comptoir réel.
+- La neutralisation d'un `comptoir_personnes.json` réellement présent sur un autre déploiement (absent de la bêta, couvert par les tests sur fichier temporaire).
+
+**Prochaine action**
+- Vérifier visuellement l'écran Personnes et la barre « Je suis… » sur la bêta réelle avec un poste déclaré, puis traiter la pièce suivante.
+
 ## 2026-12-23 — PretGo : champ emprunteur lié à l'Annuaire (pièce 3a)
 
 **Fait**
