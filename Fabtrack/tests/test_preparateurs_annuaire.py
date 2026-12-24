@@ -528,14 +528,115 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         ):
             annuaire_personnes.reinitialiser_cache()
             choix = annuaire_personnes.choix_personnes()
-        noms = [p["libelle"] for p in choix]
-        self.assertIn("Axel BRUA", noms)
-        self.assertIn("Steven LE FRANCOIS", noms)
-        self.assertNotIn("Professeur", noms)
-        self.assertNotIn("Eleve", noms)
-        for p in choix:
-            self.assertEqual(p["fiche_id"], "")
-            self.assertTrue(p["key"].startswith("preparateur:"))
+            self.assertFalse(annuaire_personnes.annuaire_disponible())
+            res, erreur = annuaire_personnes.resoudre_choix(
+                preparateur_id=self.preps["Axel BRUA"]
+            )
+        # Mode dégradé explicite : aucun repli local silencieux.
+        self.assertEqual(choix, [])
+        self.assertIsNone(res)
+        self.assertIn("Annuaire indisponible", erreur)
+
+    def test_backfill_et_filtre_preparateur_sur_fiche_stable(self):
+        db = models.get_db()
+        try:
+            steven = self.preps["Steven LE FRANCOIS"]
+            eleve = self.preps["Eleve"]
+            for prep_id, fiche, date in (
+                (steven, "", "2026-12-20 10:00"),
+                (eleve, "", "2026-12-20 11:00"),
+                (steven, "h-3003", "2026-12-20 12:00"),
+            ):
+                db.execute(
+                    "INSERT INTO consommations (date_saisie, preparateur_id, "
+                    "preparateur_fiche_id, nom_preparateur, type_activite_id) "
+                    "VALUES (?, ?, ?, 'Prep Test', ?)",
+                    (date, prep_id, fiche, self.type_id),
+                )
+            db.commit()
+            modifies = models.backfill_consommations_preparateur_fiche(db)
+            db.commit()
+            lignes = db.execute(
+                "SELECT preparateur_id, preparateur_fiche_id FROM consommations"
+            ).fetchall()
+        finally:
+            db.close()
+        self.assertGreaterEqual(modifies, 1)
+        steven_rows = [r for r in lignes if r["preparateur_id"] == steven]
+        eleve_rows = [r for r in lignes if r["preparateur_id"] == eleve]
+        self.assertTrue(all(r["preparateur_fiche_id"] == "h-3003" for r in steven_rows))
+        self.assertTrue(all(r["preparateur_fiche_id"] == "" for r in eleve_rows))
+
+        # Filtre sur la fiche stable : inclut aussi une ligne historique vide.
+        db = models.get_db()
+        try:
+            db.execute(
+                "INSERT INTO consommations (date_saisie, preparateur_id, "
+                "preparateur_fiche_id, nom_preparateur, type_activite_id) "
+                "VALUES ('2026-12-20 13:00', ?, '', 'Prep Test', ?)",
+                (steven, self.type_id),
+            )
+            db.commit()
+        finally:
+            db.close()
+        client = self._client_sso()
+        par_fiche = client.get(
+            "/api/consommations", query_string={
+                "preparateur_fiche_id": "h-3003", "per_page": 50,
+            },
+        ).get_json()
+        self.assertEqual(par_fiche["total"], 3)
+        self.assertTrue(all(
+            ligne["preparateur_fiche_id"] == "h-3003" or
+            ligne["preparateur_id"] == steven
+            for ligne in par_fiche["data"]
+        ))
+        # Compatibilité : l'ancien id local est converti vers la fiche.
+        par_local = client.get(
+            "/api/consommations", query_string={
+                "preparateur_id": steven, "per_page": 50,
+            },
+        ).get_json()
+        self.assertEqual(par_local["total"], 3)
+
+        stats = client.get(
+            "/api/stats/summary", query_string={
+                "preparateur_fiche_id": "h-3003",
+            },
+        ).get_json()
+        self.assertEqual(stats["total_interventions"], 3)
+        self.assertEqual(len(stats["by_preparateur"]), 1)
+        self.assertEqual(
+            stats["by_preparateur"][0]["preparateur_fiche_id"], "h-3003"
+        )
+        self.assertEqual(stats["by_preparateur"][0]["count"], 3)
+        activite = client.get(
+            "/api/stats/activity", query_string={
+                "preparateur_fiche_id": "h-3003",
+            },
+        ).get_json()
+        self.assertEqual(
+            sum(item["count"] for item in activite["by_hour_prep"]), 3
+        )
+
+        # Un appel historique avec l'id local reçoit la fiche stable connue.
+        choix, erreur = annuaire_personnes.resoudre_choix(
+            preparateur_id=self.preps["Axel BRUA"]
+        )
+        self.assertIsNone(erreur)
+        self.assertEqual(choix["fiche_id"], "h-3001")
+        self.assertEqual(choix["key"], "fiche:h-3001")
+
+    def test_bandeau_mode_degrade_quand_annuaire_indisponible(self):
+        client = self._client_sso()
+        with mock.patch.object(
+            utilisateur_actif, "lire_humains_fabhome", return_value=None
+        ):
+            annuaire_personnes.reinitialiser_cache()
+            html = client.get("/").get_data(as_text=True)
+        self.assertIn("Mode dégradé", html)
+        self.assertIn('id="modeDegradeBanner"', html)
+        self.assertTrue(_contexte_js(html)["annuaire_indisponible"])
 
     # ── Consommations ──────────────────────────────────────────────────────
 
@@ -881,6 +982,30 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         client.delete_cookie("fabsuite_poste_personne_fabtrack")
         html = client.get("/").get_data(as_text=True)
         self.assertIn("<strong>Axel BRUA</strong>", html)
+
+    def test_cookie_poste_rafraichit_le_nom_quand_la_fiche_repond(self):
+        client, poste = self._client_poste()
+        self.assertEqual(self._choisir(client, "h-3003").status_code, 302)
+        import poste_personne
+
+        with app_module.app.test_request_context():
+            ancien = poste_personne._serialiseur(
+                poste_personne.SEL_DURABLE
+            ).dumps({
+                "p": poste["id"], "f": "h-3003", "i": "",
+                "n": "Ancien Nom", "t": 1,
+            })
+        client.delete_cookie("fabsuite_poste_personne_fabtrack")
+        client.set_cookie(poste_personne.COOKIE_DURABLE, ancien)
+        reponse = client.get("/")
+        self.assertEqual(reponse.status_code, 200)
+        cookies = reponse.headers.getlist("Set-Cookie")
+        self.assertTrue(any(
+            c.startswith("ft_poste_personne=") for c in cookies
+        ))
+        html = reponse.get_data(as_text=True)
+        self.assertIn("<strong>Steven LE FRANCOIS</strong>", html)
+        self.assertNotIn("Ancien Nom", html)
 
 
 if __name__ == "__main__":

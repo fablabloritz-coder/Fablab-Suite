@@ -16,6 +16,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import app as app_module
+import annuaire_personnes
 import models
 from auth_support import access_headers, login_admin
 from stock_logic import (
@@ -48,6 +49,13 @@ class StockFiabiliteTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        # Ces tests portent sur le stock avec un compte local historique :
+        # l'Annuaire est simulé disponible (liste de fiches vide).
+        patcher = patch.object(
+            annuaire_personnes, "fiches_preparateurs", return_value=[]
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         db = models.get_db()
         try:
             db.execute("DELETE FROM consommation_referents")
@@ -563,6 +571,7 @@ class StockFiabiliteTests(unittest.TestCase):
         self.assertEqual(qte, 7.0)
         self.assertEqual(mvt["source"], "inventaire")
         self.assertEqual(mvt["utilisateur"], "admin")
+        self.assertEqual(mvt["auteur_cle"], "admin")
         self.assertTrue(mvt["date"].startswith(datetime.now().strftime("%Y-%m-%d")))
 
         # 404 JSON sous /stock/api/...
@@ -687,6 +696,39 @@ class StockMigrationEtInstallationTests(unittest.TestCase):
         models.DATA_DIR = self._orig_data_dir
         models.DB_PATH = self._orig_db_path
         shutil.rmtree(self._tmpdir, ignore_errors=True)
+
+    def test_migration_auteur_cle_des_mouvements_admin_sans_perte(self):
+        models.init_db()
+        db = models.get_db()
+        try:
+            article = db.execute(
+                "INSERT INTO stock_articles (nom, unite, quantite_actuelle, actif) "
+                "VALUES ('Article migration auteur', 'g', 10, 1)"
+            ).lastrowid
+            for index in range(4):
+                db.execute(
+                    "INSERT INTO stock_mouvements (article_id, type, quantite, "
+                    "quantite_avant, quantite_apres, source, utilisateur, "
+                    "auteur_cle, notes, date) VALUES (?, 'entree', 1, 0, 1, "
+                    "'manuel', 'admin', '', ?, '2026-12-01 10:00:00')",
+                    (article, f"ancien {index}"),
+                )
+            db.commit()
+        finally:
+            db.close()
+        models.init_db()
+        db = models.get_db()
+        try:
+            lignes = db.execute(
+                "SELECT utilisateur, auteur_cle, notes FROM stock_mouvements "
+                "WHERE article_id=? ORDER BY id", (article,)
+            ).fetchall()
+        finally:
+            db.close()
+        self.assertEqual(len(lignes), 4)
+        self.assertTrue(all(r["auteur_cle"] == "admin" for r in lignes))
+        self.assertTrue(all(r["utilisateur"] == "admin" for r in lignes))
+        self.assertEqual([r["notes"] for r in lignes], [f"ancien {i}" for i in range(4)])
 
     def test_migration_doublons_unites_et_mouvements_sans_perte(self):
         models.init_db()

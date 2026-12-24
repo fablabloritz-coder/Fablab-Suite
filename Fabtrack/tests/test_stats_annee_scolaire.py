@@ -19,6 +19,7 @@ if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
 import app as app_module  # noqa: E402
+import annuaire_personnes  # noqa: E402
 import models  # noqa: E402
 from auth_support import login_admin  # noqa: E402
 
@@ -30,6 +31,14 @@ class StatsAnneeScolaireTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        from unittest import mock
+
+        # L'Annuaire est simulé joignable pour les saisies avec id local.
+        patcher = mock.patch.object(
+            annuaire_personnes, "fiches_preparateurs", return_value=[]
+        )
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
         cls._orig_data_dir = models.DATA_DIR
         cls._orig_db_path = models.DB_PATH
         cls._tmpdir = tempfile.mkdtemp(prefix='fabtrack-annee-')

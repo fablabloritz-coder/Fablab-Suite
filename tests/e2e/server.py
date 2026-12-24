@@ -149,6 +149,41 @@ if APP in ("fabhome", "fabhome_visual"):
     _run(app_module)
 
 elif APP == "fabtrack":
+    # Annuaire FabHome simulé localement : depuis FT-8, les choix de personnes
+    # viennent uniquement de l'Annuaire (plus de repli local silencieux).
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class _AnnuaireE2E(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.split("?", 1)[0] != "/api/annuaire/humains":
+                self.send_response(404)
+                self.end_headers()
+                return
+            corps = json.dumps({
+                "humains": [{
+                    "id": "h-e2e-1",
+                    "nom": "E2E Préparateur",
+                    "prenom": "",
+                    "type_code": "preparateur",
+                    "type_libelle": "Préparateur",
+                    "statut": "actif",
+                }]
+            }, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *args):
+            return None
+
+    annuaire = ThreadingHTTPServer(("127.0.0.1", 0), _AnnuaireE2E)
+    threading.Thread(target=annuaire.serve_forever, daemon=True).start()
+    os.environ["FABHOME_URL"] = f"http://127.0.0.1:{annuaire.server_address[1]}"
+    os.environ["PRETGO_API_TOKEN"] = "e2e-annuaire-token"
+
     import models
 
     models.DATA_DIR = DATA_DIR

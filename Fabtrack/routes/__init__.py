@@ -161,6 +161,9 @@ def register_blueprints(app):
                 contexte["personnes"] = annuaire_personnes.presentations_choix(
                     annuaire_personnes.choix_personnes()
                 )
+                contexte["annuaire_indisponible"] = not (
+                    annuaire_personnes.annuaire_disponible()
+                )
                 # Liste du contrôle « + ajouter un préparateur » : tout
                 # l'Annuaire actif hors comptes génériques (élèves,
                 # enseignants, personnels, préparateurs). Injectée seulement
@@ -185,6 +188,7 @@ def register_blueprints(app):
                 logger.exception("Liste des personnes de l'Annuaire indisponible")
                 contexte["personnes"] = []
                 contexte["personnes_supplementaires"] = []
+                contexte["annuaire_indisponible"] = True
                 contexte.setdefault("personnes_referents", [])
                 contexte.setdefault("regle_referents", {
                     "choix_multiple": True, "texte_libre": False,

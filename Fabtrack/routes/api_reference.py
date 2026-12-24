@@ -1,4 +1,4 @@
-"""Routes API référentiels — CRUD types_activite, machines, materiaux, classes ; consultation des personnes."""
+"""Routes API référentiels — CRUD types_activite, machines, materiaux ; classes et personnes en consultation."""
 
 import sqlite3
 
@@ -388,51 +388,38 @@ def api_update_matrix_cell():
         db.close()
 
 
-# ── Classes ──
+# ── Classes : lecture seule ──
+# Les classes viennent de l'Annuaire FabHome pour les nouvelles saisies.
+# Les tables et les liens historiques (consommations.classe_id) restent en
+# place ; aucune création, modification ni suppression locale n'est acceptée.
+
+_ERREUR_CLASSES_LECTURE_SEULE = (
+    "Les classes sont en lecture seule : elles viennent de l'Annuaire "
+    "FabHome et l'historique des consommations reste conservé."
+)
+
+
+def _refus_classe_lecture_seule():
+    return jsonify({
+        'success': False,
+        'error': _ERREUR_CLASSES_LECTURE_SEULE,
+    }), 403
+
 
 @bp.route('/api/classes', methods=['POST'])
 @admin_required
 def api_add_classe():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cur = db.execute('INSERT OR IGNORE INTO classes (nom,image_path) VALUES (?,?)', (nom, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM classes WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 @bp.route('/api/classes/<int:id>', methods=['DELETE'])
 @admin_required
 def api_delete_classe(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE classes SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 @bp.route('/api/classes/<int:id>', methods=['PUT'])
 @admin_required
 def api_update_classe(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE classes SET nom=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 
 # ── Référents et préparateurs : consultation seule ──
@@ -467,6 +454,8 @@ def api_usage_count(entity, id):
 @admin_required
 def api_replace_and_delete(entity, id):
     """Remplace toutes les références puis désactive l'élément."""
+    if entity == 'classes':
+        return _refus_classe_lecture_seule()
     col = ENTITY_FK_MAP.get(entity)
     if not col:
         return jsonify({'success': False, 'error': 'Entité inconnue'}), 400
@@ -505,7 +494,9 @@ def api_replace_and_delete(entity, id):
 @admin_required
 def api_mass_delete(entity):
     """Supprime (désactive) plusieurs éléments à la fois."""
-    allowed = {'machines','materiaux','classes','types_activite'}
+    if entity == 'classes':
+        return _refus_classe_lecture_seule()
+    allowed = {'machines','materiaux','types_activite'}
     if entity not in allowed:
         return jsonify({'success':False,'error':'Entité inconnue'}), 400
 

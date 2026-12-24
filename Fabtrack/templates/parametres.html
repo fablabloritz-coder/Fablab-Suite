@@ -4,7 +4,7 @@
 {% block content %}
 <div class="mb-4">
     <h1 class="page-title"><i class="bi bi-gear"></i> Paramètres</h1>
-    <p class="page-subtitle">Gérer les machines, matériaux, types d'activité, classes et champs personnalisés ; consulter les référents et préparateurs liés à l'Annuaire</p>
+    <p class="page-subtitle">Gérer les machines, matériaux, types d'activité et champs personnalisés ; classes en lecture seule ; consulter les référents et préparateurs liés à l'Annuaire</p>
 </div>
 
 <!-- Tabs -->
@@ -459,56 +459,27 @@
     </div>
 </div>
 
-<!-- ================ CLASSES ================ -->
+<!-- ================ CLASSES (LECTURE SEULE) ================ -->
 <div class="section-panel" id="section-classes" style="display:none;">
-    <div class="row g-4">
-        <div class="col-lg-4 settings-form-col">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-circle text-primary"></i><strong id="classeFormTitle">Ajouter une classe</strong>
-                </div>
-                <div class="card-body">
-                    <form onsubmit="return saveClasse(event)" id="classeForm">
-                        <input type="hidden" id="editClasseId">
-                        <div class="mb-3">
-                            <label class="form-label">Nom</label>
-                            <input type="text" class="form-control" id="newClassName" placeholder="Ex: BTS CPRP 1" required>
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary flex-fill" id="classeSubmitBtn">
-                                <i class="bi bi-plus-lg"></i> Ajouter
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="resetClasseForm()" style="display:none" id="classeCancelBtn">
-                                Annuler
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <strong><i class="bi bi-mortarboard me-1"></i> Classes (lecture seule)</strong>
+            <span class="badge bg-secondary" id="classeCount">0</span>
         </div>
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <strong><i class="bi bi-mortarboard me-1"></i> Classes</strong>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-secondary" id="classeCount">0</span>
-                        <button class="btn btn-outline-danger btn-sm" onclick="massDeleteSelected('classes')" id="massDeleteClassesBtn" style="display:none">
-                            <i class="bi bi-trash"></i> Supprimer sélection
-                        </button>
-                    </div>
-                </div>
-                <div class="card-body p-0">
-                    <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
-                        <i class="bi bi-search"></i>
-                        <input type="text" class="form-control" placeholder="Rechercher..." onkeyup="filterList('classes',this.value)">
-                        <div class="form-check ms-2" style="white-space:nowrap">
-                            <input type="checkbox" class="form-check-input" id="selectAllClasses" onchange="toggleSelectAll('classes',this.checked)">
-                            <label class="form-check-label small" for="selectAllClasses">Tout</label>
-                        </div>
-                    </div>
-                    <div class="list-group list-group-flush" id="classesList" style="max-height:500px;overflow-y:auto;"></div>
+        <div class="card-body p-0">
+            <div class="alert alert-info d-flex flex-wrap align-items-start gap-2 m-3" role="status">
+                <i class="bi bi-info-circle me-1 mt-1" aria-hidden="true"></i>
+                <div class="small flex-grow-1">
+                    Les classes sont en lecture seule : elles viennent de l'Annuaire FabHome.
+                    Aucune création, modification ni suppression n'est plus proposée depuis FabTrack ;
+                    les classes existantes et l'historique des consommations liées restent conservés.
                 </div>
             </div>
+            <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
+                <i class="bi bi-search"></i>
+                <input type="text" class="form-control" placeholder="Rechercher..." aria-label="Rechercher une classe" onkeyup="filterList('classes',this.value)">
+            </div>
+            <div class="list-group list-group-flush" id="classesList" style="max-height:500px;overflow-y:auto;"></div>
         </div>
     </div>
 </div>
@@ -532,6 +503,14 @@
                     {% endif %}
                     Les référents existants et leur historique restent consultables ; aucune création, modification ni suppression n'est proposée depuis FabTrack.
                     Chaque pastille ouvre l'écran de correspondance.
+                    {% if referents_sans_fiche %}
+                    <div class="mt-2">
+                        <a href="/correspondance-annuaire?filtre=sans_fiche" class="btn btn-sm btn-outline-warning" id="lienReferentsSansFiche">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            Rapprocher les {{ referents_sans_fiche }} référents sans fiche
+                        </a>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
             <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
@@ -1078,7 +1057,7 @@ const REF_CATEGORIES = {
     'Administration':'📋','Autre':'📌'
 };
 const STATUT_LABELS = {disponible:'✅ Disponible',en_reparation:'🔧 En réparation',hors_service:'❌ Hors service'};
-let selectedIds = { machines:new Set(), materiaux:new Set(), classes:new Set(), types_activite:new Set() };
+let selectedIds = { machines:new Set(), materiaux:new Set(), types_activite:new Set() };
 let pendingDelete = null;
 let customFields = [];
 let matrixCellEdit = { machineId: null, typeId: null };
@@ -1837,59 +1816,15 @@ function resetMatForm() {
     document.getElementById('matCancelBtn').style.display = 'none';
 }
 
-// ========== CLASSES ==========
+// ========== CLASSES (LECTURE SEULE) ==========
 function renderClasses() {
     const list = document.getElementById('classesList');
     document.getElementById('classeCount').textContent = REF_DATA.classes.length;
-    selectedIds.classes.clear(); updateMassDeleteBtn('classes');
     if (!REF_DATA.classes.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-mortarboard"></i><p>Aucune classe</p></div>'; return; }
     list.innerHTML = REF_DATA.classes.map(c => `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-search="${toSearchText(c.nom)}">
-            <div class="d-flex align-items-center gap-2">
-                <input type="checkbox" class="form-check-input" data-entity="classes" data-id="${c.id}" onchange="onCheckboxChange('classes',${c.id},this.checked)">
-                <span><i class="bi bi-mortarboard me-1 text-muted"></i> ${c.nom}</span>
-            </div>
-            <div class="d-flex gap-1">
-                <button class="btn btn-outline-primary btn-sm" onclick="editClasse(${c.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-outline-danger btn-sm" onclick="safeDelete('classes',${c.id},'${esc(c.nom)}')"><i class="bi bi-trash"></i></button>
-            </div>
+            <span><i class="bi bi-mortarboard me-1 text-muted"></i> ${esc(c.nom)}</span>
         </div>`).join('');
-}
-
-async function saveClasse(e) {
-    e.preventDefault();
-    return avecBoutonOccupe(boutonSoumission(e, 'classeSubmitBtn'), () => saveClasseInner(e));
-}
-
-async function saveClasseInner(e) {
-    e.preventDefault();
-    const id = document.getElementById('editClasseId').value;
-    const body = { nom: document.getElementById('newClassName').value.trim() };
-    if (!body.nom) return false;
-    let res;
-    if (id) { res = await fetch(`/api/classes/${id}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
-    else { res = await postJSON('/api/classes', body); }
-    if (res.success) { showToast(id ? `Classe "${body.nom}" modifiée` : `Classe "${body.nom}" ajoutée`); resetClasseForm(); await reloadRef(); }
-    else showToast('Erreur: '+(res.error||''),'error');
-    return false;
-}
-
-function editClasse(id) {
-    const c = REF_DATA.classes.find(x=>x.id===id);
-    if (!c) return;
-    document.getElementById('editClasseId').value = c.id;
-    document.getElementById('newClassName').value = c.nom;
-    document.getElementById('classeFormTitle').textContent = 'Modifier la classe';
-    document.getElementById('classeSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
-    document.getElementById('classeCancelBtn').style.display = '';
-    document.getElementById('newClassName').focus();
-}
-
-function resetClasseForm() {
-    document.getElementById('editClasseId').value = ''; document.getElementById('classeForm').reset();
-    document.getElementById('classeFormTitle').textContent = 'Ajouter une classe';
-    document.getElementById('classeSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
-    document.getElementById('classeCancelBtn').style.display = 'none';
 }
 
 // ========== RÉFÉRENTS ==========
@@ -2066,7 +2001,7 @@ function onCheckboxChange(entity, id, checked) {
 }
 
 function toggleSelectAll(entity, checked) {
-    const listMap = {machines:'machinesList',materiaux:'materiauxList',classes:'classesList',types_activite:'typesActiviteList'};
+    const listMap = {machines:'machinesList',materiaux:'materiauxList',types_activite:'typesActiviteList'};
     document.querySelectorAll(`#${listMap[entity]} input[type="checkbox"]`).forEach(cb => {
         cb.checked = checked;
         const id = parseInt(cb.dataset.id);
@@ -2077,7 +2012,7 @@ function toggleSelectAll(entity, checked) {
 }
 
 function updateMassDeleteBtn(entity) {
-    const nameMap = {machines:'Machines',materiaux:'Materiaux',classes:'Classes',types_activite:'Types_activite'};
+    const nameMap = {machines:'Machines',materiaux:'Materiaux',types_activite:'Types_activite'};
     const btn = document.getElementById(`massDelete${nameMap[entity]}Btn`);
     if (btn) {
         const n = selectedIds[entity].size;

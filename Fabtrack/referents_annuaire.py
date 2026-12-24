@@ -107,6 +107,9 @@ def appliquer_liens_table(db, table, fiches=None):
           AND COALESCE(fiche_id, '') = ''
         """
     )
+    # Les saisies historiques à preparateur_id local suivent le lien de la
+    # table de correspondance (sans écraser une fiche déjà connue).
+    models.backfill_consommations_preparateur_fiche(db)
     db.commit()
     return modifies
 

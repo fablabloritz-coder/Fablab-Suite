@@ -338,6 +338,48 @@ def _filtre_referent_sql(valeur, alias='c'):
     return clause, [ref_val, ref_val]
 
 
+def _filtre_preparateur_sql(fiche_id='', preparateur_id='', db=None, alias='c'):
+    """Clause SQL de filtre préparateur sur la fiche stable h-XXXX.
+
+    Les lignes historiques sans preparateur_fiche_id sont rapprochées via la
+    table de correspondance (preparateur_id local -> fiche). Le repli local
+    est gardé seulement pour un ancien id sans fiche (compte générique).
+    """
+    fiche = str(fiche_id or '').strip()
+    if fiche.startswith('fiche:'):
+        fiche = fiche[len('fiche:'):].strip()
+    legacy = str(preparateur_id or '').strip()
+    if fiche.startswith('local:'):
+        legacy, fiche = fiche[len('local:'):].strip(), ''
+    if fiche:
+        locaux = annuaire_personnes.preparateurs_locaux_pour_fiche(fiche, db)
+        clause = f' AND ({alias}.preparateur_fiche_id = ?'
+        params = [fiche]
+        if locaux:
+            marques = ','.join('?' * len(locaux))
+            clause += (
+                f' OR (({alias}.preparateur_fiche_id IS NULL'
+                f" OR TRIM({alias}.preparateur_fiche_id) = '')"
+                f' AND {alias}.preparateur_id IN ({marques}))'
+            )
+            params.extend(locaux)
+        clause += ')'
+        return clause, params
+    if legacy:
+        try:
+            local_id = int(legacy)
+        except (TypeError, ValueError):
+            return '', []
+        if local_id <= 0:
+            return '', []
+        mappee = annuaire_personnes.fiche_pour_preparateur_local(local_id, db)
+        if mappee:
+            return _filtre_preparateur_sql(fiche_id=mappee, db=db, alias=alias)
+        # Repli documenté : compte local sans fiche (ex. compte générique).
+        return f' AND {alias}.preparateur_id = ?', [local_id]
+    return '', []
+
+
 def _get_type_row(db, type_activite_id):
     try:
         type_id = int(type_activite_id)
@@ -796,12 +838,16 @@ def _stock_note(consommation_id, action, suffixe=''):
 
 
 def _stock_auteur():
+    """Renvoie (clé stable, nom) de l'auteur du mouvement de stock."""
     try:
         trace = auteur_trace() or {}
-        return (trace.get('nom') or '').strip()
+        return (
+            (trace.get('cle') or '').strip(),
+            (trace.get('nom') or '').strip(),
+        )
     except Exception:
         logging.warning('Auteur du mouvement stock introuvable', exc_info=True)
-        return ''
+        return '', ''
 
 
 def _write_stock_movement(db, article, mouvement, qty, note):
@@ -817,13 +863,14 @@ def _write_stock_movement(db, article, mouvement, qty, note):
     apres = round(apres, 6)
     maintenant = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
+    auteur_cle, auteur_nom = _stock_auteur()
     db.execute('''
         INSERT INTO stock_mouvements
         (article_id, type, quantite, quantite_avant, quantite_apres,
-         source, utilisateur, notes, date)
-        VALUES (?, ?, ?, ?, ?, 'consommation', ?, ?, ?)
+         source, utilisateur, auteur_cle, notes, date)
+        VALUES (?, ?, ?, ?, ?, 'consommation', ?, ?, ?, ?)
     ''', (article['id'], mouvement, qty, avant, apres,
-          _stock_auteur(), note, maintenant))
+          auteur_nom, auteur_cle, note, maintenant))
 
     db.execute(
         'UPDATE stock_articles SET quantite_actuelle=?, date_modification=? WHERE id=?',
@@ -1061,6 +1108,7 @@ def api_get_consommations():
         date_debut = request.args.get('date_debut','')
         date_fin   = request.args.get('date_fin','')
         type_activite_id = request.args.get('type_activite_id','')
+        preparateur_fiche_id = request.args.get('preparateur_fiche_id','').strip()
         preparateur_id   = request.args.get('preparateur_id','')
         classe_id  = request.args.get('classe_id','')
         referent_id= request.args.get('referent_id','')
@@ -1109,12 +1157,20 @@ def api_get_consommations():
             ('c.date_saisie >=', date_debut, str),
             ('c.date_saisie <=', date_fin + ' 23:59:59' if date_fin and len(date_fin) == 10 else date_fin, str),
             ('c.type_activite_id =', type_activite_id, int),
-            ('c.preparateur_id =', preparateur_id, int),
             ('c.classe_id =', classe_id, int),
         ]:
             if val:
                 query += f' AND {col} ?'; params.append(cast(val))
                 count_q += f' AND {col} ?'; cp.append(cast(val))
+
+        clause_prep, valeurs_prep = _filtre_preparateur_sql(
+            preparateur_fiche_id, preparateur_id, db
+        )
+        if clause_prep:
+            query += clause_prep
+            params.extend(valeurs_prep)
+            count_q += clause_prep
+            cp.extend(valeurs_prep)
 
         if referent_id:
             clause_ref, valeurs_ref = _filtre_referent_sql(referent_id)
@@ -1677,7 +1733,8 @@ def api_update_consommation(id):
 
 # ── Statistiques ──
 
-def _stats_summary_payload(db, date_debut='', date_fin='', referent_id='', classe_id='', q=''):
+def _stats_summary_payload(db, date_debut='', date_fin='', referent_id='', classe_id='', q='',
+                           preparateur_fiche_id='', preparateur_id=''):
     """Calcule le résumé statistique d'une période, avec les filtres optionnels."""
     dd = date_debut or ''
     df = date_fin or ''
@@ -1690,6 +1747,12 @@ def _stats_summary_payload(db, date_debut='', date_fin='', referent_id='', class
         w += clause_ref
         p.extend(valeurs_ref)
     if classe_id: w += ' AND c.classe_id = ?'; p.append(int(classe_id))
+    clause_prep, valeurs_prep = _filtre_preparateur_sql(
+        preparateur_fiche_id, preparateur_id, db
+    )
+    if clause_prep:
+        w += clause_prep
+        p.extend(valeurs_prep)
     if q: w += ' AND c.projet_nom LIKE ?'; p.append(f'%{q}%')
 
     total = db.execute(f'SELECT COUNT(*) as n FROM consommations c WHERE {w}', p).fetchone()['n']
@@ -1699,10 +1762,39 @@ def _stats_summary_payload(db, date_debut='', date_fin='', referent_id='', class
         FROM consommations c JOIN types_activite t ON c.type_activite_id=t.id
         WHERE {w} GROUP BY t.id ORDER BY count DESC''', p).fetchall())
 
-    by_prep = rows_to_list(db.execute(f'''
-        SELECT p.nom,COUNT(*) as count FROM consommations c
-        JOIN preparateurs p ON c.preparateur_id=p.id
-        WHERE {w} GROUP BY p.id ORDER BY count DESC''', p).fetchall())
+    # Statistiques par fiche Annuaire stable : les lignes historiques dont
+    # preparateur_fiche_id est vide sont rattachées via la correspondance.
+    mapping_prep = annuaire_personnes.preparateurs_fiche_par_local(db)
+    groupes_prep = {}
+    lignes_prep = db.execute(f'''
+        SELECT c.preparateur_id, c.preparateur_fiche_id,
+               COALESCE(p.nom, c.nom_preparateur, '') AS nom,
+               COUNT(*) as count
+        FROM consommations c
+        LEFT JOIN preparateurs p ON c.preparateur_id=p.id
+        WHERE {w}
+        GROUP BY c.preparateur_id, c.preparateur_fiche_id, nom''', p).fetchall()
+    for row in lignes_prep:
+        local_id = row['preparateur_id']
+        fiche = str(row['preparateur_fiche_id'] or '').strip()
+        if not fiche:
+            try:
+                fiche = mapping_prep.get(int(local_id), '')
+            except (TypeError, ValueError):
+                fiche = ''
+        nom = str(row['nom'] or '').strip() or '—'
+        cle = fiche or f'local:{local_id}:{nom}'
+        if cle not in groupes_prep:
+            groupes_prep[cle] = {
+                'nom': nom,
+                'preparateur_fiche_id': fiche,
+                'count': 0,
+            }
+        groupes_prep[cle]['count'] += int(row['count'] or 0)
+    by_prep = sorted(
+        groupes_prep.values(),
+        key=lambda item: (-item['count'], item['nom']),
+    )
 
     total_3d = db.execute(f'''
         SELECT COALESCE(SUM(c.poids_grammes),0) as t FROM consommations c
@@ -1750,6 +1842,8 @@ def api_stats_summary():
             referent_id=request.args.get('referent_id', ''),
             classe_id=request.args.get('classe_id', ''),
             q=request.args.get('q', ''),
+            preparateur_fiche_id=request.args.get('preparateur_fiche_id', ''),
+            preparateur_id=request.args.get('preparateur_id', ''),
         ))
     finally:
         db.close()
@@ -2245,12 +2339,16 @@ def api_stats_activity():
     try:
         dd = request.args.get('date_debut', '')
         df = request.args.get('date_fin', '')
+        prep_fiche = request.args.get('preparateur_fiche_id', '').strip()
         prep_id = request.args.get('preparateur_id', '')
         machine_id = request.args.get('machine_id', '')
         w = '1=1'; p = []
         if dd: w += ' AND c.date_saisie >= ?'; p.append(dd)
         if df: w += ' AND c.date_saisie <= ?'; p.append(df + ' 23:59:59' if df and len(df) == 10 else df)
-        if prep_id: w += ' AND c.preparateur_id = ?'; p.append(int(prep_id))
+        clause_prep, valeurs_prep = _filtre_preparateur_sql(prep_fiche, prep_id, db)
+        if clause_prep:
+            w += clause_prep
+            p.extend(valeurs_prep)
         if machine_id: w += ' AND c.machine_id = ?'; p.append(int(machine_id))
 
         by_hour = rows_to_list(db.execute(f'''
@@ -2265,14 +2363,41 @@ def api_stats_activity():
             GROUP BY dow ORDER BY dow
         ''', p).fetchall())
 
-        by_hour_prep = rows_to_list(db.execute(f'''
+        mapping_prep = annuaire_personnes.preparateurs_fiche_par_local(db)
+        lignes_hp = db.execute(f'''
             SELECT CAST(strftime('%H', c.date_saisie) AS INTEGER) as hour,
-                   pr.nom as preparateur, COUNT(*) as count
+                   c.preparateur_id, c.preparateur_fiche_id,
+                   COALESCE(pr.nom, c.nom_preparateur, '') AS preparateur,
+                   COUNT(*) as count
             FROM consommations c
-            JOIN preparateurs pr ON c.preparateur_id=pr.id
+            LEFT JOIN preparateurs pr ON c.preparateur_id=pr.id
             WHERE {w}
-            GROUP BY hour, pr.id ORDER BY hour
-        ''', p).fetchall())
+            GROUP BY hour, c.preparateur_id, c.preparateur_fiche_id, preparateur
+            ORDER BY hour
+        ''', p).fetchall()
+        groupes_hp = {}
+        for row in lignes_hp:
+            local_id = row['preparateur_id']
+            fiche = str(row['preparateur_fiche_id'] or '').strip()
+            if not fiche:
+                try:
+                    fiche = mapping_prep.get(int(local_id), '')
+                except (TypeError, ValueError):
+                    fiche = ''
+            nom = str(row['preparateur'] or '').strip() or '—'
+            cle = (int(row['hour'] or 0), fiche or f'local:{local_id}:{nom}')
+            if cle not in groupes_hp:
+                groupes_hp[cle] = {
+                    'hour': int(row['hour'] or 0),
+                    'preparateur': nom,
+                    'preparateur_fiche_id': fiche,
+                    'count': 0,
+                }
+            groupes_hp[cle]['count'] += int(row['count'] or 0)
+        by_hour_prep = sorted(
+            groupes_hp.values(),
+            key=lambda item: (item['hour'], item['preparateur']),
+        )
 
         return jsonify({
             'by_hour': by_hour,

@@ -516,10 +516,10 @@ let currentGroupBy = 'month';
 async function onReferenceDataLoaded() {
     // Populate activity filters
     const prepSel = document.getElementById('actFilterPrep');
-    // Liste de l'Annuaire (fiches non génériques), pas les comptes génériques.
-    PERSONNES_CHOIX.filter(p => p.preparateur_id).forEach(p => {
+    // Liste de l'Annuaire : filtre sur la fiche stable, jamais sur l'id local.
+    PERSONNES_CHOIX.filter(p => p.fiche_id).forEach(p => {
         const opt = document.createElement('option');
-        opt.value = p.preparateur_id;
+        opt.value = p.fiche_id;
         opt.textContent = p.nom;
         prepSel.appendChild(opt);
     });
@@ -1558,7 +1558,7 @@ async function loadActivity() {
     const params = new URLSearchParams({
         date_debut: document.getElementById('statDateDebut').value,
         date_fin: document.getElementById('statDateFin').value,
-        preparateur_id: document.getElementById('actFilterPrep').value,
+        preparateur_fiche_id: document.getElementById('actFilterPrep').value,
         machine_id: document.getElementById('actFilterMachine').value,
     });
     try {

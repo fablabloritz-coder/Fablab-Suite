@@ -216,17 +216,19 @@ class ReferentsAnnuaireTests(unittest.TestCase):
         with mock.patch.object(
             utilisateur_actif, "lire_humains_fabhome", return_value=None
         ):
+            annuaire_personnes.reinitialiser_cache()
             choix = annuaire_personnes.choix_referents(forcer=True)
-        self.assertEqual([c["nom"] for c in choix], ["Paul DURAND"])
-        self.assertTrue(choix[0]["local"])
-        self.assertTrue(choix[0]["key"].startswith("referent:"))
+            self.assertFalse(annuaire_personnes.annuaire_disponible())
+        # Mode dégradé explicite : plus de repli local silencieux.
+        self.assertEqual(choix, [])
 
     def test_ancien_referent_sans_fiche_refuse_en_saisie_et_reste_marque(self):
         ref_id = self._ajouter_referent("Ancien Referent Local", "Professeur")
         with self._regle():
             res = self._saisie(referent_choix=[f"referent:{ref_id}"])
         self.assertEqual(res.status_code, 400, res.data)
-        self.assertIn("pas relié à une fiche de l'Annuaire", res.get_json()["error"])
+        self.assertIn("n'est plus acceptée", res.get_json()["error"])
+        self.assertIn("Correspondance", res.get_json()["error"])
 
         # L'historique reste lisible et modifiable sans rattachement.
         db = models.get_db()
@@ -261,6 +263,33 @@ class ReferentsAnnuaireTests(unittest.TestCase):
             unquote(ind["url"]),
         )
 
+    def test_referent_local_refuse_meme_lie_et_historique_conserve(self):
+        rid = self._ajouter_referent("Paul DURAND", "Professeur", annuaire_id="h-4001")
+        with self._regle():
+            # Même relié à une fiche, l'ancien contournement referent:<id>
+            # n'est plus accepté pour une nouvelle sélection.
+            res = self._saisie(referent_choix=[f"referent:{rid}"])
+            self.assertEqual(res.status_code, 400, res.data)
+            self.assertIn("n'est plus acceptée", res.get_json()["error"])
+            liens, erreur = annuaire_personnes.resoudre_referents(
+                [f"referent:{rid}"]
+            )
+        self.assertIsNone(liens)
+        self.assertIn("n'est plus acceptée", erreur)
+        # L'édition d'une saisie historique conserve son lien local.
+        with self._regle():
+            liens, erreur = annuaire_personnes.resoudre_referents(
+                [f"referent:{rid}"],
+                liens_existants=[{
+                    "referent_id": rid,
+                    "fiche_id": "h-4001",
+                    "nom": "Paul DURAND",
+                }],
+            )
+        self.assertIsNone(erreur)
+        self.assertEqual(liens[0]["referent_id"], rid)
+        self.assertEqual(liens[0]["fiche_id"], "h-4001")
+
     def test_parametres_consultation_et_routes_personnes_retirees(self):
         ref_id = self._ajouter_referent("Referent Existant", "Professeur")
         with mock.patch.dict(
@@ -287,6 +316,22 @@ class ReferentsAnnuaireTests(unittest.TestCase):
         self.assertIn("pastilleRattachement", page)
         self.assertIn("renderReferents", page)
         self.assertIn("renderPreparateurs", page)
+        self.assertIn("Classes (lecture seule)", page)
+        for absent in (
+            'id="classeForm"', 'saveClasse', 'editClasse',
+            "massDeleteSelected('classes')", 'selectAllClasses',
+        ):
+            self.assertNotIn(absent, page)
+        self.assertIn("Rapprocher les 1 référents sans fiche", page)
+        self.assertIn(
+            '/correspondance-annuaire?filtre=sans_fiche', page
+        )
+        corr_page = self.client.get(
+            "/correspondance-annuaire?filtre=sans_fiche"
+        ).get_data(as_text=True)
+        self.assertIn('data-filtre="sans_fiche"', corr_page)
+        self.assertIn("corrTabSansFiche", corr_page)
+        self.assertIn("Aucun référent sans fiche à rapprocher.", corr_page)
 
         for methode, chemin in (
             ("post", "/api/referents"),

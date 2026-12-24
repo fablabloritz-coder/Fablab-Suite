@@ -279,10 +279,10 @@ function onReferenceDataLoaded() {
     });
 
     const prepSel = document.getElementById('filterPrep');
-    // Liste de l'Annuaire (fiches non génériques) : les comptes génériques
-    // restent dans l'historique mais ne sont plus proposés au filtrage.
-    PERSONNES_CHOIX.filter(p => p.preparateur_id).forEach(p => {
-        prepSel.innerHTML += `<option value="${p.preparateur_id}">${escHtml(p.nom)}</option>`;
+    // Liste de l'Annuaire : le filtre s'appuie sur la fiche stable (h-XXXX),
+    // jamais sur l'identifiant local historique.
+    PERSONNES_CHOIX.filter(p => p.fiche_id).forEach(p => {
+        prepSel.innerHTML += `<option value="${escHtml(p.fiche_id)}">${escHtml(p.nom)}</option>`;
     });
 
     const classeSel = document.getElementById('filterClasse');
@@ -315,7 +315,7 @@ function getFilters() {
         date_debut: document.getElementById('filterDateDebut').value,
         date_fin: document.getElementById('filterDateFin').value,
         type_activite_id: document.getElementById('filterType').value,
-        preparateur_id: document.getElementById('filterPrep').value,
+        preparateur_fiche_id: document.getElementById('filterPrep').value,
         classe_id: document.getElementById('filterClasse').value,
     };
 }

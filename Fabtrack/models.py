@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026122302
+FABTRACK_SCHEMA_VERSION = 2026122403
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -1021,6 +1021,7 @@ def init_db():
         quantite_apres REAL NOT NULL,
         date DATETIME DEFAULT CURRENT_TIMESTAMP,
         utilisateur TEXT DEFAULT '',
+        auteur_cle TEXT DEFAULT '',
         notes TEXT DEFAULT '',
         source TEXT DEFAULT 'manuel' CHECK(source IN ('manuel','inventaire','consommation')),
         FOREIGN KEY (article_id) REFERENCES stock_articles(id)
@@ -1277,6 +1278,8 @@ def _migrate_db(c):
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
     _ensure_personnes_annuaire_schema(c)
+    _ensure_stock_auteur_schema(c)
+    backfill_consommations_preparateur_fiche(c)
     _backfill_mission_events(c)
     _sync_base_material_pack_into_image_library(c)
     _migrate_material_icons(c)
@@ -1523,6 +1526,56 @@ def _ensure_personnes_annuaire_schema(c):
     scols = [r[1] for r in c.execute("PRAGMA table_info(mission_steps)").fetchall()]
     if 'auteur_fiche_id' not in scols:
         c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_fiche_id TEXT DEFAULT ''")
+
+
+def _ensure_stock_auteur_schema(c):
+    """Ajoute la clé d'auteur stable des mouvements et migre les traces admin."""
+    cols = [r[1] for r in c.execute("PRAGMA table_info(stock_mouvements)").fetchall()]
+    if not cols:
+        return
+    if 'auteur_cle' not in cols:
+        c.execute("ALTER TABLE stock_mouvements ADD COLUMN auteur_cle TEXT DEFAULT ''")
+    # Les 4 mouvements historiques « admin » reçoivent la clé stable admin ;
+    # le nom affiché dans utilisateur reste intact.
+    c.execute(
+        "UPDATE stock_mouvements SET auteur_cle='admin' "
+        "WHERE COALESCE(TRIM(auteur_cle), '') = '' "
+        "AND LOWER(TRIM(COALESCE(utilisateur, ''))) = 'admin'"
+    )
+
+
+def backfill_consommations_preparateur_fiche(conn):
+    """Complète preparateur_fiche_id depuis la correspondance Annuaire.
+
+    N'écrase jamais une fiche déjà présente et laisse intactes les lignes
+    des comptes génériques sans fiche (par exemple « Eleve »).
+    """
+    try:
+        import correspondance_annuaire as corr
+        table = corr.charger_table_chemin(corr.chemin_table(DATA_DIR))
+    except Exception:
+        return 0
+    if not isinstance(table, dict):
+        return 0
+    modifies = 0
+    for entree in table.get("entrees") or ():
+        if entree.get("type_local") != "preparateur":
+            continue
+        fiche_id = str(entree.get("annuaire_id") or "").strip()
+        if not fiche_id or entree.get("statut") != "rattache":
+            continue
+        try:
+            id_local = int(entree.get("id_local"))
+        except (TypeError, ValueError):
+            continue
+        cur = conn.execute(
+            "UPDATE consommations SET preparateur_fiche_id = ? "
+            "WHERE preparateur_id = ? "
+            "AND COALESCE(TRIM(preparateur_fiche_id), '') = ''",
+            (fiche_id, id_local),
+        )
+        modifies += max(0, cur.rowcount or 0)
+    return modifies
 
 
 def _backfill_mission_events(c):
