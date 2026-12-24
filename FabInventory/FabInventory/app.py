@@ -324,6 +324,35 @@ def _protect_csrf():
     return render_template("csrf_error.html"), 403
 
 
+def _jeton_soumission():
+    """Jeton unique genere pour chaque formulaire d'ecriture."""
+    return secrets.token_urlsafe(24)
+
+
+def _consommer_jeton_soumission(db):
+    """Consomme un jeton de formulaire une seule fois (anti double soumission).
+
+    Le jeton est stocke dans ``app_meta`` : un second envoi identique (double
+    clic, bouton Precedent puis renvoi, rechargement) est refuse sans ecrire.
+    Sans jeton (anciens clients ou tests), le controle reste compatible.
+    """
+    jeton = (request.form.get("_submission_token") or "").strip()
+    if not jeton:
+        return True
+    maintenant = int(time.time())
+    db.execute(
+        "DELETE FROM app_meta WHERE key LIKE 'form_token:%' "
+        "AND CAST(value AS INTEGER) < ?",
+        (maintenant - 86400,),
+    )
+    curseur = db.execute(
+        "INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)",
+        (f"form_token:{jeton}", str(maintenant)),
+    )
+    db.commit()
+    return (curseur.rowcount or 0) == 1
+
+
 _COMPRESSIBLE_TYPES = ("text/", "application/json", "application/javascript", "image/svg+xml")
 
 
@@ -1640,6 +1669,7 @@ def _inject_role():
         "admin_initials": initiales,
         "csrf_token": _csrf_value,
         "csrf_script": CSRF_SCRIPT,
+        "jeton_soumission": _jeton_soumission,
     }
 
 
@@ -2663,6 +2693,9 @@ def admin_logiciels_add():
         flash("Le nom est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
             "INSERT INTO logiciels "
@@ -2672,7 +2705,8 @@ def admin_logiciels_add():
         )
         db.commit()
         flash(f"Logiciel « {nom} » ajouté.", "success")
-    except Exception:
+    except sqlite3.IntegrityError:
+        db.rollback()
         flash("Ce nom de logiciel existe déjà.", "error")
     return redirect(url_for('admin_logiciels'))
 
@@ -2693,14 +2727,27 @@ def admin_logiciels_edit(logiciel_id):
     if not nom:
         return jsonify({"error": "Nom obligatoire"}), 400
     db = get_db()
-    db.execute(
-        "UPDATE logiciels SET nom=?, categorie=?, categorie_inventaire=?, "
-        "description=?, dans_pack_base=?, actif=? WHERE id=?",
-        (nom, categorie, categorie_inventaire, description, dans_pack_base,
-         actif, logiciel_id)
-    )
-    db.commit()
-    flash(f"Logiciel « {nom} » mis à jour.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    log = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not log:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "UPDATE logiciels SET nom=?, categorie=?, categorie_inventaire=?, "
+            "description=?, dans_pack_base=?, actif=? WHERE id=?",
+            (nom, categorie, categorie_inventaire, description, dans_pack_base,
+             actif, logiciel_id)
+        )
+        db.commit()
+        flash(f"Logiciel « {nom} » mis à jour.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Ce nom de logiciel existe déjà.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2708,11 +2755,16 @@ def admin_logiciels_edit(logiciel_id):
 @admin_required
 def admin_logiciels_delete(logiciel_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
     log = db.execute("SELECT nom FROM logiciels WHERE id=?", (logiciel_id,)).fetchone()
-    if log:
-        db.execute("DELETE FROM logiciels WHERE id=?", (logiciel_id,))
-        db.commit()
-        flash(f"Logiciel « {log['nom']} » supprimé.", "success")
+    if not log:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    db.execute("DELETE FROM logiciels WHERE id=?", (logiciel_id,))
+    db.commit()
+    flash(f"Logiciel « {log['nom']} » supprimé.", "success")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2728,12 +2780,33 @@ def admin_logiciels_version_add(logiciel_id):
         flash("Le numéro de version est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
-    db.execute(
-        "INSERT INTO logiciel_versions (logiciel_id, numero_version, type_licence, gratuit_education, url_download, commentaires) VALUES (?,?,?,?,?,?)",
-        (logiciel_id, numero, type_licence, gratuit_education, url_download, commentaires)
-    )
-    db.commit()
-    flash(f"Version {numero} ajoutée.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    logiciel = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not logiciel:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    existe = db.execute(
+        "SELECT id FROM logiciel_versions WHERE logiciel_id=? "
+        "AND lower(numero_version)=lower(?)",
+        (logiciel_id, numero),
+    ).fetchone()
+    if existe:
+        flash("Cette version existe déjà pour ce logiciel.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "INSERT INTO logiciel_versions (logiciel_id, numero_version, type_licence, gratuit_education, url_download, commentaires) VALUES (?,?,?,?,?,?)",
+            (logiciel_id, numero, type_licence, gratuit_education, url_download, commentaires)
+        )
+        db.commit()
+        flash(f"Version {numero} ajoutée.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Impossible d'ajouter cette version.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2741,6 +2814,22 @@ def admin_logiciels_version_add(logiciel_id):
 @admin_required
 def admin_logiciels_version_delete(logiciel_id, version_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    version = db.execute(
+        "SELECT id FROM logiciel_versions WHERE id=? AND logiciel_id=?",
+        (version_id, logiciel_id),
+    ).fetchone()
+    if not version:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Version introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute("DELETE FROM logiciel_versions WHERE id=? AND logiciel_id=?", (version_id, logiciel_id))
     db.commit()
     flash("Version supprimée.", "success")
@@ -2756,12 +2845,33 @@ def admin_logiciels_plugin_add(logiciel_id):
         flash("Le nom du plugin est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
-    db.execute(
-        "INSERT INTO logiciel_plugins (logiciel_id, nom, optionnel) VALUES (?,?,?)",
-        (logiciel_id, nom, optionnel)
-    )
-    db.commit()
-    flash(f"Plugin « {nom} » ajouté.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    logiciel = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not logiciel:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    existe = db.execute(
+        "SELECT id FROM logiciel_plugins WHERE logiciel_id=? "
+        "AND lower(nom)=lower(?)",
+        (logiciel_id, nom),
+    ).fetchone()
+    if existe:
+        flash("Ce plugin existe déjà pour ce logiciel.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "INSERT INTO logiciel_plugins (logiciel_id, nom, optionnel) VALUES (?,?,?)",
+            (logiciel_id, nom, optionnel)
+        )
+        db.commit()
+        flash(f"Plugin « {nom} » ajouté.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Impossible d'ajouter ce plugin.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2769,6 +2879,22 @@ def admin_logiciels_plugin_add(logiciel_id):
 @admin_required
 def admin_logiciels_plugin_delete(logiciel_id, plugin_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    plugin = db.execute(
+        "SELECT id FROM logiciel_plugins WHERE id=? AND logiciel_id=?",
+        (plugin_id, logiciel_id),
+    ).fetchone()
+    if not plugin:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Plugin introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute("DELETE FROM logiciel_plugins WHERE id=? AND logiciel_id=?", (plugin_id, logiciel_id))
     db.commit()
     flash("Plugin supprimé.", "success")
@@ -2789,6 +2915,9 @@ def admin_logiciels_alias_add(logiciel_id):
     alias_norm = _normalize_software_name(alias_nom)
     if not alias_norm:
         flash("L'alias est vide ou invalide.", "error")
+        return redirect(url_for('admin_logiciels'))
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
         return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
@@ -2811,6 +2940,22 @@ def admin_logiciels_alias_add(logiciel_id):
 @admin_required
 def admin_logiciels_alias_delete(logiciel_id, alias_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    alias = db.execute(
+        "SELECT id FROM logiciel_aliases WHERE id=? AND logiciel_id=?",
+        (alias_id, logiciel_id),
+    ).fetchone()
+    if not alias:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Alias introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute(
         "DELETE FROM logiciel_aliases WHERE id=? AND logiciel_id=?",
         (alias_id, logiciel_id),
