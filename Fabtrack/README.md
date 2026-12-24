@@ -45,7 +45,7 @@ La base de données par défaut est livrée **neutre** : les machines et matéri
 | **État des machines** | Suivi temps réel : ✅ Disponible / 🔧 En réparation / ❌ Hors service, avec notes permanentes et raison de réparation |
 | **Calculateur** | Calcul de surface (rectangle, cercle, triangle) avec presets papier A0–A5, zones machine, et envoi direct vers le formulaire de saisie |
 | **Paramètres** | CRUD complet pour toutes les entités, images uploadées, champs personnalisés, slider taille icônes, informations du fablab personnalisables |
-| **Import / Export** | Export CSV complet ou filtré (BOM UTF-8 + `;`), gabarits d'import, import CSV en masse |
+| **Import / Export** | Export CSV complet ou filtré (BOM UTF-8 + `;`), gabarits et import CSV pour machines et matériaux uniquement (les personnes viennent de l'Annuaire) |
 | **Sauvegarde & Restauration** | Sauvegardes automatiques (journalières/hebdomadaires) ou manuelles au format `.fabtrack`, chemin personnalisable (serveur réseau, disque externe…), export/import entre instances |
 | **Démonstration** | Génération de ~150 consommations fictives réalistes avec classes, préparateurs et référents fictifs |
 
@@ -469,9 +469,10 @@ Les tableaux de bord incluent :
 - Format Excel-compatible (BOM UTF-8, séparateur `;`)
 
 ### Import CSV
-- **Gabarits** téléchargeables pour 5 entités (machines, matériaux, classes, référents, préparateurs)
+- **Gabarits** téléchargeables pour 2 entités seulement : machines et matériaux
 - **Import en masse** avec détection automatique du séparateur
 - Support des liens matériau → machines dans le gabarit matériaux
+- **Personnes** : l'Annuaire FabHome est la seule source (classes, référents, préparateurs). Les gabarits et imports `classes`, `referents` et `preparateurs` ne sont plus proposés ; un appel résiduel aux routes `/api/template/<entité>` ou `/api/import/<entité>` répond 404 avec un message clair et le lien `/annuaire/ajouter` de FabHome, sans jamais créer de fiche locale.
 
 ---
 
@@ -537,8 +538,8 @@ Pour chaque entité (`types_activite`, `machines`, `materiaux`, `classes`, `refe
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
 | `GET` | `/api/export/csv` | Télécharger CSV (complet ou filtré) |
-| `GET` | `/api/template/<entity>` | Télécharger gabarit CSV |
-| `POST` | `/api/import/<entity>` | Importer un CSV |
+| `GET` | `/api/template/<entity>` | Télécharger un gabarit CSV (`machines`, `materiaux` ; 404 explicite pour les personnes) |
+| `POST` | `/api/import/<entity>` | Importer un CSV (`machines`, `materiaux` ; 404 explicite pour les personnes) |
 | `PUT` | `/api/machines/<id>/statut` | Changer statut machine |
 | `POST` | `/api/upload-image` | Upload d'image pour une entité |
 | `GET/POST` | `/api/custom-fields` | Gestion champs personnalisés |

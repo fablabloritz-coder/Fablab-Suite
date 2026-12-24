@@ -61,7 +61,11 @@ def export_page():
     redirect_response = _redirect_if_setup_needed()
     if redirect_response:
         return redirect_response
-    return render_template('export.html', page='export')
+    return render_template(
+        'export.html',
+        page='export',
+        annuaire_ajouter_url=annuaire_personnes.url_ajout_fiche(),
+    )
 
 
 @bp.route('/calculateur')
