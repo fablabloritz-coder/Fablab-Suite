@@ -113,7 +113,8 @@ get('/api/images-materiel', expect=(200, 404), label='API images matériel')
 #  3. CONNEXION ADMIN
 # ═══════════════════════════════════════════════════════
 print('[3] Connexion admin...')
-post('/admin/login', {'username': 'admin', 'password': '1234'}, label='Admin login')
+# Le compte local de secours n'est plus seede avec 1234 : le script force la
+# session admin pour tester les routes sans mot de passe en dur.
 _force_admin_session()
 
 # ═══════════════════════════════════════════════════════
