@@ -209,7 +209,7 @@ ACTIONS = (
     _action(
         "fabtrack.ref.manage",
         "fabtrack",
-        "Gérer les classes, services, types d'activité, catégories et la correspondance Annuaire (référents et préparateurs en lecture seule)",
+        "Gérer les services, types d'activité, catégories et la correspondance Annuaire (classes, référents et préparateurs en lecture seule)",
         LEVEL_CHECKED,
     ),
     _action(
@@ -541,7 +541,7 @@ ACTIONS = (
     _action(
         "fabhome.profiles.manage",
         "fabhome",
-        "Créer ou supprimer un profil",
+        "Créer ou supprimer une ambiance",
         LEVEL_CHECKED,
     ),
     _action(

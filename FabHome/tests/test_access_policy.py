@@ -180,7 +180,7 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         self.assertTrue(corps["requires_password"])
         self.assertEqual(corps["action_id"], "fabhome.profiles.manage")
         self.assertEqual(corps["level"], "checked")
-        self.assertEqual(corps["action_label"], "Créer ou supprimer un profil")
+        self.assertEqual(corps["action_label"], "Créer ou supprimer une ambiance")
         self.assertEqual(corps["confirm_url"], "/acces-admin/api/confirmer")
 
         verrouille = self.client.get(
