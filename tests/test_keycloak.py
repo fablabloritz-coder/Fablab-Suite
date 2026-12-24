@@ -116,6 +116,9 @@ class FakeHttp:
         if url.endswith("/protocol/openid-connect/token"):
             return 200, {"access_token": "jeton-test"}
         if url.endswith("/partial-export?exportClients=true&exportGroupsAndRoles=true"):
+            # Keycloak 26 : GET repond 404, seul POST exporte le realm.
+            if method != "POST":
+                return 404, {"error": "RESTEASY003210: Could not find resource"}
             return 200, {"realm": "fabsuite", "clients": [{"clientId": "fabhome"}]}
         if url.endswith("/admin/realms") and method == "POST":
             self.realm_existe = True

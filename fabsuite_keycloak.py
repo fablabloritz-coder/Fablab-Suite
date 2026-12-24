@@ -2102,9 +2102,11 @@ class GestionnaireKeycloak:
         realm_json = ""
         try:
             token = self._token(config)
+            # Keycloak 26 refuse GET (404) sur partial-export : l'export se
+            # fait en POST, les options restant dans la requete.
             code, reponse = self._admin(
                 token,
-                "GET",
+                "POST",
                 f"/{urllib.parse.quote(realm)}/partial-export"
                 "?exportClients=true&exportGroupsAndRoles=true",
             )
