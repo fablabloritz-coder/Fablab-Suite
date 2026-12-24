@@ -645,6 +645,76 @@ class SnapshotTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_snapshot_sans_sidecar_et_ecriture_possible_apres(self):
+        """Une base WAL lue par l'hote ne laisse pas de -shm/-wal bloquant."""
+        data = self._source_fabtrack(noms=())
+        base = data.path / "fabtrack.db"
+        conn = sqlite3.connect(base)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('avant')")
+            conn.commit()
+        finally:
+            conn.close()
+        for suffixe in ("-wal", "-shm"):
+            Path(str(base) + suffixe).unlink(missing_ok=True)
+
+        resultat = suite_backup.creer_snapshot([data], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertFalse(Path(str(base) + "-wal").exists())
+        self.assertFalse(Path(str(base) + "-shm").exists())
+        # L'application (ou un autre utilisateur) peut encore ecrire.
+        conn = sqlite3.connect(base)
+        try:
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('apres')")
+            conn.commit()
+            noms = [ligne[0] for ligne in conn.execute("SELECT nom FROM Personnes")]
+        finally:
+            conn.close()
+        self.assertEqual(noms, ["avant", "apres"])
+
+    def test_sidecars_existants_ne_sont_pas_supprimes(self):
+        """Un WAL actif de l'application reste intact pendant la lecture."""
+        data = self._source_fabtrack(noms=())
+        base = data.path / "fabtrack.db"
+        conn = sqlite3.connect(base)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('wal-actif')")
+            conn.commit()
+            self.assertTrue(Path(str(base) + "-wal").exists())
+            self.assertTrue(Path(str(base) + "-shm").exists())
+
+            resultat = suite_backup.creer_snapshot([data], self.dest)
+
+            self.assertEqual(resultat.status, "ok", resultat.errors)
+            self.assertTrue(Path(str(base) + "-wal").exists())
+            self.assertTrue(Path(str(base) + "-shm").exists())
+        finally:
+            conn.close()
+
+    def test_restauration_sans_sidecar_et_ecriture_possible_apres(self):
+        """La verification apres restauration ne cree pas de -shm/-wal."""
+        snapshot = creer_snapshot_simple(self.root, self.dest)
+        destination = self.root / "restauration-sans-sidecar"
+
+        resultat = suite_backup.restaurer_snapshot(snapshot.directory, destination)
+
+        self.assertEqual(resultat.errors, [])
+        base = destination / "Fabtrack/data/fabtrack.db"
+        self.assertFalse(Path(str(base) + "-wal").exists())
+        self.assertFalse(Path(str(base) + "-shm").exists())
+        conn = sqlite3.connect(base)
+        try:
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('restauree')")
+            conn.commit()
+            noms = [ligne[0] for ligne in conn.execute("SELECT nom FROM Personnes")]
+        finally:
+            conn.close()
+        self.assertEqual(noms, ["alpha", "beta", "restauree"])
+
     def test_une_base_corrompue_invalide_le_snapshot(self):
         source = suite_backup.Source("PretGo", "data", self.root / "pretgo/docker-data/data")
         source.path.mkdir(parents=True)
