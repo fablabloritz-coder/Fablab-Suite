@@ -24,6 +24,23 @@ bp = Blueprint('missions', __name__, url_prefix='/missions')
 
 STATUTS_VALIDES = ('a_faire', 'en_cours', 'termine')
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+DATE_ECHEANCE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def _valider_date_echeance(value):
+    """Valide une date d'echeance AAAA-MM-JJ ; renvoie (date, erreur)."""
+    if value in (None, ''):
+        return None, None
+    if not isinstance(value, str):
+        return None, "Date d'échéance invalide (format attendu : AAAA-MM-JJ)."
+    texte = value.strip()
+    if not DATE_ECHEANCE_RE.match(texte):
+        return None, "Date d'échéance invalide (format attendu : AAAA-MM-JJ)."
+    try:
+        datetime.strptime(texte, '%Y-%m-%d')
+    except ValueError:
+        return None, "Date d'échéance invalide (format attendu : AAAA-MM-JJ)."
+    return texte, None
 
 
 def _parse_int(value, default, min_value=None, max_value=None):
@@ -130,16 +147,16 @@ def _timeline_select_sql():
         (SELECT MIN(e.created_at)
          FROM mission_events e
          WHERE e.mission_id = m.id AND e.to_statut = 'en_cours') AS timeline_started_at,
-        (SELECT MIN(e.created_at)
+        (SELECT MAX(e.created_at)
          FROM mission_events e
          WHERE e.mission_id = m.id AND e.to_statut = 'termine') AS timeline_finished_at,
-        COALESCE(
+        CASE WHEN m.statut = 'termine' THEN COALESCE(
             (SELECT MAX(e.created_at)
              FROM mission_events e
              WHERE e.mission_id = m.id AND e.to_statut = 'termine'),
             m.updated_at,
             m.created_at
-        ) AS completed_at,
+        ) END AS completed_at,
         CASE WHEN m.service_id IS NOT NULL THEN 1 ELSE 0 END AS depend_service_externe,
         (SELECT ms.nom FROM mission_services ms WHERE ms.id = m.service_id) AS service_nom,
         (SELECT ms.couleur FROM mission_services ms WHERE ms.id = m.service_id) AS service_couleur
@@ -1184,20 +1201,26 @@ def api_stats():
 def api_create():
     """Crée une nouvelle mission."""
     data = request.get_json()
-    if not data or not data.get('titre', '').strip():
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'Payload JSON requis'}), 400
+    titre_brut = data.get('titre')
+    if not isinstance(titre_brut, str) or not titre_brut.strip():
         return jsonify({'success': False, 'error': "Le titre est requis"}), 400
 
-    titre = data['titre'].strip()
-    description = data.get('description', '').strip()
+    titre = titre_brut.strip()
+    description = data.get('description', '')
+    description = description.strip() if isinstance(description, str) else ''
     statut = data.get('statut', 'a_faire')
-    priorite = int(data.get('priorite', 0))
-    ordre = int(data.get('ordre', 0))
+    priorite = _parse_int(data.get('priorite', 0), 0)
+    ordre = _parse_int(data.get('ordre', 0), 0)
     epingle = _parse_epingle(data.get('epingle'), 0)
     category_id = _normalize_category_id(data.get('category_id'))
     service_id, service_invalide = _parse_service_id(data.get('service_id'))
-    date_echeance = data.get('date_echeance') or None
+    date_echeance, erreur_date = _valider_date_echeance(data.get('date_echeance'))
     request_token = _normalize_request_token(data.get('request_token'))
 
+    if erreur_date:
+        return jsonify({'success': False, 'error': erreur_date}), 400
     if statut not in STATUTS_VALIDES:
         return jsonify({'success': False, 'error': "Statut invalide"}), 400
     if priorite not in (0, 1, 2):
@@ -1284,7 +1307,7 @@ def api_create():
 def api_update(mission_id):
     """Met à jour une mission."""
     data = request.get_json()
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({'success': False, 'error': 'Payload JSON requis'}), 400
 
     db = get_db()
@@ -1301,17 +1324,20 @@ def api_update(mission_id):
         description = data.get('description', existing['description'])
         description = description.strip() if isinstance(description, str) else ''
         statut = data.get('statut', existing['statut'])
-        priorite = int(data.get('priorite', existing['priorite']))
+        priorite = _parse_int(data.get('priorite', existing['priorite']), existing['priorite'])
         epingle = _parse_epingle(data.get('epingle', existing['epingle']), 0)
-        ordre = int(data.get('ordre', existing['ordre']))
+        ordre = _parse_int(data.get('ordre', existing['ordre']), existing['ordre'])
         category_id = _normalize_category_id(data.get('category_id', existing['category_id']))
         service_id, service_invalide = _parse_service_id(
             data.get('service_id', existing['service_id'])
         )
-        date_echeance = data.get('date_echeance', existing['date_echeance'])
-        if date_echeance == '':
-            date_echeance = None
+        if 'date_echeance' in data:
+            date_echeance, erreur_date = _valider_date_echeance(data.get('date_echeance'))
+        else:
+            date_echeance, erreur_date = existing['date_echeance'], None
 
+        if erreur_date:
+            return jsonify({'success': False, 'error': erreur_date}), 400
         if statut not in STATUTS_VALIDES:
             return jsonify({'success': False, 'error': "Statut invalide"}), 400
         if priorite not in (0, 1, 2):
