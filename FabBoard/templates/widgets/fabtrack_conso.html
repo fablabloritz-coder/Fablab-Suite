@@ -46,7 +46,7 @@
                 <div class="activite-titre">${esc(typeNom)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
                     <span class="badge activite-badge">${esc(machine)}</span>
-                    <span>${esc(item.preparateur_nom || item.nom_preparateur || '')}</span>
+                    <span>${esc(item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || '')}</span>
                     ${qtyTxt ? `<span class="conso-qty">${esc(qtyTxt)}</span>` : ''}
                     <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>

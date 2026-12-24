@@ -545,6 +545,7 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertIn('"nombre_max_arrets": 4', html)
         self.assertIn('"tri": "salle"', html)
         self.assertIn('"intervalle_rafraichissement": 90', html)
+        self.assertIn("student.nom_courant || student.name || 'Élève'", html)
 
     def test_render_menus_contient_midi_soir_et_les_options(self):
         html = self._render(
@@ -637,6 +638,27 @@ class PretGoWidgetTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["tri"], "salle")
         self.assertEqual(fake.calls[0][1]["date"], JOUR_FIGE.isoformat())
         self.assertIsNone(fake.calls[0][1]["time"])
+
+    def test_api_tournee_enrichit_le_nom_courant_et_garde_le_repli(self):
+        from fabsuite_core.pretgo_client import PretGoResult, STATE_FRESH
+
+        payload = json.loads(json.dumps(TOURNEE))
+        payload["stops"][0]["students"][0]["fiche_id"] = "h-0001"
+        self._patch_client(tournee=PretGoResult(STATE_FRESH, payload))
+        with mock.patch(
+            "annuaire_noms.noms_courants",
+            return_value={"h-0001": "Marie MARTIN"},
+        ):
+            body = self._get("/api/pretgo/tournee")
+        eleve = body["data"]["stops"][0]["students"][0]
+        self.assertEqual(eleve["nom_courant"], "Marie MARTIN")
+        self.assertEqual(eleve["name"], "DUPONT Marie")
+
+        with mock.patch("annuaire_noms.noms_courants", return_value={}):
+            body = self._get("/api/pretgo/tournee")
+        eleve = body["data"]["stops"][0]["students"][0]
+        self.assertEqual(eleve["nom_courant"], "")
+        self.assertEqual(eleve["name"], "DUPONT Marie")
 
     def test_api_tournee_transmet_l_heure(self):
         fake = self._patch_client()

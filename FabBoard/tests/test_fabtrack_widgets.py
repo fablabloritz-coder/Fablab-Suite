@@ -175,6 +175,63 @@ class FabtrackWidgetApiTests(unittest.TestCase):
             data = self._get('/api/fabtrack/consommations?periode=jour', expected=502)
         self.assertFalse(data['success'])
 
+    def test_consommations_suivent_le_nom_courant_et_replient(self):
+        conso = {
+            'data': [
+                {
+                    'id': 1,
+                    'preparateur_fiche_id': 'h-2953',
+                    'preparateur_nom': 'HIRTZ Benjamin',
+                }
+            ],
+            'total': 1,
+        }
+        with mock.patch(
+            'annuaire_noms.noms_courants',
+            return_value={'h-2953': 'Benjamin HIRTZ'},
+        ), self._patch_upstream(conso=conso):
+            data = self._get('/api/fabtrack/consommations?periode=mois&limit=5')
+        ligne = data['data'][0]
+        self.assertEqual(ligne['preparateur_nom_courant'], 'Benjamin HIRTZ')
+        self.assertEqual(ligne['preparateur_nom'], 'HIRTZ Benjamin')
+
+        self.api_sources.clear_fabtrack_cache()
+        with mock.patch(
+            'annuaire_noms.noms_courants', return_value={}
+        ), self._patch_upstream(conso=conso):
+            data = self._get('/api/fabtrack/consommations?periode=mois&limit=5')
+        self.assertEqual(data['data'][0]['preparateur_nom_courant'], '')
+        self.assertEqual(data['data'][0]['preparateur_nom'], 'HIRTZ Benjamin')
+
+    def test_dashboard_data_enrichit_le_nom_du_preparateur(self):
+        conso = {
+            'data': [
+                {
+                    'id': 1,
+                    'preparateur_annuaire_id': 'h-2953',
+                    'preparateur_nom': 'HIRTZ Benjamin',
+                }
+            ]
+        }
+
+        def fake(base_url, path, timeout=4):
+            self.calls.append(path)
+            if path.startswith('/api/consommations'):
+                return True, conso, ''
+            if path.startswith('/api/stats/'):
+                return True, {'total_interventions': 1}, ''
+            return True, {}, ''
+
+        with mock.patch(
+            'annuaire_noms.noms_courants',
+            return_value={'h-2953': 'Benjamin HIRTZ'},
+        ), mock.patch.object(self.api_sources, '_request_json', side_effect=fake):
+            data = self._get('/api/dashboard/data')
+        self.assertEqual(
+            data['activites'][0]['preparateur_nom_courant'], 'Benjamin HIRTZ'
+        )
+        self.assertEqual(data['activites'][0]['preparateur_nom'], 'HIRTZ Benjamin')
+
     # ── Photo d'étape et URL source ───────────────────────────
     def test_dashboard_data_conserve_la_photo_d_etape(self):
         mission = {

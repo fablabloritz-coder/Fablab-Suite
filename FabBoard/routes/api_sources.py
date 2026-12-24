@@ -6,6 +6,7 @@ CRUD sources de données, cache, sync worker
 from flask import Blueprint, request, jsonify
 from admin_guard import admin_required
 from models import get_db
+import annuaire_noms
 import json
 import os
 import time
@@ -945,13 +946,16 @@ def fabtrack_consommations():
         return jsonify({'success': False, 'error': err_conso or err_summary or 'Fabtrack indisponible'}), 502
 
     summary = summary if isinstance(summary, dict) else {}
+    lignes = annuaire_noms.enrichir_consommations(
+        (conso or {}).get('data', [])
+    )
     return jsonify({
         'success': True,
         'periode': periode,
         'periode_label': label,
         'periode_bornes': {'debut': debut, 'fin': fin},
         'by_type': summary.get('by_type', []),
-        'data': (conso or {}).get('data', []),
+        'data': lignes,
     })
 
 

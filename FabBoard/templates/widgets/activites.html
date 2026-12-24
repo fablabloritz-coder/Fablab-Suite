@@ -108,7 +108,7 @@
                 <div class="activite-titre"><span class="activite-type-dot" style="background:${couleur};" aria-hidden="true"></span>${esc(typeName)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
                     <span class="badge activite-badge" style="background:${couleur}22; color:${couleur};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
-                    <span>${esc(item.preparateur_nom || item.nom_preparateur || 'Préparateur n/a')}</span>
+                    <span>${esc(item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || 'Préparateur n/a')}</span>
                     <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
             </div>`;
