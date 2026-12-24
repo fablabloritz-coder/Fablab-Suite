@@ -40,9 +40,18 @@ class CsrfAutonomeTests(unittest.TestCase):
             enable_auto_access(app_module.app)
             app_module._db_initialized = True
             cls.app = app_module.app
+            store = cls.app.extensions["fabsuite_auth"]
+            cls._orig_store = (store.data_dir, store.path)
+            store.data_dir = cls._tmpdir
+            store.path = os.path.join(cls._tmpdir, "admin_auth.json")
+            ok, message = store.reset_password("FabBoard-Test-Admin-2026!")
+            if not ok:
+                raise RuntimeError(message)
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         if cls._orig_db_path is not None:
             models.DB_PATH = cls._orig_db_path
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
