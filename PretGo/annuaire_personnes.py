@@ -17,6 +17,7 @@ import re
 import threading
 import time
 import unicodedata
+from urllib.parse import urlsplit
 
 import correspondance_annuaire as corr
 import database
@@ -76,12 +77,64 @@ def regle_comptoir(env=None, forcer=False):
     )
 
 
+_HOTES_INTERNES = {"host.docker.internal", "localhost", "127.0.0.1", "::1"}
+
+
+def _hote_public(url):
+    """Vrai si l'URL est joignable depuis un navigateur du reseau local."""
+    try:
+        morceaux = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    hote = (morceaux.hostname or "").lower()
+    return (
+        morceaux.scheme in ("http", "https")
+        and bool(hote)
+        and hote not in _HOTES_INTERNES
+    )
+
+
+def _base_publique_fabhome(env):
+    """Base FabHome utilisable par le navigateur, jamais host.docker.internal."""
+    explicite = str(env.get("FABHOME_URL") or "").strip().rstrip("/")
+    port = str(env.get("FABHOME_PORT") or "").strip()
+    schema = "http"
+    if explicite:
+        if _hote_public(explicite):
+            return explicite
+        try:
+            morceaux = urlsplit(explicite)
+            if morceaux.port:
+                port = str(morceaux.port)
+            if morceaux.scheme in ("http", "https"):
+                schema = morceaux.scheme
+        except ValueError:
+            pass
+
+    ip_locale = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
+    if ip_locale and ip_locale.lower() not in _HOTES_INTERNES:
+        if port:
+            return f"{schema}://{ip_locale}:{port}"
+        return f"{schema}://{ip_locale}"
+
+    redirect = str(env.get("FABHOME_OIDC_REDIRECT_URL") or "").strip()
+    if redirect:
+        try:
+            morceaux = urlsplit(redirect)
+            if _hote_public(f"{morceaux.scheme}://{morceaux.netloc}"):
+                return f"{morceaux.scheme}://{morceaux.netloc}".rstrip("/")
+        except ValueError:
+            pass
+    return ""
+
+
 def url_ajout_fiche(env=None):
-    """Adresse de l'écran d'ajout de fiche FabHome, déduite des variables."""
-    adresses = corr.adresses_fabhome(env=env)
-    if not adresses:
+    """Adresse publique de l'ecran d'ajout FabHome, sans hote Docker."""
+    env = os.environ if env is None else env
+    base = _base_publique_fabhome(env)
+    if not base:
         return ""
-    return adresses[0].rstrip("/") + "/annuaire/ajouter"
+    return base.rstrip("/") + "/annuaire/ajouter"
 
 
 def _libelle(nom, prenom) -> str:
@@ -182,6 +235,18 @@ def _identite_local(local) -> str:
     return _identite(local.get("nom"), local.get("prenom"))
 
 
+def _indexer_locaux(locaux):
+    """Indexe les locaux par identifiant Annuaire et identite normalisee."""
+    par_id = {}
+    par_identite = {}
+    for local in locaux or ():
+        fiche_id = str(local.get("annuaire_id") or "").strip()
+        if fiche_id:
+            par_id.setdefault(fiche_id, local)
+        par_identite.setdefault(_identite_local(local), []).append(local)
+    return par_id, par_identite
+
+
 def _local_pour_fiche(fiche, locaux):
     fiche_id = str(fiche.get("fiche_id") or "").strip()
     for local in locaux:
@@ -192,6 +257,22 @@ def _local_pour_fiche(fiche, locaux):
         fiche.get("prenom"),
     )
     candidats = [l for l in locaux if _identite_local(l) == cle]
+    if len(candidats) == 1:
+        return candidats[0]
+    return None
+
+
+def _local_pour_fiche_indexee(fiche, index):
+    """Meme resolution que `_local_pour_fiche`, en O(1) via index."""
+    par_id, par_identite = index
+    fiche_id = str(fiche.get("fiche_id") or "").strip()
+    if fiche_id and fiche_id in par_id:
+        return par_id[fiche_id]
+    cle = _identite(
+        fiche.get("nom_famille") or fiche.get("nom"),
+        fiche.get("prenom"),
+    )
+    candidats = par_identite.get(cle, ())
     if len(candidats) == 1:
         return candidats[0]
     return None
@@ -242,6 +323,7 @@ def _presentation(fiche, local=None, source="annuaire"):
 
 
 def _choix_depuis_fiches(fiches, locaux):
+    index = _indexer_locaux(locaux)
     entrees = []
     for fiche in fiches or ():
         fiche_id = str(fiche.get("id") or "").strip()
@@ -259,7 +341,7 @@ def _choix_depuis_fiches(fiches, locaux):
             "type_libelle": str(fiche.get("type_libelle") or "").strip(),
             "profil_code": str(fiche.get("profil_code") or "").strip(),
         }
-        local = _local_pour_fiche(base, locaux)
+        local = _local_pour_fiche_indexee(base, index)
         entrees.append(_presentation(base, local=local, source="annuaire"))
     return entrees
 

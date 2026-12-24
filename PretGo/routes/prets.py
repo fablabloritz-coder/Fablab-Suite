@@ -2,6 +2,8 @@
 import hashlib
 import hmac
 import json
+import secrets
+import sqlite3
 import time
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
@@ -127,6 +129,132 @@ def _parse_duree(form):
             duree_pret_heures = 0.5
 
     return duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type
+
+
+def _nouveau_jeton_soumission():
+    """Jeton aleatoire porte par un formulaire d'ecriture (idempotence)."""
+    return secrets.token_urlsafe(24)
+
+
+def _lire_idempotence(conn, cle, action):
+    if not cle:
+        return None
+    return conn.execute(
+        'SELECT cible_id FROM soumissions_idempotence WHERE cle = ? AND action = ?',
+        (cle, action),
+    ).fetchone()
+
+
+def _reserver_idempotence(conn, cle, action, maintenant):
+    """Reserve le jeton ; False si une soumission identique existe deja."""
+    if not cle:
+        return True
+    try:
+        conn.execute(
+            'INSERT INTO soumissions_idempotence (cle, action, cible_id, cree_le) '
+            'VALUES (?, ?, NULL, ?)',
+            (cle, action, maintenant),
+        )
+        return True
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False
+
+
+def _finaliser_idempotence(conn, cle, cible_id):
+    if cle:
+        conn.execute(
+            'UPDATE soumissions_idempotence SET cible_id = ? WHERE cle = ?',
+            (cible_id, cle),
+        )
+
+
+def _rediriger_doublon_pret(conn, cle):
+    """Reponse claire quand un jeton de pret a deja ete utilise."""
+    ligne = _lire_idempotence(conn, cle, 'pret')
+    cible = ligne['cible_id'] if ligne else None
+    if cible:
+        existe = conn.execute(
+            'SELECT 1 FROM prets WHERE id = ?', (int(cible),)
+        ).fetchone()
+        if existe:
+            flash(
+                f"Ce prêt a déjà été enregistré (n° {int(cible)}) : "
+                "aucun doublon créé.",
+                'info',
+            )
+            return redirect(url_for('prets.detail_pret', pret_id=int(cible)))
+    flash('Cette soumission a déjà été enregistrée : aucun doublon créé.', 'info')
+    return redirect(url_for('core.index'))
+
+
+def _pret_recent_identique(
+    conn,
+    personne_id,
+    descriptif,
+    notes,
+    duree_jours,
+    duree_heures,
+    duree_type,
+    date_retour_prevue,
+    maintenant,
+):
+    """Repli sans jeton : evite un doublon identique cree dans les 15 s."""
+    seuil = (maintenant - timedelta(seconds=15)).strftime('%Y-%m-%d %H:%M:%S')
+    lignes = conn.execute(
+        '''SELECT id, descriptif_objets, notes, duree_pret_jours,
+                  duree_pret_heures, type_duree, date_retour_prevue
+           FROM prets
+           WHERE personne_id = ? AND descriptif_objets = ?
+             AND IFNULL(notes, '') = ? AND IFNULL(retour_confirme, 0) = 0
+             AND date_emprunt >= ?
+           ORDER BY id DESC LIMIT 5''',
+        (personne_id, descriptif, notes or '', seuil),
+    ).fetchall()
+    for ligne in lignes:
+        if (ligne['type_duree'] or '') != (duree_type or ''):
+            continue
+        if (ligne['date_retour_prevue'] or '') != (date_retour_prevue or ''):
+            continue
+        if ligne['duree_pret_jours'] != duree_jours:
+            continue
+        if ligne['duree_pret_heures'] != duree_heures:
+            continue
+        return ligne['id']
+    return None
+
+
+def _erreur_date_retour(date_retour_prevue, duree_type, base_date=None, maintenant=None):
+    """Valide la date precise de retour ; renvoie un message francais ou None."""
+    if duree_type == TYPE_LONGUE_DUREE:
+        return None
+    if date_retour_prevue in (None, ''):
+        if duree_type == 'date_precise':
+            return 'Choisissez une date de retour prévue.'
+        return None
+    try:
+        date_prevue = datetime.strptime(
+            str(date_retour_prevue).strip(), '%Y-%m-%d'
+        ).date()
+    except (TypeError, ValueError):
+        return (
+            'Date de retour invalide. Utilisez une date au format AAAA-MM-JJ.'
+        )
+    maintenant = maintenant or datetime.now()
+    plancher = maintenant.date()
+    if base_date is not None and base_date > plancher:
+        plancher = base_date
+    if date_prevue < plancher:
+        return 'La date de retour prévue ne peut pas être dans le passé.'
+    return None
+
+
+def _personne_existe(conn, personne_id):
+    if not str(personne_id or '').isdigit():
+        return False
+    return conn.execute(
+        'SELECT 1 FROM personnes WHERE id = ?', (int(personne_id),)
+    ).fetchone() is not None
 
 
 def _material_ids_from_items(items):
@@ -353,6 +481,15 @@ def nouveau_pret():
     reservation_prefill_free_text_items = []
     reservation_prefill_categories = []
     form_state = None
+    jeton_soumission = ''
+    if request.method == 'POST':
+        jeton_soumission = (request.form.get('jeton_soumission') or '').strip()
+        if jeton_soumission:
+            deja = _lire_idempotence(conn, jeton_soumission, 'pret')
+            if deja:
+                return _rediriger_doublon_pret(conn, jeton_soumission)
+    else:
+        jeton_soumission = _nouveau_jeton_soumission()
 
     reservation_id_raw = (request.values.get('reservation_id') or '').strip()
     reservation_id = int(reservation_id_raw) if reservation_id_raw.isdigit() else None
@@ -388,6 +525,11 @@ def nouveau_pret():
         )
         emprunteur_fiche_id = (emprunteur or {}).get('fiche_id', '')
         emprunteur_nom = (emprunteur or {}).get('nom', '')
+        if personne_id and not _personne_existe(conn, personne_id):
+            flash('Emprunteur introuvable ou invalide.', 'danger')
+            personne_id = ''
+            emprunteur_fiche_id = ''
+            emprunteur_nom = ''
         notes = request.form.get('notes', '').strip()
         lieu_id = request.form.get('lieu_id', '').strip() or None
         form_state = {
@@ -413,6 +555,7 @@ def nouveau_pret():
 
         # ── Gestion de la durée (heures ou jours) ──
         duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type = _parse_duree(request.form)
+        erreur_date = _erreur_date_retour(date_retour_prevue, duree_type)
 
         entree_liste_rouge = _entree_liste_rouge(conn, personne_id)
         blocage_liste_rouge = False
@@ -439,6 +582,8 @@ def nouveau_pret():
 
         if not personne_id or not items:
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')
+        elif erreur_date:
+            flash(erreur_date, 'danger')
         elif not blocage_liste_rouge:
             # Protection contre la double soumission : vérification de disponibilité au moment de la soumission
             mat_ids = [mid for _, mid in items if mid]
@@ -483,6 +628,22 @@ def nouveau_pret():
                     descriptif = ' + '.join(desc for desc, _ in items)
                     now = now_dt.strftime('%Y-%m-%d %H:%M:%S')
 
+                    if not jeton_soumission:
+                        recent_id = _pret_recent_identique(
+                            conn, personne_id, descriptif, notes,
+                            duree_pret_jours, duree_pret_heures, duree_type,
+                            date_retour_prevue, now_dt,
+                        )
+                        if recent_id:
+                            flash(
+                                f"Ce prêt vient d'être enregistré (n° {recent_id}) : "
+                                "aucun doublon créé.",
+                                'info',
+                            )
+                            return redirect(
+                                url_for('prets.detail_pret', pret_id=recent_id)
+                            )
+
                     # Snapshot de la classe au moment du prêt
                     pers = conn.execute('SELECT classe FROM personnes WHERE id = ?', (personne_id,)).fetchone()
                     classe_snap = pers['classe'] if pers else ''
@@ -492,52 +653,66 @@ def nouveau_pret():
                     # personne déclarée sur un poste). Les prêts antérieurs ne
                     # sont jamais réécrits.
                     auteur = auteur_trace()
-                    cursor = conn.execute(
-                        '''INSERT INTO prets (personne_id, descriptif_objets, date_emprunt,
-                           notes, duree_pret_jours, duree_pret_heures, type_duree, date_retour_prevue,
-                           classe_snapshot, annee_scolaire, lieu_id,
-                           liste_rouge_override, liste_rouge_raison,
-                           modifie_par_cle, modifie_par_nom,
-                           modifie_sur_poste_id, modifie_sur_poste_nom,
-                           emprunteur_fiche_id, emprunteur_nom)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (personne_id, descriptif, now, notes, duree_pret_jours, duree_pret_heures,
-                         duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id,
-                         1 if entree_liste_rouge else 0,
-                         entree_liste_rouge['raison'] if entree_liste_rouge else '',
-                         auteur['cle'], auteur['nom'],
-                         auteur['poste_id'], auteur['poste_nom'],
-                         emprunteur_fiche_id, emprunteur_nom)
-                    )
-                    pret_id = cursor.lastrowid
-
-                    # Insérer chaque item dans pret_materiels
-                    for desc, mat_id in items:
-                        conn.execute(
-                            'INSERT INTO pret_materiels (pret_id, materiel_id, description) VALUES (?, ?, ?)',
-                            (pret_id, mat_id, desc)
+                    try:
+                        if not _reserver_idempotence(
+                            conn, jeton_soumission, 'pret', now
+                        ):
+                            return _rediriger_doublon_pret(conn, jeton_soumission)
+                        cursor = conn.execute(
+                            '''INSERT INTO prets (personne_id, descriptif_objets, date_emprunt,
+                               notes, duree_pret_jours, duree_pret_heures, type_duree, date_retour_prevue,
+                               classe_snapshot, annee_scolaire, lieu_id,
+                               liste_rouge_override, liste_rouge_raison,
+                               modifie_par_cle, modifie_par_nom,
+                               modifie_sur_poste_id, modifie_sur_poste_nom,
+                               emprunteur_fiche_id, emprunteur_nom)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                            (personne_id, descriptif, now, notes, duree_pret_jours, duree_pret_heures,
+                             duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id,
+                             1 if entree_liste_rouge else 0,
+                             entree_liste_rouge['raison'] if entree_liste_rouge else '',
+                             auteur['cle'], auteur['nom'],
+                             auteur['poste_id'], auteur['poste_nom'],
+                             emprunteur_fiche_id, emprunteur_nom)
                         )
-                        if mat_id:
-                            conn.execute("UPDATE inventaire SET etat = 'prete' WHERE id = ?", (mat_id,))
+                        pret_id = cursor.lastrowid
 
-                    if reservation_id:
-                        conn.execute(
-                            '''
-                            UPDATE reservations
-                            SET statut = 'convertie_en_pret', pret_id = ?, updated_at = CURRENT_TIMESTAMP
-                            WHERE id = ?
-                            ''',
-                            (pret_id, reservation_id),
-                        )
+                        # Insérer chaque item dans pret_materiels
+                        for desc, mat_id in items:
+                            conn.execute(
+                                'INSERT INTO pret_materiels (pret_id, materiel_id, description) VALUES (?, ?, ?)',
+                                (pret_id, mat_id, desc)
+                            )
+                            if mat_id:
+                                conn.execute("UPDATE inventaire SET etat = 'prete' WHERE id = ?", (mat_id,))
 
-                    conn.commit()
-                    if entree_liste_rouge:
-                        current_app.logger.warning(
-                            'liste_rouge : prêt %s confirmé pour personne=%s',
-                            pret_id, personne_id,
+                        if reservation_id:
+                            conn.execute(
+                                '''
+                                UPDATE reservations
+                                SET statut = 'convertie_en_pret', pret_id = ?, updated_at = CURRENT_TIMESTAMP
+                                WHERE id = ?
+                                ''',
+                                (pret_id, reservation_id),
+                            )
+
+                        _finaliser_idempotence(conn, jeton_soumission, pret_id)
+                        conn.commit()
+                    except sqlite3.IntegrityError:
+                        conn.rollback()
+                        flash(
+                            "Impossible d'enregistrer le prêt : un emprunteur ou "
+                            "un objet est introuvable ou en conflit. Vérifiez la sélection.",
+                            'danger',
                         )
-                    flash('Prêt enregistré avec succès !', 'success')
-                    return redirect(url_for('core.index'))
+                    else:
+                        if entree_liste_rouge:
+                            current_app.logger.warning(
+                                'liste_rouge : prêt %s confirmé pour personne=%s',
+                                pret_id, personne_id,
+                            )
+                        flash('Prêt enregistré avec succès !', 'success')
+                        return redirect(url_for('core.index'))
 
     personnes = conn.execute(
         'SELECT * FROM personnes WHERE actif = 1 ORDER BY nom, prenom'
@@ -566,8 +741,11 @@ def nouveau_pret():
         ).fetchone()
         if row_emprunteur:
             selected_fiche_id = row_emprunteur['annuaire_id'] or ''
+    if not jeton_soumission:
+        jeton_soumission = _nouveau_jeton_soumission()
     return render_template(
         'nouveau_pret.html',
+        jeton_soumission=jeton_soumission,
         liste_rouge_selected=bool(
             _entree_liste_rouge(conn, personne_selectionnee)
         ),
@@ -661,17 +839,35 @@ def confirmer_retour(pret_id):
     etat_retour, motif_retour = _etat_retour_depuis_form(request.form, f'_{pret_id}')
 
     # Récupérer le materiel_id legacy avant de confirmer le retour
-    pret = conn.execute('SELECT materiel_id FROM prets WHERE id = ?', (pret_id,)).fetchone()
+    pret = conn.execute(
+        'SELECT materiel_id, retour_confirme FROM prets WHERE id = ?', (pret_id,)
+    ).fetchone()
+    if not pret:
+        flash('Prêt non trouvé.', 'danger')
+        return redirect(url_for('prets.retour'))
+    if pret['retour_confirme']:
+        flash(
+            'Ce prêt est déjà rendu : aucun retour supplémentaire n’a été enregistré.',
+            'warning',
+        )
+        return redirect(url_for('prets.retour'))
 
     auteur = auteur_trace()
-    conn.execute(
+    curseur = conn.execute(
         '''UPDATE prets SET date_retour = ?, retour_confirme = 1, signature_retour = ?,
            modifie_par_cle = ?, modifie_par_nom = ?,
            modifie_sur_poste_id = ?, modifie_sur_poste_nom = ?
-           WHERE id = ?''',
+           WHERE id = ? AND IFNULL(retour_confirme, 0) = 0''',
         (now, signature, auteur['cle'], auteur['nom'],
          auteur['poste_id'], auteur['poste_nom'], pret_id)
     )
+    if curseur.rowcount == 0:
+        conn.rollback()
+        flash(
+            'Ce prêt est déjà rendu : aucun retour supplémentaire n’a été enregistré.',
+            'warning',
+        )
+        return redirect(url_for('prets.retour'))
     conn.execute(
         "UPDATE pret_materiels SET retour_confirme = 1, date_retour = ? "
         "WHERE pret_id = ? AND IFNULL(retour_confirme, 0) = 0",
@@ -886,6 +1082,11 @@ def modifier_pret(pret_id):
         else:
             emprunteur_fiche_id = ''
             emprunteur_nom = ''
+        if personne_id and not _personne_existe(conn, personne_id):
+            flash('Emprunteur introuvable ou invalide.', 'danger')
+            personne_id = ''
+            emprunteur_fiche_id = ''
+            emprunteur_nom = ''
         notes = request.form.get('notes', '').strip()
         lieu_id = request.form.get('lieu_id', '').strip() or None
 
@@ -893,11 +1094,16 @@ def modifier_pret(pret_id):
 
         # ── Gestion de la durée ──
         duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type = _parse_duree(request.form)
+        base_dt = parse_db_datetime(pret['date_emprunt']) or datetime.now()
+        erreur_date = _erreur_date_retour(
+            date_retour_prevue, duree_type, base_date=base_dt.date()
+        )
 
         if not personne_id or not items:
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')
+        elif erreur_date:
+            flash(erreur_date, 'danger')
         else:
-            base_dt = parse_db_datetime(pret['date_emprunt']) or datetime.now()
             expected_return_dt = compute_expected_return_datetime(
                 conn,
                 base_dt,

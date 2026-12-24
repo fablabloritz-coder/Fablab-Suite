@@ -1766,7 +1766,7 @@ def modifier_champ_personnalise(champ_id):
 @admin_required
 def reordonner_champs():
     """Réordonner les champs via AJAX."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     if not data or 'ordre' not in data:
         return jsonify({'error': 'Données manquantes'}), 400
 
@@ -1812,7 +1812,7 @@ def api_email_actions():
         return jsonify(result)
     
     elif action == 'save_template':
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         template = data.get('template', '').strip()
         if not template:
             return jsonify({'success': False, 'message': 'Template vide'}), 400
