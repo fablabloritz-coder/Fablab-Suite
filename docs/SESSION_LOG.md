@@ -4,6 +4,25 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — Bascule stable lycée : sonde FabInventory, export realm Keycloak, runbook et empreintes
+
+**Fait**
+- `fabsuite_bascule.py` : le contrôle de fin de bascule ne sonde plus le manifeste de FabInventory (toujours 401 sans session) mais sa page publique `/admin/login` (`SONDES_PUBLIQUES`). Sans ce correctif, toute bascule était annulée avec « FabInventory : application injoignable ». Test ajouté dans `tests/test_bascule.py` (sonde et refus de version différente).
+- `fabsuite_keycloak.py` : `exporter_sauvegarde()` appelle `partial-export` en `POST` (Keycloak 26 répondait 404 en `GET`, `realm-export.json` n'était jamais écrit). Le faux serveur de `tests/test_keycloak.py` refuse désormais `GET` sur cet endpoint.
+- `docs/DEPLOIEMENT-STABLE-LYCEE.md` : runbook de déploiement de la nouvelle stable sur `servlefchr` avec reprise des données du lycée (sauvegardes stable et bêta, mise à jour du code stable, bascule bêta → stable, Keycloak partagé, contrôles, retour arrière par snapshot, résultat de la répétition).
+- `scripts/empreintes_bases.py` + `tests/test_empreintes_bases.py` : relevé (nombre de lignes, SHA-256 par colonne de chaque table, empreintes des uploads/icônes) et comparaison avant/après (ajouts de tables/colonnes acceptés et signalés).
+
+**Vérifié**
+- Répétition à blanc sur copies des données du lycée (export du 21/12/2026), vrais conteneurs du dépôt, vrai Keycloak 26 isolé : bascule bêta → stable OK après correctif (5 conteneurs sains, 5 connexions OIDC, données et empreintes identiques hors cache FabBoard et ligne `audit_log`), retour arrière par snapshot identique, bascule inverse stable → bêta OK, installation neuve (5 bases créées, 5 connexions OIDC, FabTrack `/setup`).
+- Export Keycloak réel : `GET` 404 / `POST` 200, `realm-export.json` écrit.
+- `python -m unittest tests.test_bascule tests.test_keycloak tests.test_empreintes_bases` et ruff sur les fichiers modifiés.
+
+**Non vérifié**
+- Exécution sur `servlefchr` (non touché) ; boutons du GUI réels sur le serveur ; changement de mot de passe imposé au premier compte lors d'une installation Keycloak sans mot de passe fourni.
+
+**Prochaine action**
+- Fusionner la PR dans `beta`, puis refusionner `beta` → `main` (le correctif de bascule doit être dans `main` avant le 26), et dérouler `docs/DEPLOIEMENT-STABLE-LYCEE.md` le 26.
+
 ## 2026-12-24 — Correctifs audit naïf/chaos : sauvegarde (PR #527), FabInventory (#528), FabHome (#529), FabTrack (#530), FabBoard (#531), PretGo (#532), docs (#533)
 
 **Fait**
