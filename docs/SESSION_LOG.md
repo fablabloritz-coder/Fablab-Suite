@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — FabTrack : réglages Référents et Préparateurs en consultation (PR #512)
+
+**Fait**
+- `Fabtrack/templates/parametres.html` : onglets **Référents** et **Préparateurs** transformés en consultation seule ; formulaires d'ajout/modification, cases à cocher, boutons de modification/suppression et sélection de masse retirés ; recherche conservée ; chaque ligne garde sa pastille ✅ Relié / 🟡 À confirmer / ❌ Sans fiche cliquable vers `/correspondance-annuaire?cle=...` ; phrase et renvoi `/annuaire/ajouter` calculé depuis `FABHOME_URL` (`annuaire_personnes.url_ajout_fiche`). Les autres onglets FabTrack (matériaux, machines, classes, types d'activité, champs perso, stock, missions) restent inchangés ; aucun autre écran de réglages de personnes trouvé (habitués du poste et utilisateur actif viennent déjà de l'Annuaire).
+- `Fabtrack/routes/api_reference.py` : `_enrichir_rattachement` pointe toujours les pastilles vers la correspondance ; routes `POST/PUT/DELETE /api/referents...` et `/api/preparateurs...` retirées ; suppression de masse, remplacement et compteur d'usage refusés pour `referents`/`preparateurs` (entités retirées de `ENTITY_FK_MAP` et `api_mass_delete`). Mapping d'accès `app.py` nettoyé. Données et historique intacts, aucune suppression.
+- Tests : `test_referents_annuaire` (consultation seule/routes retirées, pastilles vers la correspondance, ancien référent sans fiche toujours utilisable en saisie et marqué ❌ « Sans fiche » à rattacher) ; `test_preparateurs_annuaire` (mission + historique avec fiches Annuaire) ; `test_correspondance_annuaire`, `test_mission_steps`, `test_missions_history`, `test_write_auth`, `test_brouillon_navigateur` adaptés aux routes retirées ; E2E racine `tests/e2e/test_acces_admin.py` déclenche la confirmation via `/api/classes`.
+- Docs : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures Playwright synthétiques avant/après clair/sombre : `docs/captures/fabtrack-reglages-personnes/` (8 images + README).
+
+**Vérifié**
+- `cd Fabtrack && python -m ruff check .` OK. Tests ciblés séparés (7 modules) : 105 OK. Suite FabTrack : 342 tests, 1 échec préexistant `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, hors diff).
+- CI PR #512 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) après correction du scénario E2E accès admin.
+- Bêta redéployée après fusion de la PR #512 (`DEPLOY_EXIT=0`) : cinq apps en HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690) ; `GET /api/reference` 200 (415 personnes, 0 pastille hors correspondance), `GET /parametres` redirige vers la connexion (302) sans session ; `PERSON_RULES []` dans le conteneur FabTrack (routes personnes retirées) ; template bêta sans `refForm`, avec renvoi `annuaire_ajouter_url`.
+- Captures synthétiques relues visuellement (avant/après, clair/sombre).
+
+**Non vérifié**
+- Le parcours navigateur authentifié sur la bêta réelle (écran `/parametres` après connexion admin, clic sur les pastilles) : captures faites sur serveur temporaire local avec données et Annuaire fictifs ; pas de session admin sur la bêta.
+- La suite E2E longue `FABSUITE_E2E=1` (`test_brouillon_navigateur`) localement ; le scénario racine Playwright a tourné en CI.
+
+**Prochaine action** : ouvrir FabTrack → Paramètres → Référents/Préparateurs sur la bêta pour confirmer visuellement les pastilles et le renvoi Annuaire, puis cliquer une pastille vers la correspondance.
+
 ## 2026-12-24 — PretGo : Personnes en consultation et barre « Je suis… » (pièce 3b, PR #510)
 
 **Fait**
