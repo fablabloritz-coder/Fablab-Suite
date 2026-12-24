@@ -69,6 +69,13 @@ def regle_emprunteur(env=None, forcer=False):
     return champs_lies.regle_champ("pretgo.emprunteur", env=env, forcer=forcer)
 
 
+def regle_comptoir(env=None, forcer=False):
+    """Règle ``pretgo.comptoir_personne`` (barre « Je suis… »)."""
+    return champs_lies.regle_champ(
+        "pretgo.comptoir_personne", env=env, forcer=forcer
+    )
+
+
 def url_ajout_fiche(env=None):
     """Adresse de l'écran d'ajout de fiche FabHome, déduite des variables."""
     adresses = corr.adresses_fabhome(env=env)
@@ -115,8 +122,6 @@ def fiches_annuaire(env=None, forcer=False, humains=None):
         fiches = _lire_fiches(env=env)
         if fiches is None:
             return None
-        with _CACHE_LOCK:
-            _CACHE[cle] = (maintenant, fiches)
     if fiches is None:
         return None
 
@@ -132,6 +137,9 @@ def fiches_annuaire(env=None, forcer=False, humains=None):
             continue
         candidates.append(fiche)
     candidates.sort(key=lambda f: normaliser_texte(_libelle(f.get("nom"), f.get("prenom"))))
+    if humains is None:
+        with _CACHE_LOCK:
+            _CACHE[cle] = (maintenant, candidates)
     return candidates
 
 
@@ -218,6 +226,7 @@ def _presentation(fiche, local=None, source="annuaire"):
         "fiche_id": fiche_id,
         "personne_id": personne_id,
         "nom": nom,
+        "libelle": nom,
         "nom_famille": str(fiche.get("nom_famille") or "").strip(),
         "prenom": str(fiche.get("prenom") or "").strip(),
         "classe": str(fiche.get("classe") or "").strip(),
@@ -308,6 +317,42 @@ def choix_emprunteurs(db=None, env=None, forcer=False, humains=None, regle=None)
         if propre:
             conn.close()
     return champs_lies.filtrer_humains(regle, entrees)
+
+
+def choix_comptoir(db=None, env=None, forcer=False, humains=None, regle=None):
+    """Personnes proposées par la barre « Je suis… » du comptoir PretGo.
+
+    La liste suit la règle ``pretgo.comptoir_personne`` (défaut : profil
+    Administrateur de la suite) sur les fiches actives non génériques de
+    l'Annuaire. Si FabHome et le snapshot local sont indisponibles, le repli
+    local reste utilisable pour ne pas bloquer un poste.
+    """
+    regle = regle or regle_comptoir(env=env, forcer=forcer)
+    propre = db is None
+    conn = database.get_db() if propre else db
+    try:
+        locaux = _locaux(conn)
+        fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
+        if fiches is not None:
+            entrees = _choix_depuis_fiches(fiches, locaux)
+            return champs_lies.filtrer_humains(regle, entrees)
+        return _choix_locaux(conn, locaux)
+    finally:
+        if propre:
+            conn.close()
+
+
+def resoudre_fiche(fiche_id, env=None, forcer=False, humains=None, regle=None):
+    """Fiche autorisée par la règle du comptoir pour cet identifiant stable."""
+    fiche_id = str(fiche_id or "").strip()
+    if not fiche_id:
+        return None
+    for fiche in choix_comptoir(
+        env=env, forcer=forcer, humains=humains, regle=regle
+    ):
+        if str(fiche.get("fiche_id") or "") == fiche_id:
+            return fiche
+    return None
 
 
 def presentations_emprunteurs(choix):

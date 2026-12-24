@@ -84,8 +84,25 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   FabHome est absent, la liste retombe sur les personnes locales actives et
   les identifiants locaux restent acceptés. Le rapprochement rejoue le moteur
   `correspondance_annuaire` sur les personnes PretGo et laisse les cas 🟡
-  intacts. Le champ `pretgo.comptoir_personne` (barre « Je suis… ») sera
-  branché dans une étape suivante.
+  intacts.
+- PretGo lit maintenant `pretgo.comptoir_personne` pour la barre « Je suis… »
+  des postes de comptoir (`PretGo/poste_personne.py`, même composant et même
+  principe que FabTrack) : la liste vient des fiches actives non génériques
+  de l'Annuaire filtrées par la règle (défaut : profil **Administrateur**),
+  avec recherche, 5 habitués par poste (`poste_personnes_recentes`) et choix
+  en un clic. Le choix est mémorisé par identifiant de fiche stable
+  (`fiche:h-XXXX`) dans le cookie durable `pg_poste_personne` (365 jours, lié
+  au poste), synchronisé avec le cookie partagé du socle ; la trace des
+  prêts/retours garde la clé `fiche:h-XXXX`, le nom figé et le poste. Le
+  fichier local de noms libres `comptoir_personnes.json` reste en place,
+  intact : `comptoir_personnes.py` est neutralisé et ne le lit plus ni ne
+  l'écrit. L'écran **Personnes** devient une consultation : pastilles ✅ Relié
+  / 🟡 À confirmer / ❌ Sans fiche cliquables vers `/correspondance-annuaire`,
+  bouton « Relancer le rapprochement » (`annuaire_personnes.synchroniser`,
+  liens sûrs confirmés, cas 🟡 conservés) et renvoi `/annuaire/ajouter`
+  calculé depuis `FABHOME_URL` ; la création, la modification et la
+  suppression d'une personne ne sont plus proposées depuis PretGo, les
+  personnes existantes et leur historique restent intacts.
 
 ## Champs connus et valeurs par défaut
 
@@ -153,7 +170,9 @@ Exemple réel branché : dans `Fabtrack/annuaire_personnes.py`,
 génériques de l'Annuaire. Par défaut la liste reste tout l'Annuaire. Si
 FabHome ou l'Annuaire est indisponible, la liste retombe sur les
 préparateurs locaux actifs non génériques. Le préparateur principal
-(`choix_personnes`) et la barre « Je suis… » ne lisent pas cette règle.
+(`choix_personnes`) et la barre « Je suis… » de FabTrack ne lisent pas cette
+règle ; côté PretGo, la barre du comptoir lit `pretgo.comptoir_personne`
+(voir ci-dessus).
 
 ## Comment ajouter un champ
 
@@ -189,6 +208,6 @@ préparateurs locaux actifs non génériques. Le préparateur principal
   jamais aux fiches de l'Annuaire.
 - Les champs `modifiable = 0` restent en lecture seule tant qu'une évolution
   ne les rend pas modifiables.
-- Les autres champs et apps (dont `pretgo.comptoir_personne`, FabBoard et
-  FabInventory) ne lisent pas encore leurs règles dans ce tableau : leur
-  branchement viendra dans les étapes suivantes du chantier.
+- Les autres champs et apps (FabBoard et FabInventory) ne lisent pas encore
+  leurs règles dans ce tableau : leur branchement viendra dans les étapes
+  suivantes du chantier.

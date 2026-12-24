@@ -1038,7 +1038,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         accueil = self.client.get("/").get_data(as_text=True)
         self.assertIn("Correspondance Annuaire", accueil)
 
-        fiche_personne = f"/personnes/modifier/{self.ids['absent']}"
+        fiche_personne = "/personnes?q=Absent"
         avant = self.client.get(fiche_personne).get_data(as_text=True)
         self.assertIn("fs-rattachement--sans_fiche", avant)
         self.assertIn("Sans fiche", avant)
@@ -1224,15 +1224,6 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         with patch.object(corr, "adresses_fabhome",
                           return_value=["http://fabhome.test:3101"]):
             personnes = self.client.get("/personnes").get_data(as_text=True)
-            fiche_alpha = self.client.get(
-                f"/personnes/modifier/{self.ids['alpha']}"
-            ).get_data(as_text=True)
-            fiche_delta = self.client.get(
-                f"/personnes/modifier/{self.ids['delta']}"
-            ).get_data(as_text=True)
-            fiche_absente = self.client.get(
-                f"/personnes/modifier/{self.ids['absent']}"
-            ).get_data(as_text=True)
             historique = self.client.get(
                 f"/personnes/historique/{self.ids['alpha']}"
             ).get_data(as_text=True)
@@ -1245,20 +1236,12 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertIn("fs-rattachement--sans_fiche", personnes)
         self.assertIn("Sans fiche", personnes)
         self.assertNotIn("fs-rattachement--inactif", personnes)
-        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
-                      personnes)
+        # Toutes les pastilles de la consultation mènent à la correspondance.
+        self.assertIn("/correspondance-annuaire?q=", personnes)
+        self.assertNotIn("http://fabhome.test:3101/annuaire/personne/",
+                         personnes)
         self.assertIn(f"personne_id={self.ids['absent']}", personnes)
         self.assertIn("actifs=1", personnes)
-
-        self.assertIn("fs-rattachement--relie", fiche_alpha)
-        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
-                      fiche_alpha)
-        self.assertIn("fs-rattachement--inactif", fiche_delta)
-        self.assertIn("compte inactif", fiche_delta)
-        self.assertIn("actifs=0", fiche_delta)
-        self.assertIn("fs-rattachement--sans_fiche", fiche_absente)
-        self.assertIn(f"personne_id={self.ids['absent']}", fiche_absente)
-        self.assertIn("actifs=1", fiche_absente)
 
         # Lien vers l'écran de correspondance avec le compte sélectionné.
         page = self.client.get(
@@ -1270,8 +1253,8 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
         self.assertIn("Effacer la sélection", page.get_data(as_text=True))
 
         self.assertIn("fs-rattachement--relie", historique)
-        self.assertIn("http://fabhome.test:3101/annuaire/personne/h-0001",
-                      historique)
+        self.assertIn("/correspondance-annuaire?q=", historique)
+        self.assertIn(f"personne_id={self.ids['alpha']}", historique)
 
     def test_compteurs_effectifs_endpoint_et_droits(self):
         self._charger_snapshot()
@@ -1350,10 +1333,7 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
             self.assertIn('data-regle="Règle test Alpha"', personnes)
             self.assertIn("fs-rattachement-regle", personnes)
             self.assertIn("⚖️", personnes)
-            fiche = self.client.get(
-                f"/personnes/modifier/{self.ids['alpha']}"
-            ).get_data(as_text=True)
-            self.assertIn("Règle : Règle test Alpha", fiche)
+            self.assertIn("Règle : Règle test Alpha", personnes)
             page = self.client.get("/correspondance-annuaire").get_data(as_text=True)
             self.assertIn("corr-regle-tri", page)
             self.assertIn("⚖️ Règle :", page)

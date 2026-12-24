@@ -302,3 +302,30 @@ img[alt="Signature"] { background: #263040 !important; border-radius: 8px; paddi
     background: #4c1d1d;
     border-color: #991b1b;
 }
+
+/* Barre « Je suis… » : fonds et bordures du thème sombre. */
+[data-bs-theme="dark"] .ft-je-suis {
+    border-color: #374151 !important;
+    background: #1f2937 !important;
+}
+[data-bs-theme="dark"] .ft-je-suis-titre,
+[data-bs-theme="dark"] .ft-je-suis-actif {
+    color: #e5e7eb !important;
+}
+[data-bs-theme="dark"] .ft-je-suis-actif {
+    background: rgba(143, 217, 182, 0.12) !important;
+}
+[data-bs-theme="dark"] .ft-je-suis-actif--vide {
+    background: rgba(251, 191, 36, 0.12) !important;
+    color: #fcd34d !important;
+}
+[data-bs-theme="dark"] .ft-je-suis-chip,
+[data-bs-theme="dark"] .ft-je-suis-personne {
+    background: #111827 !important;
+    border-color: #374151 !important;
+    color: #e5e7eb !important;
+}
+[data-bs-theme="dark"] .ft-je-suis-chip.is-active,
+[data-bs-theme="dark"] .ft-je-suis-personne.is-active {
+    background: rgba(143, 217, 182, 0.16) !important;
+}
