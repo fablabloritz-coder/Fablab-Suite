@@ -29,8 +29,8 @@ renvoient au fichier qui les porte.
 
 | Choix | Ce que voit la personne | Ce qu'il faut | État dans le code |
 |---|---|---|---|
-| **Compte administrateur local** | Une page de connexion par application. Départ `admin` / `1234`, mot de passe changé à la première connexion. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
-| **SSO (Keycloak ou autre fournisseur OIDC)** | Un bouton « Se connecter avec FabDesk ». Le formulaire local est masqué. | Un serveur d'identité, un client OIDC par application, un groupe administrateur pour les apps qui l'utilisent (aucun groupe requis pour les cinq applications de la suite). | Code présent dans les cinq applications ; les composes transmettent les variables à chacune d'elles. |
+| **Compte administrateur local (secours)** | Une page de connexion par application avec le badge « Keycloak non configuré » et le formulaire de secours si le compte est réglé. Plus de départ `admin` / `1234` : le mot de passe local est celui réglé dans le lanceur ou `suite_admin.py`. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
+| **SSO (Keycloak ou autre fournisseur OIDC) — voie normale** | Un bouton « Se connecter avec FabDesk » seul. Le formulaire local n'est pas proposé ; un lien discret « Keycloak indisponible ? » l'ouvre, et il revient automatiquement avec un bandeau « Mode secours » si le fournisseur ne répond plus. | Un serveur d'identité, un client OIDC par application, un groupe administrateur pour les apps qui l'utilisent (aucun groupe requis pour les cinq applications de la suite). | Code présent dans les cinq applications ; les composes transmettent les variables à chacune d'elles. |
 
 Deux précisions qui évitent les malentendus :
 
@@ -261,9 +261,13 @@ réseau fermé et de confiance.
 - **Pour qui** : un lycée, un seul poste d'administration, un réseau local fermé.
 - **Ce qu'il faut** : un serveur Ubuntu avec Docker, et les ports 3001, 5555,
   5000, 5580 et 5590 joignables depuis le réseau local.
-- **Ce qui change** : rien. `./fabsuite-ubuntu.sh install`, puis `admin` / `1234`
-  et un mot de passe choisi sur chaque application utilisée.
-- **À faire à la main** : changer les cinq mots de passe. Ils sont indépendants.
+- **Ce qui change** : rien. `./fabsuite-ubuntu.sh install` ; l'écran affiche
+  « Keycloak non configuré » et le formulaire local n'est utilisable qu'après
+  avoir réglé le compte de secours dans le lanceur ou avec `suite_admin.py`
+  (jamais `1234`).
+- **À faire à la main** : régler le compte de secours local avec un mot de passe
+  choisi, puis le changer si besoin depuis l'application. Sans ce compte, la
+  page explique comment le régler au lieu d'ouvrir une session par défaut.
 
 ### Local + SSO
 
@@ -356,9 +360,10 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
 
 ## 6. Ce qui a été vérifié dans le code
 
-- Compte local : `fabsuite_core/auth.py` (`admin` / `1234`, changement imposé,
-  `admin_auth.json` pour quatre applications, `admin_users` pour FabInventory)
-  et `docs/APPLICATIONS.md`.
+- Compte local de secours : `fabsuite_core/auth.py` (pas de seed `admin` /
+  `1234`, mot de passe réglé par le lanceur ou `suite_admin.py`, forçage du
+  changement si une empreinte historique vérifie encore `1234`, `admin_auth.json`
+  pour quatre applications, `admin_users` pour FabInventory) et `docs/APPLICATIONS.md`.
 - Comptes multiples : `FabInventory/FabInventory/app.py`, routes
   `/admin/comptes` (ajout, mot de passe, activation, rôle).
 - SSO : `fabsuite_core/oidc.py`, `fabsuite_core/sso_mode.py`, les paires

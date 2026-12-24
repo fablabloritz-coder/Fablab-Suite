@@ -17,6 +17,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -103,6 +104,9 @@ class FakeHttp:
         self.users = {}
         self.appels = []
         self.mot_de_passe_partage = ""
+        self.mot_de_passe_partage_temporaire = None
+        self.reinitialisations_partage = []
+        self.creation_compte = None
         self.mot_de_passe_console = ""
         self.realm_payload = {}
         self.realm_attributes = {}
@@ -152,10 +156,13 @@ class FakeHttp:
             username = url.split("username=", 1)[1]
             return 200, [self.users[username]] if username in self.users else []
         if url.endswith("/users") and method == "POST":
+            self.creation_compte = data
             self.users[data["username"]] = {"id": "u-" + data["username"], **data}
             return 201, {}
         if "/reset-password" in url and method == "PUT":
             self.mot_de_passe_partage = data.get("value", "")
+            self.mot_de_passe_partage_temporaire = data.get("temporary")
+            self.reinitialisations_partage.append(dict(data))
             return 204, {}
         return 404, {}
 
@@ -382,12 +389,118 @@ class InstallationTests(BaseTests):
         self.assertTrue(self.http.realm_payload.get("internationalizationEnabled"))
         self.assertEqual(self.http.realm_payload.get("supportedLocales"), ["fr"])
         self.assertEqual(self.http.realm_payload.get("defaultLocale"), "fr")
+        # Le compte partagé démarre avec 1234 et changement imposé.
+        self.assertEqual(reponse["password"], "1234")
+        self.assertTrue(reponse["must_change_password"])
+        self.assertEqual(self.http.mot_de_passe_partage, "1234")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, True)
+        self.assertIn(
+            "UPDATE_PASSWORD",
+            (self.http.creation_compte or {}).get("requiredActions", []),
+        )
+        # Message clair dans la réponse.
+        self.assertIn("1234", reponse["message"])
+        self.assertIn("changement est impose", reponse["message"])
         # URL de retour après déconnexion déclarées sur chaque client.
         attributs = fabtrack["attributes"]
         self.assertEqual(attributs.get("pkce.code.challenge.method"), "S256")
         deconnexion = attributs.get("post.logout.redirect.uris", "").split("##")
         self.assertIn("https://fabtrack.lycee.example/", deconnexion)
         self.assertIn("http://localhost:5555/", deconnexion)
+
+    def test_mot_de_passe_admin_fourni_non_temporaire(self):
+        self.sonde[0] = True
+        reponse = self.gestion.installer(mot_de_passe_admin="Mon-Mot-2026!")
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "Mon-Mot-2026!")
+        self.assertFalse(reponse["must_change_password"])
+        self.assertEqual(self.http.mot_de_passe_partage, "Mon-Mot-2026!")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, False)
+        self.assertNotIn(
+            "UPDATE_PASSWORD",
+            (self.http.creation_compte or {}).get("requiredActions", []),
+        )
+        self.assertNotIn("1234", reponse["message"])
+
+    def test_mot_de_passe_admin_1234_fourni_reste_temporaire(self):
+        self.sonde[0] = True
+        reponse = self.gestion.installer(mot_de_passe_admin="1234")
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "1234")
+        self.assertTrue(reponse["must_change_password"])
+        self.assertEqual(self.http.mot_de_passe_partage, "1234")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, True)
+        self.assertIn(
+            "UPDATE_PASSWORD",
+            (self.http.creation_compte or {}).get("requiredActions", []),
+        )
+
+    def test_mot_de_passe_admin_1234_env_reste_temporaire(self):
+        (self.install / ".env").write_text(
+            "ADMIN_PASSWORD=1234\n", encoding="utf-8"
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.installer()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "1234")
+        self.assertTrue(reponse["must_change_password"])
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, True)
+
+    def test_mot_de_passe_admin_env_processus_utilise(self):
+        self.sonde[0] = True
+        with mock.patch.dict(
+            os.environ, {"ADMIN_PASSWORD": "Process-Admin-2026!"}, clear=False
+        ):
+            reponse = self.gestion.installer()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "Process-Admin-2026!")
+        self.assertFalse(reponse["must_change_password"])
+        self.assertEqual(self.http.mot_de_passe_partage, "Process-Admin-2026!")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, False)
+
+    def test_mot_de_passe_admin_env_non_temporaire(self):
+        (self.install / ".env").write_text(
+            "FABSUITE_DOMAINE=lycee.example\n"
+            "FABTRACK_PORT=5555\n"
+            "ADMIN_PASSWORD=Env-Admin-2026!\n",
+            encoding="utf-8",
+        )
+        self.sonde[0] = True
+        reponse = self.gestion.installer()
+        self.assertTrue(reponse["ok"])
+        self.assertEqual(reponse["password"], "Env-Admin-2026!")
+        self.assertFalse(reponse["must_change_password"])
+        self.assertEqual(self.http.mot_de_passe_partage, "Env-Admin-2026!")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, False)
+
+    def test_compte_partage_existant_non_reinitialise_par_installation_ni_reparation(self):
+        self.installer()
+        self.http.reinitialisations_partage.clear()
+        self.sonde[0] = True
+        reponse = self.gestion.installer(reinstall=True)
+        self.assertTrue(reponse["ok"])
+        self.assertNotIn("password", reponse)
+        self.assertNotIn("must_change_password", reponse)
+        self.assertIn("existant n'a pas change", reponse["message"])
+        self.assertEqual(self.http.reinitialisations_partage, [])
+        self.assertEqual(self.http.mot_de_passe_partage, "1234")
+        self.sonde[0] = True
+        self.gestion.reparer()
+        self.assertEqual(self.http.reinitialisations_partage, [])
+
+    def test_reparation_cree_le_compte_absent_avec_1234_temporaire(self):
+        self.installer()
+        self.http.users.clear()
+        self.http.creation_compte = None
+        self.http.reinitialisations_partage.clear()
+        self.sonde[0] = True
+        self.gestion.reparer()
+        self.assertEqual(self.http.mot_de_passe_partage, "1234")
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, True)
+        self.assertIn(
+            "UPDATE_PASSWORD",
+            (self.http.creation_compte or {}).get("requiredActions", []),
+        )
 
     def test_domaine_garde_issuer_public_et_urls_de_retour_avec_hostname_public(self):
         (self.install / ".env").write_text(
@@ -1244,7 +1357,9 @@ class EtatActionsTests(BaseTests):
         reponse = self.gestion.reinitialiser_mot_de_passe()
         self.assertTrue(reponse["ok"])
         self.assertNotEqual(reponse["password"], ancien)
+        self.assertNotEqual(reponse["password"], "1234")
         self.assertEqual(self.http.mot_de_passe_partage, reponse["password"])
+        self.assertIs(self.http.mot_de_passe_partage_temporaire, False)
         contenu = self.gestion.config_path.read_text(encoding="utf-8")
         self.assertNotIn(reponse["password"], contenu)
 
@@ -2071,6 +2186,46 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(kwargs["log_output"])
         self.assertEqual(kwargs["timeout_sec"], 900)
         self.assertNotIn("genere-Secret_123", " ".join(self.logs))
+
+    def test_install_transmet_le_mot_de_passe_initial_par_stdin(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True,
+            "password": "Mon-Mot-2026!",
+            "must_change_password": False,
+            "username": "admin",
+        })
+        reponse = self.backend.keycloak_action(
+            "install", {"password": "Mon-Mot-2026!"}
+        )
+        self.assertTrue(reponse["ok"])
+        self.assertFalse(reponse["must_change_password"])
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-install", commande)
+        self.assertIn("--admin-password-stdin", commande)
+        self.assertNotIn("Mon-Mot-2026!", commande)
+        self.assertEqual(kwargs["stdin_data"], "Mon-Mot-2026!\n")
+        self.assertNotIn("Mon-Mot-2026!", " ".join(self.logs))
+
+    def test_reinstall_transmet_le_mot_de_passe_initial_par_stdin(self):
+        self.sortie = "[keycloak] JSON: " + json.dumps({
+            "ok": True, "password": "Reinstall-2026!", "username": "admin",
+        })
+        reponse = self.backend.keycloak_action(
+            "reinstall", {"password": "Reinstall-2026!"}
+        )
+        self.assertTrue(reponse["ok"])
+        commande, kwargs = self.commandes[0]
+        self.assertIn("keycloak-reinstall", commande)
+        self.assertIn("--admin-password-stdin", commande)
+        self.assertNotIn("Reinstall-2026!", commande)
+        self.assertEqual(kwargs["stdin_data"], "Reinstall-2026!\n")
+
+    def test_install_refuse_mot_de_passe_multiligne(self):
+        reponse = self.backend.keycloak_action(
+            "install", {"password": "ligne1\nligne2"}
+        )
+        self.assertFalse(reponse["ok"])
+        self.assertEqual(self.commandes, [])
 
     def test_console_password_appelle_le_helper_sans_journaliser(self):
         self.sortie = "[keycloak] JSON: " + json.dumps({

@@ -26,13 +26,17 @@ inquiétant. Une seule distinction compte : authentifié ou non.
 
 Il existe deux portes d'entrée, et une seule notion à l'arrivée :
 
-- **Porte 1 — le compte local** (ce qui fonctionne aujourd'hui) : un compte
-  `admin` / `1234` créé au premier démarrage, mot de passe à changer à la
-  première connexion. Le mot de passe est stocké haché dans `admin_auth.json`
-  (ou dans la table `admin_users` pour FabInventory).
-- **Porte 2 — le SSO Keycloak** (configurable) : la personne se connecte chez
-  le fournisseur d'identité, qui confirme qui elle est. Les trois états de
-  connexion sont décrits au §4.
+- **Porte 1 — le compte local de secours** : il n'est plus créé avec `1234` au
+  premier démarrage. Son mot de passe est celui réglé dans le lanceur (carte
+  compte de secours) ou avec `suite_admin.py`, stocké haché dans `admin_auth.json`
+  (ou dans la table `admin_users` pour FabInventory). Une base existante garde
+  son compte ; un ancien compte dont l'empreinte vérifie encore `1234` impose le
+  changement à la connexion locale. Le drapeau « mot de passe par défaut »
+  n'existe plus.
+- **Porte 2 — le SSO Keycloak** (voie normale depuis le 24 décembre 2026) : la
+  personne se connecte chez le fournisseur d'identité, qui confirme qui elle est.
+  Même la première connexion passe par Keycloak. Les trois états de connexion
+  sont décrits au §4.
 
 Les deux portes écrivent le même état dans la session, avec la clé historique
 `admin_logged_in` conservée : une session ouverte avant ce chantier reste
@@ -148,9 +152,9 @@ expose l'état courant, identique dans les cinq applications.
 
 | État | Quand | Connexion locale (`/admin/login`) | Bandeau |
 |---|---|---|---|
-| **local** | Aucune configuration OIDC | Comme aujourd'hui : formulaire local | Aucun |
-| **sso** | Configuration complète et fournisseur qui répond | Masquée : toute visite (GET ou POST) redirige vers `/oidc/login` | Aucun |
-| **secours** | Configuration présente, fournisseur injoignable | De nouveau ouverte : formulaire local | « Mode secours » en haut du gabarit commun |
+| **local** | Aucune configuration OIDC | Badge « Keycloak non configuré » et explication ; formulaire local si un compte de secours est réglé, sinon message pour le régler | Aucun |
+| **sso** | Configuration complète et fournisseur qui répond | Seul le bouton « Se connecter avec FabDesk (Keycloak) » est affiché. Le formulaire local n'est pas proposé ; le lien discret « Keycloak indisponible ? » (`?secours=1`) l'ouvre volontairement. Un POST local sans secours redirige vers `/oidc/login` | Aucun |
+| **secours** | Configuration présente, fournisseur injoignable | Formulaire local affiché automatiquement, avec message clair | Bandeau et badge « Mode secours » en haut du gabarit commun |
 
 Ce que ces états ne changent pas : le reste des pages d'administration, les
 routes publiques, les droits, les rôles, le mot de passe local et les données.
@@ -163,10 +167,11 @@ restent identiques.
   et un échec réseau ne produit jamais d'erreur 500 : au pire, mode secours.
 - Le bandeau disparaît de lui-même au contrôle suivant, quand le fournisseur
   répond de nouveau.
-- Si le mode est `sso` et que le mot de passe du compte local est encore celui
-  d'usine, le journal et `/api/fabsuite/health` (et la page `/sante` de
-  FabInventory) le disent en clair. Rien n'est bloqué ni forcé : la porte de
-  secours doit rester utilisable le jour où le fournisseur tombe.
+- Il n'existe plus de mot de passe local d'usine : le compte de secours est
+  celui réglé par le lanceur ou `suite_admin.py`, et la santé ne signale plus
+  de « mot de passe par défaut » en mode SSO. Une base existante dont l'empreinte
+  locale vérifie encore `1234` force le changement à la connexion locale, jamais
+  une session ouverte sans changement.
 - Les **cinq** applications ont leur parcours `/oidc/login` : FabInventory l'a
   reçu en P58, donc le masquage y est identique aux quatre autres. Sa
   déconnexion ne renvoie vers le fournisseur qu'en mode `sso` ; en mode secours,

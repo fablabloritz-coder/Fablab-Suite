@@ -27,7 +27,7 @@ images a fonctionné avec Docker actif.
 | App | `/` sans suivre la redirection | Page finale après redirection | Capture |
 |---|---|---|---|
 | FabHome | 200 | `/` — tableau de bord, modale « Nouveautés » au premier écran puis fermée | `docs/captures/2026-12-24-installation-neuve-docker/fabhome-accueil.png` et `fabhome-premier-ecran.png` |
-| Fabtrack | 302 → `/setup` | `/admin/login?next=/setup` (200), rappel « Première connexion : identifiant admin et mot de passe 1234 » | `docs/captures/2026-12-24-installation-neuve-docker/fabtrack-accueil.png` |
+| Fabtrack | 302 → `/setup` | `/admin/login?next=/setup` (200), écran de connexion Keycloak ou badge « Keycloak non configuré » | `docs/captures/2026-12-24-installation-neuve-docker/fabtrack-accueil.png` |
 | PretGo | 200 | `/` — tableau de bord, modale « Nouveautés » au premier écran puis fermée | `docs/captures/2026-12-24-installation-neuve-docker/pretgo-accueil.png` et `pretgo-premier-ecran.png` |
 | FabBoard | 200 | `/` — Dashboard TV avec ses widgets | `docs/captures/2026-12-24-installation-neuve-docker/fabboard-accueil.png` |
 | FabInventory | 302 → `/admin/login` | `/admin/login` (200) | `docs/captures/2026-12-24-installation-neuve-docker/fabinventory-accueil.png` |
@@ -36,22 +36,29 @@ Captures prises avec Playwright (Chromium, 1440×900, `fr-FR`) depuis le dossier
 neuf après démarrage Compose. Elles se trouvent dans
 `docs/captures/2026-12-24-installation-neuve-docker/`.
 
-### Premières connexions
+### Connexions après la décision du 24 décembre 2026
 
-Testé avec le compte documenté `admin` / `1234`, sans changer le mot de passe
-et sans demander de mot de passe à Steven :
+La décision de Steven du 24 décembre 2026 remplace le démarrage `admin` / `1234`
+décrit dans les captures historiques ci-dessus : **toute la suite passe par
+Keycloak, même à la première connexion**.
 
-- **FabHome, Fabtrack, PretGo, FabBoard** : la connexion sur `/admin/login`
-  redirige vers `/admin/password?next=/` avec l'écran « Première connexion ».
-  Le compte reste `admin` ; l'écran annonce que le nouveau mot de passe sera
-  celui des cinq applications.
-- **FabInventory** : la connexion arrive directement sur `/admin/settings`
-  avec le bandeau « Première connexion : le compte admin utilise encore le mot
-  de passe par défaut », sans l'écran dédié `/admin/password` des quatre autres
-  applications (comportement existant, non modifié).
-- **Keycloak** : non démarré et non testé. Le compose racine ne le lance que
-  par le profil `keycloak` ; la connexion locale par `admin` / `1234` suffit au
-  démarrage des cinq applications.
+- **Keycloak configuré et joignable** : `/admin/login` n'affiche que le bouton
+  « Se connecter avec FabDesk (Keycloak) ». Le formulaire local n'est pas
+  proposé ; un lien discret « Keycloak indisponible ? » permet de l'ouvrir. Le
+  compte partagé `admin` du realm `fabsuite` démarre avec `1234` et l'action
+  exigée « Mettre à jour le mot de passe » ; si `ADMIN_PASSWORD` ou le champ du
+  lanceur est renseigné, ce mot de passe sert sans changement imposé, sauf s'il
+  vaut `1234` (temporaire, changement imposé).
+- **Keycloak injoignable** : le formulaire local revient automatiquement avec
+  le bandeau et le badge « Mode secours ».
+- **Keycloak non configuré** : badge « Keycloak non configuré », explication et
+  formulaire local si le compte de secours est réglé dans le lanceur ou avec
+  `suite_admin.py`. Le compte local n'est plus créé avec `1234` ; une base
+  existante garde son empreinte et un ancien compte encore sur `1234` doit
+  changer son mot de passe à la connexion locale.
+- **Keycloak** : non démarré et non testé dans le dossier neuf ; le compose
+  racine ne le lance que par le profil `keycloak`. La console reste accessible
+  avec `kcadmin`, dont le lanceur affiche et réinitialise le mot de passe.
 
 ### Ce qui a coincé avant correction
 

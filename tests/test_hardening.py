@@ -123,6 +123,10 @@ class LoginWindowBehaviourTests(unittest.TestCase):
         self.app.secret_key = "hardening-test-secret-0123456789abcdef"
         self.app.config["TESTING"] = True
         init_admin_auth(self.app, data_dir=self._tmp.name, app_name="hardening")
+        ok, message = self.app.extensions["fabsuite_auth"].reset_password(
+            "Hardening-Local-2026!"
+        )
+        self.assertTrue(ok, message)
         self.client = self.app.test_client()
         self.ip = "198.51.100.77"
         _clear_login_failures(self.ip)
@@ -141,12 +145,12 @@ class LoginWindowBehaviourTests(unittest.TestCase):
 
         # Sur l'ancienne fenêtre de 60 secondes, le bon mot de passe passait.
         with patch("fabsuite_core.auth.time.monotonic", return_value=base + 61):
-            blocked = self._post("1234")
+            blocked = self._post("Hardening-Local-2026!")
             self.assertEqual(blocked.status_code, 200)
             self.assertIn(b"Trop de tentatives", blocked.data)
 
         with patch("fabsuite_core.auth.time.monotonic", return_value=base + 901):
-            self.assertEqual(self._post("1234").status_code, 302)
+            self.assertEqual(self._post("Hardening-Local-2026!").status_code, 302)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,8 @@ import os
 import shutil
 import sys
 
+E2E_ADMIN_PASSWORD = "E2e-Local-2026!"
+
 APP = sys.argv[1]
 PORT = int(sys.argv[2])
 DATA_DIR = os.path.abspath(sys.argv[3])
@@ -146,6 +148,9 @@ if APP in ("fabhome", "fabhome_visual"):
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "fabtrack":
@@ -210,6 +215,9 @@ elif APP == "fabtrack":
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "pretgo":
@@ -287,6 +295,10 @@ elif APP == "pretgo":
     database.DATABASE_PATH = os.path.join(DATA_DIR, "gestion_prets.db")
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
+
     # Une personne liée à la fiche Annuaire suffit pour le parcours de prêt.
     conn = database.get_db()
     try:
@@ -341,6 +353,9 @@ elif APP == "fabboard":
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(app_module.DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "fabinventory":
@@ -353,8 +368,18 @@ elif APP == "fabinventory":
 
     # Un master inventorie minimal alimente la selection « logiciels deja
     # analyses » et la liste de preparation du parcours metier.
+    from werkzeug.security import generate_password_hash
+
     with app_module.app.app_context():
         db = app_module.get_db()
+        # Compte de secours local de test : la production n'en crée plus par
+        # défaut (Keycloak est la voie normale, le local reste un secours).
+        db.execute(
+            "INSERT OR IGNORE INTO admin_users "
+            "(username, password_hash, role, is_active) "
+            "VALUES ('admin', ?, 'admin', 1)",
+            (generate_password_hash(E2E_ADMIN_PASSWORD),),
+        )
         master_id = db.execute(
             "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
             "VALUES ('E2E-SOURCE', 'e2e-source', 'inventory')"

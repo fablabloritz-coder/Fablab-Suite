@@ -46,6 +46,7 @@ KEYCLOAK_ISSUER_ARG=""
 KEYCLOAK_REDIRECT_URL_ARG=""
 KEYCLOAK_APPS_ARG=""
 KEYCLOAK_SECRET_STDIN=0
+KEYCLOAK_ADMIN_PASSWORD_STDIN=0
 DEFAULT_MONOREPO_URL="@@REPO_URL@@"
 HELPER_VERSION="@@HELPER_VERSION@@"
 SUDO_PASSWORD_REFUSEE=0
@@ -320,6 +321,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --secret-stdin)
       KEYCLOAK_SECRET_STDIN=1
+      shift
+      ;;
+    --admin-password-stdin)
+      KEYCLOAK_ADMIN_PASSWORD_STDIN=1
       shift
       ;;
     --username)
@@ -4796,6 +4801,14 @@ run_keycloak() {
     return "$code"
   fi
 
+  if [[ "$sous" == "install" || "$sous" == "reinstall" ]]; then
+    if [[ "$KEYCLOAK_ADMIN_PASSWORD_STDIN" == "1" ]]; then
+      local admin_password=""
+      IFS= read -r admin_password || true
+      printf '%s\n' "$admin_password" | python3 "$script" "${args[@]}" "$sous" --admin-password-stdin || code=$?
+      return "$code"
+    fi
+  fi
   if [[ "$sous" == "update" && -n "$KEYCLOAK_VERSION_ARG" ]]; then
     args+=(--version "$KEYCLOAK_VERSION_ARG")
   fi

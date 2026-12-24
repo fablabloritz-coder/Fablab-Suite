@@ -1054,9 +1054,17 @@
               </div>
               <p class="maintenance-note keycloak-console-note d-none" id="keycloakConsoleNote"></p>
 
+              <div class="mt-2" id="keycloakAdminPasswordZone">
+                <label class="maintenance-stat-label" for="keycloakAdminPassword">Mot de passe initial du compte partag&eacute; admin (optionnel)</label>
+                <input class="form-control form-control-sm" id="keycloakAdminPassword" type="password"
+                       placeholder="Vide : 1234 temporaire, changement impos&eacute; &agrave; la premi&egrave;re connexion"
+                       autocomplete="new-password" spellcheck="false">
+                <p class="maintenance-note mt-1">Laisse vide pour d&eacute;marrer avec <strong>1234</strong>&nbsp;: Keycloak impose alors de choisir un nouveau mot de passe &agrave; la premi&egrave;re connexion. Si tu saisis un autre mot de passe ici, c'est lui qui sert, sans changement impos&eacute;. Si tu saisis <strong>1234</strong>, il reste temporaire et le changement reste impos&eacute;.</p>
+              </div>
+
               <div class="keycloak-actions mt-2">
                 <button class="btn btn-success btn-sm" type="button" id="keycloakInstall"
-                        data-help="Installe Keycloak et sa base PostgreSQL d&eacute;di&eacute;e, puis cr&eacute;e le realm, les cinq clients et le compte admin partag&eacute;.">Installer</button>
+                        data-help="Installe Keycloak et sa base PostgreSQL d&eacute;di&eacute;e, puis cr&eacute;e le realm, les cinq clients et le compte admin partag&eacute; (mot de passe initial 1234 temporaire avec changement impos&eacute;, ou celui saisi ci-dessus ; 1234 saisi reste temporaire).">Installer</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakReinstall"
                         data-help="Recr&eacute;e les conteneurs Keycloak sans supprimer les volumes ni les comptes.">R&eacute;installer</button>
                 <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakStart"

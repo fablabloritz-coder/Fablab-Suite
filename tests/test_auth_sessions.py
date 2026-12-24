@@ -36,6 +36,8 @@ finally:
 
 from flask import Flask, request  # noqa: E402
 
+TEST_PASSWORD = "Test-Local-2026!"
+
 
 class SessionVersionTests(unittest.TestCase):
     def setUp(self):
@@ -58,10 +60,15 @@ class SessionVersionTests(unittest.TestCase):
         init_admin_auth(
             self.app, data_dir=self._tmp.name, app_name="sessiontest"
         )
+        ok, message = self.app.extensions["fabsuite_auth"].reset_password(
+            TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
         data_path = os.path.join(self._tmp.name, "admin_auth.json")
         with open(data_path, encoding="utf-8") as handle:
             data = json.load(handle)
-        data["must_change_password"] = False
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
         with open(data_path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
 
@@ -70,7 +77,7 @@ class SessionVersionTests(unittest.TestCase):
 
     def _login(self, client):
         response = client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
         )
         self.assertEqual(response.status_code, 302)
         return response
@@ -111,7 +118,7 @@ class SessionVersionTests(unittest.TestCase):
         response = client.post(
             "/admin/password",
             data={
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
@@ -139,7 +146,7 @@ class SessionVersionTests(unittest.TestCase):
         response = client.post(
             "/admin/password",
             data={
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
@@ -162,7 +169,7 @@ class SessionVersionTests(unittest.TestCase):
         response = premier.post(
             "/admin/password",
             data={
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
@@ -205,16 +212,21 @@ class SessionIdleTests(unittest.TestCase):
             return "ecrit"
 
         init_admin_auth(self.app, data_dir=self._tmp.name, app_name="idletest")
+        ok, message = self.app.extensions["fabsuite_auth"].reset_password(
+            TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
         data_path = os.path.join(self._tmp.name, "admin_auth.json")
         with open(data_path, encoding="utf-8") as handle:
             data = json.load(handle)
-        data["must_change_password"] = False
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
         with open(data_path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
 
     def _login(self, client):
         response = client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
         )
         self.assertEqual(response.status_code, 302)
         return response
@@ -406,7 +418,7 @@ class SessionIdleTests(unittest.TestCase):
                 "/admin/login",
                 data={
                     "username": "admin",
-                    "password": "1234",
+                    "password": TEST_PASSWORD,
                     "next": "https://exemple.test/piege",
                 },
             )
@@ -463,21 +475,26 @@ class AdminUnlockTests(unittest.TestCase):
             admin_zone_paths=("/parametres", "/api/settings"),
             admin_zone_write_paths=("/api/lecture",),
         )
+        ok, message = self.app.extensions["fabsuite_auth"].reset_password(
+            TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
         data_path = os.path.join(self._tmp.name, "admin_auth.json")
         with open(data_path, encoding="utf-8") as handle:
             data = json.load(handle)
-        data["must_change_password"] = False
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
         with open(data_path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
 
     def _login(self, client):
         response = client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
         )
         self.assertEqual(response.status_code, 302)
         return response
 
-    def _unlock(self, client, password="1234", next_url="/parametres"):
+    def _unlock(self, client, password=TEST_PASSWORD, next_url="/parametres"):
         return client.post(
             "/admin/unlock",
             data={"password": password, "next": next_url},
@@ -769,17 +786,22 @@ class ProxySupportTests(unittest.TestCase):
             return "%s %s" % (request.is_secure, request.remote_addr)
 
         init_admin_auth(app, data_dir=self._tmp.name, app_name="proxytest")
+        ok, message = app.extensions["fabsuite_auth"].reset_password(
+            TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
         data_path = os.path.join(self._tmp.name, "admin_auth.json")
         with open(data_path, encoding="utf-8") as handle:
             data = json.load(handle)
-        data["must_change_password"] = False
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
         with open(data_path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
         return app
 
     def _login(self, client):
         response = client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
         )
         self.assertEqual(response.status_code, 302)
 

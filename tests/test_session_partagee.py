@@ -36,6 +36,7 @@ from flask import Flask  # noqa: E402
 ENV = "FABSUITE_SESSION_SECRET"
 HOURS_ENV = "FABSUITE_SHARED_SESSION_HOURS"
 SHARED = "secret-partage-suite-de-test-0123456789abcdef"
+TEST_PASSWORD = "Test-Local-2026!"
 
 
 def _make_app(tmpdir, app_name, base_secret=SHARED, must_change=False):
@@ -64,10 +65,17 @@ def _make_app(tmpdir, app_name, base_secret=SHARED, must_change=False):
         app_name=app_name,
         admin_zone_paths=("/parametres",),
     )
+    ok, message = app.extensions["fabsuite_auth"].reset_password(
+        TEST_PASSWORD
+    )
+    if not ok:
+        raise RuntimeError(message)
     path = os.path.join(tmpdir, "admin_auth.json")
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
     data["must_change_password"] = must_change
+    data["session_version"] = 0
+    data.pop("password_changed_at", None)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(data, handle)
     return app
@@ -87,7 +95,7 @@ class SharedSessionTests(unittest.TestCase):
 
     # ── Utilitaires ────────────────────────────────────────────────────────
 
-    def _login(self, app, password="1234"):
+    def _login(self, app, password=TEST_PASSWORD):
         client = app.test_client()
         response = client.post(
             "/admin/login", data={"username": "admin", "password": password}
@@ -310,8 +318,7 @@ class SharedSessionTests(unittest.TestCase):
     def test_date_du_changement_de_mot_de_passe_lue_en_secondes_et_microsecondes(self):
         with tempfile.TemporaryDirectory() as dossier:
             store = auth.AdminAuth(dossier)
-            store.ensure_account()
-            store.reset_password("123456")
+            store.reset_password("mot-de-passe-test")
             with open(store.path, encoding="utf-8") as handle:
                 data = json.load(handle)
             self.assertRegex(
@@ -345,7 +352,7 @@ class SharedSessionTests(unittest.TestCase):
                 "/admin/login",
                 data={
                     "username": "admin",
-                    "password": "1234",
+                    "password": TEST_PASSWORD,
                     "_csrf_token": jeton_connexion,
                 },
             )
@@ -464,7 +471,7 @@ class SharedSessionTests(unittest.TestCase):
             change = client_a.post(
             "/admin/password",
             data={
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
@@ -502,7 +509,7 @@ class SharedSessionTests(unittest.TestCase):
         self.assertEqual(verrou.status_code, 302)
         self.assertIn("/admin/unlock", verrou.headers["Location"])
         ouverture = client_b.post(
-            "/admin/unlock", data={"password": "1234", "next": "/parametres"}
+            "/admin/unlock", data={"password": TEST_PASSWORD, "next": "/parametres"}
         )
         self.assertEqual(ouverture.status_code, 302)
         self.assertEqual(client_b.get("/parametres").status_code, 200)
@@ -536,7 +543,7 @@ class SharedSessionTests(unittest.TestCase):
         # Le mot de passe ressaisi sur B ouvre la fenêtre ; le cookie commun
         # publie ce nouveau déverrouillage sans changer l'heure de connexion.
         ouverture = client_b.post(
-            "/admin/unlock", data={"password": "1234", "next": "/parametres"}
+            "/admin/unlock", data={"password": TEST_PASSWORD, "next": "/parametres"}
         )
         self.assertEqual(ouverture.status_code, 302)
         partage = self._payload(client_b)
@@ -583,7 +590,7 @@ class SharedSessionTests(unittest.TestCase):
         with patch.dict(os.environ, {ENV: ""}):
             client = self.a.test_client()
             response = client.post(
-                "/admin/login", data={"username": "admin", "password": "1234"}
+                "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
             )
             self.assertEqual(response.status_code, 302)
             entetes = response.headers.getlist("Set-Cookie")
@@ -634,7 +641,7 @@ class SharedSessionTests(unittest.TestCase):
         with patch.dict(os.environ, {"FABSUITE_DOMAINE": "exemple.org"}):
             client = self.a.test_client()
             response = client.post(
-                "/admin/login", data={"username": "admin", "password": "1234"}
+                "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
             )
         entetes = [
             header
@@ -648,7 +655,7 @@ class SharedSessionTests(unittest.TestCase):
         with patch.dict(os.environ, {"COOKIE_SECURE": "1"}):
             client = self.a.test_client()
             response = client.post(
-                "/admin/login", data={"username": "admin", "password": "1234"}
+                "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
             )
         entetes = [
             header

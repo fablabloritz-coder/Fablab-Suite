@@ -1326,7 +1326,16 @@ function initKeycloak() {
         question = "Changer le mot de passe du compte admin partagé Keycloak ? L'ancien ne sera plus valable.";
       }
       if (question && !window.confirm(question)) return;
-      await lancerKeycloak(action, {}, libelle);
+      let params = {};
+      if (action === "install" || action === "reinstall") {
+        const champ = document.getElementById("keycloakAdminPassword");
+        const motDePasse = champ ? champ.value : "";
+        if (motDePasse) params = { password: motDePasse };
+        const reponse = await lancerKeycloak(action, params, libelle);
+        if (reponse && reponse.ok && champ) champ.value = "";
+        return;
+      }
+      await lancerKeycloak(action, params, libelle);
     });
   }
   const update = document.getElementById("keycloakUpdate");

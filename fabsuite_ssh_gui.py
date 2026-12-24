@@ -6893,8 +6893,9 @@ exit 0
 
             if not installe and connexion == "local":
                 resume += (
-                    " Prochaine étape : ouvre FabHome, connecte-toi avec "
-                    "admin / 1234, puis choisis ton propre mot de passe."
+                    " Prochaine étape : ouvre FabHome et connecte-toi avec ton "
+                    "compte Keycloak. Si Keycloak n'est pas encore prêt, "
+                    "utilise le compte de secours local réglé dans le lanceur."
                 )
 
             resume += f" Réglages appliqués à {libelle_canal} uniquement."
@@ -8352,6 +8353,7 @@ exit 0
                 )
             else:
                 extra = []
+                mot_de_passe_stdin = None
                 if action == "update":
                     version = str(params.get("version") or "").strip()
                     if version:
@@ -8361,7 +8363,21 @@ exit 0
                                 "error": "Version Keycloak invalide (exemple : 26.0).",
                             }
                         extra = ["--version", version]
-                reponse = self._keycloak_appel(self.KEYCLOAK_ACTIONS[action], extra)
+                elif action in ("install", "reinstall"):
+                    mot_de_passe = str(params.get("password") or "")
+                    if mot_de_passe:
+                        if any(c in mot_de_passe for c in "\r\n"):
+                            return {
+                                "ok": False,
+                                "error": "Le mot de passe initial ne doit pas contenir de retour à la ligne.",
+                            }
+                        extra = ["--admin-password-stdin"]
+                        mot_de_passe_stdin = mot_de_passe + "\n"
+                reponse = self._keycloak_appel(
+                    self.KEYCLOAK_ACTIONS[action],
+                    extra,
+                    stdin_data=mot_de_passe_stdin,
+                )
         finally:
             self._keycloak_en_cours = False
         if reponse.get("ok"):

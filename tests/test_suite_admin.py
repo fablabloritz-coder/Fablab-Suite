@@ -838,7 +838,7 @@ class FabInventoryResetTest(unittest.TestCase):
         connexion.commit()
         connexion.close()
 
-    def test_reset_met_a_jour_le_hash_le_drapeau_et_l_epoch(self):
+    def test_reset_met_a_jour_le_hash_et_l_epoch_sans_toucher_au_drapeau(self):
         sortie = io.StringIO()
         erreur = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO("nouveau-pass\n")), redirect_stdout(
@@ -875,7 +875,8 @@ class FabInventoryResetTest(unittest.TestCase):
             }
             self.assertEqual(meta["auth_epoch"], "1")
             self.assertGreater(float(meta["auth_epoch_changed_at"]), 0)
-            self.assertEqual(meta["admin_password_is_default"], "1")
+            # Le drapeau n'est plus ecrit : la valeur existante reste intacte.
+            self.assertEqual(meta["admin_password_is_default"], "0")
             audit = connexion.execute(
                 "SELECT action, username, ip FROM audit_log"
             ).fetchone()
