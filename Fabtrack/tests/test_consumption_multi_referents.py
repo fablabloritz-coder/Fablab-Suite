@@ -45,9 +45,9 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
 
             db.execute("INSERT INTO preparateurs (nom, actif) VALUES ('Prep Test', 1)")
             db.execute("INSERT INTO types_activite (nom, actif) VALUES ('Type Test', 1)")
-            db.execute("INSERT INTO referents (nom, categorie, actif) VALUES ('Ref A', 'Professeur', 1)")
-            db.execute("INSERT INTO referents (nom, categorie, actif) VALUES ('Ref B', 'Professeur', 1)")
-            db.execute("INSERT INTO referents (nom, categorie, actif) VALUES ('Ref C', 'Professeur', 1)")
+            db.execute("INSERT INTO referents (nom, categorie, annuaire_id, actif) VALUES ('Ref A', 'Professeur', 'h-5101', 1)")
+            db.execute("INSERT INTO referents (nom, categorie, annuaire_id, actif) VALUES ('Ref B', 'Professeur', 'h-5102', 1)")
+            db.execute("INSERT INTO referents (nom, categorie, annuaire_id, actif) VALUES ('Ref C', 'Professeur', 'h-5103', 1)")
             db.commit()
 
             self.prep_id = db.execute("SELECT id FROM preparateurs WHERE nom='Prep Test'").fetchone()['id']

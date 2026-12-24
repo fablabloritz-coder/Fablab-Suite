@@ -547,10 +547,17 @@ def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
         if fiches is not None else {}
     )
     existants = {}
+    existants_ids = set()
     for lien in liens_existants or ():
         aid = str((lien or {}).get("fiche_id") or "").strip()
         if aid:
             existants[aid] = lien
+        rid = (lien or {}).get("referent_id")
+        if rid not in (None, ""):
+            try:
+                existants_ids.add(int(rid))
+            except (TypeError, ValueError):
+                pass
 
     propre = db is None
     conn = models.get_db() if propre else db
@@ -622,6 +629,12 @@ def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
                 if not nom:
                     continue
                 fid = str(ligne["annuaire_id"] or "").strip()
+                if not fid and rid not in existants_ids:
+                    return None, (
+                        "Ce référent n'est pas relié à une fiche de l'Annuaire. "
+                        "Choisissez une fiche ou demandez le rapprochement dans "
+                        "Correspondance."
+                    )
                 liens.append({
                     "id": rid,
                     "referent_id": rid,

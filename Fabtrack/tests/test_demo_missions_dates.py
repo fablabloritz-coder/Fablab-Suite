@@ -83,8 +83,8 @@ class DemoMissionsDatesTest(unittest.TestCase):
                 cree = datetime.strptime(derniere['created_at'], '%Y-%m-%d %H:%M:%S')
                 self.assertLess(abs((datetime.now() - cree).days), 9,
                                 f"étape trop ancienne pour {m['titre']}")
-                self.assertTrue(derniere['auteur_nom'])
-                self.assertTrue(derniere['auteur_id'])
+                self.assertEqual(derniere['auteur_nom'], 'Démonstration')
+                self.assertIsNone(derniere['auteur_id'])
         finally:
             db.close()
 

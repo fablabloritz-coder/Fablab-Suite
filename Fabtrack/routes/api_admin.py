@@ -7,7 +7,8 @@ from fabsuite_core.auth import admin_required
 from fabsuite_core.sqlite_backup import copie_coherente
 from werkzeug.utils import secure_filename
 from datetime import datetime
-import json, os, shutil, glob, logging, tempfile
+import json, os, shutil, glob, logging, tempfile, zipfile
+import correspondance_annuaire as corr_annuaire
 
 bp = Blueprint('api_admin', __name__)
 logger = logging.getLogger(__name__)
@@ -87,9 +88,26 @@ def _get_backup_folder():
     return BACKUP_FOLDER
 
 
+def _ecrire_archive_fabtrack(source_db, dest, data_dir):
+    """Écrit une archive .fabtrack : base SQLite cohérente + correspondance Annuaire."""
+    fd, tmp_db = tempfile.mkstemp(prefix='fabtrack_db_', suffix='.db')
+    os.close(fd)
+    try:
+        copie_coherente(source_db, tmp_db)
+        with zipfile.ZipFile(dest, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.write(tmp_db, 'fabtrack.db')
+            corr_annuaire.ajouter_fichiers_a_archive(zf, data_dir)
+    finally:
+        if os.path.exists(tmp_db):
+            try:
+                os.remove(tmp_db)
+            except OSError:
+                pass
+
+
 def _create_backup(label='auto'):
-    """Crée une copie .fabtrack de la base de données."""
-    from models import DB_PATH
+    """Crée une archive .fabtrack de la base et de la correspondance Annuaire."""
+    from models import DB_PATH, DATA_DIR as current_data_dir
     if not os.path.exists(DB_PATH):
         return None
     folder = _get_backup_folder()
@@ -97,7 +115,7 @@ def _create_backup(label='auto'):
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     filename = f'fabtrack_{label}_{ts}.fabtrack'
     dest = os.path.join(folder, filename)
-    copie_coherente(DB_PATH, dest)
+    _ecrire_archive_fabtrack(DB_PATH, dest, current_data_dir)
     cfg = _load_backup_config()
     max_b = cfg.get('max_backups', 30)
     backups = sorted(glob.glob(os.path.join(folder, '*.fabtrack')), key=os.path.getmtime)
@@ -598,14 +616,14 @@ def api_backup_export(filename):
 @bp.route('/api/backup/export-current')
 @admin_required
 def api_backup_export_current():
-    from models import DB_PATH
+    from models import DB_PATH, DATA_DIR as current_data_dir
     if not os.path.exists(DB_PATH):
         return jsonify({'error': 'Base introuvable'}), 404
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     fd, tmp_path = tempfile.mkstemp(prefix='fabtrack_export_', suffix='.fabtrack')
     os.close(fd)
     try:
-        copie_coherente(DB_PATH, tmp_path)
+        _ecrire_archive_fabtrack(DB_PATH, tmp_path, current_data_dir)
     except Exception:
         os.remove(tmp_path)
         raise
@@ -632,15 +650,28 @@ def api_backup_import():
     f = request.files['file']
     if not f.filename or not f.filename.endswith('.fabtrack'):
         return jsonify({'success': False, 'error': 'Le fichier doit avoir l\'extension .fabtrack'}), 400
-    from models import DB_PATH
+    from models import DB_PATH, DATA_DIR as current_data_dir
     import sqlite3
-    import tempfile
+    upload_path = tmp_path = None
+    archive = None
     try:
         if os.path.exists(DB_PATH):
             _create_backup('avant_import')
+        upload_fd, upload_path = tempfile.mkstemp(suffix='.fabtrack', dir=BASE_DIR)
+        os.close(upload_fd)
+        f.save(upload_path)
         tmp_fd, tmp_path = tempfile.mkstemp(suffix='.db', dir=BASE_DIR)
         os.close(tmp_fd)
-        f.save(tmp_path)
+        if zipfile.is_zipfile(upload_path):
+            archive = zipfile.ZipFile(upload_path, 'r')
+            if 'fabtrack.db' not in archive.namelist():
+                return jsonify({'success': False,
+                    'error': 'Archive invalide : base fabtrack.db absente'}), 400
+            with archive.open('fabtrack.db') as src, open(tmp_path, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+        else:
+            # Rétrocompatibilité : anciennes sauvegardes .fabtrack en SQLite brut.
+            shutil.copyfile(upload_path, tmp_path)
         try:
             test_conn = sqlite3.connect(tmp_path)
             tables = [r[0] for r in test_conn.execute(
@@ -648,24 +679,35 @@ def api_backup_import():
             test_conn.close()
             required = {'consommations', 'machines', 'materiaux', 'types_activite'}
             if not required.issubset(set(tables)):
-                os.remove(tmp_path)
                 return jsonify({'success': False,
                     'error': f'Base invalide. Tables requises manquantes : {required - set(tables)}'}), 400
         except sqlite3.DatabaseError:
-            os.remove(tmp_path)
             return jsonify({'success': False, 'error': 'Le fichier n\'est pas une base SQLite valide'}), 400
         if os.path.exists(DB_PATH):
             os.remove(DB_PATH)
         shutil.move(tmp_path, DB_PATH)
+        tmp_path = None
+        if archive is not None:
+            corr_annuaire.restaurer_fichiers_depuis_archive(archive, current_data_dir)
         # Signaler qu'il faut réinitialiser la DB au prochain request
         from flask import current_app
         current_app.config['_DB_NEEDS_REINIT'] = True
         return jsonify({'success': True, 'message': 'Base de données importée avec succès',
                         'tables': tables})
     except Exception as e:
-        if 'tmp_path' in locals() and os.path.exists(tmp_path):
-            os.remove(tmp_path)
         return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        if archive is not None:
+            try:
+                archive.close()
+            except OSError:
+                pass
+        for chemin in (upload_path, tmp_path):
+            if chemin and os.path.exists(chemin):
+                try:
+                    os.remove(chemin)
+                except OSError:
+                    pass
 
 @bp.route('/api/backup/delete/<filename>', methods=['DELETE'])
 @admin_required

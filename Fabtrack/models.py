@@ -2074,7 +2074,11 @@ def reset_db():
 # ============================================================
 
 def generate_demo_data():
-    """Génère ~150 consommations fictives + classes, préparateurs, référents, fournisseurs, stock et missions fictifs."""
+    """Génère ~150 consommations fictives, fournisseurs, stock et missions fictifs.
+
+    La démo ne crée ni préparateur, ni référent, ni classe locale : les
+    personnes et les classes viennent de l'Annuaire FabHome.
+    """
     # S'assure que toutes les tables existent (y compris après une migration partielle).
     init_db()
 
@@ -2087,35 +2091,6 @@ def generate_demo_data():
         if nb_types == 0:
             _insert_reference_data(c)
 
-        # Préparateurs fictifs
-        demo_preps = ['Préparateur A', 'Préparateur B', 'Préparateur C', 'Élève', 'Professeur']
-        for nom in demo_preps:
-            c.execute('INSERT OR IGNORE INTO preparateurs (nom) VALUES (?)', (nom,))
-
-        # Classes fictives
-        demo_classes = [
-            'Classe 1A', 'Classe 1B', 'Classe 2A', 'Classe 2B',
-            'Classe 3A', 'Classe 3B', 'Terminale A', 'Terminale B',
-            'BTS 1', 'BTS 2', 'Licence Pro', 'Extérieur',
-        ]
-        for cl in demo_classes:
-            c.execute('INSERT OR IGNORE INTO classes (nom) VALUES (?)', (cl,))
-
-        # Référents fictifs
-        demo_refs = [
-            ('M. Martin','Professeur'),('Mme Dubois','Professeur'),
-            ('M. Laurent','Professeur'),('Mme Moreau','Professeur'),
-            ('M. Garcia','Agent technique'),('Mme Petit','Agent technique'),
-            ('M. Bernard','Agent technique'),
-            ('Association locale','Demande extérieure'),
-            ('Entreprise ABC','Demande extérieure'),
-            ('Club Robotique','Demande extérieure'),
-            ('Secrétariat','Administration'),
-            ('Service Communication','Administration'),
-        ]
-        for nom, cat in demo_refs:
-            c.execute('INSERT OR IGNORE INTO referents (nom,categorie) VALUES (?,?)',(nom,cat))
-    
         # Fournisseurs de démonstration
         demo_fournisseurs = [
             ('Dédouane Service', 'Jean Dupont', 'contact@dedouane-service.fr', '01.23.45.67.89', '01.23.45.67.90',
@@ -2251,17 +2226,14 @@ def generate_demo_data():
         cats_mission = {nom: mid for mid, nom in c.execute(
             'SELECT id, nom FROM mission_categories'
         ).fetchall()}
-        prep_ids = {nom: pid for pid, nom in c.execute(
-            'SELECT id, nom FROM preparateurs'
-        ).fetchall()}
-        auteurs_demo = ['Préparateur A', 'Préparateur B', 'Préparateur C']
+        auteurs_demo = ['Démonstration']
 
         for index, (titre, description, statut, priorite, ordre, jours_echeance,
                     categorie, etape, jours_etape) in enumerate(demo_missions):
             echeance = (aujourdhui + timedelta(days=jours_echeance)).isoformat()
             creation = maintenant - timedelta(days=max(3, abs(jours_echeance) + 4))
             auteur_nom = auteurs_demo[index % len(auteurs_demo)]
-            auteur_id = prep_ids.get(auteur_nom)
+            auteur_id = None
             updated = maintenant - timedelta(days=jours_etape)
             token = 'demo:' + titre.lower().replace(' ', '-')
             existing = c.execute(

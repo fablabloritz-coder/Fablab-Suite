@@ -1911,12 +1911,13 @@ function renderReferents() {
     document.getElementById('refCount').textContent = REF_DATA.referents.length;
     if (!REF_DATA.referents.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-person-badge"></i><p>Aucun référent enregistré</p></div>'; return; }
     list.innerHTML = REF_DATA.referents.map(r => {
-        const imgHtml = r.image_path ? `<img src="${r.image_path}" class="rounded-circle me-1 entity-img-prep">` : '';
+        const imgHtml = r.image_path ? `<img src="${esc(r.image_path)}" class="rounded-circle me-1 entity-img-prep">` : '';
+        const nomAffiche = r.nom_annuaire || r.nom || '';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-2" data-search="${toSearchText(r.nom, r.categorie)}">
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-2" data-search="${esc(toSearchText(r.nom, r.categorie))}">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 ${imgHtml}<span>${REF_CATEGORIES[r.categorie]||'📌'}</span>
-                <div><strong>${r.nom}</strong><br><small class="text-muted">${r.categorie||'—'}</small></div>
+                <div><strong>${esc(nomAffiche)}</strong><br><small class="text-muted">${esc(r.categorie||'—')}</small></div>
             </div>
             <div>${pastilleRattachement(r)}</div>
         </div>`;
@@ -1930,12 +1931,13 @@ function renderPreparateurs() {
     if (!REF_DATA.preparateurs.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-people"></i><p>Aucun préparateur enregistré</p></div>'; return; }
     list.innerHTML = REF_DATA.preparateurs.map(p => {
         const prepVisual = p.image_path
-            ? `<img src="${p.image_path}" class="rounded-circle me-2 entity-img-prep">`
+            ? `<img src="${esc(p.image_path)}" class="rounded-circle me-2 entity-img-prep">`
             : '<i class="bi bi-person-circle me-2 text-primary"></i>';
+        const nomAffiche = p.nom_annuaire || p.nom || '';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3" data-search="${toSearchText(p.nom)}">
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3" data-search="${esc(toSearchText(p.nom))}">
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                ${prepVisual}<strong>${p.nom}</strong>
+                ${prepVisual}<strong>${esc(nomAffiche)}</strong>
             </div>
             <div>${pastilleRattachement(p)}</div>
         </div>`;

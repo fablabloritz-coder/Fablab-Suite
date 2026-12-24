@@ -841,6 +841,73 @@ def charger_snapshot_chemin(chemin):
     return _lire_cache_chemin(chemin, lire_snapshot_chemin)
 
 
+def noms_courants(data_dir):
+    """Noms Annuaire courants par identifiant de fiche (snapshot local)."""
+    if not data_dir:
+        return {}
+    try:
+        fiches = charger_snapshot_chemin(chemin_snapshot(data_dir)) or []
+    except CorrespondanceErreur:
+        return {}
+    noms = {}
+    for fiche in fiches:
+        if not isinstance(fiche, dict):
+            continue
+        identifiant = str(fiche.get("id") or "").strip()
+        if not identifiant:
+            continue
+        libelle = " ".join(
+            partie for partie in (
+                str(fiche.get("prenom") or "").strip(),
+                str(fiche.get("nom") or "").strip(),
+            ) if partie
+        )
+        if libelle:
+            noms[identifiant] = libelle
+    return noms
+
+
+def ajouter_fichiers_a_archive(zf, data_dir):
+    """Ajoute les fichiers locaux de correspondance à une archive .fabtrack."""
+    dossier = Path(data_dir)
+    for nom in (TABLE_FILENAME, SNAPSHOT_FILENAME):
+        chemin = dossier / nom
+        if chemin.is_file():
+            zf.write(chemin, f"correspondance/{nom}")
+
+
+def restaurer_fichiers_depuis_archive(zf, data_dir):
+    """Restaure la correspondance de l'archive, ou retire l'ancienne si absente."""
+    dossier = Path(data_dir)
+    dossier.mkdir(parents=True, exist_ok=True)
+    noms = set(zf.namelist())
+    for nom in (TABLE_FILENAME, SNAPSHOT_FILENAME):
+        destination = dossier / nom
+        archive_nom = f"correspondance/{nom}"
+        if archive_nom in noms:
+            contenu = zf.read(archive_nom)
+            fd, temporaire = tempfile.mkstemp(
+                prefix=f".{nom}.", suffix=".tmp", dir=str(dossier)
+            )
+            try:
+                with os.fdopen(fd, "wb") as fichier:
+                    fichier.write(contenu)
+                try:
+                    os.chmod(temporaire, 0o600)
+                except OSError:
+                    pass
+                os.replace(temporaire, destination)
+            finally:
+                if os.path.exists(temporaire):
+                    try:
+                        os.unlink(temporaire)
+                    except OSError:
+                        pass
+        elif destination.exists():
+            destination.unlink()
+    vider_cache()
+
+
 # ── Résolution pour l'affichage et les consommations ──────────
 
 def resoudre_personne(type_local, id_local, nom_local, role_local, fiches, table,

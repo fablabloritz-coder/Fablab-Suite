@@ -221,12 +221,25 @@ class ReferentsAnnuaireTests(unittest.TestCase):
         self.assertTrue(choix[0]["local"])
         self.assertTrue(choix[0]["key"].startswith("referent:"))
 
-    def test_ancien_referent_sans_fiche_reste_utilisable_et_marque(self):
+    def test_ancien_referent_sans_fiche_refuse_en_saisie_et_reste_marque(self):
         ref_id = self._ajouter_referent("Ancien Referent Local", "Professeur")
         with self._regle():
             res = self._saisie(referent_choix=[f"referent:{ref_id}"])
-        self.assertEqual(res.status_code, 201, res.data)
-        conso_id = res.get_json()["id"]
+        self.assertEqual(res.status_code, 400, res.data)
+        self.assertIn("pas relié à une fiche de l'Annuaire", res.get_json()["error"])
+
+        # L'historique reste lisible et modifiable sans rattachement.
+        db = models.get_db()
+        try:
+            conso_id = db.execute(
+                "INSERT INTO consommations (date_saisie, preparateur_id, "
+                "referent_id, nom_preparateur, nom_referent, type_activite_id) "
+                "VALUES ('2026-12-21 10:00', ?, ?, 'Prep Test', 'Ancien Referent Local', ?)",
+                (self.prep_id, ref_id, self.type_id),
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
         detail = self.client.get(
             f"/api/consommations/{conso_id}"
         ).get_json()["data"]
