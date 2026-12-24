@@ -1102,14 +1102,16 @@ function onReferenceDataLoaded() {
     loadImageLibrary();
     initPersonnalisation();
     initFablabInfo();
-    // Handle hash navigation (e.g. from navbar icon)
-    if (window.location.hash === '#personnalisation') {
-        const btn = document.querySelector('[onclick*="personnalisation"]');
-        if (btn) showSection('personnalisation', btn);
-    }
-    if (window.location.hash === '#fablab') {
-        const btn = document.querySelector('[onclick*="fablab_info"]');
-        if (btn) showSection('fablab_info', btn);
+    // Handle hash navigation (e.g. from navbar icon or /export)
+    const hashSections = {
+        '#personnalisation': 'personnalisation',
+        '#fablab': 'fablab_info',
+        '#donnees_test': 'donnees_test',
+    };
+    const section = hashSections[window.location.hash];
+    if (section) {
+        const btn = document.querySelector(`[onclick*="${section}"]`);
+        if (btn) showSection(section, btn);
     }
 }
 
