@@ -65,6 +65,7 @@
           <td class="text-muted small">{{ d.id }}</td>
           <td>
             <div class="fw-semibold">{{ d.prof_nom }}</div>
+            {% if d.prof_nom_annuaire %}<div class="small text-primary">Annuaire : {{ d.prof_nom_annuaire }}</div>{% endif %}
             <div class="small text-muted">{{ d.prof_email }}</div>
           </td>
           <td>
