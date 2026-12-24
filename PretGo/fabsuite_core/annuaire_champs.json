@@ -42,6 +42,16 @@
       "modifiable": true
     },
     {
+      "cle": "pretgo.liste_rouge.personne",
+      "app": "pretgo",
+      "libelle": "Personne de la liste rouge",
+      "description": "Personnes proposées pour choisir la personne signalée dans la liste rouge PretGo.",
+      "source": {"mode": "tout", "valeurs": []},
+      "choix_multiple": false,
+      "texte_libre": false,
+      "modifiable": true
+    },
+    {
       "cle": "fabtrack.preparateur_principal",
       "app": "fabtrack",
       "libelle": "Préparateur principal",
