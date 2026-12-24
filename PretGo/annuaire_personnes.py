@@ -77,6 +77,13 @@ def regle_comptoir(env=None, forcer=False):
     )
 
 
+def regle_liste_rouge(env=None, forcer=False):
+    """Règle ``pretgo.liste_rouge.personne`` (signalements Annuaire)."""
+    return champs_lies.regle_champ(
+        "pretgo.liste_rouge.personne", env=env, forcer=forcer
+    )
+
+
 _HOTES_INTERNES = {"host.docker.internal", "localhost", "127.0.0.1", "::1"}
 
 
@@ -322,6 +329,32 @@ def _presentation(fiche, local=None, source="annuaire"):
     }
 
 
+def _marquer_liste_rouge(conn, entrees):
+    """Marque les fiches déjà signalées, par fiche ou par personne liée."""
+    try:
+        lignes = conn.execute(
+            "SELECT annuaire_id, personne_id FROM liste_rouge"
+        ).fetchall()
+    except Exception:
+        return entrees
+    fiches = {
+        str(row["annuaire_id"] or "").strip()
+        for row in lignes
+        if str(row["annuaire_id"] or "").strip()
+    }
+    personnes = {
+        int(row["personne_id"])
+        for row in lignes
+        if row["personne_id"] is not None
+    }
+    for entree in entrees:
+        fiche_id = str(entree.get("fiche_id") or "").strip()
+        pid = str(entree.get("personne_id") or "").strip()
+        if fiche_id in fiches or (pid.isdigit() and int(pid) in personnes):
+            entree["liste_rouge"] = True
+    return entrees
+
+
 def noms_courants(env=None, forcer=False, humains=None):
     """Noms Annuaire courants par identifiant de fiche (vivant ou snapshot)."""
     if humains is not None:
@@ -444,6 +477,7 @@ def choix_emprunteurs(db=None, env=None, forcer=False, humains=None, regle=None)
         fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
         if fiches is not None:
             entrees = _choix_depuis_fiches(fiches, locaux)
+            entrees = _marquer_liste_rouge(conn, entrees)
         else:
             entrees = _choix_locaux(conn, locaux)
     finally:
@@ -468,11 +502,77 @@ def choix_comptoir(db=None, env=None, forcer=False, humains=None, regle=None):
         fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
         if fiches is not None:
             entrees = _choix_depuis_fiches(fiches, locaux)
+            entrees = _marquer_liste_rouge(conn, entrees)
             return champs_lies.filtrer_humains(regle, entrees)
         return _choix_locaux(conn, locaux)
     finally:
         if propre:
             conn.close()
+
+
+def choix_liste_rouge(db=None, env=None, forcer=False, humains=None, regle=None):
+    """Fiches de l'Annuaire autorisées par la règle liste rouge.
+
+    La source de vérité est l'Annuaire de FabHome (vivant ou snapshot).
+    Aucun repli sur les personnes locales n'est proposé : si l'Annuaire est
+    indisponible, la sélection reste vide et les signalements existants
+    restent lisibles dans l'écran d'administration.
+    """
+    regle = regle or regle_liste_rouge(env=env, forcer=forcer)
+    propre = db is None
+    conn = database.get_db() if propre else db
+    try:
+        fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
+        if fiches is None:
+            return []
+        locaux = _locaux(conn)
+        entrees = _choix_depuis_fiches(fiches, locaux)
+        entrees = _marquer_liste_rouge(conn, entrees)
+    finally:
+        if propre:
+            conn.close()
+    return champs_lies.filtrer_humains(regle, entrees)
+
+
+def rechercher_liste_rouge(conn, q, env=None, forcer=False, humains=None,
+                           regle=None, limite=30):
+    """Recherche une fiche autorisée par la règle liste rouge."""
+    jetons = normaliser_texte(q).split()
+    if not jetons:
+        return []
+    choix = choix_liste_rouge(
+        db=conn, env=env, forcer=forcer, humains=humains, regle=regle
+    )
+    resultats = []
+    for entree in choix:
+        cle = normaliser_texte(
+            " ".join(
+                str(entree.get(champ) or "")
+                for champ in (
+                    "nom", "nom_famille", "prenom", "classe",
+                    "type_libelle", "categorie_libelle", "fiche_id",
+                )
+            )
+        )
+        if all(jeton in cle for jeton in jetons):
+            resultats.append(entree)
+        if limite and len(resultats) >= limite:
+            break
+    return presentations_emprunteurs(resultats)
+
+
+def fiche_liste_rouge(conn, fiche_id, env=None, forcer=False, humains=None,
+                      regle=None):
+    """Fiche autorisée pour un signalement, ou None si hors règle/inconnue."""
+    fiche_id = str(fiche_id or "").strip()
+    if not fiche_id:
+        return None
+    for entree in choix_liste_rouge(
+        db=conn, env=env, forcer=forcer, humains=humains, regle=regle
+    ):
+        if str(entree.get("fiche_id") or "") == fiche_id:
+            return presentations_emprunteurs([entree])[0]
+    return None
 
 
 def resoudre_fiche(fiche_id, env=None, forcer=False, humains=None, regle=None):

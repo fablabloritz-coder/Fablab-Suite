@@ -29,14 +29,37 @@ _LISTE_ROUGE_MAX_ECHECS = 5
 _LISTE_ROUGE_FENETRE_SECONDES = 60
 
 
-def _entree_liste_rouge(conn, personne_id):
-    """Retourne le signalement actif d'une personne, ou None."""
+def _entree_liste_rouge(conn, personne_id, fiche_id=''):
+    """Retourne le signalement d'une personne ou d'une fiche Annuaire, ou None."""
     try:
-        pid = int(personne_id)
+        pid = int(personne_id) if str(personne_id or '').strip() else None
     except (TypeError, ValueError):
+        pid = None
+    fid = str(fiche_id or '').strip()
+    if not fid and pid is not None:
+        ligne = conn.execute(
+            'SELECT annuaire_id FROM personnes WHERE id = ?', (pid,)
+        ).fetchone()
+        if ligne:
+            fid = str(ligne['annuaire_id'] or '').strip()
+    clauses = []
+    params = []
+    if fid:
+        clauses.append(
+            "(lr.annuaire_id = ? OR (lr.personne_id IS NOT NULL AND "
+            "lr.personne_id IN (SELECT id FROM personnes WHERE annuaire_id = ?)))"
+        )
+        params.extend([fid, fid])
+    if pid is not None:
+        clauses.append('lr.personne_id = ?')
+        params.append(pid)
+    if not clauses:
         return None
     return conn.execute(
-        'SELECT id, raison FROM liste_rouge WHERE personne_id = ?', (pid,)
+        "SELECT lr.id, lr.raison FROM liste_rouge lr WHERE "
+        + ' OR '.join(clauses)
+        + ' ORDER BY lr.id LIMIT 1',
+        params,
     ).fetchone()
 
 
@@ -557,7 +580,9 @@ def nouveau_pret():
         duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type = _parse_duree(request.form)
         erreur_date = _erreur_date_retour(date_retour_prevue, duree_type)
 
-        entree_liste_rouge = _entree_liste_rouge(conn, personne_id)
+        entree_liste_rouge = _entree_liste_rouge(
+            conn, personne_id, emprunteur_fiche_id
+        )
         blocage_liste_rouge = False
         if entree_liste_rouge:
             ip_client = request.remote_addr or '0.0.0.0'
@@ -747,7 +772,7 @@ def nouveau_pret():
         'nouveau_pret.html',
         jeton_soumission=jeton_soumission,
         liste_rouge_selected=bool(
-            _entree_liste_rouge(conn, personne_selectionnee)
+            _entree_liste_rouge(conn, personne_selectionnee, selected_fiche_id)
         ),
         selected_fiche_id=selected_fiche_id,
         **annuaire.contexte_emprunteur(conn),

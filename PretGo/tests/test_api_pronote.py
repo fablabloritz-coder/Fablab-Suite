@@ -476,6 +476,56 @@ class ApiPronoteTests(unittest.TestCase):
         self.assertEqual(payload["date"], "2026-12-07")
         self.assertEqual(payload["stops"][0]["room"], "B2")
 
+    def test_tournee_api_expose_la_fiche_annuaire_des_eleves(self):
+        from tournee_snapshot import save_snapshot
+
+        conn = database.get_db()
+        try:
+            conn.execute("DELETE FROM personnes")
+            pid = conn.execute(
+                "INSERT INTO personnes "
+                "(nom, prenom, categorie, classe, actif, annuaire_id) "
+                "VALUES ('MARTIN', 'Paul', 'eleve', '502', 1, 'h-9001')"
+            ).lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        self.addCleanup(self._nettoyer_personnes)
+
+        save_snapshot(
+            self._report(),
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            tournee_minutes=45,
+        )
+        report_avec_cle = self._report()
+        report_avec_cle["stops"][0]["students"] = [
+            {"key": f"pretgo:{pid}", "name": "Ancien Nom", "class": "502",
+             "materiel": ["Clé USB"], "status": "en_cours"}
+        ]
+        save_snapshot(
+            report_avec_cle,
+            day=dt.date(2026, 12, 7),
+            at=dt.time(10, 30),
+            tournee_minutes=45,
+        )
+        reponse = self.client.get(
+            "/api/fabsuite/tournee?date=2026-12-07&time=10:30",
+            headers=self.headers,
+        )
+        self.assertEqual(reponse.status_code, 200)
+        eleve = reponse.get_json()["stops"][0]["students"][0]
+        self.assertEqual(eleve["fiche_id"], "h-9001")
+        self.assertEqual(eleve["annuaire_id"], "h-9001")
+
+    def _nettoyer_personnes(self):
+        conn = database.get_db()
+        try:
+            conn.execute("DELETE FROM personnes")
+            conn.commit()
+        finally:
+            conn.close()
+
     def test_tournee_api_without_snapshot_does_not_call_pronote(self):
         with mock.patch.object(
             tournee_service,

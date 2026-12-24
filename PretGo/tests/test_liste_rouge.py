@@ -50,8 +50,8 @@ class ListeRougeTests(unittest.TestCase):
             conn.execute('DELETE FROM liste_rouge_tentatives')
             conn.execute('DELETE FROM personnes')
             self.personne_id = conn.execute(
-                "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
-                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1)"
+                "INSERT INTO personnes (nom, prenom, categorie, classe, actif, annuaire_id) "
+                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1, 'h-9001')"
             ).lastrowid
             conn.commit()
         finally:
@@ -66,14 +66,20 @@ class ListeRougeTests(unittest.TestCase):
     # ── helpers ─────────────────────────────────────────────
 
     def _ajouter(self, raison='Matériel non restitué', personne_id=None):
-        return self.admin.post(
-            '/admin/liste-rouge/ajouter',
-            data={
-                'personne_id': str(personne_id or self.personne_id),
-                'raison': raison,
-            },
-            follow_redirects=True,
-        )
+        pid = personne_id or self.personne_id
+        fiche = {
+            'personne_id': pid,
+            'annuaire_id': 'h-9001',
+            'nom': 'DUPONT Alice',
+        }
+        with mock.patch(
+            'routes.liste_rouge.annuaire.fiche_liste_rouge', return_value=fiche
+        ):
+            return self.admin.post(
+                '/admin/liste-rouge/ajouter',
+                data={'personne_id': str(pid), 'raison': raison},
+                follow_redirects=True,
+            )
 
     def _entree(self):
         conn = database.get_db()

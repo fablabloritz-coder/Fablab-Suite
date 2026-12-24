@@ -1071,6 +1071,42 @@ class CorrespondanceAnnuaireTests(unittest.TestCase):
 
     # ── Pastilles de rattachement et filtre actifs ────────────
 
+    def test_liste_filtree_actifs_sans_fiche_lecture_seule(self):
+        etat = self._charger_snapshot()
+        attendus = [
+            e for e in etat["entrees"]
+            if e.get("actif") and e.get("statut") != "relie"
+        ]
+        self.assertEqual(etat["compteurs"]["sans_fiche_actifs"], len(attendus))
+        self.assertEqual(etat["compteurs"]["sans_fiche_actifs"], 13)
+        self.assertTrue(all(e["actif"] for e in attendus))
+
+        conn = database.get_db()
+        try:
+            avant = [tuple(r) for r in conn.execute(
+                "SELECT id, nom, prenom, actif, annuaire_id FROM personnes ORDER BY id"
+            ).fetchall()]
+        finally:
+            conn.close()
+        page = self.client.get("/correspondance-annuaire")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn('data-filtre="actifs_sans_fiche"', html)
+        self.assertIn('id="corrTabActifsSansFiche"', html)
+        self.assertIn("aucune fiche n'est créée automatiquement", html)
+        self.assertIn("aucune personne n'est archivée automatiquement", html)
+        self.assertIn("un administrateur tranche", html)
+        # La liste filtrée ne modifie ni les personnes ni l'Annuaire.
+        self.client.get("/api/correspondance-annuaire/etat")
+        conn = database.get_db()
+        try:
+            apres = [tuple(r) for r in conn.execute(
+                "SELECT id, nom, prenom, actif, annuaire_id FROM personnes ORDER BY id"
+            ).fetchall()]
+        finally:
+            conn.close()
+        self.assertEqual(avant, apres)
+
     def test_indicateur_trois_etats_archive_ambigu(self):
         relie = corr.indicateur_rattachement({
             "statut": "relie", "annuaire_id": "h-0001", "actif": True,

@@ -163,7 +163,8 @@ def init_db():
 
         CREATE TABLE IF NOT EXISTS liste_rouge (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            personne_id INTEGER NOT NULL UNIQUE,
+            personne_id INTEGER UNIQUE DEFAULT NULL,
+            annuaire_id TEXT NOT NULL DEFAULT '',
             raison TEXT NOT NULL,
             ajoute_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             ajoute_par TEXT NOT NULL DEFAULT 'admin',
@@ -626,6 +627,61 @@ def init_db():
         )
     except sqlite3.OperationalError:
         pass
+
+    # ── Liste rouge rattachée à l'Annuaire (PT-2) ──
+    # La fiche Annuaire devient la clé de référence ; personne_id reste
+    # renseigné pour les signalements locaux historiques et les miroirs.
+    colonnes_lr = {
+        row[1]: row
+        for row in cursor.execute("PRAGMA table_info(liste_rouge)").fetchall()
+    }
+    if "annuaire_id" not in colonnes_lr:
+        cursor.execute(
+            "ALTER TABLE liste_rouge ADD COLUMN annuaire_id "
+            "TEXT NOT NULL DEFAULT ''"
+        )
+    cursor.execute(
+        "UPDATE liste_rouge SET annuaire_id = COALESCE("
+        "(SELECT annuaire_id FROM personnes "
+        " WHERE personnes.id = liste_rouge.personne_id), '')"
+        "WHERE IFNULL(annuaire_id, '') = '' AND personne_id IS NOT NULL"
+    )
+    colonnes_lr = {
+        row[1]: row
+        for row in cursor.execute("PRAGMA table_info(liste_rouge)").fetchall()
+    }
+    # Une base créée avant PT-2 impose NOT NULL sur personne_id : on reconstruit
+    # la table pour accepter une fiche Annuaire sans miroir local. Les colonnes
+    # et l'historique existants sont recopiés à l'identique.
+    if colonnes_lr.get("personne_id") and colonnes_lr["personne_id"][3]:
+        cursor.executescript('''
+            CREATE TABLE liste_rouge_nouvelle (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                personne_id INTEGER UNIQUE DEFAULT NULL,
+                annuaire_id TEXT NOT NULL DEFAULT '',
+                raison TEXT NOT NULL,
+                ajoute_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ajoute_par TEXT NOT NULL DEFAULT 'admin',
+                ajoute_par_identifiant TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY (personne_id) REFERENCES personnes(id) ON DELETE CASCADE
+            );
+            INSERT INTO liste_rouge_nouvelle
+                (id, personne_id, annuaire_id, raison, ajoute_le,
+                 ajoute_par, ajoute_par_identifiant)
+            SELECT id, personne_id, IFNULL(annuaire_id, ''), raison,
+                   ajoute_le, ajoute_par, IFNULL(ajoute_par_identifiant, '')
+            FROM liste_rouge;
+            DROP TABLE liste_rouge;
+            ALTER TABLE liste_rouge_nouvelle RENAME TO liste_rouge;
+        ''')
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_liste_rouge_personne "
+        "ON liste_rouge(personne_id)"
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_liste_rouge_annuaire "
+        "ON liste_rouge(annuaire_id)"
+    )
 
     # ── Migration colonne prefixe_inventaire pour catégories matériel ──
     try:

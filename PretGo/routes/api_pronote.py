@@ -12,6 +12,9 @@ from __future__ import annotations
 import datetime as dt
 import hmac
 import os
+import re
+import sqlite3
+import unicodedata
 from functools import wraps
 from typing import Any, Callable
 
@@ -132,6 +135,131 @@ def inter_app_required(view: Callable[..., Any]):
     return wrapped
 
 
+def _normaliser_nom(valeur: Any) -> str:
+    texte = unicodedata.normalize("NFKD", str(valeur or ""))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", texte.casefold()))
+
+
+def _fiches_personnes_par_id(ids: list[int]) -> dict[int, str]:
+    if not ids:
+        return {}
+    chemin = database.DATABASE_PATH
+    if not os.path.exists(chemin):
+        return {}
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{chemin}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        placeholders = ",".join("?" * len(ids))
+        lignes = conn.execute(
+            f"SELECT id, annuaire_id FROM personnes WHERE id IN ({placeholders})",
+            tuple(ids),
+        ).fetchall()
+        return {
+            int(ligne["id"]): str(ligne["annuaire_id"] or "").strip()
+            for ligne in lignes
+            if str(ligne["annuaire_id"] or "").strip()
+        }
+    except Exception:  # noqa: BLE001
+        return {}
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _fiches_personnes_par_nom(paires: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
+    """Repli pour un ancien snapshot sans clé : nom complet unique + classe."""
+    if not paires:
+        return {}
+    chemin = database.DATABASE_PATH
+    if not os.path.exists(chemin):
+        return {}
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{chemin}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        lignes = conn.execute(
+            "SELECT nom, prenom, classe, annuaire_id FROM personnes "
+            "WHERE actif = 1 AND IFNULL(annuaire_id, '') <> ''"
+        ).fetchall()
+    except Exception:  # noqa: BLE001
+        return {}
+    finally:
+        if conn is not None:
+            conn.close()
+    index: dict[str, list[tuple[str, str]]] = {}
+    for ligne in lignes:
+        tokens = sorted(_normaliser_nom(
+            f"{ligne['nom'] or ''} {ligne['prenom'] or ''}"
+        ).split())
+        if not tokens:
+            continue
+        cle = " ".join(tokens)
+        index.setdefault(cle, []).append(
+            (str(ligne["classe"] or "").strip().casefold(),
+             str(ligne["annuaire_id"] or "").strip())
+        )
+    resultat = {}
+    for nom, classe in paires:
+        tokens = sorted(_normaliser_nom(nom).split())
+        if not tokens:
+            continue
+        candidats = index.get(" ".join(tokens)) or []
+        classe_norm = _normaliser_nom(classe)
+        if classe_norm:
+            # Ne jamais rattacher un élève à une fiche d'une autre classe :
+            # un candidat sans classe locale reste accepté s'il est unique.
+            candidats = [
+                c for c in candidats
+                if not c[0] or c[0] == classe_norm
+            ]
+        if len(candidats) == 1:
+            resultat[(nom, classe)] = candidats[0][1]
+    return resultat
+
+
+def _annexer_fiches_students(payload: dict[str, Any]) -> None:
+    """Ajoute l'identifiant de fiche Annuaire aux élèves (lecture seule)."""
+    stops = payload.get("stops")
+    if not isinstance(stops, list):
+        return
+    ids: set[int] = set()
+    paires: list[tuple[str, str]] = []
+    for stop in stops:
+        if not isinstance(stop, dict):
+            continue
+        for student in stop.get("students") or []:
+            if not isinstance(student, dict):
+                continue
+            cle = str(student.get("key") or "").strip()
+            if cle.startswith("pretgo:") and cle[7:].isdigit():
+                ids.add(int(cle[7:]))
+            else:
+                nom = str(student.get("name") or "").strip()
+                if nom:
+                    paires.append((nom, str(student.get("class") or "").strip()))
+    par_id = _fiches_personnes_par_id(sorted(ids))
+    par_nom = _fiches_personnes_par_nom(sorted(set(paires)))
+    for stop in stops:
+        if not isinstance(stop, dict):
+            continue
+        for student in stop.get("students") or []:
+            if not isinstance(student, dict):
+                continue
+            cle = str(student.get("key") or "").strip()
+            fiche_id = ""
+            if cle.startswith("pretgo:") and cle[7:].isdigit():
+                fiche_id = par_id.get(int(cle[7:]), "")
+            else:
+                nom = str(student.get("name") or "").strip()
+                classe = str(student.get("class") or "").strip()
+                fiche_id = par_nom.get((nom, classe), "")
+            if fiche_id:
+                student["fiche_id"] = fiche_id
+                student["annuaire_id"] = fiche_id
+
+
 def _parse_day(raw: str, default: dt.date) -> dt.date:
     try:
         return dt.date.fromisoformat((raw or "").strip())
@@ -230,6 +358,7 @@ def tournee():
             config_url=PRONOTE_SETTINGS_PATH,
         )
     payload["sort_mode"] = effective
+    _annexer_fiches_students(payload)
     return _json(payload)
 
 

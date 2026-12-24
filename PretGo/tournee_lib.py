@@ -2378,6 +2378,7 @@ def entries_to_dict(entries: list[RouteEntry]) -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for entry in entries:
         item: dict[str, Any] = {
+            "key": entry.student.key,
             "name": entry.student.name,
             "class": entry.student.classe,
             "materiel": entry.student.materiel,
