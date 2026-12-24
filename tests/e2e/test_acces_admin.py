@@ -160,7 +160,7 @@ class AccesAdminTests(unittest.TestCase):
                 page.evaluate(
                     """() => {
                         window.__accesResultat = null;
-                        fetch('/api/preparateurs', {
+                        fetch('/api/classes', {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {
