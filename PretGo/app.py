@@ -140,10 +140,11 @@ register_context_processors(app)
 register_alertes_cache_invalidation(app)
 register_blueprints(app)
 
-# ── Administration : compte commun admin / 1234, cookie propre a PretGo ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par
+# le lanceur ou suite_admin.py, cookie propre a PretGo ──
 # Une installation existante garde son mot de passe (hash werkzeug repris).
-# Les anciennes bases SHA-256, non verifiables par le module commun, repartent
-# sur le mot de passe par defaut avec changement impose.
+# Les anciennes bases SHA-256, non verifiables par le module commun, ne creent
+# plus de compte par defaut : le secours local se regle avec suite_admin.py.
 _AUTH_MIGRATION_MARKER = os.path.join(DATA_DIR, '.admin_auth_legacy_imported')
 _legacy_hash = None
 _legacy_must_change = None
