@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from werkzeug.test import EnvironBuilder
+
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot5-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
@@ -507,7 +509,9 @@ class SecurityXssTests(unittest.TestCase):
             "/api/preparateurs",
         )
         templates = Path(_APP_DIR) / "templates"
-        adapter = app.url_map.bind("localhost")
+        adapter = app.url_map.bind_to_environ(
+            EnvironBuilder().get_environ()
+        )
         for chemin in sorted(templates.rglob("*.html")):
             source = chemin.read_text(encoding="utf-8")
             for interdit in interdits:
