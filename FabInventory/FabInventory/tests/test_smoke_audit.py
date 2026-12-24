@@ -18,7 +18,8 @@ _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-smoke-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 os.environ["SECRET_KEY"] = "tests"
-os.environ["ADMIN_PASSWORD"] = "smoke-admin-password"
+ADMIN_PASSWORD = "smoke-admin-password"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -77,7 +78,7 @@ class SmokeAuditTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
             _invalidate_counts_cache()
         # Les parcours critiques sont ceux d'un administrateur connecte.
         self._login()
@@ -88,7 +89,7 @@ class SmokeAuditTests(unittest.TestCase):
         client = client or self.client
         response = client.post(
             "/admin/login",
-            data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]},
+            data={"username": "admin", "password": ADMIN_PASSWORD},
         )
         self.assertEqual(response.status_code, 302)
         # Les reglages s'ouvrent avec la meme connexion que le reste.

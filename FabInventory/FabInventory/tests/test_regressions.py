@@ -15,7 +15,8 @@ _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot0-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 os.environ["SECRET_KEY"] = "tests"
-os.environ["ADMIN_PASSWORD"] = "regression-admin-password"
+ADMIN_PASSWORD = "regression-admin-password"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -44,7 +45,7 @@ class Lot0RegressionTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
         with self.client.session_transaction() as session:
             session["admin_logged_in"] = True
             session["admin_role"] = "admin"
@@ -224,7 +225,7 @@ class Lot0RegressionTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 app.test_client().post(
                     "/admin/login",
-                    data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]},
+                    data={"username": "admin", "password": ADMIN_PASSWORD},
                 )
         finally:
             app.secret_key = original

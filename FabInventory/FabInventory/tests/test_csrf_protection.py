@@ -35,7 +35,7 @@ class CsrfProtectionTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="csrf-test-password")
 
     def _token(self):
         page = self.client.get("/admin/login")

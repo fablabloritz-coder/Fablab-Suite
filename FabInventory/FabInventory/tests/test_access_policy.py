@@ -28,6 +28,9 @@ if _APP_DIR not in sys.path:
 from tests.support import login_admin, reset_temp_db  # noqa: E402
 from app import app, get_db, init_db  # noqa: E402
 from fabsuite_core import access_policy as politique  # noqa: E402
+from werkzeug.security import generate_password_hash  # noqa: E402
+
+TEST_PASSWORD = "FabInventory-Local-2026!"
 
 
 class FabInventoryAccessPolicyTests(unittest.TestCase):
@@ -47,10 +50,17 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
             os.remove(os.environ["FABSUITE_ACCESS_POLICY_FILE"])
         with app.app_context():
             reset_temp_db(init_db)
+            db = get_db()
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('admin', ?, 'admin', 1)",
+                (generate_password_hash(TEST_PASSWORD),),
+            )
+            db.commit()
         self.client = app.test_client()
         login_admin(self.client)
 
-    def _confirmer(self, action_id, password="1234"):
+    def _confirmer(self, action_id, password=TEST_PASSWORD):
         return self.client.post(
             "/acces-admin/api/confirmer",
             json={"action_id": action_id, "password": password},
@@ -312,7 +322,7 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
         pdf_url = f"/master/{master_id}/export/importants/pdf"
         refuse = self.client.get(pdf_url, headers={"Accept": "application/json"})
         self.assertEqual(refuse.status_code, 403, refuse.data)
-        bon = self._confirmer("suite.screen_export", "1234")
+        bon = self._confirmer("suite.screen_export", TEST_PASSWORD)
         self.assertEqual(bon.status_code, 200, bon.data)
         with self.client.session_transaction() as session:
             self.assertGreater(session.get("admin_unlocked_at") or 0, 0)
@@ -329,7 +339,7 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
             session.pop("admin_user_id", None)
             session["oidc_sub"] = "utilisateur-1"
             session["oidc_email"] = "alice@example.org"
-        bon = self._confirmer("suite.screen_export", "1234")
+        bon = self._confirmer("suite.screen_export", TEST_PASSWORD)
         self.assertEqual(bon.status_code, 200, bon.data)
         self.assertTrue(bon.get_json().get("token"))
         with self.client.session_transaction() as session:

@@ -273,11 +273,12 @@ def _complete_shared_admin_session():
         epoch = _auth_epoch(get_db())
         if session.get("auth_epoch") != epoch:
             session["auth_epoch"] = epoch
-        # Le compte admin FabInventory encore sur le mot de passe par défaut
-        # impose le changement, même quand la session vient d'une autre
-        # application : changer d'application ne contourne pas la règle.
-        if _admin_password_is_default(get_db()) and not session.get(
-            "force_password_change"
+        # Le compte admin FabInventory encore sur 1234 impose le changement,
+        # même quand la session vient d'une autre application ou que le SSO
+        # est activé : changer d'application ne contourne pas la règle.
+        if (
+            _admin_password_is_default(get_db())
+            and not session.get("force_password_change")
         ):
             session["force_password_change"] = True
     return None
@@ -515,20 +516,12 @@ def close_db(exception):
     if db: db.close()
 
 
-# Compte admin cree au premier demarrage, sur le modele de PretGo : mot de passe
-# par defaut faible et changement impose a la premiere connexion. ADMIN_PASSWORD
-# permet de fournir directement un mot de passe initial ; dans ce cas aucun
-# changement n'est impose.
+# Identifiant historique du compte de secours. Aucun compte n'est cree au
+# premier demarrage : le compte de secours est configure depuis le lanceur
+# (suite_admin.py) ou repris d'une base existante. 1234 n'est plus qu'un mot de
+# passe de depart Keycloak, jamais un mot de passe local par defaut.
 DEFAULT_ADMIN_USERNAME = "admin"
-DEFAULT_ADMIN_PASSWORD = "1234"
-
-
-def _admin_initial_credentials():
-    """Mot de passe initial et drapeau `admin_password_is_default` associe."""
-    password = (os.environ.get("ADMIN_PASSWORD") or "").strip()
-    if password:
-        return password, "0"
-    return DEFAULT_ADMIN_PASSWORD, "1"
+DEFAULT_ADMIN_PASSWORD = "1234"  # empreinte historique detectee puis changee
 
 
 # Version du schema, portee par la table `schema_version`. Chaque etape de
@@ -1396,26 +1389,8 @@ def _seed_initial_data(db):
         "SELECT value FROM app_meta WHERE key = 'initial_seed'"
     ).fetchone()
     if not seed_done:
-        existing_admin = db.execute(
-            "SELECT id FROM admin_users WHERE username = ?",
-            (DEFAULT_ADMIN_USERNAME,),
-        ).fetchone()
-        if not existing_admin:
-            # Modele PretGo : sans ADMIN_PASSWORD, le compte est admin / 1234 et
-            # la premiere connexion impose de choisir un autre mot de passe.
-            # Avec ADMIN_PASSWORD, le mot de passe initial est celui fourni et
-            # aucun changement n'est impose.
-            admin_password, is_default = _admin_initial_credentials()
-            db.execute(
-                "INSERT INTO admin_users (username, password_hash) VALUES (?, ?)",
-                (DEFAULT_ADMIN_USERNAME, generate_password_hash(admin_password))
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO app_meta (key, value) "
-                "VALUES ('admin_password_is_default', ?)",
-                (is_default,),
-            )
-
+        # Aucun compte admin n'est cree ici : sur une installation neuve, le
+        # compte de secours est regle par le lanceur / suite_admin.py.
         pack_base = [
             ("VLC media player", "Multimédia", "Lecteur multimédia universel", 1),
             ("7-Zip", "Utilitaires", "Archiveur de fichiers gratuit", 1),
@@ -1429,30 +1404,6 @@ def _seed_initial_data(db):
         db.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('initial_seed', '1')"
         )
-    else:
-        # Base creee avant ce mecanisme (drapeau absent) : on applique une seule
-        # fois le compte par defaut admin / 1234 avec changement impose, comme
-        # PretGo. ADMIN_PASSWORD reste prioritaire. Une base deja passee par ce
-        # mecanisme garde son mot de passe.
-        has_flag = db.execute(
-            "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
-        ).fetchone()
-        if not has_flag:
-            existing_admin = db.execute(
-                "SELECT id FROM admin_users WHERE username = ?",
-                (DEFAULT_ADMIN_USERNAME,),
-            ).fetchone()
-            if existing_admin:
-                admin_password, is_default = _admin_initial_credentials()
-                db.execute(
-                    "UPDATE admin_users SET password_hash = ? WHERE id = ?",
-                    (generate_password_hash(admin_password), existing_admin["id"]),
-                )
-                db.execute(
-                    "INSERT OR REPLACE INTO app_meta (key, value) "
-                    "VALUES ('admin_password_is_default', ?)",
-                    (is_default,),
-                )
 
 
 
@@ -1610,11 +1561,22 @@ def _effacer_marqueur_suite(db):
 
 
 def _admin_password_is_default(db):
-    """Vrai tant que le compte admin garde le mot de passe par defaut."""
+    """Vrai si le compte historique porte encore le mot de passe 1234.
+
+    Le drapeau `admin_password_is_default` n'est plus lu ni ecrit : une base
+    existante qui gardait admin / 1234 est detectee par son empreinte et le
+    changement reste impose a la connexion locale.
+    """
     row = db.execute(
-        "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
+        "SELECT password_hash FROM admin_users WHERE username = ?",
+        (_suite_admin_username(db),),
     ).fetchone()
-    return bool(row and row["value"] == "1")
+    if not row:
+        return False
+    try:
+        return bool(check_password_hash(row["password_hash"], DEFAULT_ADMIN_PASSWORD))
+    except (TypeError, ValueError):
+        return False
 
 
 def _auth_epoch(db):
@@ -2311,7 +2273,32 @@ def admin_login():
         if request.args.get("session") == "expired"
         else None
     )
+    sso_url = None
+    try:
+        sso_url = url_for("oidc_sso.login", next=next_url or "/")
+    except Exception:
+        sso_url = None
+    etat_sso = sso_mode.etat_actuel()
+    if sso_url and etat_sso == sso_mode.STATE_SSO:
+        auth_mode = "sso"
+        local_visible = (
+            request.args.get("secours") == "1"
+            or request.values.get("secours") == "1"
+            or request.method == "POST"
+        )
+    elif sso_url and etat_sso == sso_mode.STATE_SECOURS:
+        auth_mode = "secours"
+        local_visible = True
+    else:
+        auth_mode = "local"
+        local_visible = True
     if request.method == "POST":
+        if (
+            etat_sso == sso_mode.STATE_SSO
+            and not sso_mode.connexion_locale_autorisee()
+            and sso_url
+        ):
+            return redirect(sso_url)
         client_ip = _client_ip()
         retry_after = _login_retry_after(client_ip)
         if retry_after:
@@ -2371,8 +2358,26 @@ def admin_login():
         if retry_after:
             return _login_rate_limit_response(retry_after)
         error = "Identifiants incorrects."
+    db = get_db()
+    # Tout compte administrateur actif peut ouvrir le secours local (compte
+    # partagé ou compte historique renommé) : ne jamais afficher « aucun
+    # compte » alors qu'un compte admin permet de se connecter.
+    local_configured = bool(
+        db.execute(
+            "SELECT id FROM admin_users "
+            "WHERE is_active = 1 AND role = 'admin' LIMIT 1"
+        ).fetchone()
+    )
     return render_template(
-        "admin/login.html", error=error, notice=notice, next_url=next_url or ""
+        "admin/login.html",
+        error=error,
+        notice=notice,
+        next_url=next_url or "",
+        auth_mode=auth_mode,
+        local_visible=local_visible,
+        local_configured=local_configured,
+        sso_url=sso_url,
+        secours_url=url_for("admin_login", next=next_url or "", secours=1),
     )
 
 
@@ -3247,13 +3252,8 @@ def admin_settings():
                     (generate_password_hash(new_password), user_id)
                 )
                 if user["username"] == suite_username:
-                    # Mode SSO : le compte admin reste un secours local, mais le
-                    # drapeau de mot de passe par defaut doit tomber.
+                    # Mode SSO : le compte admin reste un secours local.
                     _effacer_marqueur_suite(db)
-                    db.execute(
-                        "UPDATE app_meta SET value='0' "
-                        "WHERE key='admin_password_is_default'"
-                    )
                 new_epoch = _bump_auth_epoch(db)
                 _audit(
                     db,
@@ -3332,9 +3332,6 @@ def _ecrire_mot_de_passe_local(db, user_id, username, new_password, resume):
     )
     if username == _suite_admin_username(db):
         _effacer_marqueur_suite(db)
-        db.execute(
-            "UPDATE app_meta SET value='0' WHERE key='admin_password_is_default'"
-        )
     _audit(
         db,
         "settings",
@@ -9623,19 +9620,10 @@ from fabsuite_core.sso_mode import init_sso_mode  # noqa: E402
 from oidc_routes import init_oidc_sso  # noqa: E402
 
 
-def _mot_de_passe_admin_par_defaut():
-    """Vrai tant que le compte admin local porte le mot de passe d'usine."""
-    try:
-        return _admin_password_is_default(get_db())
-    except Exception:
-        return False
-
-
 init_oidc_sso(app)
 init_sso_mode(
     app,
     login_paths=("/admin/login",),
-    mot_de_passe_par_defaut=_mot_de_passe_admin_par_defaut,
 )
 
 

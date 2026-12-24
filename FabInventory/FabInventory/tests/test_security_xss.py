@@ -13,7 +13,8 @@ _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot5-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 os.environ["SECRET_KEY"] = "tests"
-os.environ["ADMIN_PASSWORD"] = "security-test-password"
+ADMIN_PASSWORD = "security-test-password"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -21,7 +22,7 @@ if _APP_DIR not in sys.path:
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import LOCAL_PASSWORD, login_admin, reset_temp_db, seed_admin  # noqa: E402
 from app import (  # noqa: E402
     _load_secret_key,
     app,
@@ -43,7 +44,7 @@ class SecurityXssTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
         login_admin(self.client)
 
     def test_les_reponses_portent_les_en_tetes_de_securite(self):
@@ -84,7 +85,9 @@ class SecurityXssTests(unittest.TestCase):
     @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_mot_de_passe_admin_fourni_par_environnement(self):
         anonymous = app.test_client()
-        env_password = os.environ["ADMIN_PASSWORD"]
+        env_password = ADMIN_PASSWORD
+        with app.app_context():
+            seed_admin(get_db(), password=env_password)
         self.assertEqual(
             anonymous.post(
                 "/admin/login", data={"username": "admin", "password": "admin"}
@@ -124,13 +127,17 @@ class SecurityXssTests(unittest.TestCase):
         )
 
     def _reset_seed_avec_mot_de_passe_par_defaut(self):
+        """Compte historique encore sur 1234 (empreinte, aucun drapeau)."""
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
                 db.execute("DELETE FROM admin_users")
-                db.execute("DELETE FROM app_meta WHERE key = 'initial_seed'")
+                db.execute(
+                    "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                    "VALUES ('admin', ?, 'admin', 1)",
+                    (generate_password_hash("1234"),),
+                )
                 db.commit()
-                init_db()
 
     @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_premiere_connexion_admin_1234_impose_le_changement(self):
@@ -172,7 +179,7 @@ class SecurityXssTests(unittest.TestCase):
                 "SELECT value FROM app_meta "
                 "WHERE key = 'admin_password_is_default'"
             ).fetchone()
-            self.assertEqual(flag["value"], "0")
+            self.assertIsNone(flag)
 
         anonymous.get("/admin/logout")
         self.assertEqual(
@@ -244,7 +251,7 @@ class SecurityXssTests(unittest.TestCase):
                 "SELECT value FROM app_meta "
                 "WHERE key = 'admin_password_is_default'"
             ).fetchone()
-            self.assertEqual(flag["value"], "1")
+            self.assertIsNone(flag)
 
         defaut = app.test_client()
         forced = defaut.post(
@@ -253,12 +260,12 @@ class SecurityXssTests(unittest.TestCase):
         self.assertEqual(forced.status_code, 302)
         self.assertTrue(forced.headers["Location"].endswith("/admin/settings"))
 
-    def test_base_existante_bascule_une_fois_sur_1234(self):
+    def test_base_existante_garde_son_mot_de_passe_sans_1234(self):
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
-                # Etat d'une base creee avant le mecanisme : compte existant,
-                # initial_seed pose, drapeau absent.
+                # Etat d'une base existante : compte de secours deja configure,
+                # aucun drapeau necessaire.
                 db.execute(
                     "UPDATE admin_users SET password_hash = ? WHERE username = 'admin'",
                     (generate_password_hash("ancien-mot-de-passe"),),
@@ -268,23 +275,26 @@ class SecurityXssTests(unittest.TestCase):
                 )
                 db.commit()
                 init_db()
+                self.assertEqual(
+                    db.execute(
+                        "SELECT COUNT(*) AS c FROM admin_users"
+                    ).fetchone()["c"],
+                    1,
+                )
 
         anonymous = app.test_client()
-        self.assertEqual(
-            anonymous.post(
-                "/admin/login",
-                data={"username": "admin", "password": "ancien-mot-de-passe"},
-            ).status_code,
-            200,
+        login = anonymous.post(
+            "/admin/login",
+            data={"username": "admin", "password": "ancien-mot-de-passe"},
         )
-        forced = anonymous.post(
+        self.assertEqual(login.status_code, 302)
+        self.assertFalse(login.headers["Location"].endswith("/admin/settings"))
+        refus = app.test_client().post(
             "/admin/login", data={"username": "admin", "password": "1234"}
         )
-        self.assertEqual(forced.status_code, 302)
-        self.assertTrue(forced.headers["Location"].endswith("/admin/settings"))
+        self.assertEqual(refus.status_code, 200)
 
-        # La bascule ne se rejoue pas : un second demarrage garde le mot de
-        # passe en place (et le changement impose).
+        # Un second demarrage preserve le mot de passe choisi.
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
@@ -307,7 +317,7 @@ class SecurityXssTests(unittest.TestCase):
             data={"username": "admin", "password": "mot-de-passe-choisi"},
         )
         self.assertEqual(garde.status_code, 302)
-        self.assertTrue(garde.headers["Location"].endswith("/admin/settings"))
+        self.assertFalse(garde.headers["Location"].endswith("/admin/settings"))
 
     def test_cle_de_session_aleatoire_est_persistee(self):
         with mock.patch.dict(os.environ, {"SECRET_KEY": "change-me-in-production"}):
