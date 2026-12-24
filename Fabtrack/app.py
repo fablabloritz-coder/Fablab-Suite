@@ -56,7 +56,7 @@ app.secret_key = load_secret_key(DATA_DIR)
 # ── Enregistrement des blueprints ──
 register_blueprints(app)
 
-# ── Administration : compte unique admin / 1234, cookie propre a Fabtrack ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par le lanceur, cookie propre a Fabtrack ──
 init_admin_auth(
     app,
     data_dir=DATA_DIR,

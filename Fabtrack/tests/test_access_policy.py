@@ -13,6 +13,8 @@ import tempfile
 import time
 import unittest
 
+TEST_PASSWORD = "Fabtrack-Local-2026!"
+
 from flask import Flask, Response, jsonify, request
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -212,6 +214,16 @@ class AccessApiTests(unittest.TestCase):
             admin_zone_paths=(),
             admin_zone_write_paths=(),
         )
+        store = cls.app.extensions["fabsuite_auth"]
+        ok, message = store.reset_password(TEST_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(store.path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
         cls.app.register_blueprint(politique.create_access_blueprint())
 
         @cls.app.route("/api/missions/create", methods=["POST"])
@@ -288,7 +300,7 @@ class AccessApiTests(unittest.TestCase):
         self.client = self.app.test_client()
         login_admin(self.client)
 
-    def _confirmer(self, action_id, password="1234"):
+    def _confirmer(self, action_id, password=TEST_PASSWORD):
         return self.client.post(
             "/acces-admin/api/confirmer",
             json={"action_id": action_id, "password": password},
@@ -609,7 +621,7 @@ class AccessApiTests(unittest.TestCase):
                 "/acces-admin/api/confirmer",
                 json={
                     "action_id": "fabtrack.mission.delete",
-                    "password": "1234",
+                    "password": TEST_PASSWORD,
                 },
             ).status_code,
             401,
@@ -632,6 +644,19 @@ class FabTrackBranchmentTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True)
         app_module._db_initialized = True
         cls.app = app_module.app
+        store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, "admin_auth.json")
+        ok, message = store.reset_password(TEST_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(store.path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
         cls.client = cls.app.test_client()
         login_admin(cls.client)
 
@@ -641,6 +666,8 @@ class FabTrackBranchmentTests(unittest.TestCase):
             os.environ.pop(politique.POLICY_ENV, None)
         else:
             os.environ[politique.POLICY_ENV] = cls._ancien_env
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         models.DATA_DIR = cls._orig_data_dir
         models.DB_PATH = cls._orig_db_path
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
@@ -738,7 +765,7 @@ class FabTrackBranchmentTests(unittest.TestCase):
         # Contenu réel des fichiers derrière la confirmation.
         token = self.client.post(
             "/acces-admin/api/confirmer",
-            json={"action_id": "suite.screen_export", "password": "1234"},
+            json={"action_id": "suite.screen_export", "password": TEST_PASSWORD},
         ).get_json()["token"]
         headers = {politique.ACTION_TOKEN_HEADER: token}
 

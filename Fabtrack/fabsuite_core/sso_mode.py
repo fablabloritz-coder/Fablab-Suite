@@ -13,7 +13,9 @@ Trois états, calculés à partir de la configuration OIDC (voir
 La vérification réseau est courte (2 s), mise en cache une trentaine de
 secondes et faite **hors de la requête** : une page ne bloque jamais sur le
 fournisseur. Tant que le premier résultat n'est pas connu, l'état renvoyé est
-``secours`` — le choix qui ne bloque personne. Toute erreur (réseau,
+``sso`` (bouton Keycloak seul) pour ne jamais présenter le formulaire local
+avant d'avoir constaté la panne ; le contrôle en arrière-plan bascule vers
+``secours`` dès que le fournisseur ne répond pas. Toute erreur (réseau,
 configuration, sonde de test) retombe sur ``secours`` ou ``local``, jamais sur
 une exception : un échec du fournisseur ne peut pas produire une erreur 500.
 
@@ -205,7 +207,9 @@ def etat_actuel(attendre=False, *, config=None, sonde=None, maintenant=None):
     with _verrou:
         dernier = _cache["etat"] if _cache["issuer"] == getattr(config, "issuer", None) else None
     _rafraichir_en_fond(config, sonde)
-    return dernier or STATE_SECOURS
+    # État inconnu au démarrage : ne jamais ouvrir le secours local avant
+    # d'avoir constaté que Keycloak ne répond pas.
+    return dernier or STATE_SSO
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -213,25 +217,12 @@ def etat_actuel(attendre=False, *, config=None, sonde=None, maintenant=None):
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def mot_de_passe_par_defaut():
-    """Vrai si le compte admin local porte encore son mot de passe d'usine.
+    """Toujours faux : il n'existe plus de compte local au mot de passe d'usine.
 
-    Le vérificateur est fourni par l'application (``init_sso_mode``) ; à
-    défaut, le drapeau ``must_change_password`` du socle d'authentification est
-    utilisé. Aucune logique de mot de passe n'est modifiée ici.
+    Conservé pour la compatibilité des appels et des champs de santé. Le
+    compte de secours local est celui réglé dans le lanceur / suite_admin.py.
     """
-    if not has_app_context():
-        return False
-    info = current_app.extensions.get("fabsuite_sso") or {}
-    verifier = info.get("mot_de_passe_par_defaut")
-    if verifier is None:
-        store = current_app.extensions.get("fabsuite_auth")
-        verifier = getattr(store, "must_change_password", None)
-    if verifier is None:
-        return False
-    try:
-        return bool(verifier())
-    except Exception:
-        return False
+    return False
 
 
 def avertissement(etat=None, mot_de_passe_defaut=None):
@@ -242,43 +233,24 @@ def avertissement(etat=None, mot_de_passe_defaut=None):
             "Fournisseur d'identité injoignable : mode secours, connexion locale "
             "utilisée jusqu'au prochain contrôle automatique."
         )
-    if etat == STATE_SSO:
-        defaut = mot_de_passe_par_defaut() if mot_de_passe_defaut is None else mot_de_passe_defaut
-        if defaut:
-            return (
-                "SSO actif et mot de passe du compte local encore celui d'usine : "
-                "la porte de secours fonctionne mais doit être renforcée dès que possible."
-            )
     return ""
 
 
 def etat_pour_sante():
     """Bloc JSON ajouté aux points de santé : état, secours et avertissement."""
     etat = etat_actuel()
-    defaut = mot_de_passe_par_defaut()
     return {
         "etat": etat,
         "libelle": LIBELLES.get(etat, etat),
         "mode_secours": etat == STATE_SECOURS,
-        "mot_de_passe_admin_par_defaut": defaut,
-        "avertissement": avertissement(etat, defaut),
+        "mot_de_passe_admin_par_defaut": False,
+        "avertissement": avertissement(etat, False),
     }
 
 
 def _journaliser_une_fois(etat):
-    """Trace une fois par processus l'avertissement « SSO + mot de passe d'usine »."""
-    global _avertissement_journalise
-    if etat != STATE_SSO or _avertissement_journalise:
-        return
-    with _verrou:
-        if _avertissement_journalise:
-            return
-        _avertissement_journalise = True
-    if mot_de_passe_par_defaut():
-        logger.warning(
-            "SSO actif et mot de passe du compte local encore celui d'usine : "
-            "la porte de secours reste utilisable, mais changez ce mot de passe."
-        )
+    """Plus d'avertissement « mot de passe d'usine » : aucun compte par défaut."""
+    return None
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -427,6 +399,20 @@ def _secours_local_actif(maintenant=None):
     return True
 
 
+def connexion_locale_autorisee():
+    """Vrai si la connexion locale peut être utilisée ou affichée.
+
+    En mode SSO, la porte locale n'est ouverte que par le lien discret
+    « Keycloak indisponible ? » (``?secours=1``) ou par la fenêtre de secours
+    ouverte après un échec OIDC. Elle n'est jamais proposée par défaut.
+    """
+    if _etat_sans_echec() != STATE_SSO:
+        return True
+    if request.values.get("secours") == "1" or request.args.get("secours") == "1":
+        return True
+    return _secours_local_actif()
+
+
 def signaler_echec_sso():
     """Ouvre la connexion locale de secours après un refus OIDC réel.
 
@@ -499,9 +485,11 @@ def create_sso_mode_blueprint(
                 _url_secours_local(chemins) if _secours_local_actif() else None
             )
             return reponse_echec_sso(cible, secours_lien=secours_lien)
-        if request.method == "GET" and not request.args.get("secours"):
-            return redirect(cible)
-        if _secours_local_actif():
+        # GET : la page de connexion s'affiche et propose Keycloak en premier
+        # (le lien discret ?secours=1 ouvre le formulaire local).
+        if request.method == "GET":
+            return None
+        if connexion_locale_autorisee():
             return None
         return redirect(cible)
 
