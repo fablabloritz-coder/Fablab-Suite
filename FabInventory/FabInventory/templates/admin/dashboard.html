@@ -172,7 +172,7 @@
                 <button class="btn btn-link btn-sm p-0 text-muted" onclick="ouvrirDetail({{ d.id }})"><i class="bi bi-pencil-square"></i></button>
               </div>
             </div>
-            <div class="text-muted" style="font-size:.75rem;">{{ d.prof_nom }} &mdash; {{ d.date_demande[:10] }}</div>
+            <div class="text-muted" style="font-size:.75rem;">{{ d.prof_nom }}{% if d.prof_nom_annuaire %} · Annuaire : {{ d.prof_nom_annuaire }}{% endif %} &mdash; {{ d.date_demande[:10] }}</div>
           </li>
           {% endfor %}
         </ul>

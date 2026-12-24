@@ -36,6 +36,7 @@ from pdf_export import (
     build_master_checklist_pdf,
     build_parc_checklist_pdf,
 )
+from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
 APP_VERSION = "2.25.0"
@@ -2448,14 +2449,16 @@ def admin_dashboard():
         LIMIT 8
     """).fetchall()
 
-    recentes = db.execute("""
-        SELECT d.id, d.statut, d.date_demande, pt.nom AS prof_nom, l.nom AS logiciel_nom
+    recentes = [dict(r) for r in db.execute("""
+        SELECT d.id, d.statut, d.date_demande, pt.nom AS prof_nom,
+               pt.email AS prof_email, l.nom AS logiciel_nom
         FROM demandes d
         JOIN prof_tokens pt ON pt.id = d.prof_token_id
         JOIN logiciels l ON l.id = d.logiciel_id
         ORDER BY d.date_demande DESC
         LIMIT 8
-    """).fetchall()
+    """).fetchall()]
+    _ajouter_noms_annuaire_demandes(recentes)
 
     nb_logiciels = db.execute("SELECT COUNT(*) AS c FROM logiciels WHERE actif = 1").fetchone()['c']
 
@@ -2533,6 +2536,32 @@ def admin_masters():
     )
 
 
+def _ajouter_noms_annuaire_demandes(demandes):
+    """Ajoute le nom courant de l'Annuaire sans toucher au nom figé."""
+    if not demandes:
+        return demandes
+    emails = {
+        str(d.get("prof_email") or "").strip()
+        for d in demandes
+        if isinstance(d, dict) and str(d.get("prof_email") or "").strip()
+    }
+    if not emails:
+        for d in demandes:
+            if isinstance(d, dict):
+                d["prof_nom_annuaire"] = ""
+        return demandes
+    try:
+        noms = noms_courants_par_email(emails)
+    except Exception:
+        noms = {}
+    for d in demandes:
+        if not isinstance(d, dict):
+            continue
+        email = str(d.get("prof_email") or "").strip().casefold()
+        d["prof_nom_annuaire"] = noms.get(email, "")
+    return demandes
+
+
 @app.route("/admin/demandes")
 @admin_required
 def admin_demandes():
@@ -2562,6 +2591,7 @@ def admin_demandes():
     query += " ORDER BY d.date_demande DESC"
 
     demandes = [dict(r) for r in db.execute(query, params).fetchall()]
+    _ajouter_noms_annuaire_demandes(demandes)
     logiciels = db.execute("SELECT id, nom FROM logiciels WHERE actif=1 ORDER BY nom").fetchall()
 
     return render_template("admin/demandes.html",
@@ -3030,6 +3060,7 @@ def admin_export_pdf():
         params.append(filtre_statut)
     query += " ORDER BY l.nom, pt.nom"
     demandes = [dict(r) for r in db.execute(query, params).fetchall()]
+    _ajouter_noms_annuaire_demandes(demandes)
     return render_template("admin/export_pdf.html",
         demandes=demandes,
         filtre_statut=filtre_statut,

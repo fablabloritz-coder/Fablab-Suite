@@ -58,7 +58,7 @@
     {% for d in demandes %}
     <tr>
       <td>{{ d.id }}</td>
-      <td>{{ d.prof_nom }}<br><small class="text-muted">{{ d.prof_email }}</small></td>
+      <td>{{ d.prof_nom }}{% if d.prof_nom_annuaire %}<br><small>Annuaire : {{ d.prof_nom_annuaire }}</small>{% endif %}<br><small class="text-muted">{{ d.prof_email }}</small></td>
       <td class="fw-semibold">{{ d.logiciel_nom }}</td>
       <td>{{ d.logiciel_categorie or '—' }}</td>
       <td>{{ d.numero_version or '—' }}</td>
