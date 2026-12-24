@@ -73,7 +73,7 @@ class TrashRestoreTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="trash-admin-password")
         login_admin(self.client)
 
     def _upload(self, payload, filename="scan.html"):

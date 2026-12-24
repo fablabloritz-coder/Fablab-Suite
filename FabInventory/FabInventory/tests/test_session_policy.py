@@ -43,7 +43,7 @@ class SessionPolicyTests(unittest.TestCase):
 
     def setUp(self):
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="policy-password")
         self.client = app.test_client()
         self._login()
 

@@ -48,7 +48,7 @@ class ReadPrivacyTests(unittest.TestCase):
 
     def setUp(self):
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="read-privacy-admin-password")
             db = get_db()
             master_id = db.execute(
                 "INSERT INTO masters (pc_name, pc_name_key, notes, workflow_type) "

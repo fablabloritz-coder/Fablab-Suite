@@ -77,7 +77,7 @@ class ScriptVersionTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="script-version-password")
         login_admin(self.client)
 
     def _upload(self, pc_name, script_version):

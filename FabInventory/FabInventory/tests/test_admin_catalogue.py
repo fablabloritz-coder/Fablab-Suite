@@ -66,7 +66,7 @@ class AdminCatalogueTests(unittest.TestCase):
 
     def setUp(self):
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="admin-catalogue-password")
             db = get_db()
             self._seed(db)
             db.commit()

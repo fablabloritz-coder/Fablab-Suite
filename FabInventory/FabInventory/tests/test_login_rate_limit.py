@@ -46,7 +46,7 @@ class LoginRateLimitTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
         self._old_config = {
             key: app.config.get(key)
             for key in (
