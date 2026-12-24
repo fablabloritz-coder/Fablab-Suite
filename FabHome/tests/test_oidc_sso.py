@@ -66,8 +66,12 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
         app_module.app.config["TESTING"] = True
         cls.app = app_module.app
+        store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, "admin_auth.json")
         cls.client = app_module.app.test_client()
-        ok, message = cls.app.extensions["fabsuite_auth"].reset_password(
+        ok, message = store.reset_password(
             LOCAL_PASSWORD
         )
         if not ok:
@@ -85,6 +89,8 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
         for key, value in (("FABHOME_DB", cls._old_db), ("FABHOME_DATA", cls._old_data)):
             if value is None:
                 os.environ.pop(key, None)

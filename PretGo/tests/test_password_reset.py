@@ -70,6 +70,11 @@ class PasswordResetTests(unittest.TestCase):
             brand="PretGo",
             forgot_password_url=forgot_url,
         )
+        ok, message = cls.app.extensions["fabsuite_auth"].reset_password(
+            "ancien-pass"
+        )
+        if not ok:
+            raise RuntimeError(message)
         cls.app.register_blueprint(password_reset_bp)
 
     @classmethod

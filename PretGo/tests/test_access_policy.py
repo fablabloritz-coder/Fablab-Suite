@@ -42,6 +42,7 @@ class PretGoAccessPolicyTests(unittest.TestCase):
             "FABSUITE_ACCESS_POLICY_FILE"
         ]
         store = cls.app.extensions["fabsuite_auth"]
+        cls._orig_store = (store.data_dir, store.path)
         store.data_dir = _TMP
         store.path = os.path.join(_TMP, "admin_auth.json")
         ok, message = store.reset_password(TEST_PASSWORD)
@@ -53,6 +54,11 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         data.pop("password_changed_at", None)
         with open(store.path, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
+
+    @classmethod
+    def tearDownClass(cls):
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir, store.path = cls._orig_store
 
     def setUp(self):
         if os.path.exists(os.environ["FABSUITE_ACCESS_POLICY_FILE"]):

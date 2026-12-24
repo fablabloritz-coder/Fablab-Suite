@@ -1,5 +1,6 @@
 """Liste rouge : signalement, confirmation admin et continuité à la rentrée."""
 import io
+import json
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ import database  # noqa: E402
 
 
 class ListeRougeTests(unittest.TestCase):
+    ADMIN_PASSWORD = 'PretGo-Test-Admin-2026!'
 
     @classmethod
     def setUpClass(cls):
@@ -34,9 +36,24 @@ class ListeRougeTests(unittest.TestCase):
         enable_auto_access(app_module.app)
         app_module.app.config.update(TESTING=True, SECRET_KEY='test-liste-rouge')
         cls.app = app_module.app
+        store = cls.app.extensions['fabsuite_auth']
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, 'admin_auth.json')
+        ok, message = store.reset_password(cls.ADMIN_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        data['session_version'] = 0
+        data.pop('password_changed_at', None)
+        with open(store.path, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions['fabsuite_auth']
+        store.data_dir, store.path = cls._orig_store
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
@@ -240,7 +257,7 @@ class ListeRougeTests(unittest.TestCase):
 
     def test_pret_liste_rouge_confirme_avec_le_bon_mot_de_passe(self):
         self._ajouter('Dégradation constatée')
-        reponse = self._creer_pret('1234')
+        reponse = self._creer_pret(self.ADMIN_PASSWORD)
 
         self.assertEqual(reponse.status_code, 302)
         pret = self._dernier_pret()
@@ -261,7 +278,7 @@ class ListeRougeTests(unittest.TestCase):
             self._creer_pret('mauvais-mot-de-passe')
 
         avant = self._compter_prets()
-        reponse = self._creer_pret('1234')
+        reponse = self._creer_pret(self.ADMIN_PASSWORD)
         self.assertEqual(reponse.status_code, 200)
         self.assertIn(
             'Trop de tentatives de confirmation',
@@ -288,7 +305,7 @@ class ListeRougeTests(unittest.TestCase):
         # façon idempotente, sans vider la table des tentatives.
         database.init_db()
         avant = self._compter_prets()
-        reponse = self._creer_pret('1234')
+        reponse = self._creer_pret(self.ADMIN_PASSWORD)
         self.assertEqual(reponse.status_code, 200)
         self.assertIn(
             'Trop de tentatives de confirmation',
@@ -309,7 +326,7 @@ class ListeRougeTests(unittest.TestCase):
         finally:
             conn.close()
 
-        reponse = self._creer_pret('1234')
+        reponse = self._creer_pret(self.ADMIN_PASSWORD)
         self.assertEqual(reponse.status_code, 302)
         self.assertIsNotNone(self._dernier_pret())
 
@@ -318,7 +335,7 @@ class ListeRougeTests(unittest.TestCase):
         for _ in range(4):
             self._creer_pret('mauvais-mot-de-passe')
 
-        reponse = self._creer_pret('1234')
+        reponse = self._creer_pret(self.ADMIN_PASSWORD)
         self.assertEqual(reponse.status_code, 302)
         conn = database.get_db()
         try:

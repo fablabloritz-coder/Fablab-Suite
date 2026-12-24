@@ -1,5 +1,6 @@
 """Volet 2 PretGo : liste rouge Annuaire (PT-2), écrans personnes retirés
 (PT-5) et liste filtrée des actifs sans fiche (PT-8)."""
+import json
 import os
 import shutil
 import sqlite3
@@ -21,6 +22,8 @@ import database  # noqa: E402
 
 
 class Volet2PretGoTests(unittest.TestCase):
+    ADMIN_PASSWORD = 'PretGo-Test-Admin-2026!'
+
     @classmethod
     def setUpClass(cls):
         cls._tmpdir = tempfile.mkdtemp(prefix='pretgo-volet2-')
@@ -37,9 +40,24 @@ class Volet2PretGoTests(unittest.TestCase):
         enable_auto_access(app_module.app)
         app_module.app.config.update(TESTING=True, SECRET_KEY='test-volet2-pretgo')
         cls.app = app_module.app
+        store = cls.app.extensions['fabsuite_auth']
+        cls._orig_store = (store.data_dir, store.path)
+        store.data_dir = cls._tmpdir
+        store.path = os.path.join(cls._tmpdir, 'admin_auth.json')
+        ok, message = store.reset_password(cls.ADMIN_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        data['session_version'] = 0
+        data.pop('password_changed_at', None)
+        with open(store.path, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
 
     @classmethod
     def tearDownClass(cls):
+        store = cls.app.extensions['fabsuite_auth']
+        store.data_dir, store.path = cls._orig_store
         database.DATABASE_PATH = cls._orig_db
         database.DATA_DIR = cls._orig_data
         annuaire_personnes.reinitialiser_cache()
@@ -231,7 +249,7 @@ class Volet2PretGoTests(unittest.TestCase):
         refuse = self.client.post('/nouveau-pret', data=donnees)
         self.assertEqual(refuse.status_code, 200)
         self.assertIn('Emprunteur sur liste rouge', refuse.get_data(as_text=True))
-        donnees['admin_password'] = '1234'
+        donnees['admin_password'] = self.ADMIN_PASSWORD
         confirme = self.client.post('/nouveau-pret', data=donnees)
         self.assertEqual(confirme.status_code, 302)
         conn = database.get_db()
