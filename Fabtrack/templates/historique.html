@@ -226,7 +226,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-primary" onclick="submitEditEntry()">
+                <button type="button" class="btn btn-primary" id="editEntrySubmitBtn" onclick="submitEditEntry()">
                     <i class="bi bi-save me-1"></i>Enregistrer
                 </button>
             </div>
@@ -525,7 +525,12 @@ function renderEditReferentSuggestions() {
     ).slice(0, 12) : [];
     const saisie = (input.value || '').trim();
     if (!matches.length && !(saisie && REGLE_REFERENTS.texte_libre)) {
-        hideLookupSuggestions('editReferentSuggestions');
+        if (saisie) {
+            box.innerHTML = '<div class="lookup-suggestion-empty">Aucun référent trouvé</div>';
+            box.style.display = 'block';
+        } else {
+            hideLookupSuggestions('editReferentSuggestions');
+        }
         return;
     }
     box.innerHTML = '';
@@ -671,6 +676,17 @@ function recalcEditSurface() {
 }
 
 async function submitEditEntry() {
+    const submitBtn = document.getElementById('editEntrySubmitBtn');
+    if (submitBtn && submitBtn.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+        await submitEditEntryInner();
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}
+
+async function submitEditEntryInner() {
     const id = document.getElementById('editEntryId').value;
     const prepSel = document.getElementById('editPreparateur');
     let prepFields;
@@ -732,6 +748,9 @@ async function submitEditEntry() {
 
     const modal = bootstrap.Modal.getInstance(document.getElementById('editEntryModal'));
     if (modal) modal.hide();
+    if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.clear === 'function') {
+        window.FabSuiteBrouillon.clear();
+    }
     showStockWarnings(result.avertissements_stock);
     showToast('Saisie mise à jour');
     loadHistorique(currentPage);

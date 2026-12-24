@@ -106,7 +106,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-primary" onclick="saveMatrixCell()"><i class="bi bi-check-lg"></i> Enregistrer</button>
+                <button type="button" class="btn btn-primary" onclick="saveMatrixCell(this)"><i class="bi bi-check-lg"></i> Enregistrer</button>
             </div>
         </div>
     </div>
@@ -870,7 +870,7 @@
                         </div>
                     </div>
                     <div class="d-flex gap-2 mt-3">
-                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolYear()">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolYear(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer la période
                         </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resetSchoolYear()">
@@ -1242,7 +1242,17 @@ function openMatrixCellEditor(machineId, typeId) {
     modal.show();
 }
 
-async function saveMatrixCell() {
+async function saveMatrixCell(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveMatrixCellInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveMatrixCellInner() {
     const machine_id = matrixCellEdit.machineId;
     const type_id = matrixCellEdit.typeId;
     const compatible = document.getElementById('matrixCellCompatible').checked;
@@ -1405,6 +1415,11 @@ function selectImageFromLibrary(path) {
 
 async function uploadImageToLibrary(e) {
     e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e), () => uploadImageToLibraryInner(e));
+}
+
+async function uploadImageToLibraryInner(e) {
+    e.preventDefault();
     const fileInput = document.getElementById('libImageFile');
     if (!fileInput.files || !fileInput.files[0]) return false;
 
@@ -1493,7 +1508,28 @@ function renderTypesActivite() {
     }).join('');
 }
 
+function boutonSoumission(e, fallbackId) {
+    return (e && e.submitter)
+        || (fallbackId ? document.getElementById(fallbackId) : null)
+        || (e && e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null);
+}
+
+async function avecBoutonOccupe(btn, action) {
+    if (btn && btn.disabled) return false;
+    if (btn) btn.disabled = true;
+    try {
+        return await action();
+    } finally {
+        if (btn && document.body.contains(btn)) btn.disabled = false;
+    }
+}
+
 async function saveTypeActivite(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'typeSubmitBtn'), () => saveTypeActiviteInner(e));
+}
+
+async function saveTypeActiviteInner(e) {
     e.preventDefault();
     const id = document.getElementById('editTypeId').value;
     let imgPath = document.getElementById('typeImagePath').value;
@@ -1601,6 +1637,11 @@ function renderMachines() {
 }
 
 async function saveMachine(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'machineSubmitBtn'), () => saveMachineInner(e));
+}
+
+async function saveMachineInner(e) {
     e.preventDefault();
     const id = document.getElementById('editMachineId').value;
     let imgPath = document.getElementById('machineImagePath').value;
@@ -1736,6 +1777,11 @@ function renderMateriaux() {
 
 async function saveMateriau(e) {
     e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'matSubmitBtn'), () => saveMateriauInner(e));
+}
+
+async function saveMateriauInner(e) {
+    e.preventDefault();
     const id = document.getElementById('editMatId').value;
     let imgPath = document.getElementById('matImagePath').value;
     const fileInput = document.getElementById('matImageFile');
@@ -1811,6 +1857,11 @@ function renderClasses() {
 }
 
 async function saveClasse(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'classeSubmitBtn'), () => saveClasseInner(e));
+}
+
+async function saveClasseInner(e) {
     e.preventDefault();
     const id = document.getElementById('editClasseId').value;
     const body = { nom: document.getElementById('newClassName').value.trim() };
@@ -1922,6 +1973,11 @@ function renderCustomFields() {
 }
 
 async function addCustomField(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e), () => addCustomFieldInner(e));
+}
+
+async function addCustomFieldInner(e) {
     e.preventDefault();
     const body = {
         entity_type: document.getElementById('cfEntityType').value,
@@ -2305,7 +2361,17 @@ function applySchoolYearForm(data) {
         : `Valeurs par défaut : année scolaire ${data.label} (1er septembre → 31 août).`;
 }
 
-async function saveSchoolYear() {
+async function saveSchoolYear(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveSchoolYearInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveSchoolYearInner() {
     const debut = document.getElementById('schoolYearDebut').value;
     const fin = document.getElementById('schoolYearFin').value;
     if ((debut && !fin) || (!debut && fin)) {
@@ -2355,6 +2421,7 @@ async function resetSchoolYear() {
 
 async function generateDemoData() {
     const btn = document.querySelector('button[onclick="generateDemoData()"]');
+    if (btn.disabled) return;
     const resultDiv = document.getElementById('demoGenerationResult');
     
     // Désactiver le bouton et afficher un spinner

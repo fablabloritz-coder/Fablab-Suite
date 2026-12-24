@@ -736,7 +736,7 @@
                                       onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();addStep();}"></textarea>
                             <div class="d-flex justify-content-between align-items-center mt-2">
                                 <small class="text-muted">Ctrl+Entrée pour ajouter</small>
-                                <button type="button" class="btn btn-primary btn-sm" onclick="addStep()"><i class="bi bi-plus-lg me-1"></i>Ajouter l'étape</button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="addStep(this)"><i class="bi bi-plus-lg me-1"></i>Ajouter l'étape</button>
                             </div>
                         </div>
                         <div id="stepsList" class="steps-list"></div>
@@ -774,7 +774,7 @@
                         <input type="color" class="form-control form-control-color w-100" id="categoryColor" value="#6b7280">
                     </div>
                     <div class="col-md-2 d-grid">
-                        <button class="btn btn-primary" onclick="saveCategory()">
+                        <button class="btn btn-primary" onclick="saveCategory(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer
                         </button>
                     </div>
@@ -819,7 +819,7 @@
                         <input type="color" class="form-control form-control-color w-100" id="serviceColor" value="#6b7280">
                     </div>
                     <div class="col-md-3 d-grid">
-                        <button class="btn btn-primary" onclick="saveService()">
+                        <button class="btn btn-primary" onclick="saveService(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer
                         </button>
                     </div>
@@ -1046,7 +1046,17 @@ function editCategory(id) {
     document.getElementById('categoryName').focus();
 }
 
-async function saveCategory() {
+async function saveCategory(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveCategoryInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveCategoryInner() {
     const id = document.getElementById('categoryId').value;
     const nom = document.getElementById('categoryName').value.trim();
     const couleur = document.getElementById('categoryColor').value;
@@ -1182,7 +1192,17 @@ function editService(id) {
     document.getElementById('serviceName').focus();
 }
 
-async function saveService() {
+async function saveService(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveServiceInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveServiceInner() {
     const id = document.getElementById('serviceId').value;
     const nom = document.getElementById('serviceName').value.trim();
     const couleur = document.getElementById('serviceColor').value;
@@ -1687,7 +1707,17 @@ async function loadSteps(missionId) {
     }
 }
 
-async function addStep() {
+async function addStep(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await addStepInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function addStepInner() {
     const missionId = document.getElementById('missionId').value;
     const input = document.getElementById('stepNewText');
     const texte = input.value.trim();
@@ -1723,10 +1753,12 @@ async function addStep() {
 }
 
 async function saveStep(stepId, btn) {
+    if (btn && btn.disabled) return;
     const row = btn.closest('[data-step-id]');
     const texte = row.querySelector('.step-text').value.trim();
     const created_at = row.querySelector('.step-date').value;
     if (!texte || !created_at) { showToast('Texte et date requis', 'warning'); return; }
+    if (btn) btn.disabled = true;
     try {
         const r = await fetch(`${API}/steps/${stepId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ texte, created_at }) });
         const j = await r.json();
@@ -1736,6 +1768,8 @@ async function saveStep(stepId, btn) {
         loadMissions();
     } catch (e) {
         showToast('Erreur réseau', 'danger');
+    } finally {
+        if (btn && document.body.contains(btn)) btn.disabled = false;
     }
 }
 
@@ -1806,6 +1840,9 @@ async function saveMission() {
         const j = await r.json();
         if (j.success) {
             modal.hide();
+            if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.clear === 'function') {
+                window.FabSuiteBrouillon.clear();
+            }
             showToast(id ? 'Mission modifiée' : 'Mission créée', 'success');
             loadMissions();
         } else {
