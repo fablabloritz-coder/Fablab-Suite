@@ -66,7 +66,15 @@ APPS = [
     App("PretGo", "PretGo", 5000),
     App("FabHome", "FabHome", 3000, {"PORT": "3000"}),
     # FabInventory attend par defaut les chemins du conteneur (/data).
-    App("FabInventory", "FabInventory/FabInventory", 5590, {"PORT": "5590"}),
+    # Toutes ses API exigent une session admin ; la page de connexion reste
+    # publique et sert de sonde de démarrage.
+    App(
+        "FabInventory",
+        "FabInventory/FabInventory",
+        5590,
+        {"PORT": "5590"},
+        probe="/admin/login",
+    ),
 ]
 
 
