@@ -14,7 +14,7 @@ from fabsuite_core.schema import (
 # Chemin vers le fichier de base de données
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DATABASE_PATH = os.path.join(DATA_DIR, 'gestion_prets.db')
-PRETGO_SCHEMA_VERSION = 2026120701
+PRETGO_SCHEMA_VERSION = 2026122301
 
 
 def get_db():
@@ -431,11 +431,30 @@ def init_db():
         ('nom_normalise', "TEXT DEFAULT ''"),
         ('prenom_normalise', "TEXT DEFAULT ''"),
         ('date_naissance', "TEXT DEFAULT ''"),
+        ('annuaire_id', "TEXT DEFAULT ''"),
+        ('annuaire_nom', "TEXT DEFAULT ''"),
     ]:
         try:
             cursor.execute(f'ALTER TABLE personnes ADD COLUMN {col} {default}')
         except sqlite3.OperationalError:
             pass
+
+    # ── Lien Annuaire et nom figé pour les emprunteurs (migration additive) ──
+    for table in ('prets', 'reservations'):
+        for col, default in [
+            ('emprunteur_fiche_id', "TEXT DEFAULT ''"),
+            ('emprunteur_nom', "TEXT DEFAULT ''"),
+        ]:
+            try:
+                cursor.execute(
+                    f'ALTER TABLE {table} ADD COLUMN {col} {default}'
+                )
+            except sqlite3.OperationalError:
+                pass
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_personnes_annuaire_id "
+        "ON personnes(annuaire_id)"
+    )
 
     # Un identifiant Pronote n'est porté que par une seule personne.
     cursor.execute(

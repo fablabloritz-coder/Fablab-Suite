@@ -14,6 +14,7 @@ from reservations_logic import (
 from fabsuite_core.poste import auteur_trace
 import correspondance_annuaire as corr
 import database
+import annuaire_personnes as annuaire
 from utils import (get_app_db, admin_required, calculer_annee_scolaire, liberer_materiels_pret,
                    appliquer_etat_materiel, normaliser_etat_materiel,
                    verifier_mot_de_passe_admin, TYPE_LONGUE_DUREE, LONGUE_DUREE_DATE)
@@ -376,11 +377,26 @@ def nouveau_pret():
         reservation_prefill_linked_items, reservation_prefill_free_text_items = _split_items_by_kind(reservation_prefill_items)
 
     if request.method == 'POST':
-        personne_id = request.form.get('personne_id')
+        raw_personne_id = (request.form.get('personne_id') or '').strip()
+        emprunteur = None
+        try:
+            emprunteur = annuaire.resoudre_emprunteur(request.form, conn)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+        personne_id = (
+            str(emprunteur['personne_id']) if emprunteur else raw_personne_id
+        )
+        emprunteur_fiche_id = (emprunteur or {}).get('fiche_id', '')
+        emprunteur_nom = (emprunteur or {}).get('nom', '')
         notes = request.form.get('notes', '').strip()
         lieu_id = request.form.get('lieu_id', '').strip() or None
         form_state = {
             'personne_id': personne_id,
+            'emprunteur_fiche_id': emprunteur_fiche_id,
+            'emprunteur_libre': (
+                '' if emprunteur
+                else request.form.get('emprunteur_libre', '').strip()
+            ),
             'notes': notes,
             'lieu_id': lieu_id,
             'duree_type': request.form.get('duree_type', 'aucune'),
@@ -482,14 +498,16 @@ def nouveau_pret():
                            classe_snapshot, annee_scolaire, lieu_id,
                            liste_rouge_override, liste_rouge_raison,
                            modifie_par_cle, modifie_par_nom,
-                           modifie_sur_poste_id, modifie_sur_poste_nom)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                           modifie_sur_poste_id, modifie_sur_poste_nom,
+                           emprunteur_fiche_id, emprunteur_nom)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                         (personne_id, descriptif, now, notes, duree_pret_jours, duree_pret_heures,
                          duree_type, date_retour_prevue, classe_snap, annee_scol, lieu_id,
                          1 if entree_liste_rouge else 0,
                          entree_liste_rouge['raison'] if entree_liste_rouge else '',
                          auteur['cle'], auteur['nom'],
-                         auteur['poste_id'], auteur['poste_nom'])
+                         auteur['poste_id'], auteur['poste_nom'],
+                         emprunteur_fiche_id, emprunteur_nom)
                     )
                     pret_id = cursor.lastrowid
 
@@ -540,11 +558,21 @@ def nouveau_pret():
         form_state['personne_id'] if form_state
         else (reservation_prefill['personne_id'] if reservation_prefill else '')
     )
+    selected_fiche_id = ''
+    if personne_selectionnee:
+        row_emprunteur = conn.execute(
+            'SELECT annuaire_id FROM personnes WHERE id = ?',
+            (personne_selectionnee,),
+        ).fetchone()
+        if row_emprunteur:
+            selected_fiche_id = row_emprunteur['annuaire_id'] or ''
     return render_template(
         'nouveau_pret.html',
         liste_rouge_selected=bool(
             _entree_liste_rouge(conn, personne_selectionnee)
         ),
+        selected_fiche_id=selected_fiche_id,
+        **annuaire.contexte_emprunteur(conn),
         personnes=personnes,
         categories=categories,
         inventaire=inventaire,
@@ -823,7 +851,9 @@ def modifier_pret(pret_id):
     conn = get_app_db()
 
     pret = conn.execute('''
-        SELECT p.*, pe.nom, pe.prenom, pe.classe, pe.categorie
+        SELECT p.*, pe.nom, pe.prenom, pe.classe, pe.categorie,
+               pe.annuaire_id AS personne_annuaire_id,
+               pe.annuaire_nom AS personne_annuaire_nom
         FROM prets p
         JOIN personnes pe ON p.personne_id = pe.id
         WHERE p.id = ?
@@ -838,7 +868,24 @@ def modifier_pret(pret_id):
         return redirect(url_for('prets.detail_pret', pret_id=pret_id))
 
     if request.method == 'POST':
-        personne_id = request.form.get('personne_id', '').strip()
+        raw_personne_id = (request.form.get('personne_id') or '').strip()
+        emprunteur = None
+        try:
+            emprunteur = annuaire.resoudre_emprunteur(request.form, conn)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+        personne_id = (
+            str(emprunteur['personne_id']) if emprunteur else raw_personne_id
+        )
+        if emprunteur:
+            emprunteur_fiche_id = emprunteur.get('fiche_id', '')
+            emprunteur_nom = emprunteur.get('nom', '')
+        elif str(pret['personne_id']) == raw_personne_id:
+            emprunteur_fiche_id = pret['emprunteur_fiche_id'] or ''
+            emprunteur_nom = pret['emprunteur_nom'] or ''
+        else:
+            emprunteur_fiche_id = ''
+            emprunteur_nom = ''
         notes = request.form.get('notes', '').strip()
         lieu_id = request.form.get('lieu_id', '').strip() or None
 
@@ -897,12 +944,14 @@ def modifier_pret(pret_id):
                        duree_pret_jours=?, duree_pret_heures=?, type_duree=?, date_retour_prevue=?,
                        classe_snapshot=?, materiel_id=NULL, lieu_id=?, date_modification=?,
                        modifie_par_cle=?, modifie_par_nom=?,
-                       modifie_sur_poste_id=?, modifie_sur_poste_nom=?
+                       modifie_sur_poste_id=?, modifie_sur_poste_nom=?,
+                       emprunteur_fiche_id=?, emprunteur_nom=?
                        WHERE id=?''',
                     (personne_id, descriptif, notes, duree_pret_jours, duree_pret_heures,
                      duree_type, date_retour_prevue, classe_snap, lieu_id, now,
                      auteur['cle'], auteur['nom'],
-                     auteur['poste_id'], auteur['poste_nom'], pret_id)
+                     auteur['poste_id'], auteur['poste_nom'],
+                     emprunteur_fiche_id, emprunteur_nom, pret_id)
                 )
                 conn.commit()
                 flash('Prêt modifié avec succès.', 'success')
@@ -929,9 +978,16 @@ def modifier_pret(pret_id):
 
     duree_defaut = get_setting('duree_alerte_defaut', '7')
     unite_defaut = get_setting('duree_alerte_unite', 'jours')
+    selected_fiche_id = (
+        pret['emprunteur_fiche_id']
+        or pret['personne_annuaire_id']
+        or ''
+    )
     return render_template(
         'modifier_pret.html',
         pret=pret,
+        selected_fiche_id=selected_fiche_id,
+        **annuaire.contexte_emprunteur(conn),
         pret_items=pret_items,
         pret_linked_items=pret_linked_items,
         pret_free_text_items=pret_free_text_items,

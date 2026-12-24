@@ -228,6 +228,9 @@ def _normaliser_fiche(brute):
         "prenom": str(brute.get("prenom") or "").strip(),
         "type_code": type_code,
         "type_libelle": type_libelle,
+        "profil_code": str(
+            brute.get("profil_code") or brute.get("profil") or ""
+        ).strip(),
         "classe": str(brute.get("classe") or "").strip(),
         "date_naissance": date_naissance,
         "annee_naissance": annee,
@@ -366,7 +369,8 @@ def ecrire_snapshot(chemin, fiches, nom_fichier="", source=""):
             {
                 key: f.get(key)
                 for key in (
-                    "id", "nom", "prenom", "type_code", "type_libelle", "classe",
+                    "id", "nom", "prenom", "type_code", "type_libelle",
+                    "profil_code", "classe",
                     "date_naissance", "annee_naissance", "date_renseignee",
                     "pronote_id", "statut",
                     "tri_action", "tri_action_libelle", "tri_regle_id",

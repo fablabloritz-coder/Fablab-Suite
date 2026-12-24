@@ -67,8 +67,25 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   `texte_libre` autorise (ou non) la saisie d'un nom libre. Si la case texte
   libre est décochée, un référent absent doit d'abord être ajouté dans
   **FabHome → Annuaire** ; FabTrack ne crée jamais de fiche.
-- Le préparateur supplémentaire utilise `source` pour filtrer sa liste ;
-  les autres champs PretGo restent à brancher dans les étapes suivantes.
+- Le préparateur supplémentaire utilise `source` pour filtrer sa liste.
+- PretGo lit maintenant `pretgo.emprunteur` sur « Enregistrer un nouveau
+  prêt », les réservations et leurs écrans de modification : la liste des
+  emprunteurs vient de l'Annuaire (fiches actives non génériques), avec
+  recherche par nom/prénom/classe/type et affichage `nom — classe · type`,
+  avec le même composant de recherche que les référents FabTrack. Le bouton
+  « Nouvelle personne » est retiré de ces écrans ; le renvoi « Ajouter une
+  fiche dans l'Annuaire FabHome » pointe vers `/annuaire/ajouter` construit
+  depuis `FABHOME_URL` (ou les autres variables de la Suite), jamais une
+  adresse en dur. Si `texte_libre` est coché, une saisie libre est acceptée ;
+  sinon elle est refusée. À l'enregistrement, la fiche Annuaire est reliée à
+  la personne PretGo (`personnes.annuaire_id`, nom figé `personnes.annuaire_nom`)
+  sans renommer une personne existante ni toucher son historique, et le prêt
+  ou la réservation garde `emprunteur_fiche_id` et `emprunteur_nom`. Quand
+  FabHome est absent, la liste retombe sur les personnes locales actives et
+  les identifiants locaux restent acceptés. Le rapprochement rejoue le moteur
+  `correspondance_annuaire` sur les personnes PretGo et laisse les cas 🟡
+  intacts. Le champ `pretgo.comptoir_personne` (barre « Je suis… ») sera
+  branché dans une étape suivante.
 
 ## Champs connus et valeurs par défaut
 
@@ -172,6 +189,6 @@ préparateurs locaux actifs non génériques. Le préparateur principal
   jamais aux fiches de l'Annuaire.
 - Les champs `modifiable = 0` restent en lecture seule tant qu'une évolution
   ne les rend pas modifiables.
-- PretGo et les autres apps ne lisent pas encore leurs champs dans ce
-  tableau : leurs règles sont enregistrées et affichées, leur branchement
-  viendra dans les étapes suivantes du chantier.
+- Les autres champs et apps (dont `pretgo.comptoir_personne`, FabBoard et
+  FabInventory) ne lisent pas encore leurs règles dans ce tableau : leur
+  branchement viendra dans les étapes suivantes du chantier.

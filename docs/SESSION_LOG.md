@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-23 — PretGo : champ emprunteur lié à l'Annuaire (pièce 3a)
+
+**Fait**
+- `PretGo/annuaire_personnes.py` lit la règle `pretgo.emprunteur` des champs liés (même mécanisme que `fabtrack.referents`) : fiches actives non génériques de l'Annuaire, recherche par nom/prénom/classe/type via `GET /api/annuaire/emprunteurs?q=`, repli sur les personnes locales actives si FabHome est absent. La saisie libre n'est acceptée que si `texte_libre` est coché. Le renvoi vers l'ajout de fiche pointe sur `/annuaire/ajouter`, calculé depuis `FABHOME_URL` et les autres variables de la Suite (aucune adresse en dur).
+- Écrans « Enregistrer un nouveau prêt », Réservations et leurs modifications : composant de recherche des référents FabTrack (classe + type affichés), bouton « Nouvelle personne » retiré, renvoi vers l'Annuaire à la place.
+- Schéma PretGo `2026122301` : migration additive `personnes.annuaire_id`, `personnes.annuaire_nom`, `prets.emprunteur_fiche_id`, `prets.emprunteur_nom`, `reservations.emprunteur_fiche_id`, `reservations.emprunteur_nom`. À l'enregistrement, la fiche est liée à la personne PretGo sans écraser son nom, son prénom, sa classe ni son historique ; le prêt ou la réservation fige l'identifiant `h-XXXX` et le nom.
+- Rapprochement de l'existant avec le moteur `correspondance_annuaire` (snapshot rafraîchi, liens déjà confirmés recopiés sur `personnes.annuaire_id`, aucun cas 🟡 confirmé ni modifié). Comptes bêta relevés : 3 781 personnes dont 2 884 actives ; **reliés ✅ 2 780** (2 771 actifs), **à confirmer 🟡 37** (37 actifs, tous laissés en attente) + **ambigus 🟡 16** (16 actifs), **sans fiche ❌ 948** (60 actifs).
+- Tests : nouveau `PretGo/tests/test_emprunteur_annuaire.py` (règle tout/types/profils, miroir et nom figé, personne existante et historique intacts, texte libre, URL d'ajout, création prêt/réservation). Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures synthétiques avant/après : `docs/captures/pretgo-emprunteur-annuaire/`.
+
+**Vérifié**
+- PretGo ciblé : `test_emprunteur_annuaire` + `test_saisie_pret` + `test_reservations_admin` 19 OK ; `test_correspondance_annuaire` 47 OK ; `ruff check .` OK ; `node --check PretGo/static/js/app.js` OK ; `git diff --check` OK.
+- Captures Playwright synthétiques relues (recherche Annuaire avec classe et type, sélection, absence de résultat avec lien d'ajout FabHome, réservation clair/sombre).
+- Suite PretGo complète : 586 tests, 5 échecs non liés à la diff — `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, préexistant) et 4 tests de jeton inter-apps de `test_correspondance_annuaire` qui passent seuls (pollution d'ordre préexistante). Contrat FabSuite : 5 échecs `oidc_routes` préexistants hors de cette diff.
+
+**Non vérifié**
+- Le rendu et le parcours navigateur sur la bêta après redéploiement, ainsi que l'état HTTP des cinq apps.
+
+**Prochaine action**
+- Redéployer la bêta depuis `beta` après fusion de la PR, lancer le rapprochement sur `pretgo-beta`, vérifier les cinq apps en HTTP 200, puis traiter la pièce suivante (onglet « Personnes » et barre « Je suis… »).
+
 ## 2026-12-23 — FabTrack : champ Référent lié à l'Annuaire et rapprochement des référents (PR #507)
 
 **Fait**
