@@ -5,8 +5,9 @@ CRUD slides, layouts, widgets render
 
 from flask import Blueprint, request, jsonify, render_template
 from jinja2 import TemplateNotFound
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import (
     get_db, get_all_slides, get_slide_by_id, get_all_layouts,
     get_all_widgets_disponibles, normaliser_layout_config,
@@ -14,8 +15,10 @@ from models import (
 )
 from datetime import datetime
 import json
+import logging
 import math
 import re
+import sqlite3
 
 from planning import (
     lire_planning, normaliser_planning, planning_configure, resoudre_cycle,
@@ -27,6 +30,31 @@ ECRANS_VALIDES = (1, 2)
 ECHELLE_MIN = 0.5
 ECHELLE_MAX = 4.0
 _ECHELLE_TEXTE = re.compile(r'[+-]?(?:\d+(?:\.\d+)?|\.\d+)')
+_TOKEN_SOUMISSION = re.compile(r'[A-Za-z0-9_.:-]{8,128}')
+
+
+def _json_payload():
+    """Corps JSON objet ; None si JSON malforme ou type incorrect (400)."""
+    try:
+        data = request.get_json()
+    except (BadRequest, UnsupportedMediaType):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def _token_soumission(data):
+    """Jeton d'idempotence optionnel ; None s'il est fourni mais invalide."""
+    brut = data.get('request_token')
+    if brut in (None, ''):
+        return ''
+    if not isinstance(brut, str):
+        return None
+    token = brut.strip()
+    if not _TOKEN_SOUMISSION.fullmatch(token):
+        return None
+    return token
 
 
 def normaliser_echelle(valeur):
@@ -130,6 +158,7 @@ def _parse_ecran(value, default=1):
 
 
 @bp.route('/api/slides', methods=['GET'])
+@admin_required
 def get_slides():
     """Liste toutes les slides."""
     try:
@@ -141,6 +170,7 @@ def get_slides():
 
 
 @bp.route('/api/slides/<int:id>', methods=['GET'])
+@admin_required
 def get_slide(id):
     """Récupère une slide par ID."""
     try:
@@ -158,10 +188,18 @@ def create_slide():
     """Crée une nouvelle slide."""
     db = get_db()
     try:
-        data = request.get_json()
+        data = _json_payload()
+        if data is None:
+            return jsonify({'error': 'Requête JSON invalide'}), 400
 
-        if not data.get('nom') or not data.get('layout_id'):
-            return jsonify({'error': 'Nom et layout_id requis'}), 400
+        nom = str(data.get('nom') or '').strip()
+        if not nom:
+            return jsonify({'error': 'Le nom est requis'}), 400
+        if not data.get('layout_id'):
+            return jsonify({'error': 'layout_id requis'}), 400
+        token = _token_soumission(data)
+        if token is None:
+            return jsonify({'error': 'Jeton de soumission invalide'}), 400
 
         layout = db.execute(
             'SELECT colonnes, lignes FROM layouts WHERE id = ?',
@@ -189,6 +227,35 @@ def create_slide():
         if erreur_repli:
             return jsonify({'error': erreur_repli}), 400
 
+        # Serialise les creations concurrentes : le second envoi du meme jeton
+        # attend le commit du premier puis renvoie la slide deja creee.
+        db.execute('BEGIN IMMEDIATE')
+        if token:
+            deja = db.execute(
+                'SELECT ressource_id FROM idempotence_soumissions WHERE cle = ?',
+                (token,),
+            ).fetchone()
+            if deja and deja['ressource_id']:
+                slide_id = deja['ressource_id']
+                db.rollback()
+                slide = get_slide_by_id(slide_id)
+                if slide:
+                    return jsonify({
+                        'success': True, 'data': slide, 'deja_creee': True,
+                    }), 200
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('DELETE FROM idempotence_soumissions WHERE cle = ?', (token,))
+            elif deja:
+                db.execute('DELETE FROM idempotence_soumissions WHERE cle = ?', (token,))
+            db.execute(
+                "DELETE FROM idempotence_soumissions "
+                "WHERE cree_le < datetime('now','localtime','-1 day')"
+            )
+            db.execute(
+                'INSERT INTO idempotence_soumissions (cle, cible) VALUES (?, ?)',
+                (token, 'slide'),
+            )
+
         max_ordre = db.execute('SELECT MAX(ordre) as max FROM slides').fetchone()['max']
         ordre = (max_ordre or 0) + 1
 
@@ -196,7 +263,7 @@ def create_slide():
             INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, layout_config_json, planning_json, ecran)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
-            data['nom'],
+            nom,
             data['layout_id'],
             ordre,
             data.get('temps_affichage', 30),
@@ -229,12 +296,21 @@ def create_slide():
                     json.dumps(nettoyer_config_widget(widget_data.get('config')))
                 ))
 
+        if token:
+            db.execute(
+                'UPDATE idempotence_soumissions SET ressource_id = ? WHERE cle = ?',
+                (slide_id, token),
+            )
         db.commit()
         slide = get_slide_by_id(slide_id)
         return jsonify({'success': True, 'data': slide}), 201
-    except Exception as e:
+    except sqlite3.IntegrityError:
         db.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Données invalides : contrainte de base non respectée'}), 400
+    except Exception:
+        db.rollback()
+        logging.exception('Erreur creation slide')
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -245,11 +321,19 @@ def update_slide(id):
     """Met à jour une slide."""
     db = get_db()
     try:
-        data = request.get_json()
+        data = _json_payload()
+        if data is None:
+            return jsonify({'error': 'Requête JSON invalide'}), 400
 
         existing = db.execute('SELECT * FROM slides WHERE id = ?', (id,)).fetchone()
         if not existing:
             return jsonify({'error': 'Slide non trouvée'}), 404
+
+        nom = existing['nom']
+        if 'nom' in data:
+            nom = str(data.get('nom') or '').strip()
+            if not nom:
+                return jsonify({'error': 'Le nom est requis'}), 400
 
         ecran_courant = _parse_ecran(existing['ecran'], 1)[0]
         ecran, ecran_invalide = _parse_ecran(data.get('ecran', ecran_courant), ecran_courant)
@@ -315,7 +399,7 @@ def update_slide(id):
                 updated_at = datetime('now','localtime')
             WHERE id = ?
         ''', (
-            data.get('nom', existing['nom']),
+            nom,
             layout_id,
             data.get('temps_affichage', existing['temps_affichage']),
             data.get('actif', existing['actif']),
@@ -393,9 +477,13 @@ def update_slide(id):
         db.commit()
         slide = get_slide_by_id(id)
         return jsonify({'success': True, 'data': slide})
-    except Exception as e:
+    except sqlite3.IntegrityError:
         db.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Données invalides : contrainte de base non respectée'}), 400
+    except Exception:
+        db.rollback()
+        logging.exception('Erreur mise a jour slide')
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -438,9 +526,10 @@ def delete_slide(id):
         )
         db.commit()
         return jsonify({'success': True})
-    except Exception as e:
+    except Exception:
         db.rollback()
-        return jsonify({'error': str(e)}), 500
+        logging.exception('Erreur suppression slide')
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -451,7 +540,9 @@ def reorder_slides():
     """Réordonne les slides."""
     db = get_db()
     try:
-        data = request.get_json()
+        data = _json_payload()
+        if data is None:
+            return jsonify({'error': 'Requête JSON invalide'}), 400
         if not data.get('order') or not isinstance(data['order'], list):
             return jsonify({'error': 'Format invalide, attendu : {"order": [id1, id2, ...]}'}), 400
 
@@ -460,9 +551,10 @@ def reorder_slides():
 
         db.commit()
         return jsonify({'success': True})
-    except Exception as e:
+    except Exception:
         db.rollback()
-        return jsonify({'error': str(e)}), 500
+        logging.exception('Erreur reordonnancement slides')
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -534,7 +626,7 @@ def generate_demo_slides():
                 'widgets_disponibles': f'{nb_widgets} widgets configurés',
                 'intervalle': '5 secondes entre chaque slide',
                 'layout': 'Format 1×1 (plein écran)',
-                'source_fabtrack': 'Ajoutée automatiquement (URL Fabtrack configurée)'
+                'source_fabtrack': 'Ajoutée automatiquement (URL FabTrack configurée)'
             }
         })
         
@@ -545,6 +637,7 @@ def generate_demo_slides():
 
 
 @bp.route('/api/layouts', methods=['GET'])
+@admin_required
 def get_layouts():
     """Liste tous les layouts disponibles."""
     try:
@@ -555,6 +648,7 @@ def get_layouts():
 
 
 @bp.route('/api/widgets', methods=['GET'])
+@admin_required
 def get_widgets():
     """Liste tous les widgets disponibles."""
     try:
@@ -595,7 +689,9 @@ def render_widget(code):
         }
         canonical_code = alias_map.get(code, code)
 
-        data = request.get_json() or {}
+        data = _json_payload()
+        if data is None:
+            return jsonify({'error': 'Requête JSON invalide'}), 400
         config = data.get('config', {})
         source_id = data.get('source_id')
         widget_id = str(data.get('widget_id') or f"{canonical_code}-{int(datetime.now().timestamp() * 1000)}")

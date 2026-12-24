@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVER = Path(__file__).with_name("server.py")
 ARTIFACTS = ROOT / "artifacts" / "e2e"
 LOGIN_PATH = "/admin/login"
-FORCED_MARKER = "Première connexion"
+E2E_ADMIN_PASSWORD = "E2e-Local-2026!"
 
 
 def free_port() -> int:
@@ -343,6 +343,29 @@ class SmokeRun:
 
     def anonymous(self) -> None:
         with self.step("parcours-anonyme"):
+            if self.spec.anonymous_login_required:
+                # Application interne : l'accueil anonyme mène à la connexion
+                # et l'API FabSuite refuse l'appel sans session admin.
+                response = self.page.goto(
+                    self.base + "/", wait_until="domcontentloaded"
+                )
+                status = response.status if response else "?"
+                assert response is not None and response.ok, (
+                    f"/ : HTTP {status}"
+                )
+                assert self.page.url.split("?")[0].endswith(LOGIN_PATH), (
+                    f"/ : redirection attendue vers {LOGIN_PATH}, URL {self.page.url}"
+                )
+                assert "Espace administration" in self.page.content(), (
+                    "page de connexion introuvable après redirection anonyme"
+                )
+                api = self.context.request.get(
+                    self.base + "/api/fabsuite/health", max_redirects=0
+                )
+                assert api.status == 401, (
+                    f"/api/fabsuite/health anonyme : HTTP {api.status} {api.text()}"
+                )
+                return
             for path, marker in self.spec.public_pages:
                 response = self.page.goto(
                     self.base + path, wait_until="domcontentloaded"
@@ -390,30 +413,43 @@ class SmokeRun:
             )
 
     def login_and_change_password(self, new_password: str) -> None:
+        """Connexion par le secours local (sans Keycloak), puis changement libre.
+
+        Le banc n'a pas de Keycloak configuré : l'écran affiche le badge
+        « Keycloak non configuré » et le formulaire local. Le compte de test a
+        été créé dans le dossier temporaire ; le changement de mot de passe
+        n'est plus imposé, le parcours le fait volontairement.
+        """
         self.password = new_password
         with self.step("connexion-admin"):
             self.page.goto(
                 self.base + LOGIN_PATH,
                 wait_until="domcontentloaded",
             )
-            self.page.fill('input[name="username"]', "admin")
-            self.page.fill('input[name="password"]', "1234")
-            self.page.locator(
-                'form:has(input[name="password"]) button[type="submit"]'
-            ).click(no_wait_after=True)
-            self.page.wait_for_function(
-                "path => window.location.pathname === path",
-                arg=self.spec.forced_path,
+            assert "Keycloak non configuré" in self.page.content(), (
+                "l'explication « Keycloak non configuré » est absente"
             )
-            self.page.wait_for_load_state("domcontentloaded")
-            assert FORCED_MARKER in self.page.content(), (
-                "l'écran de changement de mot de passe imposé ne s'affiche pas"
+            assert self.page.locator('input[name="password"]').count(), (
+                "le formulaire de secours local n'est pas proposé"
+            )
+            self.page.fill('input[name="username"]', "admin")
+            self.page.fill('input[name="password"]', E2E_ADMIN_PASSWORD)
+            with self.page.expect_navigation(wait_until="domcontentloaded"):
+                self.page.locator(
+                    'form:has(input[name="password"]) button[type="submit"]'
+                ).click()
+            assert LOGIN_PATH not in self.page.url, (
+                f"connexion locale refusée : {self.page.url}"
             )
 
-        with self.step("changement-mot-de-passe-impose"):
+        with self.step("changement-mot-de-passe"):
+            self.page.goto(
+                self.base + self.spec.forced_path,
+                wait_until="domcontentloaded",
+            )
             for field, value in zip(
                 self.spec.change_fields,
-                ("1234", new_password, new_password),
+                (E2E_ADMIN_PASSWORD, new_password, new_password),
             ):
                 self.page.fill(f'input[name="{field}"]', value)
             self.page.locator(

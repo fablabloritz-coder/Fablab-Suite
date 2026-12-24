@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 
 import app as app_module
 import models
@@ -50,6 +51,20 @@ class BackupWalTests(unittest.TestCase):
 
     @staticmethod
     def _noms_backup(path):
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as zf:
+                fd, tmp_db = tempfile.mkstemp(suffix=".db")
+                os.close(fd)
+                try:
+                    with open(tmp_db, "wb") as dst:
+                        dst.write(zf.read("fabtrack.db"))
+                    conn = sqlite3.connect(tmp_db)
+                    try:
+                        return [ligne[0] for ligne in conn.execute("SELECT nom FROM preparateurs")]
+                    finally:
+                        conn.close()
+                finally:
+                    os.remove(tmp_db)
         conn = sqlite3.connect(path)
         try:
             return [ligne[0] for ligne in conn.execute("SELECT nom FROM preparateurs")]

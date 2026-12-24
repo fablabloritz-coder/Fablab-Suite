@@ -20,7 +20,6 @@ if _APP_DIR not in sys.path:
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
 REDIRECT_URL = "https://pretgo.example/oidc/callback"
-ADMIN_GROUP = "fablab-admins"
 
 ENV_SSO = {
     "FABSUITE_OIDC_ENABLED": "1",
@@ -28,17 +27,19 @@ ENV_SSO = {
     "FABSUITE_OIDC_CLIENT_ID": "pretgo",
     "FABSUITE_OIDC_CLIENT_SECRET": "secret-de-test",
     "FABSUITE_OIDC_REDIRECT_URL": REDIRECT_URL,
-    "FABSUITE_OIDC_ADMIN_GROUP": ADMIN_GROUP,
 }
 
 URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
+LOCAL_PASSWORD = "PretGo-Local-2026!"
 
-def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
+
+def _claims(nonce="nonce-ok", groupes=()):
     return {
         "sub": "utilisateur-1",
         "name": "Alice Fablab",
+        "preferred_username": "alice",
         "email": "alice@example.org",
         "groups": list(groupes),
         "nonce": nonce,
@@ -68,6 +69,9 @@ class PretGoOidcSsoTests(unittest.TestCase):
         from routes import oidc as sso_module
 
         cls.sso = sso_module
+        from fabsuite_core import sso_mode as sso_mode_module
+
+        cls.sso_mode = sso_mode_module
 
     @classmethod
     def _isoler_auth(cls):
@@ -75,7 +79,9 @@ class PretGoOidcSsoTests(unittest.TestCase):
         cls._orig_auth = (store.data_dir, store.path)
         store.data_dir = cls._tmpdir
         store.path = os.path.join(cls._tmpdir, "admin_auth.json")
-        store.ensure_account()
+        ok, message = store.reset_password(LOCAL_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
         journal = cls.app.extensions.get("fabsuite_audit")
         cls._orig_audit = None
         if journal is not None:
@@ -102,6 +108,21 @@ class PretGoOidcSsoTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess.clear()
         self.appels = {}
+        # Par défaut, fournisseur simulé injoignable : mode secours, le
+        # formulaire local reste affiché. Les tests SSO choisissent leur sonde.
+        self._sonde(False)
+
+    def _sonde(self, repond=True):
+        self.sso_mode.definir_sonde(lambda config: repond)
+        self.sso_mode.reinitialiser_cache()
+        # Remplit le cache comme le ferait une requête précédente.
+        self.sso_mode.etat_actuel(attendre=True)
+        self.addCleanup(self.sso_mode.definir_sonde, None)
+        self.addCleanup(self.sso_mode.reinitialiser_cache)
+
+    def tearDown(self):
+        self.sso_mode.definir_sonde(None)
+        self.sso_mode.reinitialiser_cache()
 
     def _env(self, valeurs):
         patcher = mock.patch.dict(os.environ, valeurs)
@@ -204,7 +225,7 @@ class PretGoOidcSsoTests(unittest.TestCase):
         )
         self.assertIn("nonce=" + session["oidc_nonce"], self._localiser(response))
         self.assertEqual(captures["config"].client_id, "pretgo")
-        self.assertEqual(captures["config"].admin_group, ADMIN_GROUP)
+        self.assertEqual(captures["config"].admin_group, "")
 
     def test_login_ignore_un_next_externe(self):
         self._activer_sso()
@@ -252,36 +273,61 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertEqual(self._localiser(retour), "/admin")
         self.assertTrue(self._session()["admin_logged_in"])
 
-    def test_connexion_locale_intacte_avec_sso(self):
+    def test_connexion_locale_fermee_en_mode_keycloak(self):
         self._activer_sso()
+        self._sonde(True)
 
         response = self.client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
 
-        # Le compte local reste soumis à son changement de mot de passe initial.
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/password", self._localiser(response))
+        self.assertTrue(self._localiser(response).startswith("/oidc/login"))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_secours_local_par_lien_discret_en_mode_keycloak(self):
+        self._activer_sso()
+        self._sonde(True)
+        page = self.client.get("/admin/login?secours=1")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("<form", texte)
+        self.assertIn("Connexion locale de secours", texte)
+        response = self.client.post(
+            "/admin/login",
+            data={
+                "username": "admin",
+                "password": LOCAL_PASSWORD,
+                "secours": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("/oidc/login", self._localiser(response))
         self.assertTrue(self._session()["admin_logged_in"])
 
     # ── Bouton de la page de connexion ─────────────────────────────────────
 
     def test_bouton_affiche_quand_configure(self):
         self._activer_sso()
+        self._sonde(True)
 
         page = self.client.get("/admin/login")
         texte = page.get_data(as_text=True)
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Se connecter avec FabDesk", texte)
-        self.assertIn('data-fabsuite-sso="bouton"', texte)
-        self.assertIn('href="/oidc/login"', texte)
-        # Le formulaire local reste intact.
-        self.assertIn('name="password"', texte)
+        self.assertIn("Se connecter avec FabDesk (Keycloak)", texte)
+        self.assertIn('data-fabsuite-sso="page"', texte)
+        self.assertIn('href="/oidc/login', texte)
+        self.assertIn("Keycloak indisponible ?", texte)
+        # En mode Keycloak, aucun formulaire local n'est proposé.
+        self.assertNotIn("<form", texte)
+        self.assertNotIn('name="password"', texte)
         self.assertEqual(texte.count("Se connecter avec FabDesk"), 1)
 
-    def test_bouton_reste_apres_un_echec_de_connexion_locale(self):
+    def test_erreur_locale_en_secours_garde_le_lien_keycloak(self):
         self._activer_sso()
+        self._sonde(False)
 
         page = self.client.post(
             "/admin/login", data={"username": "admin", "password": "faux"}
@@ -290,10 +336,12 @@ class PretGoOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(page.status_code, 200)
         self.assertIn("incorrect", texte.lower())
-        self.assertIn("Se connecter avec FabDesk", texte)
+        self.assertIn("Mode secours", texte)
+        self.assertIn("Réessayer la connexion Keycloak", texte)
 
     def test_bouton_conserve_le_next(self):
         self._activer_sso()
+        self._sonde(True)
 
         texte = self.client.get("/admin/login?next=/admin").get_data(as_text=True)
 
@@ -317,6 +365,8 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
+        self.assertEqual(session["oidc_username"], "alice")
+        self.assertEqual(session["admin_role"], "admin")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -343,7 +393,7 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=state", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
         message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("a expiré ou ne correspond pas", message)
+        self.assertIn("La connexion SSO n'a pas abouti", message)
 
     def test_callback_sans_state_en_session_refuse(self):
         self._activer_sso()
@@ -375,7 +425,7 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=nonce", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
-    def test_callback_non_admin_refuse(self):
+    def test_callback_accepte_un_compte_sans_groupe_keycloak(self):
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
@@ -383,10 +433,92 @@ class PretGoOidcSsoTests(unittest.TestCase):
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
-        self.assertIn("sso_error=non_admin", self._localiser(response))
-        self.assertNotIn("admin_logged_in", self._session())
-        message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("administration de PretGo", message)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["admin_username"], "Alice Fablab")
+        self.assertEqual(session["admin_role"], "admin")
+        # Les réglages réservés au compte administrateur restent accessibles.
+        self.assertEqual(self.client.get("/admin").status_code, 200)
+
+    def test_pret_trace_le_compte_keycloak_sans_toucher_aux_anciennes_lignes(self):
+        import database as app_database
+
+        self._activer_sso()
+        conn = app_database.get_db()
+        try:
+            personne_id = conn.execute(
+                "INSERT INTO personnes (nom, prenom, email, categorie) "
+                "VALUES ('Petit', 'Lina', 'lina.oidc@example.org', 'eleve')"
+            ).lastrowid
+            materiel_id = conn.execute(
+                "INSERT INTO inventaire (numero_inventaire, type_materiel, etat, actif) "
+                "VALUES ('OIDC-A', 'Informatique', 'disponible', 1)"
+            ).lastrowid
+            ancien_id = conn.execute(
+                "INSERT INTO prets (personne_id, descriptif_objets, date_emprunt, "
+                "duree_pret_jours, type_duree, retour_confirme, "
+                "modifie_par_cle, modifie_par_nom) "
+                "VALUES (?, 'Ancien', '2026-01-01 10:00:00', 7, 'jours', 1, "
+                "'admin', 'Ancien Nom')",
+                (personne_id,),
+            ).lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+        self.assertEqual(
+            self.client.get("/oidc/callback?code=code-ok&state=etat-ok").status_code,
+            302,
+        )
+
+        creation = self.client.post(
+            "/nouveau-pret",
+            data={
+                "personne_id": str(personne_id),
+                "linked_items_description[]": "Informatique (OIDC-A)",
+                "linked_items_materiel_id[]": str(materiel_id),
+                "duree_type": "jours",
+                "duree_jours": "7",
+            },
+        )
+        self.assertIn(creation.status_code, (200, 302), creation.get_data(as_text=True))
+
+        conn = app_database.get_db()
+        try:
+            pret = conn.execute(
+                "SELECT * FROM prets WHERE id > ? ORDER BY id DESC LIMIT 1", (ancien_id,)
+            ).fetchone()
+            ancien = conn.execute(
+                "SELECT * FROM prets WHERE id = ?", (ancien_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(pret)
+        self.assertEqual(pret["modifie_par_cle"], "utilisateur-1")
+        self.assertEqual(pret["modifie_par_nom"], "Alice Fablab")
+        self.assertEqual(pret["modifie_sur_poste_id"], "")
+        self.assertEqual(pret["modifie_sur_poste_nom"], "")
+        # L'ancienne ligne garde son historique écrit.
+        self.assertEqual(ancien["modifie_par_cle"], "admin")
+        self.assertEqual(ancien["modifie_par_nom"], "Ancien Nom")
+
+        retour = self.client.post(f"/retour/{pret['id']}", data={})
+        self.assertEqual(retour.status_code, 302)
+        conn = app_database.get_db()
+        try:
+            pret_retour = conn.execute(
+                "SELECT * FROM prets WHERE id = ?", (pret["id"],)
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(pret_retour["retour_confirme"], 1)
+        self.assertEqual(pret_retour["modifie_par_cle"], "utilisateur-1")
+        self.assertEqual(pret_retour["modifie_par_nom"], "Alice Fablab")
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
@@ -419,6 +551,7 @@ class PretGoOidcSsoTests(unittest.TestCase):
 
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
         self._activer_sso()
+        self._sonde(True)
         self._patch("url_deconnexion", return_value=URL_DECONNEXION)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
@@ -427,6 +560,19 @@ class PretGoOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_en_mode_secours_reste_locale(self):
+        self._activer_sso()
+        self._sonde(False)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_locale_sans_sso(self):

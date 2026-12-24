@@ -1705,7 +1705,7 @@
         setInterval(refreshGridWidgetCameras, refreshMs);
     }
     /* ══════════════════════════════════════
-       GESTION DES PROFILS
+       GESTION DES AMBIANCES
        ══════════════════════════════════════ */
     function initProfiles() {
         var profileSelector = qs('.header-profile');
@@ -1730,7 +1730,7 @@
                         window.location.href = dashboardUrl(1, false);
                     })
                     .catch(function (e) {
-                        showToast('Erreur changement profil: ' + e.message, 'error');
+                        showToast("Erreur changement d'ambiance : " + e.message, 'error');
                     });
             });
         });
@@ -1738,7 +1738,7 @@
         var addBtn = qs('.profile-add', profileDropdown);
         if (addBtn) {
             addBtn.addEventListener('click', function () {
-                var name = prompt('Nom du profil:');
+                var name = prompt("Nom de l'ambiance :");
                 if (!name) return;
                 var icon = prompt('Icône (emoji):', '👤');
                 if (!icon) return;
@@ -1747,7 +1747,7 @@
                         window.location.reload();
                     })
                     .catch(function (e) {
-                        showToast('Erreur création profil: ' + e.message, 'error');
+                        showToast("Erreur création de l'ambiance : " + e.message, 'error');
                     });
             });
         }
@@ -1783,7 +1783,7 @@
         var wrapper = document.createElement('div');
         wrapper.innerHTML = '<div class="modal fade" id="' + modalId + '" tabindex="-1">' +
             '<div class="modal-dialog"><div class="modal-content">' +
-            '<div class="modal-header"><h5 class="modal-title">Gérer les profils</h5>' +
+            '<div class="modal-header"><h5 class="modal-title">Gérer les ambiances</h5>' +
             '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>' +
             '<div class="modal-body">' + html + '</div>' +
             '</div></div></div>';
@@ -1806,7 +1806,7 @@
             btn.addEventListener('click', function () {
                 var pid = parseInt(this.dataset.id);
                 var pname = this.dataset.name;
-                if (!confirm('Supprimer le profil "' + pname + '" et toutes ses données ?')) return;
+                if (!confirm('Supprimer l\'ambiance "' + pname + '" et toutes ses données ?')) return;
                 api('DELETE', '/api/profiles/' + pid)
                     .then(function () { window.location.reload(); })
                     .catch(function (e) { showToast('Erreur: ' + e.message, 'error'); });

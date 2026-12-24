@@ -3,8 +3,10 @@
 Chaque application embarque une copie identique de ce module. Il fournit le
 même contrat d'administration partout :
 
-- un compte de base ``admin`` / ``1234`` créé au premier démarrage ;
-- le changement de ce mot de passe imposé à la première connexion ;
+- aucun compte local créé automatiquement : le compte de secours local
+  (identifiant et mot de passe) est celui réglé dans le lanceur / le CLI ;
+- la connexion passe d'abord par Keycloak dès qu'il est configuré ; le compte
+  local reste la porte de secours (lien discret ou panne de Keycloak) ;
 - un cookie de session et une clé de signature propres à l'application ;
 - le décorateur ``admin_required`` pour les pages et API d'administration.
 
@@ -12,8 +14,9 @@ L'administration ne bloque jamais l'usage courant : seules les pages et les
 actions d'administration demandent une connexion.
 
 Le mot de passe est stocké haché (werkzeug) dans ``<data_dir>/admin_auth.json``
-avec des droits restreints. Supprimer ce fichier remet le compte à
-``admin`` / ``1234`` : c'est la procédure de récupération documentée.
+avec des droits restreints. En l'absence de fichier, aucun mot de passe par
+defaut n'est installé : le compte se configure depuis le lanceur ou par
+``suite_admin.py``.
 """
 
 from __future__ import annotations
@@ -221,22 +224,27 @@ class AdminAuth:
         except json.JSONDecodeError as exc:
             raise RuntimeError(
                 f"Fichier d'authentification illisible : {self.path}. "
-                "Supprimez-le pour revenir au compte admin / 1234."
+                "Restaurez une sauvegarde ou réinitialisez le compte de secours "
+                "depuis le lanceur (suite_admin.py)."
             ) from exc
         if not isinstance(data, dict) or not data.get("password_hash"):
             raise RuntimeError(
                 f"Fichier d'authentification invalide : {self.path}. "
-                "Supprimez-le pour revenir au compte admin / 1234."
+                "Restaurez une sauvegarde ou réinitialisez le compte de secours "
+                "depuis le lanceur (suite_admin.py)."
             )
         return data
 
     def _load(self):
-        """Charge le compte et recrée le fichier s'il a été supprimé à chaud."""
-        data = self._read()
-        if data is None:
-            self.ensure_account()
-            data = self._read()
-        return data
+        """Charge le compte ; ``None`` s'il n'est pas encore configuré."""
+        return self._read()
+
+    def configured(self):
+        """Vrai si un compte de secours local existe (aucun compte par défaut)."""
+        try:
+            return self._read() is not None
+        except RuntimeError:
+            return False
 
     def _write(self, data):
         """Écrit le compte de façon atomique, en lecture seule pour les autres."""
@@ -265,26 +273,24 @@ class AdminAuth:
     # ── Initialisation ──────────────────────────────────────────────────────
 
     def ensure_account(self, legacy_hash=None, legacy_must_change=None):
-        """Crée le compte de base s'il manque.
+        """Reprend un compte existant lors d'une migration, jamais un défaut.
 
-        ``legacy_hash`` permet de reprendre un mot de passe existant lors de la
-        migration d'une application : un hash werkzeug est conservé,
-        un ancien format non vérifiable retombe sur le mot de passe par défaut
-        avec changement imposé.
+        Sans fichier local et sans hash existant repris, aucun compte n'est
+        créé : le mot de passe de secours est celui réglé dans le lanceur ou
+        par ``suite_admin.py``. Un ancien hash non vérifiable n'est pas
+        remplacé par ``1234``.
         """
         with _STORE_LOCK:
             if self._read() is not None:
                 return
-            initial_hash = legacy_hash if _is_werkzeug_hash(legacy_hash) else None
-            must_change = True
-            if initial_hash and legacy_must_change is not None:
-                must_change = bool(legacy_must_change)
+            if not _is_werkzeug_hash(legacy_hash):
+                return
+            must_change = bool(legacy_must_change) if legacy_must_change is not None else False
             now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
             self._write(
                 {
                     "username": DEFAULT_ADMIN_USERNAME,
-                    "password_hash": initial_hash
-                    or generate_password_hash(DEFAULT_ADMIN_PASSWORD),
+                    "password_hash": legacy_hash,
                     "must_change_password": must_change,
                     "session_version": 0,
                     "password_changed_at": now,
@@ -294,12 +300,22 @@ class AdminAuth:
 
     # ── Contrat public ──────────────────────────────────────────────────────
 
+    def username(self):
+        """Identifiant du compte de secours (stocké, sinon ``admin``)."""
+        data = self._load()
+        if not data:
+            return DEFAULT_ADMIN_USERNAME
+        return str(data.get("username") or DEFAULT_ADMIN_USERNAME).strip() or DEFAULT_ADMIN_USERNAME
+
     def must_change_password(self):
-        return bool(self._load().get("must_change_password", False))
+        data = self._load()
+        return bool(data and data.get("must_change_password", False))
 
     def session_version(self):
         """Version de session persistée (0 pour un fichier antérieur)."""
         data = self._load()
+        if not data:
+            return 0
         try:
             return max(0, int(data.get("session_version", 0)))
         except (TypeError, ValueError):
@@ -313,6 +329,8 @@ class AdminAuth:
         lues en UTC.
         """
         data = self._load()
+        if not data:
+            return 0.0
         raw = str(data.get("password_changed_at") or "").strip()
         if not raw:
             return 0.0
@@ -344,6 +362,20 @@ class AdminAuth:
             return False
         if not valide:
             return False
+        # 1234 n'ouvre jamais une application sans changement : un ancien
+        # compte local resté sur ce mot de passe voit le changement réarmé.
+        if password == DEFAULT_ADMIN_PASSWORD and not data.get(
+            "must_change_password"
+        ):
+            with _STORE_LOCK:
+                data["must_change_password"] = True
+                data["updated_at"] = datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                )
+                try:
+                    self._write(data)
+                except OSError:
+                    pass
         self._reenregistrer_hash(data, password or "")
         return True
 
@@ -370,6 +402,11 @@ class AdminAuth:
         """Change le mot de passe. Retourne ``(ok, message)``."""
         with _STORE_LOCK:
             data = self._load()
+            if not data:
+                return False, (
+                    "Aucun compte de secours local n'est configuré. "
+                    "Configurez-le depuis le lanceur (suite_admin.py)."
+                )
             try:
                 valid_current = check_password_hash(
                     data["password_hash"], current_password or ""
@@ -387,6 +424,9 @@ class AdminAuth:
             data["session_version"] = self.session_version() + 1
             data["password_changed_at"] = now
             data["updated_at"] = now
+            # Changement local : le compte n'est plus celui écrit par le
+            # lanceur pour les cinq applications.
+            data.pop("suite_credential_id", None)
             self._write(data)
             return True, "Mot de passe modifié."
 
@@ -403,11 +443,19 @@ class AdminAuth:
         with _STORE_LOCK:
             data = self._load()
             now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+            if not data:
+                data = {
+                    "username": DEFAULT_ADMIN_USERNAME,
+                    "session_version": 0,
+                    "password_changed_at": now,
+                }
             data["password_hash"] = generate_password_hash(new_password)
             data["must_change_password"] = False
             data["session_version"] = self.session_version() + 1
             data["password_changed_at"] = now
             data["updated_at"] = now
+            # Réinitialisation locale : le compte diverge des autres apps.
+            data.pop("suite_credential_id", None)
             self._write(data)
         return True, "Mot de passe réinitialisé."
 
@@ -522,7 +570,7 @@ def confirmer_mot_de_passe_admin(password):
             f"{LOGIN_WINDOW_MINUTES} minutes."
         )
     try:
-        ok = bool(_store().verify(DEFAULT_ADMIN_USERNAME, password or ""))
+        ok = bool(_store().verify(_store().username(), password or ""))
     except Exception:
         ok = False
     if ok:
@@ -606,7 +654,9 @@ def _sso_logout_url():
                 return None
         except Exception:
             return None
-        return oidc.url_deconnexion(config)
+        from . import oidc_routes
+
+        return oidc_routes.url_deconnexion_fournisseur(config)
     except Exception:
         return None
 
@@ -647,7 +697,11 @@ def _audit(event, **fields):
     g.fabsuite_audit_done = True
     payload = {"ip": _client_ip(), "method": request.method, "path": request.path}
     if _is_logged_in():
-        payload["user"] = DEFAULT_ADMIN_USERNAME
+        payload["user"] = (
+            session.get("admin_username")
+            or _store().username()
+            or DEFAULT_ADMIN_USERNAME
+        )
     payload.update(fields)
     store.record(event, **payload)
 
@@ -718,6 +772,10 @@ button:hover{background:#1d4ed8}
 .note{text-align:center;font-size:12px;color:#94a3b8;margin:18px 0 0;line-height:1.5}
 .hint{font-size:12px;color:#64748b;margin:6px 0 0}
 .logout{display:block;text-align:center;margin-top:14px;font-size:13px;color:#b91c1c;text-decoration:none}
+.sso-btn{display:block;text-align:center;padding:13px;border-radius:10px;background:#2563eb;color:#fff;font-size:15px;font-weight:600;text-decoration:none;transition:background .15s}
+.sso-btn:hover{background:#1d4ed8}
+.secours-lien{display:block;text-align:center;margin-top:16px;font-size:12px;color:#64748b;text-decoration:underline}
+.secours-lien:hover{color:#2563eb}
 """
 
 _LOGIN_TEMPLATE = """<!doctype html>
@@ -730,13 +788,12 @@ _LOGIN_TEMPLATE = """<!doctype html>
 {% if fs_sso %}{% include "fabsuite_sso/bandeau.html" %}{% endif %}
   <div class="brand">{% if logo_url %}<div class="logo logo--image"><img src="{{ logo_url }}" alt="{{ brand }}"></div>{% endif %}
     <div><h1>Administration</h1><p class="sub">{{ brand }} · FabLab Suite</p></div></div>
-  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
   {% if notice %}<div class="alert info">{{ notice }}</div>{% endif %}
-  {% if hint %}<div class="alert info">Première connexion : identifiant <strong>{{ default_user }}</strong>
-    et mot de passe <strong>{{ default_password }}</strong>. Le changement de mot de passe
-    sera demandé juste après.</div>{% endif %}
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  {% macro local_form() %}
   <form method="post" action="{{ action }}">
     <input type="hidden" name="next" value="{{ next }}">
+    {% if local_secours %}<input type="hidden" name="secours" value="1">{% endif %}
     {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
     <div class="field"><label for="username">Identifiant</label>
       <input id="username" name="username" value="{{ username }}" autocomplete="username"
@@ -746,6 +803,35 @@ _LOGIN_TEMPLATE = """<!doctype html>
     <button type="submit">Se connecter</button>
   </form>
   {% if forgot_url %}<a class="forgot" href="{{ forgot_url }}">Mot de passe oublié ?</a>{% endif %}
+  {% endmacro %}
+  {% if auth_mode == 'sso' and not local_visible %}
+  <div data-fabsuite-sso="page" data-fs-keycloak-only="1">
+    <p class="sub" style="margin:0 0 16px">Connectez-vous avec votre compte FabDesk (Keycloak).</p>
+    <a class="sso-btn" href="{{ sso_url }}">Se connecter avec FabDesk (Keycloak)</a>
+    <a class="secours-lien" href="{{ secours_url }}" data-fs-secours-link="1">Keycloak indisponible ?</a>
+  </div>
+  {% elif auth_mode == 'sso' and local_visible %}
+  <div class="alert warn" data-fs-local-rescue="1"><strong>Connexion locale de secours</strong> —
+    ce formulaire utilise le compte de secours local, sans passer par Keycloak.</div>
+  {% if local_configured %}{{ local_form() }}{% else %}
+  <div class="alert info">Aucun compte de secours local n'est configuré. Réglez-le depuis
+    le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>{% endif %}
+  <a class="forgot" href="{{ sso_url }}">Retour à la connexion Keycloak</a>
+  {% elif auth_mode == 'secours' %}
+  <div class="alert warn" data-fs-secours-badge="1"><strong>Mode secours</strong> — Keycloak ne répond pas.
+    Vous pouvez vous connecter avec le compte de secours local ; le mode normal revient
+    automatiquement dès que Keycloak répond.</div>
+  {% if local_configured %}{{ local_form() }}{% else %}
+  <div class="alert info">Aucun compte de secours local n'est configuré. Réglez-le depuis
+    le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>{% endif %}
+  {% if sso_url %}<a class="forgot" href="{{ sso_url }}">Réessayer la connexion Keycloak</a>{% endif %}
+  {% else %}
+  <div class="alert warn" data-fs-local-badge="1" data-fs-keycloak-missing="1"><strong>Keycloak non configuré</strong> —
+    l'application reste utilisable en mode secours local.</div>
+  {% if local_configured %}{{ local_form() }}{% else %}
+  <div class="alert info">Aucun compte de secours local n'est configuré. Réglez-le depuis
+    le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>{% endif %}
+  {% endif %}
   <a class="back" href="{{ back_url }}">← Retour à l'application</a>
   <p class="note">L'administration sert à configurer {{ brand }}.<br>Son usage courant reste accessible sans connexion.</p>
 </main>
@@ -817,11 +903,11 @@ _PASSWORD_TEMPLATE = """<!doctype html>
     {% if csrf %}<input type="hidden" name="_csrf_token" value="{{ csrf }}">{% endif %}
     <div class="field"><label for="current">Mot de passe actuel</label>
       <input id="current" type="password" name="current_password" autocomplete="current-password" required autofocus>
-      {% if forced %}<p class="hint">À la première connexion, le mot de passe de départ est 1234.</p>{% endif %}</div>
+          {% if forced %}<p class="hint">Choisissez un mot de passe personnel pour terminer la première connexion.</p>{% endif %}</div>
     <div class="field"><label for="new">Nouveau mot de passe</label>
       <input id="new" type="password" name="new_password" autocomplete="new-password"
              minlength="{{ min_length }}" required>
-      <p class="hint">Choisissez une phrase facile à retenir, avec au moins {{ min_length }} signes. N'utilisez pas 1234.</p></div>
+      <p class="hint">Choisissez une phrase facile à retenir, avec au moins {{ min_length }} signes.</p></div>
     <div class="field"><label for="confirm">Confirmer le nouveau mot de passe</label>
       <input id="confirm" type="password" name="confirm_password" autocomplete="new-password"
              minlength="{{ min_length }}" required>
@@ -1536,6 +1622,28 @@ def _render_login(
     logo_url=None,
     notice=None,
 ):
+    sso_url = _sso_login_url(next_url)
+    try:
+        from . import sso_mode
+
+        etat = sso_mode.etat_actuel()
+    except Exception:
+        etat = "local"
+    if sso_url and etat == "sso":
+        auth_mode = "sso"
+        # Le formulaire local ne s'affiche que par le lien discret
+        # « Keycloak indisponible ? » ou après un POST local en échec.
+        local_visible = (
+            request.args.get("secours") == "1"
+            or request.values.get("secours") == "1"
+            or request.method == "POST"
+        )
+    elif sso_url and etat == "secours":
+        auth_mode = "secours"
+        local_visible = True
+    else:
+        auth_mode = "local"
+        local_visible = True
     return render_template_string(
         _LOGIN_TEMPLATE,
         style=_BASE_STYLE,
@@ -1545,10 +1653,13 @@ def _render_login(
         next=next_url,
         error=error,
         notice=notice,
-        hint=_store().must_change_password(),
-        default_user=DEFAULT_ADMIN_USERNAME,
-        default_password=DEFAULT_ADMIN_PASSWORD,
-        username=DEFAULT_ADMIN_USERNAME,
+        auth_mode=auth_mode,
+        local_visible=local_visible,
+        local_secours=(auth_mode == "sso"),
+        local_configured=_store().configured(),
+        sso_url=sso_url,
+        secours_url=url_for("fabsuite_admin.login", next=next_url, secours=1),
+        username=_store().username(),
         csrf=_csrf_value(),
         forgot_url=forgot_url,
         logo_url=logo_url,
@@ -1594,7 +1705,7 @@ def _render_password(
         brand=brand,
         title="Première connexion" if forced else "Mot de passe administrateur",
         forced=forced,
-        username=DEFAULT_ADMIN_USERNAME,
+        username=_store().username(),
         action=url_for("fabsuite_admin.password"),
         retry_action=url_for("fabsuite_admin.password_retry"),
         logout_url=url_for("fabsuite_admin.logout"),
@@ -1637,6 +1748,24 @@ def _build_blueprint(
 
     @bp.route("/login", methods=["GET", "POST"])
     def login():
+        try:
+            from . import sso_mode
+        except Exception:
+            sso_mode = None
+
+        if (
+            sso_mode is not None
+            and request.method == "POST"
+            and sso_mode.etat_actuel() == sso_mode.STATE_SSO
+            and not sso_mode.connexion_locale_autorisee()
+        ):
+            # Accès local fermé en mode Keycloak : la page ne propose que
+            # Keycloak, et un ancien formulaire ne peut pas contourner.
+            cible = _sso_login_url(
+                _safe_next(request.values.get("next")) or login_redirect
+            )
+            if cible:
+                return redirect(cible)
         next_url = _safe_next(request.values.get("next")) or login_redirect
         # Message posé par l'expiration d'inactivité (voir _expire_idle_session).
         notice = (
@@ -1680,7 +1809,9 @@ def _build_blueprint(
                     # Mode administration locale : le même cookie ouvre les
                     # cinq applications de la suite (voir plus bas).
                     mark_shared_session(
-                        app_name or current_app.name, _store().session_version()
+                        app_name or current_app.name,
+                        _store().session_version(),
+                        username=username,
                     )
                     _audit("login_success")
                     if session["must_change_password"]:
@@ -1812,14 +1943,16 @@ def _build_blueprint(
                 if problem:
                     _audit("password_change_failure", reason="policy")
                     error = problem
-                elif not _store().verify(DEFAULT_ADMIN_USERNAME, current_password):
+                elif not _store().verify(
+                    _store().username(), current_password
+                ):
                     _audit("password_change_failure", reason="current")
                     error = "Le mot de passe actuel est incorrect."
                 else:
                     # Une seule écriture : l'agent appelle suite_admin.py pour
                     # les cinq applications, puis relit les cinq comptes.
                     result = suite_password.change_admin_password(
-                        password=new_password
+                        password=new_password, username=_store().username()
                     )
                     _remember_suite_result(result, new_password, next_url)
                     if result.get("ok"):
@@ -1879,7 +2012,9 @@ def _build_blueprint(
                 session.pop("fabsuite_retry", None)
         else:
             result = suite_password.change_admin_password(
-                apps=retry.get("apps"), password=new_password
+                apps=retry.get("apps"),
+                password=new_password,
+                username=_store().username(),
             )
             _remember_suite_result(result, new_password, next_url)
             if result.get("ok"):
@@ -1918,7 +2053,7 @@ def _build_blueprint(
                     f"{LOGIN_WINDOW_MINUTES} minutes."
                 )
             elif _store().verify(
-                DEFAULT_ADMIN_USERNAME, request.form.get("password", "")
+                _store().username(), request.form.get("password", "")
             ):
                 _clear_login_failures(ip)
                 session[_UNLOCK_KEY] = time.time()
@@ -1950,7 +2085,7 @@ def _build_blueprint(
 
 
 def _enforce_password_change():
-    """Tant que le mot de passe par défaut est en place, seul son changement répond."""
+    """Tant qu'un changement de mot de passe est armé, seul ce parcours répond."""
     if not session.get("must_change_password"):
         return None
     allowed = {

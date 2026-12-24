@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT = os.path.dirname(_APP_DIR)
@@ -21,7 +22,21 @@ for _chemin in (_APP_DIR, _ROOT, _TESTS_DIR):
 import app as app_module  # noqa: E402
 import models  # noqa: E402
 import comptoir_admin  # noqa: E402
+import utilisateur_actif  # noqa: E402
 from auth_support import access_headers, login_admin  # noqa: E402
+
+HUMAINS = [
+    {
+        "id": "h-7001", "nom": "Fabtrack", "prenom": "Alice",
+        "type_code": "preparateur", "type_libelle": "Préparateur",
+        "statut": "actif",
+    },
+    {
+        "id": "h-7002", "nom": "Atelier", "prenom": "Bob",
+        "type_code": "preparateur", "type_libelle": "Préparateur",
+        "statut": "actif",
+    },
+]
 
 
 class ComptoirTraceTests(unittest.TestCase):
@@ -44,6 +59,11 @@ class ComptoirTraceTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        lecture = mock.patch.object(
+            utilisateur_actif, "lire_humains_fabhome", return_value=HUMAINS
+        )
+        self.addCleanup(lecture.stop)
+        lecture.start()
         self.registre = tempfile.mkdtemp(prefix="comptoir-", dir=self._tmpdir)
         self.app.config["FABSUITE_COMPTOIR_DIR"] = self.registre
         self.poste = comptoir_admin.ajouter(self.registre, "Comptoir prêts", cree_par="test")
@@ -86,7 +106,7 @@ class ComptoirTraceTests(unittest.TestCase):
     def _declarer(self, cle=None):
         return self.client.post(
             "/fabsuite/poste/personne",
-            data={"cle": cle or f"preparateur:{self.prep_id}"},
+            data={"cle": cle or "fiche:h-7001"},
         )
 
     def _saisie(self):
@@ -170,7 +190,7 @@ class ComptoirTraceTests(unittest.TestCase):
             ).fetchone()
         finally:
             db.close()
-        self.assertEqual(ligne["identite_cle"], f"preparateur:{self.prep_id}")
+        self.assertEqual(ligne["identite_cle"], "fiche:h-7001")
         self.assertEqual(ligne["identite_nom"], "Alice Fabtrack")
         self.assertEqual(ligne["poste_id"], self.poste["id"])
         self.assertEqual(ligne["poste_nom"], "Comptoir prêts")
@@ -193,7 +213,7 @@ class ComptoirTraceTests(unittest.TestCase):
             ).fetchone()
         finally:
             db.close()
-        self.assertEqual(ligne["identite_cle"], f"preparateur:{self.prep_id}")
+        self.assertEqual(ligne["identite_cle"], "fiche:h-7001")
         self.assertEqual(ligne["identite_nom"], "Alice Fabtrack")
         self.assertEqual(ligne["poste_nom"], "Comptoir prêts")
 
@@ -218,7 +238,7 @@ class ComptoirTraceTests(unittest.TestCase):
         finally:
             db.close()
 
-        self.assertEqual(ligne["identite_cle"], f"preparateur:{self.prep_id}")
+        self.assertEqual(ligne["identite_cle"], "fiche:h-7001")
         self.assertEqual(ligne["identite_nom"], "Alice Fabtrack")
 
     def test_une_modification_de_saisie_remplace_la_trace(self):
@@ -236,7 +256,7 @@ class ComptoirTraceTests(unittest.TestCase):
             ).fetchone()["id"]
         finally:
             db.close()
-        self._declarer(f"preparateur:{bob_id}")
+        self._declarer("fiche:h-7002")
 
         reponse = self.client.put(
             f"/api/consommations/{conso_id}",
@@ -261,7 +281,7 @@ class ComptoirTraceTests(unittest.TestCase):
             ).fetchone()
         finally:
             db.close()
-        self.assertEqual(ligne["identite_cle"], f"preparateur:{bob_id}")
+        self.assertEqual(ligne["identite_cle"], "fiche:h-7002")
         self.assertEqual(ligne["identite_nom"], "Bob Atelier")
 
     def test_une_session_admin_garde_la_cle_admin(self):

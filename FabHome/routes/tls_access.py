@@ -44,7 +44,7 @@ MODE_LABELS = {
 # Les ports HTTPS du niveau 2 se suivent : base, base + 1, ... base + 4.
 APP_URLS = (
     ('FabHome', 'fabhome', 'FABHOME', 0, '3001'),
-    ('Fabtrack', 'fabtrack', 'FABTRACK', 1, '5555'),
+    ('FabTrack', 'fabtrack', 'FABTRACK', 1, '5555'),
     ('PretGo', 'pretgo', 'PRETGO', 2, '5000'),
     ('FabBoard', 'fabboard', 'FABBOARD', 3, '5580'),
     ('FabInventory', 'fabinventory', 'FABINVENTORY', 4, '5590'),

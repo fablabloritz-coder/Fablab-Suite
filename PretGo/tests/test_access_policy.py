@@ -5,6 +5,7 @@ le refus sans mot de passe puis l'acceptation avec jeton court, la session
 conservée, et l'interdiction de désactiver une action toujours protégée.
 """
 
+import json
 import os
 import shutil
 import sys
@@ -29,6 +30,8 @@ database.init_db()
 import app as app_module  # noqa: E402
 from fabsuite_core import access_policy as politique  # noqa: E402
 
+TEST_PASSWORD = "PretGo-Local-2026!"
+
 
 class PretGoAccessPolicyTests(unittest.TestCase):
     @classmethod
@@ -38,6 +41,18 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         cls.app.config["FABSUITE_ACCESS_POLICY_FALLBACK"] = os.environ[
             "FABSUITE_ACCESS_POLICY_FILE"
         ]
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir = _TMP
+        store.path = os.path.join(_TMP, "admin_auth.json")
+        ok, message = store.reset_password(TEST_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(store.path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
 
     def setUp(self):
         if os.path.exists(os.environ["FABSUITE_ACCESS_POLICY_FILE"]):
@@ -47,7 +62,7 @@ class PretGoAccessPolicyTests(unittest.TestCase):
             session["admin_logged_in"] = True
             session["must_change_password"] = False
 
-    def _confirmer(self, action_id, password="1234"):
+    def _confirmer(self, action_id, password=TEST_PASSWORD):
         return self.client.post(
             "/acces-admin/api/confirmer",
             json={"action_id": action_id, "password": password},
@@ -149,13 +164,15 @@ class PretGoAccessPolicyTests(unittest.TestCase):
         )
         self.assertEqual(rejoue.status_code, 302, rejoue.data)
         self.assertEqual(self.client.get("/acces-admin").status_code, 200)
+        # PT-5 : les catégories de personnes ne sont plus modifiables dans
+        # PretGo (l'Annuaire fait foi) ; l'action d'accès reste protégée.
         conn = database.get_db()
         try:
             ligne = conn.execute(
                 "SELECT libelle FROM categories_personnes WHERE libelle = ?",
                 (libelle,),
             ).fetchone()
-            self.assertIsNotNone(ligne)
+            self.assertIsNone(ligne)
         finally:
             conn.close()
 

@@ -21,6 +21,8 @@ const ecranDe = (valeur) => (Number(valeur) === 2 ? 2 : 1);
 const FabBoardStore = {
     /** Données issues de /api/dashboard/data */
     data: null,
+    /** Vrai si le dernier chargement de /api/dashboard/data a echoue. */
+    dashboardError: false,
     /** Données par source : { sourceId: data } */
     sourceData: {},
     /** Données météo par ville : { ville: data } */
@@ -36,7 +38,7 @@ const FabBoardStore = {
     /** Initialise le store : charge le refresh_interval puis fetch tout. */
     async init() {
         try {
-            const resp = await fetch('/api/parametres');
+            const resp = await fetch('/api/display/config');
             const params = await resp.json();
             if (params.refresh_interval) {
                 this.refreshInterval = Math.max(10, parseInt(params.refresh_interval) || 30);
@@ -75,9 +77,19 @@ const FabBoardStore = {
         // 1) Données dashboard principales
         promises.push(
             fetch('/api/dashboard/data')
-                .then(r => r.json())
-                .then(d => { this.data = d; })
-                .catch(e => console.error('Store: erreur dashboard/data', e))
+                .then(r => {
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.json();
+                })
+                .then(d => {
+                    this.data = d;
+                    this.dashboardError = false;
+                    hideDataUnavailable();
+                })
+                .catch(e => {
+                    this.dashboardError = true;
+                    console.error('Store: erreur dashboard/data', e);
+                })
         );
 
         // 2) Données par source
@@ -117,6 +129,13 @@ const FabBoardStore = {
 
         // Notifier tous les widgets
         document.dispatchEvent(new CustomEvent('fabboard:refresh'));
+
+        if (this.dashboardError) {
+            showDataUnavailable();
+            // Les widgets qui restent sur « Chargement… » recoivent un etat
+            // d'erreur explicite (le bouton « Réessayer » reste disponible).
+            setTimeout(afficherErreurChargementWidgets, 0);
+        }
     },
 
     /** Raccourci : clé depuis data principale. */
@@ -140,6 +159,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Écran de cette fenêtre : `/` = écran 1, `/ecran/2` = second écran.
     const containerEl = document.getElementById('dashboard-container');
     currentEcran = ecranDe(containerEl?.dataset.ecran);
+
+    // Plateau Pundus : appliquer l'échelle dès le départ (classe posée par le
+    // serveur), avant même la réponse de /api/theme, pour éviter un saut visuel.
+    appliquerEchellePundus();
 
     // Démarrer l'horloge globale : attendre la synchronisation serveur pour
     // que le premier affichage des widgets utilise déjà l'heure du serveur.
@@ -243,6 +266,12 @@ function formatHorlogeDate(now) {
 }
 
 function appliquerHeureHorloge(el, now) {
+    // Pundus : chiffres groupés + bascule de la minute (couche pundus-animations.js).
+    // Le style Classique garde exactement l'écriture d'origine ci-dessous.
+    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.majHorloge) {
+        window.PundusAnim.majHorloge(el, now);
+        return;
+    }
     const root = el.closest ? el.closest('.widget-horloge') : null;
     const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
     const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
@@ -277,15 +306,60 @@ window.FabBoardClock = {
 };
 
 // ========== THÈME ==========
+// Plateau Pundus : 1600×900 px de dessin, mis à l'échelle d'un bloc.
+// Échelle = min(largeur / 1600, hauteur / 900) ; le style Classique n'utilise
+// pas ces variables et garde exactement sa mise en page d'origine.
+const PUNDUS_LARGEUR = 1600;
+const PUNDUS_HAUTEUR = 900;
+
+function appliquerEchellePundus() {
+    const body = document.body;
+    if (!body) return null;
+    const styleBody = body.style;
+    if (!body.classList.contains('pundus')) {
+        styleBody.removeProperty('--p-scale');
+        styleBody.removeProperty('--p-offx');
+        styleBody.removeProperty('--p-offy');
+        return null;
+    }
+    const largeur = window.innerWidth || document.documentElement.clientWidth || PUNDUS_LARGEUR;
+    const hauteur = window.innerHeight || document.documentElement.clientHeight || PUNDUS_HAUTEUR;
+    // Le bandeau d'état non bloquant reste au-dessus du plateau : on lui
+    // réserve sa hauteur pour ne pas recouvrir les widgets.
+    let bandeau = 0;
+    if (body.classList.contains('status-banner-active')) {
+        const banner = document.getElementById('status-banner');
+        if (banner && !banner.hidden) bandeau = banner.offsetHeight || 0;
+    }
+    const hauteurDispo = Math.max(1, hauteur - bandeau);
+    const echelle = Math.min(largeur / PUNDUS_LARGEUR, hauteurDispo / PUNDUS_HAUTEUR);
+    const offx = (largeur - PUNDUS_LARGEUR * echelle) / 2;
+    const offy = bandeau + (hauteurDispo - PUNDUS_HAUTEUR * echelle) / 2;
+    styleBody.setProperty('--p-scale', String(echelle));
+    styleBody.setProperty('--p-offx', offx.toFixed(2) + 'px');
+    styleBody.setProperty('--p-offy', offy.toFixed(2) + 'px');
+    return { echelle, offx, offy, bandeau };
+}
+
+window.addEventListener('resize', () => {
+    appliquerEchellePundus();
+    placeVisibleWebpageFrames();
+});
+
 async function loadThemeSettings() {
     try {
         const response = await apiCall('/api/theme');
-        const theme = response.data;
-        
-        // Appliquer le mode (clair/sombre)
-        if (theme.mode === 'light') {
-            document.body.classList.add('light-mode');
-        }
+        const theme = response.data || {};
+        const stylePundus = theme.style !== 'classique';
+
+        // Style global : Pundus (défaut) ou Classique (stable).
+        document.body.classList.toggle('pundus', stylePundus);
+        appliquerEchellePundus();
+
+        // Appliquer le mode (clair/sombre) à tout le tableau de bord.
+        document.body.classList.toggle('light-mode', theme.mode === 'light');
+        // Verre & halo et Pundus : le fond de page suit le thème global.
+        document.body.classList.toggle('vh-clair', theme.mode === 'light');
         
         // Appliquer les couleurs personnalisées
         const root = document.documentElement;
@@ -304,7 +378,7 @@ async function loadThemeSettings() {
 
     // Charger les paramètres (police, etc.)
     try {
-        const params = await fetch('/api/parametres').then(r => r.json());
+        const params = await fetch('/api/display/config').then(r => r.json());
         const police = params.police_dashboard || params.font_family || 'inter';
         const FONT_MAP = {
             inter: "'Inter', sans-serif",
@@ -318,9 +392,24 @@ async function loadThemeSettings() {
         };
         const fontValue = FONT_MAP[police] || FONT_MAP.inter;
         document.documentElement.style.setProperty('--app-font-family', fontValue);
-        document.body.style.fontFamily = fontValue;
+        // Pundus impose ses trois polices locales ; la police Classique ne
+        // s'applique qu'au style Classique.
+        if (document.body.classList.contains('pundus')) {
+            document.body.style.removeProperty('font-family');
+        } else {
+            document.body.style.fontFamily = fontValue;
+        }
 
         applyScreenOrientation(params[`ecran_${currentEcran}_orientation`] || 'paysage');
+
+        // Animations Pundus : réglage « Animations réduites » et transition des
+        // diapos (fondu par défaut, glisse, papier tourné ou aucune). Le style
+        // Classique les ignore : son rendu reste identique.
+        const animationsReduites = String(params.animations_reduites || '0') === '1';
+        document.body.classList.toggle('anim-reduit', animationsReduites);
+        const transitions = ['fondu', 'glisse', 'papier', 'aucune'];
+        const transition = String(params.transition_slides || '').trim().toLowerCase();
+        document.body.dataset.transitionSlides = transitions.includes(transition) ? transition : 'fondu';
     } catch (e) { /* default Inter */ }
 }
 
@@ -330,7 +419,7 @@ async function loadThemeSettings() {
  *
  * La rotation est faite dans FabBoard (l'écran reste en paysage côté OS) et
  * s'applique au <body> : l'overlay pause et le calque des iframes suivent.
- * Les valeurs viennent de `/api/parametres` (`ecran_1_orientation`, etc.).
+ * Les valeurs viennent de `/api/display/config` (`ecran_1_orientation`, etc.).
  */
 function applyScreenOrientation(orientation) {
     document.body.classList.remove('screen-portrait', 'screen-portrait-inverse');
@@ -365,6 +454,20 @@ function showDataUnavailable() {
 function hideDataUnavailable() {
     const box = document.getElementById('data-unavailable');
     if (box) box.hidden = true;
+}
+
+function afficherErreurChargementWidgets() {
+    if (!FabBoardStore.dashboardError || FabBoardStore.data) return;
+    document.querySelectorAll('.dashboard-widget').forEach(cellule => {
+        if (!cellule.querySelector('.spinner-border, .missions-chargement, .widget-empty--inline, .dep-vide, .pm-loading, .pt-loading, .pm-week, .pt-date')) return;
+        cellule.innerHTML = `
+            <div class="widget-error">
+                <i class="bi bi-exclamation-triangle" style="font-size: 2rem; color: #fbbf24;"></i>
+                <p><strong>Données indisponibles</strong></p>
+                <small>Impossible de charger les données du tableau de bord. Cliquez sur « Réessayer ».</small>
+            </div>
+        `;
+    });
 }
 
 async function retryDataUnavailable() {
@@ -475,16 +578,30 @@ async function nextSlide() {
 
     const container = document.getElementById('dashboard-container');
     hideWebpageFrames();
+
+    const programmerSuivante = () => {
+        const currentSlide = slides[currentSlideIndex] || { temps_affichage: 30 };
+        slideTimer = setTimeout(() => {
+            nextSlide();
+        }, currentSlide.temps_affichage * 1000);
+    };
+
+    // Pundus : transition choisie dans les paramètres (fondu par défaut, glisse,
+    // papier tourné ou aucune), par calque + opacité/translation/rotation.
+    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.transitionner) {
+        window.PundusAnim.transitionner(document.body.dataset.transitionSlides || 'fondu', async () => {
+            await displayCurrentSlide();
+        }).then(programmerSuivante, programmerSuivante);
+        return;
+    }
+
+    // Classique : fondu d'origine (inchangé).
     container.classList.add('slide-transition');
 
     setTimeout(async () => {
         await displayCurrentSlide();
         container.classList.remove('slide-transition');
-
-        const currentSlide = slides[currentSlideIndex] || { temps_affichage: 30 };
-        slideTimer = setTimeout(() => {
-            nextSlide();
-        }, currentSlide.temps_affichage * 1000);
+        programmerSuivante();
     }, 500);
 }
 
@@ -529,16 +646,29 @@ async function displayCurrentSlide() {
         padding: 0.8rem;
     `;
     
-    // Afficher les placeholders loading
+    // Afficher les placeholders loading : seules les cases utiles sont créées.
+    // Les widgets visibles remplissent les premières cases du gabarit dans
+    // l'ordre de lecture ; une case libérée par un widget masqué est retirée
+    // du rendu (pas de panneau vide, pas de trou entre deux widgets).
+    const totalCols = grille.reduce((max, pos) => Math.max(max, pos.x + pos.w), 1);
+    const totalRows = grille.reduce((max, pos) => Math.max(max, pos.y + pos.h), 1);
+    const widgetsVisibles = widgetsVisiblesOrdonnes(slide);
+    const casesAffichees = etendreDerniereCase(
+        grille.slice(0, widgetsVisibles.length).map((pos, index) => ({
+            pos, index, widgetData: widgetsVisibles[index],
+        })),
+        totalCols, totalRows
+    );
     container.innerHTML = `
         <div class="dashboard-grid" style="${gridStyle}">
-            ${grille.map((pos, index) => {
+            ${casesAffichees.map(({pos, index}) => {
                 const style = `
                     grid-column: ${pos.x + 1} / span ${pos.w};
                     grid-row: ${pos.y + 1} / span ${pos.h};
                 `;
+                const plein = pos.x === 0 && pos.y === 0 && pos.w === totalCols && pos.h === totalRows;
                 return `
-                    <div class="dashboard-widget" style="${style}" data-position="${index}">
+                    <div class="dashboard-widget" style="${style}" data-position="${index}" data-vh-variant="${plein ? 'plein' : 'carte'}">
                         <div class="spinner-border text-primary" role="status"></div>
                     </div>
                 `;
@@ -552,36 +682,41 @@ async function displayCurrentSlide() {
             `).join('')}
         </div>
     `;
+    // Pundus : si une transition de diapo est en cours, le calque de sortie
+    // (ancienne grille) revient sur le plateau au-dessus des chargements.
+    if (window.PundusAnim && window.PundusAnim.restaurerCalque) window.PundusAnim.restaurerCalque();
     
     // Rendre tous les widgets en parallèle
     const renderPromises = [];
-    for (let index = 0; index < grille.length; index++) {
-        const widgetData = slide.widgets.find(w => w.position === index);
+    for (const {index, widgetData} of casesAffichees) {
         const widgetElement = container.querySelector(`[data-position="${index}"]`);
-        
-        if (widgetData) {
-            const cfg = JSON.parse(widgetData.config_json || '{}');
-            appliquerEchelleWidget(widgetElement, cfg);
+        const cfg = JSON.parse(widgetData.config_json || '{}');
+        preparerCelluleVerreHalo(widgetElement, widgetData.widget_code, cfg);
+        appliquerEchelleWidget(widgetElement, cfg);
 
-            if (widgetData.widget_code === 'webpage') {
-                showWebpageFrame(slide.id, index, cfg, widgetElement);
-                continue;
-            }
-
-            renderPromises.push(
-                renderWidget(widgetData, slide.id, index).then(html => {
-                    injectWidgetHtml(widgetElement, html);
-                })
-            );
-        } else {
-            widgetElement.classList.add('widget-slot-empty');
-            widgetElement.innerHTML = '';
+        if (widgetData.widget_code === 'webpage') {
+            showWebpageFrame(slide.id, index, cfg, widgetElement);
+            continue;
         }
+
+        renderPromises.push(
+            renderWidget(widgetData, slide.id, index).then(html => {
+                injectWidgetHtml(widgetElement, html);
+            })
+        );
     }
     await Promise.all(renderPromises);
+    if (FabBoardStore.dashboardError && !FabBoardStore.data) {
+        afficherErreurChargementWidgets();
+    }
+    poserAmbiantsVerreHalo(container.querySelector('.dashboard-grid'));
     
     // Mettre à jour l'horloge immédiatement
     updateClock();
+
+    // Pundus : décors animés (cadran, sablier, buse, rayons, bornes
+    // d'échelle) et arrivée des tuiles et des cadres.
+    if (window.PundusAnim && window.PundusAnim.actif()) window.PundusAnim.rejouerArrivee();
 }
 
 // ========== WIDGET PAGE WEB (iframes persistantes) ==========
@@ -635,6 +770,50 @@ function placeVisibleWebpageFrames() {
     webpageFrames.forEach(placeWebpageFrame);
 }
 
+/** Widgets visibles de la slide, dans l'ordre de lecture de leurs positions.
+ *  Les widgets masqués (ex. Menu de la semaine tant que Pronote est clos) sont
+ *  déjà retirés par le serveur : on compacte les suivants pour qu'ils remontent
+ *  dans les premières cases du gabarit, sans trou ni panneau vide. */
+function widgetsVisiblesOrdonnes(slide) {
+    return (slide.widgets || [])
+        .filter(w => w && Number.isFinite(Number(w.position)))
+        .slice()
+        .sort((a, b) => Number(a.position) - Number(b.position));
+}
+
+/** Étend la dernière case visible sur la fin de grille libre (droite puis bas)
+ *  pour occuper l'espace laissé par un widget masqué sans panneau vide. */
+function etendreDerniereCase(cases, totalCols, totalRows) {
+    if (!cases.length) return cases;
+    const last = cases[cases.length - 1];
+    const key = (x, y) => x + ',' + y;
+    const occupees = new Set();
+    cases.slice(0, -1).forEach(({pos}) => {
+        for (let x = pos.x; x < pos.x + pos.w; x++) {
+            for (let y = pos.y; y < pos.y + pos.h; y++) occupees.add(key(x, y));
+        }
+    });
+    const libre = (x, y) => x >= 0 && y >= 0 && x < totalCols && y < totalRows && !occupees.has(key(x, y));
+    let {x, y, w, h} = last.pos;
+    while (x + w < totalCols) {
+        let ok = true;
+        for (let yy = y; yy < y + h; yy++) {
+            if (!libre(x + w, yy)) { ok = false; break; }
+        }
+        if (!ok) break;
+        w++;
+    }
+    while (y + h < totalRows) {
+        let ok = true;
+        for (let xx = x; xx < x + w; xx++) {
+            if (!libre(xx, y + h)) { ok = false; break; }
+        }
+        if (!ok) break;
+        h++;
+    }
+    return cases.map((c, i) => i === cases.length - 1 ? {...c, pos: {...c.pos, w, h}} : c);
+}
+
 function hideWebpageFrames() {
     webpageFrames.forEach((entry) => {
         entry.iframe.style.visibility = 'hidden';
@@ -653,8 +832,8 @@ function destroyWebpageFrame(key) {
 function pruneWebpageFrames(allSlides) {
     const valid = new Set();
     allSlides.forEach((slide) => {
-        (slide.widgets || []).forEach((w) => {
-            if (w.widget_code === 'webpage') valid.add(slide.id + ':' + w.position);
+        widgetsVisiblesOrdonnes(slide).forEach((w, index) => {
+            if (w.widget_code === 'webpage') valid.add(slide.id + ':' + index);
         });
     });
     Array.from(webpageFrames.keys()).forEach((key) => {
@@ -903,6 +1082,7 @@ function renderStatusBanner(data) {
         banner.hidden = true;
         document.body.classList.remove('status-banner-active');
         document.documentElement.style.removeProperty('--status-banner-height');
+        appliquerEchellePundus();
         requestAnimationFrame(placeVisibleWebpageFrames);
         return;
     }
@@ -919,6 +1099,7 @@ function renderStatusBanner(data) {
         document.documentElement.style.setProperty(
             '--status-banner-height', `${banner.offsetHeight}px`
         );
+        appliquerEchellePundus();
         requestAnimationFrame(placeVisibleWebpageFrames);
     });
 }
@@ -955,6 +1136,77 @@ function renderEmptyWidget(position) {
             <small>Aucun widget assigné</small>
         </div>
     `;
+}
+
+// ========== VERRE & HALO (direction retenue) ==========
+const TONS_PAR_DEFAUT = {
+    compteurs: 'production',
+    fabtrack_stats: 'production',
+    imprimantes: 'parc',
+    fabtrack_missions: 'planning',
+};
+const TONS_ACCENT = [
+    'production', 'planning', 'parc', 'accueil',
+    'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
+];
+
+/**
+ * Teinte d'un widget : le mapping par type par défaut, ou le choix explicite
+ * de la modale (`accent` = auto, aucun, une des teintes de TONS_ACCENT).
+ */
+function resoudreTeinteWidget(widgetCode, cfg) {
+    const choix = String((cfg && cfg.accent) || 'auto').trim().toLowerCase();
+    if (choix === 'aucun' || choix === 'none') return '';
+    if (TONS_ACCENT.includes(choix)) return choix;
+    return TONS_PAR_DEFAUT[widgetCode] || '';
+}
+
+/** Pose thème de carte, code widget et teinte avant le rendu du widget. */
+function preparerCelluleVerreHalo(cell, widgetCode, cfg) {
+    cell.dataset.widgetCode = widgetCode || '';
+    const theme = (cfg && (cfg.theme === 'clair' || cfg.theme === 'light')) ? 'clair' : 'sombre';
+    cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
+    cell.classList.add('fs-widget-theme-' + theme);
+    cell.dataset.widgetTheme = theme;
+    const teinte = resoudreTeinteWidget(widgetCode, cfg);
+    if (teinte) cell.dataset.tone = teinte;
+    else delete cell.dataset.tone;
+}
+
+/**
+ * Halos ambiants derrière les cartes : au plus trois, un par teinte présente
+ * (complété par le bleu Production si la slide n'a qu'une seule teinte).
+ */
+function poserAmbiantsVerreHalo(grid) {
+    if (!grid) return;
+    grid.querySelectorAll('.ambient').forEach(el => el.remove());
+    const cellules = Array.from(grid.querySelectorAll('.dashboard-widget'))
+        .filter(cell => !cell.classList.contains('widget-slot-empty'));
+    const vus = [];
+    cellules.forEach(cell => {
+        const teinte = cell.dataset.tone;
+        if (teinte && !vus.includes(teinte)) vus.push(teinte);
+    });
+    const ordre = [
+        'production', 'parc', 'planning', 'accueil',
+        'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
+    ];
+    vus.sort((a, b) => {
+        const ia = ordre.indexOf(a), ib = ordre.indexOf(b);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+    });
+    if (vus.length === 1 && vus[0] !== 'production') vus.push('production');
+    if (!vus.length && cellules.length) vus.push('production');
+    const limites = vus.slice(0, 3);
+    limites.forEach(teinte => {
+        const halo = document.createElement('div');
+        halo.className = 'ambient ambient--' + teinte;
+        halo.setAttribute('aria-hidden', 'true');
+        grid.appendChild(halo);
+    });
+    const unique = cellules.length === 1 && cellules[0].dataset.widgetCode === 'fabtrack_missions'
+        && cellules[0].dataset.vhVariant === 'plein';
+    document.body.dataset.vhScene = unique ? 'missions' : 'atelier';
 }
 
 // ========== ÉCHELLE D'AFFICHAGE DES WIDGETS ==========

@@ -1,0 +1,314 @@
+{
+  "viewport": {
+    "w": 1600,
+    "h": 900
+  },
+  "bodyClass": "dashboard-tv",
+  "scene": "",
+  "cards": [
+    {
+      "i": 0,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 13,
+        "y": 13,
+        "w": 372,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "HEURE ACTUELLE vendredi 18 décembre 21:53:09 LORITZ'LAB"
+    },
+    {
+      "i": 1,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 397,
+        "y": 13,
+        "w": 805,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 276,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "COMPTEURS FABTRACK — ANNÉE SCOLAIRE 2026-2027 1 284 INTERVENTIONS 18,42 kg FILAMENT 3D 38,"
+    },
+    {
+      "i": 2,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 1215,
+        "y": 13,
+        "w": 372,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "PORTES OUVERTES 27 JOURS : 11 HEURES 15/01/2027 à 09:00"
+    },
+    {
+      "i": 3,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 13,
+        "y": 238,
+        "w": 372,
+        "h": 424
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 422,
+        "ch": 422
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 422,
+        "ch": 422
+      },
+      "stats": {
+        "rect": {
+          "x": 14,
+          "y": 296,
+          "w": 370,
+          "h": 365
+        },
+        "totalFont": "16px",
+        "totalRect": {
+          "x": 315,
+          "y": 542,
+          "w": 40,
+          "h": 24
+        },
+        "rows": [
+          {
+            "x": 31,
+            "y": 308,
+            "w": 335,
+            "h": 47,
+            "countRight": 355,
+            "countText": "612"
+          },
+          {
+            "x": 31,
+            "y": 363,
+            "w": 335,
+            "h": 47,
+            "countRight": 355,
+            "countText": "386"
+          },
+          {
+            "x": 31,
+            "y": 418,
+            "w": 335,
+            "h": 47,
+            "countRight": 355,
+            "countText": "198"
+          },
+          {
+            "x": 31,
+            "y": 473,
+            "w": 335,
+            "h": 47,
+            "countRight": 355,
+            "countText": "88"
+          }
+        ]
+      },
+      "text": "RÉPARTITION ACTIVITÉS — ANNÉE SCOLAIRE 2026-2027 🖨️ Impression 3D 612 ✂️ Découpe laser 38"
+    },
+    {
+      "i": 4,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 397,
+        "y": 238,
+        "w": 805,
+        "h": 424
+      },
+      "overflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 422,
+        "ch": 422
+      },
+      "widgetOverflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 422,
+        "ch": 422
+      },
+      "stats": null,
+      "text": "MISSIONS À FAIRE 8 EN COURS 2 EN RETARD 4 Tous 10 CMIL 2 Rectorat 2 Collectivité 2 DRAC 1 "
+    },
+    {
+      "i": 5,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 1215,
+        "y": 238,
+        "w": 372,
+        "h": 424
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 422,
+        "ch": 422
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 422,
+        "ch": 422
+      },
+      "stats": null,
+      "text": "IMPRIMANTES 3D Prusa MK4 En cours 68% Ender 3 En panne Bambu X1C Prêt Prusa MINI En cours "
+    },
+    {
+      "i": 6,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 13,
+        "y": 675,
+        "w": 372,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 266,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "🌤️ 7°C Partiellement nuageux Nancy 💧 undefined% 💨 undefined km/h"
+    },
+    {
+      "i": 7,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 397,
+        "y": 675,
+        "w": 805,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 803,
+        "cw": 803,
+        "sh": 210,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "DÉPENDANCES EXTERNES 7 CMIL 2 Convention annuelle 2027 ST Steven — Étape : Relance envoyée"
+    },
+    {
+      "i": 8,
+      "code": "",
+      "tone": "",
+      "theme": "",
+      "variant": "",
+      "rect": {
+        "x": 1215,
+        "y": 675,
+        "w": 372,
+        "h": 212
+      },
+      "overflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "widgetOverflow": {
+        "sw": 370,
+        "cw": 370,
+        "sh": 210,
+        "ch": 210
+      },
+      "stats": null,
+      "text": "ACTIVITÉS RÉCENTES — ANNÉE SCOLAIRE 2026-2027 Impression 3D Pièces robot Prusa MK4 Yanis 1"
+    }
+  ],
+  "ambiants": [],
+  "cardOverlaps": [],
+  "ambientOverlaps": [],
+  "grid": {
+    "x": 0,
+    "y": 0,
+    "w": 1600,
+    "h": 900,
+    "sw": 1600,
+    "cw": 1600,
+    "sh": 900,
+    "ch": 900
+  }
+}

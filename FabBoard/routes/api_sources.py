@@ -4,13 +4,14 @@ CRUD sources de données, cache, sync worker
 """
 
 from flask import Blueprint, request, jsonify
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import get_db
+import annuaire_noms
 import json
 import os
 import time
 import requests as http_requests
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, urlunparse
 from datetime import datetime, timedelta
 
 bp = Blueprint('api_sources', __name__)
@@ -25,6 +26,75 @@ def _normalize_base_url(url):
     if not url:
         return ''
     return url.strip().rstrip('/')
+
+
+_HOTES_INTERNES = {'host.docker.internal', 'localhost', '127.0.0.1', '::1', '0.0.0.0'}
+
+
+def _hote_navigateur():
+    """Hote joignable par le navigateur : FABSUITE_LOCAL_IP, sinon l'hote de la requete."""
+    ip = str(os.environ.get('FABSUITE_LOCAL_IP') or '').strip().strip('[]')
+    if ip:
+        return ip
+    try:
+        from flask import has_request_context, request
+        if has_request_context():
+            hote = (urlparse(f"//{request.host}").hostname or '').strip()
+            if hote:
+                return hote
+    except Exception:
+        pass
+    return '127.0.0.1'
+
+
+def _url_navigateur(url, type_source='fabtrack'):
+    """Retourne une URL utilisable depuis un poste du LAN.
+
+    Les URLs internes (`host.docker.internal`, `localhost`, `127.0.0.1`) restent
+    valables cote serveur Docker, mais ne doivent jamais etre envoyees telles
+    quelles au navigateur : on remplace l'hote par FABSUITE_LOCAL_IP (ou par
+    l'hote courant de la requete) en conservant le port et le chemin.
+    """
+    url = _normalize_base_url(url)
+    if not url:
+        return ''
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return url
+    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+        return url
+    hote = (parsed.hostname or '').lower()
+    if hote not in _HOTES_INTERNES:
+        return url
+    hote_public = _hote_navigateur()
+    if not hote_public:
+        return url
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None and type_source == 'fabtrack':
+        try:
+            port = int(str(os.environ.get('FABTRACK_PORT') or '').strip() or 5555)
+        except ValueError:
+            port = 5555
+    netloc = hote_public
+    if ':' in netloc and not netloc.startswith('['):
+        netloc = f'[{netloc}]'
+    if port is not None:
+        netloc += f':{port}'
+    return urlunparse(parsed._replace(netloc=netloc))
+
+
+def _sanitize_urls_navigateur(data, type_source='fabtrack'):
+    """Copie un payload de cache en remplaçant les URLs internes a afficher."""
+    if not isinstance(data, dict):
+        return data
+    copie = dict(data)
+    if copie.get('source_url'):
+        copie['source_url'] = _url_navigateur(copie['source_url'], type_source)
+    return copie
 
 
 def _is_running_in_docker():
@@ -62,7 +132,7 @@ def _get_active_source_url(source_type):
 
 
 def _resolve_fabtrack_base_url():
-    """Résout l'URL de Fabtrack via sources DB puis variable d'environnement."""
+    """Résout l'URL de FabTrack via sources DB puis variable d'environnement."""
     from_db = _get_active_source_url('fabtrack')
     fallback = _default_fabtrack_url()
 
@@ -91,7 +161,7 @@ def _request_json(base_url, path, timeout=4):
 FABTRACK_SUMMARY_PATH = '/api/stats/school-year-summary'
 FABTRACK_SUMMARY_FALLBACK_PATH = '/api/stats/summary'
 
-# Cache mémoire court des réponses Fabtrack : plusieurs widgets affichés en même
+# Cache mémoire court des réponses FabTrack : plusieurs widgets affichés en même
 # temps interrogent la même source et la même période au même rafraîchissement.
 FABTRACK_CACHE_TTL = float(os.environ.get('FABBOARD_FABTRACK_CACHE_TTL', '10'))
 _FABTRACK_CACHE_MAX_ENTRIES = 200
@@ -99,12 +169,12 @@ _FABTRACK_RESPONSE_CACHE = {}
 
 
 def clear_fabtrack_cache():
-    """Vide le cache mémoire des réponses Fabtrack."""
+    """Vide le cache mémoire des réponses FabTrack."""
     _FABTRACK_RESPONSE_CACHE.clear()
 
 
 def _cached_request_json(base_url, path, timeout=4, ttl=None):
-    """GET JSON Fabtrack avec cache court (seules les réponses valides sont gardées)."""
+    """GET JSON FabTrack avec cache court (seules les réponses valides sont gardées)."""
     ttl = FABTRACK_CACHE_TTL if ttl is None else ttl
     if ttl <= 0:
         return _request_json(base_url, path, timeout=timeout)
@@ -124,9 +194,9 @@ def _cached_request_json(base_url, path, timeout=4, ttl=None):
 
 
 def _request_fabtrack_summary(base_url):
-    """Résumé Fabtrack borné à l'année scolaire configurée.
+    """Résumé FabTrack borné à l'année scolaire configurée.
 
-    Repli sur le cumul historique si le Fabtrack interrogé est antérieur
+    Repli sur le cumul historique si le FabTrack interrogé est antérieur
     à l'endpoint dédié.
     """
     ok, data, err = _cached_request_json(base_url, FABTRACK_SUMMARY_PATH)
@@ -153,7 +223,7 @@ def _period_bounds(periode):
 
 
 def _source_base_url(source_id=''):
-    """URL de la source Fabtrack demandée, sinon source active ou URL par défaut.
+    """URL de la source FabTrack demandée, sinon source active ou URL par défaut.
 
     Un source_id explicitement fourni ne retombe jamais sur une autre source :
     s'il est inconnu ou sans URL, la chaîne vide signale « Source indisponible ».
@@ -174,7 +244,7 @@ def _source_base_url(source_id=''):
 
 
 def _extract_fabtrack_payload(base_url):
-    """Agrège les données nécessaires au dashboard depuis Fabtrack."""
+    """Agrège les données nécessaires au dashboard depuis FabTrack."""
     base_url = _normalize_base_url(base_url)
     candidates = [base_url] if base_url else []
     fallback = _default_fabtrack_url()
@@ -233,13 +303,13 @@ def _extract_fabtrack_payload(base_url):
             'source_url': candidate,
         }, ''
 
-    return None, f"Fabtrack indisponible: {last_error or 'Service non disponible'}"
+    return None, f"FabTrack indisponible: {last_error or 'Service non disponible'}"
 
 
 SUPPORTED_SOURCE_TYPES = {
     'fabtrack': {
-        'label': 'Fabtrack',
-        'description': 'Statistiques et consommations depuis Fabtrack',
+        'label': 'FabTrack',
+        'description': 'Statistiques et consommations depuis FabTrack',
         'default_url': _default_fabtrack_url(),
     },
     'repetier': {
@@ -289,6 +359,8 @@ def _serialize_source_public(source_row):
 
     source['credentials_json'] = '***' if has_credentials else '{}'
     source['has_credentials'] = has_credentials
+    if source.get('url'):
+        source['url'] = _url_navigateur(source['url'], source.get('type') or '')
 
     if source.get('derniere_erreur'):
         source['status'] = 'error'
@@ -331,12 +403,16 @@ def _coerce_source_payload(data, existing=None):
         if not (url.startswith('http://') or url.startswith('https://')):
             return None, "L'URL doit commencer par http:// ou https://"
 
-        # En Docker, localhost ne pointe pas Fabtrack mais le conteneur FabBoard.
+        # En Docker, localhost ne pointe pas FabTrack mais le conteneur FabBoard.
         if payload.get('type') == 'fabtrack' and _is_localhost_url(url):
             fallback_url = _default_fabtrack_url()
             if fallback_url and not _is_localhost_url(fallback_url):
                 url = fallback_url
-
+        # L'admin voit l'URL publique dans le formulaire ; s'il l'enregistre
+        # sans la modifier, conserver l'URL interne configuree cote serveur.
+        if existing and existing.get('url') and _normalize_base_url(existing['url']) != url:
+            if _url_navigateur(existing['url'], payload.get('type') or '') == url:
+                url = _normalize_base_url(existing['url'])
         payload['url'] = url
     else:
         payload['url'] = existing['url']
@@ -413,6 +489,7 @@ def get_cached_source_data(source_id):
 # ============================================================
 
 @bp.route('/api/sources/by-type/<source_type>')
+@admin_required
 def sources_by_type(source_type):
     """Liste les sources actives d'un type donné."""
     db = get_db()
@@ -421,13 +498,36 @@ def sources_by_type(source_type):
             'SELECT id, nom, type, url, actif, derniere_sync, derniere_erreur FROM sources WHERE type = ? ORDER BY actif DESC, nom',
             (source_type,)
         ).fetchall()
-        sources = [dict(r) for r in rows]
+        sources = []
+        for r in rows:
+            source = dict(r)
+            source['url'] = _url_navigateur(source.get('url'), source.get('type') or source_type)
+            sources.append(source)
         return jsonify({'success': True, 'data': sources})
     finally:
         db.close()
 
 
+@bp.route('/api/notifications/details')
+@admin_required
+def notifications_details():
+    """Détail réservé aux admins des sources en erreur."""
+    db = get_db()
+    try:
+        rows = db.execute(
+            "SELECT id, nom, derniere_erreur FROM sources "
+            "WHERE derniere_erreur != '' AND actif = 1 ORDER BY nom"
+        ).fetchall()
+        return jsonify({
+            'success': True,
+            'sources': [dict(row) for row in rows],
+        })
+    finally:
+        db.close()
+
+
 @bp.route('/api/sources')
+@admin_required
 def get_sources():
     """Liste toutes les sources de données configurées."""
     db = get_db()
@@ -442,6 +542,7 @@ def get_sources():
 
 
 @bp.route('/api/sources/types', methods=['GET'])
+@admin_required
 def get_source_types():
     """Liste les types de sources supportés et leurs métadonnées."""
     data = [
@@ -449,7 +550,7 @@ def get_source_types():
             'code': code,
             'label': meta['label'],
             'description': meta['description'],
-            'default_url': meta['default_url'],
+            'default_url': _url_navigateur(meta['default_url'], code),
         }
         for code, meta in SUPPORTED_SOURCE_TYPES.items()
     ]
@@ -708,6 +809,7 @@ def resync_source(id):
 # ============================================================
 
 @bp.route('/api/worker/status', methods=['GET'])
+@admin_required
 def worker_status():
     """Retourne l'état du sync worker et des caches sources."""
     from sync_worker import get_sync_worker, start_sync_worker
@@ -768,7 +870,7 @@ def worker_status():
 
 @bp.route('/api/fabtrack/summary')
 def fabtrack_summary():
-    """Résumé Fabtrack pour la période configurée sur un widget."""
+    """Résumé FabTrack pour la période configurée sur un widget."""
     periode = (request.args.get('periode') or 'annee_scolaire').strip().lower()
     if periode not in FABTRACK_PERIODS:
         periode = 'annee_scolaire'
@@ -782,7 +884,7 @@ def fabtrack_summary():
         return jsonify({'success': False, 'error': 'Source indisponible'}), 502
 
     if periode == 'annee_scolaire':
-        # Fabtrack connaît les bornes exactes de l'année scolaire configurée.
+        # FabTrack connaît les bornes exactes de l'année scolaire configurée.
         ok, data, err = _request_fabtrack_summary(base_url)
         label = (data or {}).get('periode_label') or 'Année scolaire'
     else:
@@ -793,7 +895,7 @@ def fabtrack_summary():
         ok, data, err = _cached_request_json(base_url, path)
 
     if not ok or not isinstance(data, dict):
-        return jsonify({'success': False, 'error': err or 'Fabtrack indisponible'}), 502
+        return jsonify({'success': False, 'error': err or 'FabTrack indisponible'}), 502
 
     return jsonify({
         'success': True,
@@ -805,7 +907,7 @@ def fabtrack_summary():
 
 @bp.route('/api/fabtrack/consommations')
 def fabtrack_consommations():
-    """Dernières consommations Fabtrack sur la période configurée sur un widget."""
+    """Dernières consommations FabTrack sur la période configurée sur un widget."""
     periode = (request.args.get('periode') or 'annee_scolaire').strip().lower()
     if periode not in FABTRACK_PERIODS:
         periode = 'annee_scolaire'
@@ -841,27 +943,31 @@ def fabtrack_consommations():
     ok_conso, conso, err_conso = _cached_request_json(base_url, '/api/consommations?' + '&'.join(params))
 
     if not ok_conso and not ok_summary:
-        return jsonify({'success': False, 'error': err_conso or err_summary or 'Fabtrack indisponible'}), 502
+        return jsonify({'success': False, 'error': err_conso or err_summary or 'FabTrack indisponible'}), 502
 
     summary = summary if isinstance(summary, dict) else {}
+    lignes = annuaire_noms.enrichir_consommations(
+        (conso or {}).get('data', [])
+    )
     return jsonify({
         'success': True,
         'periode': periode,
         'periode_label': label,
         'periode_bornes': {'debut': debut, 'fin': fin},
         'by_type': summary.get('by_type', []),
-        'data': (conso or {}).get('data', []),
+        'data': lignes,
     })
 
 
 @bp.route('/api/cache/<int:source_id>', methods=['GET'])
+@admin_required
 def get_cache(source_id):
     """Récupère les données en cache pour une source."""
     try:
         data = get_cached_source_data(source_id)
         if data is None:
             return jsonify({'error': 'Pas de cache valide pour cette source'}), 404
-        return jsonify({'success': True, 'data': data})
+        return jsonify({'success': True, 'data': _sanitize_urls_navigateur(data)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

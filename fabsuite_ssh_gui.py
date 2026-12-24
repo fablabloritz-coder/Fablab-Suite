@@ -1,6 +1,7 @@
 """FabSuite Installer GUI — Eel-based HTML/JS frontend."""
 
 import base64
+import hashlib
 import ipaddress
 import json
 import importlib
@@ -23,6 +24,7 @@ from pathlib import Path
 
 import fabsuite_beta
 import fabsuite_adresses as adresses
+import fabsuite_modes as modes
 from urllib.parse import quote
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
@@ -135,7 +137,13 @@ except Exception:
     eel = None
 
 APP_TITLE = "FabSuite Installer"
-CONFIG_PATH = Path.home() / ".fabsuite_ssh_gui.json"
+CONFIG_PATH = Path.home() / modes.FICHIER_CONFIG_GUI
+CLE_SSH_NOM = modes.CLE_SSH_NOM
+CLE_SSH_PUB_NOM = CLE_SSH_NOM + ".pub"
+SHELL_WINDOWS = "powershell.exe"
+SHELL_WINDOWS_PWSH = "pwsh.exe"
+SHELLS_WINDOWS = (SHELL_WINDOWS, SHELL_WINDOWS_PWSH)
+SHELL_COMMANDE = "powershell"
 # Icone du raccourci Bureau (`fabsuite.ico`, 16 a 256 px) encodee en base64 :
 # le lanceur est distribue seul dans le cache, sans le depot a cote.
 ICONE_FABSUITE_B64 = (
@@ -475,7 +483,315 @@ ICONE_FABSUITE_B64 = (
     "wUEZPs2lvGfq/wBqBbGLhxMg/AAAAABJRU5ErkJggg=="
 )
 
-DEFAULT_REMOTE_DIR = "~/fabsuite-installer"
+DEFAULT_REMOTE_DIR = modes.DOSSIER_DISTANT_DEFAUT
+COMPOSE_KEYCLOAK_FILE = modes.FICHIER_COMPOSE_KEYCLOAK
+LAUNCHER_RAW_BASE = modes.LAUNCHER_RAW_BASE
+
+
+def canal_lanceur_normalise(canal):
+    """Nom de canal sûr : `beta` ou `stable` (repli stable)."""
+    return "beta" if str(canal or "").strip().lower() == "beta" else "stable"
+
+
+def branche_pour_canal(canal):
+    """Branche GitHub du canal : `beta` pour la bêta, `main` pour le stable."""
+    return "beta" if canal_lanceur_normalise(canal) == "beta" else "main"
+
+
+def nom_canal_lanceur(canal):
+    """Libellé lisible du canal."""
+    return "bêta" if canal_lanceur_normalise(canal) == "beta" else "stable"
+
+
+def url_script_lanceur(canal):
+    """URL du script lancé par le raccourci du Bureau pour ce canal."""
+    return f"{LAUNCHER_RAW_BASE}/{branche_pour_canal(canal)}/{modes.SCRIPT_LANCEUR}"
+
+
+def message_raccourci(raisons, canal, attendu):
+    """Phrase claire qui explique pourquoi le raccourci ne suit pas le canal."""
+    if not raisons:
+        return ""
+    morceaux = []
+    if "canal" in raisons:
+        source = nom_canal_lanceur(canal) if canal in ("beta", "stable") else "inconnu"
+        morceaux.append(
+            f"il ouvre le canal {source} au lieu du canal {nom_canal_lanceur(attendu)}"
+        )
+    if "dossier" in raisons:
+        morceaux.append("il pointe vers un autre dossier ou un ancien script")
+    if "cible" in raisons:
+        morceaux.append("sa cible n'est pas PowerShell")
+    if "script" in raisons:
+        morceaux.append("le script du lanceur est introuvable dans ses arguments")
+    if "mise_a_jour" in raisons:
+        morceaux.append("il ne demande pas la mise à jour du lanceur")
+    return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
+
+
+CACHE_SCHEMA_LANCEUR = modes.CACHE_SCHEMA_LANCEUR
+# Meme nom que le verrou verifie par run_fabsuite_ssh.ps1 : un seul GUI par
+# session Windows, pour ne pas laisser une deuxieme console ouverte.
+GUI_INSTANCE_MUTEX_NAME = modes.GUI_MUTEX_NAME
+_gui_instance_mutex_handle = None
+_gui_instance_mutex_api = None
+
+
+def acquerir_instance_unique(nom=None):
+    """Un seul GUI par session Windows ; le verrou tombe avec le processus.
+
+    Retourne False si un autre GUI de la meme session tient deja le verrou.
+    En cas d'erreur de l'API Windows, ne bloque jamais le lancement.
+    """
+    global _gui_instance_mutex_handle, _gui_instance_mutex_api
+    if platform.system() != "Windows":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            wintypes.LPVOID,
+            wintypes.BOOL,
+            wintypes.LPCWSTR,
+        ]
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.CreateMutexW(None, False, nom or GUI_INSTANCE_MUTEX_NAME)
+        if not handle:
+            return True
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False
+        _gui_instance_mutex_handle = handle
+        _gui_instance_mutex_api = kernel32
+        return True
+    except Exception:
+        return True
+
+
+def liberer_instance_unique():
+    """Ferme le verrou de cette instance (utile aux tests et aux arrets propres)."""
+    global _gui_instance_mutex_handle, _gui_instance_mutex_api
+    handle = _gui_instance_mutex_handle
+    api = _gui_instance_mutex_api
+    _gui_instance_mutex_handle = None
+    _gui_instance_mutex_api = None
+    if handle and api is not None:
+        try:
+            api.CloseHandle(handle)
+        except Exception:
+            pass
+CACHE_CORE_FILES = (
+    modes.SCRIPT_GUI,
+    modes.SCRIPT_HELPER,
+    modes.FICHIER_INDEX_WEB,
+    modes.FICHIER_APP_JS,
+)
+
+
+def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
+    """Analyse pure des propriétés d'un `.lnk` (testable sans Windows).
+
+    Rend le canal réel, le script visé et les écarts avec le raccourci attendu
+    pour le canal installé : autre canal, autre dossier ou ancien script local.
+    """
+    attendu = canal_lanceur_normalise(canal_attendu)
+    prop = proprietes if isinstance(proprietes, dict) else {}
+    cible = str(prop.get("TargetPath") or "").strip()
+    arguments = str(prop.get("Arguments") or "").strip()
+    travail = str(prop.get("WorkingDirectory") or "").strip().rstrip("\\/")
+
+    raisons = []
+    script = ""
+    script_lanceur_re = re.escape(modes.SCRIPT_LANCEUR)
+    trouve = re.search(
+        rf"(https?://[^\s'\"()]+{script_lanceur_re}|[A-Za-z]:\\[^\s'\"]*{script_lanceur_re}|\\\\[^\s'\"]*{script_lanceur_re})",
+        arguments,
+        re.IGNORECASE,
+    )
+    if trouve:
+        script = trouve.group(1)
+
+    canal = ""
+    branche_url = re.search(
+        rf"/({branche_pour_canal('stable')}|{branche_pour_canal('beta')})/{script_lanceur_re}",
+        script,
+        re.IGNORECASE,
+    )
+    if branche_url:
+        canal = canal_lanceur_normalise(branche_url.group(1))
+    else:
+        branches_arg = "|".join(
+            dict.fromkeys(
+                (branche_pour_canal("stable"), branche_pour_canal("beta"), "stable")
+            )
+        )
+        arg_branche = re.search(
+            rf"-Branch\s+['\"]?({branches_arg})['\"]?",
+            arguments,
+            re.IGNORECASE,
+        )
+        if arg_branche:
+            canal = canal_lanceur_normalise(arg_branche.group(1))
+
+    # Le dossier attendu est celui du depot du lanceur, sur l'un ou l'autre
+    # canal : un mauvais canal est signale comme canal, pas comme dossier.
+    base_depot = LAUNCHER_RAW_BASE.rstrip("/").lower()
+    script_normalise = script.replace("\\", "/").rstrip("/").lower()
+    dossier_ok = script_normalise in (
+        f"{base_depot}/{branche_pour_canal('stable')}/{modes.SCRIPT_LANCEUR}".lower(),
+        f"{base_depot}/{branche_pour_canal('beta')}/{modes.SCRIPT_LANCEUR}".lower(),
+    )
+    attendu_url = url_script_lanceur(attendu)
+    if not script:
+        raisons.append("script")
+    elif not dossier_ok:
+        raisons.append("dossier")
+    if cible:
+        nom_cible = Path(cible.replace("\\", "/")).name.lower()
+        if nom_cible not in SHELLS_WINDOWS:
+            raisons.append("cible")
+    attendu_dir = str(dossier_attendu or "").rstrip("\\/").lower()
+    if travail and attendu_dir and travail.lower() != attendu_dir:
+        if "dossier" not in raisons:
+            raisons.append("dossier")
+    if "-update" not in arguments.lower():
+        raisons.append("mise_a_jour")
+    if canal != attendu:
+        raisons.append("canal")
+
+    raisons = list(dict.fromkeys(raisons))
+    return {
+        "checked": True,
+        "channel": canal,
+        "shortcut_channel": canal,
+        "expected_channel": attendu,
+        "channel_label": nom_canal_lanceur(attendu),
+        "channel_ok": canal == attendu,
+        "script": script,
+        "expected_script": attendu_url,
+        "folder_ok": dossier_ok,
+        "working_directory": travail,
+        "update_flag": "-update" in arguments.lower(),
+        "reasons": raisons,
+        "needs_repair": bool(raisons),
+        "reason": raisons[0] if raisons else "",
+        "repair_label": "Réparer le raccourci",
+        "message": message_raccourci(raisons, canal, attendu),
+    }
+
+
+def analyser_cache_lanceur(dossier, canal_attendu):
+    """Lit le manifeste du cache du lanceur et le compare au canal installé."""
+    attendu = canal_lanceur_normalise(canal_attendu)
+    base = Path(dossier) if dossier else None
+    manifeste = (base / modes.MANIFESTE_CACHE_LANCEUR) if base else None
+    etat = {
+        "path": str(base) if base else "",
+        "exists": bool(manifeste and manifeste.is_file()),
+        "channel": "",
+        "version": "",
+        "expected_channel": attendu,
+        "channel_label": nom_canal_lanceur(attendu),
+        "matches_channel": False,
+        "needs_repair": False,
+        "reason": "",
+        "message": "",
+        "repair_label": "Réparer le cache",
+    }
+    if not etat["exists"]:
+        etat["needs_repair"] = True
+        etat["reason"] = "absent"
+        etat["message"] = "Le cache du lanceur est absent."
+        return etat
+    try:
+        donnees = json.loads(manifeste.read_text(encoding="utf-8-sig"))
+    except Exception:
+        donnees = None
+    if not isinstance(donnees, dict):
+        etat["needs_repair"] = True
+        etat["reason"] = "illisible"
+        etat["message"] = "Le cache du lanceur est illisible."
+        return etat
+
+    try:
+        schema = int(donnees.get("schema_version") or 0)
+    except (TypeError, ValueError):
+        schema = 0
+    manquants = [rel for rel in CACHE_CORE_FILES if not (base / rel).is_file()]
+    if schema < CACHE_SCHEMA_LANCEUR:
+        etat.update(
+            needs_repair=True,
+            reason="schema",
+            message=(
+                "Le cache du lanceur date d'un ancien schéma : il faut le "
+                "recharger depuis le canal installé."
+            ),
+        )
+        return etat
+    if manquants:
+        etat.update(
+            needs_repair=True,
+            reason="incomplet",
+            message=(
+                "Le cache du lanceur est incomplet : il manque "
+                + ", ".join(manquants)
+                + "."
+            ),
+        )
+        return etat
+
+    brut = str(donnees.get("raw_base") or "")
+    canal = str(donnees.get("channel") or "").strip().lower()
+    if canal not in ("beta", "stable"):
+        if brut.rstrip("/").endswith("/beta"):
+            canal = "beta"
+        elif brut.rstrip("/").endswith("/main"):
+            canal = "stable"
+        else:
+            canal = ""
+    version = str(donnees.get("version") or "").strip()
+    index = base / modes.FICHIER_INDEX_WEB
+    if index.is_file():
+        try:
+            texte = index.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            texte = ""
+        trouve = re.search(r"interface\s+v(\d+\.\d+)", texte)
+        if trouve and not version:
+            version = trouve.group(1)
+        empreinte = str(donnees.get("interface_sha256") or "").strip().lower()
+        if empreinte:
+            try:
+                reelle = hashlib.sha256(index.read_bytes()).hexdigest()
+            except OSError:
+                reelle = ""
+            if reelle and reelle != empreinte:
+                etat.update(
+                    channel=canal,
+                    version=version,
+                    matches_channel=canal == attendu,
+                    needs_repair=True,
+                    reason="empreinte",
+                    message="Le cache du lanceur ne correspond plus à son empreinte.",
+                )
+                return etat
+
+    etat.update(channel=canal, version=version, matches_channel=canal == attendu)
+    if canal != attendu:
+        source = nom_canal_lanceur(canal) if canal in ("beta", "stable") else "inconnu"
+        etat.update(
+            needs_repair=True,
+            reason="canal",
+            message=(
+                f"Le cache du lanceur vient du canal {source} au lieu du canal "
+                f"{nom_canal_lanceur(attendu)}."
+            ),
+        )
+    return etat
 # Delais des actions du helper (secondes) : backup/install/update sont longs.
 HELPER_TIMEOUTS = {
     "prepare-host": 900,
@@ -487,6 +803,17 @@ HELPER_TIMEOUTS = {
     "drill": 1800,
     "repair-env": 300,
     "check-data-safety": 300,
+    "keycloak-install": 900,
+    "keycloak-reinstall": 900,
+    "keycloak-update": 900,
+    "keycloak-repair": 600,
+    "keycloak-console-password": 120,
+    "keycloak-console-reset-password": 300,
+    "keycloak-restore": 900,
+    "keycloak-backup": 600,
+    "keycloak-start": 300,
+    "keycloak-stop": 180,
+    "keycloak-app-env": 120,
 }
 HELPER_TIMEOUT_DEFAUT = 180
 
@@ -498,6 +825,21 @@ HELPER_CAPACITES_RECENTES = {
     "quarantine": "la mise de côté des snapshots invalides",
     "verify": "la vérification des snapshots",
     "drill": "le test de restauration",
+    "keycloak-status": "l'état de Keycloak",
+    "keycloak-install": "l'installation de Keycloak",
+    "keycloak-reinstall": "la réinstallation de Keycloak",
+    "keycloak-start": "le démarrage de Keycloak",
+    "keycloak-stop": "l'arrêt de Keycloak",
+    "keycloak-repair": "la réparation de Keycloak",
+    "keycloak-reset-password": "le mot de passe du compte partagé Keycloak",
+    "keycloak-console-password": "le mot de passe de la console Keycloak",
+    "keycloak-console-reset-password": "la réinitialisation du mot de passe de la console Keycloak",
+    "keycloak-backup": "la sauvegarde de Keycloak",
+    "keycloak-restore": "la restauration de Keycloak",
+    "keycloak-update": "la mise à jour de Keycloak",
+    "keycloak-logs": "le journal de Keycloak",
+    "keycloak-external": "la bascule vers un Keycloak existant",
+    "keycloak-app-env": "le branchement des applications sur Keycloak",
 }
 
 # Signatures d'une copie distante plus ancienne que le GUI. Elles ne doivent
@@ -512,13 +854,7 @@ SIGNATURES_HELPER_ANCIEN = (
 
 # Panneau « Espace & maintenance » : noms de conteneurs fixes (aucune entree
 # utilisateur n'atteint la commande Docker) et profondeur de lecture.
-MAINTENANCE_APPS = {
-    "FabHome": "fabhome",
-    "Fabtrack": "fabtrack",
-    "PretGo": "pretgo",
-    "FabBoard": "fabboard",
-    "FabInventory": "fabinventory",
-}
+MAINTENANCE_APPS = {app["label"]: app["id"] for app in modes.APPS}
 # « Timers » est un onglet de « Journaux recents », pas un depot d'application.
 MAINTENANCE_TIMER_ALIASES = {"timer", "timers", "timer(s)"}
 MAINTENANCE_LOG_LINES = 60
@@ -528,15 +864,19 @@ MAINTENANCE_TIMEOUT = 30
 # n'est pas toujours /var/run/docker.sock : Docker snap ecoute
 # /run/snap.docker/docker.sock. Sans ce prefixe, une simple lecture affiche
 # « failed to connect to the docker API at unix:///var/run/docker.sock ».
+_SOCKET_DOCKER_SNAP = modes.SOCKETS_DOCKER[0]
 DOCKER_DISTANT = (
-    'if [ -z "${DOCKER_HOST:-}" ] && [ -S /run/snap.docker/docker.sock ]; then '
-    "export DOCKER_HOST=unix:///run/snap.docker/docker.sock; "
+    f'if [ -z "${{DOCKER_HOST:-}}" ] && [ -S {_SOCKET_DOCKER_SNAP.removeprefix("unix://")} ]; then '
+    f"export DOCKER_HOST={_SOCKET_DOCKER_SNAP}; "
     "fi; "
 )
-PRETGO_APP_NAME = "PretGo"
-DEFAULT_MONOREPO_URL = "https://github.com/fablabloritz-coder/Fablab-Suite.git"
+PRETGO_APP_NAME = modes.APP_LABELS["pretgo"]
+SUITE_ADMIN_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+SUITE_ADMIN_MIN_PASSWORD = 6
+SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
+DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
-BETA_SCRIPT_NAME = "fabsuite_beta.sh"
+BETA_SCRIPT_NAME = modes.SCRIPT_BETA
 BETA_PREPARE_TIMEOUT = 900
 BETA_INSTALL_TIMEOUT = 1800
 BETA_STOP_TIMEOUT = 300
@@ -661,8 +1001,8 @@ def _premiere_majuscule(texte):
 # schtasks et par la lecture d'etat). Heure proposee : debut d'apres-midi, un
 # moment ou le poste de l'AED est generalement allume.
 OFFSITE_TACHE_NOM = "FabSuite - copie hors-site"
-OFFSITE_HEURE_DEFAUT = "12:30"
-LOCAL_WORKSPACE_ENV = "FABSUITE_LOCAL_WORKSPACE"
+OFFSITE_HEURE_DEFAUT = modes.HEURE_COPIE_HORS_SITE_DEFAUT
+LOCAL_WORKSPACE_ENV = modes.ENV_LOCAL_WORKSPACE
 
 # Identite du serveur (hote, utilisateur, port, methode et chemin de cle)
 # enregistree dans la configuration locale : le premier ecran ne revient pas
@@ -952,7 +1292,7 @@ class FabSuiteBackend:
             "repo_url": DEFAULT_MONOREPO_URL,
             "sudo_password": "",
             "run_mode": "ssh",
-            "logs_app": "Fabtrack",
+            "logs_app": modes.APP_JOURNAUX_DEFAUT,
             "dir_root": "~",
             "dir_depth": "3",
             "advanced": False,
@@ -975,10 +1315,10 @@ class FabSuiteBackend:
             # Le lanceur Windows dit quelle interface il execute vraiment :
             # cache telecharge ou copie locale, et quelle version. Ces valeurs
             # ne sont pas enregistrees dans les preferences du poste.
-            etat["launch_channel"] = os.environ.get("FABSUITE_LAUNCH_CHANNEL", "").strip()
-            etat["launch_source"] = os.environ.get("FABSUITE_LAUNCH_SOURCE", "").strip()
-            etat["launch_version"] = os.environ.get("FABSUITE_LAUNCH_VERSION", "").strip()
-            etat["launch_local_ignored"] = os.environ.get("FABSUITE_LAUNCH_LOCAL_IGNORED", "").strip()
+            etat["launch_channel"] = os.environ.get(modes.ENV_LAUNCH_CHANNEL, "").strip()
+            etat["launch_source"] = os.environ.get(modes.ENV_LAUNCH_SOURCE, "").strip()
+            etat["launch_version"] = os.environ.get(modes.ENV_LAUNCH_VERSION, "").strip()
+            etat["launch_local_ignored"] = os.environ.get(modes.ENV_LAUNCH_LOCAL_IGNORED, "").strip()
             return etat
 
         @eel.expose
@@ -1062,12 +1402,16 @@ class FabSuiteBackend:
             self.action_update()
 
         @eel.expose
-        def simple_plan():
-            return self.simple_plan()
+        def simple_plan(canal=None):
+            return self.simple_plan(canal)
 
         @eel.expose
-        def simple_install_update(exposition, connexion):
-            return self.simple_install_update(exposition, connexion)
+        def simple_install_update(exposition, connexion, canal=None, domaine=""):
+            return self.simple_install_update(exposition, connexion, canal, domaine)
+
+        @eel.expose
+        def simple_switch(canal):
+            return self.simple_switch(canal)
 
         @eel.expose
         def simple_open_url(url):
@@ -1088,6 +1432,18 @@ class FabSuiteBackend:
         @eel.expose
         def create_desktop_shortcut():
             return self.create_desktop_shortcut()
+
+        @eel.expose
+        def launcher_channel_status():
+            return self.launcher_channel_status()
+
+        @eel.expose
+        def repair_launcher_cache():
+            return self.repair_launcher_cache()
+
+        @eel.expose
+        def repair_launcher_helper():
+            return self.repair_launcher_helper()
 
         @eel.expose
         def action_install_beta(depuis_main=False):
@@ -1212,7 +1568,7 @@ class FabSuiteBackend:
             self.action_cleanup_delete(ids)
 
         @eel.expose
-        def maintenance_logs(app="Fabtrack", tab="apps"):
+        def maintenance_logs(app=modes.APP_JOURNAUX_DEFAUT, tab="apps"):
             return self.maintenance_logs(app, tab)
 
         @eel.expose
@@ -1296,8 +1652,16 @@ class FabSuiteBackend:
             return self.suite_admin_state()
 
         @eel.expose
-        def suite_admin_reset():
-            return self.suite_admin_reset()
+        def suite_admin_reset(username="", password="", password_confirm=""):
+            return self.suite_admin_reset(username, password, password_confirm)
+
+        @eel.expose
+        def keycloak_state():
+            return self.keycloak_state()
+
+        @eel.expose
+        def keycloak_action(action, params=None):
+            return self.keycloak_action(action, params)
 
         @eel.expose
         def action_health_restart_container(name):
@@ -1525,7 +1889,9 @@ class FabSuiteBackend:
         self.state["repo_url"] = saved_repo_url
         run_mode = str(data.get("run_mode", "ssh")).strip().lower()
         self.state["run_mode"] = "local" if run_mode == "local" else "ssh"
-        self.state["logs_app"] = data.get("logs_app", "Fabtrack")
+        self.state["logs_app"] = data.get(
+            "logs_app", modes.APP_JOURNAUX_DEFAUT
+        )
         self.state["dir_root"] = data.get("dir_root", "~")
         self.state["dir_depth"] = str(data.get("dir_depth", "3"))
         advanced_raw = data.get("advanced", False)
@@ -1561,7 +1927,9 @@ class FabSuiteBackend:
             "remote_dir": self.state.get("remote_dir", DEFAULT_REMOTE_DIR).strip(),
             "git_repo_url": self.state.get("repo_url", DEFAULT_MONOREPO_URL).strip(),
             "run_mode": self.state.get("run_mode", "ssh").strip(),
-            "logs_app": self.state.get("logs_app", "Fabtrack").strip(),
+            "logs_app": self.state.get(
+                "logs_app", modes.APP_JOURNAUX_DEFAUT
+            ).strip(),
             "dir_root": self.state.get("dir_root", "~").strip(),
             "dir_depth": self.state.get("dir_depth", "3").strip(),
             "advanced": bool(self.state.get("advanced", False)),
@@ -1590,7 +1958,7 @@ class FabSuiteBackend:
         Ne cree jamais de cle : un oubli ne doit pas fabriquer de fichier.
         """
         try:
-            privee = self._dossier_cle_locale() / "fabsuite_ed25519"
+            privee = self._dossier_cle_locale() / CLE_SSH_NOM
             return str(privee) if privee.is_file() else ""
         except Exception:
             return ""
@@ -1623,8 +1991,8 @@ class FabSuiteBackend:
         """Retire du serveur la cle du poste. Retourne (fait, message)."""
         try:
             dossier = self._dossier_cle_locale()
-            privee = dossier / "fabsuite_ed25519"
-            publique = dossier / "fabsuite_ed25519.pub"
+            privee = dossier / CLE_SSH_NOM
+            publique = dossier / CLE_SSH_PUB_NOM
             if publique.is_file():
                 ligne = publique.read_text(encoding="utf-8").strip()
             elif privee.is_file():
@@ -1997,8 +2365,8 @@ class FabSuiteBackend:
 
         dossier = self._dossier_cle_locale()
         dossier.mkdir(mode=0o700, parents=True, exist_ok=True)
-        privee = dossier / "fabsuite_ed25519"
-        publique = dossier / "fabsuite_ed25519.pub"
+        privee = dossier / CLE_SSH_NOM
+        publique = dossier / CLE_SSH_PUB_NOM
         if privee.exists():
             if publique.exists():
                 ligne = publique.read_text(encoding="utf-8").strip()
@@ -2406,12 +2774,15 @@ class FabSuiteBackend:
         # Une session fermee ne garde pas le mot de passe du compte : il ne
         # servira pas a sudo apres une reconnexion par cle.
         self._session_account_password = ""
-        self._set_connection_status("Non connecte")
-        self._refresh_actions_state()
-        self._set_dir_rows([])
-        self._set_scan_info("Aucun scan effectue")
-        if not silent:
-            self._log("Disconnected")
+        # Pendant la fermeture de la fenetre, le websocket Eel est deja parti :
+        # un appel JS bloquerait le processus jusqu'au delai d'attente.
+        if not self._closing:
+            self._set_connection_status("Non connecte")
+            self._refresh_actions_state()
+            self._set_dir_rows([])
+            self._set_scan_info("Aucun scan effectue")
+            if not silent:
+                self._log("Disconnected")
 
     # ─── Remote command execution ───
 
@@ -2705,13 +3076,13 @@ class FabSuiteBackend:
 
         cmd_parts = [
             f"cd {shlex.quote(remote_dir)}",
-            "chmod +x ./fabsuite-ubuntu.sh",
+            f"chmod +x ./{modes.SCRIPT_HELPER}",
         ]
 
         arguments = helper_arguments(
             action, app_name=app_name, extra_args=extra_args
         )
-        helper_call = "./fabsuite-ubuntu.sh " + " ".join(
+        helper_call = f"./{modes.SCRIPT_HELPER} " + " ".join(
             shlex.quote(argument) for argument in arguments
         )
 
@@ -2752,8 +3123,9 @@ class FabSuiteBackend:
     def _registration_host_for_server(self):
         host = ""
         try:
-            if self.client is not None:
-                transport = self.client.get_transport()
+            client = getattr(self, "client", None)
+            if client is not None:
+                transport = client.get_transport()
                 if transport is not None:
                     peer = transport.getpeername()
                     if peer and len(peer) >= 1:
@@ -2761,7 +3133,8 @@ class FabSuiteBackend:
         except Exception:
             host = ""
         if not host:
-            host = self.state.get("host", "").strip()
+            etat = getattr(self, "state", {}) or {}
+            host = str(etat.get("host", "") or "").strip()
         return host
 
     def _is_local_mode(self):
@@ -2771,9 +3144,9 @@ class FabSuiteBackend:
         """Checks if a path looks like the FabSuite monorepo root for local compose mode."""
         if not path or not path.is_dir():
             return False
-        if not (path / "docker-compose.yml").is_file():
+        if not (path / modes.FICHIER_COMPOSE).is_file():
             return False
-        required_dirs = ("FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory")
+        required_dirs = tuple(modes.APP_DOSSIERS.values())
         return all((path / d).is_dir() for d in required_dirs)
 
     def _resolve_local_workspace(self) -> str:
@@ -2795,11 +3168,13 @@ class FabSuiteBackend:
 
         local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
         if local_appdata:
-            candidates.append(Path(local_appdata) / "FabSuite" / "workspace")
+            candidates.append(
+                Path(local_appdata) / modes.DOSSIER_CACHE_LANCEUR / "workspace"
+            )
 
         home = Path.home()
         candidates.extend([
-            home / "fablab-suite",
+            home / modes.DOSSIER_STABLE_NOM,
             home / "Fablab-Suite",
             home / "FabLab-Suite",
         ])
@@ -2816,8 +3191,8 @@ class FabSuiteBackend:
                 return resolved
 
         raise RuntimeError(
-            "Mode local indisponible: workspace FabSuite introuvable (docker-compose.yml + apps). "
-            "Relance le lanceur depuis un dossier du monorepo ou définis FABSUITE_LOCAL_WORKSPACE vers la racine du repo."
+            f"Mode local indisponible: workspace FabSuite introuvable ({modes.FICHIER_COMPOSE} + apps). "
+            f"Relance le lanceur depuis un dossier du monorepo ou définis {LOCAL_WORKSPACE_ENV} vers la racine du repo."
         )
 
     def _ensure_local_docker_ready(self):
@@ -2849,7 +3224,7 @@ class FabSuiteBackend:
 
     def _cleanup_local_name_conflicts(self):
         """Remove legacy fixed-name containers that would block local compose up."""
-        target_names = ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
+        target_names = list(modes.APP_IDS)
         proc = subprocess.run(
             ["docker", "ps", "-a", "--format", "{{.Names}}"],
             text=True,
@@ -3003,11 +3378,17 @@ class FabSuiteBackend:
         try:
             self._ensure_remote_helper_ready()
 
+            logs_app_brut = (
+                self.state.get(
+                    "logs_app", modes.APP_JOURNAUX_DEFAUT
+                ).strip()
+                or modes.APP_JOURNAUX_DEFAUT
+            )
             ctx = WorkflowContext(
                 mode=DeploymentMode.SSH,
                 remote_dir=self._resolve_remote_dir(),
-                helper_script="fabsuite-ubuntu.sh",
-                logs_app=(self.state.get("logs_app", "Fabtrack").strip() or "Fabtrack"),
+                helper_script=modes.SCRIPT_HELPER,
+                logs_app=modes.dossier_app(logs_app_brut) or logs_app_brut,
             )
             prefix = self._core_env_prefix()
             if extra_env:
@@ -3083,11 +3464,17 @@ class FabSuiteBackend:
             pass
 
     def _installer_local_files(self):
+        # Liste explicite du paquet envoye au serveur : le test de cache
+        # (test_launcher_cache_modules) et run_fabsuite_ssh.ps1 la lisent
+        # comme manifeste ; les noms doivent y rester litteraux.
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
+            self._resolve_local_installer_file("fabsuite_modes.py"),
+            self._resolve_local_installer_file("fabsuite_adresses.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
+            self._resolve_local_installer_file("fabsuite_demarrage.py"),
             self._resolve_local_installer_file("fabsuite-ubuntu.env.example"),
             self._resolve_local_installer_file("INSTALL_UBUNTU.md"),
         ]
@@ -3095,7 +3482,7 @@ class FabSuiteBackend:
     def _local_file_manquant_message(self, fichier):
         return (
             f"Fichier local manquant: {fichier}. "
-            "Le paquet du GUI est incomplet : relance run_fabsuite_ssh.ps1 -Update "
+            f"Le paquet du GUI est incomplet : relance {modes.SCRIPT_LANCEUR} -Update "
             "pour recharger les fichiers installateur, puis réessaie depuis le GUI."
         )
 
@@ -3126,7 +3513,7 @@ class FabSuiteBackend:
 
     def _chmod_helper_executable(self, remote_dir):
         """Rend le helper exécutable et vérifie le droit effectivement posé."""
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
         commande = (
             f"chmod +x {shlex.quote(helper)} && "
             f"test -x {shlex.quote(helper)}"
@@ -3165,7 +3552,7 @@ class FabSuiteBackend:
                 f"({version_distante} > {version_locale}) : "
                 "copie locale non envoyee."
             )
-            files = [f for f in files if f.name != "fabsuite-ubuntu.sh"]
+            files = [f for f in files if f.name != modes.SCRIPT_HELPER]
             if not files:
                 return
 
@@ -3193,7 +3580,11 @@ class FabSuiteBackend:
         )
         self._exec_remote_simple(normalize_cmd)
         self._chmod_helper_executable(remote_dir)
-        for module_name in ("suite_backup.py", "suite_entretien.py", "fabsuite_tls.py"):
+        for module_name in (
+            modes.SCRIPT_BACKUP,
+            modes.SCRIPT_ENTRETIEN,
+            modes.SCRIPT_TLS,
+        ):
             module_path = f"{remote_dir}/{module_name}"
             self._exec_remote_simple(
                 f"chmod 0644 {shlex.quote(module_path)} && "
@@ -3234,27 +3625,32 @@ class FabSuiteBackend:
     def _upload_backup_module(self, remote_dir, remote_path=None):
         """Envoie le module de sauvegarde, au dossier des scripts par defaut."""
         self._upload_module(
-            "suite_backup.py",
-            remote_path or f"{remote_dir}/suite_backup.py",
+            modes.SCRIPT_BACKUP,
+            remote_path or f"{remote_dir}/{modes.SCRIPT_BACKUP}",
             "Module de sauvegarde",
         )
 
     def _upload_admin_module(self, remote_path):
         """Envoie suite_admin.py a l'emplacement exact utilise par le helper."""
-        self._upload_module("suite_admin.py", remote_path, "Module compte admin")
+        self._upload_module(modes.SCRIPT_ADMIN, remote_path, "Module compte admin")
 
-    def _upload_helper_script_only(self, remote_dir, force_module=False):
+    def _upload_helper_script_only(self, remote_dir, force_module=False, helper_path=None):
         """Envoie le helper courant, et le module de sauvegarde si demande.
 
         `force_module=True` sert aux actions recentes : un helper a jour ne
         suffit pas si le `suite_backup.py` distant ignore encore la commande.
+        `helper_path` permet d'envoyer le helper du canal installe.
         """
-        helper = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
+        helper = (
+            Path(helper_path)
+            if helper_path
+            else self._resolve_local_installer_file(modes.SCRIPT_HELPER)
+        )
         if not helper.exists():
             raise RuntimeError(self._local_file_manquant_message(helper))
 
         self._exec_remote_simple(f"mkdir -p {shlex.quote(remote_dir)}")
-        remote_path = remote_dir + "/fabsuite-ubuntu.sh"
+        remote_path = remote_dir + "/" + modes.SCRIPT_HELPER
         sftp = self._open_sftp()
         try:
             self._log(f"Sync helper -> {remote_path}")
@@ -3280,18 +3676,20 @@ class FabSuiteBackend:
 
     def _enforce_remote_apps_list(self, remote_dir):
         """Force APPS to include FabInventory in remote env file for backward compatibility."""
-        env_path = remote_dir + "/fabsuite-ubuntu.env"
+        env_path = remote_dir + "/" + modes.FICHIER_ENV
+        apps_liste = " ".join(app["dossier"] for app in modes.APPS)
+        dernier_app = modes.APP_DOSSIERS[modes.APP_IDS[-1]]
         cmd = f"""
 if [ -f {shlex.quote(env_path)} ]; then
   if grep -q '^APPS=' {shlex.quote(env_path)}; then
-    if grep -q '^APPS=.*FabInventory' {shlex.quote(env_path)}; then
+    if grep -q '^APPS=.*{dernier_app}' {shlex.quote(env_path)}; then
       echo '__APPS_OK__'
     else
-      sed -i 's#^APPS=.*#APPS="FabHome Fabtrack PretGo FabBoard FabInventory"#' {shlex.quote(env_path)}
+      sed -i 's#^APPS=.*#APPS="{apps_liste}"#' {shlex.quote(env_path)}
       echo '__APPS_PATCHED__'
     fi
   else
-    printf '\nAPPS="FabHome Fabtrack PretGo FabBoard FabInventory"\n' >> {shlex.quote(env_path)}
+    printf '\nAPPS="{apps_liste}"\n' >> {shlex.quote(env_path)}
     echo '__APPS_ADDED__'
   fi
 else
@@ -3300,9 +3698,13 @@ fi
 """
         out = self._exec_remote_simple(cmd).strip()
         if "__APPS_PATCHED__" in out:
-            self._log("Compat: APPS distant corrigé pour inclure FabInventory")
+            self._log(
+                f"Compat: APPS distant corrigé pour inclure {dernier_app}"
+            )
         elif "__APPS_ADDED__" in out:
-            self._log("Compat: APPS ajouté dans l'env distant avec FabInventory")
+            self._log(
+                f"Compat: APPS ajouté dans l'env distant avec {dernier_app}"
+            )
         elif "__APPS_ENV_MISSING__" in out:
             self._log("Compat: env distant absent (normal avant première install)")
 
@@ -3346,20 +3748,20 @@ fi
         exactement la meme regle que `resolve_suite_backup_module`, sinon le
         GUI refuse un backup que le timer sait deja faire.
         """
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
-        module_script = f"{remote_dir}/suite_backup.py"
-        env_file = f"{remote_dir}/fabsuite-ubuntu.env"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
+        module_script = f"{remote_dir}/{modes.SCRIPT_BACKUP}"
+        env_file = f"{remote_dir}/{modes.FICHIER_ENV}"
         commande = f"""set +e
 HELPER={shlex.quote(helper)}
 SCRIPTS_DIR={shlex.quote(remote_dir)}
 MODULE_SCRIPT={shlex.quote(module_script)}
 ENV_FILE={shlex.quote(env_file)}
-INSTALL_DIR="$HOME/fablab-suite"
+INSTALL_DIR="$HOME/{modes.DOSSIER_STABLE_NOM}"
 if [ -f "$ENV_FILE" ]; then
   . <(sed 's/\\r$//' "$ENV_FILE") >/dev/null 2>&1 || true
 fi
-INSTALL_DIR="${{INSTALL_DIR:-$HOME/fablab-suite}}"
-MODULE_INSTALL="$INSTALL_DIR/suite_backup.py"
+INSTALL_DIR="${{INSTALL_DIR:-$HOME/{modes.DOSSIER_STABLE_NOM}}}"
+MODULE_INSTALL="$INSTALL_DIR/{modes.SCRIPT_BACKUP}"
 
 helper_exists=0
 helper_exec=0
@@ -3449,12 +3851,17 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
 
     def _helper_unavailable_message(self, etat, remote_dir):
         """Cause exacte (fichier, dossier, droit) et action faisable au GUI."""
-        helper = etat.get("helper_path") or f"{remote_dir}/fabsuite-ubuntu.sh"
-        install_dir = etat.get("install_dir") or "$HOME/fablab-suite"
-        module_install = (
-            etat.get("module_install") or f"{install_dir}/suite_backup.py"
+        helper = etat.get("helper_path") or f"{remote_dir}/{modes.SCRIPT_HELPER}"
+        install_dir = (
+            etat.get("install_dir") or f"$HOME/{modes.DOSSIER_STABLE_NOM}"
         )
-        module_script = etat.get("module_script") or f"{remote_dir}/suite_backup.py"
+        module_install = (
+            etat.get("module_install")
+            or f"{install_dir}/{modes.SCRIPT_BACKUP}"
+        )
+        module_script = (
+            etat.get("module_script") or f"{remote_dir}/{modes.SCRIPT_BACKUP}"
+        )
         module_path = etat.get("module_path") or ""
         problemes = []
 
@@ -3511,6 +3918,26 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             + "\n".join(actions)
         )
 
+    def _ensure_remote_demarrage_module(self, remote_dir):
+        """Envoie fabsuite_demarrage.py s'il manque sur le serveur."""
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._upload_module(
+            modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
+        )
+        return module
+
     def _ensure_remote_backup_module(self, remote_dir):
         """Envoie suite_backup.py s'il manque, ou repare une copie illisible."""
         etat = self._remote_helper_state(remote_dir)
@@ -3523,7 +3950,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             self._upload_backup_module(remote_dir, module_path)
             return module_path
         self._upload_backup_module(remote_dir)
-        return f"{remote_dir}/suite_backup.py"
+        return f"{remote_dir}/{modes.SCRIPT_BACKUP}"
 
     def _ensure_remote_admin_module(self, remote_dir):
         """Remplace le suite_admin.py du serveur s'il ne connait pas --data-dirs.
@@ -3538,10 +3965,12 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         install_dir = str(etat.get("install_dir") or "")
         module_install = str(etat.get("module_install") or "")
         if "/" in module_install:
-            install_admin = module_install.rsplit("/", 1)[0] + "/suite_admin.py"
+            install_admin = (
+                module_install.rsplit("/", 1)[0] + "/" + modes.SCRIPT_ADMIN
+            )
         else:
-            install_admin = f"{install_dir}/suite_admin.py"
-        script_admin = f"{remote_dir}/suite_admin.py"
+            install_admin = f"{install_dir}/{modes.SCRIPT_ADMIN}"
+        script_admin = f"{remote_dir}/{modes.SCRIPT_ADMIN}"
 
         sonde = f"""set +e
 A={shlex.quote(install_admin)}
@@ -3549,7 +3978,7 @@ B={shlex.quote(script_admin)}
 chemin=""
 if [ -f "$A" ]; then chemin="$A"; elif [ -f "$B" ]; then chemin="$B"; fi
 printf 'chemin=%s\\n' "$chemin"
-if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null; then
+if [ -n "$chemin" ] && grep -q -- '--data-dirs' "$chemin" 2>/dev/null && grep -q '{SUITE_ADMIN_API_MARKER}' "$chemin" 2>/dev/null; then
   echo admin_ok=1
 else
   echo admin_ok=0
@@ -3591,12 +4020,52 @@ fi
             version_helper,
         )
 
-    def _local_helper_version(self):
-        """Version du helper livre avec cette version du GUI."""
+    def _ensure_beta_admin_module(self, remote_dir):
+        """Envoie suite_admin.py au dossier du helper pour le canal beta.
+
+        Le helper beta prefere la copie du dossier des scripts si elle porte
+        la version compte de secours. Retourne `(note, chemin_distant)`.
+        """
+        script_admin = f"{remote_dir}/{modes.SCRIPT_ADMIN}"
+        sonde = f"""set +e
+B={shlex.quote(script_admin)}
+if [ -f "$B" ] && grep -q '{SUITE_ADMIN_API_MARKER}' "$B" 2>/dev/null; then
+  echo admin_ok=1
+else
+  echo admin_ok=0
+fi
+"""
+        _code, sortie = self._exec_remote_capture(
+            sonde, timeout_sec=30, log_output=False
+        )
+        if any(
+            ligne.strip() == "admin_ok=1"
+            for ligne in (sortie or "").splitlines()
+        ):
+            return "", script_admin
         try:
-            chemin = self._resolve_local_installer_file("fabsuite-ubuntu.sh")
-        except Exception:
-            return ""
+            self._upload_admin_module(script_admin)
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            return (
+                "suite_admin.py beta n'a pas pu être mis à jour "
+                f"({script_admin}) : {exc}",
+                script_admin,
+            )
+        self._log(
+            "suite_admin.py beta absent ou plus ancien : "
+            f"version à jour envoyée vers {script_admin} avant l'appel."
+        )
+        return (
+            "Le centre de contrôle a mis à jour suite_admin.py beta "
+            f"({script_admin}) avant l'appel.",
+            script_admin,
+        )
+
+    @staticmethod
+    def _version_helper_fichier(chemin):
+        """Version lue dans un fichier `fabsuite-ubuntu.sh`, ou vide."""
         if not chemin:
             return ""
         try:
@@ -3605,6 +4074,53 @@ fi
             return ""
         trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
         return trouve.group(1) if trouve else ""
+
+    def _local_helper_version(self):
+        """Version du helper livre avec cette version du GUI."""
+        try:
+            chemin = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
+        except Exception:
+            return ""
+        return self._version_helper_fichier(chemin)
+
+    def _helper_attendu_pour_canal(self, canal):
+        """Version du helper du canal installe et fichier local a envoyer.
+
+        1. Copie saine du cache local pour ce canal (ecrite par le lanceur).
+        2. Copie du depot du canal sur le serveur (`fablab-suite-beta` ou
+           `fablab-suite`) : c'est le helper livre avec l'installation.
+        3. Repli : helper livre avec le GUI courant.
+        """
+        dossier_cache = self._cache_gui_dossier()
+        etat_cache = analyser_cache_lanceur(dossier_cache, canal)
+        if etat_cache.get("matches_channel") and not etat_cache.get("needs_repair"):
+            chemin_cache = dossier_cache / modes.SCRIPT_HELPER
+            version_cache = self._version_helper_fichier(chemin_cache)
+            if version_cache:
+                return version_cache, chemin_cache
+        try:
+            if not self._is_local_mode():
+                self._require_connection()
+                racine = str(getattr(self, "remote_home", "") or "").rstrip("/")
+                if not racine:
+                    racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+                if racine:
+                    dossier = (
+                        f"{racine}/{modes.DOSSIER_BETA_NOM}"
+                        if canal == "beta"
+                        else f"{racine}/{modes.DOSSIER_STABLE_NOM}"
+                    )
+                    etat_canal = self._remote_helper_state(dossier)
+                    version_canal = str(etat_canal.get("helper_version") or "")
+                    if version_canal:
+                        return version_canal, None
+        except Exception:
+            pass
+        try:
+            chemin_local = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
+        except Exception:
+            return "", ""
+        return self._version_helper_fichier(chemin_local), chemin_local
 
     @staticmethod
     def _helper_version_obsolete(distante, locale):
@@ -3691,6 +4207,13 @@ fi
             raise
         except Exception as exc:
             self._log(f"Compat APPS ignoree (env non modifiable): {exc}")
+
+        try:
+            self._ensure_remote_demarrage_module(remote_dir)
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            self._log(f"Contrôle de démarrage non envoyé : {exc}")
 
         etat = self._remote_helper_state(remote_dir)
         if not self._helper_state_ready(etat):
@@ -3943,7 +4466,7 @@ find "$ROOT" -maxdepth {depth} -type d \
 
 while IFS= read -r compose_file; do
   dirname "$compose_file"
-done < <(find "$ROOT" -maxdepth {depth} -type f -name 'docker-compose.yml' -print 2>/dev/null) >> "$tmp_file"
+done < <(find "$ROOT" -maxdepth {depth} -type f -name '{modes.FICHIER_COMPOSE}' -print 2>/dev/null) >> "$tmp_file"
 
 sort -u "$tmp_file" | while IFS= read -r d; do
   [ -n "$d" ] || continue
@@ -4083,7 +4606,7 @@ if [ ! -d "$target" ]; then
   echo "Dossier introuvable: $target"
   exit 1
 fi
-backup_dir="$HOME/backup-fabsuite/manual"
+backup_dir="$HOME/{modes.DOSSIER_BACKUP_HORS_SITE}/manual"
 mkdir -p "$backup_dir"
 base=$(basename "$target")
 parent=$(dirname "$target")
@@ -4403,15 +4926,19 @@ exit 0
 
     # ─── Mode simple : mise en route en un seul geste ───
 
-    SIMPLE_EXPOSITIONS = ("local-only", "local", "https-local", "domaine")
+    SIMPLE_EXPOSITIONS = modes.EXPOSITIONS
 
     # Nom affiche, sous-domaine, cle de port, port HTTP par defaut, port TLS.
-    SIMPLE_APPS = (
-        ("FabHome", "fabhome", "FABHOME_PORT", "3001", "3443"),
-        ("Fabtrack", "fabtrack", "FABTRACK_PORT", "5555", "3444"),
-        ("PretGo", "pretgo", "PRETGO_PORT", "5000", "3445"),
-        ("FabBoard", "fabboard", "FABBOARD_PORT", "5580", "3446"),
-        ("FabInventory", "fabinventory", "FABINVENTORY_PORT", "5590", "3447"),
+    # Source unique : fabsuite_modes.APPS.
+    SIMPLE_APPS = tuple(
+        (
+            app["label"],
+            app["sous_domaine"],
+            app["port_key"],
+            str(app["port"]),
+            str(app["tls_port"]),
+        )
+        for app in modes.APPS
     )
 
     @staticmethod
@@ -4429,17 +4956,23 @@ exit 0
             pass
 
     @staticmethod
-    def _simple_done(ok, titre, message, action=""):
-        """Resultat final, en une phrase et une action. Jamais un code brut."""
+    def _simple_done(ok, titre, message, action="", compte=None):
+        """Resultat final, en une phrase et une action. Jamais un code brut.
+
+        `compte` porte le premier compte utilisable, et son mot de passe
+        uniquement quand il vient d'etre cree (affiche une seule fois, jamais
+        journalise).
+        """
+        charge = {
+            "ok": bool(ok),
+            "titre": titre,
+            "message": message,
+            "action": action,
+        }
+        if isinstance(compte, dict) and compte:
+            charge["compte"] = compte
         try:
-            eel.simple_done(
-                {
-                    "ok": bool(ok),
-                    "titre": titre,
-                    "message": message,
-                    "action": action,
-                }
-            )()
+            eel.simple_done(charge)()
         except Exception:
             pass
 
@@ -4447,13 +4980,35 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if "adresse locale" in texte or modes.ENV_LOCAL_IP.lower() in texte:
+            return (
+                "L'adresse locale du serveur n'a pas pu être déterminée.",
+                "Vérifie la connexion au serveur, ou règle une adresse IP locale "
+                "dans l'interface avancée, puis réessaie.",
+            )
         if isinstance(exc, SudoMotDePasseRefuse):
             return (
                 str(exc),
                 "Saisis le mot de passe administrateur dans le champ « Sudo » de "
                 "la section Avancé, puis réessaie.",
             )
-        if isinstance(exc, (NonConnecte, ConnexionSSHPerdue)) or "connexion" in texte:
+        if (
+            "service de connexion" in texte
+            or "premier compte" in texte
+            or "compte administrateur" in texte
+        ):
+            return (
+                str(exc),
+                "Le compte admin local reste l'issue de secours : il permet "
+                "toujours de se connecter. Pour réessayer, ouvre l'interface "
+                "avancée, vue Connexion, vérifie l'état du service puis "
+                "relance « Installer et préparer la connexion ».",
+            )
+        if (
+            isinstance(exc, (NonConnecte, ConnexionSSHPerdue))
+            or "connexion au serveur" in texte
+            or "connexion ssh" in texte
+        ):
             return (
                 "La connexion au serveur a été coupée.",
                 "Vérifie le réseau, reconnecte-toi, puis réessaie.",
@@ -4461,7 +5016,7 @@ exit 0
         if "fichier local manquant" in texte:
             return (
                 "Un fichier d'installation manque sur ce poste.",
-                "Relance run_fabsuite_ssh.ps1 -Update sur le poste, puis réessaie.",
+                f"Relance {modes.SCRIPT_LANCEUR} -Update sur le poste, puis réessaie.",
             )
         if (
             "verrou" in texte
@@ -4488,7 +5043,7 @@ exit 0
         ):
             return (
                 "Le disque du serveur est plein : l'écriture s'est arrêtée.",
-                "Libère de la place dans le mode avancé, onglet Nettoyage, "
+                "Libère de la place dans le mode avancé, vue Entretien, "
                 "puis clique sur « Revérifier ». Aucune donnée n'a été supprimée.",
             )
         if (
@@ -4516,7 +5071,7 @@ exit 0
         if "certificat" in texte or "caddy" in texte or "https local" in texte:
             return (
                 "Le certificat local n'a pas pu être installé.",
-                "Vérifie que les ports 3443 à 3447 sont libres, puis réessaie. "
+                f"Vérifie que les ports {modes.plage_ports_tls()} sont libres, puis réessaie. "
                 "Le mode avancé donne le journal de Caddy.",
             )
         if (
@@ -4534,25 +5089,16 @@ exit 0
             "Ouvre le journal pour voir la cause, corrige-la, puis réessaie.",
         )
 
-    def simple_addresses(self, env, exposition=None):
-        """Les cinq adresses reelles, selon le mode d'exposition."""
-        if exposition is None:
-            exposition, _ = deduce_exposition(env)
-        domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
-        hote = str(self.state.get("host") or "").strip() or "127.0.0.1"
-        lignes = []
-        for nom, sous_domaine, cle_port, port_defaut, port_tls in self.SIMPLE_APPS:
-            port = str(env.get(cle_port, "")).strip() or port_defaut
-            if exposition == "local-only":
-                url = f"http://127.0.0.1:{port}"
-            elif exposition == "domaine" and domaine:
-                url = f"https://{sous_domaine}.{domaine}"
-            elif exposition == "https-local":
-                url = f"https://{hote}:{port_tls}"
-            else:
-                url = f"http://{hote}:{port}"
-            lignes.append({"nom": nom, "url": url, "note": ""})
-        return lignes
+    def simple_addresses(self, env, exposition=None, version=None):
+        """Les cinq adresses reelles, calculees par ``fabsuite_modes``."""
+        hote = str(self.state.get("host") or "").strip() or modes.LOOPBACK
+        modele = modes.resoudre(
+            env or {},
+            version=version,
+            exposition=exposition,
+            hote_local=hote,
+        )
+        return modele["adresses"]
 
     @staticmethod
     def simple_open_url(url):
@@ -4708,15 +5254,105 @@ exit 0
         return home / "Desktop"
 
     def _raccourci_path(self):
-        return self._dossier_bureau() / "FabLab Suite.lnk"
+        return self._dossier_bureau() / modes.RACCOURCI_BUREAU_NOM
+
+    def _canal_raccourci(self):
+        """Canal que le raccourci du Bureau doit lancer.
+
+        La bêta quand elle est installée sur le serveur (dernier `beta_status`),
+        le stable sinon. Sans serveur, le canal du lanceur ou stable.
+        """
+        serveur = getattr(self, "_raccourci_canal_serveur", "")
+        if serveur in ("beta", "stable"):
+            return serveur
+        env = os.environ.get(modes.ENV_LAUNCH_CHANNEL, "").strip().lower()
+        if env == "beta":
+            return "beta"
+        return "stable"
+
+    def _cache_gui_dossier(self):
+        local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
+        base = Path(local_appdata) if local_appdata else Path.home() / "AppData" / "Local"
+        return base / modes.DOSSIER_CACHE_LANCEUR / modes.SOUS_DOSSIER_CACHE_GUI
+
+    @staticmethod
+    def _lire_raccourci_windows(chemin):
+        """Propriétés du `.lnk` lues par Windows ; None si illisible."""
+        if platform.system() != "Windows":
+            return None
+
+        def ps(valeur):
+            return "'" + str(valeur).replace("'", "''") + "'"
+
+        script = (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            f"$lnk = $ws.CreateShortcut({ps(str(chemin))})\n"
+            "[pscustomobject]@{TargetPath=$lnk.TargetPath; Arguments=$lnk.Arguments; "
+            "WorkingDirectory=$lnk.WorkingDirectory} | ConvertTo-Json -Compress\n"
+        )
+        try:
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    SHELL_COMMANDE,
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            if proc.returncode != 0:
+                return None
+            texte = (proc.stdout or "").strip()
+            if not texte:
+                return None
+            donnees = json.loads(texte)
+            if not isinstance(donnees, dict):
+                return None
+            return {
+                "TargetPath": str(donnees.get("TargetPath") or ""),
+                "Arguments": str(donnees.get("Arguments") or ""),
+                "WorkingDirectory": str(donnees.get("WorkingDirectory") or ""),
+            }
+        except Exception:
+            return None
 
     def desktop_shortcut_status(self):
         chemin = self._raccourci_path()
-        return {
+        canal = self._canal_raccourci()
+        existe = chemin.is_file()
+        etat = {
             "available": platform.system() == "Windows",
-            "exists": chemin.is_file(),
+            "exists": existe,
             "path": str(chemin),
+            "channel": canal,
+            "channel_label": nom_canal_lanceur(canal),
+            "expected_script": url_script_lanceur(canal),
+            "needs_repair": False,
+            "reasons": [],
+            "reason": "",
+            "message": "",
+            "repair_label": "Réparer le raccourci",
         }
+        if etat["available"] and existe:
+            try:
+                taille = chemin.stat().st_size
+            except OSError:
+                taille = 0
+            if taille <= 0:
+                etat["check_error"] = "Le raccourci n'a pas pu être lu."
+                return etat
+            proprietes = self._lire_raccourci_windows(chemin)
+            if proprietes is None:
+                etat["check_error"] = "Le raccourci n'a pas pu être lu."
+                return etat
+            analyse = analyser_raccourci_lanceur(proprietes, canal, str(Path.home()))
+            etat.update(analyse)
+        return etat
 
     @staticmethod
     def _icone_fabsuite_bytes():
@@ -4731,10 +5367,10 @@ exit 0
             base = Path(local_appdata)
         else:
             base = Path.home() / "AppData" / "Local"
-        return base / "FabLabSuite"
+        return base / modes.DOSSIER_ICONE_LOCAL
 
     def _icone_path(self):
-        return self._dossier_icone_local() / "fabsuite.ico"
+        return self._dossier_icone_local() / modes.ICONE_FABSUITE_NOM
 
     def _ecrire_icone_fabsuite(self):
         """Ecrit l'icone locale si elle manque ou differe ; rend son chemin.
@@ -4765,15 +5401,18 @@ exit 0
             return None
 
     @staticmethod
-    def _script_raccourci(chemin, icone=None):
-        """Script PowerShell qui cree ou met a jour le meme raccourci."""
-        url = (
-            "https://raw.githubusercontent.com/fablabloritz-coder/"
-            "Fablab-Suite/main/run_fabsuite_ssh.ps1"
-        )
+    def _script_raccourci(chemin, icone=None, canal="stable"):
+        """Script PowerShell qui cree ou met a jour le raccourci du canal."""
+        branche = branche_pour_canal(canal)
+        url = url_script_lanceur(canal)
+        option_branche = " -Branch beta" if branche == "beta" else ""
         arguments = (
             '-NoProfile -ExecutionPolicy Bypass -Command "& '
-            "([scriptblock]::Create((Invoke-RestMethod '" + url + "'))) -Update\""
+            "([scriptblock]::Create((Invoke-RestMethod '"
+            + url
+            + "')))"
+            + option_branche
+            + ' -Update"'
         )
 
         def ps(valeur):
@@ -4782,12 +5421,12 @@ exit 0
         if icone:
             emplacement_icone = ps(str(icone) + ",0")
         else:
-            emplacement_icone = "'powershell.exe,0'"
+            emplacement_icone = ps(SHELL_WINDOWS + ",0")
 
         return (
             "$ws = New-Object -ComObject WScript.Shell\n"
             f"$lnk = $ws.CreateShortcut({ps(chemin)})\n"
-            "$lnk.TargetPath = 'powershell.exe'\n"
+            f"$lnk.TargetPath = '{SHELL_WINDOWS}'\n"
             f"$lnk.Arguments = {ps(arguments)}\n"
             f"$lnk.WorkingDirectory = {ps(Path.home())}\n"
             "$lnk.Description = 'Ouvrir le centre de controle FabLab Suite'\n"
@@ -4804,13 +5443,14 @@ exit 0
             }
         chemin = self._raccourci_path()
         icone = self._ecrire_icone_fabsuite()
+        canal = self._canal_raccourci()
         try:
             chemin.parent.mkdir(parents=True, exist_ok=True)
-            script = self._script_raccourci(chemin, icone)
+            script = self._script_raccourci(chemin, icone, canal)
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-ExecutionPolicy",
                     "Bypass",
@@ -4833,7 +5473,232 @@ exit 0
                 "error": "Windows n'a pas pu créer le raccourci."
                 + (f" {detail}" if detail else ""),
             }
-        return {"ok": True, "path": str(chemin)}
+        return {"ok": True, "path": str(chemin), "channel": canal}
+
+    def launcher_channel_status(self):
+        """Verification au demarrage : raccourci, cache et helper du canal.
+
+        Sans serveur ni connexion, seul le local est lu et la reponse reste
+        valide : le GUI ne bloque jamais son demarrage.
+        """
+        if not getattr(self, "_raccourci_canal_serveur", ""):
+            # Le canal attendu suit l'installation beta du serveur : on le lit
+            # ici si aucun etat precedent ne l'a encore fait.
+            try:
+                if not self._is_local_mode():
+                    self.beta_status()
+            except Exception:
+                pass
+        canal = self._canal_raccourci()
+        try:
+            raccourci = self.desktop_shortcut_status()
+        except Exception as exc:
+            raccourci = {
+                "available": False,
+                "exists": False,
+                "channel": canal,
+                "channel_label": nom_canal_lanceur(canal),
+                "needs_repair": False,
+                "reasons": [],
+                "reason": "",
+                "message": "",
+                "check_error": str(exc)[:160],
+            }
+        try:
+            cache = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
+        except Exception as exc:
+            cache = {
+                "exists": False,
+                "channel": "",
+                "version": "",
+                "expected_channel": canal,
+                "matches_channel": False,
+                "needs_repair": False,
+                "reason": "",
+                "message": "",
+                "path": "",
+                "error": str(exc)[:160],
+            }
+        local_version = ""
+        try:
+            local_version = self._local_helper_version()
+        except Exception:
+            local_version = ""
+        attendue = ""
+        try:
+            attendue, _ = self._helper_attendu_pour_canal(canal)
+        except Exception:
+            attendue = local_version
+        helper = {
+            "checked": False,
+            "needs_repair": False,
+            "remote_version": "",
+            "local_version": local_version,
+            "expected_version": attendue,
+            "reason": "",
+            "message": "",
+        }
+        try:
+            if not self._is_local_mode():
+                self._require_connection()
+                etat = self._remote_helper_state(self._resolve_remote_dir())
+                distante = str(etat.get("helper_version") or "")
+                helper["checked"] = True
+                helper["remote_version"] = distante
+                if attendue and self._helper_version_obsolete(distante, attendue):
+                    helper["needs_repair"] = True
+                    helper["reason"] = "obsolete"
+                    helper["message"] = (
+                        f"Le helper du serveur ({distante or 'version inconnue'}) ne "
+                        f"correspond pas au canal {nom_canal_lanceur(canal)} "
+                        f"(attendu : {attendue})."
+                    )
+        except Exception as exc:
+            helper["error"] = str(exc)[:160]
+
+        problemes = []
+        if raccourci.get("needs_repair"):
+            problemes.append("shortcut")
+        if cache.get("needs_repair"):
+            problemes.append("cache")
+        if helper.get("needs_repair"):
+            problemes.append("helper")
+        return {
+            "ok": True,
+            "expected_channel": canal,
+            "channel_label": nom_canal_lanceur(canal),
+            "shortcut": raccourci,
+            "cache": cache,
+            "helper": helper,
+            "needs_repair": bool(problemes),
+            "problems": problemes,
+        }
+
+    def repair_launcher_cache(self):
+        """Recharge le cache du lanceur depuis le canal installé, sans terminal."""
+        canal = self._canal_raccourci()
+        if platform.system() != "Windows":
+            return {
+                "ok": False,
+                "error": "La réparation du cache n'est disponible que sur Windows.",
+            }
+        branche = branche_pour_canal(canal)
+        url = url_script_lanceur(canal)
+        script = (
+            "$ErrorActionPreference = 'Stop'; "
+            f"& ([scriptblock]::Create((Invoke-RestMethod '{url}'))) "
+            f"-Branch {branche} -Update -RefreshOnly"
+        )
+        try:
+            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            proc = subprocess.run(
+                [
+                    SHELL_COMMANDE,
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encode,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le cache n'a pas pu être réparé : {exc}",
+            }
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[-240:]
+            return {
+                "ok": False,
+                "error": "Le cache n'a pas pu être réparé."
+                + (f" {detail}" if detail else ""),
+            }
+        etat = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
+        if etat.get("needs_repair"):
+            return {
+                "ok": False,
+                "error": etat.get("message")
+                or "Le cache ne correspond toujours pas au canal installé.",
+                "cache": etat,
+            }
+        return {
+            "ok": True,
+            "channel": canal,
+            "message": (
+                f"Cache du lanceur remis à jour depuis le canal {nom_canal_lanceur(canal)}."
+            ),
+            "cache": etat,
+        }
+
+    def repair_launcher_helper(self):
+        """Envoie le helper du canal installé quand celui du serveur est ancien."""
+        try:
+            if self._is_local_mode():
+                return {
+                    "ok": False,
+                    "error": "Le helper se met à jour en mode Serveur SSH.",
+                }
+            self._require_connection()
+            canal = self._canal_raccourci()
+            remote_dir = self._resolve_remote_dir()
+            etat = self._remote_helper_state(remote_dir)
+            attendue, chemin = self._helper_attendu_pour_canal(canal)
+            distante = str(etat.get("helper_version") or "")
+            if not attendue or not self._helper_version_obsolete(distante, attendue):
+                return {
+                    "ok": True,
+                    "message": "Le helper du serveur correspond déjà au canal installé.",
+                    "remote_version": distante,
+                    "expected_version": attendue,
+                    "channel": canal,
+                }
+            if not etat.get("remote_writable"):
+                return {
+                    "ok": False,
+                    "error": "Le dossier du helper n'est pas modifiable sur le serveur.",
+                }
+            if not chemin or self._version_helper_fichier(chemin) != attendue:
+                # Le helper du canal n'est pas encore dans le cache local :
+                # on recharge d'abord le cache du canal, puis on renvoie.
+                reparation = self.repair_launcher_cache()
+                if not reparation.get("ok"):
+                    return {
+                        "ok": False,
+                        "error": (
+                            "Le cache du canal installé n'a pas pu être rechargé "
+                            "avant la mise à jour du helper. "
+                            + str(reparation.get("error") or "")
+                        ).strip(),
+                    }
+                attendue, chemin = self._helper_attendu_pour_canal(canal)
+            if not chemin or self._version_helper_fichier(chemin) != attendue:
+                return {
+                    "ok": False,
+                    "error": (
+                        "Le helper du canal installé est introuvable localement "
+                        "après le rechargement du cache."
+                    ),
+                }
+            self._upload_helper_script_only(remote_dir, helper_path=chemin)
+            self._ensure_remote_backup_module(remote_dir)
+            apres = self._remote_helper_state(remote_dir)
+            return {
+                "ok": True,
+                "channel": canal,
+                "message": (
+                    f"Helper du serveur mis à jour ({apres.get('helper_version') or attendue})."
+                ),
+                "remote_version": str(apres.get("helper_version") or ""),
+                "expected_version": attendue,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Le helper n'a pas pu être mis à jour : {exc}",
+            }
 
     @staticmethod
     def _note_beta_a_cote(etat, actif):
@@ -4884,8 +5749,69 @@ exit 0
             }
         return parse_ecart_version(sortie, code)
 
-    def simple_plan(self):
-        """Etat lu sur le serveur : installe, a jour, exposition, SSO."""
+    @staticmethod
+    def _simple_canal_demande(canal):
+        """Canal explicite, ou vide si l'appelant n'a rien choisi."""
+        valeur = str(canal or "").strip().lower()
+        return valeur if valeur in ("stable", "beta") else ""
+
+    @classmethod
+    def _simple_target_channel(cls, canal, etat):
+        """Canal visé par une action du mode simple.
+
+        Un canal explicite (`stable` ou `beta`) gagne toujours. Sans choix
+        (ancien appel), on garde la règle historique : la bêta seulement si
+        elle est installée et que la stable manque.
+        """
+        explicite = cls._simple_canal_demande(canal)
+        if explicite:
+            return explicite
+        if etat.get("beta_installed") and not etat.get("stable_installed"):
+            return "beta"
+        return "stable"
+
+    @staticmethod
+    def _simple_channel_label(canal):
+        return "la bêta" if canal == "beta" else "la stable"
+
+    def _simple_beta_dir(self, etat=None):
+        etat = etat or {}
+        dossier = str(etat.get("beta_dir") or "").strip()
+        if dossier:
+            return dossier
+        racine = str(getattr(self, "remote_home", "") or "").rstrip("/")
+        if not racine:
+            racine = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+        return f"{racine}/{modes.DOSSIER_BETA_NOM}"
+
+    def _simple_env_path(self, canal="stable", etat=None):
+        """Fichier d'environnement de la version visée, jamais celui de l'autre."""
+        if self._simple_canal_demande(canal) == "beta":
+            return f"{self._simple_beta_dir(etat)}/.env"
+        return self._health_env_path(self._resolve_remote_dir())
+
+    def _simple_read_env(self, canal="stable", etat=None):
+        chemin = self._simple_env_path(canal, etat)
+        return parse_env(self._read_remote_text(chemin))
+
+    @staticmethod
+    def _simple_channels_info(etat):
+        """Etat des deux canaux pour les cartes de choix du mode simple."""
+        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        canaux = {}
+        for canal in ("stable", "beta"):
+            canaux[canal] = {
+                "installed": bool(etat.get(f"{canal}_installed")),
+                "active": canal == actif,
+                "commit": str(etat.get(f"{canal}_commit") or ""),
+                "date": str(etat.get(f"{canal}_date") or ""),
+                "version": str(etat.get(f"{canal}_version") or ""),
+                "versions": dict(etat.get(f"{canal}_versions") or {}),
+            }
+        return actif, canaux
+
+    def simple_plan(self, canal=None):
+        """Etat lu sur le serveur pour la version choisie : exposition, SSO."""
         if self._is_local_mode():
             return {"error": "La mise en route se fait en mode Serveur SSH."}
         try:
@@ -4897,35 +5823,41 @@ exit 0
         if etat.get("error"):
             return {"error": etat["error"]}
 
+        active, channels = self._simple_channels_info(etat)
+        explicite = self._simple_canal_demande(canal)
+        if explicite:
+            canal_cible = explicite
+        elif channels[active]["installed"]:
+            canal_cible = active
+        elif channels["stable"]["installed"]:
+            canal_cible = "stable"
+        elif channels["beta"]["installed"]:
+            canal_cible = "beta"
+        else:
+            canal_cible = "stable"
+        env_path = self._simple_env_path(canal_cible, etat)
         env = {}
         env_error = ""
         try:
-            texte = self._read_remote_text(
-                self._health_env_path(self._resolve_remote_dir())
-            )
+            texte = self._read_remote_text(env_path)
             env = parse_env(texte)
         except Exception as exc:
             env_error = str(exc)
 
         exposition, explicite = deduce_exposition(env)
-        oidc = str(env.get("FABSUITE_OIDC_ENABLED", "")).strip().lower() in (
+        oidc = str(env.get(modes.ENV_OIDC_ENABLED, "")).strip().lower() in (
             "1",
             "true",
             "yes",
             "on",
         )
+        hote_local_plan = self._registration_host_for_server().strip()
         manquantes = [
             cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
         ]
-        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
-        installe = bool(etat.get("stable_installed") or etat.get("beta_installed"))
-        # Version installee : celle du dossier de la suite (`~/fablab-suite`).
-        # Une beta qui tourne a cote ne la remplace pas : lire la beta faisait
-        # afficher sa version comme « installee » et masquait un stable en
-        # retard. La beta n'est le canal lu que si le stable n'existe pas.
-        canal_lu = (
-            "beta" if (etat.get("beta_installed") and not etat.get("stable_installed")) else "stable"
-        )
+        actif = canal_cible
+        installe = bool(etat.get(f"{canal_cible}_installed"))
+        canal_lu = canal_cible
         local_commit = str(
             etat.get("stable_commit" if canal_lu == "stable" else "beta_commit") or ""
         ).strip()
@@ -4986,16 +5918,71 @@ exit 0
         except Exception as exc:
             remote_error = str(exc)
 
-        tls = self.simple_https_local_status() if installe else {
-            "available": False,
-            "configured": False,
-            "enabled": False,
-        }
+        tls = (
+            self.simple_https_local_status()
+            if installe and canal_cible == "stable"
+            else {
+                "available": False,
+                "configured": False,
+                "enabled": False,
+            }
+        )
+        # Service de connexion et applications : etat reel, pour le
+        # recapitulatif du mode simple. Une lecture en echec ne casse pas le
+        # plan : elle dit simplement « pas encore pret ».
+        kc = {}
+        try:
+            kc = self.keycloak_state() or {}
+        except Exception as exc:
+            kc = {"ok": False, "error": str(exc)}
+        keycloak_ready = bool(kc.get("ok") and kc.get("etat") == "pret")
+        keycloak_joignable = None
+        if kc.get("ok") is False:
+            keycloak_joignable = False
+        elif kc.get("etat") == "erreur":
+            keycloak_joignable = False
+        modele_plan = modes.resoudre(
+            env,
+            version=canal_cible,
+            exposition=exposition,
+            connexion="sso" if oidc else "local",
+            hote_local=hote_local_plan,
+        )
+        controles_plan = modes.controler(
+            modele_plan,
+            keycloak_joignable=keycloak_joignable,
+            keycloak_message=str(kc.get("message") or kc.get("error") or ""),
+        )
+        if oidc and not keycloak_ready and keycloak_joignable is not False:
+            controles_plan.append(
+                {
+                    "code": "keycloak_a_installer",
+                    "message": (
+                        "Le service de connexion n'est pas encore prêt : il sera "
+                        "installé ou démarré quand tu appliqueras ce mode."
+                    ),
+                    "bloquant": False,
+                }
+            )
+        clefs_apps = (
+            tuple(cle for cle in OIDC_REQUIRED if cle.startswith("FABHOME_"))
+            if str(kc.get("mode") or "") == "externe"
+            else tuple(OIDC_REQUIRED)
+        )
+        apps_connected = bool(
+            oidc and all(str(env.get(cle, "")).strip() for cle in clefs_apps)
+        )
         return {
             "ok": True,
             "installed": installe,
             "tls": tls,
-            "active": actif,
+            "active": active,
+            "actif": actif,
+            "canal": canal_cible,
+            "canal_label": self._simple_channel_label(canal_cible),
+            "channels": channels,
+            "env_path": env_path,
+            "domaine": str(env.get(adresses.ENV_DOMAINE, "")).strip(),
             "installed_channel": canal_lu,
             "installed_commit": local_commit,
             "beta_commit": beta_commit,
@@ -5011,17 +5998,32 @@ exit 0
             "remote_error": remote_error,
             "local_seulement": ecart,
             "exposition": exposition,
-            "addresses": self.simple_addresses(env, exposition),
+            "addresses": modele_plan["adresses"],
+            "avertissements": [
+                p["message"] for p in controles_plan if not p.get("bloquant")
+            ],
+            "controles": controles_plan,
             "connexion": "sso" if oidc else "local",
+            "connexion_suggeree": "sso" if (oidc or not installe) else "local",
             "sso_available": not manquantes,
             "sso_missing": manquantes,
+            "keycloak_ready": keycloak_ready,
+            "keycloak_etat": str(kc.get("etat") or ""),
+            "keycloak_mode": str(kc.get("mode") or "local"),
+            "keycloak_message": str(kc.get("message") or kc.get("error") or ""),
+            "apps_connected": apps_connected,
+            "first_account_ready": keycloak_ready,
+            "first_account_username": str(
+                kc.get("shared_username") or "admin"
+            ),
             "env_error": env_error,
         }
 
-    def simple_install_update(self, exposition, connexion):
-        """Un seul geste : choix, fichiers, audit, puis install ou update."""
+    def simple_install_update(self, exposition, connexion, canal=None, domaine=""):
+        """Un seul geste, appliqué à la version choisie uniquement."""
         exposition = str(exposition or "").strip().lower()
         connexion = str(connexion or "").strip().lower()
+        domaine = str(domaine or "").strip()
         if exposition not in self.SIMPLE_EXPOSITIONS:
             return {
                 "ok": False,
@@ -5034,7 +6036,10 @@ exit 0
                 "ok": False,
                 "titre": "Choix incomplet",
                 "message": "Choisis comment on se connecte.",
-                "action": "Sélectionne le compte admin local ou le SSO, puis réessaie.",
+                "action": (
+                    "Sélectionne le compte admin local ou « Un compte pour "
+                    "tout le monde », puis réessaie."
+                ),
             }
         if self._is_local_mode():
             return {
@@ -5052,41 +6057,7 @@ exit 0
                 "message": "La connexion au serveur n'est pas ouverte.",
                 "action": "Connecte-toi au serveur, puis réessaie.",
             }
-
-        try:
-            env = parse_env(
-                self._read_remote_text(
-                    self._health_env_path(self._resolve_remote_dir())
-                )
-            )
-        except Exception:
-            env = {}
-
-        if exposition == "domaine" and not str(
-            env.get(adresses.ENV_DOMAINE, "")
-        ).strip():
-            return {
-                "ok": False,
-                "titre": "Nom de domaine manquant",
-                "message": "Le mode « Nom de domaine » demande un nom public.",
-                "action": "Renseigne le domaine dans l'interface avancée "
-                "(Centre de contrôle → configuration), puis reviens.",
-            }
-
-        if connexion == "sso":
-            manquantes = [
-                cle for cle in OIDC_REQUIRED if not str(env.get(cle, "")).strip()
-            ]
-            if manquantes:
-                return {
-                    "ok": False,
-                    "titre": "SSO pas encore disponible",
-                    "message": "Le SSO n'est pas configuré sur ce serveur.",
-                    "action": "Choisis « Compte admin local ». Pour activer le SSO, "
-                    "renseigne-le dans l'interface avancée, puis reviens.",
-                }
-
-        if self._action_running:
+        if getattr(self, "_action_running", False):
             return {
                 "ok": False,
                 "titre": "Action en cours",
@@ -5094,10 +6065,207 @@ exit 0
                 "action": "Attends la fin, puis réessaie.",
             }
 
+        try:
+            etat = self.beta_status()
+        except Exception:
+            etat = {}
+        canal_cible = self._simple_target_channel(canal, etat or {})
+        try:
+            env = self._simple_read_env(canal_cible, etat or {})
+        except Exception:
+            env = {}
+
+        if canal_cible == "beta" and exposition == "https-local":
+            return {
+                "ok": False,
+                "titre": "Option réservée à la stable",
+                "message": "Le certificat HTTPS local est réservé à la stable. Pour la bêta, choisis « Nom de domaine ».",
+                "action": "Choisis une autre façon de joindre la bêta, puis réessaie.",
+            }
+        if domaine:
+            erreur_domaine = adresses.erreur_domaine(domaine)
+            if erreur_domaine:
+                return {
+                    "ok": False,
+                    "titre": "Nom de domaine invalide",
+                    "message": erreur_domaine,
+                    "action": "Corrige le nom de domaine, puis réessaie.",
+                }
+            domaine = adresses.normaliser_domaine(domaine)
+        if exposition == "domaine" and not (
+            domaine or str(env.get(adresses.ENV_DOMAINE, "")).strip()
+        ):
+            return {
+                "ok": False,
+                "titre": "Nom de domaine manquant",
+                "message": f"Le mode « Nom de domaine » demande un nom public pour {self._simple_channel_label(canal_cible)}.",
+                "action": "Écris le nom de domaine (par exemple mawheart.fr ou beta.mawheart.fr), puis réessaie.",
+            }
+
+        active = "beta" if int((etat or {}).get("beta_containers") or 0) > 0 else "stable"
+        if (
+            canal_cible != active
+            and (etat or {}).get(f"{canal_cible}_installed")
+        ):
+            nom = "la bêta" if canal_cible == "beta" else "la stable"
+            nom_active = "la bêta" if active == "beta" else "la stable"
+            return {
+                "ok": False,
+                "titre": "Version inactive",
+                "message": f"{nom} n'est pas la version active : {nom_active} tourne en ce moment.",
+                "action": "Utilise d'abord « Basculer sur la bêta » ou « Revenir à la stable », puis applique les réglages.",
+            }
+
+        # « Un compte pour tout le monde » n'est plus refuse quand le service
+        # de connexion n'est pas pret : le worker l'installe, le branche et
+        # cree (ou reutilise) le premier compte.
+
+        hote_local = self._registration_host_for_server().strip()
+        modele = modes.resoudre(
+            env,
+            version=canal_cible,
+            exposition=exposition,
+            connexion=connexion,
+            domaine=domaine or None,
+            hote_local=hote_local,
+        )
+        keycloak_joignable = None
+        keycloak_message = ""
+        if connexion == "sso":
+            try:
+                kc = self.keycloak_state() or {}
+            except Exception as exc:
+                kc = {"ok": False, "error": str(exc)}
+            if kc.get("ok") is False:
+                keycloak_joignable = False
+            elif kc.get("etat") == "erreur":
+                # Docker indisponible ou conteneur en erreur : le mode simple
+                # ne peut pas preparer le service tant que ce n'est pas regle.
+                keycloak_joignable = False
+            keycloak_message = str(kc.get("message") or kc.get("error") or "")
+        problemes = modes.controler(
+            modele,
+            keycloak_joignable=keycloak_joignable,
+            keycloak_message=keycloak_message,
+        )
+        bloquants = [p for p in problemes if p.get("bloquant")]
+        if bloquants:
+            premier = bloquants[0]
+            if premier["code"] == "hote_local_introuvable":
+                titre = "Adresse locale introuvable"
+                action = (
+                    "Vérifie la connexion au serveur, puis réessaie. Si le "
+                    "problème revient, règle une adresse IP locale dans "
+                    "l'interface avancée."
+                )
+            elif premier["code"] == "keycloak_injoignable":
+                titre = "Service de connexion injoignable"
+                action = (
+                    "Choisis « Compte admin local », ou vérifie que Docker et "
+                    "Keycloak tournent sur le serveur, puis réessaie."
+                )
+            elif premier["code"] in ("domaine_manquant", "domaine_invalide"):
+                titre = (
+                    "Nom de domaine manquant"
+                    if premier["code"] == "domaine_manquant"
+                    else "Nom de domaine invalide"
+                )
+                action = (
+                    "Corrige le nom de domaine (par exemple mawheart.fr ou "
+                    "beta.mawheart.fr), puis réessaie."
+                )
+            elif premier["code"] == "https_local_beta_interdit":
+                titre = "Option réservée à la stable"
+                action = (
+                    "Choisis une autre façon de joindre la bêta, puis réessaie."
+                )
+            else:
+                titre = "Choix incompatibles"
+                action = "Corrige les réglages indiqués, puis réessaie."
+            return {
+                "ok": False,
+                "titre": titre,
+                "message": premier["message"],
+                "action": action,
+            }
+
         self._simple_flow_active = True
         self._run_async(
             "Installer / mettre à jour",
-            lambda: self._simple_install_update_worker(exposition, connexion),
+            lambda: self._simple_install_update_worker(
+                exposition, connexion, canal_cible, domaine
+            ),
+        )
+        return {"ok": True, "started": True}
+
+    def simple_switch(self, canal):
+        """Bascule stable <-> bêta depuis le mode simple, sans perte."""
+        cible = self._simple_canal_demande(canal)
+        if not cible:
+            return {
+                "ok": False,
+                "titre": "Choix incomplet",
+                "message": "Choisis la stable ou la bêta.",
+                "action": "Sélectionne une version, puis réessaie.",
+            }
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La bascule se fait sur un serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+        except (NonConnecte, ConnexionSSHPerdue):
+            return {
+                "ok": False,
+                "titre": "Serveur non connecté",
+                "message": "La connexion au serveur n'est pas ouverte.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            etat = self.beta_status()
+        except Exception as exc:
+            return {
+                "ok": False,
+                "titre": "État du serveur illisible",
+                "message": str(exc),
+                "action": "Réessaie dans un instant.",
+            }
+        if etat.get("error"):
+            return {
+                "ok": False,
+                "titre": "État du serveur illisible",
+                "message": str(etat["error"]),
+                "action": "Réessaie dans un instant.",
+            }
+        if not etat.get(f"{cible}_installed"):
+            return {
+                "ok": False,
+                "titre": "Version non installée",
+                "message": f"{self._simple_channel_label(cible)} n'est pas installée sur ce serveur.",
+                "action": "Installe-la d'abord avec le bouton de mise en route.",
+            }
+        active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        if active == cible:
+            return {
+                "ok": False,
+                "titre": "Version déjà active",
+                "message": f"{self._simple_channel_label(cible)} est déjà la version active.",
+                "action": "Choisis l'autre version pour basculer.",
+            }
+        if self._action_running:
+            return {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+        self._simple_flow_active = True
+        self._run_async(
+            "Changer de version",
+            lambda: self._simple_switch_worker(cible),
         )
         return {"ok": True, "started": True}
 
@@ -5211,8 +6379,8 @@ exit 0
             {
                 EXPOSITION_KEY: "https-local",
                 adresses.ENV_DOMAINE: "",
-                "TLS_CERT_FILE": "/etc/caddy/custom/cert.pem",
-                "TLS_KEY_FILE": "/etc/caddy/custom/key.pem",
+                modes.ENV_TLS_CERT_FILE: modes.CHEMIN_CERT_LOCAL,
+                modes.ENV_TLS_KEY_FILE: modes.CHEMIN_KEY_LOCAL,
             }
         )
         if resultat.get("error"):
@@ -5257,7 +6425,7 @@ exit 0
             raise RuntimeError(
                 detail
                 or "Le certificat local n'a pas pu être installé. "
-                "Vérifie que les ports 3443 à 3447 sont libres."
+                f"Vérifie que les ports {modes.plage_ports_tls()} sont libres."
             )
         etat = self._parse_https_local_status(sortie)
         if not etat.get("configured"):
@@ -5303,39 +6471,271 @@ exit 0
                 )
         return message, action
 
-    def _simple_install_update_worker(self, exposition, connexion):
-        """Ordre impose : choix, fichiers, audit, puis install ou update."""
+    def _simple_keycloak_app_env(self, canal, issuer, apps):
+        """Branche les cinq apps sur Keycloak, dans l'environnement du canal choisi.
+
+        Pour la bêta, le module Keycloak partagé écrit ses secrets uniquement
+        dans `~/fablab-suite-beta/.env` et ajoute ses URL de retour aux clients
+        sans retirer celles de la stable.
+        """
+        if canal != "beta":
+            return self.keycloak_action(
+                "app_env", {"issuer": issuer, "apps": apps}
+            ) or {}
         try:
+            self._require_connection()
+            etat = self.beta_status()
+            remote_dir = self._ensure_remote_helper_ready()
+            for local_name, remote_rel, label in (
+                (
+                    modes.SCRIPT_KEYCLOAK,
+                    modes.SCRIPT_KEYCLOAK,
+                    "Module Keycloak",
+                ),
+                (
+                    modes.SCRIPT_MODES,
+                    modes.SCRIPT_MODES,
+                    "Module des modes",
+                ),
+                (
+                    modes.SCRIPT_ADRESSES,
+                    modes.SCRIPT_ADRESSES,
+                    "Adresses publiques",
+                ),
+                (
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    "Compose Keycloak",
+                ),
+            ):
+                local_kc = self._resolve_local_installer_file(local_name)
+                if local_kc.exists():
+                    self._upload_module(local_name, f"{remote_dir}/{remote_rel}", label)
+            env_beta = self._simple_env_path("beta", etat)
+            dossier_stable = str(etat.get("stable_dir") or "").strip()
+            base = f"{dossier_stable}/keycloak" if dossier_stable else f"{self._resolve_remote_dir()}/keycloak"
+            script = f"{remote_dir}/{modes.SCRIPT_KEYCLOAK}"
+            commande = (
+                f"cd {shlex.quote(remote_dir)} && python3 {shlex.quote(script)} "
+                f"--base {shlex.quote(base)} --env-file {shlex.quote(env_beta)} "
+                f"app-env --issuer {shlex.quote(issuer)} "
+                f"--apps {shlex.quote(','.join(apps))}"
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=HELPER_TIMEOUTS.get("keycloak-app-env", 120), log_output=False
+            )
+            reponse = self._parse_keycloak_output(sortie, code)
+            if isinstance(reponse, dict):
+                reponse["command"] = commande
+            return reponse
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _simple_beta_action(self, action, timeout_sec=300):
+        """Lance une action de `fabsuite_beta.sh` (start, stop, backup)."""
+        script = self._beta_remote_script()
+        code, sortie = self._beta_run(script, action, timeout_sec=timeout_sec)
+        if code != 0:
+            raise RuntimeError(
+                self._beta_echec_texte(sortie)
+                if hasattr(self, "_beta_echec_texte")
+                else (sortie or "").strip()[:300]
+            )
+        return sortie
+
+    def _simple_preparer_connexion(self, canal="stable"):
+        """Prépare le service de connexion et branche les cinq applications.
+
+        Enchaînement : état réel, installation ou démarrage ou réparation,
+        branchement des applications, redémarrage. Rend le premier compte,
+        avec son mot de passe seulement s'il vient d'être créé (affiché une
+        seule fois, jamais journalisé). Les erreurs sont traduites en phrase
+        simple, sans jargon ; le détail brut reste dans le journal.
+        """
+        self._simple_progress(
+            62, "On prépare le service de connexion…", "connexion"
+        )
+        try:
+            kc = self.keycloak_state() or {}
+        except Exception as exc:
+            kc = {"ok": False, "error": str(exc)}
+        pret = bool(kc.get("ok") and kc.get("etat") == "pret")
+        mot_de_passe = ""
+        etat = str(kc.get("etat") or "").strip().lower()
+        if not pret:
+            if not bool(kc.get("installe")):
+                action = "install"
+                libelle = "installation"
+            elif etat == "arrete":
+                action = "start"
+                libelle = "démarrage"
+            else:
+                action = "repair"
+                libelle = "réparation"
+            reponse = self.keycloak_action(action) or {}
+            if not reponse.get("ok"):
+                detail = str(reponse.get("error") or "")
+                if detail:
+                    self._log("[connexion] " + detail[:300])
+                raise RuntimeError(
+                    "Le service de connexion n'a pas pu être préparé "
+                    f"(étape : {libelle})."
+                )
+            if action == "install":
+                mot_de_passe = str(reponse.get("password") or "")
+            try:
+                kc = self.keycloak_state() or {}
+            except Exception as exc:
+                kc = {"ok": False, "error": str(exc)}
+            if not (kc.get("ok") and kc.get("etat") == "pret"):
+                detail = str(kc.get("message") or kc.get("error") or "")
+                if detail:
+                    self._log("[connexion] " + detail[:300])
+                raise RuntimeError(
+                    "Le service de connexion n'est pas prêt après l'étape : "
+                    f"{libelle}."
+                )
+        mode_externe = str(kc.get("mode") or "") == "externe"
+        apps = (
+            ["fabhome"]
+            if mode_externe
+            else ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
+        )
+        # L'émetteur résolu par le backend suit le domaine public réglé ;
+        # l'émetteur local n'est qu'un repli quand aucun émetteur n'est réglé.
+        issuer_choisi = (
+            str(kc.get("issuer") or "").strip()
+            or str(kc.get("issuer_local") or "").strip()
+        )
+        try:
+            env_connexion = self._simple_read_env(canal)
+        except Exception:
+            env_connexion = {}
+        if not issuer_choisi:
+            issuer_choisi = str(
+                env_connexion.get(modes.ENV_OIDC_ISSUER) or ""
+            ).strip()
+        if not issuer_choisi:
+            raise RuntimeError(
+                "Le service de connexion n'a pas donné son adresse aux applications."
+            )
+        hote_local = self._registration_host_for_server().strip()
+        modele_connexion = modes.resoudre(
+            env_connexion,
+            version=canal,
+            connexion="sso",
+            issuer=issuer_choisi,
+            hote_local=hote_local,
+        )
+        issuer = modele_connexion["emetteur_keycloak"]
+        bloquants = [
+            p
+            for p in modele_connexion["problemes"]
+            if p.get("bloquant") and p.get("code") != "hote_local_introuvable"
+        ]
+        if bloquants:
+            raise RuntimeError(bloquants[0]["message"])
+        self._simple_progress(
+            74,
+            "On relie les applications au service de connexion…",
+            "applications",
+        )
+        reponse = self._simple_keycloak_app_env(canal, issuer, apps) or {}
+        if not reponse.get("ok"):
+            detail = str(reponse.get("error") or "")
+            if detail:
+                self._log("[connexion] " + detail[:300])
+            raise RuntimeError(
+                "Les applications n'ont pas pu être reliées au service de connexion."
+            )
+        clefs = (
+            tuple(cle for cle in OIDC_REQUIRED if cle.startswith("FABHOME_"))
+            if mode_externe
+            else tuple(OIDC_REQUIRED)
+        )
+        try:
+            env = self._simple_read_env(canal)
+        except Exception:
+            env = {}
+        if not (
+            str(env.get(modes.ENV_OIDC_ENABLED, "")).strip().lower()
+            in ("1", "true", "yes", "on")
+            and all(str(env.get(cle, "")).strip() for cle in clefs)
+        ):
+            raise RuntimeError(
+                "Les applications ne sont pas encore reliées au service de "
+                "connexion."
+            )
+        self._simple_progress(
+            84,
+            f"On redémarre les applications de la {'bêta' if canal == 'beta' else 'stable'} pour activer le compte unique…",
+            "redemarrage",
+        )
+        if canal == "beta":
+            self._simple_beta_action("start", timeout_sec=300)
+        else:
+            self._run_operation_via_core(Operation.RESTART)
+        compte_existant = not mot_de_passe
+        username = str(kc.get("shared_username") or "admin") or "admin"
+        compte = {"utilisateur": username, "nouveau": not compte_existant}
+        resume = (
+            "La connexion est prête : les cinq applications partagent le "
+            f"compte « {username} »."
+        )
+        if mot_de_passe:
+            compte["mot_de_passe"] = mot_de_passe
+            resume += (
+                " Le mot de passe de ce premier compte est affiché ci-dessous, "
+                "une seule fois : note-le maintenant."
+            )
+        else:
+            resume += (
+                " Le compte existant est conservé : utilise son mot de passe "
+                "habituel."
+            )
+        return {"resume": resume, "compte": compte}
+
+    def _simple_install_update_worker(self, exposition, connexion, canal=None, domaine=""):
+        """Ordre impose : choix, fichiers, audit, puis install ou update.
+
+        Toutes les écritures et actions visent le canal choisi. L'autre canal
+        n'est ni modifié ni redémarré.
+        """
+        try:
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            actif = self._simple_target_channel(canal, etat)
+            est_beta = actif == "beta"
+            canal_explicite = bool(self._simple_canal_demande(canal))
+            libelle_canal = "la bêta" if est_beta else "la stable"
+
+            def sauver(valeurs):
+                if est_beta and canal_explicite:
+                    return self.health_save_env(valeurs, actif)
+                return self.health_save_env(valeurs)
             self._simple_progress(4, "On enregistre vos choix…", "choix")
             env_avant = {}
             try:
-                env_avant = parse_env(
-                    self._read_remote_text(
-                        self._health_env_path(self._resolve_remote_dir())
-                    )
-                )
+                env_avant = self._simple_read_env(actif, etat)
             except Exception:
                 pass
             exposition_avant, _ = deduce_exposition(env_avant)
             oidc_avant = str(
-                env_avant.get("FABSUITE_OIDC_ENABLED", "")
+                env_avant.get(modes.ENV_OIDC_ENABLED, "")
             ).strip().lower() in ("1", "true", "yes", "on")
 
-            valeurs = {
-                EXPOSITION_KEY: exposition,
-                "FABSUITE_OIDC_ENABLED": "1" if connexion == "sso" else "0",
-            }
-            if exposition == "https-local":
-                # Pas de domaine : le certificat local remplace le certificat
-                # public. Les deux modes ne se cumulent jamais.
-                valeurs[adresses.ENV_DOMAINE] = ""
-                hote = (
-                    self._registration_host_for_server()
-                    or self.state.get("host", "")
-                ).strip()
-                if hote:
-                    valeurs["TLS_HOST"] = hote
-            resultat = self.health_save_env(valeurs)
+            hote_local = self._registration_host_for_server().strip()
+            modele = modes.resoudre(
+                env_avant,
+                version=actif,
+                exposition=exposition,
+                connexion=connexion,
+                domaine=domaine or None,
+                hote_local=hote_local,
+            )
+            valeurs = modes.valeurs_env_gui(modele)
+            resultat = sauver(valeurs)
             if resultat.get("error"):
                 raise RuntimeError(resultat["error"])
 
@@ -5347,17 +6747,7 @@ exit 0
             self._simple_progress(32, "On vérifie le serveur…", "audit")
             self._audit_worker()
 
-            etat = self.beta_status()
-            if etat.get("error"):
-                raise RuntimeError(etat["error"])
-            actif = (
-                "beta"
-                if (etat.get("beta_installed") and not etat.get("stable_installed"))
-                else "stable"
-            )
-            installe = bool(
-                etat.get("stable_installed") or etat.get("beta_installed")
-            )
+            installe = bool(etat.get(f"{actif}_installed"))
             # Ecart avec la branche distante : un fetch explicite, uniquement
             # ici (une mise a jour), pour que la lecture d'etat reste sans
             # ecriture. Sans lecture, l'ecart est inconnu : on ne dit pas « a
@@ -5398,54 +6788,90 @@ exit 0
             # phrase, « deja a jour » parle d'une autre version que celle du
             # dossier de la suite.
             note_beta = self._note_beta_a_cote(etat, actif)
-            choix_change = (exposition != exposition_avant) or (
-                (connexion == "sso") != oidc_avant
+            domaine_change = bool(
+                exposition == "domaine"
+                and domaine
+                and domaine != str(env_avant.get(adresses.ENV_DOMAINE, "")).strip()
+            )
+            choix_change = (
+                (exposition != exposition_avant)
+                or ((connexion == "sso") != oidc_avant)
+                or domaine_change
             )
 
             if not installe:
-                self._simple_progress(50, "On installe la suite…", "suite")
-                self._install_worker()
-                resume = "La suite est installée."
-            elif ecart != 0:
-                self._simple_progress(50, "On met à jour la suite…", "suite")
-                if actif == "beta":
-                    # Serveur sans stable : la beta installee est la suite.
+                self._simple_progress(50, f"On installe {'la bêta' if est_beta else 'la suite'}…", "suite")
+                if est_beta:
                     self._install_beta_worker()
+                    if canal_explicite and not getattr(self, "_beta_install_ok", False):
+                        raise RuntimeError("La bêta n'a pas pu être installée.")
+                    resultat = sauver(valeurs)
+                    if resultat.get("error"):
+                        raise RuntimeError(resultat["error"])
+                else:
+                    self._install_worker()
+                resume = f"{'La bêta est installée' if est_beta else 'La suite est installée'}."
+            elif ecart != 0:
+                self._simple_progress(50, f"On met à jour {'la bêta' if est_beta else 'la suite'}…", "suite")
+                if est_beta:
+                    self._install_beta_worker()
+                    if canal_explicite and not getattr(self, "_beta_install_ok", False):
+                        raise RuntimeError("La bêta n'a pas pu être mise à jour.")
+                    # La mise à jour régénère l'environnement : on remet les
+                    # réglages choisis pour la bêta (domaine, exposition, SSO).
+                    resultat = sauver(valeurs)
+                    if resultat.get("error"):
+                        raise RuntimeError(resultat["error"])
                 else:
                     self._update_worker()
                 if ecart is None:
                     resume = (
-                        "La suite a été mise à jour. La version disponible "
+                        f"{'La bêta' if est_beta else 'La suite'} a été mise à jour. La version disponible "
                         "n'a pas pu être lue avant la mise à jour."
                     )
                 else:
-                    resume = "La suite a été mise à jour."
+                    resume = f"{'La bêta' if est_beta else 'La suite'} a été mise à jour."
                     if reperes:
                         resume += f" Avant : {reperes}."
-                if note_beta:
+                if note_beta and not est_beta:
                     resume += " " + note_beta
             else:
-                self._simple_progress(50, "La suite est déjà à jour.", "suite")
-                resume = "La suite était déjà à jour."
+                self._simple_progress(50, f"{'La bêta' if est_beta else 'La suite'} est déjà à jour.", "suite")
+                resume = f"{'La bêta' if est_beta else 'La suite'} était déjà à jour."
                 if reperes:
                     resume = (
-                        "La suite est déjà à jour. "
+                        f"{'La bêta' if est_beta else 'La suite'} est déjà à jour. "
                         + _premiere_majuscule(reperes)
                         + "."
                     )
-                if note_beta:
+                if note_beta and not est_beta:
                     resume += " " + note_beta
-                if choix_change:
+                if choix_change and connexion != "sso":
+                    # Le choix « Un compte pour tout le monde » redémarre
+                    # juste après, dans la préparation de la connexion :
+                    # inutile de redémarrer deux fois.
                     self._simple_progress(
                         78,
-                        "On redémarre les applications pour appliquer vos choix…",
+                        f"On redémarre les applications de {libelle_canal} pour appliquer vos choix…",
                         "redemarrage",
                     )
-                    self._run_operation_via_core(Operation.RESTART)
+                    if est_beta:
+                        self._simple_beta_action("start", timeout_sec=300)
+                    else:
+                        self._run_operation_via_core(Operation.RESTART)
                     resume = "Vos choix sont appliqués."
 
+            compte = {}
+            if connexion == "sso":
+                if est_beta and canal_explicite:
+                    resultat_connexion = self._simple_preparer_connexion(actif)
+                else:
+                    resultat_connexion = self._simple_preparer_connexion()
+                resume += " " + resultat_connexion["resume"]
+                compte = resultat_connexion["compte"]
+
             action = ""
-            if exposition == "https-local":
+            if exposition == "https-local" and not est_beta:
                 self._simple_progress(
                     88,
                     "On fabrique le certificat local et on l'installe…",
@@ -5453,7 +6879,7 @@ exit 0
                 )
                 message, action = self._simple_enable_https_local()
                 resume += " " + message
-            elif exposition_avant == "https-local":
+            elif exposition_avant == "https-local" and not est_beta:
                 # Retour a HTTP : Caddy s'arrete, les ports HTTP restent ouverts.
                 try:
                     self._run_helper_action_capture(
@@ -5467,15 +6893,148 @@ exit 0
 
             if not installe and connexion == "local":
                 resume += (
-                    " Prochaine étape : ouvre FabHome, connecte-toi avec "
-                    "admin / 1234, puis choisis ton propre mot de passe."
+                    " Prochaine étape : ouvre FabHome et connecte-toi avec ton "
+                    "compte Keycloak. Si Keycloak n'est pas encore prêt, "
+                    "utilise le compte de secours local réglé dans le lanceur."
                 )
 
+            resume += f" Réglages appliqués à {libelle_canal} uniquement."
             self._simple_progress(100, "C'est prêt.", "fin")
-            self._simple_done(True, "C'est prêt", resume, action)
+            self._simple_done(True, "C'est prêt", resume, action, compte=compte)
         except Exception as exc:
             message, action = self._simple_failure(exc)
             self._simple_done(False, "L'action n'a pas abouti", message, action)
+            raise
+
+    def _simple_switch_worker(self, cible):
+        """Exécute la bascule sur le serveur via `fabsuite_bascule.py`."""
+        try:
+            self._require_connection()
+            etat = self.beta_status()
+            if etat.get("error"):
+                raise RuntimeError(etat["error"])
+            active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            if active == cible:
+                raise RuntimeError(
+                    f"{self._simple_channel_label(cible)} est déjà la version active."
+                )
+            source = active
+            dossier_stable = str(etat.get("stable_dir") or "").strip()
+            dossier_beta = str(etat.get("beta_dir") or "").strip()
+            if not dossier_stable or not dossier_beta:
+                raise RuntimeError("Les dossiers stable et bêta n'ont pas pu être lus.")
+            self._beta_remote_script()
+            remote_dir = self._ensure_remote_helper_ready()
+            local_bascule = self._resolve_local_installer_file(
+                modes.SCRIPT_BASCULE
+            )
+            if not local_bascule.exists():
+                raise RuntimeError(
+                    f"{modes.SCRIPT_BASCULE} est absent de l'installation locale."
+                )
+            for local_name, label in (
+                (modes.SCRIPT_BASCULE, "Module de bascule"),
+                (modes.SCRIPT_MODES, "Module des modes"),
+            ):
+                local_module = self._resolve_local_installer_file(local_name)
+                if not local_module.exists():
+                    raise RuntimeError(
+                        f"{local_name} est absent de l'installation locale."
+                    )
+                self._upload_module(
+                    local_name,
+                    f"{remote_dir}/{local_name}",
+                    label,
+                )
+            env_stable = self._simple_env_path("stable", etat)
+            env_beta = self._simple_env_path("beta", etat)
+            dossiers = {"stable": dossier_stable, "beta": dossier_beta}
+            envs = {"stable": env_stable, "beta": env_beta}
+            home = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+            marqueur = f"{home}/fabsuite-active-channel"
+            racine_etat = f"{home}/.fabsuite-bascule"
+            commande = (
+                f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
+                f"python3 {shlex.quote(remote_dir + '/' + modes.SCRIPT_BASCULE)} basculer "
+                f"--source {source} --cible {cible} "
+                f"--dossier-source {shlex.quote(dossiers[source])} "
+                f"--dossier-cible {shlex.quote(dossiers[cible])} "
+                f"--env-source {shlex.quote(envs[source])} "
+                f"--env-cible {shlex.quote(envs[cible])} "
+                f"--scripts-dir {shlex.quote(remote_dir)} "
+                f"--marqueur {shlex.quote(marqueur)} "
+                f"--racine-etat {shlex.quote(racine_etat)}"
+            )
+            sudo_pass, sudo_source = self._mot_de_passe_sudo()
+            if sudo_pass:
+                commande = (
+                    f"SUDO_PASSWORD={shlex.quote(sudo_pass)} "
+                    + ("FABSUITE_SUDO_SOURCE=compte " if sudo_source == "compte" else "")
+                    + commande
+                )
+            self._simple_progress(
+                25,
+                f"On prépare le passage sur {self._simple_channel_label(cible)} (sauvegardes et contrôles)…",
+                "bascule",
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=1800, log_output=True
+            )
+            resultat = {}
+            for ligne in (sortie or "").splitlines():
+                if ligne.strip().startswith("[bascule] JSON: "):
+                    try:
+                        resultat = json.loads(
+                            ligne.strip()[len("[bascule] JSON: ") :]
+                        )
+                    except ValueError:
+                        resultat = {}
+            if not resultat:
+                resultat = {
+                    "ok": False,
+                    "message": (
+                        "La bascule n'a pas rendu de résultat lisible. "
+                        "Vérifie le journal avant de continuer."
+                    ),
+                    "detail": "\n".join((sortie or "").splitlines()[-4:]),
+                }
+            if code != 0 and resultat.get("ok"):
+                resultat["ok"] = False
+            if resultat.get("ok"):
+                resume = str(resultat.get("message") or "La bascule est terminée.")
+                try:
+                    plan = self.simple_plan(cible) or {}
+                    adresses_txt = plan.get("addresses") or []
+                    if isinstance(adresses_txt, dict):
+                        adresses_txt = [
+                            {"nom": nom, "url": url}
+                            for nom, url in adresses_txt.items()
+                        ]
+                    lignes = "\n".join(
+                        f"{item.get('nom', '')} : {item.get('url', '')}"
+                        for item in adresses_txt
+                        if isinstance(item, dict) and item.get("url")
+                    )
+                    if lignes:
+                        resume += "\n\n" + lignes
+                except Exception:
+                    pass
+                self._simple_progress(100, "C'est prêt.", "fin")
+                self._simple_done(True, "Version changée", resume)
+            else:
+                detail = str(resultat.get("detail") or "")
+                if detail:
+                    self._log("[bascule] " + detail[:300])
+                self._simple_progress(100, "La bascule n'a pas abouti.", "fin")
+                self._simple_done(
+                    False,
+                    "La bascule n'a pas abouti",
+                    str(resultat.get("message") or "La bascule a échoué."),
+                    "Vérifie le journal, puis réessaie. Les sauvegardes automatiques sont conservées.",
+                )
+        except Exception as exc:
+            message, action = self._simple_failure(exc)
+            self._simple_done(False, "La bascule n'a pas abouti", message, action)
             raise
 
     # ─── Canal beta (branche beta, dossier separe) ───
@@ -5559,7 +7118,7 @@ exit 0
 
     def _write_beta_env(self, dossier, contenu):
         """Ecrit $BETA_DIR/.env par l'entree standard, secret hors de `ps`."""
-        chemin = shlex.quote(dossier + "/.env")
+        chemin = shlex.quote(dossier + "/" + modes.FICHIER_ENV_BETA)
         texte = contenu if contenu.endswith("\n") else contenu + "\n"
         code, _ = self._exec_remote_capture(
             f"mkdir -p {shlex.quote(dossier)} && umask 077 && cat > {chemin}",
@@ -5591,6 +7150,7 @@ exit 0
 
     def _install_beta_worker(self, depuis_main=False):
         self._require_connection()
+        self._beta_install_ok = False
         try:
             script = self._beta_remote_script()
             faits = self._beta_preflight(script)
@@ -5612,6 +7172,7 @@ exit 0
         if fabsuite_beta.beta_deja_a_jour(faits, branche):
             # La beta existe deja, sur la bonne branche et au bon commit :
             # ne rien reconstruire, le dire, et laisser les donnees en place.
+            self._beta_install_ok = True
             self._show_alert(
                 "Bêta déjà à jour", fabsuite_beta.message_beta_a_jour(faits)
             )
@@ -5622,7 +7183,7 @@ exit 0
             self._show_alert(
                 "Bêta impossible : environnement stable illisible",
                 "CAUSE : le fichier "
-                f"{faits.get('beta_stable_env', 'fabsuite-ubuntu.env')} "
+                f"{faits.get('beta_stable_env', modes.FICHIER_ENV)} "
                 "n'a pas pu être lu sur le serveur.\n\n"
                 "ACTION : clique sur « Repair env », puis relance "
                 "« Installer la beta ». Rien n'a été modifié.",
@@ -5648,6 +7209,15 @@ exit 0
 
         self._log("Canal beta : écriture de l'environnement beta...")
         contenu = fabsuite_beta.beta_env(env_stable, dossier, branche)
+        # Conserve le domaine, l'exposition et le SSO déjà choisis pour la bêta.
+        try:
+            ancien_beta = self._exec_remote_capture(
+                f"cat {shlex.quote(dossier + '/.env')}", timeout_sec=30, log_output=False
+            )
+            if ancien_beta[0] == 0 and ancien_beta[1]:
+                contenu = fabsuite_beta.fusionner_env_beta(contenu, ancien_beta[1])
+        except Exception:
+            pass
         self._write_beta_env(dossier, contenu)
 
         self._log("Canal beta : copie des données puis démarrage des services...")
@@ -5666,6 +7236,7 @@ exit 0
             self.state.get("host", ""), ports
         )
         lignes = "\n".join(f"{nom} : {url}" for nom, url in urls.items())
+        self._beta_install_ok = True
         self._show_alert(
             "Bêta installée",
             f"La beta tourne dans {dossier}, sur les ports du stable + 100,\n"
@@ -5731,14 +7302,26 @@ exit 0
         """
         if self._is_local_mode():
             return {"error": "Le canal beta se lit en mode Serveur SSH."}
+        paires_version = " ".join(
+            f"{app_id}:{chemin}"
+            for app_id, chemin in modes.APP_VERSION_FILES.items()
+        )
         commande = DOCKER_DISTANT + (
-            'beta="$HOME/fablab-suite-beta"; '
-            'stable="$HOME/fablab-suite"; '
+            f'beta="$HOME/{modes.DOSSIER_BETA_NOM}"; '
+            f'stable="$HOME/{modes.DOSSIER_STABLE_NOM}"; '
             'printf "beta_dir=%s\\n" "$beta"; '
             'printf "stable_dir=%s\\n" "$stable"; '
             'printf "beta_commit=%s\\n" "$(git -C "$beta" rev-parse --short HEAD 2>/dev/null)"; '
             'printf "beta_branch=%s\\n" "$(git -C "$beta" rev-parse --abbrev-ref HEAD 2>/dev/null)"; '
             'printf "stable_commit=%s\\n" "$(git -C "$stable" rev-parse --short HEAD 2>/dev/null)"; '
+            f'for couple in "{paires_version}"; do '
+            'id=${couple%%:*}; rel=${couple#*:}; '
+            'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$stable/$rel" 2>/dev/null | head -n 1); '
+            'printf "stable_app_%s=%s\\n" "$id" "$v"; '
+            'v=$(sed -n \'s/^APP_VERSION *= *"\\([^"]*\\)".*/\\1/p\' "$beta/$rel" 2>/dev/null | head -n 1); '
+            'printf "beta_app_%s=%s\\n" "$id" "$v"; done; '
+            'printf "docker_ok=%s\\n" '
+            '"$(docker info >/dev/null 2>&1 && echo 1 || echo 0)"; '
             'printf "beta_containers=%s\\n" '
             '"$(docker ps --filter name=-beta --format "{{.Names}}" 2>/dev/null | wc -l)"; '
             # Dates et ecarts lus dans les deux copies deja presentes. Aucune
@@ -5751,8 +7334,12 @@ exit 0
             '"$(git -C "$stable" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
             'echo "stable_local_seulement=$(git -C "$stable" rev-list --count '
             '"$(git -C "$beta" rev-parse HEAD 2>/dev/null)"..HEAD 2>/dev/null)"; '
-            'echo "stable_installed=$([ -f "$stable/docker-compose.yml" ] && echo 1 || echo 0)"; '
-            'echo "beta_installed=$([ -f "$beta/docker-compose.yml" ] && echo 1 || echo 0)"; '
+            'echo "stable_installed=$([ -f "$stable/'
+            + modes.FICHIER_COMPOSE
+            + '" ] && echo 1 || echo 0)"; '
+            'echo "beta_installed=$([ -f "$beta/'
+            + modes.FICHIER_COMPOSE
+            + '" ] && echo 1 || echo 0)"; '
             'true'
         )
         try:
@@ -5772,7 +7359,24 @@ exit 0
                 valeurs[cle.strip()] = valeur.strip()
         if code != 0 and not valeurs.get("beta_dir"):
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
+        # Le raccourci du Bureau suit le canal installe : beta si elle est
+        # installee sur le serveur, stable sinon.
+        self._raccourci_canal_serveur = (
+            "beta" if valeurs.get("beta_installed") == "1" else "stable"
+        )
+        stable_apps = {
+            app: valeurs.get(f"stable_app_{app}", "")
+            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+        }
+        beta_apps = {
+            app: valeurs.get(f"beta_app_{app}", "")
+            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+        }
         return {
+            "stable_versions": stable_apps,
+            "beta_versions": beta_apps,
+            "stable_version": stable_apps.get("fabhome", ""),
+            "beta_version": beta_apps.get("fabhome", ""),
             "beta_dir": valeurs.get("beta_dir", ""),
             "stable_dir": valeurs.get("stable_dir", ""),
             "beta_commit": valeurs.get("beta_commit", ""),
@@ -5789,6 +7393,7 @@ exit 0
                 valeurs.get("stable_local_seulement")
             ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
+            "docker_ok": valeurs.get("docker_ok", "1") == "1",
             "error": "",
         }
 
@@ -5812,11 +7417,8 @@ exit 0
 
     @staticmethod
     def _logs_app_canonique(app):
-        """Nom d'application exact, tolerant a la casse ; None si inconnu."""
-        for nom in MAINTENANCE_APPS:
-            if app.casefold() == nom.casefold():
-                return nom
-        return None
+        """Libelle affiche exact, tolerant a la casse ; None si inconnu."""
+        return modes.libelle_app(app) or None
 
     @staticmethod
     def _logs_apps_valides():
@@ -5838,8 +7440,8 @@ exit 0
                     "Logs : Timer n'est pas une application",
                     f"« {app} » n'est pas une application FabSuite.\n\n"
                     f"Applications valides : {self._logs_apps_valides()}.\n\n"
-                    "Pour le journal des unites fabsuite-backup.service et "
-                    "fabsuite-verify.service, ouvre « Journaux recents » puis "
+                    f"Pour le journal des unites {modes.SERVICE_BACKUP} et "
+                    f"{modes.SERVICE_VERIFY}, ouvre « Journaux recents » puis "
                     "l'onglet « Timers » (journalctl).",
                 )
                 return
@@ -5849,15 +7451,17 @@ exit 0
                 f"Applications valides : {self._logs_apps_valides()}.",
             )
             return
+        app_id = MAINTENANCE_APPS[canonique]
+        app_technique = modes.dossier_app(canonique)
         if self._is_local_mode():
             self._run_async(
                 f"Logs {canonique} (local)",
-                lambda a=canonique: self._run_operation_local_compose_logs_app(a),
+                lambda a=app_id: self._run_operation_local_compose_logs_app(a),
             )
             return
         self._run_async(
             f"Logs {canonique}",
-            lambda: self._run_helper_action("logs", app_name=canonique),
+            lambda a=app_technique: self._run_helper_action("logs", app_name=a),
         )
 
 
@@ -6029,33 +7633,221 @@ exit 0
             return
         self._run_async("Sauvegarde suite", self._backup_worker)
 
+    @staticmethod
+    def _suite_admin_username_error(username):
+        """Même règle simple que suite_admin.py, pour un retour immédiat."""
+        texte = str(username or "").strip()
+        if not texte:
+            return "Saisissez un identifiant."
+        if not SUITE_ADMIN_USERNAME_RE.fullmatch(texte):
+            return (
+                "L'identifiant doit commencer par une lettre ou un chiffre et "
+                "ne contenir que des lettres, chiffres, points, tirets, "
+                "underscores ou @ (64 caractères maximum)."
+            )
+        return ""
+
+    def _suite_admin_channel_info(self):
+        """Canal actif sur le serveur : beta si des conteneurs -beta tournent."""
+        try:
+            etat = self.beta_status()
+        except Exception as exc:
+            return "", {}, f"Lecture du canal actif impossible : {exc}"
+        if etat.get("error"):
+            return "", etat, f"Lecture du canal actif impossible : {etat['error']}"
+        if etat.get("docker_ok") is False:
+            return "", etat, (
+                "Lecture du canal actif impossible : Docker ne répond pas, "
+                "impossible de savoir si la bêta est active. Rien n'a été modifié."
+            )
+        canal = (
+            "beta"
+            if int(etat.get("beta_containers") or 0) > 0
+            else "stable"
+        )
+        return canal, etat, ""
+
+    def _suite_admin_read_sso(self, canal, etat):
+        """Lit FABSUITE_OIDC_ENABLED dans le .env du canal, jamais l'autre."""
+        try:
+            if canal == "beta":
+                chemin = self._simple_env_path("beta", etat)
+            else:
+                chemin = self._health_env_path(self._resolve_remote_dir())
+            code, sortie = self._exec_remote_capture(
+                f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+            )
+            if code != 0:
+                return False
+            env = parse_env(sortie)
+            return str(env.get(modes.ENV_OIDC_ENABLED) or "").strip().lower() in (
+                "1",
+                "true",
+                "oui",
+                "yes",
+                "on",
+            )
+        except Exception:
+            return False
+
+    @classmethod
+    def _parse_suite_admin_state(cls, sortie, code):
+        """Lit le JSON de `auth state` : identifiant et unification, sans secret."""
+        marqueur = "[suite-admin] "
+        lignes = [
+            ligne[len(marqueur):]
+            for ligne in (sortie or "").splitlines()
+            if ligne.startswith(marqueur)
+        ]
+        donnees = {}
+        texte = "\n".join(lignes).strip()
+        debut = texte.find("{")
+        fin = texte.rfind("}")
+        if debut >= 0 and fin > debut:
+            texte = texte[debut : fin + 1]
+        if texte:
+            try:
+                donnees = json.loads(texte)
+            except (TypeError, ValueError):
+                donnees = {}
+        if not isinstance(donnees, dict):
+            donnees = {}
+        apps = []
+        for entree in donnees.get("apps") or []:
+            if not isinstance(entree, dict):
+                continue
+            apps.append(
+                {
+                    "app": str(entree.get("app") or ""),
+                    "exists": bool(entree.get("exists")),
+                    "username": str(entree.get("username") or ""),
+                    "error": str(entree.get("error") or ""),
+                }
+            )
+        errors = [
+            {
+                "app": str(e.get("app") or ""),
+                "error": str(e.get("error") or "erreur inconnue"),
+            }
+            for e in donnees.get("errors") or []
+            if isinstance(e, dict)
+        ]
+        unified = bool(donnees.get("unified"))
+        different = bool(donnees.get("different", not unified))
+        username = str(donnees.get("username") or "")
+        ok = code == 0 and bool(apps) and not errors and bool(donnees)
+        message = ""
+        if not ok:
+            if errors:
+                message = "\n".join(
+                    f"{e['app']} : {e['error']}".strip(" :") for e in errors
+                )
+            else:
+                lignes_erreur = []
+                for ligne in (sortie or "").splitlines():
+                    texte_ligne = ligne.strip()
+                    if texte_ligne.startswith(marqueur):
+                        texte_ligne = texte_ligne[len(marqueur):].strip()
+                    if "ERREUR" in texte_ligne.upper() or "error:" in texte_ligne.lower():
+                        lignes_erreur.append(texte_ligne)
+                if lignes_erreur:
+                    message = "\n".join(lignes_erreur[-4:])
+                elif donnees:
+                    message = (
+                        "Le serveur a répondu sans état exploitable "
+                        f"(code {code})."
+                    )
+                else:
+                    message = (
+                        "La lecture de l'état des comptes a échoué "
+                        f"(code {code}) : le serveur n'a pas renvoyé de JSON."
+                    )
+        return {
+            "ok": ok,
+            "unified": unified and ok,
+            "different": different or not ok,
+            "username": username if ok else "",
+            "apps": apps,
+            "errors": errors,
+            "accounts_ok": ok,
+            "accounts_error": message,
+            "code": code,
+        }
+
     def suite_admin_state(self):
-        """Ce que la carte « Compte admin » doit dire, sans aucun secret."""
-        connected = False
+        """État du compte de secours du canal actif, sans aucun secret."""
+        base = {
+            "connected": False,
+            "sso": False,
+            "channel": "",
+            "channel_label": "",
+            "unified": False,
+            "different": True,
+            "username": "",
+            "apps": [],
+            "accounts_ok": False,
+            "accounts_error": "",
+        }
+        if self._is_local_mode():
+            base["accounts_error"] = (
+                "La lecture du compte de secours se fait en mode Serveur SSH."
+            )
+            return base
         try:
             self._require_connection()
-            connected = True
         except (NonConnecte, ConnexionSSHPerdue):
-            connected = False
-        sso = False
-        if connected:
-            try:
-                chemin = self._health_env_path(self._resolve_remote_dir())
-                code, sortie = self._exec_remote_capture(
-                    f"cat {shlex.quote(chemin)}", timeout_sec=15, log_output=False
+            return base
+        base["connected"] = True
+        canal, etat, erreur = self._suite_admin_channel_info()
+        if erreur:
+            base["accounts_error"] = erreur
+            return base
+        base["channel"] = canal
+        base["channel_label"] = "bêta" if canal == "beta" else "stable"
+        base["sso"] = self._suite_admin_read_sso(canal, etat)
+        sortie = ""
+        code = 1
+        commande = ""
+        try:
+            if canal == "beta":
+                remote_dir = self._ensure_remote_helper_ready()
+                beta_script = self._beta_remote_script()
+                note, _chemin = self._ensure_beta_admin_module(remote_dir)
+                commande = (
+                    f"NON_INTERACTIVE=1 bash {shlex.quote(beta_script)} "
+                    "suite-admin-state --json"
                 )
-                if code == 0:
-                    env = parse_env(sortie)
-                    sso = str(env.get("FABSUITE_OIDC_ENABLED") or "").strip().lower() in (
-                        "1",
-                        "true",
-                        "oui",
-                        "yes",
-                        "on",
-                    )
-            except Exception:
-                sso = False
-        return {"connected": connected, "sso": bool(sso)}
+            else:
+                remote_dir = self._ensure_remote_helper_ready()
+                note, _version = self._ensure_remote_admin_module(remote_dir)
+                commande = self._helper_command(
+                    "suite-admin-state", extra_args=["--json"]
+                )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=120, log_output=False
+            )
+            if note:
+                base["preflight"] = note
+        except (NonConnecte, ConnexionSSHPerdue):
+            raise
+        except Exception as exc:
+            base["accounts_ok"] = False
+            base["accounts_error"] = (
+                f"Lecture de l'état des comptes impossible : {exc}"
+            )
+            return base
+        resultat = self._parse_suite_admin_state(sortie, code)
+        base.update(
+            {
+                "unified": bool(resultat.get("unified")),
+                "different": bool(resultat.get("different")),
+                "username": str(resultat.get("username") or ""),
+                "apps": resultat.get("apps") or [],
+                "accounts_ok": bool(resultat.get("accounts_ok")),
+                "accounts_error": str(resultat.get("accounts_error") or ""),
+            }
+        )
+        return base
 
     @staticmethod
     def _mask_suite_admin_secrets(texte, secret=""):
@@ -6081,7 +7873,10 @@ exit 0
     def _suite_admin_cause(sortie):
         """Cause lisible d'un code non nul, quand le serveur n'a pas d'ERREUR."""
         texte = (sortie or "").lower()
-        if "unrecognized arguments" in texte or "suite_admin.py: error" in texte:
+        if (
+            "unrecognized arguments" in texte
+            or f"{modes.SCRIPT_ADMIN}: error" in texte
+        ):
             return (
                 "le suite_admin.py du serveur ne connaît pas une option de "
                 "cette action : il est plus ancien que le centre de contrôle. "
@@ -6169,8 +7964,8 @@ exit 0
         return "\n".join(morceaux)
 
     @classmethod
-    def _parse_suite_admin_output(cls, sortie, code, commande=""):
-        """Lit le JSON prefixe du helper, sans jamais journaliser le secret."""
+    def _parse_suite_admin_output(cls, sortie, code, commande="", secret=""):
+        """Lit le JSON prefixe du helper, sans jamais renvoyer le secret."""
         marqueur = "[suite-admin] "
         lignes = [
             ligne[len(marqueur):]
@@ -6215,12 +8010,6 @@ exit 0
                 warnings.append(
                     {"app": str(resultat.get("app") or ""), "error": proprietaire}
                 )
-        mot_de_passe = ""
-        for resultat in results:
-            valeur = str(resultat.get("password") or "")
-            if valeur:
-                mot_de_passe = valeur
-                break
         apps = [
             {
                 "app": str(resultat.get("app") or ""),
@@ -6231,8 +8020,8 @@ exit 0
         ]
         # Aucun secret ne sort de la carte, ni dans le texte ni dans la sortie
         # complète que Steven peut copier.
-        sortie_affichee = cls._mask_suite_admin_secrets(sortie, mot_de_passe)
-        commande_affichee = cls._mask_suite_admin_secrets(commande)
+        sortie_affichee = cls._mask_suite_admin_secrets(sortie, secret)
+        commande_affichee = cls._mask_suite_admin_secrets(commande, secret)
         # Méthode lue dans la sortie du helper : « hôte » ou « Docker en root ».
         methode = ""
         for ligne in sortie_affichee.splitlines():
@@ -6298,11 +8087,8 @@ exit 0
                 "Le serveur a répondu sans confirmer la modification ; "
                 "vérifie l'état avant de réessayer."
             )
-        # Le mot de passe est rendu même en échec partiel : certaines apps
-        # ont déjà ce mot de passe, il ne doit pas être perdu.
         return {
             "ok": ok,
-            "password": mot_de_passe,
             "apps": apps,
             "errors": errors,
             "warnings": warnings,
@@ -6314,28 +8100,353 @@ exit 0
             "output_tail": derniere_sortie,
         }
 
-    def suite_admin_reset(self):
-        """Crée ou réinitialise le compte admin des cinq apps, d'un seul geste.
+    KEYCLOAK_ACTIONS = {
+        "install": "keycloak-install",
+        "reinstall": "keycloak-reinstall",
+        "start": "keycloak-start",
+        "stop": "keycloak-stop",
+        "repair": "keycloak-repair",
+        "reset_password": "keycloak-reset-password",
+        "console_password": "keycloak-console-password",
+        "console_reset_password": "keycloak-console-reset-password",
+        "backup": "keycloak-backup",
+        "restore": "keycloak-restore",
+        "update": "keycloak-update",
+        "logs": "keycloak-logs",
+        "external": "keycloak-external",
+        "app_env": "keycloak-app-env",
+        "status": "keycloak-status",
+    }
+
+    @staticmethod
+    def _parse_keycloak_output(sortie, code):
+        """Lit la derniere ligne `[keycloak] JSON: ...` du module."""
+        marqueur = "[keycloak] JSON: "
+        derniere = ""
+        for ligne in str(sortie or "").splitlines():
+            texte = ligne.strip()
+            position = texte.find(marqueur)
+            if position >= 0:
+                derniere = texte[position + len(marqueur):]
+        if derniere:
+            try:
+                reponse = json.loads(derniere)
+                if isinstance(reponse, dict):
+                    reponse.setdefault("ok", int(code) == 0)
+                    if int(code) != 0 and reponse.get("ok"):
+                        reponse["ok"] = False
+                    reponse["code"] = int(code)
+                    return reponse
+            except ValueError:
+                pass
+        lignes = [
+            ligne.strip()
+            for ligne in str(sortie or "").splitlines()
+            if ligne.strip() and "[keycloak] JSON:" not in ligne
+        ]
+        detail = lignes[-1] if lignes else "sortie vide"
+        if code == 127:
+            detail = "Docker ou Python est absent sur le serveur."
+        return {
+            "ok": False,
+            "error": f"Keycloak n'a pas répondu correctement (code {code}) : {detail}",
+            "code": int(code),
+            "output": "\n".join(lignes[-8:]),
+        }
+
+    def _keycloak_local_dir(self):
+        return Path(self._resolve_local_workspace()) / "keycloak"
+
+    def _keycloak_appel(self, action, extra_args=None, stdin_data=None):
+        """Appelle le module Keycloak en local ou via le helper SSH."""
+        extra_args = list(extra_args or [])
+        try:
+            if self._is_local_mode():
+                script = (
+                    Path(self._resolve_local_workspace()) / modes.SCRIPT_KEYCLOAK
+                )
+                if not script.is_file():
+                    return {
+                        "ok": False,
+                        "error": (
+                            f"{modes.SCRIPT_KEYCLOAK} est absent. "
+                            "Mets à jour la suite, puis réessaie."
+                        ),
+                    }
+                sous_action = action.replace("keycloak-", "", 1)
+                commande = [
+                    sys.executable,
+                    str(script),
+                    "--base",
+                    str(self._keycloak_local_dir()),
+                    sous_action,
+                    *extra_args,
+                ]
+                process = subprocess.run(
+                    commande,
+                    input=stdin_data,
+                    capture_output=True,
+                    text=True,
+                    timeout=900,
+                )
+                sortie = (process.stdout or "") + (process.stderr or "")
+                return self._parse_keycloak_output(sortie, process.returncode)
+            self._require_connection()
+            remote_dir = self._ensure_remote_helper_ready()
+            # Le module et son compose propre partent ensemble : Keycloak ne
+            # depend plus du docker-compose.yml de la suite installee.
+            for local_name, remote_rel, label in (
+                (
+                    modes.SCRIPT_KEYCLOAK,
+                    modes.SCRIPT_KEYCLOAK,
+                    "Module Keycloak",
+                ),
+                (
+                    modes.SCRIPT_MODES,
+                    modes.SCRIPT_MODES,
+                    "Module des modes",
+                ),
+                (
+                    modes.SCRIPT_ADRESSES,
+                    modes.SCRIPT_ADRESSES,
+                    "Adresses publiques",
+                ),
+                (
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    f"keycloak/{COMPOSE_KEYCLOAK_FILE}",
+                    "Compose Keycloak",
+                ),
+            ):
+                try:
+                    local_kc = self._resolve_local_installer_file(local_name)
+                    if local_kc.exists():
+                        self._upload_module(
+                            local_name,
+                            f"{remote_dir}/{remote_rel}",
+                            label,
+                        )
+                except Exception as exc:
+                    self._log(f"{label} non envoye : {exc}")
+            commande = self._helper_command(action, extra_args=extra_args)
+            kwargs = {
+                "timeout_sec": HELPER_TIMEOUTS.get(action, HELPER_TIMEOUT_DEFAUT),
+                "log_output": False,
+            }
+            if stdin_data is not None:
+                kwargs["stdin_data"] = stdin_data
+            code, sortie = self._exec_remote_capture(commande, **kwargs)
+            reponse = self._parse_keycloak_output(sortie, code)
+            if isinstance(reponse, dict):
+                reponse["command"] = commande
+            return reponse
+        except (NonConnecte, ConnexionSSHPerdue) as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            return {"ok": False, "error": f"Keycloak n'a pas pu être joint : {exc}"}
+
+    def keycloak_state(self):
+        reponse = self._keycloak_appel("keycloak-status")
+        if not isinstance(reponse, dict):
+            return {"ok": False, "error": "Réponse Keycloak illisible."}
+        if reponse.get("ok"):
+            mode = reponse.get("mode") or "local"
+            if mode != "externe":
+                port = str(reponse.get("port") or modes.KEYCLOAK_PORT_DEFAUT)
+                hote = modes.LOOPBACK if self._is_local_mode() else str(
+                    self.state.get("host") or ""
+                ).strip()
+                if hote:
+                    reponse["console_url"] = f"http://{hote}:{port}"
+                    realm = str(reponse.get("realm") or "fabsuite")
+                    # Émetteur local par défaut, utilisable aujourd'hui sans
+                    # DNS ni certificat publics (ex. http://192.168.1.65:8080/...).
+                    reponse["issuer_local"] = (
+                        f"http://{hote}:{port}/realms/{realm}"
+                    )
+        return reponse
+
+    def keycloak_action(self, action, params=None):
+        """Pilote Keycloak : aucune donnée sensible dans le journal."""
+        action = str(action or "").strip()
+        params = params if isinstance(params, dict) else {}
+        if action not in self.KEYCLOAK_ACTIONS:
+            return {"ok": False, "error": f"Action Keycloak inconnue : {action}."}
+        if getattr(self, "_keycloak_en_cours", False):
+            return {
+                "ok": False,
+                "error": "Une action Keycloak est déjà en cours. Attends la fin, puis réessaie.",
+            }
+        self._keycloak_en_cours = True
+        try:
+            if action == "external":
+                url = str(params.get("url") or "").strip()
+                realm = str(params.get("realm") or "").strip()
+                client_id = str(params.get("client_id") or "").strip()
+                secret = str(params.get("secret") or "").strip()
+                if not url.startswith(("http://", "https://")):
+                    return {
+                        "ok": False,
+                        "error": "URL invalide : elle doit commencer par http:// ou https://.",
+                    }
+                if not realm or not client_id or not secret:
+                    return {
+                        "ok": False,
+                        "error": "URL, realm, client et secret sont obligatoires.",
+                    }
+                reponse = self._keycloak_appel(
+                    "keycloak-external",
+                    [
+                        "--url",
+                        url,
+                        "--realm",
+                        realm,
+                        "--client-id",
+                        client_id,
+                        "--secret-stdin",
+                    ],
+                    stdin_data=secret + "\n",
+                )
+            elif action == "app_env":
+                issuer = str(params.get("issuer") or "").strip()
+                redirect_url = str(params.get("redirect_url") or "").strip()
+                if not issuer.startswith(("http://", "https://")):
+                    return {
+                        "ok": False,
+                        "error": "Émetteur OIDC invalide : il doit commencer par http:// ou https://.",
+                    }
+                if any(c in issuer for c in " \t\r\n") or len(issuer) > 300:
+                    return {"ok": False, "error": "Émetteur OIDC invalide."}
+                if redirect_url and (
+                    not redirect_url.startswith(("http://", "https://"))
+                    or any(c in redirect_url for c in " \t\r\n")
+                ):
+                    return {"ok": False, "error": "URL de retour invalide."}
+                extra = ["--issuer", issuer]
+                if redirect_url:
+                    extra += ["--redirect-url", redirect_url]
+                apps_param = params.get("apps")
+                if apps_param is not None:
+                    if isinstance(apps_param, str):
+                        apps_param = [a for a in apps_param.split(",") if a.strip()]
+                    if not isinstance(apps_param, (list, tuple)):
+                        return {
+                            "ok": False,
+                            "error": "Applications à brancher invalides.",
+                        }
+                    apps_valides = (
+                        "fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"
+                    )
+                    apps = []
+                    for valeur in apps_param:
+                        app_id = str(valeur or "").strip().lower()
+                        if app_id and app_id not in apps:
+                            if app_id not in apps_valides:
+                                return {
+                                    "ok": False,
+                                    "error": f"Application inconnue : {app_id}.",
+                                }
+                            apps.append(app_id)
+                    if apps:
+                        extra += ["--apps", ",".join(apps)]
+                reponse = self._keycloak_appel(
+                    self.KEYCLOAK_ACTIONS[action], extra
+                )
+            else:
+                extra = []
+                mot_de_passe_stdin = None
+                if action == "update":
+                    version = str(params.get("version") or "").strip()
+                    if version:
+                        if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]{0,40}", version):
+                            return {
+                                "ok": False,
+                                "error": "Version Keycloak invalide (exemple : 26.0).",
+                            }
+                        extra = ["--version", version]
+                elif action in ("install", "reinstall"):
+                    mot_de_passe = str(params.get("password") or "")
+                    if mot_de_passe:
+                        if any(c in mot_de_passe for c in "\r\n"):
+                            return {
+                                "ok": False,
+                                "error": "Le mot de passe initial ne doit pas contenir de retour à la ligne.",
+                            }
+                        extra = ["--admin-password-stdin"]
+                        mot_de_passe_stdin = mot_de_passe + "\n"
+                reponse = self._keycloak_appel(
+                    self.KEYCLOAK_ACTIONS[action],
+                    extra,
+                    stdin_data=mot_de_passe_stdin,
+                )
+        finally:
+            self._keycloak_en_cours = False
+        if reponse.get("ok"):
+            messages = {
+                "install": "Keycloak installé.",
+                "reinstall": "Keycloak réinstallé, volumes conservés.",
+                "start": "Keycloak démarré.",
+                "stop": "Keycloak arrêté.",
+                "repair": "Keycloak réparé.",
+                "reset_password": "Mot de passe du compte partagé Keycloak changé.",
+                "console_password": "Mot de passe de la console Keycloak lu.",
+                "console_reset_password": "Mot de passe de la console Keycloak changé.",
+                "backup": "Sauvegarde Keycloak exportée (base et realm).",
+                "restore": "Keycloak restauré depuis la sauvegarde.",
+                "update": "Keycloak mis à jour.",
+                "external": "Bascule vers le Keycloak existant enregistrée.",
+                "app_env": "Applications branchées sur Keycloak (redémarre-les pour appliquer).",
+            }
+            self._log(messages.get(action, "Action Keycloak terminée."))
+        else:
+            self._log(
+                "Action Keycloak en échec : "
+                + str(reponse.get("error") or "erreur inconnue")
+            )
+        # Le mot de passe partagé n'est jamais journalisé ni conservé ici.
+        return reponse
+
+    def suite_admin_reset(self, username="", password="", password_confirm=""):
+        """Applique le même identifiant et mot de passe aux cinq apps du canal actif.
 
         Le travail est fait par `suite_admin.py` sur le serveur, même quand les
         applications sont arrêtées : aucun conteneur n'est touché ici. Le mot
-        de passe ne revient que dans cette réponse, jamais sur le disque du
-        poste et jamais dans le journal.
+        de passe part par stdin, n'est jamais placé dans la commande, ni dans
+        le journal, ni dans la réponse au GUI.
         """
         if self._is_local_mode():
             return {
                 "ok": False,
                 "error": (
                     "Connecte-toi au serveur (mode SSH) pour changer le compte "
-                    "admin."
+                    "de secours."
                 ),
             }
         try:
             self._require_connection()
         except (NonConnecte, ConnexionSSHPerdue) as exc:
             return {"ok": False, "error": str(exc)}
-        # Un seul reset à la fois : deux clics perdraient le premier mot de
-        # passe, que personne ne verrait plus jamais.
+        username = str(username or "").strip()
+        password = str(password or "")
+        password_confirm = str(password_confirm or "")
+        erreur_nom = self._suite_admin_username_error(username)
+        if erreur_nom:
+            return {"ok": False, "error": erreur_nom}
+        if not password:
+            return {"ok": False, "error": "Saisissez un mot de passe."}
+        if password != password_confirm:
+            return {
+                "ok": False,
+                "error": "Les deux mots de passe ne correspondent pas.",
+            }
+        if len(password) < SUITE_ADMIN_MIN_PASSWORD:
+            return {
+                "ok": False,
+                "error": (
+                    "Le mot de passe doit contenir au moins "
+                    f"{SUITE_ADMIN_MIN_PASSWORD} caractères."
+                ),
+            }
+        # Un seul reset à la fois.
         if getattr(self, "_suite_admin_en_cours", False):
             return {
                 "ok": False,
@@ -6347,29 +8458,54 @@ exit 0
         self._suite_admin_en_cours = True
         preflight = ""
         version_helper = ""
+        commande = ""
         try:
-            self._ensure_remote_helper_ready()
-            # Le helper peut etre a jour alors que le suite_admin.py qu'il
-            # lance ne connait pas --data-dirs (copie INSTALL_DIR plus
-            # ancienne) : argparse sort alors en 2, sans ligne ERREUR.
-            try:
-                preflight, version_helper = self._ensure_remote_admin_module(
-                    self._resolve_remote_dir()
+            canal, etat, erreur = self._suite_admin_channel_info()
+            if erreur:
+                return {"ok": False, "error": erreur}
+            remote_dir = self._ensure_remote_helper_ready()
+            if canal == "beta":
+                beta_script = self._beta_remote_script()
+                try:
+                    preflight, _chemin = self._ensure_beta_admin_module(remote_dir)
+                except (NonConnecte, ConnexionSSHPerdue):
+                    raise
+                except Exception as exc:
+                    preflight = (
+                        "Contrôle de suite_admin.py beta impossible avant "
+                        f"l'appel : {exc}"
+                    )
+                commande = (
+                    f"NON_INTERACTIVE=1 bash {shlex.quote(beta_script)} "
+                    "reset-suite-admin --confirm --username "
+                    f"{shlex.quote(username)} --password-stdin"
                 )
-            except (NonConnecte, ConnexionSSHPerdue):
-                raise
-            except Exception as exc:
-                # Un contrôle en échec ne bloque pas le reset : la sortie
-                # brute du serveur dira la cause.
-                preflight = (
-                    "Contrôle de suite_admin.py impossible avant l'appel : "
-                    f"{exc}"
+            else:
+                try:
+                    preflight, version_helper = self._ensure_remote_admin_module(
+                        remote_dir
+                    )
+                except (NonConnecte, ConnexionSSHPerdue):
+                    raise
+                except Exception as exc:
+                    preflight = (
+                        "Contrôle de suite_admin.py impossible avant l'appel : "
+                        f"{exc}"
+                    )
+                commande = self._helper_command(
+                    "reset-suite-admin",
+                    extra_args=[
+                        "--confirm",
+                        "--username",
+                        username,
+                        "--password-stdin",
+                    ],
                 )
-            commande = self._helper_command(
-                "reset-suite-admin", extra_args=["--confirm", "--generate"]
-            )
             code, sortie = self._exec_remote_capture(
-                commande, timeout_sec=300, log_output=False
+                commande,
+                timeout_sec=300,
+                stdin_data=password + "\n",
+                log_output=False,
             )
         except (NonConnecte, ConnexionSSHPerdue):
             raise
@@ -6380,17 +8516,29 @@ exit 0
             }
         finally:
             self._suite_admin_en_cours = False
-        resultat = self._parse_suite_admin_output(sortie, code, commande)
+        resultat = self._parse_suite_admin_output(
+            sortie, code, commande, secret=password
+        )
+        resultat.pop("password", None)
         resultat["preflight"] = preflight
         resultat["helper_version"] = version_helper
+        resultat["channel"] = canal
+        resultat["channel_label"] = "bêta" if canal == "beta" else "stable"
+        resultat["username"] = username
         if resultat["ok"]:
-            self._log("Compte admin des cinq applications réinitialisé.")
+            self._log(
+                "Compte de secours des cinq applications réinitialisé "
+                f"({resultat['channel_label']}, identifiant {username})."
+            )
         else:
             detail = resultat.get("error") or "erreur inconnue"
-            self._log(f"Réinitialisation du compte admin en échec : {detail}")
+            self._log(
+                "Réinitialisation du compte de secours en échec : "
+                + self._mask_suite_admin_secrets(detail, password)
+            )
         for avertissement in resultat.get("warnings") or []:
             self._log(
-                f"Compte admin : {avertissement['app']} : "
+                f"Compte de secours : {avertissement['app']} : "
                 f"{avertissement['error']}"
             )
         return resultat
@@ -7402,8 +9550,8 @@ exit 0
         try:
             remote_dir = self._ensure_remote_helper_ready()
             self._upload_module(
-                "suite_entretien.py",
-                f"{remote_dir}/suite_entretien.py",
+                modes.SCRIPT_ENTRETIEN,
+                f"{remote_dir}/{modes.SCRIPT_ENTRETIEN}",
                 "Module d'entretien",
             )
             action = "entretien-analyse" if dry_run else "entretien-appliquer"
@@ -8249,9 +10397,9 @@ exit 0
             if "MISE A JOUR REQUISE" in str(exc):
                 return {
                     "error": (
-                        "Le serveur utilise un ancien suite_backup.py sans la commande "
-                        "list : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                        "Mettre a jour), puis rouvre ce modal."
+                        f"Le serveur utilise un ancien {modes.SCRIPT_BACKUP} sans "
+                        f"la commande list : lance './{modes.SCRIPT_HELPER} update' "
+                        "(ou le bouton Mettre a jour), puis rouvre ce modal."
                     )
                 }
             return {"error": f"Impossible de lister les snapshots: {exc}"}
@@ -8300,9 +10448,10 @@ exit 0
             if "MISE A JOUR REQUISE" in str(exc):
                 return {
                     "error": (
-                        "Le serveur utilise un ancien suite_backup.py sans la commande "
-                        "volumes : lance './fabsuite-ubuntu.sh update' (ou le bouton "
-                        "Mettre a jour), puis rouvre ce modal pour choisir les volumes."
+                        f"Le serveur utilise un ancien {modes.SCRIPT_BACKUP} sans "
+                        f"la commande volumes : lance './{modes.SCRIPT_HELPER} "
+                        "update' (ou le bouton Mettre a jour), puis rouvre ce modal "
+                        "pour choisir les volumes."
                     )
                 }
             return {"error": f"Impossible de lister les volumes: {exc}"}
@@ -8653,7 +10802,7 @@ exit 0
         return etat if vu else None
 
     def _maintenance_backup(self, remote_dir):
-        helper = f"{remote_dir}/fabsuite-ubuntu.sh"
+        helper = f"{remote_dir}/{modes.SCRIPT_HELPER}"
         controle = (
             f"if [ ! -f {shlex.quote(helper)} ]; then echo __ERR__helper_absent; exit 2; fi; "
             f"if ! grep -q '^load_env_readonly()' {shlex.quote(helper)}; then "
@@ -8675,7 +10824,7 @@ exit 0
 
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+            f"NON_INTERACTIVE=1 bash ./{modes.SCRIPT_HELPER} report"
         )
         code, sortie = self._exec_remote_capture(
             commande, timeout_sec=60, log_output=False
@@ -8722,7 +10871,7 @@ exit 0
         if not racine:
             racine = str((env or {}).get("FABSUITE_BACKUP_DIR") or "").strip()
         if not racine:
-            racine = "$HOME/backup-fabsuite"
+            racine = f"$HOME/{modes.DOSSIER_BACKUP_HORS_SITE}"
         marqueur = f"{racine.rstrip('/')}/backup-failed"
         # `$HOME` doit etre expanse par le shell, pas cite comme un nom litteral.
         cible = marqueur if marqueur.startswith("$HOME") else shlex.quote(marqueur)
@@ -8798,7 +10947,7 @@ exit 0
                 resultat[cle] = {"error": str(exc)}
         return resultat
 
-    def maintenance_logs(self, app="Fabtrack", tab="apps"):
+    def maintenance_logs(self, app=modes.APP_JOURNAUX_DEFAUT, tab="apps"):
         """Dernieres lignes Applications/Timers, sans aucune commande d'ecriture."""
         if self._is_local_mode():
             return {"error": "Les logs sont disponibles uniquement en mode Serveur SSH."}
@@ -8812,7 +10961,7 @@ exit 0
         if tab == "timers":
             commande = (
                 f"journalctl --no-pager -n {MAINTENANCE_LOG_LINES} "
-                "-u fabsuite-backup.service -u fabsuite-verify.service"
+                f"-u {modes.SERVICE_BACKUP} -u {modes.SERVICE_VERIFY}"
             )
             code, sortie = self._exec_remote_capture(commande, timeout_sec=30)
             if code != 0:
@@ -8824,7 +10973,10 @@ exit 0
             return {"tab": "timers", "source": "journalctl", "text": sortie}
 
         app_demande = (app or "").strip()
-        conteneur = MAINTENANCE_APPS.get(app_demande, MAINTENANCE_APPS["Fabtrack"])
+        app_canonique = self._logs_app_canonique(app_demande) or modes.APP_JOURNAUX_DEFAUT
+        conteneur = MAINTENANCE_APPS.get(
+            app_canonique, MAINTENANCE_APPS[modes.APP_JOURNAUX_DEFAUT]
+        )
         commande = self._docker_distant(
             f"docker logs --tail {MAINTENANCE_LOG_LINES} --timestamps "
             + shlex.quote(conteneur)
@@ -8856,21 +11008,21 @@ exit 0
 set +e
 HOME_DIR="$HOME"
 SCRIPT_DIR={script_dir}
-ENV_FILE="$SCRIPT_DIR/fabsuite-ubuntu.env"
+ENV_FILE="$SCRIPT_DIR/{modes.FICHIER_ENV}"
 INSTALL_DIR=""
 if [ -r "$ENV_FILE" ]; then
   INSTALL_DIR=$(sed -n 's/^[[:space:]]*INSTALL_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d '\\r')
 fi
-INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/fablab-suite}}"
+INSTALL_DIR="${{INSTALL_DIR:-$HOME_DIR/{modes.DOSSIER_STABLE_NOM}}}"
 INSTALL_DIR=$(printf '%s' "$INSTALL_DIR" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
 case "$INSTALL_DIR" in
   '$HOME/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'$HOME/'}}" ;;
   '${{HOME}}/'*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#'${{HOME}}/'}}" ;;
   "~/"*) INSTALL_DIR="$HOME_DIR/${{INSTALL_DIR#\\~/}}" ;;
 esac
-BACKUP_DIR="$HOME_DIR/backup-fabsuite"
-if [ -z "${{DOCKER_HOST:-}}" ] && [ -S /run/snap.docker/docker.sock ]; then
-  export DOCKER_HOST=unix:///run/snap.docker/docker.sock
+BACKUP_DIR="$HOME_DIR/{modes.DOSSIER_BACKUP_HORS_SITE}"
+if [ -z "${{DOCKER_HOST:-}}" ] && [ -S {_SOCKET_DOCKER_SNAP.removeprefix("unix://")} ]; then
+  export DOCKER_HOST={_SOCKET_DOCKER_SNAP}
 fi
 
 emit_dir() {{
@@ -8907,10 +11059,10 @@ for p in "$HOME_DIR/fabsuite" "$INSTALL_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"; do
   emit_dir "$p"
 done
 for p in \\
-  "$INSTALL_DIR/fabsuite-ubuntu.sh" \\
-  "$SCRIPT_DIR/fabsuite-ubuntu.sh" \\
-  "$INSTALL_DIR/suite_backup.py" \\
-  "$SCRIPT_DIR/suite_backup.py"; do
+  "$INSTALL_DIR/{modes.SCRIPT_HELPER}" \\
+  "$SCRIPT_DIR/{modes.SCRIPT_HELPER}" \\
+  "$INSTALL_DIR/{modes.SCRIPT_BACKUP}" \\
+  "$SCRIPT_DIR/{modes.SCRIPT_BACKUP}"; do
   emit_file "$p"
 done
 
@@ -9264,7 +11416,7 @@ exit 0
         )
         try:
             proc = subprocess.run(
-                ["powershell", "-NoProfile", "-STA", "-Command", script],
+                [SHELL_COMMANDE, "-NoProfile", "-STA", "-Command", script],
                 capture_output=True,
                 text=True,
                 timeout=300,
@@ -9493,7 +11645,7 @@ exit 0
         remote_dir = self._resolve_remote_dir()
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 bash ./fabsuite-ubuntu.sh report"
+            f"NON_INTERACTIVE=1 bash ./{modes.SCRIPT_HELPER} report"
         )
         try:
             code, sortie = self._exec_remote_capture(commande, timeout_sec=60)
@@ -9514,7 +11666,7 @@ exit 0
             except Exception:
                 home = ""
         if home:
-            return f"{home}/backup-fabsuite"
+            return f"{home}/{modes.DOSSIER_BACKUP_HORS_SITE}"
         raise OffsiteError(
             "Le dossier des sauvegardes du serveur n'a pas pu etre trouve.\n\n"
             "Verifie que la suite est installee, puis relance la copie."
@@ -9875,7 +12027,7 @@ exit 0
         try:
             code, sortie = self._offsite_commande(
                 [
-                    "powershell",
+                    SHELL_COMMANDE,
                     "-NoProfile",
                     "-NonInteractive",
                     "-Command",
@@ -10137,13 +12289,13 @@ exit 0
 
     # Ports et pages des applications ouvertes depuis un bouton du journal.
     HEALTH_APP_PORTS = {
-        "fabhome": (3001, "/"),
-        "pretgo": (5000, "/admin/reglages"),
+        app_id: (modes.PORTS_PAR_APP[app_id][1], chemin)
+        for app_id, chemin in modes.PAGES_SANTE_APP.items()
     }
 
     @staticmethod
     def _health_env_path(remote_dir):
-        return f"{str(remote_dir).rstrip('/')}/fabsuite-ubuntu.env"
+        return f"{str(remote_dir).rstrip('/')}/{modes.FICHIER_ENV}"
 
     @staticmethod
     def _health_find(conteneurs, app_id):
@@ -10183,6 +12335,60 @@ exit 0
             )
         return conteneurs, ""
 
+    def _health_demarrage(self, env_path):
+        """Contrôle de démarrage (ports, moteur, versions) sans écriture.
+
+        Le script `fabsuite_demarrage.py` est envoyé par `_ensure_remote_helper_ready`.
+        Ici, une simple lecture : s'il manque, le contrôle est signalé sans
+        téléverser quoi que ce soit pendant un rafraîchissement de santé.
+        """
+        try:
+            remote_dir = self._resolve_remote_dir()
+        except Exception as exc:
+            return None, f"dossier distant illisible ({exc})"
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
+        code, sortie = self._exec_remote_capture(
+            f"test -r {shlex.quote(module)} && echo ok",
+            timeout_sec=15,
+            log_output=False,
+        )
+        if code != 0 or "ok" not in (sortie or ""):
+            return None, (
+                f"module {modes.SCRIPT_DEMARRAGE} absent ou illisible sur le "
+                "serveur. Clique sur « ↑ Upload fichiers » puis relance."
+            )
+        dossier = str(env_path).replace("\\", "/").rsplit("/", 1)[0]
+        home = dossier.rsplit("/", 1)[0] if "/" in dossier else ""
+        beta_env = (
+            f"{home}/{modes.DOSSIER_BETA_NOM}/{modes.FICHIER_ENV_BETA}"
+            if home
+            else ""
+        )
+        commande = (
+            f"python3 {shlex.quote(module)} --json --timeout 4 "
+            f"--env-file {shlex.quote(env_path)}"
+        )
+        if beta_env:
+            commande += f" --beta-env-file {shlex.quote(beta_env)}"
+        code, sortie = self._exec_remote_capture(
+            commande, timeout_sec=60, log_output=False
+        )
+        rapport = None
+        for ligne in reversed((sortie or "").splitlines()):
+            ligne = ligne.strip()
+            if not ligne.startswith("{"):
+                continue
+            try:
+                element = json.loads(ligne)
+            except ValueError:
+                continue
+            if isinstance(element, dict):
+                rapport = element
+                break
+        if rapport is None or code not in (0, 1):
+            return None, (sortie or f"lecture impossible (code {code})").strip()[:200]
+        return rapport, ""
+
     def _health_timer(self, action, prefixe):
         """Lit un timer sans `_ensure_remote_helper_ready` (aucun upload)."""
         code, sortie = self._exec_remote_capture(
@@ -10211,23 +12417,28 @@ exit 0
 
     def _health_apps(self, env_text=""):
         """Liste des sources FabHome, sur le port configure (FABHOME_PORT)."""
-        port = 3001
-        configure = parse_env(env_text).get("FABHOME_PORT", "").strip()
+        cle_port = f"{modes.APPS_ENV_PREFIXES['fabhome']}_PORT"
+        port = modes.PORTS_PAR_APP["fabhome"][1]
+        configure = parse_env(env_text).get(cle_port, "").strip()
         if configure.isdigit():
             port = int(configure)
         code, sortie = self._exec_remote_capture(
-            f"curl -fsS --max-time 6 http://127.0.0.1:{port}/api/suite/apps",
+            f"curl -fsS --max-time 6 http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SOURCES_APPS}",
             timeout_sec=15,
             log_output=False,
         )
         if code != 0:
-            return None, (sortie or "FabHome n'a pas repondu").strip()[:300]
+            return None, (
+                sortie or f"{modes.APP_LABELS['fabhome']} n'a pas repondu"
+            ).strip()[:300]
         try:
             donnees = json.loads(sortie)
         except (TypeError, ValueError):
-            return None, "Reponse FabHome illisible (JSON attendu)."
+            return None, (
+                f"Reponse {modes.APP_LABELS['fabhome']} illisible (JSON attendu)."
+            )
         if not isinstance(donnees, list):
-            return None, "Reponse FabHome inattendue."
+            return None, f"Reponse {modes.APP_LABELS['fabhome']} inattendue."
         return [element for element in donnees if isinstance(element, dict)], ""
 
     def _health_pretgo_logs(self, conteneurs):
@@ -10285,12 +12496,7 @@ exit 0
         courant = str(env.get("DOCKER_HOST") or "").strip()
         if courant:
             hosts.append(courant)
-        for hote in (
-            "unix:///run/snap.docker/docker.sock",
-            "unix:///var/snap/docker/current/run/docker.sock",
-            "unix:///var/run/docker.sock",
-            "unix:///run/docker.sock",
-        ):
+        for hote in modes.SOCKETS_DOCKER:
             if hote not in hosts:
                 hosts.append(hote)
         return hosts
@@ -10348,13 +12554,13 @@ exit 0
                 (
                     c
                     for c in candidats
-                    if c["host"] == "unix:///run/snap.docker/docker.sock"
+                    if c["host"] == modes.SOCKETS_DOCKER[0]
                     and c["exists"]
                 ),
                 None,
             )
             courant = (
-                snap["host"] if snap else "unix:///var/run/docker.sock"
+                snap["host"] if snap else modes.SOCKET_DOCKER_DEFAUT
             )
         if not any(c["host"] == courant for c in candidats):
             candidats.append(
@@ -10679,16 +12885,20 @@ exit 0
                 occupant, projet_courant, dossier_courant, projet_dossier
             )
 
-        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        domaine = str(env.get(modes.ENV_DOMAINE) or "").strip()
         ports_routeur = {
-            str(env.get("TLS_HTTP_PORT") or "80"),
-            str(env.get("TLS_HTTPS_PORT") or "443"),
-            str(env.get("TLS_PORT_FABHOME") or "3443"),
-            str(env.get("TLS_PORT_FABTRACK") or "3444"),
-            str(env.get("TLS_PORT_PRETGO") or "3445"),
-            str(env.get("TLS_PORT_FABBOARD") or "3446"),
-            str(env.get("TLS_PORT_FABINVENTORY") or "3447"),
+            str(env.get(modes.ENV_TLS_HTTP_PORT) or modes.PORT_HTTP_DEFAUT),
+            str(env.get(modes.ENV_TLS_HTTPS_PORT) or modes.PORT_HTTPS_DEFAUT),
         }
+        ports_routeur.update(
+            str(
+                env.get(
+                    f"{modes.TLS_PORT_ENV_PREFIX}{app['env_prefix']}"
+                )
+                or app["tls_port"]
+            )
+            for app in modes.APPS
+        )
         used = set(ports.values())
         for port_routeur in ports_routeur:
             if port_routeur.isdigit():
@@ -10883,9 +13093,16 @@ exit 0
         script = (
             f"for pair in {liste}; do "
             'id="${pair%%:*}"; port="${pair##*:}"; '
-            'if curl -fsS --max-time 4 "http://127.0.0.1:$port/api/fabsuite/health" '
-            '>/dev/null 2>&1 || curl -fsS --max-time 4 '
-            '"http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then '
+            'if curl -fsS --max-time 4 "http://'
+            + modes.LOOPBACK
+            + ":$port"
+            + modes.CHEMIN_SANTE_SUITE
+            + '" >/dev/null 2>&1 || curl -fsS --max-time 4 '
+            + '"http://'
+            + modes.LOOPBACK
+            + ":$port"
+            + modes.CHEMIN_SANTE_APP
+            + '" >/dev/null 2>&1; then '
             'echo "APP|$id|1"; else echo "APP|$id|0"; fi; '
             "done"
         )
@@ -11029,11 +13246,11 @@ exit 0
 
     def _repair_domain(self, env):
         """Domaine, resolution, routeur NPM et suite derriere le routeur."""
-        domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+        domaine = str(env.get(modes.ENV_DOMAINE) or "").strip()
         if not domaine:
             return {"configured": False}
         serveur = self._repair_server_ip()
-        sous_domaine = f"fabhome.{domaine}"
+        sous_domaine = modes.sous_domaine_public("fabhome", domaine)
         adresses = self._repair_dns([domaine, sous_domaine])
         resolved = adresses.get(domaine) or []
         sous_resolu = adresses.get(sous_domaine) or []
@@ -11044,7 +13261,7 @@ exit 0
         router_container = self._repair_router_container()
         code_http, http = self._exec_remote_capture(
             "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
-            "http://127.0.0.1:81/ 2>/dev/null || true",
+            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true",
             timeout_sec=10,
             log_output=False,
         )
@@ -11052,9 +13269,10 @@ exit 0
         router_running = code_http == 0 and http_code not in ("", "000")
         port = self._repair_app_ports(env)["fabhome"]
         code_suite, _ = self._exec_remote_capture(
-            f"curl -fsS --max-time 5 http://127.0.0.1:{port}/api/fabsuite/health "
-            ">/dev/null 2>&1 || curl -fsS --max-time 5 "
-            f"http://127.0.0.1:{port}/api/health >/dev/null 2>&1",
+            f"curl -fsS --max-time 5 http://{modes.LOOPBACK}:{port}"
+            f"{modes.CHEMIN_SANTE_SUITE} >/dev/null 2>&1 || curl -fsS "
+            f"--max-time 5 http://{modes.LOOPBACK}:{port}"
+            f"{modes.CHEMIN_SANTE_APP} >/dev/null 2>&1",
             timeout_sec=15,
             log_output=False,
         )
@@ -11087,7 +13305,7 @@ exit 0
 
     def _repair_certificate(self, env, domain):
         """Date d'expiration du certificat, sans lire la cle privee."""
-        if str(env.get("FABSUITE_EXPOSITION") or "").strip().lower() == "https-local":
+        if str(env.get(modes.EXPOSITION_KEY) or "").strip().lower() == "https-local":
             try:
                 code, sortie = self._run_helper_action_capture(
                     "https-local-status", timeout_sec=60
@@ -11125,7 +13343,7 @@ exit 0
         commande = (
             "timeout 10 sh -c "
             f"'echo | openssl s_client -servername {shlex.quote(nom)} "
-            f"-connect {shlex.quote(nom)}:443 2>/dev/null' | "
+            f"-connect {shlex.quote(nom)}:{modes.PORT_HTTPS_DEFAUT} 2>/dev/null' | "
             "openssl x509 -noout -enddate 2>/dev/null"
         )
         code, sortie = self._exec_remote_capture(
@@ -11495,7 +13713,7 @@ exit 0
         remote_dir = self._resolve_remote_dir()
         commande = (
             f"cd {shlex.quote(remote_dir)} && "
-            "NON_INTERACTIVE=1 ./fabsuite-ubuntu.sh prepare-host"
+            f"NON_INTERACTIVE=1 ./{modes.SCRIPT_HELPER} prepare-host"
         )
         self._repair_install_command = commande
         self._repair_progress(
@@ -11653,7 +13871,7 @@ exit 0
         attendre = (
             "i=0; while [ $i -lt 30 ]; do "
             "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
-            "http://127.0.0.1:81/ 2>/dev/null || true); "
+            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true); "
             '[ -n "$code" ] && [ "$code" != "000" ] && exit 0; '
             "sleep 2; i=$((i+1)); done; exit 1"
         )
@@ -12152,6 +14370,7 @@ exit 0
             apps, apps_error = self._health_apps(env_text)
             pretgo_logs = self._health_pretgo_logs(conteneurs)
             icons, icon_error = self._health_icons(conteneurs)
+            demarrage, demarrage_erreur = self._health_demarrage(env_path)
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
         except NonConnecte as exc:
@@ -12167,6 +14386,8 @@ exit 0
             env_error=env_error,
             containers=conteneurs,
             containers_error=conteneurs_erreur,
+            demarrage=demarrage,
+            demarrage_error=demarrage_erreur,
             backup=backup,
             backup_timer=backup_timer,
             verify_timer=verify_timer,
@@ -12192,11 +14413,11 @@ exit 0
 
     def _poste_racine(self):
         """Dossier du registre, ou ``None`` s'il est distant."""
-        override = os.environ.get("FABSUITE_COMPTOIR_DIR", "").strip()
+        override = os.environ.get(modes.ENV_COMPTOIR_DIR, "").strip()
         if override:
             return Path(override).expanduser()
         if self._is_local_mode():
-            return Path(self._resolve_local_workspace()) / "comptoir"
+            return Path(self._resolve_local_workspace()) / modes.DOSSIER_COMPTOIR
         return None
 
     def _poste_install_dir(self):
@@ -12206,7 +14427,7 @@ exit 0
         if dossier:
             return dossier
         home = (self.remote_home or self._exec_remote_simple("echo $HOME")).strip()
-        return f"{home}/fablab-suite"
+        return f"{home}/{modes.DOSSIER_STABLE_NOM}"
 
     @staticmethod
     def _poste_reponse(sortie, code):
@@ -12225,7 +14446,7 @@ exit 0
             return {"ok": True, "postes": []}
         return {
             "ok": False,
-            "error": "Le registre des postes n'a pas répondu (comptoir_admin.py).",
+            "error": f"Le registre des postes n'a pas répondu ({modes.SCRIPT_COMPTOIR_ADMIN}).",
         }
 
     def _poste_commande(self, arguments):
@@ -12233,11 +14454,11 @@ exit 0
         try:
             if self._is_local_mode():
                 racine = self._poste_racine()
-                script = Path(self._resolve_local_workspace()) / "comptoir_admin.py"
+                script = Path(self._resolve_local_workspace()) / modes.SCRIPT_COMPTOIR_ADMIN
                 if not script.is_file():
                     return {
                         "ok": False,
-                        "error": "comptoir_admin.py est absent. Mets à jour la suite, puis réessaie.",
+                        "error": f"{modes.SCRIPT_COMPTOIR_ADMIN} est absent. Mets à jour la suite, puis réessaie.",
                     }
                 process = subprocess.run(
                     [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
@@ -12252,9 +14473,9 @@ exit 0
             commande = " ".join(
                 [
                     "python3",
-                    shlex.quote(f"{install}/comptoir_admin.py"),
+                    shlex.quote(f"{install}/{modes.SCRIPT_COMPTOIR_ADMIN}"),
                     "--root",
-                    shlex.quote(f"{install}/comptoir"),
+                    shlex.quote(f"{install}/{modes.DOSSIER_COMPTOIR}"),
                     "--json",
                     *(shlex.quote(str(valeur)) for valeur in arguments),
                 ]
@@ -12289,10 +14510,10 @@ exit 0
         """Adresses des deux applications, pour les liens d'activation."""
         env = {}
         if self._is_local_mode():
-            hote = "127.0.0.1"
+            hote = modes.LOOPBACK
             try:
                 env = self._poste_env(
-                    (Path(self._resolve_local_workspace()) / ".env").read_text(
+                    (Path(self._resolve_local_workspace()) / modes.FICHIER_ENV_BETA).read_text(
                         encoding="utf-8"
                     )
                 )
@@ -12312,10 +14533,9 @@ exit 0
 
         domaine = str(env.get(adresses.ENV_DOMAINE, "")).strip()
         bases = {}
-        for app_id, variable, defaut in (
-            ("fabtrack", "FABTRACK_PORT", "5555"),
-            ("pretgo", "PRETGO_PORT", "5000"),
-        ):
+        for app_id in modes.APPS_POSTE:
+            variable, defaut = modes.PORTS_PAR_APP[app_id]
+            defaut = str(defaut)
             if domaine:
                 bases[app_id] = adresses.url_app(app_id, domaine)
             elif hote:
@@ -12333,14 +14553,15 @@ exit 0
         identifiant = quote(str(poste.get("id") or ""), safe="")
         secret = quote(str(poste.get("secret") or ""), safe="")
         liens = []
-        for app_id, libelle in (("fabtrack", "Fabtrack"), ("pretgo", "PretGo")):
+        for app_id in modes.APPS_POSTE:
+            libelle = modes.APP_LABELS[app_id]
             base = str((bases or {}).get(app_id) or "").rstrip("/")
             if not base:
                 continue
             liens.append(
                 {
                     "app": libelle,
-                    "url": f"{base}/fabsuite/poste/activer?poste={identifiant}&code={secret}",
+                    "url": f"{base}{modes.CHEMIN_ACTIVATION_POSTE}{identifiant}&code={secret}",
                 }
             )
         return liens
@@ -12522,7 +14743,7 @@ exit 0
         result = self._run_operation_via_core(
             Operation.UPDATE,
             raise_on_failure=False,
-            extra_env="FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP=1",
+            extra_env=f"{modes.ENV_UPDATE_ALLOW_UNVERIFIED_BACKUP}=1",
         )
         if result.stopped_early and result.results:
             failed = result.results[-1]
@@ -12577,8 +14798,8 @@ exit 0
         finally:
             sftp.close()
 
-    def health_save_env(self, values):
-        """Ecrit uniquement les cles whitelistees du centre de controle."""
+    def health_save_env(self, values, canal="stable"):
+        """Ecrit uniquement les cles whitelistees, dans l'env du canal choisi."""
         if self._is_local_mode():
             return {
                 "error": "L'enregistrement de configuration est disponible "
@@ -12611,17 +14832,23 @@ exit 0
                 if erreur:
                     return {"error": erreur}
                 texte = adresses.normaliser_domaine(texte)
+            elif cle == modes.ENV_LOCAL_IP:
+                if texte and not modes.est_hote_local(texte):
+                    return {
+                        "error": "Adresse locale invalide : écris une adresse IP locale ou un nom de serveur, jamais un nom de domaine public."
+                    }
+                texte = modes.normaliser_hote_local(texte)
             elif cle == EXPOSITION_KEY:
                 erreur = validate_exposition_setting(texte)
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower()
-            elif cle == "TLS_HOST":
+            elif cle == modes.ENV_TLS_HOST:
                 erreur = validate_tls_host_setting(texte)
                 if erreur:
                     return {"error": erreur}
                 texte = texte.lower().rstrip(".")
-            elif cle in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+            elif cle in (modes.ENV_TLS_CERT_FILE, modes.ENV_TLS_KEY_FILE):
                 erreur = validate_tls_path_setting(texte)
                 if erreur:
                     return {"error": erreur}
@@ -12630,7 +14857,7 @@ exit 0
             # Le mode local n'ecoute que sur la boucle locale du serveur. La
             # valeur est derivee, jamais saisie : elle ne peut pas contredire
             # le mode choisi.
-            propres["FABSUITE_BIND_IP"] = bind_ip_for_exposition(
+            propres[modes.ENV_BIND_IP] = bind_ip_for_exposition(
                 propres[EXPOSITION_KEY]
             )
         if refusees:
@@ -12648,7 +14875,14 @@ exit 0
         except Exception as exc:
             return {"error": f"Impossible de preparer l'ecriture : {exc}"}
 
-        chemin = self._health_env_path(remote_dir)
+        if self._simple_canal_demande(canal) == "beta":
+            try:
+                etat_canal = self.beta_status()
+            except Exception:
+                etat_canal = {}
+            chemin = self._simple_env_path("beta", etat_canal or {})
+        else:
+            chemin = self._health_env_path(remote_dir)
         try:
             contenu = self._read_remote_text(chemin)
         except FileNotFoundError:
@@ -12747,6 +14981,27 @@ exit 0
         return {"ok": True, "url": url}
 
 
+GUI_CLOSE_DISCONNECT_TIMEOUT = 1.0
+
+
+def quitter_gui(backend):
+    """Ferme la fenetre et le processus, meme si la deconnexion SSH bloque."""
+    backend._closing = True
+    try:
+        fermeture = threading.Thread(
+            target=backend.disconnect_ssh,
+            kwargs={"silent": True},
+            daemon=True,
+        )
+        fermeture.start()
+        fermeture.join(timeout=GUI_CLOSE_DISCONNECT_TIMEOUT)
+    finally:
+        # Eel appelle ce rappel dans une greenlet : sys.exit() n'arrete que
+        # la greenlet, pas Python. os._exit ferme vraiment le processus,
+        # donc PowerShell rend la main et la console du raccourci se ferme.
+        os._exit(0)
+
+
 def main():
     if eel is None:
         print("ERROR: Eel is required. Run: pip install eel")
@@ -12758,15 +15013,17 @@ def main():
         backend = FabSuiteBackend()
         sys.exit(backend.pull_backup_cli())
 
+    if not acquerir_instance_unique():
+        print("[INFO] Le centre de controle FabLab Suite est deja ouvert.")
+        return
+
     web_dir = str(Path(__file__).resolve().parent / "web")
     eel.init(web_dir)
 
     backend = FabSuiteBackend()
 
     def on_close(page, sockets):
-        backend.disconnect_ssh(silent=True)
-        backend._closing = True
-        sys.exit(0)
+        quitter_gui(backend)
 
     try:
         eel.start("index.html", size=(1200, 900), mode="edge",

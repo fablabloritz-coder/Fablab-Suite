@@ -35,7 +35,7 @@ class CsrfProtectionTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="csrf-test-password")
 
     def _token(self):
         page = self.client.get("/admin/login")
@@ -124,16 +124,20 @@ class CsrfProtectionTests(unittest.TestCase):
         )
 
     def test_les_entetes_et_robots_sont_presents(self):
-        response = self.client.get("/")
+        response = self.client.get("/admin/login")
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["X-Frame-Options"], "SAMEORIGIN")
         self.assertEqual(response.headers["X-Robots-Tag"], "noindex, nofollow")
 
+        self.assertEqual(self.client.get("/robots.txt").status_code, 302)
+        self._login()
         robots = self.client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)
         self.assertIn("Disallow: /", robots.get_data(as_text=True))
 
     def test_origines_parentes_configurables(self):
+        self._login()
         anciennes = app.config["FRAME_ANCESTORS"]
         try:
             app.config["FRAME_ANCESTORS"] = ("http://127.0.0.1:5580",)

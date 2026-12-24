@@ -1,0 +1,19 @@
+{% if comptes_keycloak.etat != 'ok' %}
+<div class="ann-alert ann-alert--warning" role="status" data-ann-kc-etat="indisponible">
+    <i class="bi bi-cloud-slash" aria-hidden="true"></i>
+    <div>
+        <strong>Comptes Keycloak indisponibles.</strong>
+        <span>{{ comptes_keycloak.message }} Les rattachements déjà enregistrés restent affichés ; le rattachement et le détachement sont désactivés tant que Keycloak ne répond pas.</span>
+    </div>
+</div>
+{% elif comptes_keycloak.sans_personne %}
+<div class="ann-alert ann-alert--warning" role="status" data-ann-kc-etat="sans-personne">
+    <span aria-hidden="true">🏷️</span>
+    <div>
+        <strong>{{ comptes_keycloak.sans_personne|length }} compte{{ 's' if comptes_keycloak.sans_personne|length > 1 else '' }} Keycloak à rattacher</strong>
+        <span>Tant qu'ils ne sont pas reliés à une fiche active de l'Annuaire, ces comptes n'ont ni profil ni droit. Cliquez sur un compte pour choisir sa fiche :
+            {% for compte in comptes_keycloak.sans_personne[:20] %}<a href="{{ url_for('annuaire.rattacher_compte', compte=compte.username) }}"><code>{{ compte.username }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}{% if comptes_keycloak.sans_personne|length > 20 %} et {{ comptes_keycloak.sans_personne|length - 20 }} autre(s){% endif %}.
+        </span>
+    </div>
+</div>
+{% endif %}

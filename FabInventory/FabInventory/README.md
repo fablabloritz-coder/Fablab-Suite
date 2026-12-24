@@ -29,8 +29,8 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Exports des rapports** : licences (avec l'information manquante) et logiciels importants (master, version, catégorie, note, licence, une ligne par version installée) en CSV. La liste des importants est aussi disponible en checklist imprimable pour tout le parc (`/rapports/export/importants/checklist`) et par master, avec un PDF serveur pour chaque checklist (`/rapports/export/importants/pdf`).
 - **Sauvegarde et restauration complète** : archive ZIP autonome (base SQLite cohérente, uploads, manifeste et SHA256) téléchargeable depuis **Admin → Sauvegarde**, restauration guidée (archive acceptée jusqu'à 128 Mo) avec vérification d'intégrité et refus d'un schéma plus récent, copie `fabinventory-before-restore-*.db` avant remplacement, alerte sur `/sante` après 48 h et outil `tools/backup.py` pour une tâche planifiée. Les imports de scans HTML restent limités à 32 Mo.
 - **Journal d'audit** : chaque écriture (import, nouveau scan, suppression et restauration, flag logiciel, checklist, décision d'absence, paramètres) est journalisée avec son auteur, sa cible, son IP et un résumé. Page admin `/admin/journal` filtrable par utilisateur, action et période, export CSV et rétention configurable (365 jours par défaut, 0 = illimité).
-- **Un seul rôle administrateur** : `admin_users.role` ne connaît plus que `admin`. Un visiteur sans session lit les pages publiques du parc ; toute écriture et tout l'espace `/admin` demandent une session administrateur. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
-- **Gestion des comptes** : page `/admin/comptes` réservée aux administrateurs — création d'un compte administrateur, réinitialisation de son mot de passe, désactivation et réactivation. Un compte ne peut pas agir sur lui-même. Les actions sont journalisées, sans jamais recopier de mot de passe.
+- **Un seul rôle administrateur, outil interne** : `admin_users.role` ne connaît plus que `admin`. FabInventory est réservé aux administrateurs de la suite : toutes les pages et API demandent une session administrateur (compte admin local partagé de la suite ou compte Keycloak, sans fiche Annuaire requise). Seuls `/admin/login`, le parcours OIDC de connexion et les fichiers statiques restent accessibles sans session ; une page sans session renvoie vers `/admin/login` et une API répond `401`. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
+- **Comptes harmonisés** : page `/admin/comptes` réservée aux administrateurs — un seul compte local, le compte admin partagé de la suite (protégé contre la désactivation et la réinitialisation depuis cette page) ; Keycloak reste la connexion des personnes. Aucun autre compte local n'est créé ; un compte historique hors compte partagé reste listé et gérable. Les actions sont journalisées, sans jamais recopier de mot de passe.
 - **Historique** : chaque scan est conservé, avec provenance du script et avertissements de collecte
 - **Évolution d'un master** : comparez deux scans du même poste (logiciels, système, disques, réseau, services)
 - **Santé du parc** : repérez les scans anciens, disques bas, collectes partielles et doublons réseau
@@ -39,7 +39,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Renommage master** : le bouton Modifier permet de changer le nom du master, son label et ses notes
 - **Mise à jour avec confirmation** : upload d'un nouveau fichier pour un master avec comparatif avant/après puis validation explicite
 - **Suivi des absences** : chaque logiciel absent est « à vérifier » par défaut ; choisissez « Retiré volontairement » ou « À installer ». Les lignes se cochent et s'enregistrent globalement, et l'aperçu d'un nouveau scan applique une décision à toute une sélection. Le staff filtre la file par licence, catégorie ou note (métadonnées du dernier scan et du flag) ; les décisions et checklists enregistrées restent consultables dans l'historique. La liste ponctuelle est propre au master et se ferme automatiquement quand le logiciel réapparaît.
-- **API FabSuite** : endpoints `/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`
+- **API FabSuite** : endpoints `/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`, réservés à une session administrateur (401 sans session)
 
 ## Comptes et rôles
 
@@ -47,100 +47,118 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 
 | Rôle | Accès |
 |---|---|
-| `admin` | Tout : inventaire, catalogue, paramètres, professeurs, demandes, journal d'audit. |
+| `admin` | Tout : inventaire, catalogue, paramètres, demandes historiques, journal d'audit. |
 
-Un visiteur sans session garde les lectures publiques du parc. Une session sans
-rôle `admin` et un compte au rôle vide ou inconnu sont refusés. La migration 18
+Un visiteur sans session n'accède à aucune page ni API : les pages le renvoient
+vers `/admin/login`, les API répondent `401`. Une session sans rôle `admin` et
+un compte au rôle vide ou inconnu sont refusés (`403`). La migration 18
 convertit une fois les anciens comptes techniciens en administrateurs : ils
 gardent leur mot de passe et leur état actif.
 
-Les comptes administrateurs se gèrent dans **Admin → Comptes** (`/admin/comptes`) :
+La gestion des professeurs a été retirée : les écrans et routes `/admin/profs*`,
+le portail `/prof/<token>` et les API `/api/prof/*` n'existent plus. Les tables
+`prof_tokens` et `demandes.prof_token_id` sont conservées sans suppression pour
+l'historique et les exports ; les informations professeur y sont en lecture
+seule et l'Annuaire de FabHome fait foi pour les personnes.
 
-- **créer un compte administrateur** — c'est le seul rôle ; mot de passe de
-  6 caractères minimum ;
-- **réinitialiser son mot de passe** ;
-- **désactiver / réactiver** un compte : désactivé, il est refusé à la connexion
-  comme un mot de passe erroné, et son historique d'audit est conservé.
+### Choix des comptes FabInventory
 
-Le compte connecté n'est pas modifiable depuis cette page : son mot de passe
-passe par **Paramètres**, ce qui évite qu'un administrateur se retire lui-même
-l'accès. La désactivation bloque les connexions suivantes ; une session déjà
+L'Annuaire de FabHome fait foi pour les personnes ; FabInventory ne demande
+jamais de fiche Annuaire pour ouvrir une session.
+
+- **Le compte admin local est le compte admin partagé de la suite**
+  (`suite_admin_username`, `admin` par défaut). Il est reconnu administrateur
+  sans fiche Annuaire et son mot de passe est le même que celui des quatre
+  autres applications. Il se change dans **Paramètres** ; il ne se réinitialise
+  ni ne se désactive depuis **Admin → Comptes**, y compris depuis une session
+  Keycloak.
+- **Keycloak reste la connexion** pour les personnes : tout compte du realm
+  ouvre une session administrateur, sans fiche Annuaire ni groupe requis. La
+  session OIDC ne crée pas de ligne dans `admin_users`.
+- **Les deux servent seulement à entrer dans le logiciel et à accéder à ses
+  fonctions** : ils ne portent ni profil, ni identité de personne, ni droits
+  métier. Aucun doublon de compte admin local n'est créé (`/admin/comptes/add`
+  refuse la création). La table `admin_users` est conservée et le compte
+  existant n'est pas modifié ; un éventuel compte local historique hors compte
+  partagé reste listé, avec réinitialisation et désactivation possibles, pour
+  ne rien casser.
+
+La page **Admin → Comptes** (`/admin/comptes`) explique ce choix et liste les
+comptes existants. Le compte partagé et le compte connecté ne sont pas
+modifiables depuis cette page, ce qui évite qu'un administrateur se retire
+l'accès. Une désactivation bloque les connexions suivantes ; une session déjà
 ouverte reste valide jusqu'à sa déconnexion.
 
-## Première connexion administrateur
+## Connexion unique FabDesk (OIDC)
 
-Au tout premier démarrage (base vide, aucune clé `initial_seed` en base),
-l'application crée un unique compte, comme PretGo :
+FabInventory partage le socle OIDC commun (`fabsuite_core/oidc_routes.py`) :
+`/oidc/login` (PKCE S256, `state`, `nonce`), `/oidc/callback`, session,
+déconnexion vers le fournisseur, bandeau « Mode secours » et connexion locale
+de secours quand Keycloak ne répond pas. Depuis la décision du 24 décembre 2026,
+toute la suite passe par Keycloak, même à la première connexion. En mode SSO,
+`/admin/login` n'affiche que le bouton « Se connecter avec FabDesk (Keycloak) »
+et le lien discret « Keycloak indisponible ? » ; le formulaire local n'est pas
+proposé et un POST local sans secours est redirigé vers `/oidc/login`. En mode
+secours, le formulaire local revient automatiquement avec le bandeau. Sans
+configuration OIDC complète (mode local), la page affiche le badge « Keycloak
+non configuré » et l'explication ; les routes `/oidc/*` répondent 404.
 
-- **identifiant : `admin`**
-- **mot de passe : `1234`**
+Les routes historiques `/admin/login` et `/admin/logout` sont conservées. La
+session OIDC reçoit `auth_epoch` et `last_activity` comme la connexion locale ;
+l'audit `login_sso` est écrit avec le nom affiché et le `sub`, et les traces
+d'écriture (`created_by` / `created_by_identifiant`, journal d'audit) lisent
+l'auteur depuis la session OIDC.
 
-La connexion avec `admin` / `1234` n'ouvre pas le dashboard : elle mène à
-**Paramètres**, qui demande de choisir un nouveau mot de passe (6 caractères
-minimum). Tant que ce changement n'est pas fait, les autres pages de
-l'administration redirigent vers Paramètres. Le nouveau mot de passe remplace
-`1234` immédiatement et la session continue avec lui.
+En Docker, le service reçoit `FABINVENTORY_OIDC_CLIENT_ID`,
+`FABINVENTORY_OIDC_CLIENT_SECRET` et `FABINVENTORY_OIDC_REDIRECT_URL` via les
+variables `FABSUITE_OIDC_*` du compose (repli commun
+`FABSUITE_OIDC_CLIENT_SECRET` pour les anciennes installations). Le bouton
+« Brancher les applications » du lanceur règle ces valeurs côté serveur, sans
+afficher ni journaliser le secret.
 
-`ADMIN_PASSWORD` permet de fournir directement un mot de passe initial
-(installation scriptée, machine exposée) : définie et non vide au premier
-démarrage, elle remplace `1234` et aucun changement n'est imposé. Le seed n'a
-lieu qu'une fois — modifier la variable après coup ne change plus rien ; le mot
-de passe se change ensuite dans **Admin → Paramètres**. Aucun fichier de mot de
-passe n'est généré.
+Le service reçoit aussi `FABHOME_URL` et `PRETGO_API_TOKEN` (mêmes variables que
+les autres applications) pour lire l'Annuaire FabHome en lecture seule et
+afficher le nom courant des demandes historiques (FI-1). Sans ces variables ou
+si FabHome ne répond pas, le nom figé reste affiché.
 
-**Base existante** : à la première mise à jour vers cette version, une base qui
-n'a pas encore le drapeau `admin_password_is_default` est basculée **une seule
-fois** sur `admin` / `1234` (ou sur `ADMIN_PASSWORD` si elle est définie) et le
-changement est imposé à la connexion suivante. Une base déjà passée par ce
-mécanisme, y compris une base neuve, n'est plus touchée.
+## Connexion et compte de secours local
 
-> **Sécurité** : tant que `1234` n'a pas été changé, toute personne joignant
-> l'application peut ouvrir Paramètres. Sur une machine exposée, définissez
-> `ADMIN_PASSWORD` dans le `.env` avant le premier lancement.
+La connexion normale passe par **Keycloak**. L'application ne crée plus aucun
+compte au démarrage : plus de seed `admin` / `1234`, plus de drapeau
+`admin_password_is_default`, et `ADMIN_PASSWORD` n'est plus lu. Une base
+existante garde ses comptes et son historique.
 
-### En Docker
+- **Keycloak configuré et joignable** : seul le bouton Keycloak est proposé sur
+  `/admin/login`. Le lien discret « Keycloak indisponible ? » ouvre le
+  formulaire local si besoin.
+- **Keycloak injoignable** : formulaire local automatique avec bandeau et badge
+  « Mode secours ».
+- **Keycloak non configuré** : badge « Keycloak non configuré » et explication ;
+  le formulaire local n'est proposé que si un compte administrateur actif existe.
 
-Les trois composes de la suite transmettent `ADMIN_PASSWORD` depuis le `.env`.
-Laisser la variable vide donne le compte `admin` / `1234` avec changement
-imposé ; la renseigner évite le mot de passe par défaut :
+**Compte de secours local** : il se règle dans le lanceur ou avec le CLI local :
 
 ```bash
-# .env — optionnel
-ADMIN_PASSWORD=UnMotDePasseProvisoire
+python3 suite_admin.py auth reset --app fabinventory --generate --yes
+# ou mot de passe choisi sur l'entrée standard (jamais en argument)
+printf '%s\n' "$NOUVEAU_MOT_DE_PASSE" | \
+  python3 suite_admin.py auth reset --app fabinventory --password-stdin --yes
 ```
 
-### Réinitialisation si le mot de passe est perdu
+Sur une base existante dont le mot de passe hash vérifie encore `1234` (ancien
+compte historique), la connexion locale force le changement vers **Paramètres**
+(6 caractères minimum) : le hachage réel est contrôlé à chaque connexion, sans
+drapeau. Une fois changé, la session continue avec le nouveau mot de passe. Le
+nouveau mot de passe doit être différent de `1234`.
+
+### Si le mot de passe local est perdu
 
 Il n'existe pas d'écran « mot de passe oublié » : la page Paramètres exige
 l'ancien mot de passe et la page Comptes exclut volontairement les
-administrateurs. Le compte se réinitialise donc directement en base, avec le
-même hachage que l'application (Werkzeug). **Arrêtez l'application** et
-sauvegardez la base avant l'opération.
-
-Docker, depuis le dossier du `docker-compose.yml` utilisé — on remet le compte
-`admin` sur `1234` et on réarme le changement obligatoire :
-
-```bash
-docker compose stop fabinventory
-docker compose run --rm --no-deps fabinventory cp /data/fabinventory.db /data/fabinventory.db.bak
-docker compose run --rm --no-deps fabinventory python -c 'import sqlite3; from werkzeug.security import generate_password_hash; db = sqlite3.connect("/data/fabinventory.db"); db.execute("UPDATE admin_users SET password_hash = ?, is_active = 1 WHERE username = ?", (generate_password_hash("1234"), "admin")); db.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", ("admin_password_is_default", "1")); db.commit(); print(db.total_changes, "ligne(s) mise(s) a jour")'
-docker compose start fabinventory
-```
-
-Installation manuelle (hors Docker) — la même commande, avec le chemin réel de
-la base (`DB_PATH`, `/data/fabinventory.db` par défaut) :
-
-```bash
-python -c 'import sqlite3; from werkzeug.security import generate_password_hash; db = sqlite3.connect("/data/fabinventory.db"); db.execute("UPDATE admin_users SET password_hash = ?, is_active = 1 WHERE username = ?", (generate_password_hash("1234"), "admin")); db.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", ("admin_password_is_default", "1")); db.commit(); print(db.total_changes, "ligne(s) mise(s) a jour")'
-```
-
-Après redémarrage, `admin` / `1234` rouvre Paramètres et impose un nouveau mot de
-passe. Pour fixer directement un autre mot de passe, remplacez `1234` par la
-valeur voulue et écrivez `0` dans `admin_password_is_default` : aucun changement
-ne sera alors demandé. Si aucune ligne n'est mise à jour, la ligne `admin` a été
-supprimée : réinsérez-la avec un `password_hash` généré de la même façon, ou
-restaurez `fabinventory.db.bak` en arrêtant l'application et en remplaçant
-`/data/fabinventory.db`.
+administrateurs. Utilisez `suite_admin.py auth reset` ci-dessus (sauvegarde et
+révocation des sessions incluses). En dernier recours, en base SQLite, après
+arrêt et sauvegarde de l'application, remplacez le hash par un mot de passe
+choisi avec Werkzeug ; ne remettez pas `1234` comme mot de passe local.
 
 ## Installation rapide (Docker)
 
@@ -267,7 +285,7 @@ lieu d'être ignorée.
 - Backend : Flask + SQLite
 - Frontend : Bootstrap 5 + JavaScript vanilla
 - Déploiement : Docker / Docker Compose
-- Compatible : Fablab-Suite (`/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`)
+- Compatible : Fablab-Suite (`/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`, avec session administrateur)
 
 ## Variables d'environnement
 
@@ -277,7 +295,6 @@ lieu d'être ignorée.
 | `DB_PATH` | `/data/fabinventory.db` | Chemin de la base SQLite |
 | `UPLOAD_FOLDER` | `/data/uploads` | Dossier d'upload |
 | `SECRET_KEY` | générée | Clé de session Flask. Une valeur absente, de moins de 32 caractères, trop peu variée ou connue (`change-me`, `secret`, `tests`…) est ignorée : une clé aléatoire est générée et conservée dans la base. Recommandé : `python -c "import secrets; print(secrets.token_hex(32))"`. |
-| `ADMIN_PASSWORD` | `1234` | Mot de passe initial du compte `admin`, lu au premier démarrage et lors de la bascule d'une base existante, et transmis par les `docker-compose.yml` depuis le `.env`. Absent ou vide, le compte est `admin` / `1234` et le changement de mot de passe est imposé à la connexion ; renseigné, il est utilisé tel quel sans changement imposé. |
 | `TRUSTED_PROXIES` | vide | Liste d'IP/CIDR de reverse proxies de confiance, séparés par des virgules. Vide : `X-Forwarded-For` est ignoré et la limitation utilise l'adresse du pair TCP. Derrière un proxy, renseigner son adresse pour limiter par client et non par proxy. |
 | `FABSUITE_SESSION_IDLE_MINUTES` | `1440` | Minutes d'inactivité avant fermeture de la session, lues à chaque requête. `0` désactive l'expiration. Le cookie est persistant. Les fichiers statiques ne comptent pas comme une activité. |
 
@@ -307,6 +324,26 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.25.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabInventory : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
+### v2.24.0 — 2026-12-20
+
+#### Connexion FabDesk (OIDC) commune, audit et traces d'auteur
+
+- FabInventory passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » ; ses routes historiques /admin/login et /admin/logout sont conservées
+- La session OIDC reçoit auth_epoch et last_activity, journalise l'audit login_sso et alimente les traces existantes (created_by / created_by_identifiant, journal d'audit) avec le nom affiché et le sub ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak
+- Variables FABINVENTORY_OIDC_CLIENT_ID, FABINVENTORY_OIDC_CLIENT_SECRET et FABINVENTORY_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe
+- Dépendance requests ajoutée à l'image FabInventory pour l'échange de code OIDC et la vérification des jetons (elle manquait alors que le socle commun l'utilise déjà dans les autres applications)
+
+---
 
 ### v2.23.5 — 2026-12-17
 
@@ -358,9 +395,9 @@ liste, sinon un client peut usurper son adresse.
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabInventory, actions des masters, de la feuille de route et des demandes d'installation classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
-- Le mot de passe est vérifié avec le compte administrateur en base sans fermer la session ; les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
+- Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 
 ---
 

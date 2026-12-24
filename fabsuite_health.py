@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Any, Iterable
 
 import fabsuite_adresses as adresses
+import fabsuite_modes as modes
 
 
 def pronote_enabled(env=None) -> bool:
@@ -39,26 +40,14 @@ def pronote_enabled(env=None) -> bool:
 
 # Conteneurs attendus, dans l'ordre d'affichage. Le nom Docker peut etre
 # prefixe par le projet compose (`fabsuite-fabhome-1`) : on cherche le motif.
-APP_CONTAINERS = (
-    ("fabhome", "FabHome"),
-    ("fabtrack", "Fabtrack"),
-    ("pretgo", "PretGo"),
-    ("fabboard", "FabBoard"),
-    ("fabinventory", "FabInventory"),
-)
+APP_CONTAINERS = tuple((app["id"], app["label"]) for app in modes.APPS)
 
-OIDC_REQUIRED = (
-    "FABSUITE_OIDC_ISSUER",
-    "FABSUITE_OIDC_CLIENT_SECRET",
-    "FABSUITE_OIDC_ADMIN_GROUP",
-    "FABHOME_OIDC_CLIENT_ID",
-    "FABHOME_OIDC_REDIRECT_URL",
-    "FABTRACK_OIDC_CLIENT_ID",
-    "FABTRACK_OIDC_REDIRECT_URL",
-    "PRETGO_OIDC_CLIENT_ID",
-    "PRETGO_OIDC_REDIRECT_URL",
-    "FABBOARD_OIDC_CLIENT_ID",
-    "FABBOARD_OIDC_REDIRECT_URL",
+# Les cinq applications sont branchées sur Keycloak. Keycloak ne porte aucun
+# rôle : aucun groupe administrateur n'est requis.
+OIDC_REQUIRED = ("FABSUITE_OIDC_ISSUER",) + tuple(
+    f"{app['env_prefix']}_OIDC_{suffixe}"
+    for app in modes.APPS
+    for suffixe in ("CLIENT_ID", "CLIENT_SECRET", "REDIRECT_URL")
 )
 
 NOTIFY_KEYS = ("FABSUITE_NOTIFY_WEBHOOK_URL", "FABSUITE_NOTIFY_EMAIL")
@@ -88,31 +77,21 @@ NOTIFY_LIMIT = 200
 # Mode d'exposition choisi dans le centre de controle. Une installation
 # anterieure n'a pas cette cle : le mode est alors deduit de FABSUITE_DOMAINE,
 # sans erreur et sans ecriture.
-EXPOSITION_KEY = "FABSUITE_EXPOSITION"
-EXPOSITION_MODES = ("local-only", "local", "https-local", "domaine")
-EXPOSITION_LABELS = {
-    "local-only": "Local (serveur seulement)",
-    "local": "Réseau local (HTTP)",
-    "https-local": "HTTPS local (certificat maison)",
-    "domaine": "Nom de domaine",
-}
+EXPOSITION_KEY = modes.EXPOSITION_KEY
+EXPOSITION_MODES = modes.EXPOSITIONS
+EXPOSITION_LABELS = dict(modes.EXPOSITION_LABELS)
 
 
 def bind_ip_for_exposition(exposition: str) -> str:
-    """Adresse d'ecoute des ports publies, selon le mode d'exposition.
-
-    `local-only` n'ecoute que sur la boucle locale du serveur : les autres
-    postes du reseau ne joignent plus les applications. Tous les autres modes
-    gardent le comportement historique (toutes les interfaces).
-    """
-    return "127.0.0.1" if (exposition or "").strip().lower() == "local-only" else "0.0.0.0"
+    """Adresse d'ecoute des ports publies, calculee par ``fabsuite_modes``."""
+    return modes.bind_ip_for_exposition(exposition)
 
 # Valeurs d'environnement que le GUI peut ecrire depuis le centre de controle.
 # Toute autre cle est refusee : ce formulaire ne doit pas devenir un editeur
 # d'environnement libre.
 EDITABLE_ENV_KEYS = (
     OIDC_REQUIRED
-    + ("FABSUITE_OIDC_ENABLED",)
+    + ("FABSUITE_OIDC_ENABLED", "FABSUITE_OIDC_CLIENT_SECRET")
     + NOTIFY_KEYS
     + NOTIFY_EXTRA_KEYS
     + TIMER_KEYS
@@ -123,6 +102,9 @@ EDITABLE_ENV_KEYS = (
         "TLS_HOST",
         "TLS_CERT_FILE",
         "TLS_KEY_FILE",
+        # Adresse locale du serveur, ecrite par le mode simple (jamais un
+        # domaine public : controle ci-dessous).
+        "FABSUITE_LOCAL_IP",
     )
 )
 
@@ -167,18 +149,8 @@ def validate_domain_setting(valeur: str) -> str:
 
 
 def validate_exposition_setting(valeur: str) -> str:
-    """Message de refus du mode d'exposition, ou chaine vide s'il convient.
-
-    Une valeur hors liste est refusee, pas remplacee en silence : le fichier
-    d'environnement doit dire exactement le mode choisi.
-    """
-    if (valeur or "").strip().lower() in EXPOSITION_MODES:
-        return ""
-    return (
-        "Mode d'exposition inconnu : choisis « Local (serveur seulement) », "
-        "« Réseau local (HTTP) », « HTTPS local (certificat maison) » ou "
-        "« Nom de domaine »."
-    )
+    """Message de refus du mode d'exposition, ou chaine vide s'il convient."""
+    return modes.valider_exposition(valeur)
 
 
 def validate_tls_host_setting(valeur: str) -> str:
@@ -243,18 +215,8 @@ def validate_tls_path_setting(valeur: str) -> str:
 
 
 def deduce_exposition(env: dict[str, str]) -> tuple[str, bool]:
-    """Mode d'exposition d'un fichier lu, et presence de la cle explicite.
-
-    Sans cle, une installation existante reste lisible : un domaine
-    renseigne vaut le mode « domaine », sinon le mode local. Le second
-    booleen dit si la valeur vient du fichier ou de la deduction.
-    """
-    valeur = (env.get(EXPOSITION_KEY) or "").strip().lower()
-    if valeur in EXPOSITION_MODES:
-        return valeur, True
-    if (env.get(adresses.ENV_DOMAINE) or "").strip():
-        return "domaine", False
-    return "local", False
+    """Mode d'exposition d'un fichier lu, calcule par ``fabsuite_modes``."""
+    return modes.deduce_exposition(env)
 
 
 BACKUP_STALE_DAYS = 7
@@ -917,7 +879,7 @@ def _check_trusted_proxies(
                 f"cette ancienne valeur par {TRUSTED_PROXIES_DEFAULT}, "
                 "affiche MIGRATION TRUSTED_PROXIES et redémarre les "
                 "conteneurs en marche pour appliquer le réglage. La bêta se "
-                "corrige avec fabsuite_beta.sh repair-env."
+                f"corrige avec {modes.SCRIPT_BETA} repair-env."
             ),
             buttons=[_button("repair-env", "Réparer l'environnement")],
         )
@@ -935,22 +897,102 @@ def _check_trusted_proxies(
 
 
 # Port local de chaque application quand aucun domaine n'est renseigne.
-PORTS_APP = {
-    "fabhome": ("FABHOME_PORT", 3001),
-    "fabtrack": ("FABTRACK_PORT", 5555),
-    "pretgo": ("PRETGO_PORT", 5000),
-    "fabboard": ("FABBOARD_PORT", 5580),
-    "fabinventory": ("FABINVENTORY_PORT", 5590),
-}
+PORTS_APP = dict(modes.PORTS_PAR_APP)
 
 # Variable Compose qui règle la mémoire de chaque application.
-MEMORY_LIMIT_VARS = {
-    "fabhome": "FABHOME_MEM_LIMIT",
-    "fabtrack": "FABTRACK_MEM_LIMIT",
-    "pretgo": "PRETGO_MEM_LIMIT",
-    "fabboard": "FABBOARD_MEM_LIMIT",
-    "fabinventory": "FABINVENTORY_MEM_LIMIT",
-}
+MEMORY_LIMIT_VARS = dict(modes.APP_MEMORY_KEYS)
+
+
+def _check_demarrage(
+    rapport: dict[str, Any] | None, erreur: str = ""
+) -> dict[str, Any] | None:
+    """Contrôle de démarrage : ports/moteur/versions des cinq applications.
+
+    `rapport` vient de `fabsuite_demarrage.py` (ou du contrôle distant). `None`
+    sans erreur signifie que l'appelant ne fournit pas ce contrôle : aucun
+    ligne n'est ajoutée, pour ne pas casser les anciens appels.
+    """
+    if rapport is None and not erreur:
+        return None
+    libelle = "Démarrage (ports, moteur, versions)"
+    if erreur or not isinstance(rapport, dict):
+        return _check(
+            "demarrage",
+            libelle,
+            "attention",
+            cause=(
+                "Le contrôle de démarrage n'a pas pu être lu : "
+                f"{erreur or 'réponse illisible'}."
+            ),
+            action=(
+                "Clique sur « Rafraîchir l'état ». Si le message revient, "
+                "clique sur « ↑ Upload fichiers » puis relance le contrôle."
+            ),
+        )
+    etat = str(rapport.get("state") or "ok")
+    resume = str(rapport.get("summary") or "").strip()
+    if etat == "ok":
+        return _check(
+            "demarrage",
+            libelle,
+            "ok",
+            detail=resume or "Les applications répondent avec la bonne version sur le bon moteur.",
+        )
+
+    causes: list[str] = []
+    details: list[str] = []
+    for canal in rapport.get("channels") or []:
+        if not isinstance(canal, dict):
+            continue
+        nom = str(canal.get("name") or "")
+        for app in canal.get("apps") or []:
+            if not isinstance(app, dict):
+                continue
+            if str(app.get("state") or "") not in ("blocked", "attention"):
+                continue
+            cause_app = str(app.get("cause") or "").strip()
+            if cause_app and cause_app not in causes:
+                causes.append(cause_app)
+            detail_app = str(app.get("detail") or "").strip()
+            if detail_app:
+                prefixe = f"[{nom}] " if nom == "beta" else ""
+                ligne = f"{prefixe}{app.get('label')} : {detail_app}"
+                if ligne not in details:
+                    details.append(ligne)
+    cause = resume or (causes[0] if causes else "Le contrôle de démarrage a signalé un problème.")
+    detail = "\n".join(details) or "\n".join(causes[1:])
+    if etat == "attention":
+        return _check(
+            "demarrage",
+            libelle,
+            "attention",
+            cause=cause,
+            action=(
+                "Clique sur « Installer la suite » pour retirer un doublon ou "
+                "relancer les applications sur le bon moteur."
+            ),
+            detail=detail,
+            buttons=[
+                _button("install", "Installer la suite"),
+                _button("audit", "Audit serveur"),
+            ],
+        )
+    return _check(
+        "demarrage",
+        libelle,
+        "blocked",
+        cause=cause,
+        action=(
+            "Une application ne répond pas avec la bonne version sur le bon "
+            "moteur. Clique sur « Installer la suite » : le garde-fou retire "
+            "l'ancien conteneur de l'autre moteur et relance les applications."
+        ),
+        detail=detail,
+        buttons=[
+            _button("install", "Installer la suite"),
+            _button("audit", "Audit serveur"),
+        ],
+    )
 
 
 def _restart_check(ident, label, nom, *, cause, action):
@@ -1036,7 +1078,7 @@ def _check_containers(
                     ),
                     action=(
                         f"Clique sur « Redémarrer {label} ». Si le code 137 "
-                        f"revient, augmente {variable} dans fabsuite-ubuntu.env "
+                        f"revient, augmente {variable} dans {modes.FICHIER_ENV} "
                         "(par exemple 1024m), puis clique sur « Mettre a jour » "
                         "et « Relancer la suite »."
                     ),
@@ -1059,7 +1101,7 @@ def _check_containers(
                         "Ouvre « Espace & maintenance » pour lire ses journaux. "
                         "Si la dernière sortie indique le code 137, augmente la "
                         f"limite mémoire ({MEMORY_LIMIT_VARS.get(app_id, 'MEM_LIMIT')}) "
-                        "dans fabsuite-ubuntu.env, puis « Mettre a jour »."
+                        f"dans {modes.FICHIER_ENV}, puis « Mettre a jour »."
                     ),
                 )
             )
@@ -1122,11 +1164,7 @@ def _check_containers(
 
 def _adresse_locale(env: dict[str, str], app_id: str, hote: str) -> str:
     """Adresse de repli d'une application : hôte:port, sans domaine."""
-    cle, defaut = PORTS_APP[app_id]
-    port = str(env.get(cle) or "").strip()
-    if not port.isdigit():
-        port = str(defaut)
-    return f"http://{hote or 'localhost'}:{port}"
+    return modes.url_app_locale(env, app_id, hote)
 
 
 def _check_adresses(
@@ -1152,7 +1190,7 @@ def _check_adresses(
             ),
             action=(
                 "Clique sur « Rafraîchir l'état ». Si le message persiste, "
-                "vérifie le fichier fabsuite-ubuntu.env sur le serveur."
+                f"vérifie le fichier {modes.FICHIER_ENV} sur le serveur."
             ),
         )
     valeur = str(env.get(adresses.ENV_DOMAINE) or "").strip()
@@ -1307,8 +1345,12 @@ def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[s
         )
 
     injoignables = []
+    noms_affiches = dict(APP_CONTAINERS)
     for app in apps:
-        nom = str(app.get("name") or app.get("app_id") or "source")
+        app_id = str(app.get("app_id") or "").strip().lower()
+        nom = noms_affiches.get(app_id) or str(
+            app.get("name") or app_id or "source"
+        )
         etat = str(app.get("status") or "").lower()
         # `unknown` n'est pas une panne : FabHome n'a simplement pas encore
         # teste la source. Seuls les etats d'echec explicites sont nommes.
@@ -1527,10 +1569,12 @@ def _check_resources(icons_count: int | None, icon_error: str) -> dict[str, Any]
 def build_health_report(
     *,
     env_text: str = "",
-    env_file: str = "fabsuite-ubuntu.env",
+    env_file: str = modes.FICHIER_ENV,
     env_error: str = "",
     containers: list[dict[str, Any]] | None = None,
     containers_error: str = "",
+    demarrage: dict[str, Any] | None = None,
+    demarrage_error: str = "",
     backup: dict[str, Any] | None = None,
     offsite: dict[str, Any] | None = None,
     backup_timer: dict[str, Any] | None = None,
@@ -1580,6 +1624,9 @@ def build_health_report(
     )
     checks.append(_check_notify(notify, env_file))
     checks.extend(_check_containers(containers, containers_error))
+    controle_demarrage = _check_demarrage(demarrage, demarrage_error)
+    if controle_demarrage is not None:
+        checks.append(controle_demarrage)
 
     # Si Docker n'a pas repondu, ne pas ajouter « PretGo ne tourne pas » : le
     # vrai probleme est deja affiche par le contrôle Conteneurs.

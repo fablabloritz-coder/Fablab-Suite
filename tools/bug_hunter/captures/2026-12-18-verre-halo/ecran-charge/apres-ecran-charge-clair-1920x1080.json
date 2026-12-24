@@ -1,0 +1,351 @@
+{
+  "viewport": {
+    "w": 1920,
+    "h": 1080
+  },
+  "bodyClass": "dashboard-tv light-mode vh-clair",
+  "scene": "atelier",
+  "cards": [
+    {
+      "i": 0,
+      "code": "horloge",
+      "tone": "",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 20,
+        "y": 20,
+        "w": 442,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "HEURE ACTUELLE vendredi 18 décembre 21:54:34 LORITZ'LAB"
+    },
+    {
+      "i": 1,
+      "code": "compteurs",
+      "tone": "production",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 482,
+        "y": 20,
+        "w": 957,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 248,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "COMPTEURS FABTRACK — Année scolaire 2026-2027 1 284 INTERVENTIONS 18,42 kg FILAMENT 3D 38,"
+    },
+    {
+      "i": 2,
+      "code": "timer",
+      "tone": "",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 1458,
+        "y": 20,
+        "w": 442,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "COMPTE À REBOURS PORTES OUVERTES 27 JOURS : 11 HEURES 15/01/2027 à 09:00"
+    },
+    {
+      "i": 3,
+      "code": "fabtrack_stats",
+      "tone": "production",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 20,
+        "y": 290,
+        "w": 442,
+        "h": 500
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 498,
+        "ch": 498
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 498,
+        "ch": 498
+      },
+      "stats": {
+        "rect": {
+          "x": 21,
+          "y": 359,
+          "w": 440,
+          "h": 430
+        },
+        "totalFont": "79.1269px",
+        "totalRect": {
+          "x": 41,
+          "y": 363,
+          "w": 216,
+          "h": 71
+        },
+        "rows": [
+          {
+            "x": 41,
+            "y": 445,
+            "w": 400,
+            "h": 79,
+            "countRight": 441,
+            "countText": "612"
+          },
+          {
+            "x": 41,
+            "y": 528,
+            "w": 400,
+            "h": 79,
+            "countRight": 441,
+            "countText": "386"
+          },
+          {
+            "x": 41,
+            "y": 611,
+            "w": 400,
+            "h": 79,
+            "countRight": 441,
+            "countText": "198"
+          },
+          {
+            "x": 41,
+            "y": 694,
+            "w": 400,
+            "h": 79,
+            "countRight": 441,
+            "countText": "88"
+          }
+        ]
+      },
+      "text": "RÉPARTITION ACTIVITÉS — Année scolaire 2026-2027 🖨️ Impression 3D 612 ✂️ Découpe laser 38"
+    },
+    {
+      "i": 4,
+      "code": "fabtrack_missions",
+      "tone": "planning",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 482,
+        "y": 290,
+        "w": 957,
+        "h": 500
+      },
+      "overflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 498,
+        "ch": 498
+      },
+      "widgetOverflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 498,
+        "ch": 498
+      },
+      "stats": null,
+      "text": "MISSIONS 8 MISSIONS À FAIRE 2 en cours · 4 en retard CMIL Organisation Urgente En retard 4"
+    },
+    {
+      "i": 5,
+      "code": "imprimantes",
+      "tone": "parc",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 1458,
+        "y": 290,
+        "w": 442,
+        "h": 500
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 498,
+        "ch": 498
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 498,
+        "ch": 498
+      },
+      "stats": null,
+      "text": "IMPRIMANTES 3D 4 IMPRIMANTES SUIVIES 2 en cours · 1 prêt · 1 en panne Prusa MK4 En cours 6"
+    },
+    {
+      "i": 6,
+      "code": "meteo",
+      "tone": "",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 20,
+        "y": 810,
+        "w": 442,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 285,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "🌤️ 7°C Partiellement nuageux Nancy 💧 undefined% 💨 undefined km/h"
+    },
+    {
+      "i": 7,
+      "code": "fabtrack_dependances",
+      "tone": "",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 482,
+        "y": 810,
+        "w": 957,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 955,
+        "cw": 955,
+        "sh": 248,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "DÉPENDANCES EXTERNES 7 CMIL 2 Convention annuelle 2027 ST Steven — Étape : Relance envoyée"
+    },
+    {
+      "i": 8,
+      "code": "activites",
+      "tone": "",
+      "theme": "clair",
+      "variant": "carte",
+      "rect": {
+        "x": 1458,
+        "y": 810,
+        "w": 442,
+        "h": 250
+      },
+      "overflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "widgetOverflow": {
+        "sw": 440,
+        "cw": 440,
+        "sh": 248,
+        "ch": 248
+      },
+      "stats": null,
+      "text": "ACTIVITÉS RÉCENTES — ANNÉE SCOLAIRE 2026-2027 Impression 3D Pièces robot Prusa MK4 Yanis 1"
+    }
+  ],
+  "ambiants": [
+    {
+      "i": 0,
+      "cls": "ambient ambient--production",
+      "rect": {
+        "x": 115,
+        "y": 22,
+        "w": 1114,
+        "h": 389
+      }
+    },
+    {
+      "i": 1,
+      "cls": "ambient ambient--parc",
+      "rect": {
+        "x": 38,
+        "y": 572,
+        "w": 730,
+        "h": 475
+      }
+    },
+    {
+      "i": 2,
+      "cls": "ambient ambient--planning",
+      "rect": {
+        "x": 730,
+        "y": 551,
+        "w": 1152,
+        "h": 518
+      }
+    }
+  ],
+  "cardOverlaps": [],
+  "ambientOverlaps": [
+    [
+      "ambient ambient--parc",
+      "ambient ambient--planning",
+      18050
+    ]
+  ],
+  "grid": {
+    "x": 0,
+    "y": 0,
+    "w": 1920,
+    "h": 1080,
+    "sw": 1920,
+    "cw": 1920,
+    "sh": 1080,
+    "ch": 1080
+  }
+}

@@ -163,6 +163,10 @@
     border-bottom-color: #374151;
 }
 
+[data-bs-theme="dark"] .lookup-suggestion-empty {
+    color: #9ca3af;
+}
+
 [data-bs-theme="dark"] .lookup-suggestion-item:hover,
 [data-bs-theme="dark"] .lookup-suggestion-item.active {
     background: #16332A;
@@ -238,4 +242,21 @@
 [data-bs-theme="dark"] .form-control-color {
     background: #263040;
     border-color: #374151;
+}
+
+/* Pastilles de rattachement Annuaire : contraste adapté au thème sombre. */
+[data-bs-theme="dark"] .fs-rattachement--relie {
+    color: #bbf7d0;
+    background: #143d26;
+    border-color: #166534;
+}
+[data-bs-theme="dark"] .fs-rattachement--a_confirmer {
+    color: #fde68a;
+    background: #4a3410;
+    border-color: #92400e;
+}
+[data-bs-theme="dark"] .fs-rattachement--sans_fiche {
+    color: #fecaca;
+    background: #4c1d1d;
+    border-color: #991b1b;
 }

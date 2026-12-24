@@ -20,7 +20,7 @@
   </div>
 </header>
 <main class="d-flex align-items-center justify-content-center flex-grow-1 py-4">
-<div class="card shadow" style="width:360px;">
+<div class="card shadow" style="width:380px;">
   {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
   {% include "fabsuite_sso/bandeau.html" %}
   <div class="card-body p-4">
@@ -32,12 +32,14 @@
     {% if notice %}
     <div class="alert alert-info small">{{ notice }}</div>
     {% endif %}
+    {% macro local_form() %}
     {% if error %}
     <div class="alert alert-danger small">{{ error }}</div>
     {% endif %}
-    <form method="POST">
+    <form method="post">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url or '' }}">
+      {% if auth_mode == 'sso' %}<input type="hidden" name="secours" value="1">{% endif %}
       <div class="mb-3">
         <label class="form-label fw-semibold">Identifiant</label>
         <input type="text" name="username" class="form-control" autofocus autocomplete="username" required>
@@ -50,10 +52,41 @@
         <i class="bi bi-box-arrow-in-right me-2"></i>Connexion
       </button>
     </form>
-    <hr class="mt-4">
-    <p class="text-center small text-muted">
-      <a href="/" class="text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Retour à l'inventaire</a>
-    </p>
+    {% endmacro %}
+    {% if auth_mode == 'sso' and not local_visible %}
+    <div data-fabsuite-sso="page" data-fs-keycloak-only="1">
+      <p class="text-muted small mb-3">Connectez-vous avec votre compte FabDesk (Keycloak).</p>
+      <a class="btn btn-primary w-100" href="{{ sso_url }}">
+        <i class="bi bi-shield-lock me-2"></i>Se connecter avec FabDesk (Keycloak)
+      </a>
+      <div class="text-center mt-3">
+        <a class="small text-muted" href="{{ secours_url }}" data-fs-secours-link="1">Keycloak indisponible ?</a>
+      </div>
+    </div>
+    {% elif auth_mode == 'sso' and local_visible %}
+    <div class="alert alert-warning small" data-fs-local-rescue="1">
+      <strong>Connexion locale de secours</strong> — ce formulaire utilise le compte de secours local, sans passer par Keycloak.
+    </div>
+    {% if local_configured %}{{ local_form() }}{% else %}
+    <div class="alert alert-info small">Aucun compte de secours local n'est configuré. Réglez-le depuis le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>
+    {% endif %}
+    <div class="text-center mt-3"><a class="small" href="{{ sso_url }}">Retour à la connexion Keycloak</a></div>
+    {% elif auth_mode == 'secours' %}
+    <div class="alert alert-warning small" data-fs-secours-badge="1">
+      <strong>Mode secours</strong> — Keycloak ne répond pas. Vous pouvez vous connecter avec le compte de secours local ; le mode normal revient automatiquement dès que Keycloak répond.
+    </div>
+    {% if local_configured %}{{ local_form() }}{% else %}
+    <div class="alert alert-info small">Aucun compte de secours local n'est configuré. Réglez-le depuis le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>
+    {% endif %}
+    {% if sso_url %}<div class="text-center mt-3"><a class="small" href="{{ sso_url }}">Réessayer la connexion Keycloak</a></div>{% endif %}
+    {% else %}
+    <div class="alert alert-warning small" data-fs-local-badge="1" data-fs-keycloak-missing="1">
+      <strong>Keycloak non configuré</strong> — l'application reste utilisable en mode secours local.
+    </div>
+    {% if local_configured %}{{ local_form() }}{% else %}
+    <div class="alert alert-info small">Aucun compte de secours local n'est configuré. Réglez-le depuis le lanceur (« compte de secours ») ou avec <code>suite_admin.py</code>.</div>
+    {% endif %}
+    {% endif %}
   </div>
 </div>
 </main>

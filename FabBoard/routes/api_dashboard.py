@@ -4,7 +4,7 @@ Dashboard data, paramètres, thème, météo, GIF resolver, heure serveur
 """
 
 from flask import Blueprint, request, jsonify
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import get_db, get_theme, update_theme
 from planning import lire_planning, planning_configure
 from datetime import datetime, timedelta
@@ -156,12 +156,13 @@ def dashboard_data():
     from routes.api_sources import (
         _normalize_base_url, _resolve_fabtrack_base_url,
         _extract_fabtrack_payload, get_cached_source_data,
+        _url_navigateur,
     )
     from sync_worker import normaliser_imprimante
 
     db = get_db()
     try:
-        # ── Fabtrack : chercher dans le cache d'abord ──
+        # ── FabTrack : chercher dans le cache d'abord ──
         fabtrack_source = db.execute(
             'SELECT id, url FROM sources WHERE type = ? AND actif = 1 ORDER BY id LIMIT 1',
             ('fabtrack',)
@@ -204,7 +205,10 @@ def dashboard_data():
                 fabtrack_error = err
 
         summary = (fabtrack_data or {}).get('summary', {})
-        activites = (fabtrack_data or {}).get('consommations', [])
+        import annuaire_noms
+        activites = annuaire_noms.enrichir_consommations(
+            (fabtrack_data or {}).get('consommations', [])
+        )
         machines = (fabtrack_data or {}).get('machines', [])
         missions = (fabtrack_data or {}).get('missions', [])
         depassements = (fabtrack_data or {}).get('depassements', []) or []
@@ -236,8 +240,9 @@ def dashboard_data():
             'machines': machines,
             'missions': missions,
             'depassements': depassements,
-            'fabtrack_url': fabtrack_url,
-            'fabtrack_error': fabtrack_error,
+            'fabtrack_url': _url_navigateur(fabtrack_url, 'fabtrack'),
+            # Message generique : aucun detail reseau ou chemin serveur public.
+            'fabtrack_error': 'FabTrack indisponible' if fabtrack_error else '',
             'timestamp': datetime.now().isoformat(),
         })
     finally:
@@ -247,7 +252,7 @@ def dashboard_data():
 @bp.route('/api/widget-data/<int:source_id>')
 def widget_data(source_id):
     """Récupère les données cachées d'une source pour un widget."""
-    from routes.api_sources import get_cached_source_data
+    from routes.api_sources import get_cached_source_data, _sanitize_urls_navigateur
 
     db = get_db()
     try:
@@ -259,19 +264,17 @@ def widget_data(source_id):
         if cached is not None:
             return jsonify({
                 'success': True,
-                'data': cached,
+                'data': _sanitize_urls_navigateur(cached, source['type']),
                 'source_type': source['type'],
-                'source_nom': source['nom'],
             })
 
         return jsonify({
             'success': False,
             'error': 'Pas de données en cache. Vérifiez que la source est active et synchronisée.',
             'source_type': source['type'],
-            'source_nom': source['nom'],
         }), 404
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Erreur interne du serveur'}), 500
     finally:
         db.close()
 
@@ -280,9 +283,38 @@ def widget_data(source_id):
 # PARAMÈTRES
 # ============================================================
 
+# Seules ces valeurs servent l'affichage TV sans compte. Toute autre clé de
+# configuration reste dans /api/parametres, réservé aux administrateurs.
+PUBLIC_DISPLAY_PARAMETRES = (
+    'refresh_interval',
+    'police_dashboard',
+    'font_family',
+    'ecran_1_orientation',
+    'ecran_2_orientation',
+    'animations_reduites',
+    'transition_slides',
+)
+
+
+@bp.route('/api/display/config')
+def display_config():
+    """Configuration minimale d'affichage lue par le dashboard public."""
+    db = get_db()
+    try:
+        placeholders = ','.join('?' * len(PUBLIC_DISPLAY_PARAMETRES))
+        rows = db.execute(
+            f'SELECT cle, valeur FROM parametres WHERE cle IN ({placeholders})',
+            PUBLIC_DISPLAY_PARAMETRES,
+        ).fetchall()
+        return jsonify({row['cle']: row['valeur'] for row in rows})
+    finally:
+        db.close()
+
+
 @bp.route('/api/parametres')
+@admin_required
 def get_parametres():
-    """Retourne tous les paramètres."""
+    """Retourne tous les paramètres (réglages, administrateurs uniquement)."""
     db = get_db()
     try:
         params = _rows_to_list(db.execute('SELECT * FROM parametres').fetchall())
@@ -297,7 +329,9 @@ def update_parametre(cle):
     """Modifier un paramètre."""
     db = get_db()
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Requête JSON invalide'}), 400
         valeur = data.get('valeur', '')
 
         if cle in ('slide_repli_1', 'slide_repli_2'):
@@ -522,14 +556,33 @@ def get_theme_config():
         return jsonify({'error': str(e)}), 500
 
 
+STYLES_THEME = ('pundus', 'classique')
+MODES_THEME = {'dark': 'dark', 'light': 'light', 'sombre': 'dark', 'clair': 'light'}
+
+
 @bp.route('/api/theme', methods=['PUT'])
 @admin_required
 def update_theme_config():
-    """Met à jour le thème."""
+    """Met à jour le thème global : mode sombre/clair et style Pundus/Classique."""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'success': False, 'error': 'Corps JSON objet requis'}), 400
+        mode = data.get('mode')
+        if isinstance(mode, str):
+            mode = MODES_THEME.get(mode.strip().lower())
+        else:
+            mode = None
+        style = data.get('style')
+        if isinstance(style, str):
+            style = style.strip().lower()
+            if style not in STYLES_THEME:
+                style = None
+        else:
+            style = None
         update_theme(
-            mode=data.get('mode'),
+            mode=mode,
+            style=style,
             couleur_primaire=data.get('couleur_primaire'),
             couleur_secondaire=data.get('couleur_secondaire'),
             transition_speed=data.get('transition_speed')
@@ -741,7 +794,6 @@ def _extract_gif_url_from_html(html_text, base_url=''):
     patterns = [
         r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
         r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']',
-        r'https://media\.tenor\.com/[^"\'\s>]+?\.gif(?:\?[^"\'\s>]*)?',
         r'https://[^"\'\s>]+?\.gif(?:\?[^"\'\s>]*)?',
     ]
 
@@ -819,12 +871,6 @@ def resolve_gif_url():
 
     except (http_requests.RequestException, ValueError):
         return jsonify({'success': False, 'error': 'Erreur réseau', 'url': raw_url}), 502
-
-
-@bp.route('/api/tenor/search')
-def tenor_search():
-    """Endpoint désactivé - Tenor n'est plus disponible."""
-    return jsonify({'error': 'L\'API Tenor n\'est plus disponible.'}), 410
 
 
 def _wmo_to_description(code):

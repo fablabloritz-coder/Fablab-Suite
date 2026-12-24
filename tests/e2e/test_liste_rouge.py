@@ -87,12 +87,10 @@ class ListeRougeTests(unittest.TestCase):
     def _choisir_personne(self, page, champ: str, resultats: str) -> None:
         """Saisit « E2E » et sélectionne la personne préparée par server.py."""
         page.fill(champ, "E2E")
-        page.wait_for_selector(f"{resultats} .autocomplete-item")
-        item = page.locator(f"{resultats} .autocomplete-item").first
-        assert "E2E Prêt" in item.inner_text(), (
-            "l'autocomplétion ne propose pas la personne attendue : "
-            f"{item.inner_text()!r}"
-        )
+        item = page.locator(
+            f"{resultats} .autocomplete-item", has_text="E2E Prêt"
+        ).first
+        item.wait_for(state="visible")
         item.click()
 
     def _ajout(self, run: SmokeRun) -> None:
@@ -100,8 +98,8 @@ class ListeRougeTests(unittest.TestCase):
         with run.step("liste-rouge-ajout"):
             page = self._ouvrir_liste(run)
             self._choisir_personne(page, "#lr-search", "#lr-results")
-            assert page.input_value("#lr-personne-id").isdigit(), (
-                "la sélection n'a pas renseigné la personne"
+            assert page.input_value("#lr-annuaire-id") == "h-0042", (
+                "la sélection n'a pas renseigné la fiche Annuaire"
             )
             assert page.locator("#lr-submit").is_enabled(), (
                 "le bouton d'enregistrement reste désactivé après sélection"

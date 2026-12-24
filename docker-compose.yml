@@ -57,6 +57,9 @@ services:
       - ./FabHome/icons:/app/static/icons
       # Socket locale de l'agent des mots de passe (voir service suite-admin).
       - ${FABSUITE_ADMIN_DIR:-./suite-admin}:/suite-admin
+      # Configuration Keycloak en lecture seule (config.json 0600 cote hote) :
+      # FabHome lit la liste des comptes via l'API Admin, sans jamais ecrire.
+      - ${FABSUITE_KEYCLOAK_DIR:-./keycloak}:/keycloak:ro
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
@@ -100,6 +103,7 @@ services:
       # Sans jeton, le bandeau est masqué et la page reste utilisable.
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABTRACK_URL: ${FABTRACK_URL:-http://fabtrack:5555}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
       # Intégration Pronote (tournée, menus, annuaire) : coupée par défaut.
@@ -110,9 +114,19 @@ services:
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
       FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
       FABSUITE_OIDC_CLIENT_ID: ${FABHOME_OIDC_CLIENT_ID:-}
-      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABHOME_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # Comptes Keycloak en lecture seule (API Admin). Mode simule pour les
+      # tests et le developpement sans vrai Keycloak.
+      # Compte admin partage de la Suite (hors Annuaire) : nom lu ici, sinon
+      # dans shared_admin.username de keycloak/config.json. Vide : aucun.
+      FABSUITE_ADMIN_PARTAGE_USERNAME: ${FABSUITE_ADMIN_PARTAGE_USERNAME:-}
+      FABSUITE_KEYCLOAK_CONFIG: /keycloak/config.json
+      FABSUITE_KEYCLOAK_COMPTES_MODE: ${FABSUITE_KEYCLOAK_COMPTES_MODE:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER:-}
+      FABSUITE_KEYCLOAK_TIMEOUT: ${FABSUITE_KEYCLOAK_TIMEOUT:-3}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:3000/', timeout=5)"]
       interval: 30s
@@ -189,12 +203,16 @@ services:
       TZ: ${TZ:-Europe/Paris}
       # Registre des postes de comptoir, partage avec PretGo.
       FABSUITE_COMPTOIR_DIR: /app/comptoir
+      # Lecture des classements de règles de tri (FabHome) et compteurs.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABHOME_URL: ${FABHOME_URL:-http://fabhome:3000}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à Fabtrack.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
       FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
       FABSUITE_OIDC_CLIENT_ID: ${FABTRACK_OIDC_CLIENT_ID:-}
-      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABTRACK_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABTRACK_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     healthcheck:
@@ -284,12 +302,17 @@ services:
       # Jeton partagé avec FabBoard ; généré par fabsuite-ubuntu.sh ou
       # scripts/ensure_pretgo_token.py, jamais à saisir à la main.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Adresse de FabHome pour la mise à jour directe de l'Annuaire.
+      # Déduite des variables de la Suite (aucune adresse en dur).
+      FABHOME_URL: ${FABHOME_URL:-http://fabhome:3000}
+      FABHOME_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
       # Connexion unique FabDesk : commun + client/URL propres à PretGo.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
       FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
       FABSUITE_OIDC_CLIENT_ID: ${PRETGO_OIDC_CLIENT_ID:-}
-      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${PRETGO_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${PRETGO_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     healthcheck:
@@ -371,17 +394,21 @@ services:
       PRETGO_URL: ${PRETGO_URL:-http://pretgo:5000}
       # Même valeur que le service pretgo : un seul PRETGO_API_TOKEN dans .env.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Annuaire : noms courants des widgets (FB-2).
+      FABHOME_URL: ${FABHOME_URL:-http://fabhome:3000}
       FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
       FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
       FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
       # Intégration Pronote : coupée par défaut (réactiver avec 1).
       FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
+      # Menu de la semaine : à activer en plus pour le réafficher dans FabBoard.
+      FABSUITE_MENU_SEMAINE_ENABLED: ${FABSUITE_MENU_SEMAINE_ENABLED:-0}
       # Connexion unique FabDesk : commun + client/URL propres à FabBoard.
       # Vide ou 0 conserve la connexion locale, sans route /oidc.
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
       FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
       FABSUITE_OIDC_CLIENT_ID: ${FABBOARD_OIDC_CLIENT_ID:-}
-      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABBOARD_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABBOARD_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
     depends_on:
@@ -464,8 +491,21 @@ services:
       UPLOAD_FOLDER: /data/uploads
       PORT: 5590
       TZ: ${TZ:-Europe/Paris}
+      # Annuaire : noms courants des demandes historiques (FI-1).
+      FABHOME_URL: ${FABHOME_URL:-http://fabhome:3000}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Connexion unique FabDesk : commun + client/URL propres à FabInventory.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABINVENTORY_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABINVENTORY_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABINVENTORY_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/api/fabsuite/health', timeout=5)"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5590/admin/login', timeout=5)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -477,6 +517,82 @@ services:
         max-file: "3"
     # 768 Mo : voir le bloc « Limites memoire » en tete du fichier.
     mem_limit: "${FABINVENTORY_MEM_LIMIT:-768m}"
+
+  # ──────────────────────────────────────────────────────────────
+  # Keycloak (profil « keycloak ») + sa base PostgreSQL dediee
+  # ──────────────────────────────────────────────────────────────
+  # Aucune application n'est encore branchée : ces deux services ne
+  # démarrent qu'avec le profil, piloté par la carte « Connexion
+  # (Keycloak) » du centre de contrôle. Leurs volumes nommés survivent
+  # aux mises à jour et aux réinstallations de conteneurs.
+  keycloak-db:
+    image: ${KEYCLOAK_DB_IMAGE:-postgres:16-alpine}
+    container_name: fabsuite-keycloak-db
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+    volumes:
+      - keycloak_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 256
+    mem_limit: "${KEYCLOAK_DB_MEM_LIMIT:-256m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0}
+    container_name: fabsuite-keycloak
+    profiles: ["keycloak"]
+    restart: unless-stopped
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    command:
+      - start-dev
+      - --http-port=8080
+      - --hostname-strict=false
+    ports:
+      - "${KEYCLOAK_BIND_IP:-0.0.0.0}:${KEYCLOAK_PORT:-8080}:8080"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: ${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USERNAME:-kcadmin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      # Nom public du realm (issuer OIDC et endpoints) et adresse locale de la
+      # console : le reverse proxy termine HTTPS et transmet X-Forwarded-*.
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}
+      KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    pids_limit: 512
+    mem_limit: "${KEYCLOAK_MEM_LIMIT:-768m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
 
   # ──────────────────────────────────────────────────────────────
   # Caddy — accès HTTPS optionnel  (profil « tls », jamais par défaut)
@@ -612,7 +728,6 @@ services:
         max-size: "20m"
         max-file: "2"
 
-
 networks:
   # Réseau fixe de la suite. Sans sous-réseau imposé, Docker attribue à
   # chaque projet une plage au hasard (172.x, puis 192.168.x) : le cookie
@@ -634,3 +749,7 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  # Donnees Keycloak (base PostgreSQL + dossier Keycloak) : conservees
+  # entre les mises a jour et les reinstallations.
+  keycloak_db:
+  keycloak_data:

@@ -103,14 +103,48 @@ class WriteAuthMatrixTests(unittest.TestCase):
     def test_ecriture_autorisee_apres_connexion_admin(self):
         login_admin(self.client)
         response = self.client.post(
-            "/api/preparateurs",
-            json={"nom": "Admin matrice"},
+            "/api/types_activite",
+            json={"nom": "Type admin matrice", "icone": "x"},
             headers=access_headers(self.app, "fabtrack.ref.manage"),
         )
         self.assertIn(response.status_code, (200, 201), response.data)
         reference = self.client.get("/api/reference").get_json()
-        noms = [item["nom"] for item in reference["preparateurs"]]
-        self.assertIn("Admin matrice", noms)
+        noms = [item["nom"] for item in reference["types_activite"]]
+        self.assertIn("Type admin matrice", noms)
+
+    def test_classes_en_lecture_seule_meme_pour_admin(self):
+        login_admin(self.client)
+        headers = access_headers(self.app, "fabtrack.ref.manage")
+        db = models.get_db()
+        try:
+            classe_id = db.execute(
+                "INSERT INTO classes (nom, actif) VALUES ('Classe Existante', 1)"
+            ).lastrowid
+            db.commit()
+        finally:
+            db.close()
+        for methode, chemin, payload in (
+            ("post", "/api/classes", {"nom": "Nouvelle classe"}),
+            ("put", f"/api/classes/{classe_id}", {"nom": "Renommée"}),
+            ("delete", f"/api/classes/{classe_id}", None),
+            ("post", "/api/classes/mass-delete", {"ids": [classe_id]}),
+            ("post", f"/api/classes/{classe_id}/replace-and-delete",
+             {"replacement_id": None}),
+        ):
+            with self.subTest(methode=methode, chemin=chemin):
+                kwargs = {"headers": headers}
+                if payload is not None:
+                    kwargs["json"] = payload
+                response = getattr(self.client, methode)(chemin, **kwargs)
+                self.assertEqual(response.status_code, 403, response.data)
+                corps = response.get_json()
+                self.assertFalse(corps.get("success"))
+                self.assertIn("lecture seule", corps.get("error", ""))
+        reference = self.client.get("/api/reference").get_json()
+        self.assertIn(
+            "Classe Existante",
+            [item["nom"] for item in reference["classes"]],
+        )
 
     def test_le_verrou_des_reglages_ne_bloque_pas_une_mission(self):
         login_admin(self.client)

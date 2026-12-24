@@ -5,8 +5,10 @@ import os
 import json
 import logging
 import re
+from datetime import date
 from fabsuite_core import adresses
 from fabsuite_core.pronote import enabled as pronote_enabled
+import annuaire_catalogue
 from fabsuite_core.schema import (
     assert_min_schema_version,
     get_schema_version,
@@ -16,7 +18,7 @@ from fabsuite_core.schema import (
 logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('FABHOME_DB', 'data/fabhome.db')
-FABHOME_SCHEMA_VERSION = 2026120702
+FABHOME_SCHEMA_VERSION = 2026122301
 
 # Raccourcis du lanceur installés à la première ouverture. Ce sont des
 # destinations de départ : l'admin les renomme, change leur URL ou les
@@ -203,6 +205,107 @@ def init_db():
             background_color       TEXT,
             enabled                INTEGER NOT NULL DEFAULT 1
         );
+        -- Annuaire : répertoire de référence des humains de la FabLab Suite.
+        -- Les types ont un code stable et un libellé modifiable ; les
+        -- humains ne sont jamais supprimés (statut archive).
+        CREATE TABLE IF NOT EXISTS annuaire_meta (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_types (
+            code       TEXT PRIMARY KEY,
+            libelle    TEXT NOT NULL,
+            ordre      INTEGER NOT NULL DEFAULT 0,
+            cree_le    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_humains (
+            id          TEXT PRIMARY KEY,
+            nom         TEXT NOT NULL,
+            prenom      TEXT NOT NULL DEFAULT '',
+            courriel    TEXT NOT NULL DEFAULT '',
+            type_code   TEXT NOT NULL,
+            classe      TEXT NOT NULL DEFAULT '',
+            acces       TEXT NOT NULL DEFAULT 'aucun'
+                        CHECK (acces IN ('aucun', 'admin', 'partage', 'sso')),
+            statut      TEXT NOT NULL DEFAULT 'actif'
+                        CHECK (statut IN ('actif', 'archive')),
+            telephone   TEXT NOT NULL DEFAULT '',
+            note        TEXT NOT NULL DEFAULT '',
+            pronote_id  TEXT NOT NULL DEFAULT '',
+            date_naissance TEXT NOT NULL DEFAULT '',
+            profil_code TEXT NOT NULL DEFAULT '',
+            keycloak_sub TEXT NOT NULL DEFAULT '',
+            keycloak_username TEXT NOT NULL DEFAULT '',
+            cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (type_code) REFERENCES annuaire_types(code)
+        );
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_statut
+            ON annuaire_humains(statut);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_type
+            ON annuaire_humains(type_code);
+        CREATE INDEX IF NOT EXISTS idx_annuaire_humains_nom
+            ON annuaire_humains(nom, prenom);
+        CREATE TABLE IF NOT EXISTS annuaire_annees (
+            annee       TEXT PRIMARY KEY,
+            active      INTEGER NOT NULL DEFAULT 0,
+            ouverte_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_historique_classes (
+            humain_id       TEXT NOT NULL,
+            annee_scolaire  TEXT NOT NULL,
+            classe          TEXT NOT NULL DEFAULT '',
+            type_code       TEXT NOT NULL DEFAULT '',
+            type_libelle    TEXT NOT NULL DEFAULT '',
+            enregistre_le   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (humain_id, annee_scolaire),
+            FOREIGN KEY (humain_id) REFERENCES annuaire_humains(id)
+        );
+        -- Profils d'autorisations : un profil = un ensemble de droits cochés.
+        -- Les profils système ne se suppriment jamais ; chaque personne porte
+        -- un profil (profil_code vide = aucun droit).
+        CREATE TABLE IF NOT EXISTS annuaire_profils_autorisations (
+            code        TEXT PRIMARY KEY,
+            nom         TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            systeme     INTEGER NOT NULL DEFAULT 0,
+            ordre       INTEGER NOT NULL DEFAULT 0,
+            cree_le     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS annuaire_profils_droits (
+            profil_code TEXT NOT NULL,
+            action      TEXT NOT NULL,
+            PRIMARY KEY (profil_code, action),
+            FOREIGN KEY (profil_code)
+                REFERENCES annuaire_profils_autorisations(code)
+                ON DELETE CASCADE
+        );
+        -- Règles de tri de l'Annuaire : conditions en ET, une action,
+        -- ordre d'application. Livrées désactivées par défaut.
+        CREATE TABLE IF NOT EXISTS annuaire_regles_tri (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            nom             TEXT NOT NULL,
+            conditions_json TEXT NOT NULL DEFAULT '[]',
+            action          TEXT NOT NULL,
+            actif           INTEGER NOT NULL DEFAULT 0,
+            ordre           INTEGER NOT NULL DEFAULT 0,
+            cree_le         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            modifie_le      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        -- Classements issus de l'application des règles actives. Aucune
+        -- ligne de cette table ne crée ni ne modifie un lien de correspondance.
+        CREATE TABLE IF NOT EXISTS annuaire_tri_classements (
+            cible_type  TEXT NOT NULL,
+            cible_id    TEXT NOT NULL,
+            regle_id    INTEGER NOT NULL,
+            regle_nom   TEXT NOT NULL,
+            action      TEXT NOT NULL,
+            applique_le TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (cible_type, cible_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_annuaire_tri_classements_regle
+            ON annuaire_tri_classements(regle_id);
     ''')
 
     # ── Migrations ────────────────────────────────────────
@@ -493,6 +596,144 @@ def init_db():
             "INSERT OR IGNORE INTO settings (profile_id, key, value) "
             "VALUES (1, 'shortcuts_seeded', '1')")
 
+    # Annuaire : types de départ et année scolaire courante (une seule valeur
+    # pour tout l'Annuaire). Les libellés restent modifiables dans FabHome.
+    # Migration idempotente : seuls les types manquants sont ajoutés, sans
+    # toucher aux types existants ni aux libellés renommés par l'admin. Un
+    # libellé déjà présent sous un autre code n'est pas dupliqué.
+    def _fold_type(value):
+        import unicodedata
+        text = unicodedata.normalize('NFKD', str(value or ''))
+        text = ''.join(ch for ch in text if not unicodedata.combining(ch))
+        return ' '.join(text.casefold().split())
+
+    # Annuaire : profils d'autorisations. Migration idempotente : la colonne
+    # profil_code des fiches existantes reste vide (aucun droit) et les profils
+    # par défaut ne sont semés que sur une base qui n'en a encore aucun.
+    humains_cols = [r[1] for r in conn.execute(
+        'PRAGMA table_info(annuaire_humains)').fetchall()]
+    if 'profil_code' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN profil_code "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_humains_profil '
+                 'ON annuaire_humains(profil_code)')
+    # Rattachement au compte Keycloak : l'identifiant stable (sub) est unique
+    # parmi les fiches rattachées ; un compte ne pointe jamais sur deux
+    # personnes. Les chaînes vides (personnes sans compte) restent libres.
+    if 'keycloak_sub' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN keycloak_sub "
+            "TEXT NOT NULL DEFAULT ''")
+    if 'keycloak_username' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN keycloak_username "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_annuaire_humains_keycloak_username '
+        'ON annuaire_humains(keycloak_username)')
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS '
+        'idx_annuaire_humains_keycloak_sub_unique '
+        "ON annuaire_humains(keycloak_sub) WHERE keycloak_sub <> ''")
+    # Clé Pronote et date de naissance : migration additive, les fiches
+    # existantes gardent une clé vide (plusieurs vides restent autorisées).
+    if 'pronote_id' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN pronote_id "
+            "TEXT NOT NULL DEFAULT ''")
+    if 'date_naissance' not in humains_cols:
+        conn.execute(
+            "ALTER TABLE annuaire_humains ADD COLUMN date_naissance "
+            "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS '
+        'idx_annuaire_humains_pronote_id_unique '
+        "ON annuaire_humains(pronote_id) WHERE pronote_id <> ''")
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_annuaire_profils_droits_action '
+                 'ON annuaire_profils_droits(action)')
+    if not conn.execute(
+            'SELECT 1 FROM annuaire_profils_autorisations LIMIT 1').fetchone():
+        for ordre, profil in enumerate(annuaire_catalogue.DEFAULT_PROFILES):
+            conn.execute(
+                'INSERT INTO annuaire_profils_autorisations '
+                '(code, nom, description, systeme, ordre) '
+                'VALUES (?, ?, ?, ?, ?)',
+                (profil['code'], profil['nom'], profil['description'],
+                 1 if profil['systeme'] else 0, ordre))
+            droits = (annuaire_catalogue.ACTION_IDS
+                      if profil['droits'] is None else profil['droits'])
+            for action in droits:
+                conn.execute(
+                    'INSERT OR IGNORE INTO annuaire_profils_droits '
+                    '(profil_code, action) VALUES (?, ?)',
+                    (profil['code'], action))
+
+    existing_codes = set()
+    existing_labels = set()
+    for row in conn.execute(
+            'SELECT code, libelle FROM annuaire_types').fetchall():
+        existing_codes.add(row['code'])
+        existing_labels.add(_fold_type(row['libelle']))
+    for ordre, (code, libelle) in enumerate((
+        ('eleve', 'Élève'),
+        ('enseignant', 'Enseignant'),
+        ('personnel', 'Personnel'),
+        ('externe', 'Externe'),
+        ('responsable', 'Responsable'),
+        ('preparateur', 'Préparateur'),
+    )):
+        if code in existing_codes or _fold_type(libelle) in existing_labels:
+            continue
+        conn.execute(
+            'INSERT INTO annuaire_types (code, libelle, ordre) '
+            'VALUES (?, ?, ?)', (code, libelle, ordre))
+        existing_codes.add(code)
+        existing_labels.add(_fold_type(libelle))
+    today = date.today()
+    annee_courante = (
+        f'{today.year}-{today.year + 1}' if today.month >= 9
+        else f'{today.year - 1}-{today.year}'
+    )
+    if not conn.execute(
+            'SELECT 1 FROM annuaire_annees WHERE active=1 LIMIT 1').fetchone():
+        conn.execute(
+            'INSERT OR IGNORE INTO annuaire_annees (annee, active) '
+            'VALUES (?, 1)', (annee_courante,))
+        conn.execute(
+            "UPDATE annuaire_annees SET active=1 WHERE annee=?",
+            (annee_courante,))
+
+    if schema_version < 2026122201:
+        # Une fiche archivée ne capte plus de compte Keycloak : les comptes
+        # restés sur d'anciennes fiches archivées sont détachés (le profil et
+        # les droits de la fiche restent enregistrés).
+        conn.execute(
+            "UPDATE annuaire_humains SET keycloak_sub='', "
+            "keycloak_username='' "
+            "WHERE statut='archive' AND (keycloak_sub<>'' "
+            "OR keycloak_username<>'')")
+
+    # Règles de tri : liste initiale proposée à Steven, toutes désactivées.
+    # Insérée seulement quand la table est vide (jamais après une décision).
+    try:
+        import annuaire_tri
+        annuaire_tri.initialiser_regles_si_vide(conn)
+    except Exception:
+        logger.warning("Initialisation des règles de tri ignorée", exc_info=True)
+
+    # Champs des apps liés à l'Annuaire : la table reçoit les valeurs par
+    # défaut du fichier partagé uniquement pour les clés encore absentes.
+    # Un choix enregistré dans l'écran « Champs liés aux apps » n'est jamais
+    # écrasé par une migration.
+    try:
+        import annuaire_champs
+        annuaire_champs.initialiser_champs(conn)
+    except Exception:
+        logger.warning(
+            "Initialisation des champs liés aux apps ignorée", exc_info=True
+        )
+
     stamp_schema_version(
         conn,
         app_name='fabhome',
@@ -525,78 +766,93 @@ def get_profile(profile_id):
 
 def create_profile(name, icon='👤', color='#6c757d'):
     conn = get_db()
-    cur = conn.execute(
-        'INSERT INTO profiles (name, icon, color) VALUES (?,?,?)',
-        (name, icon, color))
-    profile_id = cur.lastrowid
-    
-    # Créer les réglages par défaut pour le nouveau profil
-    for k, v in {
-        'title': "Ma Page d'Accueil",
-        'theme': 'auto',
-        'home_mode': 'grid',
-        'background_url': '',
-        'search_provider': 'google',
-        'grid_cols': '4',
-        'grid_rows': '3',
-        'camera_urls': '',
-        'refresh_interval': '30',
-        'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
-        'launchpad_blur': str(SUITE_BLUR_DEFAULT),
-        'launchpad_tint': str(SUITE_TINT_DEFAULT),
-        'welcome_name': 'Steven',
-    }.items():
-        conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
-                     (profile_id, k, v))
-    
-    # Créer une page par défaut
-    conn.execute('INSERT INTO pages (profile_id, name, icon, sort_order) VALUES (?, ?, ?, ?)',
-                 (profile_id, 'Accueil', 'bi-house', 0))
-    
-    # Créer les widgets par défaut
-    for wtype, cfg, en, order in [
-        ('search',   '{"provider":"google"}', 1, 0),
-        ('clock',    '{}', 1, 1),
-        ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
-        ('health',   '{}', 0, 3),
-        ('camera',   '{"streams":[]}', 0, 5),
-    ]:
-        conn.execute(
-            'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (?,?,?,?,?)',
-            (profile_id, wtype, cfg, en, order))
-    
-    conn.commit()
-    conn.close()
-    return profile_id
+    try:
+        cur = conn.execute(
+            'INSERT INTO profiles (name, icon, color) VALUES (?,?,?)',
+            (name, icon, color))
+        profile_id = cur.lastrowid
+
+        # Créer les réglages par défaut pour le nouveau profil
+        for k, v in {
+            'title': "Ma Page d'Accueil",
+            'theme': 'auto',
+            'home_mode': 'grid',
+            'background_url': '',
+            'search_provider': 'google',
+            'grid_cols': '4',
+            'grid_rows': '3',
+            'camera_urls': '',
+            'refresh_interval': '30',
+            'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
+            'launchpad_blur': str(SUITE_BLUR_DEFAULT),
+            'launchpad_tint': str(SUITE_TINT_DEFAULT),
+            'welcome_name': 'Steven',
+        }.items():
+            conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
+                         (profile_id, k, v))
+
+        # Créer une page par défaut
+        conn.execute('INSERT INTO pages (profile_id, name, icon, sort_order) VALUES (?, ?, ?, ?)',
+                     (profile_id, 'Accueil', 'bi-house', 0))
+
+        # Créer les widgets par défaut
+        for wtype, cfg, en, order in [
+            ('search',   '{"provider":"google"}', 1, 0),
+            ('clock',    '{}', 1, 1),
+            ('weather',  '{"latitude":48.69,"longitude":6.18,"city":"Nancy"}', 0, 2),
+            ('health',   '{}', 0, 3),
+            ('camera',   '{"streams":[]}', 0, 5),
+        ]:
+            conn.execute(
+                'INSERT OR IGNORE INTO widgets (profile_id, type, config, enabled, sort_order) VALUES (?,?,?,?,?)',
+                (profile_id, wtype, cfg, en, order))
+
+        conn.commit()
+        return profile_id
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def update_profile(profile_id, name=None, icon=None, color=None):
     conn = get_db()
-    fields = []
-    params = []
-    if name is not None:
-        fields.append('name=?')
-        params.append(name)
-    if icon is not None:
-        fields.append('icon=?')
-        params.append(icon)
-    if color is not None:
-        fields.append('color=?')
-        params.append(color)
-    if fields:
-        params.append(profile_id)
-        conn.execute('UPDATE profiles SET ' + ','.join(fields) + ' WHERE id=?', params)
-        conn.commit()
-    conn.close()
+    try:
+        fields = []
+        params = []
+        if name is not None:
+            fields.append('name=?')
+            params.append(name)
+        if icon is not None:
+            fields.append('icon=?')
+            params.append(icon)
+        if color is not None:
+            fields.append('color=?')
+            params.append(color)
+        if fields:
+            params.append(profile_id)
+            conn.execute('UPDATE profiles SET ' + ','.join(fields) + ' WHERE id=?', params)
+            conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def delete_profile(profile_id):
     if profile_id == 1:
         return  # Ne pas supprimer le profil par défaut
     conn = get_db()
-    conn.execute('DELETE FROM profiles WHERE id=?', (profile_id,))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute('DELETE FROM profiles WHERE id=?', (profile_id,))
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 # ── Réglages ──────────────────────────────────────────────

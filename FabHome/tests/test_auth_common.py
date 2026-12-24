@@ -1,8 +1,8 @@
 """Contrat d'authentification administrateur commun à la suite.
 
 Vérifie que les quatre applications qui embarquent ``fabsuite_core`` utilisent
-le même module, le même compte de base et le même parcours de première
-connexion, et que chaque application isole son cookie de session.
+le même module, le même compte de secours configuré (jamais 1234 par défaut)
+et que chaque application isole son cookie de session.
 
 Exécution (depuis FabHome/, ou via la découverte de sa suite) :
     python3 -m unittest discover -s tests -p 'test_auth_common.py' -v
@@ -21,6 +21,7 @@ from werkzeug.security import generate_password_hash
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ("Fabtrack", "FabBoard", "PretGo", "FabHome")
+TEST_PASSWORD = "Test-Local-2026!"
 
 from fabsuite_core.auth import (  # noqa: E402
     AUTH_FILENAME,
@@ -33,7 +34,11 @@ from fabsuite_core.auth import (  # noqa: E402
 
 
 def _make_app(
-    tmpdir, app_name="testapp", login_redirect="/", base_secret="test-secret-key"
+    tmpdir,
+    app_name="testapp",
+    login_redirect="/",
+    base_secret="test-secret-key",
+    password=TEST_PASSWORD,
 ):
     app = Flask(__name__)
     app.secret_key = base_secret
@@ -60,6 +65,11 @@ def _make_app(
         brand="Test",
         login_redirect=login_redirect,
     )
+    if password:
+        # Compte de secours réglé par le lanceur, comme en production.
+        ok, message = app.extensions["fabsuite_auth"].reset_password(password)
+        if not ok:
+            raise RuntimeError(message)
     return app
 
 
@@ -87,43 +97,75 @@ class AdminAuthStoreTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_compte_de_base_cree_avec_mot_de_passe_hache(self):
+    def test_aucun_compte_par_defaut_cree(self):
         self.store.ensure_account()
+        path = os.path.join(self.data_dir, AUTH_FILENAME)
+        self.assertFalse(os.path.isfile(path))
+        self.assertFalse(self.store.configured())
+        self.assertFalse(self.store.verify("admin", "1234"))
+        self.assertFalse(self.store.must_change_password())
+        self.assertEqual(self.store.username(), DEFAULT_ADMIN_USERNAME)
+
+    def test_reset_cree_le_compte_de_secours_avec_mot_de_passe_hache(self):
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
         path = os.path.join(self.data_dir, AUTH_FILENAME)
         self.assertTrue(os.path.isfile(path))
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
-
         self.assertEqual(data["username"], DEFAULT_ADMIN_USERNAME)
-        # Le hash scrypt peut contenir « 1234 » par hasard : vérifier qu'il
-        # n'est pas le mot de passe en clair et qu'il authentifie bien le compte.
-        self.assertNotEqual(data["password_hash"], DEFAULT_ADMIN_PASSWORD)
-        self.assertTrue(
-            self.store.verify(DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD))
-        self.assertTrue(data["must_change_password"])
+        self.assertNotEqual(data["password_hash"], TEST_PASSWORD)
+        self.assertFalse(data["must_change_password"])
+        self.assertTrue(self.store.verify("admin", TEST_PASSWORD))
+        self.assertTrue(self.store.verify("ADMIN", TEST_PASSWORD))
+        self.assertFalse(self.store.verify("admin", "1234"))
+        self.assertFalse(self.store.verify("autre", TEST_PASSWORD))
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
 
-    def test_identifiants_par_defaut(self):
-        self.store.ensure_account()
-        self.assertTrue(self.store.verify("admin", "1234"))
-        self.assertTrue(self.store.verify("ADMIN", "1234"))
-        self.assertFalse(self.store.verify("admin", "12345"))
-        self.assertFalse(self.store.verify("autre", "1234"))
+    def test_reset_refuse_1234_et_mot_de_passe_faible(self):
+        ok, _ = self.store.reset_password(DEFAULT_ADMIN_PASSWORD)
+        self.assertFalse(ok)
+        ok, _ = self.store.reset_password("abc")
+        self.assertFalse(ok)
+        self.assertFalse(self.store.configured())
 
     def test_changement_de_mot_de_passe(self):
-        self.store.ensure_account()
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
         ok, _ = self.store.change_password("faux", "nouveau-mdp")
         self.assertFalse(ok)
-        ok, _ = self.store.change_password("1234", "1234")
+        ok, _ = self.store.change_password(TEST_PASSWORD, "1234")
         self.assertFalse(ok)
-        ok, _ = self.store.change_password("1234", "abc")
+        ok, _ = self.store.change_password(TEST_PASSWORD, "abc")
         self.assertFalse(ok)
-        ok, message = self.store.change_password("1234", "nouveau-mdp")
+        ok, message = self.store.change_password(TEST_PASSWORD, "nouveau-mdp")
         self.assertTrue(ok, message)
         self.assertFalse(self.store.must_change_password())
-        self.assertFalse(self.store.verify("admin", "1234"))
+        self.assertFalse(self.store.verify("admin", TEST_PASSWORD))
         self.assertTrue(self.store.verify("admin", "nouveau-mdp"))
+
+    def test_changement_local_efface_le_marqueur_suite(self):
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
+        path = os.path.join(self.data_dir, AUTH_FILENAME)
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["suite_credential_id"] = "marqueur-commun"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        ok, message = self.store.change_password(TEST_PASSWORD, "nouveau-mdp")
+        self.assertTrue(ok, message)
+        with open(path, encoding="utf-8") as handle:
+            self.assertNotIn("suite_credential_id", json.load(handle))
+
+        data["suite_credential_id"] = "marqueur-commun"
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        ok, message = self.store.reset_password("autre-mdp-solide")
+        self.assertTrue(ok, message)
+        with open(path, encoding="utf-8") as handle:
+            self.assertNotIn("suite_credential_id", json.load(handle))
 
     def test_reprise_d_un_hash_werkzeug_existant(self):
         legacy = generate_password_hash("ancien-mot-de-passe")
@@ -131,25 +173,47 @@ class AdminAuthStoreTests(unittest.TestCase):
         self.assertTrue(self.store.verify("admin", "ancien-mot-de-passe"))
         self.assertFalse(self.store.must_change_password())
 
-    def test_ancien_hash_non_verifiable_retombe_sur_le_defaut(self):
+    def test_ancien_hash_non_verifiable_ne_retombe_pas_sur_1234(self):
         self.store.ensure_account(
             legacy_hash="a" * 64, legacy_must_change=False
         )
-        self.assertTrue(self.store.verify("admin", "1234"))
-        self.assertTrue(self.store.must_change_password())
+        self.assertFalse(self.store.configured())
+        self.assertFalse(self.store.verify("admin", "1234"))
+        self.assertFalse(
+            os.path.isfile(os.path.join(self.data_dir, AUTH_FILENAME))
+        )
 
     def test_le_compte_existant_n_est_pas_ecrase(self):
-        self.store.ensure_account()
-        self.store.change_password("1234", "conserve-moi")
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
+        self.store.change_password(TEST_PASSWORD, "conserve-moi")
         self.store.ensure_account(legacy_hash=generate_password_hash("autre"))
         self.assertTrue(self.store.verify("admin", "conserve-moi"))
 
-    def test_suppression_a_chaud_reinitialise_le_compte(self):
-        self.store.ensure_account()
-        self.store.change_password("1234", "nouveau-mdp")
-        os.remove(os.path.join(self.data_dir, AUTH_FILENAME))
+    def test_compte_local_1234_legacy_impose_le_changement(self):
+        path = os.path.join(self.data_dir, AUTH_FILENAME)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "username": "admin",
+                    "password_hash": generate_password_hash("1234"),
+                    "must_change_password": False,
+                    "session_version": 0,
+                },
+                handle,
+            )
         self.assertTrue(self.store.verify("admin", "1234"))
-        self.assertTrue(os.path.isfile(os.path.join(self.data_dir, AUTH_FILENAME)))
+        self.assertTrue(self.store.must_change_password())
+
+    def test_suppression_a_chaud_ne_recree_pas_de_compte_par_defaut(self):
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
+        os.remove(os.path.join(self.data_dir, AUTH_FILENAME))
+        self.assertFalse(self.store.verify("admin", "1234"))
+        self.assertFalse(
+            os.path.isfile(os.path.join(self.data_dir, AUTH_FILENAME))
+        )
+        self.assertFalse(self.store.must_change_password())
 
     def test_fichier_invalide_signale_une_erreur_explicite(self):
         path = os.path.join(self.data_dir, AUTH_FILENAME)
@@ -167,44 +231,110 @@ class AdminAuthBlueprintTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_premiere_connexion_impose_le_changement(self):
+    def test_compte_de_secours_configure_se_connecte_sans_changement_impose(self):
         client = self.app.test_client()
         page = client.get("/admin/login")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Première connexion", page.get_data(as_text=True))
+        texte = page.get_data(as_text=True)
+        self.assertIn("Keycloak non configuré", texte)
+        self.assertIn("mode secours local", texte)
+        self.assertIn('name="password"', texte)
+        self.assertNotIn("1234", texte)
 
         login = client.post(
             "/admin/login",
-            data={"username": "admin", "password": "1234"},
+            data={"username": "admin", "password": TEST_PASSWORD},
         )
         self.assertEqual(login.status_code, 302)
-        self.assertIn("/admin/password", login.headers["Location"])
+        self.assertEqual(login.headers["Location"], "/")
+        self.assertEqual(client.get("/admin/only").status_code, 200)
+        self.assertEqual(client.get("/admin/only").data, b"admin-ok")
 
-        # Tant que le mot de passe par défaut reste en place, toute page
-        # d'administration renvoie vers l'écran de changement.
-        blocked = client.get("/admin/only")
-        self.assertEqual(blocked.status_code, 302)
-        self.assertIn("/admin/password", blocked.headers["Location"])
-
-        # Mode SSO : ce changement ne touche que le compte de secours local.
-        # Le parcours « un changement, cinq applications » a son propre test
-        # (FabHome/tests/test_password_suite.py), avec l'agent local.
+        # Le changement de mot de passe reste disponible, sans changement imposé.
         os.environ["FABSUITE_OIDC_ENABLED"] = "1"
         self.addCleanup(os.environ.pop, "FABSUITE_OIDC_ENABLED", None)
         change = client.post(
             "/admin/password",
             data={
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "mon-mot-de-passe",
                 "confirm_password": "mon-mot-de-passe",
             },
         )
-        # Le succès reste sur l'écran pour dire que les sessions des cinq
-        # applications sont fermées ; la page d'administration repasse ensuite.
         self.assertEqual(change.status_code, 200)
         self.assertIn("Mot de passe enregistré", change.get_data(as_text=True))
         self.assertEqual(client.get("/admin/only").status_code, 200)
         self.assertTrue(client.get("/admin/only").data == b"admin-ok")
+
+    def test_sans_compte_de_secours_lecrit_limpide_et_pas_de_formulaire(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = _make_app(tmp, password=None)
+            client = app.test_client()
+            page = client.get("/admin/login")
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Keycloak non configuré", texte)
+            self.assertIn("Aucun compte de secours local", texte)
+            self.assertNotIn("<form", texte)
+
+    def test_compte_local_1234_legacy_impose_le_changement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, AUTH_FILENAME).write_text(
+                json.dumps(
+                    {
+                        "username": "admin",
+                        "password_hash": generate_password_hash("1234"),
+                        "must_change_password": False,
+                        "session_version": 0,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            app = _make_app(tmp, password=None)
+            client = app.test_client()
+            login = client.post(
+                "/admin/login",
+                data={"username": "admin", "password": "1234"},
+            )
+            self.assertEqual(login.status_code, 302)
+            self.assertIn("/admin/password", login.headers["Location"])
+            blocked = client.get("/admin/only")
+            self.assertEqual(blocked.status_code, 302)
+            self.assertIn("/admin/password", blocked.headers["Location"])
+
+    def test_compte_de_secours_avec_identifiant_personnalise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            (data_dir / AUTH_FILENAME).write_text(
+                json.dumps(
+                    {
+                        "username": "secours.fablab",
+                        "password_hash": generate_password_hash("secret-secours"),
+                        "must_change_password": False,
+                        "session_version": 1,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            app = _make_app(tmp, password=None)
+            client = app.test_client()
+
+            login = client.post(
+                "/admin/login",
+                data={"username": "secours.fablab", "password": "secret-secours"},
+            )
+            self.assertEqual(login.status_code, 302)
+            self.assertEqual(client.get("/admin/only").status_code, 200)
+
+            client.get("/admin/logout")
+            ancien = client.post(
+                "/admin/login",
+                data={"username": "admin", "password": "1234"},
+            )
+            self.assertEqual(ancien.status_code, 200)
+            self.assertIn(
+                "incorrect", ancien.get_data(as_text=True).lower()
+            )
 
     def test_mauvais_mot_de_passe_refuse(self):
         client = self.app.test_client()
@@ -228,7 +358,7 @@ class AdminAuthBlueprintTests(unittest.TestCase):
         client = self.app.test_client()
         client.post(
             "/admin/login",
-            data={"username": "admin", "password": "1234"},
+            data={"username": "admin", "password": TEST_PASSWORD},
         )
         client.get("/admin/logout")
         self.assertEqual(client.get("/admin/only").status_code, 302)
@@ -287,7 +417,7 @@ class SessionIsolationTests(unittest.TestCase):
     def test_cookie_pretgo_copie_refuse_par_fabinventory(self):
         pretgo_client = self.pretgo.test_client()
         login = pretgo_client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login", data={"username": "admin", "password": TEST_PASSWORD}
         )
         self.assertEqual(login.status_code, 302)
         stolen = pretgo_client.get_cookie("fabsuite_pretgo_session")
@@ -317,6 +447,9 @@ class SessionIsolationTests(unittest.TestCase):
                 "admin_logged_in": True,
                 "admin_username": "admin",
                 "admin_role": "admin",
+                "session_version": self.fabinventory.extensions[
+                    "fabsuite_auth"
+                ].session_version(),
             },
         )
         response = self._send_to_fabinventory(value)

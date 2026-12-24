@@ -18,7 +18,9 @@
         {% set selected_linked_items = linked_items if linked_items else [] %}
         {% set selected_free_text_items = free_text_items if free_text_items else [] %}
         <form method="POST" action="{{ url_for('prets.nouveau_pret') }}" id="formNouveauPret">
+            <input type="hidden" name="jeton_soumission" value="{{ jeton_soumission }}">
             <input type="hidden" id="personne_id" name="personne_id" value="{{ selected_person_id }}" data-draft-keep>
+            <input type="hidden" id="emprunteur_fiche_id" name="emprunteur_fiche_id" value="{{ selected_fiche_id }}" data-draft-keep>
             <input type="hidden" name="reservation_id" value="{{ reservation_prefill.id if reservation_prefill else '' }}">
 
             {% if reservation_prefill %}
@@ -59,6 +61,20 @@
                     </div>
                     <div id="autocomplete-results" class="autocomplete-results" style="display:none"></div>
                 </div>
+                {% if annuaire_ajouter_url %}
+                <div class="form-text">
+                    La personne n'est pas dans la liste ?
+                    <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire FabHome</a>.
+                </div>
+                {% endif %}
+                {% if regle_emprunteur.texte_libre %}
+                <div class="mt-2">
+                    <label class="form-label small text-muted" for="emprunteur_libre">Saisie libre autorisée par la règle</label>
+                    <input type="text" id="emprunteur_libre" name="emprunteur_libre" class="form-control"
+                           value="{{ form_state.emprunteur_libre if form_state else '' }}"
+                           placeholder="Nom de l'emprunteur">
+                </div>
+                {% endif %}
                 <div id="personne-selected" class="mt-2" {% if not ns.selected_person %}style="display:none"{% endif %}>
                     {% if ns.selected_person %}
                     <div class="alert alert-success py-2 mb-0 d-flex align-items-center">
@@ -429,6 +445,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+window.REGLE_EMPRUNTEUR = {{ regle_emprunteur|tojson }};
+window.ANNUAIRE_AJOUTER_URL = {{ annuaire_ajouter_url|tojson }};
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -877,28 +897,83 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 const label = row.querySelector('.linked-label');
                 if (label && !label.textContent.trim()) label.textContent = 'Objet lié';
             });
-            const pid = (document.getElementById('personne_id')?.value || '').trim();
+            const pidInput = document.getElementById('personne_id');
+            const fidInput = document.getElementById('emprunteur_fiche_id');
+            const pid = (pidInput?.value || '').trim();
+            const fid = (fidInput?.value || '').trim();
             const selectedDiv = document.getElementById('personne-selected');
             const searchInput = document.getElementById('personne-search');
-            if (pid && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
+            if ((pid || fid) && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
                 const searchBox = searchInput.closest('.search-box');
                 if (searchBox) searchBox.style.display = 'none';
-                const label = (searchInput.value || '').trim() || ('Personne #' + pid);
-                selectedDiv.innerHTML =
+                const initialLabel = (searchInput.value || '').trim()
+                    || (fid ? 'Fiche ' + fid : 'Fiche indisponible');
+                const restaurerCadre = (contenu) => {
+                    selectedDiv.innerHTML = contenu
+                        + '<div id="prets-actifs-zone"></div>';
+                    selectedDiv.style.display = 'block';
+                };
+                const boutonChanger = '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+                    + '<i class="bi bi-x-lg"></i> Changer</button>';
+                const afficherEmprunteur = (fiche) => {
+                    const nom = (fiche.nom || fiche.display || '').trim() || initialLabel;
+                    if (fiche.personne_id && pidInput) pidInput.value = String(fiche.personne_id);
+                    if (fiche.fiche_id && fidInput) fidInput.value = fiche.fiche_id;
+                    searchInput.value = nom;
+                    restaurerCadre(
+                        '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
+                        + '<div><strong>' + escapeHtml(nom) + '</strong></div>'
+                        + boutonChanger + '</div>'
+                    );
+                    majAlerteListeRouge(!!fiche.liste_rouge);
+                };
+                const afficherFicheAbsente = (message) => {
+                    if (pidInput) pidInput.value = '';
+                    if (fidInput) fidInput.value = '';
+                    searchInput.value = '';
+                    majAlerteListeRouge(false);
+                    restaurerCadre(
+                        '<div class="alert alert-warning d-flex justify-content-between align-items-center mb-0">'
+                        + '<div><strong>Fiche absente</strong> — ' + escapeHtml(message) + '</div>'
+                        + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+                        + '<i class="bi bi-x-lg"></i> Choisir une autre personne</button></div>'
+                    );
+                    if (window.FabSuiteBrouillon && window.FabSuiteBrouillon.save) {
+                        try { window.FabSuiteBrouillon.save(); } catch (e) {}
+                    }
+                };
+                // Libellé neutre immédiat, puis nom courant de la fiche.
+                restaurerCadre(
                     '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
-                    + '<div><strong>' + escapeHtml(label) + '</strong></div>'
-                    + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
-                    + '<i class="bi bi-x-lg"></i> Changer</button></div>'
-                    + '<div id="prets-actifs-zone"></div>';
-                selectedDiv.style.display = 'block';
+                    + '<div><strong>' + escapeHtml(initialLabel) + '</strong></div>'
+                    + boutonChanger + '</div>'
+                );
                 majAlerteListeRouge(false);
-                fetch('/api/personnes?q=' + encodeURIComponent(label))
-                    .then(r => r.ok ? r.json() : [])
+                const url = fid
+                    ? '/api/annuaire/emprunteurs?fiche_id=' + encodeURIComponent(fid)
+                    : '/api/annuaire/emprunteurs?q=' + encodeURIComponent(initialLabel);
+                fetch(url)
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error('recherche')))
                     .then(list => {
-                        const personne = (list || []).find(p => String(p.id) === pid);
-                        if (personne) majAlerteListeRouge(!!personne.liste_rouge);
+                        const fiche = (list || []).find(e =>
+                            (fid && e.fiche_id === fid)
+                            || (!fid && pid && String(e.personne_id) === pid)
+                        );
+                        if (fiche) {
+                            afficherEmprunteur(fiche);
+                        } else {
+                            afficherFicheAbsente(
+                                "cette fiche n'existe plus dans l'Annuaire. "
+                                + 'Choisissez une autre personne.'
+                            );
+                        }
                     })
-                    .catch(() => {});
+                    .catch(() => {
+                        afficherFicheAbsente(
+                            "impossible de vérifier cette fiche dans l'Annuaire. "
+                            + 'Choisissez une autre personne.'
+                        );
+                    });
             }
         } finally {
             restaurationBrouillon = false;
@@ -942,8 +1017,25 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
     {% endif %}
 
     // ── Modal d'engagement ──
-    document.getElementById('btn-valider-pret').addEventListener('click', function() {
-        const pid = document.getElementById('personne_id').value;
+    const formNouveauPret = document.getElementById('formNouveauPret');
+    const btnValiderPret = document.getElementById('btn-valider-pret');
+    const btnConfirmerPret = document.getElementById('btn-confirmer-pret');
+    const modalEngagement = document.getElementById('modalEngagement');
+    let controlePretEnCours = false;
+    let envoiPretEnCours = false;
+
+    function deverrouillerControlePret() {
+        controlePretEnCours = false;
+        btnValiderPret.disabled = false;
+    }
+
+    btnValiderPret.addEventListener('click', function() {
+        if (controlePretEnCours || envoiPretEnCours) return;
+        controlePretEnCours = true;
+        btnValiderPret.disabled = true;
+        const pid = (document.getElementById('personne_id').value || '').trim();
+        const fid = (document.getElementById('emprunteur_fiche_id')?.value || '').trim();
+        const libre = (document.getElementById('emprunteur_libre')?.value || '').trim();
         let hasItem = false;
         container.querySelectorAll('.item-input').forEach(i => { if (i.value.trim()) hasItem = true; });
         if (!hasItem && freeTextContainer) {
@@ -951,18 +1043,43 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 if (i.value.trim()) hasItem = true;
             });
         }
-        if (!pid) { alert('Veuillez sélectionner une personne.'); return; }
-        if (!hasItem) { alert('Veuillez ajouter au moins un objet.'); return; }
+        if (!pid && !fid && !libre) {
+            alert('Veuillez sélectionner un emprunteur.');
+            setTimeout(deverrouillerControlePret, 250);
+            return;
+        }
+        if (!hasItem) {
+            alert('Veuillez ajouter au moins un objet.');
+            setTimeout(deverrouillerControlePret, 250);
+            return;
+        }
         // Vérifier doublons d'inventaire
         const ids = [];
         for (const r of container.querySelectorAll('.item-row')) {
             const mid = (r.querySelector('.item-materiel-id')?.value || '').trim();
             if (mid) {
-                if (ids.includes(mid)) { showDuplicateWarning(r); return; }
+                if (ids.includes(mid)) {
+                    showDuplicateWarning(r);
+                    setTimeout(deverrouillerControlePret, 250);
+                    return;
+                }
                 ids.push(mid);
             }
         }
-        new bootstrap.Modal(document.getElementById('modalEngagement')).show();
+        new bootstrap.Modal(modalEngagement).show();
+    });
+
+    modalEngagement.addEventListener('hidden.bs.modal', deverrouillerControlePret);
+
+    formNouveauPret.addEventListener('submit', function(e) {
+        if (envoiPretEnCours) {
+            e.preventDefault();
+            return;
+        }
+        envoiPretEnCours = true;
+        btnConfirmerPret.disabled = true;
+        btnConfirmerPret.innerHTML =
+            '<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement…';
     });
 
     if (freeTextContainer) {
@@ -979,7 +1096,8 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
         });
     }
 
-    document.getElementById('btn-confirmer-pret').addEventListener('click', function() {
+    btnConfirmerPret.addEventListener('click', function() {
+        if (envoiPretEnCours) return;
         const alerte = document.getElementById('liste-rouge-alerte');
         const champ = document.getElementById('admin_password');
         if (alerte && alerte.style.display !== 'none' && champ && !champ.value.trim()) {
@@ -987,7 +1105,11 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
             champ.focus();
             return;
         }
-        document.getElementById('formNouveauPret').submit();
+        envoiPretEnCours = true;
+        btnConfirmerPret.disabled = true;
+        btnConfirmerPret.innerHTML =
+            '<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement…';
+        formNouveauPret.submit();
     });
 
     // Un départ explicite vers une autre page abandonne le brouillon en cours.

@@ -1,15 +1,20 @@
 """Tests du Lot 5 : protections des ecritures admin et rendu sans innerHTML brut."""
 import os
+import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
+
+from werkzeug.test import EnvironBuilder
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot5-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 os.environ["SECRET_KEY"] = "tests"
-os.environ["ADMIN_PASSWORD"] = "security-test-password"
+ADMIN_PASSWORD = "security-test-password"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -17,7 +22,7 @@ if _APP_DIR not in sys.path:
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import LOCAL_PASSWORD, login_admin, reset_temp_db, seed_admin  # noqa: E402
 from app import (  # noqa: E402
     _load_secret_key,
     app,
@@ -39,7 +44,7 @@ class SecurityXssTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
         login_admin(self.client)
 
     def test_les_reponses_portent_les_en_tetes_de_securite(self):
@@ -47,8 +52,8 @@ class SecurityXssTests(unittest.TestCase):
         # Une reponse normale et une reponse d'erreur suffisent : le hook
         # s'applique globalement, quel que soit le statut.
         for path, expected_status in (
-            ("/", 200),
-            ("/prof/token-inconnu", 403),
+            ("/admin/login", 200),
+            ("/api/software", 401),
         ):
             with self.subTest(path=path):
                 # Accept-Encoding vérifie aussi que la compression ne perd pas
@@ -80,7 +85,9 @@ class SecurityXssTests(unittest.TestCase):
     @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_mot_de_passe_admin_fourni_par_environnement(self):
         anonymous = app.test_client()
-        env_password = os.environ["ADMIN_PASSWORD"]
+        env_password = ADMIN_PASSWORD
+        with app.app_context():
+            seed_admin(get_db(), password=env_password)
         self.assertEqual(
             anonymous.post(
                 "/admin/login", data={"username": "admin", "password": "admin"}
@@ -120,13 +127,17 @@ class SecurityXssTests(unittest.TestCase):
         )
 
     def _reset_seed_avec_mot_de_passe_par_defaut(self):
+        """Compte historique encore sur 1234 (empreinte, aucun drapeau)."""
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
                 db.execute("DELETE FROM admin_users")
-                db.execute("DELETE FROM app_meta WHERE key = 'initial_seed'")
+                db.execute(
+                    "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                    "VALUES ('admin', ?, 'admin', 1)",
+                    (generate_password_hash("1234"),),
+                )
                 db.commit()
-                init_db()
 
     @mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"})
     def test_premiere_connexion_admin_1234_impose_le_changement(self):
@@ -168,7 +179,7 @@ class SecurityXssTests(unittest.TestCase):
                 "SELECT value FROM app_meta "
                 "WHERE key = 'admin_password_is_default'"
             ).fetchone()
-            self.assertEqual(flag["value"], "0")
+            self.assertIsNone(flag)
 
         anonymous.get("/admin/logout")
         self.assertEqual(
@@ -240,7 +251,7 @@ class SecurityXssTests(unittest.TestCase):
                 "SELECT value FROM app_meta "
                 "WHERE key = 'admin_password_is_default'"
             ).fetchone()
-            self.assertEqual(flag["value"], "1")
+            self.assertIsNone(flag)
 
         defaut = app.test_client()
         forced = defaut.post(
@@ -249,12 +260,12 @@ class SecurityXssTests(unittest.TestCase):
         self.assertEqual(forced.status_code, 302)
         self.assertTrue(forced.headers["Location"].endswith("/admin/settings"))
 
-    def test_base_existante_bascule_une_fois_sur_1234(self):
+    def test_base_existante_garde_son_mot_de_passe_sans_1234(self):
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
-                # Etat d'une base creee avant le mecanisme : compte existant,
-                # initial_seed pose, drapeau absent.
+                # Etat d'une base existante : compte de secours deja configure,
+                # aucun drapeau necessaire.
                 db.execute(
                     "UPDATE admin_users SET password_hash = ? WHERE username = 'admin'",
                     (generate_password_hash("ancien-mot-de-passe"),),
@@ -264,23 +275,26 @@ class SecurityXssTests(unittest.TestCase):
                 )
                 db.commit()
                 init_db()
+                self.assertEqual(
+                    db.execute(
+                        "SELECT COUNT(*) AS c FROM admin_users"
+                    ).fetchone()["c"],
+                    1,
+                )
 
         anonymous = app.test_client()
-        self.assertEqual(
-            anonymous.post(
-                "/admin/login",
-                data={"username": "admin", "password": "ancien-mot-de-passe"},
-            ).status_code,
-            200,
+        login = anonymous.post(
+            "/admin/login",
+            data={"username": "admin", "password": "ancien-mot-de-passe"},
         )
-        forced = anonymous.post(
+        self.assertEqual(login.status_code, 302)
+        self.assertFalse(login.headers["Location"].endswith("/admin/settings"))
+        refus = app.test_client().post(
             "/admin/login", data={"username": "admin", "password": "1234"}
         )
-        self.assertEqual(forced.status_code, 302)
-        self.assertTrue(forced.headers["Location"].endswith("/admin/settings"))
+        self.assertEqual(refus.status_code, 200)
 
-        # La bascule ne se rejoue pas : un second demarrage garde le mot de
-        # passe en place (et le changement impose).
+        # Un second demarrage preserve le mot de passe choisi.
         with mock.patch.dict(os.environ, {"ADMIN_PASSWORD": ""}):
             with app.app_context():
                 db = get_db()
@@ -303,7 +317,7 @@ class SecurityXssTests(unittest.TestCase):
             data={"username": "admin", "password": "mot-de-passe-choisi"},
         )
         self.assertEqual(garde.status_code, 302)
-        self.assertTrue(garde.headers["Location"].endswith("/admin/settings"))
+        self.assertFalse(garde.headers["Location"].endswith("/admin/settings"))
 
     def test_cle_de_session_aleatoire_est_persistee(self):
         with mock.patch.dict(os.environ, {"SECRET_KEY": "change-me-in-production"}):
@@ -393,15 +407,21 @@ class SecurityXssTests(unittest.TestCase):
                     response.get_json()["error"], "Authentification admin requise"
                 )
 
-    def test_les_post_de_lecture_et_le_portail_prof_restent_publics(self):
+    def test_api_compare_et_portail_prof_sont_fermes_aux_anonymes(self):
         anonymous = app.test_client()
 
         comparison = anonymous.post("/api/compare", json={})
-        self.assertNotEqual(comparison.status_code, 401)
-
-        prof = anonymous.post("/api/prof/token-inconnu/demandes", json={})
-        self.assertEqual(prof.status_code, 403)
-        self.assertEqual(prof.get_json()["error"], "Token invalide")
+        self.assertEqual(comparison.status_code, 401)
+        self.assertEqual(
+            comparison.get_json()["error"], "Authentification admin requise"
+        )
+        for method, path in (
+            ("get", "/prof/token-inconnu"),
+            ("post", "/api/prof/token-inconnu/demandes"),
+        ):
+            with self.subTest(path=path):
+                response = getattr(anonymous, method)(path, json={})
+                self.assertEqual(response.status_code, 404)
 
     def test_confirmations_ne_mettent_pas_de_donnees_dans_le_js(self):
         for name in (
@@ -444,11 +464,93 @@ class SecurityXssTests(unittest.TestCase):
         self.assertIn("esc(String(value))", source)
         self.assertIn("esc(label)", source)
 
-    def test_guide_et_catalogue_echappent_les_donnees_utilisateur(self):
-        self.assertIn("escHtml(item.titre", _template("prof/guide.html"))
-        self.assertIn("escHtml(item.solution", _template("prof/guide.html"))
-        self.assertIn("escHtml(p.nom)", _template("prof/catalogue.html"))
+    def test_wiki_admin_et_upload_echappent_les_donnees_utilisateur(self):
+        wiki = _template("admin/wiki.html")
+        self.assertIn("{{ guide.guide_markdown if guide else '' }}", wiki)
+        self.assertNotIn("|safe", wiki)
         self.assertIn("escHtml(f.name)", _template("upload.html"))
+        self.assertFalse(
+            os.path.exists(os.path.join(_APP_DIR, "templates", "prof", "guide.html"))
+        )
+
+    def test_routes_retirees_repondent_proprement(self):
+        for chemin in (
+            "/admin/profs",
+            "/prof/jeton",
+            "/personnes/ajouter",
+            "/personnes/modifier/1",
+        ):
+            with self.subTest(chemin=chemin):
+                reponse = self.client.get(chemin)
+                self.assertEqual(reponse.status_code, 404)
+                self.assertEqual(
+                    reponse.content_type.split(";")[0], "text/html"
+                )
+                texte = reponse.get_data(as_text=True)
+                self.assertNotIn("Traceback", texte)
+                self.assertNotIn('{"error"', texte)
+
+        for methode, chemin in (
+            ("get", "/api/missions"),
+            ("post", "/api/referents"),
+            ("post", "/api/preparateurs"),
+            ("post", "/api/import/classes"),
+            ("post", "/api/template/referents"),
+        ):
+            with self.subTest(chemin=chemin):
+                reponse = getattr(self.client, methode)(chemin, json={})
+                self.assertEqual(reponse.status_code, 404)
+                self.assertEqual(
+                    reponse.content_type.split(";")[0], "application/json"
+                )
+                self.assertEqual(
+                    reponse.get_json(), {"error": "Ressource introuvable"}
+                )
+                self.assertNotIn("Traceback", reponse.get_data(as_text=True))
+
+    def test_aucun_gabarit_ne_reference_une_route_morte(self):
+        interdits = (
+            "/admin/profs",
+            "/prof/",
+            "/api/prof/",
+            "/personnes/ajouter",
+            "/api/missions",
+            "/api/referents",
+            "/api/preparateurs",
+        )
+        templates = Path(_APP_DIR) / "templates"
+        adapter = app.url_map.bind_to_environ(
+            EnvironBuilder().get_environ()
+        )
+        for chemin in sorted(templates.rglob("*.html")):
+            source = chemin.read_text(encoding="utf-8")
+            for interdit in interdits:
+                with self.subTest(gabarit=chemin.name, motif=interdit):
+                    self.assertNotIn(interdit, source)
+            for endpoint in re.findall(
+                r"url_for\(\s*['\"]([^'\"]+)['\"]", source
+            ):
+                with self.subTest(gabarit=chemin.name, endpoint=endpoint):
+                    self.assertIn(endpoint, app.view_functions)
+            for cible in re.findall(
+                r"(?:href|action)=[\"'](/[^\"'{}%#?\s]+)", source
+            ):
+                if cible.startswith(
+                    ("/static/", "/uploads/", "/api/fabsuite/", "/fabsuite/")
+                ) or cible.endswith("/"):
+                    continue
+                existe = False
+                for methode in ("GET", "POST", "PUT", "DELETE", "PATCH"):
+                    try:
+                        adapter.match(cible, method=methode)
+                        existe = True
+                        break
+                    except Exception:
+                        continue
+                with self.subTest(gabarit=chemin.name, cible=cible):
+                    self.assertTrue(
+                        existe, f"{chemin.name} pointe vers {cible}"
+                    )
 
 
 if __name__ == "__main__":

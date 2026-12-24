@@ -736,11 +736,11 @@
     border: 0;
     min-width: 0;
 }
-.widget-fabtrack-missions.missions-etroit .missions-table td:first-child,
-.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(4) {
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(2),
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(5) {
     flex: 1 0 100%;
 }
-.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(5) {
+.widget-fabtrack-missions.missions-etroit .missions-table td:nth-child(6) {
     margin-left: auto;
     text-align: right;
 }
@@ -792,7 +792,7 @@
     let autoScrollFiltres = null;
     let minuteurBanniere = null;
     // Filtre des dépendances externes : `filtre_dependances` vaut `toutes`,
-    // `externes` (uniquement les missions rattachées à un service Fabtrack,
+    // `externes` (uniquement les missions rattachées à un service FabTrack,
     // regroupées par service) ou `sans_externe`. Sans cette clé, l'ancienne
     // option `afficher_dependances` reste lue pour les configurations déjà
     // enregistrées : décochée = masquer les missions de service.
@@ -1006,12 +1006,35 @@
         return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
     }
 
+    // Un hôte interne Docker ou localhost n'est pas joignable depuis un autre
+    // poste du LAN : on le remplace par l'hôte de la page courante.
+    function urlNavigateur(url) {
+        const brut = String(url || '').trim();
+        if (!/^https?:\/\//i.test(brut)) return brut;
+        try {
+            const parsed = new URL(brut);
+            const hote = parsed.hostname.toLowerCase();
+            if (hote === 'host.docker.internal' || hote === 'localhost'
+                || hote === '127.0.0.1' || hote === '::1' || hote === '[::1]') {
+                const hotePage = window.location && window.location.hostname
+                    ? String(window.location.hostname).replace(/^\[|\]$/g, '') : '';
+                if (hotePage) parsed.hostname = hotePage;
+                else if (hote === 'host.docker.internal') parsed.hostname = '127.0.0.1';
+            }
+            return parsed.href;
+        } catch (e) {
+            return brut;
+        }
+    }
+
     // Résout la photo du préparateur : URL absolue gardée telle quelle, chemin
-    // relatif Fabtrack préfixé par l'URL de la source (ou de Fabtrack).
+    // relatif FabTrack préfixé par l'URL de la source (ou de FabTrack).
     function imageUrl(chemin) {
         const brut = String(chemin || '').trim();
         if (!brut) return '';
-        if (/^(https?:)?\/\//i.test(brut) || /^data:/i.test(brut)) return brut;
+        if (/^(https?:)?\/\//i.test(brut) || /^data:/i.test(brut)) {
+            return /^data:/i.test(brut) ? brut : urlNavigateur(brut);
+        }
         const store = window.FabBoardStore;
         let base = '';
         if (sourceId && store && store.getSource(sourceId)) {
@@ -1020,7 +1043,7 @@
         if (!base && store && store.data) base = store.data.fabtrack_url || '';
         base = String(base || '').replace(/\/+$/, '');
         if (!base) return brut;
-        return base + (brut.charAt(0) === '/' ? brut : '/' + brut);
+        return urlNavigateur(base + (brut.charAt(0) === '/' ? brut : '/' + brut));
     }
 
     function avatarHtml(nom, image) {
@@ -1054,7 +1077,7 @@
         return html;
     }
 
-    // Lecture tolerante des champs de service : payload Fabtrack recent
+    // Lecture tolerante des champs de service : payload FabTrack recent
     // (`service_id`, `service_nom`, `depend_service_externe`), ancien payload
     // ou service imbrique (`service: { id, nom, couleur }`).
     function serviceIdDe(m) {
@@ -1085,7 +1108,7 @@
     }
 
     // Meme marqueur que le widget « Dependances externes » : `service_id` cote
-    // Fabtrack, avec repli sur `depend_service_externe` puis `service_nom`
+    // FabTrack, avec repli sur `depend_service_externe` puis `service_nom`
     // pour les payloads anciens ou un service supprime.
     function dependDeService(mission) {
         if (!mission) return false;
@@ -1182,7 +1205,21 @@
         const etapeCell = contenuEtape
             ? '<span class="etape">' + contenuEtape + '</span>'
             : '<span class="missions-vide">—</span>';
-        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '">'
+        const serviceNom = serviceNomDe(m);
+        const serviceCouleur = serviceCouleurDe(m);
+        const avecService = estService(m);
+        const serviceAffiche = avecService ? (serviceNom || 'Service externe') : 'Sans service';
+        const serviceCouleurValide = /^#[0-9a-fA-F]{6}$/.test(serviceCouleur) ? serviceCouleur : '';
+        const serviceCell = '<td class="service-cell' + (avecService ? '' : ' service-cell--none') + '"'
+            + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
+            + '<span class="service-chip' + (avecService ? '' : ' service-chip--none') + '"'
+            + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
+            + (avecService ? '<span class="service-dot" aria-hidden="true"></span>' : '')
+            + '<span class="service-nom">' + esc(serviceAffiche) + '</span></span></td>';
+        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '"'
+            + ' data-service-nom="' + escAttr(serviceAffiche) + '"'
+            + ' data-service-couleur="' + escAttr(serviceCouleurValide) + '">'
+            + serviceCell
             + '<td><div class="titre-ligne"><span class="titre">' + esc(m.titre) + '</span>'
             + epingleHtml(m, false) + '</div>'
             + (m.description ? '<div class="desc">' + esc(m.description) + '</div>' : '') + '</td>'
@@ -1201,7 +1238,7 @@
         return false;
     }
 
-    function resumeHtml(retenues) {
+    function compteursResume(retenues) {
         let aFaire = 0;
         let enCours = 0;
         let enRetard = 0;
@@ -1210,15 +1247,34 @@
             else if (!estTerminee(m)) aFaire += 1;
             if (!estTerminee(m) && retardJours(m) > 0) enRetard += 1;
         });
+        return { aFaire: aFaire, enCours: enCours, enRetard: enRetard };
+    }
+
+    function resumeHtml(retenues) {
+        const c = compteursResume(retenues);
         let html = '';
         if (showTodo) {
-            html += '<span class="fs-pill pill-blue"><i class="bi bi-circle" aria-hidden="true"></i> À faire ' + aFaire + '</span>';
+            html += '<span class="fs-pill pill-blue"><i class="bi bi-circle" aria-hidden="true"></i> À faire ' + c.aFaire + '</span>';
         }
         if (showDoing) {
-            html += '<span class="fs-pill pill-coral"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours ' + enCours + '</span>';
+            html += '<span class="fs-pill pill-coral"><i class="bi bi-play-circle" aria-hidden="true"></i> En cours ' + c.enCours + '</span>';
         }
-        html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + enRetard + '</span>';
+        html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + c.enRetard + '</span>';
         return html;
+    }
+
+    // Héros figé : une grande valeur mise en avant, un libellé court et l'état.
+    function heroHtml(retenues) {
+        const c = compteursResume(retenues);
+        const valeur = showTodo ? c.aFaire : c.enCours;
+        const label = showTodo ? 'missions à faire' : 'missions en cours';
+        const morceaux = [];
+        if (showDoing) morceaux.push(c.enCours + ' en cours');
+        morceaux.push(c.enRetard + ' en retard');
+        return '<div class="hero hero--missions">'
+            + '<div class="hero-value">' + valeur + '</div>'
+            + '<div class="hero-meta"><div class="hero-label">' + label + '</div>'
+            + '<div class="hero-tag">' + morceaux.join(' · ') + '</div></div></div>';
     }
 
     function separerChaud(retenues) {
@@ -1275,6 +1331,7 @@
             + '<i class="bi bi-list-ul" aria-hidden="true"></i> Le reste des missions'
             + ' <span class="missions-compte">' + resteAffiche.length + '</span></div>'
             + '<div class="missions-table-corps"><table class="missions-table"><thead><tr>'
+            + '<th scope="col" class="service-head">Service</th>'
             + '<th scope="col">Mission</th><th scope="col">Catégorie</th><th scope="col">État</th>'
             + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
             + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
@@ -1406,10 +1463,10 @@
                 minuteurBanniere = null;
                 return;
             }
-            if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.estRotationAuto === 'function'
-                && !window.FabBoardAutoScroll.estRotationAuto()) {
-                return;
-            }
+            // La rotation des missions chaudes continue même sur une slide
+            // fixe : sinon seule la première mission chaude reste visible.
+            // Seul un onglet masqué suspend la rotation.
+            if (typeof document !== 'undefined' && document.hidden) return;
             groupes.forEach(function (groupe) {
                 groupe.index = (groupe.index + 1) % groupe.bannieres.length;
                 appliquer(groupe);
@@ -1438,7 +1495,7 @@
     }
 
     function groupesServices(missions) {
-        // Ordre des services : ordre de la liste Fabtrack, premier service vu.
+        // Ordre des services : ordre de la liste FabTrack, premier service vu.
         const groupes = [];
         const index = {};
         missions.forEach(function (m) {
@@ -1479,6 +1536,7 @@
             });
 
         if (resumeEl) resumeEl.innerHTML = resumeHtml(retenues);
+        if (root.dataset) root.dataset.missionsMode = modeDependances === 'externes' ? 'groupes' : 'simple';
 
         if (!retenues.length) {
             const message = modeDependances === 'externes'
@@ -1489,7 +1547,7 @@
             return;
         }
 
-        let html = '';
+        let html = heroHtml(retenues);
         if (modeDependances === 'externes') {
             // Un groupe par service ; chaque groupe garde la logique complète
             // du widget (missions chaudes puis tableau) et le quota global de
@@ -1550,7 +1608,7 @@
         } else if (store.data) {
             missions = store.data.missions || [];
             if (store.data.fabtrack_error && !missions.length) {
-                afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+                afficherErreur('FabTrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
                 return;
             }
         } else {

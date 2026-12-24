@@ -90,7 +90,7 @@ class RetraitCalDAVTests(unittest.TestCase):
 
             other_source_id = conn.execute(
                 "INSERT INTO sources (nom, type, url) "
-                "VALUES ('Fabtrack conservé', 'fabtrack', 'http://fabtrack.test')"
+                "VALUES ('FabTrack conservé', 'fabtrack', 'http://fabtrack.test')"
             ).lastrowid
             conn.execute(
                 "INSERT INTO sources_cache (source_id, data_json, expires_at) "

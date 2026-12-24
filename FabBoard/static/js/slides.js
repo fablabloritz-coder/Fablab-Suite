@@ -182,6 +182,8 @@ let currentSlides = [];
 let currentLayouts = [];
 let currentWidgets = [];
 let selectedSlideId = null;
+let slideSubmitToken = '';
+let slideSaveEnCours = false;
 let sortableInstance = null;
 let isRenderingSlides = false; // Flag pour éviter les rendus concurrents
 let currentEditingWidgetConfig = null; // Contexte d'édition config avancée
@@ -529,13 +531,47 @@ function resetPreviewInfo() {
     if (duree) duree.textContent = '';
 }
 
+function etendreDerniereCasePreview(cases, totalCols, totalRows) {
+    if (!cases.length) return cases;
+    const last = cases[cases.length - 1];
+    const key = (x, y) => x + ',' + y;
+    const occupees = new Set();
+    cases.slice(0, -1).forEach(({pos}) => {
+        for (let x = pos.x; x < pos.x + pos.w; x++) {
+            for (let y = pos.y; y < pos.y + pos.h; y++) occupees.add(key(x, y));
+        }
+    });
+    const libre = (x, y) => x >= 0 && y >= 0 && x < totalCols && y < totalRows && !occupees.has(key(x, y));
+    let {x, y, w, h} = last.pos;
+    while (x + w < totalCols) {
+        let ok = true;
+        for (let yy = y; yy < y + h; yy++) {
+            if (!libre(x + w, yy)) { ok = false; break; }
+        }
+        if (!ok) break;
+        w++;
+    }
+    while (y + h < totalRows) {
+        let ok = true;
+        for (let xx = x; xx < x + w; xx++) {
+            if (!libre(xx, y + h)) { ok = false; break; }
+        }
+        if (!ok) break;
+        h++;
+    }
+    return cases.map((c, i) => i === cases.length - 1 ? {...c, pos: {...c.pos, w, h}} : c);
+}
+
 function renderPreview() {
     const slide = currentSlides.find(s => s.id === selectedSlideId);
     if (!slide) return;
     
     const container = document.getElementById('previewContainer');
     const layout = JSON.parse(slide.grille_json);
-    const slideWidgets = slide.widgets || [];
+    const slideWidgets = (slide.widgets || [])
+        .filter(w => w && Number.isFinite(Number(w.position)))
+        .slice()
+        .sort((a, b) => Number(a.position) - Number(b.position));
     const colTracks = getLayoutTracksAffichees(slide, 'cols', slide.colonnes);
     const rowTracks = getLayoutTracksAffichees(slide, 'rows', slide.lignes);
 
@@ -544,10 +580,18 @@ function renderPreview() {
         grid-template-rows: ${layoutTracksToGrid(rowTracks)};
     `;
     
+    // Les widgets visibles remplissent les premières cases du gabarit dans
+    // l'ordre de lecture, comme sur le tableau TV ; la dernière case s'étend
+    // sur la fin de grille libre. Aucun emplacement vide n'est dessiné.
+    const totalColsPreview = layout.reduce((max, pos) => Math.max(max, pos.x + pos.w), 1);
+    const totalRowsPreview = layout.reduce((max, pos) => Math.max(max, pos.y + pos.h), 1);
+    const casesPreview = etendreDerniereCasePreview(
+        layout.slice(0, slideWidgets.length).map((pos, index) => ({pos, widget: slideWidgets[index]})),
+        totalColsPreview, totalRowsPreview
+    );
+
     // Construire les widgets
-    const widgetsHTML = layout.map((pos, index) => {
-        const widget = slideWidgets.find(w => w.position === index);
-        
+    const widgetsHTML = casesPreview.map(({pos, widget}, index) => {
         const style = `
             grid-column: ${pos.x + 1} / span ${pos.w};
             grid-row: ${pos.y + 1} / span ${pos.h};
@@ -928,9 +972,17 @@ function renderWidgetPosition(slide, position) {
 }
 
 // ========== MODAL : Ajouter/Modifier Slide ==========
+function genererJetonSoumission() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+    }
+    return 'slide-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14);
+}
+
 function openAddSlideModal() {
     document.getElementById('slideModalTitle').textContent = 'Nouvelle Slide';
     document.getElementById('slideId').value = '';
+    slideSubmitToken = genererJetonSoumission();
     document.getElementById('slideName').value = '';
     document.getElementById('slideDuration').value = '30';
     const ecranNouvelleSlide = document.getElementById('slideEcran');
@@ -963,6 +1015,7 @@ function openAddSlideModal() {
 function editSlide(slideId) {
     const slide = currentSlides.find(s => s.id === slideId);
     if (!slide) return;
+    slideSubmitToken = '';
     
     document.getElementById('slideModalTitle').textContent = 'Modifier la Slide';
     document.getElementById('slideId').value = slide.id;
@@ -1055,6 +1108,7 @@ function selectLayout(layoutId) {
 }
 
 async function saveSlide() {
+    if (slideSaveEnCours) return;
     const slideId = document.getElementById('slideId').value;
     const nom = document.getElementById('slideName').value.trim();
     const temps_affichage = parseInt(document.getElementById('slideDuration').value);
@@ -1116,6 +1170,13 @@ async function saveSlide() {
         planning = { jours, debut, fin, priorite };
     }
 
+    const boutonEnregistrer = document.getElementById('btnSaveSlide');
+    const libelleBouton = boutonEnregistrer ? boutonEnregistrer.innerHTML : '';
+    slideSaveEnCours = true;
+    if (boutonEnregistrer) {
+        boutonEnregistrer.disabled = true;
+        boutonEnregistrer.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Enregistrement…';
+    }
     try {
         const data = { nom, layout_id, temps_affichage, actif, fond_type, fond_valeur, layout_ratio, ecran, planning };
         let result;
@@ -1147,22 +1208,39 @@ async function saveSlide() {
             newSlideId = slideId;
             showToast('Slide modifiée avec succès', 'success');
         } else {
-            // Création
+            // Création idempotente : le même jeton (double clic, réessai) renvoie
+            // la slide déjà créée au lieu d'en créer une seconde.
+            data.request_token = slideSubmitToken || genererJetonSoumission();
+            slideSubmitToken = data.request_token;
             result = await apiCall('/api/slides', 'POST', data);
-            currentSlides.push(result.data);
+            const indexExistante = currentSlides.findIndex(s => s.id === result.data.id);
+            if (indexExistante >= 0) currentSlides[indexExistante] = result.data;
+            else currentSlides.push(result.data);
             newSlideId = result.data.id;
-            showToast('Slide créée avec succès', 'success');
+            slideSubmitToken = '';
+            showToast(
+                result.deja_creee ? 'Cette slide était déjà enregistrée' : 'Slide créée avec succès',
+                result.deja_creee ? 'info' : 'success'
+            );
         }
         
         renderSlidesList();
         selectSlide(parseInt(newSlideId));
         
         // Fermer le modal
-        bootstrap.Modal.getInstance(document.getElementById('slideModal')).hide();
+        const modalSlide = document.getElementById('slideModal');
+        const instanceModal = modalSlide ? bootstrap.Modal.getInstance(modalSlide) : null;
+        if (instanceModal) instanceModal.hide();
         
     } catch (error) {
         showToast(error.message || 'Erreur lors de l\'enregistrement', 'error');
         console.error(error);
+    } finally {
+        slideSaveEnCours = false;
+        if (boutonEnregistrer) {
+            boutonEnregistrer.disabled = false;
+            boutonEnregistrer.innerHTML = libelleBouton;
+        }
     }
 }
 
@@ -1358,6 +1436,26 @@ const ECHELLE_FIELD = {
     step: ECHELLE_WIDGET_PAS, default: '1'
 };
 
+// Réglage simple (même logique que l'Affichage Clair/Sombre) : la teinte de
+// catégorie du widget. « Automatique » applique le mapping Verre & halo
+// (Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning).
+const ACCENT_FIELD = {
+    key: 'accent', label: 'Accent de catégorie', type: 'select', options: [
+        { value: 'auto', label: 'Automatique (selon le widget)' },
+        { value: 'production', label: 'Production — bleu' },
+        { value: 'planning', label: 'Planning — ambre' },
+        { value: 'parc', label: 'Parc — menthe' },
+        { value: 'accueil', label: 'Accueil — sarcelle' },
+        { value: 'rouge', label: 'Rouge' },
+        { value: 'rose', label: 'Rose' },
+        { value: 'violet', label: 'Violet' },
+        { value: 'orange', label: 'Orange' },
+        { value: 'brun', label: 'Brun' },
+        { value: 'ardoise', label: 'Ardoise' },
+        { value: 'aucun', label: 'Aucun (accent neutre)' }
+    ], default: 'auto'
+};
+
 /** Met à jour la valeur affichée d'un champ échelle (« 1,10× »). */
 function majChampEchelle(input, valeur) {
     if (!input) return;
@@ -1438,13 +1536,13 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     compteurs: {
-        titre: 'Compteurs Fabtrack',
+        titre: 'Compteurs FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'afficher_en_attente', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
@@ -1453,13 +1551,13 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     activites: {
-        titre: 'Activités Fabtrack',
+        titre: 'Activités FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max d'activités", type: 'number', default: 5, min: 1, max: 20 },
             ECHELLE_FIELD
@@ -1521,26 +1619,26 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     fabtrack_stats: {
-        titre: 'Stats Fabtrack',
+        titre: 'Stats FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
             ECHELLE_FIELD
         ]
     },
     fabtrack_conso: {
-        titre: 'Consommations Fabtrack',
+        titre: 'Consommations FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
             ECHELLE_FIELD
@@ -1553,15 +1651,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
             ECHELLE_FIELD
         ]
     },
     fabtrack_missions: {
-        titre: 'Missions Fabtrack',
+        titre: 'Missions FabTrack',
         fields: [
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
@@ -1586,7 +1684,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'services', label: 'Services à surveiller (noms séparés par des virgules, vide = tous ; saisie partielle acceptée)', type: 'text', default: '', placeholder: 'Ex: CMIL, Rectorat' },
             { key: 'nombre_max', label: 'Nombre max de missions', type: 'number', default: 12, min: 1, max: 50 },
             { key: 'inclure_terminees', label: 'Inclure les missions terminées', type: 'checkbox', default: false },
@@ -1601,7 +1699,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'max_items', label: 'Nombre max de dépassements', type: 'number', default: 8, min: 1, max: 50 },
             ECHELLE_FIELD
         ]
@@ -1723,26 +1821,26 @@ const WIDGET_CONFIG_DEFINITIONS = {
     },
     // Alias legacy conservés pour ouvrir la configuration même si un ancien code subsiste.
     fabtrack: {
-        titre: 'Stats Fabtrack',
+        titre: 'Stats FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
             ECHELLE_FIELD
         ]
     },
     graph_conso: {
-        titre: 'Consommations Fabtrack',
+        titre: 'Consommations FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
             ECHELLE_FIELD
@@ -1755,15 +1853,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
             ECHELLE_FIELD
         ]
     },
     missions: {
-        titre: 'Missions Fabtrack',
+        titre: 'Missions FabTrack',
         fields: [
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
@@ -1782,6 +1880,17 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     }
 };
+
+// Ajoute le réglage d'accent à chaque widget qui a déjà un thème d'affichage.
+Object.keys(WIDGET_CONFIG_DEFINITIONS).forEach(function(code) {
+    const def = WIDGET_CONFIG_DEFINITIONS[code];
+    if (!def || !Array.isArray(def.fields)) return;
+    if (def.fields.some(function(f) { return f.key === 'accent'; })) return;
+    if (!def.fields.some(function(f) { return f.key === 'theme'; })) return;
+    const indexEchelle = def.fields.findIndex(function(f) { return f.key === 'echelle'; });
+    if (indexEchelle >= 0) def.fields.splice(indexEchelle, 0, ACCENT_FIELD);
+    else def.fields.push(ACCENT_FIELD);
+});
 
 function configureWidget(slideId, position) {
     const slide = currentSlides.find(s => s.id === slideId);

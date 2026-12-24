@@ -1,0 +1,77 @@
+services:
+  @@APP_ID_FABINVENTORY@@:
+    build:
+      context: ./@@APP_DIR_FABINVENTORY@@
+      additional_contexts:
+        fabsuite: ..
+    container_name: @@APP_ID_FABINVENTORY@@
+    ports:
+      - "${@@APP_PORT_FRAGMENT_FABINVENTORY@@}:@@APP_PORT_FABINVENTORY@@"
+    volumes:
+      - ${@@VOLUME_APP_FABINVENTORY_DATA_PATH@@}:/data
+      - ${@@ADMIN_DIR_APP_FRAGMENT@@}:/suite-admin
+    environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: @@APP_ID_FABINVENTORY@@
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
+      SECRET_KEY: "${FLASK_SECRET_KEY:?Definir FLASK_SECRET_KEY dans @@ENV_BETA@@}"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-1440}
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-24}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
+      FABSUITE_ADMIN_UNLOCK_MINUTES: ${FABSUITE_ADMIN_UNLOCK_MINUTES:-30}
+      TRUSTED_PROXIES: ${@@TRUSTED_PROXIES_FRAGMENT@@}
+      DB_PATH: /data/@@APP_DB_FILE_FABINVENTORY@@
+      UPLOAD_FOLDER: /data/uploads
+      PORT: @@APP_PORT_FABINVENTORY@@
+      TZ: ${TZ:-@@TZ_DEFAUT@@}
+      # Annuaire : noms courants des demandes historiques (FI-1).
+      FABHOME_URL: ${FABHOME_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_FABHOME@@}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_FABINVENTORY@@.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABINVENTORY_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABINVENTORY_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABINVENTORY_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+    extra_hosts:
+      - "@@HOST_DOCKER_INTERNAL@@:@@HOST_GATEWAY@@"
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # Image en lecture seule : la base et les uploads vivent dans /data.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Capacités minimales du point d'entrée : chown du volume, puis gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    cpus: 1.0
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${@@APP_MEM_FRAGMENT_FABINVENTORY@@}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('@@APP_HEALTH_URL_FABINVENTORY@@', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours @@GATEWAY_STABLE_APP_FABINVENTORY@@, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: @@SUBNET_STABLE_APP_FABINVENTORY@@

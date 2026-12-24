@@ -2,6 +2,7 @@
 from flask import Blueprint, jsonify, request, url_for
 from werkzeug.utils import secure_filename
 from database import get_setting, DATA_DIR
+import annuaire_personnes as annuaire
 from utils import (get_app_db, admin_required, allowed_file, get_categories_personnes,
                    UPLOAD_FOLDER, ETATS_MATERIEL_INDISPONIBLES,
                    image_signature_matches, read_upload_head)
@@ -27,7 +28,8 @@ def api_personnes():
         personnes = conn.execute('''
             SELECT id, nom, prenom, categorie, classe, email,
                    EXISTS(SELECT 1 FROM liste_rouge lr
-                          WHERE lr.personne_id = personnes.id) AS liste_rouge
+                          WHERE lr.personne_id = personnes.id
+                             OR (personnes.annuaire_id <> '' AND lr.annuaire_id = personnes.annuaire_id)) AS liste_rouge
             FROM personnes
             WHERE actif = 1 AND (
                 nom LIKE ? OR prenom LIKE ? OR classe LIKE ? OR email LIKE ?
@@ -49,7 +51,8 @@ def api_personnes():
         personnes = conn.execute('''
             SELECT id, nom, prenom, categorie, classe, email,
                    EXISTS(SELECT 1 FROM liste_rouge lr
-                          WHERE lr.personne_id = personnes.id) AS liste_rouge
+                          WHERE lr.personne_id = personnes.id
+                             OR (personnes.annuaire_id <> '' AND lr.annuaire_id = personnes.annuaire_id)) AS liste_rouge
             FROM personnes
             WHERE actif = 1
             ORDER BY nom, prenom
@@ -65,6 +68,31 @@ def api_personnes():
         d['categorie_label'] = cats.get(d['categorie'], d['categorie'].replace('_', ' ').title())
         result.append(d)
     return jsonify(result)
+
+
+@bp.route('/api/annuaire/emprunteurs')
+def api_annuaire_emprunteurs():
+    """Recherche des emprunteurs autorisés par la règle pretgo.emprunteur.
+
+    Accepte ``fiche_id`` pour retrouver une fiche précise lors de la reprise
+    d'un brouillon, sans dépendre de son ancien nom.
+    """
+    conn = get_app_db()
+    fiche_id = (request.args.get('fiche_id') or '').strip()
+    if fiche_id:
+        fiche = annuaire.emprunteur_par_fiche(conn, fiche_id)
+        return jsonify([fiche] if fiche else [])
+    q = (request.args.get('q') or '').strip()
+    return jsonify(annuaire.rechercher_emprunteurs(conn, q))
+
+
+@bp.route('/api/annuaire/liste-rouge')
+@admin_required
+def api_annuaire_liste_rouge():
+    """Recherche des fiches autorisées par la règle pretgo.liste_rouge.personne."""
+    conn = get_app_db()
+    q = (request.args.get('q') or '').strip()
+    return jsonify(annuaire.rechercher_liste_rouge(conn, q))
 
 
 @bp.route('/api/personnes/<int:personne_id>/prets-actifs')
@@ -150,7 +178,7 @@ def api_upload_image():
 @admin_required
 def api_supprimer_image():
     """Supprime une image de la bibliothèque (si plus utilisée)."""
-    filename = request.json.get('filename', '')
+    filename = (request.get_json(silent=True) or {}).get('filename', '')
     if not filename or not allowed_file(filename):
         return jsonify({'error': 'Fichier invalide'}), 400
     chemin = os.path.join(UPLOAD_FOLDER, secure_filename(filename))

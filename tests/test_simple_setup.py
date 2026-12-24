@@ -76,19 +76,43 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
             expositions, ["local-only", "local", "https-local", "domaine"]
         )
         connexions = re.findall(r'name="simpleConnexion" value="([^"]+)"', bloc)
-        self.assertEqual(connexions, ["local", "sso"])
+        self.assertEqual(connexions, ["sso", "local"])
         self.assertIn("checked", bloc.split('value="local-only"', 1)[1][:40])
+        self.assertIn("checked", bloc.split('value="sso"', 1)[1][:40])
+        self.assertIn("Un compte pour tout le monde", html_module.unescape(bloc))
+        self.assertIn("4. Ce que le bouton", html_module.unescape(bloc))
+        self.assertIn("2. Comment la suite est-elle jointe", html_module.unescape(bloc))
+        self.assertIn("3. Comment se connecter", html_module.unescape(bloc))
+        for identifiant in (
+            "simpleCanalStable",
+            "simpleCanalBeta",
+            "simpleTargetReminder",
+            "simpleDomaine",
+            "simpleSwitchButton",
+        ):
+            self.assertIn(identifiant, self.html)
+        self.assertLess(
+            self.html.index('id="simpleCanalStable"'),
+            self.html.index('id="simpleSetup"'),
+        )
+        for ligne in ("Service de connexion", "Applications branchées", "Premier compte"):
+            self.assertIn(ligne, html_module.unescape(bloc))
 
     def test_phrases_simples_et_sans_jargon(self):
-        texte = " ".join(html_module.unescape(self._bloc()).split())
+        bloc = self._bloc()
+        texte = " ".join(html_module.unescape(bloc).split())
         self.assertIn("Les autres postes du FabLab y accèdent", texte)
         self.assertIn("Le mot de passe circule en clair", texte)
         self.assertIn("le trafic est chiffré", texte)
         self.assertIn("nom de domaine", texte)
         self.assertIn("Compte admin local", texte)
         self.assertIn("issue de secours", texte)
+        self.assertIn("Un compte pour tout le monde", texte)
         self.assertNotIn("reverse proxy", texte.lower())
         self.assertNotIn("auto-signé", texte.lower())
+        # Mode simple : aucun jargon technique dans le texte visible.
+        for mot in ("SSO", "Keycloak", "realm", "issuer", "client secret"):
+            self.assertNotIn(mot, bloc)
 
     def test_un_seul_bouton_et_deroule_visible(self):
         bloc = self._bloc()
@@ -107,7 +131,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.57", self.html)
+        self.assertIn("interface v2.68", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -136,7 +160,7 @@ class MiseEnRouteJsTest(unittest.TestCase):
 
     def test_rien_installe_propose_installer(self):
         etat = self.mesures["rienInstalle"]
-        self.assertEqual(etat["bouton"]["texte"], "Installer la suite")
+        self.assertEqual(etat["bouton"]["texte"], "\u2B07 Installer la suite")
         self.assertFalse(etat["bouton"]["disabled"])
         self.assertIn("Rien n'est encore installé", etat["note"])
         self.assertEqual(etat["choix"], {"exposition": "local", "connexion": "local"})
@@ -151,21 +175,57 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertEqual(etat["bouton"]["texte"], "Tout est à jour")
         self.assertTrue(etat["bouton"]["disabled"])
 
-    def test_sso_non_configure_reste_honnete(self):
+    def test_compte_unique_reste_disponible_meme_sans_keycloak(self):
         etat = self.mesures["rienInstalle"]
-        self.assertTrue(etat["ssoDisabled"])
-        self.assertIn("Pas encore disponible sur ce serveur", etat["ssoTexte"])
+        self.assertFalse(etat["ssoDisabled"])
+        self.assertIn("Une seule connexion", etat["ssoTexte"])
         self.assertIn("compte admin local", etat["ssoTexte"].lower())
+        self.assertNotIn("SSO", etat["ssoTexte"])
 
-    def test_sso_disponible_et_choisi(self):
+    def test_compte_unique_choisi_propose_de_preparer(self):
         etat = self.mesures["ssoDisponible"]
         self.assertFalse(etat["ssoDisabled"])
-        self.assertIn("compte du lycée", etat["ssoTexte"])
+        self.assertIn("Une seule connexion", etat["ssoTexte"])
         self.assertEqual(self.mesures["ssoChoisi"]["choix"]["connexion"], "sso")
+        self.assertEqual(
+            self.mesures["ssoChoisi"]["bouton"]["texte"],
+            "Appliquer à la stable",
+        )
+
+    def test_compte_unique_pret_affiche_les_trois_coches(self):
+        etat = self.mesures["compteUniquePret"]
+        self.assertEqual(etat["choix"]["connexion"], "sso")
+        self.assertEqual(etat["bouton"]["texte"], "\u2713 Tout est prêt")
+        self.assertTrue(etat["bouton"]["disabled"])
+        self.assertEqual(
+            etat["readiness"],
+            [
+                {"ico": "\u2713", "etat": "prêt"},
+                {"ico": "\u2713", "etat": "branchées"},
+                {"ico": "\u2713", "etat": "prêt"},
+            ],
+        )
+
+    def test_serveur_neuf_propose_le_bouton_unique(self):
+        etat = self.mesures["compteUniqueASso"]
+        self.assertEqual(etat["choix"]["connexion"], "sso")
+        self.assertEqual(etat["bouton"]["texte"], "\u2B07 Installer la suite")
+        self.assertFalse(etat["bouton"]["disabled"])
+        self.assertEqual(
+            [ligne["ico"] for ligne in etat["readiness"]],
+            ["\u25CB", "\u25CB", "\u25CB"],
+        )
+
+    def test_resultat_montre_le_premier_compte_une_seule_fois(self):
+        compte = self.mesures["compteResultat"]
+        self.assertEqual(compte["utilisateur"], "Identifiant : admin")
+        self.assertIn("une seule fois", compte["alerte"])
+        self.assertEqual(compte["motDePasse"], "Secret42")
+        self.assertEqual(compte["bouton"], "Copier")
 
     def test_changer_un_choix_propose_appliquer(self):
         etat = self.mesures["choixModifie"]
-        self.assertEqual(etat["bouton"]["texte"], "Appliquer les choix")
+        self.assertEqual(etat["bouton"]["texte"], "Appliquer à la stable")
         self.assertIn("redémarrer", etat["hint"])
         self.assertEqual(etat["choix"]["exposition"], "domaine")
 
@@ -188,7 +248,44 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertIn("À faire :", echec["action"])
 
     def test_appel_eel_avec_les_deux_choix(self):
-        self.assertEqual(self.mesures["appel"], ["https-local", "local"])
+        self.assertEqual(
+            self.mesures["appel"], ["https-local", "local", "stable", ""]
+        )
+
+    def test_parcours_local_beta_sans_domaine(self):
+        local = self.mesures["localBeta"]
+        self.assertEqual(local["exposition"], "local")
+        self.assertEqual(local["connexion"], "local")
+        self.assertFalse(local["domaineVisible"])
+        self.assertEqual(local["domaine"], "")
+        self.assertIn("BÊTA", local["rappel"])
+        self.assertTrue(local["adresses"])
+        for url in local["adresses"]:
+            self.assertTrue(url.startswith("http://"), local["adresses"])
+            self.assertNotIn("mawheart", url)
+        self.assertIn("fabhome.beta.mawheart.fr", local["apercuDomaine"])
+        self.assertEqual(
+            self.mesures["appelLocalBeta"], ["local", "local", "beta", ""]
+        )
+
+    def test_choix_beta_rappel_cible_et_domaine(self):
+        etat = self.mesures["canalBeta"]
+        self.assertEqual(etat["choix"], "beta")
+        self.assertIn("BÊTA", etat["rappel"])
+        self.assertEqual(etat["bouton"]["texte"], "Appliquer à la bêta")
+        self.assertIn("fabhome.beta.mawheart.fr", etat["apercu"])
+        self.assertTrue(etat["apercu"].count("beta.mawheart.fr") >= 5)
+        self.assertTrue(etat["basculeVisible"])
+        self.assertEqual(etat["basculeBouton"], "Basculer sur la bêta")
+
+    def test_appel_eel_envoie_le_canal_et_le_domaine(self):
+        self.assertEqual(
+            self.mesures["appelBeta"],
+            ["domaine", "local", "beta", "beta.mawheart.fr"],
+        )
+
+    def test_bascule_envoie_le_canal(self):
+        self.assertEqual(self.mesures["bascule"]["appel"], ["beta"])
 
     def test_cinq_adresses_dans_l_ordre(self):
         adresses = self.mesures["adresses"]
@@ -239,6 +336,27 @@ class MiseEnRouteJsTest(unittest.TestCase):
     def test_raccourci_absent_sur_non_windows(self):
         self.assertFalse(self.mesures["raccourciNonWindows"]["visible"])
 
+    def test_raccourci_mauvais_canal_propose_reparation(self):
+        etat = self.mesures["raccourciAReparer"]
+        self.assertTrue(etat["visible"])
+        self.assertEqual(etat["bouton"], "Réparer le raccourci")
+        self.assertIn("canal", etat["texte"])
+
+    def test_verification_canal_affiche_les_ecarts(self):
+        etat = self.mesures["canalVerifie"]
+        self.assertTrue(etat["visible"])
+        self.assertIn("bêta", etat["titre"])
+        self.assertIn("raccourci du Bureau", etat["lignes"])
+        self.assertIn("cache du lanceur", etat["lignes"])
+        self.assertTrue(etat["boutonRaccourci"])
+        self.assertTrue(etat["boutonCache"])
+        self.assertTrue(etat["boutonHelperCache"])
+
+    def test_reparation_cache_affiche_le_resultat(self):
+        etat = self.mesures["canalRepare"]
+        self.assertIn("suit le canal installé", etat["titre"])
+        self.assertIn("Cache du lanceur remis à jour", etat["resultat"])
+
     def test_plus_tard_masque_et_memorise(self):
         etat = self.mesures["raccourciPlusTard"]
         self.assertFalse(etat["visible"])
@@ -281,6 +399,16 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             0,
             "abc1234",
         )
+        backend.keycloak_state = lambda: {
+            "ok": True,
+            "etat": "arrete",
+            "installe": False,
+            "mode": "local",
+            "message": "",
+            "issuer": "",
+            "issuer_local": "",
+            "shared_username": "admin",
+        }
         return backend
 
     def _etat(self, **valeurs):
@@ -341,7 +469,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             beta_commit="8b4a2c0",
             stable_commit="e924639",
         )
-        plan = backend.simple_plan()
+        plan = backend.simple_plan("stable")
         self.assertEqual(plan["installed_channel"], "stable")
         self.assertEqual(plan["installed_commit"], "e924639")
         self.assertTrue(plan["update_available"])
@@ -380,10 +508,59 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             env += f"{cle}='valeur'\n"
         backend = self._backend(env)
         backend.beta_status = lambda: self._etat()
+        backend.keycloak_state = lambda: {
+            "ok": True,
+            "etat": "pret",
+            "installe": True,
+            "mode": "local",
+            "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+            "shared_username": "admin",
+            "message": "",
+        }
         plan = backend.simple_plan()
         self.assertTrue(plan["sso_available"])
         self.assertEqual(plan["connexion"], "sso")
         self.assertEqual(plan["exposition"], "domaine")
+        self.assertTrue(plan["keycloak_ready"])
+        self.assertTrue(plan["apps_connected"])
+        self.assertTrue(plan["first_account_ready"])
+        self.assertEqual(plan["first_account_username"], "admin")
+
+    def test_plan_serveur_neuf_suggere_le_compte_unique(self):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend.beta_status = lambda: self._etat(
+            stable_installed=False, beta_installed=False
+        )
+        plan = backend.simple_plan()
+        self.assertEqual(plan["connexion"], "local")
+        self.assertEqual(plan["connexion_suggeree"], "sso")
+        self.assertFalse(plan["keycloak_ready"])
+        self.assertFalse(plan["apps_connected"])
+        self.assertFalse(plan["first_account_ready"])
+
+    def test_plan_serveur_existant_sans_oidc_suggere_le_compte_local(self):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend.beta_status = lambda: self._etat()
+        plan = backend.simple_plan()
+        self.assertEqual(plan["connexion_suggeree"], "local")
+
+    def test_plan_service_pret_mais_applications_non_branchees(self):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend.beta_status = lambda: self._etat()
+        backend.keycloak_state = lambda: {
+            "ok": True,
+            "etat": "pret",
+            "installe": True,
+            "mode": "local",
+            "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+            "shared_username": "admin",
+            "message": "",
+        }
+        plan = backend.simple_plan()
+        self.assertTrue(plan["keycloak_ready"])
+        self.assertFalse(plan["apps_connected"])
+        self.assertTrue(plan["first_account_ready"])
+        self.assertEqual(plan["connexion_suggeree"], "local")
 
     def test_plan_compare_la_version_dans_le_dossier_installe(self):
         backend = self._backend()
@@ -424,22 +601,21 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._is_local_mode = lambda: True
         self.assertIn("error", backend.simple_plan())
 
-    def test_sso_non_configure_refuse_sans_rien_lancer(self):
+    def test_compte_unique_accepte_meme_sans_keycloak(self):
         backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "sso")
-        self.assertFalse(resultat["ok"])
-        self.assertIn("SSO", resultat["titre"])
-        self.assertIn("Compte admin local", resultat["action"])
-        self.assertEqual(lance, [])
+        self.assertTrue(resultat["started"])
+        self.assertEqual(lance, ["Installer / mettre à jour"])
 
     def test_domaine_sans_nom_refuse_avec_action(self):
         backend = self._backend()
         resultat = backend.simple_install_update("domaine", "local")
         self.assertFalse(resultat["ok"])
         self.assertIn("domaine", resultat["titre"].lower())
-        self.assertIn("interface avancée", resultat["action"])
+        self.assertIn("domaine", resultat["action"].lower())
 
     def test_exposition_inconnue_refusee(self):
         backend = self._backend()
@@ -449,6 +625,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
 
     def test_un_seul_geste_lance_le_worker(self):
         backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "local")
@@ -483,8 +660,8 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._simple_progress = lambda pct, texte, etape="": progres.append(
             (pct, etape)
         )
-        backend._simple_done = lambda ok, titre, message, action="": fins.append(
-            (ok, titre, message, action)
+        backend._simple_done = lambda ok, titre, message, action="", compte=None: fins.append(
+            (ok, titre, message, action, compte)
         )
         backend.health_save_env = lambda valeurs: enregistre.append(valeurs) or {}
         backend._action_upload_files_worker = lambda: ordre.append("fichiers")
@@ -492,6 +669,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._install_worker = lambda: ordre.append("install")
         backend._update_worker = lambda: ordre.append("update")
         backend._run_operation_via_core = lambda operation: ordre.append("restart")
+        backend._simple_restarts = ordre
         backend.verifications = []
         backend.journaux = []
         backend._log = lambda texte: backend.journaux.append(texte)
@@ -510,7 +688,14 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertEqual(ordre, ["fichiers", "audit", "install"])
         self.assertEqual(
             enregistre,
-            [{"FABSUITE_EXPOSITION": "local", "FABSUITE_OIDC_ENABLED": "0"}],
+            [
+                {
+                    "FABSUITE_EXPOSITION": "local",
+                    "FABSUITE_OIDC_ENABLED": "0",
+                    "FABSUITE_DOMAINE": "",
+                    "FABSUITE_LOCAL_IP": "",
+                }
+            ],
         )
         self.assertEqual(progres[0][1], "choix")
         self.assertEqual(progres[-1], (100, "fin"))
@@ -732,7 +917,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._audit_worker = refus
         with self.assertRaises(RuntimeError):
             backend._simple_install_update_worker("local", "local")
-        ok, titre, message, action = fins[-1]
+        ok, titre, message, action, _compte = fins[-1]
         self.assertFalse(ok)
         self.assertIn("droits", message)
         self.assertIn("mot de passe administrateur", action)
@@ -746,16 +931,199 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         backend._action_upload_files_worker = coupe
         with self.assertRaises(Exception):
             backend._simple_install_update_worker("local", "local")
-        ok, _titre, message, action = fins[-1]
+        ok, _titre, message, action, _compte = fins[-1]
         self.assertFalse(ok)
         self.assertIn("coupée", message)
         self.assertIn("reconnecte-toi", action)
+
+    def _prep_backend(self, etats, reponses):
+        backend = self._backend("FABSUITE_OIDC_ENABLED='0'\n")
+        backend._health_env_path = lambda dossier: "/home/fablab/fablab-suite/.env"
+        etat_iter = iter(etats)
+        backend.keycloak_state = lambda: next(etat_iter)
+        actions = []
+        courant = {"env": "FABSUITE_OIDC_ENABLED='0'\n"}
+
+        def action(nom, params=None):
+            actions.append((nom, params))
+            rep = reponses.get(nom, {"ok": True})
+            if nom == "app_env" and rep.get("ok"):
+                courant["env"] = (
+                    "FABSUITE_OIDC_ENABLED='1'\n"
+                    + "".join(
+                        f"{cle}='valeur'\n"
+                        for cle in fabsuite_health.OIDC_REQUIRED
+                    )
+                )
+            return rep
+
+        backend.keycloak_action = action
+        backend._read_remote_text = lambda chemin: courant["env"]
+        backend._simple_progress = lambda pct, texte, etape="": None
+        journaux = []
+        backend._log = journaux.append
+        ordre = []
+        backend._run_operation_via_core = lambda operation: ordre.append(
+            operation
+        )
+        return backend, actions, ordre, journaux
+
+    def test_compte_unique_installe_branche_et_donne_le_mot_de_passe(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "arrete",
+                "installe": False,
+                "mode": "local",
+                "shared_username": "admin",
+            },
+            {
+                "ok": True,
+                "etat": "pret",
+                "installe": True,
+                "mode": "local",
+                "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+                "shared_username": "admin",
+            },
+        ]
+        backend, actions, ordre, journaux = self._prep_backend(
+            etats, {"install": {"ok": True, "password": "Secret42"}}
+        )
+        resultat = backend._simple_preparer_connexion()
+        self.assertEqual([nom for nom, _ in actions], ["install", "app_env"])
+        params = actions[1][1]
+        self.assertEqual(
+            params["issuer"], "http://192.168.1.50:8080/realms/fabsuite"
+        )
+        self.assertEqual(
+            params["apps"],
+            ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"],
+        )
+        self.assertEqual(ordre, [fabsuite_ssh_gui.Operation.RESTART])
+        self.assertEqual(resultat["compte"]["utilisateur"], "admin")
+        self.assertEqual(resultat["compte"]["mot_de_passe"], "Secret42")
+        self.assertTrue(resultat["compte"]["nouveau"])
+        self.assertIn("une seule fois", resultat["resume"])
+        self.assertNotIn("Secret42", " ".join(journaux))
+
+    def test_compte_unique_avec_domaine_public_choisit_emetteur_public(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "pret",
+                "installe": True,
+                "mode": "local",
+                "issuer": "https://keycloak.mawheart.fr/realms/fabsuite",
+                "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+                "hostname_public": "https://keycloak.mawheart.fr",
+                "shared_username": "admin",
+            }
+        ]
+        backend, actions, _ordre, _journaux = self._prep_backend(etats, {})
+        backend._simple_preparer_connexion()
+        self.assertEqual([nom for nom, _ in actions], ["app_env"])
+        self.assertEqual(
+            actions[0][1]["issuer"],
+            "https://keycloak.mawheart.fr/realms/fabsuite",
+        )
+
+    def test_compte_unique_reutilise_le_compte_existant(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "pret",
+                "installe": True,
+                "mode": "local",
+                "issuer": "http://192.168.1.50:8080/realms/fabsuite",
+                "shared_username": "admin",
+            }
+        ]
+        backend, actions, ordre, _journaux = self._prep_backend(etats, {})
+        resultat = backend._simple_preparer_connexion()
+        self.assertEqual([nom for nom, _ in actions], ["app_env"])
+        self.assertEqual(ordre, [fabsuite_ssh_gui.Operation.RESTART])
+        self.assertEqual(resultat["compte"], {"utilisateur": "admin", "nouveau": False})
+        self.assertNotIn("mot_de_passe", resultat["compte"])
+        self.assertIn("compte existant est conservé", resultat["resume"])
+
+    def test_compte_unique_demarre_un_service_arrete(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "arrete",
+                "installe": True,
+                "mode": "local",
+                "shared_username": "admin",
+            },
+            {
+                "ok": True,
+                "etat": "pret",
+                "installe": True,
+                "mode": "local",
+                "issuer_local": "http://192.168.1.50:8080/realms/fabsuite",
+                "shared_username": "admin",
+            },
+        ]
+        backend, actions, _ordre, _journaux = self._prep_backend(etats, {})
+        backend._simple_preparer_connexion()
+        self.assertEqual(actions[0][0], "start")
+
+    def test_compte_unique_en_echec_dit_quoi_faire_sans_jargon(self):
+        etats = [
+            {
+                "ok": True,
+                "etat": "arrete",
+                "installe": False,
+                "mode": "local",
+                "shared_username": "admin",
+            }
+        ]
+        backend, _actions, ordre, journaux = self._prep_backend(
+            etats, {"install": {"ok": False, "error": "docker compose failed"}}
+        )
+        with self.assertRaises(RuntimeError) as contexte:
+            backend._simple_preparer_connexion()
+        message, action = fabsuite_ssh_gui.FabSuiteBackend._simple_failure(
+            contexte.exception
+        )
+        self.assertIn("service de connexion", message.lower())
+        self.assertNotIn("docker", message.lower())
+        self.assertNotIn("keycloak", message.lower())
+        self.assertIn("compte admin local", action)
+        self.assertIn("vue Connexion", action)
+        self.assertEqual(ordre, [])
+        self.assertTrue(any("docker compose failed" in ligne for ligne in journaux))
+
+    def test_bouton_unique_en_mode_compte_unique_enchaine_tout(self):
+        backend, ordre, _progres, fins, _enregistre = self._worker(self._etat())
+        backend._simple_preparer_connexion = lambda: (
+            ordre.append("connexion")
+            or {
+                "resume": "La connexion est prête : les cinq applications partagent le compte « admin ».",
+                "compte": {
+                    "utilisateur": "admin",
+                    "mot_de_passe": "Secret42",
+                    "nouveau": True,
+                },
+            }
+        )
+        backend._simple_install_update_worker("local", "sso")
+        self.assertEqual(ordre, ["fichiers", "audit", "connexion"])
+        ok, _titre, message, _action, compte = fins[-1]
+        self.assertTrue(ok)
+        self.assertIn("connexion est prête", message)
+        self.assertEqual(compte["mot_de_passe"], "Secret42")
+        self.assertNotIn("Secret42", message)
 
     def test_classement_des_echecs(self):
         classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure
         self.assertIn("sauvegarde", classer(RuntimeError("snapshot invalide"))[0])
         self.assertIn("données", classer(RuntimeError("chemin data invalide"))[0])
         self.assertIn("Une étape", classer(RuntimeError("code 7"))[0])
+        self.assertIn(
+            "service de connexion",
+            classer(RuntimeError("Le service de connexion n'est pas prêt."))[0].lower(),
+        )
 
     def test_fichier_local_manquant_dit_quoi_faire(self):
         classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure
@@ -927,6 +1295,330 @@ class EcartVersionDepotsReelsTest(unittest.TestCase):
         )
         self.assertIsNone(verif["ecart"])
         self.assertTrue(verif["erreur"])
+
+
+class ModeSimpleParVersionTest(unittest.TestCase):
+    """Chaque version a son environnement, ses réglages et sa bascule."""
+
+    def _backend(self):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        backend.state = {"run_mode": "ssh", "host": "192.168.1.50"}
+        backend._action_running = False
+        backend._is_local_mode = lambda: False
+        backend._require_connection = lambda: None
+        backend._resolve_remote_dir = lambda: "/home/fablab/fabsuite-installer"
+        backend.lus = []
+        backend.ecrits = {}
+
+        def lire(chemin):
+            backend.lus.append(chemin)
+            return backend.ecrits.get(
+                chemin,
+                "FABSUITE_EXPOSITION='local'\nFABSUITE_DOMAIN=beta.mawheart.fr\nFABSUITE_OIDC_ENABLED='0'\n",
+            )
+
+        backend._read_remote_text = lire
+        backend._write_remote_env = lambda chemin, contenu: backend.ecrits.__setitem__(
+            chemin, contenu
+        )
+        backend.keycloak_state = lambda: {
+            "ok": True,
+            "etat": "arrete",
+            "installe": False,
+            "mode": "local",
+            "message": "",
+            "issuer": "",
+            "issuer_local": "",
+            "shared_username": "admin",
+        }
+        backend.beta_status = lambda: {
+            "stable_installed": True,
+            "beta_installed": True,
+            "beta_containers": 0,
+            "beta_dir": "/home/fablab/fablab-suite-beta",
+            "stable_dir": "/home/fablab/fablab-suite",
+            "beta_commit": "bbbbbbb",
+            "stable_commit": "aaaaaaa",
+            "beta_version": "1.55.1",
+            "stable_version": "1.45.5",
+            "beta_date": "2026-12-20",
+            "stable_date": "2026-12-01",
+            "beta_local_seulement": 0,
+            "stable_local_seulement": 0,
+            "error": "",
+        }
+        backend._exec_remote_capture = lambda commande, **kwargs: (0, "aaaaaaa")
+        return backend
+
+    def test_plan_beta_lit_l_env_beta_et_les_deux_versions(self):
+        backend = self._backend()
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"])
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["canal_label"], "la bêta")
+        self.assertEqual(plan["env_path"], "/home/fablab/fablab-suite-beta/.env")
+        self.assertIn("/home/fablab/fablab-suite-beta/.env", backend.lus)
+        self.assertEqual(plan["channels"]["beta"]["version"], "1.55.1")
+        self.assertEqual(plan["channels"]["stable"]["version"], "1.45.5")
+        self.assertTrue(plan["channels"]["stable"]["active"])
+        self.assertFalse(plan["channels"]["beta"]["active"])
+
+    def test_plan_defaut_sur_la_version_active(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        plan = backend.simple_plan()
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["active"], "beta")
+        self.assertTrue(plan["channels"]["beta"]["active"])
+
+    def test_domaine_beta_refuse_si_beta_inactive(self):
+        backend = self._backend()
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("pas la version active", resultat["message"])
+        self.assertIn("Basculer", resultat["action"])
+
+    def test_domaine_beta_applique_au_bon_env(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lance = []
+        backend._run_async = lambda label, cible: lance.append((label, cible))
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertTrue(resultat["started"])
+        self.assertEqual(len(lance), 1)
+        self.assertIn("beta.mawheart.fr", backend.simple_addresses(
+            {"FABSUITE_DOMAINE": "beta.mawheart.fr"}, "domaine"
+        )[0]["url"])
+
+    def test_domaine_invalide_refuse(self):
+        backend = self._backend()
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update(
+            "domaine", "local", "beta", "http://pas un domaine"
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("domaine", resultat["titre"].lower())
+
+    def test_https_local_refuse_pour_la_beta(self):
+        backend = self._backend()
+        resultat = backend.simple_install_update("https-local", "local", "beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("stable", resultat["message"].lower())
+
+    def test_health_save_env_beta_ecrit_dans_l_env_beta(self):
+        backend = self._backend()
+        resultat = backend.health_save_env(
+            {"FABSUITE_EXPOSITION": "domaine", "FABSUITE_DOMAINE": "beta.mawheart.fr"},
+            "beta",
+        )
+        self.assertNotIn("error", resultat)
+        chemin_beta = "/home/fablab/fablab-suite-beta/.env"
+        self.assertIn(chemin_beta, backend.ecrits)
+        self.assertIn("FABSUITE_DOMAINE='beta.mawheart.fr'", backend.ecrits[chemin_beta])
+        stable_path = "/home/fablab/fabsuite-installer/fabsuite-ubuntu.env"
+        self.assertNotIn(stable_path, backend.ecrits)
+
+    def _worker_beta(self):
+        backend = self._backend()
+        ordre = []
+        fins = []
+        enregistre = []
+        backend._simple_progress = lambda pct, texte, etape="": None
+        backend._simple_done = lambda ok, titre, message, action="", compte=None: fins.append(
+            (ok, message)
+        )
+        backend.health_save_env = lambda valeurs, canal="stable": (
+            enregistre.append((valeurs, canal)) or {}
+        )
+        backend._action_upload_files_worker = lambda: ordre.append("fichiers")
+        backend._audit_worker = lambda: ordre.append("audit")
+        backend._update_worker = lambda: ordre.append("update-stable")
+        backend._install_worker = lambda: ordre.append("install-stable")
+        backend._install_beta_worker = lambda *a, **k: ordre.append("beta-install")
+        backend._run_operation_via_core = lambda op: ordre.append("restart-stable")
+        backend._simple_beta_action = lambda action, timeout_sec=300: ordre.append(
+            "beta-" + action
+        )
+        backend._ecart_avec_origine = lambda dossier, branche: {
+            "branche": branche,
+            "ecart": 0,
+            "installe_commit": "bbbbbbb",
+            "installe_date": "2026-12-20",
+            "disponible_commit": "bbbbbbb",
+            "disponible_date": "2026-12-20",
+            "erreur": "",
+        }
+        backend._log = lambda texte: None
+        return backend, ordre, fins, enregistre
+
+    def test_worker_beta_enregistre_domaine_sur_beta_et_redemarre_beta(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend._simple_install_update_worker(
+            "domaine", "local", "beta", "beta.mawheart.fr"
+        )
+        self.assertIn(
+            (
+                {
+                    "FABSUITE_EXPOSITION": "domaine",
+                    "FABSUITE_OIDC_ENABLED": "0",
+                    "FABSUITE_DOMAINE": "beta.mawheart.fr",
+                    "FABSUITE_LOCAL_IP": "",
+                },
+                "beta",
+            ),
+            enregistre,
+        )
+        self.assertIn("beta-start", ordre)
+        self.assertNotIn("restart-stable", ordre)
+        self.assertNotIn("update-stable", ordre)
+        self.assertTrue(fins[-1][0])
+        self.assertIn("bêta", fins[-1][1])
+
+    def test_worker_stable_ne_touche_pas_la_beta(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend._simple_install_update_worker("local", "local", "stable", "")
+        self.assertEqual(enregistre[0][1], "stable")
+        self.assertNotIn("beta-start", ordre)
+        self.assertNotIn("beta-install", ordre)
+
+    def test_bascule_refusee_si_cible_non_installee(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_installed"] = False
+        backend.beta_status = lambda: etat
+        resultat = backend.simple_switch("beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("pas installée", resultat["message"])
+
+    def test_bascule_refusee_si_deja_active(self):
+        backend = self._backend()
+        resultat = backend.simple_switch("stable")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("déjà", resultat["message"])
+
+    def test_bascule_lance_le_worker(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lance = []
+        backend._run_async = lambda label, cible: lance.append(cible)
+        resultat = backend.simple_switch("stable")
+        self.assertTrue(resultat["started"])
+        self.assertEqual(lance[0].__name__, "<lambda>")
+
+    def test_parcours_local_beta_sans_domaine_ni_dns(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = (
+            "FABSUITE_EXPOSITION='local'\n"
+            "FABSUITE_DOMAINE=''\n"
+            "FABSUITE_OIDC_ENABLED='0'\n"
+        )
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"], plan)
+        self.assertEqual(plan["canal"], "beta")
+        self.assertEqual(plan["exposition"], "local")
+        self.assertEqual(plan["domaine"], "")
+        self.assertEqual(plan["connexion"], "local")
+        urls = [ligne["url"] for ligne in plan["addresses"]]
+        self.assertEqual(len(urls), 5)
+        for url in urls:
+            self.assertTrue(url.startswith("http://192.168.1.50:"), urls)
+            self.assertNotIn("mawheart", url)
+
+    def test_parcours_local_beta_compte_local_efface_le_domaine(self):
+        backend, ordre, fins, enregistre = self._worker_beta()
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = (
+            "FABSUITE_EXPOSITION='domaine'\n"
+            "FABSUITE_DOMAINE='beta.mawheart.fr'\n"
+            "FABSUITE_OIDC_ENABLED='0'\n"
+        )
+        backend._simple_install_update_worker("local", "local", "beta", "")
+        valeurs, canal = enregistre[0]
+        self.assertEqual(canal, "beta")
+        self.assertEqual(valeurs["FABSUITE_EXPOSITION"], "local")
+        self.assertEqual(valeurs["FABSUITE_DOMAINE"], "")
+        self.assertIn("beta-start", ordre)
+        self.assertNotIn("restart-stable", ordre)
+        self.assertTrue(fins[-1][0])
+        self.assertIn("bêta", fins[-1][1])
+
+    def test_plan_local_beta_sso_sans_domaine(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lignes = [
+            "FABSUITE_EXPOSITION='local'",
+            "FABSUITE_DOMAINE=''",
+            "FABSUITE_OIDC_ENABLED='1'",
+        ]
+        lignes += [f"{cle}='valeur'" for cle in fabsuite_ssh_gui.OIDC_REQUIRED]
+        backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = "\n".join(lignes) + "\n"
+        plan = backend.simple_plan("beta")
+        self.assertTrue(plan["ok"], plan)
+        self.assertEqual(plan["exposition"], "local")
+        self.assertEqual(plan["connexion"], "sso")
+        self.assertTrue(plan["sso_available"])
+        self.assertEqual(plan["domaine"], "")
+        for ligne in plan["addresses"]:
+            self.assertTrue(ligne["url"].startswith("http://192.168.1.50:"))
+            self.assertNotIn("mawheart", ligne["url"])
+
+    def test_parcours_local_beta_sso_sans_domaine(self):
+        backend = self._backend()
+        backend.state["host"] = "192.168.1.50"
+        etat = backend.beta_status()
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update("local", "sso", "beta", "")
+        self.assertTrue(resultat["started"], resultat)
+
+        backend, _ordre, fins, enregistre = self._worker_beta()
+        appels = []
+        backend._simple_preparer_connexion = lambda canal="stable": (
+            appels.append(canal)
+            or {"resume": "La connexion est prête.", "compte": {"utilisateur": "admin", "nouveau": False}}
+        )
+        backend._simple_install_update_worker("local", "sso", "beta", "")
+        self.assertEqual(appels, ["beta"])
+        valeurs, canal = enregistre[0]
+        self.assertEqual(canal, "beta")
+        self.assertEqual(valeurs["FABSUITE_EXPOSITION"], "local")
+        self.assertEqual(valeurs["FABSUITE_OIDC_ENABLED"], "1")
+        self.assertEqual(valeurs["FABSUITE_DOMAINE"], "")
+        self.assertTrue(fins[-1][0])
+
+    def test_keycloak_beta_ecrit_dans_env_beta_sans_url_stable(self):
+        backend = self._backend()
+        backend._ensure_remote_helper_ready = lambda: "/home/fablab/fabsuite-installer"
+        backend._resolve_local_installer_file = lambda nom: Path("/absent", nom)
+        commandes = []
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande) or (0, '[keycloak] JSON: {"ok": true}')
+        )
+        reponse = backend._simple_keycloak_app_env(
+            "beta", "https://keycloak.mawheart.fr/realms/fabsuite",
+            ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"],
+        )
+        self.assertTrue(reponse["ok"])
+        commande = commandes[-1]
+        self.assertIn("--base /home/fablab/fablab-suite/keycloak", commande)
+        self.assertIn("--env-file /home/fablab/fablab-suite-beta/.env", commande)
+        self.assertIn("app-env", commande)
 
 
 if __name__ == "__main__":

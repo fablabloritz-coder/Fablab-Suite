@@ -7,8 +7,8 @@ aucune logique d'écriture : il parle à l'agent local, qui appelle seul
 Deux fonctions publiques :
 
 - ``agent_status()`` : l'agent est-il là ? Sinon, la cause et l'action.
-- ``change_admin_password(apps, password)`` : écrit et relit, avec une reprise
-  automatique des applications en échec.
+- ``change_admin_password(apps, password, username=None)`` : écrit et relit,
+  avec une reprise automatique des applications en échec.
 
 Le mot de passe circule sur la socket locale, sur sa propre ligne, et n'est
 jamais écrit dans un journal, un argument de commande ou un fichier.
@@ -27,7 +27,7 @@ DEFAULT_TOKEN = "/suite-admin/run/token"
 APP_NAMES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 APP_LABELS = {
     "fabhome": "FabHome",
-    "fabtrack": "Fabtrack",
+    "fabtrack": "FabTrack",
     "pretgo": "PretGo",
     "fabboard": "FabBoard",
     "fabinventory": "FabInventory",
@@ -179,11 +179,13 @@ def _merge(first, second):
     }
 
 
-def change_admin_password(apps=None, password=None, retry=True):
-    """Écrit le même mot de passe sur les applications demandées, puis relit.
+def change_admin_password(apps=None, password=None, retry=True, username=None):
+    """Écrit le même identifiant et mot de passe, puis relit les comptes.
 
-    Une reprise automatique a lieu une seule fois, sur les applications en
-    échec. La réponse dit ensuite exactement ce qui reste à faire :
+    ``username`` est facultatif : quand il est fourni, les cinq comptes
+    prennent aussi cet identifiant. Une reprise automatique a lieu une seule
+    fois, sur les applications en échec. La réponse dit ensuite exactement ce
+    qui reste à faire :
 
     - ``ok`` : les cinq (ou les applications demandées) acceptent le mot de passe ;
     - ``failed`` : ``[{"app", "cause"}]``, cause lisible ;
@@ -213,10 +215,10 @@ def change_admin_password(apps=None, password=None, retry=True):
     )
     for passage in range(2 if retry else 1):
         try:
-            reponse = _exchange(
-                {"action": "reset", "token": jeton, "apps": essayees},
-                password=password,
-            )
+            demande = {"action": "reset", "token": jeton, "apps": essayees}
+            if username is not None and str(username).strip():
+                demande["username"] = str(username).strip()
+            reponse = _exchange(demande, password=password)
         except (OSError, ValueError):
             return _failure(
                 NOT_RUNNING_MESSAGE,

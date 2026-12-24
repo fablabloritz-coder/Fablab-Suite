@@ -22,6 +22,15 @@ def _helper_cmd(ctx: WorkflowContext, action: str, app_name: str = "") -> str:
     return " && ".join(cmd_parts)
 
 
+def _local_secret_command() -> str:
+    """Écrit FLASK_SECRET_KEY dans .env avant le compose racine local.
+
+    Sans cette clé persistée, FabInventory refuse de démarrer dès qu'un
+    nouveau shell ne l'exporte plus.
+    """
+    return f'"{sys.executable}" scripts/ensure_secret_key.py .env'
+
+
 def _local_token_command() -> str:
     """Initialise le jeton partagé avant le compose racine local.
 
@@ -37,6 +46,12 @@ def _build_local_workflow(op: Operation, ctx: WorkflowContext) -> List[StepSpec]
     if op == Operation.INSTALL:
         return [
             StepSpec(
+                "local-secret-key",
+                "Initialisation de la clé Flask dans .env",
+                _local_secret_command(),
+                stop_on_failure=False,
+            ),
+            StepSpec(
                 "local-pretgo-token",
                 "Initialisation du jeton PretGo",
                 _local_token_command(),
@@ -46,6 +61,12 @@ def _build_local_workflow(op: Operation, ctx: WorkflowContext) -> List[StepSpec]
         ]
     if op == Operation.UPDATE:
         return [
+            StepSpec(
+                "local-secret-key",
+                "Initialisation de la clé Flask dans .env",
+                _local_secret_command(),
+                stop_on_failure=False,
+            ),
             StepSpec(
                 "local-pretgo-token",
                 "Initialisation du jeton PretGo",

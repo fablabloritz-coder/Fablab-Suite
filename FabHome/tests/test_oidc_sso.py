@@ -20,7 +20,8 @@ if _APP_DIR not in sys.path:
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
 REDIRECT_URL = "https://fabhome.example/oidc/callback"
-ADMIN_GROUP = "fablab-admins"
+
+LOCAL_PASSWORD = "FabHome-Local-2026!"
 
 ENV_SSO = {
     "FABSUITE_OIDC_ENABLED": "1",
@@ -28,18 +29,19 @@ ENV_SSO = {
     "FABSUITE_OIDC_CLIENT_ID": "fabhome",
     "FABSUITE_OIDC_CLIENT_SECRET": "secret-de-test",
     "FABSUITE_OIDC_REDIRECT_URL": REDIRECT_URL,
-    "FABSUITE_OIDC_ADMIN_GROUP": ADMIN_GROUP,
 }
 
 URL_AUTORISATION = f"{ISSUER}/protocol/openid-connect/auth"
 URL_DECONNEXION = f"{ISSUER}/protocol/openid-connect/logout"
 
 
-def _claims(nonce="nonce-ok", groupes=(ADMIN_GROUP,)):
+def _claims(nonce="nonce-ok", groupes=(), sub="utilisateur-1",
+            username="alice", email="alice@example.org"):
     return {
-        "sub": "utilisateur-1",
+        "sub": sub,
         "name": "Alice Fablab",
-        "email": "alice@example.org",
+        "preferred_username": username,
+        "email": email,
         "groups": list(groupes),
         "nonce": nonce,
     }
@@ -65,10 +67,21 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         app_module.app.config["TESTING"] = True
         cls.app = app_module.app
         cls.client = app_module.app.test_client()
+        ok, message = cls.app.extensions["fabsuite_auth"].reset_password(
+            LOCAL_PASSWORD
+        )
+        if not ok:
+            raise RuntimeError(message)
 
         from routes import oidc as sso_module
 
         cls.sso = sso_module
+        import annuaire as annuaire_module
+
+        cls.annuaire = annuaire_module
+        from fabsuite_core import sso_mode as sso_mode_module
+
+        cls.sso_mode = sso_mode_module
 
     @classmethod
     def tearDownClass(cls):
@@ -85,6 +98,21 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess.clear()
         self.appels = {}
+        # Par défaut, fournisseur simulé injoignable : mode secours, le
+        # formulaire local (compte de secours configuré) reste affiché.
+        self._sonde(False)
+
+    def _sonde(self, repond=True):
+        self.sso_mode.definir_sonde(lambda config: repond)
+        self.sso_mode.reinitialiser_cache()
+        # Remplit le cache comme le ferait une requête précédente.
+        self.sso_mode.etat_actuel(attendre=True)
+        self.addCleanup(self.sso_mode.definir_sonde, None)
+        self.addCleanup(self.sso_mode.reinitialiser_cache)
+
+    def tearDown(self):
+        self.sso_mode.definir_sonde(None)
+        self.sso_mode.reinitialiser_cache()
 
     def _env(self, valeurs):
         patcher = mock.patch.dict(os.environ, valeurs)
@@ -187,7 +215,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         )
         self.assertIn("nonce=" + session["oidc_nonce"], self._localiser(response))
         self.assertEqual(captures["config"].client_id, "fabhome")
-        self.assertEqual(captures["config"].admin_group, ADMIN_GROUP)
+        self.assertEqual(captures["config"].admin_group, "")
 
     def test_login_ignore_un_next_externe(self):
         self._activer_sso()
@@ -235,36 +263,61 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(self._localiser(retour), "/admin")
         self.assertTrue(self._session()["admin_logged_in"])
 
-    def test_connexion_locale_intacte_avec_sso(self):
+    def test_connexion_locale_fermee_en_mode_keycloak(self):
         self._activer_sso()
+        self._sonde(True)
 
         response = self.client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
 
-        # Le compte local reste soumis à son changement de mot de passe initial.
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/password", self._localiser(response))
+        self.assertTrue(self._localiser(response).startswith("/oidc/login"))
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_secours_local_par_lien_discret_en_mode_keycloak(self):
+        self._activer_sso()
+        self._sonde(True)
+        page = self.client.get("/admin/login?secours=1")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("<form", texte)
+        self.assertIn("Connexion locale de secours", texte)
+        response = self.client.post(
+            "/admin/login",
+            data={
+                "username": "admin",
+                "password": LOCAL_PASSWORD,
+                "secours": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("/oidc/login", self._localiser(response))
         self.assertTrue(self._session()["admin_logged_in"])
 
     # ── Bouton de la page de connexion ─────────────────────────────────────
 
     def test_bouton_affiche_quand_configure(self):
         self._activer_sso()
+        self._sonde(True)
 
         page = self.client.get("/admin/login")
         texte = page.get_data(as_text=True)
 
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Se connecter avec FabDesk", texte)
-        self.assertIn('data-fabsuite-sso="bouton"', texte)
-        self.assertIn('href="/oidc/login"', texte)
-        # Le formulaire local reste intact.
-        self.assertIn('name="password"', texte)
+        self.assertIn("Se connecter avec FabDesk (Keycloak)", texte)
+        self.assertIn('data-fabsuite-sso="page"', texte)
+        self.assertIn('href="/oidc/login', texte)
+        self.assertIn("Keycloak indisponible ?", texte)
+        # En mode Keycloak, aucun formulaire local n'est proposé.
+        self.assertNotIn("<form", texte)
+        self.assertNotIn('name="password"', texte)
         self.assertEqual(texte.count("Se connecter avec FabDesk"), 1)
 
-    def test_bouton_reste_apres_un_echec_de_connexion_locale(self):
+    def test_erreur_locale_en_secours_garde_le_lien_keycloak(self):
         self._activer_sso()
+        self._sonde(False)
 
         page = self.client.post(
             "/admin/login", data={"username": "admin", "password": "faux"}
@@ -273,10 +326,12 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
         self.assertEqual(page.status_code, 200)
         self.assertIn("incorrect", texte.lower())
-        self.assertIn("Se connecter avec FabDesk", texte)
+        self.assertIn("Mode secours", texte)
+        self.assertIn("Réessayer la connexion Keycloak", texte)
 
     def test_bouton_conserve_le_next(self):
         self._activer_sso()
+        self._sonde(True)
 
         texte = self.client.get("/admin/login?next=/admin").get_data(as_text=True)
 
@@ -300,6 +355,7 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
+        self.assertEqual(session["oidc_username"], "alice")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -326,7 +382,26 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=state", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
         message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("a expiré ou ne correspond pas", message)
+        self.assertIn("La connexion SSO n'a pas abouti", message)
+
+    def test_refus_sso_ouvre_la_connexion_locale_de_secours(self):
+        self._activer_sso()
+        self._sonde(True)
+        self._preparer_callback()
+        self._patch(
+            "echanger_code",
+            side_effect=AssertionError("aucun échange ne doit avoir lieu"),
+        )
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=faux")
+
+        self.assertIn("sso_error=state", self._localiser(response))
+        page = self.client.get(self._localiser(response)).get_data(as_text=True)
+        self.assertIn("La connexion SSO n'a pas abouti", page)
+        self.assertIn("Utiliser la connexion locale de secours", page)
+        repli = self.client.get("/admin/login?secours=1")
+        self.assertEqual(repli.status_code, 200)
+        self.assertIn("<form", repli.get_data(as_text=True))
 
     def test_callback_sans_state_en_session_refuse(self):
         self._activer_sso()
@@ -358,18 +433,242 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertIn("sso_error=nonce", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
-    def test_callback_non_admin_refuse(self):
+    def test_callback_accepte_un_compte_sans_groupe_keycloak(self):
+        """Keycloak ne porte aucun rôle : un compte valide ouvre la session."""
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
-        self._faux_verificateur(_claims(groupes=("fablab-membres",)))
+        self._faux_verificateur(_claims(groupes=("quelconque",)))
 
         response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
 
-        self.assertIn("sso_error=non_admin", self._localiser(response))
-        self.assertNotIn("admin_logged_in", self._session())
-        message = self.client.get(self._localiser(response)).get_data(as_text=True)
-        self.assertIn("administration de FabHome", message)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session["oidc_sub"], "utilisateur-1")
+        self.assertNotIn("oidc_fiche_id", session)
+
+    def test_callback_rattache_la_fiche_annuaire_par_compte_en_lecture_seule(self):
+        self._activer_sso()
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Fablab",
+                "prenom": "Alice",
+                "courriel": "ALICE@example.org",
+                "type": "enseignant",
+                "acces": "sso",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        profils = self.annuaire.list_profils()
+        profil_code = profils[0]["code"] if profils else ""
+        if profil_code:
+            self.annuaire.set_human_profil(human_id, profil_code)
+        self.assertEqual(
+            self.annuaire.set_human_compte_keycloak(
+                human_id, "sub-rattache", "alice"), "")
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(sub="sub-rattache"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertEqual(session["oidc_fiche_id"], human_id)
+        self.assertEqual(session["oidc_profil"], profil_code)
+        self.assertTrue(session["oidc_annuaire_rattache"])
+        # La fiche et ses droits n'ont pas été modifiés par la connexion.
+        fiche = self.annuaire.get_humain(human_id)
+        self.assertEqual(fiche["courriel"], "ALICE@example.org")
+        self.assertEqual(fiche["profil_code"], profil_code)
+        self.assertEqual(fiche["keycloak_sub"], "sub-rattache")
+
+    def test_courriel_partage_ne_rattache_aucune_fiche(self):
+        self._activer_sso()
+        for _ in range(2):
+            self.annuaire.create_humain(
+                {
+                    "nom": "Partage",
+                    "courriel": "alice@example.org",
+                    "type": "externe",
+                    "acces": "aucun",
+                    "statut": "actif",
+                }
+            )
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims())
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertEqual(session.get("oidc_profil"), "")
+        self.assertFalse(session.get("oidc_annuaire_rattache"))
+
+    def test_compte_sans_personne_rattachee_n_a_ni_profil_ni_droit_et_avertit(self):
+        self._activer_sso()
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Fablab",
+                "prenom": "Alice",
+                "courriel": "alice@example.org",
+                "type": "enseignant",
+                "acces": "sso",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        self.annuaire.set_human_profil(human_id, "administrateur")
+        # Même avec un courriel identique, aucun rattachement implicite :
+        # seul un compte explicitement lié par son sub donne un profil.
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(
+            sub="compte-sans-personne", username="alice"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertEqual(session.get("oidc_profil"), "")
+        self.assertFalse(session.get("oidc_annuaire_rattache"))
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-sso-sans-annuaire", texte)
+            self.assertIn("Compte Keycloak à rattacher", texte)
+            self.assertIn("Rattacher ce compte à une fiche", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+            self.assertNotIn("sans personne rattachée", texte.lower())
+
+    def test_compte_admin_partage_reconnu_sans_fiche_et_sans_avertissement(self):
+        self._activer_sso()
+        self._env({"FABSUITE_ADMIN_PARTAGE_USERNAME": "service-partage-test"})
+        # Même si une fiche portait par erreur ce compte, il reste hors Annuaire.
+        human_id, errors = self.annuaire.create_humain(
+            {
+                "nom": "Service",
+                "prenom": "Partage",
+                "type": "externe",
+                "acces": "aucun",
+                "statut": "actif",
+            }
+        )
+        self.assertFalse(errors)
+        self.annuaire.set_human_compte_keycloak(
+            human_id, "sub-service-partage", "service-partage-test")
+        self._preparer_callback()
+        self._faux_echange()
+        self._faux_verificateur(_claims(
+            sub="sub-service-partage", username="service-partage-test"))
+
+        response = self.client.get("/oidc/callback?code=code-ok&state=etat-ok")
+
+        self.assertEqual(self._localiser(response), "/admin")
+        session = self._session()
+        self.assertTrue(session["admin_logged_in"])
+        self.assertEqual(session.get("oidc_username"), "service-partage-test")
+        self.assertNotIn("oidc_admin_partage", session)
+        self.assertNotIn("oidc_fiche_id", session)
+        self.assertFalse(session["oidc_annuaire_rattache"])
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn("data-sso-sans-annuaire", texte)
+            self.assertNotIn("Compte Keycloak à rattacher", texte)
+        guide = self.client.get(
+            "/annuaire/rattacher-compte?compte=service-partage-test"
+        )
+        texte_guide = guide.get_data(as_text=True)
+        self.assertEqual(guide.status_code, 200)
+        self.assertIn("hors Annuaire", texte_guide)
+        self.assertIn("Compte administrateur partagé", texte_guide)
+        self.assertNotIn("Un compte Keycloak sans fiche est", texte_guide)
+        self.assertNotIn("Rattacher à cette fiche", texte_guide)
+
+    def test_session_ancienne_sans_marqueur_reconnait_admin_partage(self):
+        # Session ouverte avant l'ajout du contrôle : ni marqueur de session
+        # admin partagé ni fiche, mais le nom Keycloak est celui de la config.
+        self._activer_sso()
+        self._env({
+            "FABSUITE_ADMIN_PARTAGE_USERNAME": "admin",
+            "FABSUITE_KEYCLOAK_COMPTES_MODE": "simule",
+            "FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON": (
+                '[{"sub": "sub-admin", "username": "admin"},'
+                ' {"sub": "sub-alice", "username": "alice"}]'
+            ),
+        })
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_role"] = "admin"
+            sess["admin_username"] = "Compte admin FabLab Suite"
+            sess["oidc_sub"] = "sub-admin"
+            sess["oidc_username"] = "admin"
+            sess["oidc_email"] = ""
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn("data-sso-sans-annuaire", texte)
+            self.assertNotIn("Compte Keycloak à rattacher", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        annuaire = self.client.get("/annuaire").get_data(as_text=True)
+        self.assertIn("1 compte Keycloak à rattacher", annuaire)
+        self.assertIn("compte=alice", annuaire)
+        self.assertNotIn("compte=admin", annuaire)
+        guide = self.client.get("/annuaire/rattacher-compte?compte=admin")
+        texte_guide = guide.get_data(as_text=True)
+        self.assertEqual(guide.status_code, 200)
+        self.assertIn("hors Annuaire", texte_guide)
+        self.assertIn("Compte administrateur partagé", texte_guide)
+        self.assertNotIn("Un compte Keycloak sans fiche est", texte_guide)
+        self.assertNotIn("Rattacher à cette fiche", texte_guide)
+
+    def test_nom_affiche_admin_ne_masque_pas_le_bandeau_d_un_compte_personnel(self):
+        self._activer_sso()
+        self._env({
+            "FABSUITE_ADMIN_PARTAGE_USERNAME": "admin",
+            "FABSUITE_KEYCLOAK_COMPTES_MODE": "simule",
+            "FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON": (
+                '[{"sub": "sub-admin", "username": "admin"},'
+                ' {"sub": "sub-alice", "username": "alice"}]'
+            ),
+        })
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_role"] = "admin"
+            sess["admin_username"] = "admin"
+            sess["oidc_sub"] = "sub-alice"
+            sess["oidc_username"] = "alice"
+            sess["oidc_email"] = ""
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+
+        for chemin in ("/", "/annuaire"):
+            page = self.client.get(chemin)
+            texte = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-sso-sans-annuaire", texte)
+            self.assertIn("Compte Keycloak à rattacher", texte)
+            self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        annuaire = self.client.get("/annuaire").get_data(as_text=True)
+        self.assertIn("1 compte Keycloak à rattacher", annuaire)
+        self.assertIn("compte=alice", annuaire)
+        self.assertNotIn("compte=admin", annuaire)
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
@@ -402,14 +701,76 @@ class FabHomeOidcSsoTests(unittest.TestCase):
 
     def test_deconnexion_sso_redirige_vers_le_fournisseur(self):
         self._activer_sso()
-        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        self._sonde(True)
+        appels = {}
+
+        def url_deconnexion(config, **kwargs):
+            appels.update(kwargs)
+            return URL_DECONNEXION + "?retour=app"
+
+        self._patch("url_deconnexion", side_effect=url_deconnexion)
         with self.client.session_transaction() as sess:
             sess["admin_logged_in"] = True
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+            sess["oidc_id_token"] = "id-token-simule"
 
         response = self.client.get("/admin/logout")
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self._localiser(response), URL_DECONNEXION)
+        self.assertEqual(self._localiser(response), URL_DECONNEXION + "?retour=app")
+        self.assertEqual(appels.get("id_token_hint"), "id-token-simule")
+        self.assertEqual(
+            appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
+        )
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_json_renvoie_l_url_avec_retour_dans_l_app(self):
+        self._activer_sso()
+        self._sonde(True)
+        appels = {}
+
+        def url_deconnexion(config, **kwargs):
+            appels.update(kwargs)
+            return URL_DECONNEXION + "?retour=json"
+
+        self._patch("url_deconnexion", side_effect=url_deconnexion)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+            sess["oidc_id_token"] = "id-token-json"
+
+        response = self.client.get(
+            "/admin/logout",
+            headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        donnees = response.get_json()
+        self.assertEqual(donnees.get("sso_logout_url"), URL_DECONNEXION + "?retour=json")
+        self.assertEqual(appels.get("id_token_hint"), "id-token-json")
+        self.assertEqual(
+            appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
+        )
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_deconnexion_en_mode_secours_reste_locale(self):
+        self._activer_sso()
+        self._sonde(False)
+        self._patch("url_deconnexion", return_value=URL_DECONNEXION)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+
+        response = self.client.get("/admin/logout")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(response))
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_locale_sans_sso(self):

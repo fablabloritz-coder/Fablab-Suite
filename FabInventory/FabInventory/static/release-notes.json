@@ -1,6 +1,27 @@
 {
   "history": [
     {
+      "version": "2.25.0",
+      "date": "2026-12-20",
+      "title": "Déconnexion Keycloak : retour automatique dans l'application",
+      "notes": [
+        "FabInventory : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.",
+        "Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation."
+      ]
+    },
+    {
+      "version": "2.24.0",
+      "date": "2026-12-20",
+      "title": "Connexion FabDesk (OIDC) commune, audit et traces d'auteur",
+      "notes": [
+        "FabInventory passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » ; ses routes historiques /admin/login et /admin/logout sont conservées",
+        "La session OIDC reçoit auth_epoch et last_activity, journalise l'audit login_sso et alimente les traces existantes (created_by / created_by_identifiant, journal d'audit) avec le nom affiché et le sub ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak",
+        "Variables FABINVENTORY_OIDC_CLIENT_ID, FABINVENTORY_OIDC_CLIENT_SECRET et FABINVENTORY_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe",
+        "Dépendance requests ajoutée à l'image FabInventory pour l'échange de code OIDC et la vérification des jetons (elle manquait alors que le socle commun l'utilise déjà dans les autres applications)"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.24.0"
+    },
+    {
       "version": "2.23.5",
       "date": "2026-12-17",
       "title": "Socle d'accès fiabilisé et horodatage du mot de passe admin",

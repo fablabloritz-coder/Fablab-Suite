@@ -165,6 +165,8 @@
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('personnes.personnes') }}">
                                 <i class="bi bi-people-fill"></i> Personnes</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('correspondance_annuaire.page_correspondance') }}">
+                                <i class="bi bi-diagram-3"></i> Correspondance Annuaire</a></li>
                             {% if pronote_enabled %}
                             <li><a class="dropdown-item" href="{{ url_for('annuaire.synchronisation') }}">
                                 <i class="bi bi-arrow-repeat"></i> Synchro annuaire</a></li>
@@ -174,12 +176,10 @@
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('inventaire.categories') }}">
                                 <i class="bi bi-tags"></i> Catégories matériel</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('personnes.categories_personnes_admin') }}">
-                                <i class="bi bi-person-lines-fill"></i> Catégories personnes</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('inventaire.gestion_lieux') }}">
                                 <i class="bi bi-geo-alt"></i> Lieux de prêt</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('admin.champs_personnalises') }}">
-                                <i class="bi bi-input-cursor-text"></i> Champs & Fiches</a></li>
+                                <i class="bi bi-input-cursor-text"></i> Champs matériel</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('admin.admin_reglages') }}">
                                 <i class="bi bi-gear"></i> Réglages</a></li>
@@ -205,6 +205,78 @@
 
     <!-- Contenu principal -->
     <main class="pg-contenu py-3" role="main">
+        {% set barre_comptoir = comptoir or {} %}
+        {% if barre_comptoir %}
+        <section class="ft-je-suis" id="jeSuisBar" aria-label="Je suis…" data-url="{{ barre_comptoir.url_action }}">
+            <div class="ft-je-suis-entete">
+                <div class="ft-je-suis-titre-bloc">
+                    <span class="ft-je-suis-titre">Je suis…</span>
+                    <span class="ft-je-suis-poste">{{ barre_comptoir.poste.nom }}</span>
+                </div>
+                {% if barre_comptoir.personne and barre_comptoir.personne.absente %}
+                <div class="ft-je-suis-actif" id="jeSuisActif" data-fiche-absente="1">
+                    <span class="ft-je-suis-avatar" aria-hidden="true">!</span>
+                    <span>Personne active : <strong>Fiche absente</strong></span>
+                    <span class="ft-je-suis-fiche">fiche {{ barre_comptoir.personne.fiche_id }} introuvable dans l'Annuaire</span>
+                </div>
+                {% elif barre_comptoir.personne %}
+                <div class="ft-je-suis-actif" id="jeSuisActif">
+                    <span class="ft-je-suis-avatar" style="background: {{ barre_comptoir.personne.couleur }};" aria-hidden="true">{{ barre_comptoir.personne.initiales }}</span>
+                    <span>Personne active : <strong>{{ barre_comptoir.personne.nom }}</strong></span>
+                    <span class="ft-je-suis-fiche">fiche {{ barre_comptoir.personne.fiche_id }}</span>
+                </div>
+                {% else %}
+                <div class="ft-je-suis-actif ft-je-suis-actif--vide" id="jeSuisActif">
+                    Aucune personne choisie. Cliquez sur votre nom pour signer la saisie.
+                </div>
+                {% endif %}
+            </div>
+            {% if barre_comptoir.habitues %}
+            <div class="ft-je-suis-habitues">
+                <span class="ft-je-suis-label">Habitués du poste</span>
+                <div class="ft-je-suis-chips">
+                    {% for hab in barre_comptoir.habitues[:5] %}
+                    <form method="post" action="{{ barre_comptoir.url_action }}" class="ft-je-suis-form">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="fiche_id" value="{{ hab.fiche_id }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" class="ft-je-suis-chip{% if barre_comptoir.personne and barre_comptoir.personne.fiche_id == hab.fiche_id %} is-active{% endif %}"
+                                data-fiche-id="{{ hab.fiche_id }}" title="Choisir {{ hab.nom }}">
+                            <span class="ft-je-suis-avatar" style="background: {{ hab.couleur }};" aria-hidden="true">{{ hab.initiales }}</span>
+                            <span class="ft-je-suis-chip-nom">{{ hab.nom }}</span>
+                        </button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            <div class="ft-je-suis-recherche">
+                <label class="visually-hidden" for="jeSuisRecherche">Rechercher une autre personne</label>
+                <input type="search" id="jeSuisRecherche" class="form-control"
+                       placeholder="Rechercher une autre personne…" autocomplete="off">
+                <div class="ft-je-suis-liste" id="jeSuisListe">
+                    {% for f in barre_comptoir.fiches %}
+                    <form method="post" action="{{ barre_comptoir.url_action }}" class="ft-je-suis-form ft-je-suis-item"
+                          data-nom="{{ f.nom|lower }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="fiche_id" value="{{ f.fiche_id }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" class="ft-je-suis-personne{% if barre_comptoir.personne and barre_comptoir.personne.fiche_id == f.fiche_id %} is-active{% endif %}"
+                                data-fiche-id="{{ f.fiche_id }}">
+                            <span class="ft-je-suis-avatar" style="background: {{ f.couleur }};" aria-hidden="true">{{ f.initiales }}</span>
+                            <span class="ft-je-suis-personne-nom">{{ f.nom }}</span>
+                            {% if f.classe %}<small class="ft-je-suis-classe">{{ f.classe }}</small>{% endif %}
+                        </button>
+                    </form>
+                    {% endfor %}
+                    {% if not barre_comptoir.fiches %}
+                    <p class="text-muted small mb-0">Aucune fiche de l'Annuaire disponible pour le moment.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
         <!-- Messages flash -->
         <div aria-live="polite" aria-atomic="false">
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -415,6 +487,33 @@
         } else {
             maybeShowUpdatesModal();
         }
+    })();
+    </script>
+
+    <script>
+    (function () {
+        function normaliserJeSuis(valeur) {
+            return String(valeur || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+
+        function filtrerJeSuisBar() {
+            var input = document.getElementById('jeSuisRecherche');
+            if (!input) return;
+            var requete = normaliserJeSuis(input.value);
+            document.querySelectorAll('#jeSuisListe .ft-je-suis-item').forEach(function (item) {
+                var nom = normaliserJeSuis(item.dataset.nom || item.textContent || '');
+                item.style.display = !requete || nom.indexOf(requete) !== -1 ? '' : 'none';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var input = document.getElementById('jeSuisRecherche');
+            if (input) input.addEventListener('input', filtrerJeSuisBar);
+        });
     })();
     </script>
 

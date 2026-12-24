@@ -117,6 +117,11 @@ class MetaGuardTests(unittest.TestCase):
             )
 
     def test_manifeste_expose_la_version(self):
+        anonyme = app.test_client()
+        self.assertEqual(
+            anonyme.get("/api/fabsuite/manifest").status_code, 401
+        )
+        login_admin(self.client)
         response = self.client.get("/api/fabsuite/manifest")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()

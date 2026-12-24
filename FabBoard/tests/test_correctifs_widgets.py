@@ -51,7 +51,8 @@ class WidgetsConfigThemeTest(unittest.TestCase):
             self.assertIn("default: 'sombre'", bloc, code)
 
     def test_tous_les_templates_posent_theme_et_classe(self):
-        self.assertEqual(len(self.templates), 20)
+        self.assertEqual(len(self.templates), 19)
+        self.assertNotIn('missions.html', self.templates)
         for nom, html in self.templates.items():
             self.assertIn('fs-widget-theme-', html, nom)
             self.assertIn('data-widget-theme', html, nom)
@@ -168,7 +169,7 @@ class WidgetsConfigThemeTest(unittest.TestCase):
                     'fabtrack_conso.html', 'fabtrack_stats.html', 'compteurs.html'):
             html = self.templates[nom]
             self.assertIn('Source indisponible', html, nom)
-            self.assertIn('Fabtrack non connecté', html, nom)
+            self.assertIn('FabTrack non connecté', html, nom)
         self.assertIn('Source indisponible', self.templates['imprimantes.html'])
         for nom in ('fabtrack_missions.html', 'fabtrack_machines.html', 'fabtrack_depassements.html',
                     'fabtrack_dependances.html', 'imprimantes.html'):

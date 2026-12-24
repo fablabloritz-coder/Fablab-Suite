@@ -9,7 +9,8 @@ passerelles injectées ; **aucune vérification sur le compte Pronote réel n'a 
 > compris). Le code et les données restent en place ; réactiver avec
 > `FABSUITE_PRONOTE_ENABLED=1` dans le fichier d'environnement de la suite
 > (`fabsuite-ubuntu.env` en stable, `.env` du dossier bêta pour `servlefchr`)
-> puis redémarrer la suite.
+> puis redémarrer la suite. Dans FabBoard, le widget « Menu de la semaine »
+> demande en plus `FABSUITE_MENU_SEMAINE_ENABLED=1` (désactivé par défaut).
 
 Cette note répond à la crainte de verrouillage : si un lycée utilise Mon Bureau
 Numérique, un CSV ou une saisie manuelle, tout ne repose pas sur Pronote. Le

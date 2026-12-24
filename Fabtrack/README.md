@@ -45,7 +45,7 @@ La base de données par défaut est livrée **neutre** : les machines et matéri
 | **État des machines** | Suivi temps réel : ✅ Disponible / 🔧 En réparation / ❌ Hors service, avec notes permanentes et raison de réparation |
 | **Calculateur** | Calcul de surface (rectangle, cercle, triangle) avec presets papier A0–A5, zones machine, et envoi direct vers le formulaire de saisie |
 | **Paramètres** | CRUD complet pour toutes les entités, images uploadées, champs personnalisés, slider taille icônes, informations du fablab personnalisables |
-| **Import / Export** | Export CSV complet ou filtré (BOM UTF-8 + `;`), gabarits d'import, import CSV en masse |
+| **Import / Export** | Export CSV complet ou filtré (BOM UTF-8 + `;`), gabarits et import CSV pour machines et matériaux uniquement (les personnes viennent de l'Annuaire) |
 | **Sauvegarde & Restauration** | Sauvegardes automatiques (journalières/hebdomadaires) ou manuelles au format `.fabtrack`, chemin personnalisable (serveur réseau, disque externe…), export/import entre instances |
 | **Démonstration** | Génération de ~150 consommations fictives réalistes avec classes, préparateurs et référents fictifs |
 
@@ -469,9 +469,10 @@ Les tableaux de bord incluent :
 - Format Excel-compatible (BOM UTF-8, séparateur `;`)
 
 ### Import CSV
-- **Gabarits** téléchargeables pour 5 entités (machines, matériaux, classes, référents, préparateurs)
+- **Gabarits** téléchargeables pour 2 entités seulement : machines et matériaux
 - **Import en masse** avec détection automatique du séparateur
 - Support des liens matériau → machines dans le gabarit matériaux
+- **Personnes** : l'Annuaire FabHome est la seule source (classes, référents, préparateurs). Les gabarits et imports `classes`, `referents` et `preparateurs` ne sont plus proposés ; un appel résiduel aux routes `/api/template/<entité>` ou `/api/import/<entité>` répond 404 avec un message clair et le lien `/annuaire/ajouter` de FabHome, sans jamais créer de fiche locale.
 
 ---
 
@@ -537,8 +538,8 @@ Pour chaque entité (`types_activite`, `machines`, `materiaux`, `classes`, `refe
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
 | `GET` | `/api/export/csv` | Télécharger CSV (complet ou filtré) |
-| `GET` | `/api/template/<entity>` | Télécharger gabarit CSV |
-| `POST` | `/api/import/<entity>` | Importer un CSV |
+| `GET` | `/api/template/<entity>` | Télécharger un gabarit CSV (`machines`, `materiaux` ; 404 explicite pour les personnes) |
+| `POST` | `/api/import/<entity>` | Importer un CSV (`machines`, `materiaux` ; 404 explicite pour les personnes) |
 | `PUT` | `/api/machines/<id>/statut` | Changer statut machine |
 | `POST` | `/api/upload-image` | Upload d'image pour une entité |
 | `GET/POST` | `/api/custom-fields` | Gestion champs personnalisés |
@@ -577,31 +578,65 @@ Basculez entre mode clair et sombre via le bouton 🌙/☀️ dans la navbar. Le
 
 Depuis la page **Export** :
 
-- **Générer une démo** : crée ~150 consommations fictives réalistes réparties sur 6 mois, avec des **préparateurs fictifs** (Préparateur A, B, C…), des **classes fictives** (Classe 1A, 1B, 2A…, BTS, Licence Pro) et des **référents fictifs** de différentes catégories (professeurs, agents techniques, demandes extérieures, administration)
+- **Générer une démo** : crée ~150 consommations fictives réalistes réparties sur 6 mois, avec des **préparateurs fictifs** (Préparateur A, B, C…), des **classes fictives** (Classe 1A, 1B, 2A…, BTS, Licence Pro) et des **référents fictifs** de différentes catégories (professeurs, agents techniques, demandes extérieures, administration). Les 10 **missions de démonstration** sont datées par rapport au jour de la génération (en retard, dues aujourd'hui, à venir, une terminée) avec des **étapes récentes** ; un nouveau clic actualise leurs dates sans les dupliquer et retire les anciennes missions de démo figées en mars 2026.
 - **Réinitialiser** : supprime toutes les données (consommations, classes, préparateurs, référents) et recrée les tables avec uniquement les **machines et matériaux par défaut**. Les types d'activité sont également recréés.
 
 ---
 
 ## Authentification unique FabDesk (OIDC, optionnel)
 
-Fabtrack reprend le branchement OIDC déjà en service sur FabHome. **Sans variable
-`FABSUITE_OIDC_*`, rien ne change** : la connexion locale `admin` reste la seule
-et la page de connexion est identique.
+Fabtrack est branché sur Keycloak avec le même modèle que FabHome et le même
+socle OIDC commun (`fabsuite_core/oidc_routes.py`, copié à l'identique dans les
+cinq applications). **Sans variable `FABSUITE_OIDC_*`, rien ne change** : la
+connexion locale `admin` reste la seule et la page de connexion est identique.
 
-Quand le SSO est configuré, un bouton **« Se connecter avec FabDesk »** apparaît
-sous le formulaire local. Seuls les comptes dont le jeton contient le groupe
-admin défini ouvrent la session d'administration ; les autres sont refusés avec
-un message clair. La connexion locale reste disponible, et la déconnexion
-renvoie d'abord vers FabDesk pour fermer sa session.
+Quand le SSO est configuré, tout compte valide du realm `fabsuite` ouvre la
+session d'administration de FabTrack ; Keycloak ne porte aucun rôle, aucun
+groupe n'est exigé. Les profils, les postes de comptoir et les cases à cocher
+existants restent la seule source des droits et continuent avec le compte qui
+se connecte. Le compte local `admin` n'est ouvert qu'en **mode secours** si
+Keycloak ne répond pas (bandeau « Mode secours ») ; quand Keycloak répond, la
+page de connexion locale est masquée. La déconnexion ne renvoie vers FabDesk
+qu'en état `sso`.
+
+## Utilisateur actif et compte connecté
+
+Le sélecteur « Utilisateur actif » vient de la personne réellement connectée :
+compte Keycloak (SSO) ou compte admin local.
+
+- **Compte Keycloak relié à une fiche** : l'Annuaire FabHome est interrogé en
+  lecture seule (`/api/annuaire/humains`, jeton partagé) pour retrouver la fiche
+  active dont `keycloak_sub` est le `sub` du compte. Le préparateur FabTrack
+  relié à cette fiche par la correspondance (le même lien que les pastilles
+  ✅🟡❌) est imposé : nom et fiche affichés clairement, plus de choix libre. Les
+  saisies et les étapes de mission utilisent ce préparateur, et l'API refuse un
+  autre `preparateur_id` ou `auteur_id` envoyé par le client. La trace garde la
+  clé stable du compte (`identite_cle` = `sub`, `identite_nom` = nom affiché) en
+  plus de l'identifiant local du préparateur.
+- **Compte admin local partagé** (sans fiche dans l'Annuaire) ou **compte
+  Keycloak sans fiche / sans préparateur FabTrack relié** : aucune fiche n'est
+  inventée. Un bandeau « 🏷️ compte non rattaché à une fiche » s'affiche avec un
+  lien vers la page Correspondance, et le choix manuel reste disponible comme
+  secours provisoire (marqué « choix provisoire — non attribué à la personne
+  connectée »).
+- **Visiteur non connecté** : l'ancien sélecteur reste disponible.
+- **Missions** : quand le SSO est configuré, une étape portée par un compte relié
+  garde `identite_cle` = `sub` et reçoit l'identifiant du préparateur imposé
+  dans `auteur_id`. Sans fiche reliée, le choix manuel provisoire est accepté
+  s'il est fourni, sinon l'étape porte le nom affiché du compte. Les étapes et
+  saisies antérieures ne sont jamais réécrites.
+- **Préparateurs issus de l'Annuaire** : le sélecteur provisoire, la barre « Je suis… » du poste de comptoir et le préparateur principal utilisent les fiches actives de l'Annuaire de rôle `preparateur`, avec leur identifiant stable `h-XXXX` et le préparateur FabTrack relié quand la correspondance existe. Le contrôle « + ajouter un préparateur » propose toutes les fiches actives de l'Annuaire (élèves, enseignants, personnels, préparateurs) avec la recherche par nom, en gardant l'identifiant stable et le lien local quand il existe. Les comptes génériques non nominatifs (`Professeur`, `Eleve`, `EDUCATEUR SPORTIF`, `ASSISTANT EDUCATION`, `FABLAB Test`, `Préparateur A/B/C`…) ne sont jamais proposés, mais restent intacts dans les données et l'historique. Si l'Annuaire n'est pas configuré ou ne répond pas, la liste retombe sur les préparateurs locaux actifs non génériques.
+- **Préparateur principal et ajout facultatif** : sur une saisie et sur une mission, le préparateur principal est la personne connectée (ou la personne active du poste de comptoir), affiché et imposé par le serveur. Un seul contrôle « + ajouter un préparateur » permet d'ajouter 0, 1 ou plusieurs fiches de l'Annuaire si quelqu'un d'autre a participé (facultatif). Les traces gardent la fiche principale (`consommations.preparateur_fiche_id`, `missions.preparateur_fiche_id`) et les fiches supplémentaires dans `consommation_preparateurs` et `mission_preparateurs` ; `preparateurs_supplementaires` est exposé par les API de détail et de liste. Une fiche sans préparateur FabTrack relié reste acceptée : la ligne de lien garde son identifiant stable `h-XXXX` et son nom figé, sans préparateur local ni fiche inventée, et l'historique affiche son nom à côté du principal. La liste de suggestions est positionnée hors du cadre (`position: fixed`, `z-index: 2000`) pour passer au-dessus des blocs suivants et de la modal de mission. Les données existantes ne sont jamais réécrites, et les fiches génériques, inactives ou inconnues sont refusées côté API.
+- Sans SSO, le sélecteur manuel reste visible comme avant.
 
 | Variable | Rôle |
 |---|---|
 | `FABSUITE_OIDC_ENABLED` | `1`, `true`, `yes` ou `on` pour activer le SSO |
 | `FABSUITE_OIDC_ISSUER` | URL de l'émetteur OIDC (découverte automatique) |
-| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application |
+| `FABSUITE_OIDC_CLIENT_ID` | Identifiant du client Keycloak de l'application (`fabtrack`) |
 | `FABSUITE_OIDC_CLIENT_SECRET` | Secret du client confidentiel ; vide pour un client public (PKCE seul) |
 | `FABSUITE_OIDC_REDIRECT_URL` | URL de retour, identique à celle enregistrée chez le fournisseur |
-| `FABSUITE_OIDC_ADMIN_GROUP` | Groupe dont l'appartenance donne l'administration |
+| `FABSUITE_OIDC_ADMIN_GROUP` | Inutilisé par FabTrack : laisser vide (aucun droit dans Keycloak) |
 
 Exemple pour un lancement direct (sans Docker) :
 
@@ -611,7 +646,7 @@ FABSUITE_OIDC_ISSUER=https://auth.example.org/realms/fablab
 FABSUITE_OIDC_CLIENT_ID=fabtrack
 FABSUITE_OIDC_CLIENT_SECRET=change-me
 FABSUITE_OIDC_REDIRECT_URL=https://fabtrack.example.org/oidc/callback
-FABSUITE_OIDC_ADMIN_GROUP=fablab-admins
+FABSUITE_OIDC_ADMIN_GROUP=
 ```
 
 Le domaine de FabDesk peut changer : seules `FABSUITE_OIDC_ISSUER` et les URIs
@@ -619,15 +654,16 @@ de redirection déclarées côté Keycloak sont alors à reprendre. Les points d
 terminaison (autorisation, jeton, JWKS, déconnexion) sont lus dans
 `.well-known/openid-configuration`.
 
-Côté client Keycloak : flux *authorization_code* avec PKCE `S256`, URI de
-redirection exacte ci-dessus (et URI de retour après déconnexion si elle est
-utilisée), puis un *mapper* de groupes qui expose la revendication `groups`
-dans l'ID token. Le groupe admin doit figurer dans cette revendication.
+Côté client Keycloak : flux *authorization_code* avec PKCE `S256` et URI de
+redirection exacte ci-dessus. Aucun mapper de groupes n'est nécessaire.
 
-En Docker, le compose Fabtrack transmet les six variables au service depuis le `.env` :
-chaque application a son propre `FABTRACK_OIDC_CLIENT_ID` et sa propre
-`FABTRACK_OIDC_REDIRECT_URL`, les quatre autres valeurs sont communes. Le secret OIDC
-se place uniquement dans l'environnement du service, jamais dans le dépôt ni dans la base.
+En Docker, le compose Fabtrack transmet les variables au service depuis le
+`.env` : Fabtrack a son propre `FABTRACK_OIDC_CLIENT_ID`, son secret
+`FABTRACK_OIDC_CLIENT_SECRET` et son URL `FABTRACK_OIDC_REDIRECT_URL`.
+Le compose transmet ce secret sous `FABSUITE_OIDC_CLIENT_SECRET` (avec
+repli sur l'ancienne variable commune si besoin). Chaque client du realm
+garde son propre secret, placé uniquement dans l'environnement du service,
+jamais dans le dépôt ni dans la base.
 
 ## Postes de comptoir
 
@@ -643,17 +679,75 @@ centre de contrôle (**carte « Postes de comptoir »**, mode avancé).
   stock, création et suivi de mission. Paramètres, référentiel, sauvegardes et
   suppressions demandent toujours une connexion ; `admin_required` s'applique.
   Un poste validé puis révoqué perd l'accès à la requête suivante.
+- **Barre « Je suis… »** : sur les écrans de saisie et de missions d'un poste,
+  une barre visible affiche la personne active et les habitués du poste (5
+  derniers choix, avatars à initiales) en un clic, plus une recherche dans les
+  fiches de l'Annuaire. La personne reste active jusqu'au clic suivant, sans mot
+  de passe ni session admin : cookie durable signé `ft_poste_personne` (365
+  jours) lié au poste, synchronisé avec le cookie partagé du socle. Chaque clic
+  enregistre l'habitude dans `poste_personnes_recentes`. Les fiches génériques
+  ne sont jamais proposées.
 - **Traces** : `consommations` et `mission_steps` gagnent `identite_cle`,
-  `identite_nom`, `poste_id` et `poste_nom`. La clé est stable
-  (`preparateur:<id>`), le nom est un instantané ; les anciennes lignes gardent
-  leurs valeurs vides et ne sont jamais réécrites.
+  `identite_nom`, `poste_id` et `poste_nom`, ainsi que la fiche Annuaire
+  désignée (`preparateur_fiche_id`, `mission_steps.auteur_fiche_id`). La clé
+  garde la fiche stable (`fiche:h-XXXX`) sur un poste et `preparateur:<id>` pour
+  les anciennes déclarations locales ; le nom est un instantané ; les anciennes
+  lignes gardent leurs valeurs vides et ne sont jamais réécrites.
 - **Registre partagé** : `comptoir/postes.json`, monté en lecture seule
   (`FABSUITE_COMPTOIR_DIR=/app/comptoir`, `FABSUITE_COMPTOIR_PATH` côté hôte).
   Le lien d'activation est fourni par le centre de contrôle.
 
+## Correspondance Annuaire
+
+La page **Correspondance** (`/correspondance-annuaire`, réservée à l'administrateur) rapproche les référents et préparateurs FabTrack des fiches stables `h-XXXX` de l'Annuaire FabHome. Le rapprochement se fait uniquement sur les cas uniques et complets : une homonymie, un rôle divergent ou un nom incomplet reste explicitement « à vérifier » ou « non rattaché » et n'est jamais attaché automatiquement.
+
+- **Écran** : charger l'Annuaire au format JSON (`/api/annuaire/humains` de FabHome) ou CSV d'import, consulter les compteurs (rattachées, à vérifier, non rattachées), choisir une fiche `h-XXXX` pour trancher un cas, régénérer la table puis la valider quand il ne reste aucun cas à vérifier. Le bouton « Liste des cas (.md) » télécharge le rapport dépersonnalisé.
+- **Fichiers locaux** : la table `data/correspondance_annuaire.json` ne contient aucun nom (identifiants locaux, identifiants Annuaire, statuts, motifs, empreinte). Le snapshot `data/annuaire_snapshot.json` alimente le rapprochement et reste local, hors dépôt.
+- **Lecture** : les réponses `/api/consommations` et `/api/consommations/<id>` exposent `preparateur_annuaire_id`, `referent_annuaire_id` (et `referent_annuaire_ids` pour le détail). Tant que la table n'est pas validée, un rapprochement unique par nom reste le repli ; une fois validée, seule la table fait foi et les noms ne sont plus utilisés.
+- **Ligne de commande** (sans écriture dans les bases, copies SQLite en lecture seule) :
+
+```bash
+python3 -m correspondance_annuaire \
+  --fabtrack-db /chemin/fabtrack.db \
+  --annuaire-db /chemin/fabhome.db \
+  --table correspondance_annuaire.json \
+  --rapport cas-a-trancher.md
+```
+
+  `--annuaire` accepte aussi un fichier JSON ou CSV à la place de `--annuaire-db`.
+
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.33.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabTrack : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
+### v2.32.0 — 2026-12-20
+
+#### Connexion FabDesk (Keycloak) et attribution des missions
+
+- Connexion unique OIDC via le socle commun `fabsuite_core/oidc_routes.py` (même implémentation que FabHome, copiée à l'identique dans les cinq applications) : bouton « Se connecter avec FabDesk », tout compte valide du realm `fabsuite` ouvre la session, aucun groupe ni rôle dans Keycloak.
+- Compte local `admin` limité au mode secours quand Keycloak ne répond pas (bandeau « Mode secours ») ; déconnexion vers FabDesk seulement en état `sso`.
+- Missions : quand le SSO est configuré, le sélecteur manuel de préparateur est masqué et les nouvelles étapes portent le nom lisible du compte Keycloak (`auteur_nom`, `identite_cle`, `identite_nom`) ; les anciennes étapes ne sont jamais réécrites. Sans SSO, comportement inchangé.
+- Profils, cases à cocher et postes de comptoir inchangés ; le centre de contrôle branche FabHome, FabTrack et PretGo d'un seul geste.
+
+---
+
+### v2.31.0 — 2026-12-19
+
+#### Données de test : missions et étapes relatives à la date du jour
+
+- Données de démonstration : les 10 missions de test ne restent plus figées en mars 2026 ; leurs échéances et leurs étapes récentes sont calculées par rapport au jour de la génération (missions en retard, dues aujourd'hui, à venir, une terminée) avec un auteur.
+- Un nouveau clic sur Générer les données de démonstration actualise les dates des missions de démo sans les dupliquer et retire les anciennes missions de démo figées en mars/avril 2026.
+
+---
 
 ### v2.30.0 — 2026-12-17
 

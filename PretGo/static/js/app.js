@@ -19,114 +19,170 @@ function escapeHtml(str) {
 //  AUTOCOMPLÉTION POUR LA RECHERCHE DE PERSONNES
 // ============================================================
 
+function normaliseEmprunteur(valeur) {
+    return (valeur || '')
+        .toString()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function formatEmprunteurDetails(emprunteur) {
+    const details = [];
+    if (emprunteur.classe) details.push(emprunteur.classe);
+    const type = emprunteur.type_libelle || emprunteur.categorie_libelle || '';
+    if (type) details.push(type);
+    return details.join(' · ');
+}
+
+function formatEmprunteurDisplay(emprunteur) {
+    const details = formatEmprunteurDetails(emprunteur);
+    return `${emprunteur.nom || ''}${details ? ' — ' + details : ''}`;
+}
+
 function initAutocomplete() {
     const searchInput = document.getElementById('personne-search');
     const searchBox = searchInput ? searchInput.closest('.search-box') : null;
     const resultsDiv = document.getElementById('autocomplete-results');
     const personneIdInput = document.getElementById('personne_id');
+    const ficheIdInput = document.getElementById('emprunteur_fiche_id');
+    const libreInput = document.getElementById('emprunteur_libre');
     const selectedDiv = document.getElementById('personne-selected');
 
     if (!searchInput) return;
 
     let timeout = null;
+    let rechercheSeq = 0;
+
+    function preparerEmprunteur(emprunteur) {
+        return Object.assign({}, emprunteur, {
+            display: formatEmprunteurDisplay(emprunteur),
+        });
+    }
+
+    function renderSelection(emprunteur) {
+        const details = formatEmprunteurDetails(emprunteur);
+        selectedDiv.innerHTML =
+            '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
+            + '<div><strong>' + escapeHtml(emprunteur.nom) + '</strong>'
+            + (details ? ' <span class="ms-2">' + escapeHtml(details) + '</span>' : '')
+            + '</div>'
+            + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
+            + '<i class="bi bi-x-lg"></i> Changer</button>'
+            + '</div><div id="prets-actifs-zone"></div>';
+        selectedDiv.style.display = 'block';
+    }
+
+    function choisirEmprunteur(emprunteur) {
+        personneIdInput.value = emprunteur.personne_id ? String(emprunteur.personne_id) : '';
+        if (ficheIdInput) ficheIdInput.value = emprunteur.fiche_id || '';
+        if (libreInput) libreInput.value = '';
+        searchInput.value = emprunteur.nom || emprunteur.display || '';
+        if (searchBox) {
+            searchBox.style.display = 'none';
+        } else {
+            searchInput.style.display = 'none';
+        }
+        renderSelection(emprunteur);
+        resultsDiv.style.display = 'none';
+        majAlerteListeRouge(!!emprunteur.liste_rouge);
+
+        if (!emprunteur.personne_id) return;
+        fetch('/api/personnes/' + emprunteur.personne_id + '/prets-actifs')
+            .then(r => r.ok ? r.json() : [])
+            .then(prets => {
+                const zone = document.getElementById('prets-actifs-zone');
+                if (!zone || !prets.length) return;
+                let html = '<div class="alert alert-warning mt-2 mb-0 py-2">'
+                    + '<i class="bi bi-exclamation-triangle-fill me-2"></i>'
+                    + '<strong>' + prets.length + ' emprunt(s) en cours pour cette personne :</strong>'
+                    + '<ul class="mb-0 mt-1 ps-3">';
+                prets.forEach(p => {
+                    const dateStr = p.date_emprunt ? new Date(p.date_emprunt).toLocaleDateString('fr-FR') : '';
+                    const retourStr = p.date_retour_prevue
+                        ? ' — retour prévu : ' + new Date(p.date_retour_prevue).toLocaleDateString('fr-FR') : '';
+                    html += '<li class="small">' + escapeHtml(p.descriptif_objets) + (dateStr ? ' <span class="text-muted">(' + dateStr + retourStr + ')</span>' : '') + '</li>';
+                });
+                html += '</ul></div>';
+                zone.innerHTML = html;
+            })
+            .catch(() => {});
+    }
+
+    if (personneIdInput && (personneIdInput.value || (ficheIdInput && ficheIdInput.value)) && selectedDiv && !selectedDiv.innerHTML.trim()) {
+        renderSelection({
+            nom: searchInput.value || 'Personne sélectionnée',
+            fiche_id: ficheIdInput ? ficheIdInput.value : '',
+            personne_id: personneIdInput.value,
+        });
+    }
 
     searchInput.addEventListener('input', function () {
         const rawQuery = this.value || '';
         const query = rawQuery.replace(/\s+/g, ' ').trim();
         clearTimeout(timeout);
-
+        rechercheSeq += 1;
+        resultsDiv.innerHTML = '';
         if (query.length < 1) {
             resultsDiv.style.display = 'none';
             return;
         }
 
+        const seq = rechercheSeq;
         timeout = setTimeout(() => {
-            fetch('/api/personnes?q=' + encodeURIComponent(query))
-                .then(response => response.json())
+            if (seq !== rechercheSeq) return;
+            resultsDiv.innerHTML =
+                '<div class="autocomplete-item" aria-live="polite"><em>Recherche…</em></div>';
+            resultsDiv.style.display = 'block';
+            fetch('/api/annuaire/emprunteurs?q=' + encodeURIComponent(query))
+                .then(response => {
+                    if (!response.ok) throw new Error('recherche ' + response.status);
+                    return response.json();
+                })
                 .then(data => {
+                    if (seq !== rechercheSeq) return;
                     resultsDiv.innerHTML = '';
+                    data = (data || []).map(preparerEmprunteur)
+                        .filter(emprunteur => emprunteur.nom);
 
                     if (data.length === 0) {
+                        const ajoutUrl = window.ANNUAIRE_AJOUTER_URL || '';
                         resultsDiv.innerHTML =
-                            '<div class="autocomplete-item"><em>Aucun résultat — '
-                            + '<a href="/personnes/ajouter">Ajouter une personne</a></em></div>';
+                            '<div class="autocomplete-item"><em>Aucun résultat dans l\'Annuaire'
+                            + (ajoutUrl
+                                ? ' — <a href="' + escapeHtml(ajoutUrl) + '">Ajouter une fiche dans l\'Annuaire</a>'
+                                : '.')
+                            + '</em></div>';
                         resultsDiv.style.display = 'block';
                         return;
                     }
 
-                    data.forEach(personne => {
+                    data.forEach(emprunteur => {
                         const item = document.createElement('div');
                         item.className = 'autocomplete-item';
-
-                        const catLabel = personne.categorie_label || personne.categorie || '';
-
+                        const details = formatEmprunteurDetails(emprunteur);
                         item.innerHTML =
-                            '<div class="name">' + escapeHtml(personne.nom) + ' ' + escapeHtml(personne.prenom) + '</div>'
-                            + '<div class="details">'
-                            + '<span>' + escapeHtml(catLabel) + '</span>'
-                            + (personne.classe ? ' — ' + escapeHtml(personne.classe) : '')
-                            + (personne.email ? ' — <i class="bi bi-envelope"></i> ' + escapeHtml(personne.email) : '')
-                            + '</div>';
-
-                        item.addEventListener('click', () => {
-                            personneIdInput.value = personne.id;
-                            searchInput.value = personne.nom + ' ' + personne.prenom;
-                            if (searchBox) {
-                                searchBox.style.display = 'none';
-                            } else {
-                                searchInput.style.display = 'none';
-                            }
-
-                            selectedDiv.innerHTML =
-                                '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
-                                + '<div>'
-                                + '<strong>' + escapeHtml(personne.nom) + ' ' + escapeHtml(personne.prenom) + '</strong> '
-                                + '<span class="ms-2">' + escapeHtml(catLabel) + '</span>'
-                                + (personne.classe ? '<span class="ms-2">' + escapeHtml(personne.classe) + '</span>' : '')
-                                + '</div>'
-                                + '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">'
-                                + '<i class="bi bi-x-lg"></i> Changer'
-                                + '</button>'
-                                + '</div>'
-                                + '<div id="prets-actifs-zone"></div>';
-                            selectedDiv.style.display = 'block';
-                            resultsDiv.style.display = 'none';
-                            majAlerteListeRouge(!!personne.liste_rouge);
-
-                            // Charger les emprunts actifs de cette personne
-                            fetch('/api/personnes/' + personne.id + '/prets-actifs')
-                                .then(r => r.json())
-                                .then(prets => {
-                                    const zone = document.getElementById('prets-actifs-zone');
-                                    if (!zone || !prets.length) return;
-                                    let html = '<div class="alert alert-warning mt-2 mb-0 py-2">'
-                                        + '<i class="bi bi-exclamation-triangle-fill me-2"></i>'
-                                        + '<strong>' + prets.length + ' emprunt(s) en cours pour cette personne :</strong>'
-                                        + '<ul class="mb-0 mt-1 ps-3">';
-                                    prets.forEach(p => {
-                                        const dateStr = p.date_emprunt ? new Date(p.date_emprunt).toLocaleDateString('fr-FR') : '';
-                                        const retourStr = p.date_retour_prevue
-                                            ? ' — retour prévu : ' + new Date(p.date_retour_prevue).toLocaleDateString('fr-FR') : '';
-                                        html += '<li class="small">' + escapeHtml(p.descriptif_objets) + (dateStr ? ' <span class="text-muted">(' + dateStr + retourStr + ')</span>' : '') + '</li>';
-                                    });
-                                    html += '</ul></div>';
-                                    zone.innerHTML = html;
-                                })
-                                .catch(() => {});
-                        });
-
+                            '<div class="name">' + escapeHtml(emprunteur.nom) + '</div>'
+                            + '<div class="details">' + escapeHtml(details) + '</div>';
+                        item.addEventListener('click', () => choisirEmprunteur(emprunteur));
                         resultsDiv.appendChild(item);
                     });
-
                     resultsDiv.style.display = 'block';
                 })
                 .catch(err => {
-                    console.error('Erreur autocomplétion:', err);
+                    if (seq !== rechercheSeq) return;
+                    console.error('Erreur recherche emprunteur:', err);
+                    resultsDiv.innerHTML =
+                        '<div class="autocomplete-item text-danger"><em>'
+                        + 'Recherche impossible (réseau ou serveur indisponible).'
+                        + '</em></div>';
+                    resultsDiv.style.display = 'block';
                 });
         }, 200);
     });
 
-    // Fermer l'autocomplétion en cliquant ailleurs
     document.addEventListener('click', function (e) {
         if (!searchInput.contains(e.target) && !resultsDiv.contains(e.target)) {
             resultsDiv.style.display = 'none';
@@ -154,6 +210,10 @@ function resetPersonne() {
 
     majAlerteListeRouge(false);
     personneIdInput.value = '';
+    const ficheIdInput = document.getElementById('emprunteur_fiche_id');
+    const libreInput = document.getElementById('emprunteur_libre');
+    if (ficheIdInput) ficheIdInput.value = '';
+    if (libreInput) libreInput.value = '';
     searchInput.value = '';
     if (searchBox) {
         searchBox.style.display = 'block';

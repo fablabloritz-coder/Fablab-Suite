@@ -4,7 +4,7 @@
 {% block content %}
 <div class="mb-4">
     <h1 class="page-title"><i class="bi bi-gear"></i> Paramètres</h1>
-    <p class="page-subtitle">Gérer les machines, matériaux, types d'activité, classes, référents et champs personnalisés</p>
+    <p class="page-subtitle">Gérer les machines, matériaux, types d'activité et champs personnalisés ; classes en lecture seule ; consulter les référents et préparateurs liés à l'Annuaire</p>
 </div>
 
 <!-- Tabs -->
@@ -106,7 +106,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-primary" onclick="saveMatrixCell()"><i class="bi bi-check-lg"></i> Enregistrer</button>
+                <button type="button" class="btn btn-primary" onclick="saveMatrixCell(this)"><i class="bi bi-check-lg"></i> Enregistrer</button>
             </div>
         </div>
     </div>
@@ -459,186 +459,95 @@
     </div>
 </div>
 
-<!-- ================ CLASSES ================ -->
+<!-- ================ CLASSES (LECTURE SEULE) ================ -->
 <div class="section-panel" id="section-classes" style="display:none;">
-    <div class="row g-4">
-        <div class="col-lg-4 settings-form-col">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-circle text-primary"></i><strong id="classeFormTitle">Ajouter une classe</strong>
-                </div>
-                <div class="card-body">
-                    <form onsubmit="return saveClasse(event)" id="classeForm">
-                        <input type="hidden" id="editClasseId">
-                        <div class="mb-3">
-                            <label class="form-label">Nom</label>
-                            <input type="text" class="form-control" id="newClassName" placeholder="Ex: BTS CPRP 1" required>
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary flex-fill" id="classeSubmitBtn">
-                                <i class="bi bi-plus-lg"></i> Ajouter
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="resetClasseForm()" style="display:none" id="classeCancelBtn">
-                                Annuler
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <strong><i class="bi bi-mortarboard me-1"></i> Classes (lecture seule)</strong>
+            <span class="badge bg-secondary" id="classeCount">0</span>
         </div>
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <strong><i class="bi bi-mortarboard me-1"></i> Classes</strong>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-secondary" id="classeCount">0</span>
-                        <button class="btn btn-outline-danger btn-sm" onclick="massDeleteSelected('classes')" id="massDeleteClassesBtn" style="display:none">
-                            <i class="bi bi-trash"></i> Supprimer sélection
-                        </button>
-                    </div>
-                </div>
-                <div class="card-body p-0">
-                    <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
-                        <i class="bi bi-search"></i>
-                        <input type="text" class="form-control" placeholder="Rechercher..." onkeyup="filterList('classes',this.value)">
-                        <div class="form-check ms-2" style="white-space:nowrap">
-                            <input type="checkbox" class="form-check-input" id="selectAllClasses" onchange="toggleSelectAll('classes',this.checked)">
-                            <label class="form-check-label small" for="selectAllClasses">Tout</label>
-                        </div>
-                    </div>
-                    <div class="list-group list-group-flush" id="classesList" style="max-height:500px;overflow-y:auto;"></div>
+        <div class="card-body p-0">
+            <div class="alert alert-info d-flex flex-wrap align-items-start gap-2 m-3" role="status">
+                <i class="bi bi-info-circle me-1 mt-1" aria-hidden="true"></i>
+                <div class="small flex-grow-1">
+                    Les classes sont en lecture seule : elles viennent de l'Annuaire FabHome.
+                    Aucune création, modification ni suppression n'est plus proposée depuis FabTrack ;
+                    les classes existantes et l'historique des consommations liées restent conservés.
                 </div>
             </div>
+            <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
+                <i class="bi bi-search"></i>
+                <input type="text" class="form-control" placeholder="Rechercher..." aria-label="Rechercher une classe" onkeyup="filterList('classes',this.value)">
+            </div>
+            <div class="list-group list-group-flush" id="classesList" style="max-height:500px;overflow-y:auto;"></div>
         </div>
     </div>
 </div>
 
 <!-- ================ RÉFÉRENTS ================ -->
 <div class="section-panel" id="section-referents" style="display:none;">
-    <div class="row g-4">
-        <div class="col-lg-4 settings-form-col">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-circle text-primary"></i><strong id="refFormTitle">Ajouter un référent</strong>
-                </div>
-                <div class="card-body">
-                    <form onsubmit="return saveReferent(event)" id="refForm">
-                        <input type="hidden" id="editRefId">
-                        <div class="mb-3">
-                            <label class="form-label">Nom</label>
-                            <input type="text" class="form-control" id="newRefName" placeholder="Ex: M. Dupont" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Catégorie</label>
-                            <select class="form-select" id="newRefCategorie">
-                                <option value="Professeur" selected>👨‍🏫 Professeur</option>
-                                <option value="Agent technique">🔧 Agent technique</option>
-                                <option value="Demande extérieure">🏢 Demande extérieure</option>
-                                <option value="Administration">📋 Administration</option>
-                                <option value="Autre">📌 Autre</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label"><i class="bi bi-image me-1"></i> Image</label>
-                            <input type="file" class="form-control form-control-sm" id="refImageFile" accept="image/*" onchange="previewImg(this,'refImgPreview')">
-                            <img id="refImgPreview" class="mt-2 rounded" style="max-height:60px;display:none;">
-                            <input type="hidden" id="refImagePath">
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary flex-fill" id="refSubmitBtn">
-                                <i class="bi bi-plus-lg"></i> Ajouter
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="resetRefForm()" style="display:none" id="refCancelBtn">
-                                Annuler
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong><i class="bi bi-person-badge me-1"></i> Référents</strong>
+            <span class="badge bg-secondary ms-auto" id="refCount">0</span>
         </div>
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <strong><i class="bi bi-person-badge me-1"></i> Référents</strong>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-secondary" id="refCount">0</span>
-                        <button class="btn btn-outline-danger btn-sm" onclick="massDeleteSelected('referents')" id="massDeleteReferentsBtn" style="display:none">
-                            <i class="bi bi-trash"></i> Supprimer sélection
-                        </button>
+        <div class="card-body p-0">
+            <div class="alert alert-info d-flex flex-wrap align-items-start gap-2 m-3" role="status">
+                <i class="bi bi-info-circle me-1 mt-1" aria-hidden="true"></i>
+                <div class="small flex-grow-1">
+                    Une nouvelle personne s'ajoute d'abord dans l'Annuaire FabHome
+                    {% if annuaire_ajouter_url %}
+                    : <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener" class="alert-link">ajouter une fiche dans l'Annuaire</a>.
+                    {% else %}
+                    . Aucune adresse FabHome n'est configurée pour le moment.
+                    {% endif %}
+                    Les référents existants et leur historique restent consultables ; aucune création, modification ni suppression n'est proposée depuis FabTrack.
+                    Chaque pastille ouvre l'écran de correspondance.
+                    {% if referents_sans_fiche %}
+                    <div class="mt-2">
+                        <a href="/correspondance-annuaire?filtre=sans_fiche" class="btn btn-sm btn-outline-warning" id="lienReferentsSansFiche">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                            Rapprocher les {{ referents_sans_fiche }} référents sans fiche
+                        </a>
                     </div>
-                </div>
-                <div class="card-body p-0">
-                    <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
-                        <i class="bi bi-search"></i>
-                        <input type="text" class="form-control" placeholder="Rechercher..." onkeyup="filterList('referents',this.value)">
-                        <div class="form-check ms-2" style="white-space:nowrap">
-                            <input type="checkbox" class="form-check-input" id="selectAllReferents" onchange="toggleSelectAll('referents',this.checked)">
-                            <label class="form-check-label small" for="selectAllReferents">Tout</label>
-                        </div>
-                    </div>
-                    <div class="list-group list-group-flush" id="referentsList" style="max-height:500px;overflow-y:auto;"></div>
+                    {% endif %}
                 </div>
             </div>
+            <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="text" class="form-control" placeholder="Rechercher..." aria-label="Rechercher un référent" onkeyup="filterList('referents',this.value)">
+            </div>
+            <div class="list-group list-group-flush" id="referentsList" style="max-height:500px;overflow-y:auto;"></div>
         </div>
     </div>
 </div>
 
 <!-- ================ PRÉPARATEURS ================ -->
 <div class="section-panel" id="section-preparateurs" style="display:none;">
-    <div class="row g-4">
-        <div class="col-lg-4 settings-form-col">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-circle text-primary"></i><strong id="prepFormTitle">Ajouter un préparateur</strong>
-                </div>
-                <div class="card-body">
-                    <form onsubmit="return savePreparateur(event)" id="prepForm">
-                        <input type="hidden" id="editPrepId">
-                        <div class="mb-3">
-                            <label class="form-label">Nom</label>
-                            <input type="text" class="form-control" id="newPrepName" placeholder="Ex: Jean Martin" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label"><i class="bi bi-image me-1"></i> Image</label>
-                            <input type="file" class="form-control form-control-sm" id="prepImageFile" accept="image/*" onchange="previewImg(this,'prepImgPreview')">
-                            <img id="prepImgPreview" class="mt-2 rounded" style="max-height:60px;display:none;">
-                            <input type="hidden" id="prepImagePath">
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary flex-fill" id="prepSubmitBtn">
-                                <i class="bi bi-plus-lg"></i> Ajouter
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="resetPrepForm()" style="display:none" id="prepCancelBtn">
-                                Annuler
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong><i class="bi bi-people me-1"></i> Préparateurs</strong>
+            <span class="badge bg-secondary ms-auto" id="prepCount">0</span>
         </div>
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <strong><i class="bi bi-people me-1"></i> Préparateurs</strong>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-secondary" id="prepCount">0</span>
-                        <button class="btn btn-outline-danger btn-sm" onclick="massDeleteSelected('preparateurs')" id="massDeletePreparateursBtn" style="display:none">
-                            <i class="bi bi-trash"></i> Supprimer sélection
-                        </button>
-                    </div>
-                </div>
-                <div class="card-body p-0">
-                    <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
-                        <i class="bi bi-search"></i>
-                        <input type="text" class="form-control" placeholder="Rechercher..." onkeyup="filterList('preparateurs',this.value)">
-                        <div class="form-check ms-2" style="white-space:nowrap">
-                            <input type="checkbox" class="form-check-input" id="selectAllPreparateurs" onchange="toggleSelectAll('preparateurs',this.checked)">
-                            <label class="form-check-label small" for="selectAllPreparateurs">Tout</label>
-                        </div>
-                    </div>
-                    <div class="list-group list-group-flush" id="preparateursList"></div>
+        <div class="card-body p-0">
+            <div class="alert alert-info d-flex flex-wrap align-items-start gap-2 m-3" role="status">
+                <i class="bi bi-info-circle me-1 mt-1" aria-hidden="true"></i>
+                <div class="small flex-grow-1">
+                    Une nouvelle personne s'ajoute d'abord dans l'Annuaire FabHome
+                    {% if annuaire_ajouter_url %}
+                    : <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener" class="alert-link">ajouter une fiche dans l'Annuaire</a>.
+                    {% else %}
+                    . Aucune adresse FabHome n'est configurée pour le moment.
+                    {% endif %}
+                    Les préparateurs existants et leur historique restent consultables ; aucune création, modification ni suppression n'est proposée depuis FabTrack.
+                    Chaque pastille ouvre l'écran de correspondance.
                 </div>
             </div>
+            <div class="p-3 border-bottom search-box d-flex gap-2 align-items-center">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="text" class="form-control" placeholder="Rechercher..." aria-label="Rechercher un préparateur" onkeyup="filterList('preparateurs',this.value)">
+            </div>
+            <div class="list-group list-group-flush" id="preparateursList" style="max-height:500px;overflow-y:auto;"></div>
         </div>
     </div>
 </div>
@@ -940,7 +849,7 @@
                         </div>
                     </div>
                     <div class="d-flex gap-2 mt-3">
-                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolYear()">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolYear(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer la période
                         </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resetSchoolYear()">
@@ -1148,7 +1057,7 @@ const REF_CATEGORIES = {
     'Administration':'📋','Autre':'📌'
 };
 const STATUT_LABELS = {disponible:'✅ Disponible',en_reparation:'🔧 En réparation',hors_service:'❌ Hors service'};
-let selectedIds = { machines:new Set(), materiaux:new Set(), classes:new Set(), referents:new Set(), types_activite:new Set(), preparateurs:new Set() };
+let selectedIds = { machines:new Set(), materiaux:new Set(), types_activite:new Set() };
 let pendingDelete = null;
 let customFields = [];
 let matrixCellEdit = { machineId: null, typeId: null };
@@ -1172,14 +1081,16 @@ function onReferenceDataLoaded() {
     loadImageLibrary();
     initPersonnalisation();
     initFablabInfo();
-    // Handle hash navigation (e.g. from navbar icon)
-    if (window.location.hash === '#personnalisation') {
-        const btn = document.querySelector('[onclick*="personnalisation"]');
-        if (btn) showSection('personnalisation', btn);
-    }
-    if (window.location.hash === '#fablab') {
-        const btn = document.querySelector('[onclick*="fablab_info"]');
-        if (btn) showSection('fablab_info', btn);
+    // Handle hash navigation (e.g. from navbar icon or /export)
+    const hashSections = {
+        '#personnalisation': 'personnalisation',
+        '#fablab': 'fablab_info',
+        '#donnees_test': 'donnees_test',
+    };
+    const section = hashSections[window.location.hash];
+    if (section) {
+        const btn = document.querySelector(`[onclick*="${section}"]`);
+        if (btn) showSection(section, btn);
     }
 }
 
@@ -1310,7 +1221,17 @@ function openMatrixCellEditor(machineId, typeId) {
     modal.show();
 }
 
-async function saveMatrixCell() {
+async function saveMatrixCell(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveMatrixCellInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveMatrixCellInner() {
     const machine_id = matrixCellEdit.machineId;
     const type_id = matrixCellEdit.typeId;
     const compatible = document.getElementById('matrixCellCompatible').checked;
@@ -1473,6 +1394,11 @@ function selectImageFromLibrary(path) {
 
 async function uploadImageToLibrary(e) {
     e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e), () => uploadImageToLibraryInner(e));
+}
+
+async function uploadImageToLibraryInner(e) {
+    e.preventDefault();
     const fileInput = document.getElementById('libImageFile');
     if (!fileInput.files || !fileInput.files[0]) return false;
 
@@ -1561,7 +1487,28 @@ function renderTypesActivite() {
     }).join('');
 }
 
+function boutonSoumission(e, fallbackId) {
+    return (e && e.submitter)
+        || (fallbackId ? document.getElementById(fallbackId) : null)
+        || (e && e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null);
+}
+
+async function avecBoutonOccupe(btn, action) {
+    if (btn && btn.disabled) return false;
+    if (btn) btn.disabled = true;
+    try {
+        return await action();
+    } finally {
+        if (btn && document.body.contains(btn)) btn.disabled = false;
+    }
+}
+
 async function saveTypeActivite(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'typeSubmitBtn'), () => saveTypeActiviteInner(e));
+}
+
+async function saveTypeActiviteInner(e) {
     e.preventDefault();
     const id = document.getElementById('editTypeId').value;
     let imgPath = document.getElementById('typeImagePath').value;
@@ -1669,6 +1616,11 @@ function renderMachines() {
 }
 
 async function saveMachine(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'machineSubmitBtn'), () => saveMachineInner(e));
+}
+
+async function saveMachineInner(e) {
     e.preventDefault();
     const id = document.getElementById('editMachineId').value;
     let imgPath = document.getElementById('machineImagePath').value;
@@ -1804,6 +1756,11 @@ function renderMateriaux() {
 
 async function saveMateriau(e) {
     e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e, 'matSubmitBtn'), () => saveMateriauInner(e));
+}
+
+async function saveMateriauInner(e) {
+    e.preventDefault();
     const id = document.getElementById('editMatId').value;
     let imgPath = document.getElementById('matImagePath').value;
     const fileInput = document.getElementById('matImageFile');
@@ -1859,178 +1816,67 @@ function resetMatForm() {
     document.getElementById('matCancelBtn').style.display = 'none';
 }
 
-// ========== CLASSES ==========
+// ========== CLASSES (LECTURE SEULE) ==========
 function renderClasses() {
     const list = document.getElementById('classesList');
     document.getElementById('classeCount').textContent = REF_DATA.classes.length;
-    selectedIds.classes.clear(); updateMassDeleteBtn('classes');
     if (!REF_DATA.classes.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-mortarboard"></i><p>Aucune classe</p></div>'; return; }
     list.innerHTML = REF_DATA.classes.map(c => `
         <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-search="${toSearchText(c.nom)}">
-            <div class="d-flex align-items-center gap-2">
-                <input type="checkbox" class="form-check-input" data-entity="classes" data-id="${c.id}" onchange="onCheckboxChange('classes',${c.id},this.checked)">
-                <span><i class="bi bi-mortarboard me-1 text-muted"></i> ${c.nom}</span>
-            </div>
-            <div class="d-flex gap-1">
-                <button class="btn btn-outline-primary btn-sm" onclick="editClasse(${c.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-outline-danger btn-sm" onclick="safeDelete('classes',${c.id},'${esc(c.nom)}')"><i class="bi bi-trash"></i></button>
-            </div>
+            <span><i class="bi bi-mortarboard me-1 text-muted"></i> ${esc(c.nom)}</span>
         </div>`).join('');
 }
 
-async function saveClasse(e) {
-    e.preventDefault();
-    const id = document.getElementById('editClasseId').value;
-    const body = { nom: document.getElementById('newClassName').value.trim() };
-    if (!body.nom) return false;
-    let res;
-    if (id) { res = await fetch(`/api/classes/${id}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
-    else { res = await postJSON('/api/classes', body); }
-    if (res.success) { showToast(id ? `Classe "${body.nom}" modifiée` : `Classe "${body.nom}" ajoutée`); resetClasseForm(); await reloadRef(); }
-    else showToast('Erreur: '+(res.error||''),'error');
-    return false;
-}
-
-function editClasse(id) {
-    const c = REF_DATA.classes.find(x=>x.id===id);
-    if (!c) return;
-    document.getElementById('editClasseId').value = c.id;
-    document.getElementById('newClassName').value = c.nom;
-    document.getElementById('classeFormTitle').textContent = 'Modifier la classe';
-    document.getElementById('classeSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
-    document.getElementById('classeCancelBtn').style.display = '';
-    document.getElementById('newClassName').focus();
-}
-
-function resetClasseForm() {
-    document.getElementById('editClasseId').value = ''; document.getElementById('classeForm').reset();
-    document.getElementById('classeFormTitle').textContent = 'Ajouter une classe';
-    document.getElementById('classeSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
-    document.getElementById('classeCancelBtn').style.display = 'none';
-}
-
 // ========== RÉFÉRENTS ==========
+function pastilleRattachement(item) {
+    const r = item && item.rattachement;
+    if (!r) return '';
+    const etats = ['relie', 'a_confirmer', 'sans_fiche', 'ignore', 'technique', 'ambigu'];
+    const etat = etats.includes(r.etat) ? r.etat : 'sans_fiche';
+    const inactif = item.actif === 0 ? ' fs-rattachement--inactif' : '';
+    const url = r.url || r.url_correspondance || '/correspondance-annuaire';
+    const regle = r.regle_nom || '';
+    const titre = (r.titre || r.detail || '') + (regle ? ' — Règle : ' + regle : '');
+    const libelle = r.libelle || 'Sans fiche';
+    return `<a class="fs-rattachement fs-rattachement--${etat}${inactif}" href="${esc(url)}" title="${esc(titre)}" aria-label="${esc(libelle + ' : ' + titre)}" data-etat="${esc(etat)}"${regle ? ` data-regle="${esc(regle)}"` : ''}><span aria-hidden="true">${esc(r.emoji || '❌')}</span><span class="fs-rattachement-texte">${esc(libelle)}</span>${regle ? `<span class="fs-rattachement-regle" aria-hidden="true" title="Classé par la règle : ${esc(regle)}">⚖️</span>` : ''}</a>`;
+}
+
 function renderReferents() {
     const list = document.getElementById('referentsList');
     document.getElementById('refCount').textContent = REF_DATA.referents.length;
-    selectedIds.referents.clear(); updateMassDeleteBtn('referents');
-    if (!REF_DATA.referents.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-person-badge"></i><p>Aucun référent</p></div>'; return; }
+    if (!REF_DATA.referents.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-person-badge"></i><p>Aucun référent enregistré</p></div>'; return; }
     list.innerHTML = REF_DATA.referents.map(r => {
-        const imgHtml = r.image_path ? `<img src="${r.image_path}" class="rounded-circle me-1 entity-img-prep">` : '';
+        const imgHtml = r.image_path ? `<img src="${esc(r.image_path)}" class="rounded-circle me-1 entity-img-prep">` : '';
+        const nomAffiche = r.nom_annuaire || r.nom || '';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-search="${toSearchText(r.nom, r.categorie)}">
-            <div class="d-flex align-items-center gap-2">
-                <input type="checkbox" class="form-check-input" data-entity="referents" data-id="${r.id}" onchange="onCheckboxChange('referents',${r.id},this.checked)">
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-2" data-search="${esc(toSearchText(r.nom, r.categorie))}">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                 ${imgHtml}<span>${REF_CATEGORIES[r.categorie]||'📌'}</span>
-                <div><strong>${r.nom}</strong><br><small class="text-muted">${r.categorie||'—'}</small></div>
+                <div><strong>${esc(nomAffiche)}</strong><br><small class="text-muted">${esc(r.categorie||'—')}</small></div>
             </div>
-            <div class="d-flex gap-1">
-                <button class="btn btn-outline-primary btn-sm" onclick="editReferent(${r.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-outline-danger btn-sm" onclick="safeDelete('referents',${r.id},'${esc(r.nom)}')"><i class="bi bi-trash"></i></button>
-            </div>
+            <div>${pastilleRattachement(r)}</div>
         </div>`;
     }).join('');
-}
-
-async function saveReferent(e) {
-    e.preventDefault();
-    const id = document.getElementById('editRefId').value;
-    let imgPath = document.getElementById('refImagePath').value;
-    const fileInput = document.getElementById('refImageFile');
-    if (fileInput.files.length) imgPath = await uploadImage(fileInput, 'referents', id || '0');
-    const body = {nom: document.getElementById('newRefName').value.trim(), categorie: document.getElementById('newRefCategorie').value, image_path: imgPath};
-    if (!body.nom) return false;
-    let res;
-    if (id) { res = await fetch(`/api/referents/${id}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
-    else { res = await postJSON('/api/referents', body); }
-    if (res.success) { showToast(id ? `Référent "${body.nom}" modifié` : `Référent "${body.nom}" ajouté`); resetRefForm(); await reloadRef(); }
-    else showToast('Erreur: '+(res.error||''),'error');
-    return false;
-}
-
-function editReferent(id) {
-    const r = REF_DATA.referents.find(x=>x.id===id);
-    if (!r) return;
-    document.getElementById('editRefId').value = r.id;
-    document.getElementById('newRefName').value = r.nom;
-    document.getElementById('newRefCategorie').value = r.categorie || 'Professeur';
-    document.getElementById('refImagePath').value = r.image_path || '';
-    const preview = document.getElementById('refImgPreview');
-    if (r.image_path) { preview.src = r.image_path; preview.style.display = ''; } else { preview.style.display = 'none'; }
-    document.getElementById('refFormTitle').textContent = 'Modifier le référent';
-    document.getElementById('refSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
-    document.getElementById('refCancelBtn').style.display = '';
-    document.getElementById('newRefName').focus();
-}
-
-function resetRefForm() {
-    document.getElementById('editRefId').value = ''; document.getElementById('refForm').reset();
-    document.getElementById('refImagePath').value = ''; document.getElementById('refImgPreview').style.display = 'none';
-    document.getElementById('refFormTitle').textContent = 'Ajouter un référent';
-    document.getElementById('refSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
-    document.getElementById('refCancelBtn').style.display = 'none';
 }
 
 // ========== PRÉPARATEURS ==========
 function renderPreparateurs() {
     const list = document.getElementById('preparateursList');
     document.getElementById('prepCount').textContent = REF_DATA.preparateurs.length;
-    selectedIds.preparateurs.clear(); updateMassDeleteBtn('preparateurs');
-    if (!REF_DATA.preparateurs.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-people"></i><p>Aucun préparateur</p></div>'; return; }
+    if (!REF_DATA.preparateurs.length) { list.innerHTML='<div class="empty-state"><i class="bi bi-people"></i><p>Aucun préparateur enregistré</p></div>'; return; }
     list.innerHTML = REF_DATA.preparateurs.map(p => {
         const prepVisual = p.image_path
-            ? `<img src="${p.image_path}" class="rounded-circle me-2 entity-img-prep">`
+            ? `<img src="${esc(p.image_path)}" class="rounded-circle me-2 entity-img-prep">`
             : '<i class="bi bi-person-circle me-2 text-primary"></i>';
+        const nomAffiche = p.nom_annuaire || p.nom || '';
         return `
-        <div class="list-group-item d-flex justify-content-between align-items-center py-3" data-search="${toSearchText(p.nom)}">
-            <div class="d-flex align-items-center">
-                <input type="checkbox" class="form-check-input me-2" data-entity="preparateurs" data-id="${p.id}" onchange="onCheckboxChange('preparateurs',${p.id},this.checked)">
-                ${prepVisual}<strong>${p.nom}</strong>
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3" data-search="${esc(toSearchText(p.nom))}">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                ${prepVisual}<strong>${esc(nomAffiche)}</strong>
             </div>
-            <div class="d-flex gap-1">
-                <button class="btn btn-outline-primary btn-sm" onclick="editPreparateur(${p.id})" title="Modifier"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-outline-danger btn-sm" onclick="safeDelete('preparateurs',${p.id},'${esc(p.nom)}')"><i class="bi bi-trash"></i></button>
-            </div>
+            <div>${pastilleRattachement(p)}</div>
         </div>`;
     }).join('');
-}
-
-async function savePreparateur(e) {
-    e.preventDefault();
-    const id = document.getElementById('editPrepId').value;
-    let imgPath = document.getElementById('prepImagePath').value;
-    const fileInput = document.getElementById('prepImageFile');
-    if (fileInput.files.length) imgPath = await uploadImage(fileInput, 'preparateurs', id || '0');
-    const body = { nom: document.getElementById('newPrepName').value.trim(), image_path: imgPath };
-    if (!body.nom) return false;
-    let res;
-    if (id) { res = await fetch(`/api/preparateurs/${id}`, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
-    else { res = await postJSON('/api/preparateurs', body); }
-    if (res.success) { showToast(id ? `Préparateur "${body.nom}" modifié` : `Préparateur "${body.nom}" ajouté`); resetPrepForm(); await reloadRef(); }
-    else showToast('Erreur: '+(res.error||''),'error');
-    return false;
-}
-
-function editPreparateur(id) {
-    const p = REF_DATA.preparateurs.find(x=>x.id===id);
-    if (!p) return;
-    document.getElementById('editPrepId').value = p.id;
-    document.getElementById('newPrepName').value = p.nom;
-    document.getElementById('prepImagePath').value = p.image_path || '';
-    const preview = document.getElementById('prepImgPreview');
-    if (p.image_path) { preview.src = p.image_path; preview.style.display = ''; } else { preview.style.display = 'none'; }
-    document.getElementById('prepFormTitle').textContent = 'Modifier le préparateur';
-    document.getElementById('prepSubmitBtn').innerHTML = '<i class="bi bi-check-lg"></i> Enregistrer';
-    document.getElementById('prepCancelBtn').style.display = '';
-    document.getElementById('newPrepName').focus();
-}
-
-function resetPrepForm() {
-    document.getElementById('editPrepId').value = ''; document.getElementById('prepForm').reset();
-    document.getElementById('prepImagePath').value = ''; document.getElementById('prepImgPreview').style.display = 'none';
-    document.getElementById('prepFormTitle').textContent = 'Ajouter un préparateur';
-    document.getElementById('prepSubmitBtn').innerHTML = '<i class="bi bi-plus-lg"></i> Ajouter';
-    document.getElementById('prepCancelBtn').style.display = 'none';
 }
 
 // ========== CHAMPS PERSONNALISÉS ==========
@@ -2064,6 +1910,11 @@ function renderCustomFields() {
 }
 
 async function addCustomField(e) {
+    e.preventDefault();
+    return avecBoutonOccupe(boutonSoumission(e), () => addCustomFieldInner(e));
+}
+
+async function addCustomFieldInner(e) {
     e.preventDefault();
     const body = {
         entity_type: document.getElementById('cfEntityType').value,
@@ -2150,7 +2001,7 @@ function onCheckboxChange(entity, id, checked) {
 }
 
 function toggleSelectAll(entity, checked) {
-    const listMap = {machines:'machinesList',materiaux:'materiauxList',classes:'classesList',referents:'referentsList',types_activite:'typesActiviteList',preparateurs:'preparateursList'};
+    const listMap = {machines:'machinesList',materiaux:'materiauxList',types_activite:'typesActiviteList'};
     document.querySelectorAll(`#${listMap[entity]} input[type="checkbox"]`).forEach(cb => {
         cb.checked = checked;
         const id = parseInt(cb.dataset.id);
@@ -2161,7 +2012,7 @@ function toggleSelectAll(entity, checked) {
 }
 
 function updateMassDeleteBtn(entity) {
-    const nameMap = {machines:'Machines',materiaux:'Materiaux',classes:'Classes',referents:'Referents',types_activite:'Types_activite',preparateurs:'Preparateurs'};
+    const nameMap = {machines:'Machines',materiaux:'Materiaux',types_activite:'Types_activite'};
     const btn = document.getElementById(`massDelete${nameMap[entity]}Btn`);
     if (btn) {
         const n = selectedIds[entity].size;
@@ -2447,7 +2298,17 @@ function applySchoolYearForm(data) {
         : `Valeurs par défaut : année scolaire ${data.label} (1er septembre → 31 août).`;
 }
 
-async function saveSchoolYear() {
+async function saveSchoolYear(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveSchoolYearInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveSchoolYearInner() {
     const debut = document.getElementById('schoolYearDebut').value;
     const fin = document.getElementById('schoolYearFin').value;
     if ((debut && !fin) || (!debut && fin)) {
@@ -2497,6 +2358,7 @@ async function resetSchoolYear() {
 
 async function generateDemoData() {
     const btn = document.querySelector('button[onclick="generateDemoData()"]');
+    if (btn.disabled) return;
     const resultDiv = document.getElementById('demoGenerationResult');
     
     // Désactiver le bouton et afficher un spinner

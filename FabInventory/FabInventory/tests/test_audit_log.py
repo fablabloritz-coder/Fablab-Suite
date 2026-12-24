@@ -222,7 +222,8 @@ class AuditLogTests(unittest.TestCase):
         with app.app_context():
             db = get_db()
             db.execute(
-                "UPDATE admin_users SET password_hash = ? WHERE id = 1",
+                "INSERT INTO admin_users (id, username, password_hash, role, is_active) "
+                "VALUES (1, 'admin', ?, 'admin', 1)",
                 (generate_password_hash("ancien-mot-de-passe"),),
             )
             db.commit()

@@ -28,13 +28,11 @@ CSS = ROOT / "web" / "css" / "app.css"
 DRIVER = ROOT / "tests" / "js" / "simple_mode_check.js"
 NODE = shutil.which("node")
 
-VUES = ("sante", "installation", "sauvegardes", "alertes", "nettoyage", "beta", "journal")
+VUES = ("sante", "installation", "connexion", "sauvegardes", "alertes", "entretien", "journal")
 ACTIONS_GARDEES = (
     "action_update",
     "action_backup",
     "action_install",
-    "action_install_beta",
-    "action_back_to_stable",
     "action_restart",
     "action_cleanup_safe",
     "action_restore",

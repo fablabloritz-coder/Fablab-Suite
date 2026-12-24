@@ -1,0 +1,953 @@
+{% extends "base.html" %}
+{% block title %}Correspondance Annuaire{% endblock %}
+
+{% block content %}
+<style>
+.corr-carte { border-radius: 14px; }
+.corr-carte .stat-card { padding: 1.1rem 0.75rem; height: 100%; }
+.corr-carte .stat-card .number { font-size: 2rem; }
+.corr-nombre { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+.corr-ligne-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.corr-candidat { border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 10px; padding: .45rem .6rem; margin-bottom: .4rem; background: var(--bs-body-bg, transparent); }
+.corr-candidat .fw-semibold { line-height: 1.25; }
+.corr-table td { vertical-align: middle; }
+.corr-table th { white-space: nowrap; }
+.corr-filtre.active { background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; }
+.corr-badge-ambigu { background: #b45309; color: #fff; }
+.corr-badge-rattacher { background: #fde68a; color: #5b3a00; }
+.corr-nom-local { font-size: .8rem; color: var(--bs-secondary-color, #6c757d); }
+.corr-regle-tri { line-height: 1.25; }
+.fs-rattachement-regle { margin-left: .25rem; font-size: .82em; opacity: .85; }
+.corr-toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.corr-toolbar .form-control { min-height: 38px; max-width: 320px; }
+.corr-table code { font-size: .82em; }
+.corr-lot-bar { background: rgba(25, 135, 84, .08); border: 1px solid rgba(25, 135, 84, .28); border-radius: 10px; padding: .5rem .65rem; margin-top: .6rem; }
+[data-bs-theme="dark"] .corr-lot-bar { background: rgba(25, 135, 84, .16); border-color: rgba(25, 135, 84, .45); }
+[data-bs-theme="dark"] .corr-badge-rattacher { background: #4a3410; color: #fcd34d; }
+[data-bs-theme="dark"] .corr-candidat { border-color: #374151; background: #111827; }
+</style>
+
+<div id="corrApp">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+        <div>
+            <h1 class="page-title mb-1"><i class="bi bi-diagram-3 text-primary me-2"></i>Correspondance Annuaire</h1>
+            <p class="text-muted mb-0">Rapprochement des personnes PretGo vers l'Annuaire FabHome. PretGo propose, vous confirmez.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('personnes.personnes') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Personnes
+            </a>
+        </div>
+    </div>
+
+    <div class="alert alert-primary d-flex align-items-start mb-3">
+        <i class="bi bi-shield-check fs-5 me-2 mt-1"></i>
+        <div>
+            PretGo garde ses personnes et sa base. Les liens confirmés sont enregistrés dans un
+            fichier local PretGo ; <strong>rien n'est écrit dans la base de l'Annuaire</strong> et aucune
+            fiche n'est créée automatiquement. En cas de divergence, la fiche de l'Annuaire fait foi :
+            l'ancien nom local reste conservé et visible.
+        </div>
+    </div>
+
+    <div id="corrMessage" class="alert d-none" role="alert"></div>
+    <div id="corrAlerteSansFiche" class="alert alert-warning d-none" role="status"></div>
+    <div id="corrInfoActifsSansFiche" class="alert alert-info d-none" role="status">
+        👤 <strong>Personnes actives sans fiche Annuaire</strong> : aucune fiche n'est créée automatiquement
+        et aucune personne n'est archivée automatiquement. Choisissez une fiche existante pour la rattacher,
+        ou « Laisser tel quel » : un administrateur tranche.
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6 col-lg">
+            <div class="stat-card bg-primary bg-opacity-10 corr-carte">
+                <div class="number text-primary" id="corrTotal">—</div>
+                <div class="label">👥 Personnes PretGo</div>
+                <div class="small text-muted mt-1" id="corrTotalDetail">—</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg">
+            <div class="stat-card bg-success bg-opacity-10 corr-carte">
+                <div class="number text-success" id="corrReliees">—</div>
+                <div class="label">🟢 Reliées</div>
+                <div class="small text-muted mt-1" id="corrRelieesDetail">—</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg">
+            <div class="stat-card bg-warning bg-opacity-10 corr-carte">
+                <div class="number text-warning" id="corrAConfirmer">—</div>
+                <div class="label">🟡 À confirmer</div>
+                <div class="small text-muted mt-1" id="corrAConfirmerDetail">—</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg">
+            <div class="stat-card bg-danger bg-opacity-10 corr-carte">
+                <div class="number text-danger" id="corrAmbigues">—</div>
+                <div class="label">🟠 Ambiguës</div>
+                <div class="small text-muted mt-1" id="corrAmbiguesDetail">—</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg">
+            <div class="stat-card bg-secondary bg-opacity-10 corr-carte">
+                <div class="number text-secondary" id="corrSansFiche">—</div>
+                <div class="label">⚪ Sans fiche</div>
+                <div class="small text-muted mt-1" id="corrSansFicheDetail">—</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm corr-carte mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-6">
+                    <div class="fw-semibold mb-1"><i class="bi bi-database me-1"></i>Liste de l'Annuaire chargée dans PretGo</div>
+                    <div class="small text-muted" id="corrSnapshotInfo">Chargement…</div>
+                    <div class="small text-muted mt-1">
+                        PretGo lit l'Annuaire directement sur FabHome (API de la Suite) : aucun fichier
+                        à télécharger. En secours seulement, vous pouvez charger un fichier JSON ou CSV.
+                        Aucune saisie manuelle de noms n'est demandée.
+                    </div>
+                    <div class="small text-muted mt-1" id="corrStockageInfo"></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
+                        <button type="button" class="btn btn-primary btn-sm" id="corrMettreAJour">
+                            <i class="bi bi-cloud-arrow-down me-1"></i>Mettre à jour depuis l'Annuaire
+                        </button>
+                        <label class="btn btn-outline-secondary btn-sm mb-0" for="corrFichier"
+                               title="Secours seulement : fichier JSON /api/annuaire/humains ou export.">
+                            <i class="bi bi-upload me-1"></i>Fichier de secours (JSON/CSV)
+                        </label>
+                        <input type="file" id="corrFichier" accept=".json,.csv,application/json,text/csv" class="d-none">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="corrRafraichir">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Rafraîchir
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="corrReinitialiser"
+                                title="Efface les liens et décisions locales PretGo ; ne touche ni à la base PretGo ni à l'Annuaire.">
+                            <i class="bi bi-eraser me-1"></i>Réinitialiser les liens locaux
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm corr-carte">
+        <div class="card-header bg-transparent">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="fw-semibold"><i class="bi bi-people me-1"></i>Personnes PretGo et fiches Annuaire</div>
+                <div class="btn-group btn-group-sm ms-auto flex-wrap" role="group" aria-label="Filtrer les personnes">
+                    <button type="button" class="btn btn-outline-secondary corr-filtre active" data-filtre="toutes">Toutes (<span id="corrTabToutes">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="actifs_sans_fiche">👤 Actifs sans fiche (<span id="corrTabActifsSansFiche">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="a_confirmer">🟡 À confirmer (<span id="corrTabAConfirmer">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ambigu">🟠 Ambiguës (<span id="corrTabAmbigues">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="sans_fiche">⚪ Sans fiche (<span id="corrTabSansFiche">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="relie">🟢 Reliées (<span id="corrTabReliees">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ignore">⏭️ Ignorés (<span id="corrTabIgnores">0</span>)</button>
+                    <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="technique">🧪 Techniques / tests (<span id="corrTabTechniques">0</span>)</button>
+                </div>
+            </div>
+            <div class="corr-toolbar">
+                <input type="search" id="corrRecherche" class="form-control form-control-sm"
+                       placeholder="🔎 Rechercher un nom ou h-XXXX"
+                       aria-label="Rechercher une personne ou une fiche">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="corrActifsSeulement" {{ 'checked' if actifs_seulement else '' }}>
+                    <label class="form-check-label small" for="corrActifsSeulement">👤 Comptes actifs seulement (<span id="corrActifsNb">0</span>)</label>
+                </div>
+                <span class="small text-muted" id="corrAffichageInfo"></span>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis d-none" id="corrSelectionInfo"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="corrVoirTout">Effacer la sélection</button>
+            </div>
+            <div class="corr-lot-bar d-none" id="corrLotBar">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small" id="corrLotInfo"></span>
+                    <button type="button" class="btn btn-sm btn-primary ms-auto" id="corrConfirmerSurs"
+                            title="Confirme d'un coup les propositions non ambiguës : une seule fiche (active ou archivée) correspond au nom et au prénom.">
+                        <i class="bi bi-check2-all me-1"></i>✅ Confirmer les liens sûrs (<span id="corrSursNb">0</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover corr-table mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width: 190px">👤 Personne PretGo</th>
+                        <th style="min-width: 135px">État</th>
+                        <th style="min-width: 170px">Motif</th>
+                        <th style="min-width: 320px">🏛️ Fiche Annuaire et décision</th>
+                    </tr>
+                </thead>
+                <tbody id="corrCorps">
+                    <tr><td colspan="4" class="text-center text-muted py-4">Chargement…</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-transparent d-flex flex-wrap align-items-center gap-2">
+            <span class="small text-muted" id="corrPiedInfo"></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto d-none" id="corrPlus">
+                <i class="bi bi-chevron-down me-1"></i>Afficher plus
+            </button>
+        </div>
+    </div>
+
+    <div class="modal fade" id="corrModalConfirmerSurs" tabindex="-1"
+         aria-labelledby="corrModalConfirmerSursTitre" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="corrModalConfirmerSursTitre">✅ Confirmer les liens sûrs</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body" id="corrModalConfirmerSursCorps"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="button" class="btn btn-primary" id="corrModalConfirmerSursValider">
+                        <i class="bi bi-check2-all me-1"></i><span id="corrModalConfirmerSursLibelle">Confirmer</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm corr-carte mt-3">
+        <div class="card-body py-2">
+            <details id="corrHistoDetails">
+                <summary class="small fw-semibold">
+                    <i class="bi bi-clock-history me-1"></i>Historique des décisions locales (<span id="corrHistoNb">0</span>)
+                </summary>
+                <div class="small text-muted mt-2" id="corrHistoVide">Aucune décision enregistrée pour le moment.</div>
+                <ul class="small mb-0 mt-2 corr-historique" id="corrHistorique"></ul>
+            </details>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    'use strict';
+    var API = '/api/correspondance-annuaire';
+    var LIMITE_PAS = 150;
+    var etat = null;
+    var filtre = 'toutes';
+    var recherche = '';
+    var actifsSeulement = {{ 'true' if actifs_seulement else 'false' }};
+    var personneSelectionnee = '';
+    var limite = LIMITE_PAS;
+
+    function $(id) { return document.getElementById(id); }
+    function echapper(valeur) {
+        if (valeur === null || valeur === undefined) return '';
+        return String(valeur)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+    function normaliserRecherche(texte) {
+        try {
+            return String(texte || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        } catch (e) {
+            return String(texte || '').toLowerCase();
+        }
+    }
+    function message(texte, type) {
+        var box = $('corrMessage');
+        if (!texte) { box.className = 'alert d-none'; box.textContent = ''; return; }
+        box.className = 'alert alert-' + (type || 'warning');
+        box.textContent = texte;
+    }
+    async function api(chemin, options) {
+        var opts = Object.assign({}, options || {});
+        var headers = new Headers(opts.headers || {});
+        if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+        if (opts.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+        opts.headers = headers;
+        opts.credentials = 'same-origin';
+        var reponse;
+        try {
+            reponse = await fetch(API + chemin, opts);
+        } catch (e) {
+            throw new Error('Réseau indisponible.');
+        }
+        var data = null;
+        try { data = await reponse.json(); } catch (e) { data = null; }
+        if (reponse.status === 401) {
+            throw new Error('Session administrateur expirée. Reconnectez-vous.');
+        }
+        if (!reponse.ok || !data || !data.success) {
+            if (data && data.code === 'access_password_required') {
+                throw new Error('Confirmation du mot de passe administrateur requise ou annulée.');
+            }
+            throw new Error((data && (data.error || data.message)) || ('Erreur HTTP ' + reponse.status));
+        }
+        return data.data;
+    }
+
+    function badgeStatut(entree) {
+        if (entree.statut === 'ignore') {
+            return '<span class="badge rounded-pill bg-secondary">⏭️ Ignoré</span>';
+        }
+        if (entree.statut === 'technique') {
+            return '<span class="badge rounded-pill bg-info text-dark">🧪 Classé à part</span>';
+        }
+        if (entree.copie_secondaire) {
+            return '<span class="badge rounded-pill bg-info text-dark">👥 Copie secondaire</span>';
+        }
+        if (entree.a_rattacher_regle) {
+            return '<span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span>';
+        }
+        if (entree.statut === 'relie') {
+            return '<span class="badge rounded-pill bg-success">🟢 Reliée</span>';
+        }
+        if (entree.statut === 'a_confirmer') {
+            return '<span class="badge rounded-pill bg-warning text-dark">🟡 À confirmer</span>';
+        }
+        if (entree.statut === 'ambigu') {
+            return '<span class="badge rounded-pill corr-badge-ambigu">🟠 Ambiguë</span>';
+        }
+        if (entree.laisse_tel_quel) {
+            return '<span class="badge rounded-pill bg-light text-dark">⚪ Laissée telle quelle</span>';
+        }
+        return '<span class="badge rounded-pill bg-light text-dark">⚪ Sans fiche</span>';
+    }
+
+    function badgesDivergence(fiche) {
+        if (!fiche) return '';
+        var html = '';
+        if (fiche.nom_divergent) {
+            html += '<span class="badge corr-badge-rattacher me-1">⚠️ Nom différent</span>';
+        }
+        if (fiche.compatible_categorie === false) {
+            html += '<span class="badge corr-badge-rattacher me-1">⚠️ Catégorie différente</span>';
+        }
+        if (fiche.date_divergente) {
+            html += '<span class="badge corr-badge-rattacher me-1">⚠️ Date différente</span>';
+        }
+        return html;
+    }
+
+    function blocFiche(fiche, boutons) {
+        if (!fiche) return '';
+        var badgeArchive = fiche.est_archive
+            ? ' <span class="badge bg-secondary ms-1">archivée</span>'
+            : '';
+        return '<div class="corr-candidat">' +
+            '<div class="fw-semibold">🏛️ ' + echapper(fiche.nom_complet || '—') +
+            ' <code class="ms-1">' + echapper(fiche.id) + '</code>' + badgeArchive + '</div>' +
+            '<div class="small text-muted">' + echapper(fiche.libelle || '') + '</div>' +
+            (badgesDivergence(fiche) ? '<div class="mt-1">' + badgesDivergence(fiche) + '</div>' : '') +
+            (boutons ? '<div class="corr-ligne-actions mt-1">' + boutons + '</div>' : '') +
+            '</div>';
+    }
+
+    function blocRecherche(entree) {
+        return '<div class="corr-ligne-actions mt-1">' +
+            '<input type="search" class="form-control form-control-sm input-recherche" style="max-width:190px" ' +
+            'placeholder="Chercher une fiche" aria-label="Chercher une fiche Annuaire pour ' + echapper(entree.nom_complet) + '">' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary btn-chercher" data-pid="' + echapper(entree.personne_id) + '">' +
+            '<i class="bi bi-search me-1"></i>Chercher</button></div>' +
+            '<div class="resultats-recherche mt-1"></div>';
+    }
+
+    function cellulesFiche(entree) {
+        var html = '';
+        if (entree.statut === 'ignore' || entree.statut === 'technique') {
+            html += '<div class="small text-muted mb-1">' +
+                (entree.statut === 'ignore'
+                    ? 'Compte ignoré par une règle de tri : hors compteurs, conservé ici pour vérification.'
+                    : 'Compte technique / test : hors compteurs personnes, historique de prêts conservé.') +
+                '</div>';
+            if (entree.fiche) html += blocFiche(entree.fiche, '');
+            else (entree.candidats || []).forEach(function (c) { html += blocFiche(c, ''); });
+            return html;
+        }
+        if (entree.statut === 'relie' && entree.fiche) {
+            html += blocFiche(entree.fiche,
+                '<button type="button" class="btn btn-sm btn-outline-danger btn-detacher" data-pid="' +
+                echapper(entree.personne_id) + '">Détacher le lien</button>');
+            html += '<div class="corr-nom-local mt-1">Nom local conservé : <strong>' +
+                echapper(entree.nom_local_au_lien || entree.nom_complet) + '</strong>' +
+                (entree.confirme_le ? ' · confirmé le ' + echapper(entree.confirme_le) : '') + '</div>';
+            if (entree.divergence_nom) {
+                html += '<div class="small text-warning mt-1">⚠️ Nom différent : la fiche Annuaire fait foi, l\'ancien nom local reste conservé.</div>';
+            }
+            if (entree.divergence_categorie) {
+                html += '<div class="small text-warning mt-1">⚠️ Catégorie différente : la fiche Annuaire fait foi. Catégorie locale conservée : ' +
+                    echapper(entree.categorie_locale_au_lien || entree.categorie_libelle || entree.categorie || '') + '.</div>';
+            }
+            if (entree.divergence_date) {
+                html += '<div class="small text-warning mt-1">⚠️ Date de naissance différente : la fiche Annuaire fait foi.</div>';
+            }
+            if (entree.historique_lien && entree.historique_lien.length > 1) {
+                html += '<details class="mt-1"><summary class="small text-muted">Historique du lien (' +
+                    entree.historique_lien.length + ')</summary><ul class="small mb-0">' +
+                    entree.historique_lien.map(function (evt) {
+                        return '<li>' + echapper(evt.date || '') + ' — ' + echapper(evt.action || '') +
+                            (evt.ancien_annuaire_id ? ' (' + echapper(evt.ancien_annuaire_id) + ')' : '') +
+                            ' → ' + echapper(evt.nouvel_annuaire_id || '—') + '</li>';
+                    }).join('') + '</ul></details>';
+            }
+            return html;
+        }
+
+        if (entree.ancien_annuaire_id) {
+            html += '<div class="alert alert-warning py-1 px-2 small mb-2">⚠️ Ancienne fiche <code>' +
+                echapper(entree.ancien_annuaire_id) + '</code> introuvable dans l\'Annuaire chargé. ' +
+                '<button type="button" class="btn btn-sm btn-outline-danger btn-detacher ms-1" data-pid="' +
+                echapper(entree.personne_id) + '">Détacher l\'ancien lien</button></div>';
+        }
+
+        var candidats = entree.candidats || [];
+        if (candidats.length) {
+            if (entree.copie_secondaire) {
+                html += candidats.map(function (c) { return blocFiche(c, ''); }).join('') +
+                    '<div class="small text-muted mb-1">👥 Copie secondaire : jamais candidate au lien automatique. Une fiche active reste prioritaire ; utilisez la recherche pour un lien manuel.</div>';
+            } else if (entree.statut === 'a_confirmer') {
+                var aide = entree.motif === 'fiche_disparue' ? 'Rattacher à cette fiche' : 'Confirmer la proposition';
+                html += candidats.map(function (c) {
+                    return blocFiche(c,
+                        '<button type="button" class="btn btn-sm btn-success btn-confirmer" data-pid="' +
+                        echapper(entree.personne_id) + '" data-aid="' + echapper(c.id) + '">' +
+                        '<i class="bi bi-check2 me-1"></i>' + aide + '</button>');
+                }).join('');
+            } else {
+                html += candidats.map(function (c) {
+                    return blocFiche(c,
+                        '<button type="button" class="btn btn-sm btn-primary btn-choisir" data-pid="' +
+                        echapper(entree.personne_id) + '" data-aid="' + echapper(c.id) + '">' +
+                        '<i class="bi bi-check2 me-1"></i>Choisir ' + echapper(c.id) + '</button>');
+                }).join('');
+            }
+        } else if (entree.statut === 'sans_fiche') {
+            html += '<div class="small text-muted mb-1">Aucune fiche candidate trouvée.</div>';
+        }
+
+        if (entree.laisse_tel_quel) {
+            html += '<div class="corr-ligne-actions mb-2">' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary btn-retablir" data-pid="' +
+                echapper(entree.personne_id) + '">Rétablir l\'alerte « à rattacher »</button></div>';
+        } else {
+            html += '<div class="corr-ligne-actions mb-2">' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary btn-laisser" data-pid="' +
+                echapper(entree.personne_id) + '" title="Aucune fiche pour cette personne : la proposition est écartée.">' +
+                'Laisser tel quel</button></div>';
+        }
+
+        html += blocRecherche(entree);
+        return html;
+    }
+
+    function extraitPourRecherche(entree) {
+        var morceaux = [
+            entree.nom, entree.prenom, entree.nom_complet, entree.categorie_libelle,
+            entree.classe, entree.annuaire_id, entree.ancien_annuaire_id,
+            entree.nom_local_au_lien
+        ];
+        if (entree.fiche) {
+            morceaux.push(entree.fiche.id, entree.fiche.nom, entree.fiche.prenom, entree.fiche.nom_complet);
+        }
+        (entree.candidats || []).forEach(function (c) {
+            morceaux.push(c.id, c.nom, c.prenom, c.nom_complet, c.classe);
+        });
+        return normaliserRecherche(morceaux.join(' '));
+    }
+
+    function lignesFiltrees() {
+        if (!etat) return [];
+        var entrees = etat.entrees || [];
+        if (personneSelectionnee) {
+            return entrees.filter(function (e) {
+                return String(e.personne_id) === String(personneSelectionnee);
+            });
+        }
+        var q = normaliserRecherche(recherche.trim());
+        return entrees.filter(function (e) {
+            if (filtre === 'actifs_sans_fiche') {
+                if (!(e.actif && e.statut !== 'relie')) return false;
+            } else if (filtre === 'toutes') {
+                if (e.statut === 'ignore' || e.statut === 'technique') return false;
+            } else if (e.statut !== filtre) {
+                return false;
+            }
+            if (q && extraitPourRecherche(e).indexOf(q) === -1) return false;
+            return true;
+        });
+    }
+
+    function majSelection() {
+        var info = $('corrSelectionInfo');
+        var bouton = $('corrVoirTout');
+        if (!info || !bouton) return;
+        if (!etat || !personneSelectionnee) {
+            info.classList.add('d-none');
+            bouton.classList.add('d-none');
+            return;
+        }
+        var choisie = (etat.entrees || []).filter(function (e) {
+            return String(e.personne_id) === String(personneSelectionnee);
+        })[0];
+        info.textContent = choisie
+            ? 'Compte sélectionné : ' + choisie.prenom + ' ' + choisie.nom
+            : 'Compte sélectionné introuvable dans ce filtre';
+        info.classList.remove('d-none');
+        bouton.classList.remove('d-none');
+    }
+
+    function rendreLignes() {
+        majSelection();
+        var infoActifs = $('corrInfoActifsSansFiche');
+        if (infoActifs) {
+            infoActifs.classList.toggle('d-none', filtre !== 'actifs_sans_fiche');
+        }
+        var corps = $('corrCorps');
+        var plus = $('corrPlus');
+        if (!etat || !etat.snapshot || !etat.snapshot.present) {
+            corps.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">' +
+                'Aucun Annuaire chargé. Cliquez sur « Mettre à jour depuis l\'Annuaire » pour calculer les propositions.</td></tr>';
+            $('corrAffichageInfo').textContent = '';
+            $('corrPiedInfo').textContent = '';
+            plus.classList.add('d-none');
+            return;
+        }
+        var lignes = lignesFiltrees();
+        if (!lignes.length) {
+            corps.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Aucune personne ne correspond à ce filtre.</td></tr>';
+            $('corrAffichageInfo').textContent = '0 personne affichée';
+            $('corrPiedInfo').textContent = '';
+            plus.classList.add('d-none');
+            return;
+        }
+        var visibles = lignes.slice(0, limite);
+        corps.innerHTML = visibles.map(function (e) {
+            var personne = '<div class="fw-semibold">👤 ' + echapper(e.prenom) + ' ' + echapper(e.nom) + '</div>' +
+                '<div class="small text-muted">' + echapper(e.categorie_libelle || e.categorie || 'Sans catégorie') +
+                (e.classe ? ' · 🎓 ' + echapper(e.classe) : '') +
+                (e.actif ? '' : ' · <span class="badge bg-secondary">inactif</span>') + '</div>';
+            if (e.statut === 'sans_fiche' && !e.laisse_tel_quel && !e.a_rattacher_regle) {
+                personne += '<div class="mt-1"><span class="badge rounded-pill corr-badge-rattacher">🏷️ À rattacher</span></div>';
+            }
+            if (e.classement && e.classement.regle_nom) {
+                personne += '<div class="small text-muted mt-1 corr-regle-tri" title="Règle de tri appliquée">⚖️ Règle : ' +
+                    echapper(e.classement.regle_nom) +
+                    (e.classement.action_libelle ? ' — ' + echapper(e.classement.action_libelle) : '') + '</div>';
+            }
+            var selectionnee = personneSelectionnee &&
+                String(e.personne_id) === String(personneSelectionnee);
+            return '<tr' + (selectionnee ? ' class="table-active"' : '') + '>' +
+                '<td>' + personne + '</td>' +
+                '<td>' + badgeStatut(e) + '</td>' +
+                '<td class="small text-muted">' + echapper(e.libelle_motif || '') +
+                    (e.laisse_le ? '<div>Laissée le ' + echapper(e.laisse_le) + '</div>' : '') + '</td>' +
+                '<td>' + cellulesFiche(e) + '</td>' +
+                '</tr>';
+        }).join('');
+        lierActions();
+        $('corrAffichageInfo').textContent = visibles.length + ' affichée(s) sur ' + lignes.length;
+        var totalTous = (etat.filtre && etat.filtre.total_tous) || (etat.entrees || []).length;
+        var totalAffiche = (etat.entrees || []).length;
+        $('corrPiedInfo').textContent = actifsSeulement
+            ? totalAffiche + ' affichée(s) sur ' + totalTous +
+                ' personne(s) au total · filtre : comptes actifs seulement'
+            : totalTous + ' personne(s) au total';
+        plus.classList.toggle('d-none', lignes.length <= limite);
+        plus.innerHTML = '<i class="bi bi-chevron-down me-1"></i>Afficher plus (' +
+            Math.max(0, lignes.length - limite) + ' restantes)';
+    }
+
+    function rendre(etatRecu) {
+        etat = etatRecu;
+        var snapshot = etat.snapshot || {};
+        var table = etat.table || {};
+        var compteurs = etat.compteurs || {};
+        var present = !!snapshot.present;
+        actifsSeulement = !!(etat.filtre && etat.filtre.actifs_seulement);
+        $('corrActifsSeulement').checked = actifsSeulement;
+        $('corrActifsNb').textContent = (etat.filtre && etat.filtre.total_actifs) || 0;
+
+        $('corrTotal').textContent = compteurs.total || 0;
+        $('corrTotalDetail').textContent = (compteurs.actifs || 0) + ' actif(s) · ' +
+            (compteurs.inactifs || 0) + ' inactif(s)' +
+            ((compteurs.ignores || 0) ? ' · ' + compteurs.ignores + ' ignoré(s)' : '') +
+            ((compteurs.techniques || 0) ? ' · ' + compteurs.techniques + ' technique(s)' : '');
+        $('corrReliees').textContent = present ? (compteurs.reliees || 0) : '—';
+        $('corrRelieesDetail').textContent = present ? (compteurs.actifs_reliees || 0) + ' actif(s)' : 'Chargez l\'Annuaire';
+        $('corrAConfirmer').textContent = present ? (compteurs.a_confirmer || 0) : '—';
+        $('corrAConfirmerDetail').textContent = present ? (compteurs.actifs_a_confirmer || 0) + ' actif(s)' : 'Chargez l\'Annuaire';
+        $('corrAmbigues').textContent = present ? (compteurs.ambigues || 0) : '—';
+        $('corrAmbiguesDetail').textContent = present ? (compteurs.actifs_ambigues || 0) + ' actif(s)' : 'Chargez l\'Annuaire';
+        $('corrSansFiche').textContent = present ? (compteurs.sans_fiche || 0) : '—';
+        $('corrSansFicheDetail').textContent = present
+            ? (compteurs.sans_fiche_a_rattacher || 0) + ' à rattacher · ' + (compteurs.sans_fiche_laisses || 0) + ' laissée(s)'
+            : 'Chargez l\'Annuaire';
+        $('corrTabToutes').textContent = compteurs.total || 0;
+        $('corrTabActifsSansFiche').textContent = present ? (compteurs.sans_fiche_actifs || 0) : '—';
+        $('corrTabAConfirmer').textContent = present ? (compteurs.a_confirmer || 0) : '—';
+        $('corrTabAmbigues').textContent = present ? (compteurs.ambigues || 0) : '—';
+        $('corrTabSansFiche').textContent = present ? (compteurs.sans_fiche || 0) : '—';
+        $('corrTabReliees').textContent = present ? (compteurs.reliees || 0) : '—';
+        $('corrTabIgnores').textContent = present ? (compteurs.ignores || 0) : '—';
+        $('corrTabTechniques').textContent = present ? (compteurs.techniques || 0) : '—';
+
+        var info = $('corrSnapshotInfo');
+        if (present) {
+            var source = snapshot.source === 'fabhome'
+                ? ' · mis à jour depuis FabHome'
+                : (snapshot.nom_fichier ? ' · ' + snapshot.nom_fichier : '');
+            info.textContent = '🏛️ ' + (snapshot.actifs || 0) + ' fiches actives' +
+                ((snapshot.archivees || 0) ? ' + ' + snapshot.archivees + ' archivées' : '') +
+                ' · empreinte ' +
+                String(snapshot.empreinte || '').slice(0, 12) + '…' +
+                (snapshot.enregistre_le ? ' · chargé le ' + snapshot.enregistre_le : '') +
+                source;
+        } else {
+            info.textContent = '⚪ Aucun snapshot Annuaire chargé.';
+        }
+        $('corrStockageInfo').textContent = '💾 ' + (table.liens_enregistres || 0) +
+            ' lien(s) confirmé(s) et ' + (table.laisses || 0) +
+            ' personne(s) laissée(s) telle(s) quelle(s) dans le stockage local PretGo.';
+
+        var hist = table.historique_recent || [];
+        $('corrHistoNb').textContent = table.historique || 0;
+        $('corrHistoVide').classList.toggle('d-none', hist.length > 0);
+        $('corrHistorique').innerHTML = hist.map(function (evt) {
+            var morceaux = [
+                echapper(evt.date || ''),
+                '<strong>' + echapper(evt.libelle_action || evt.action || '') + '</strong>'
+            ];
+            if (evt.nom_local) morceaux.push(echapper(evt.nom_local));
+            if (evt.ancien_annuaire_id || evt.nouvel_annuaire_id) {
+                morceaux.push((evt.ancien_annuaire_id ? echapper(evt.ancien_annuaire_id) : '—') +
+                    ' → ' + (evt.nouvel_annuaire_id ? echapper(evt.nouvel_annuaire_id) : '—'));
+            }
+            if (evt.nombre) morceaux.push(echapper(evt.nombre) + ' lien(s)');
+            return '<li>' + morceaux.join(' · ') + '</li>';
+        }).join('');
+
+        var surs = present ? (etat.liens_surs || 0) : 0;
+        $('corrSursNb').textContent = surs;
+        $('corrLotBar').classList.toggle('d-none', !present);
+        $('corrConfirmerSurs').disabled = !present || surs === 0;
+        $('corrLotInfo').textContent = surs > 0
+            ? '✅ ' + surs + ' proposition(s) non ambiguë(s) : le nom et le prénom correspondent à une seule fiche de l\'Annuaire (active ou archivée).'
+            : 'Aucune proposition non ambiguë restante à confirmer.';
+
+        var alerte = $('corrAlerteSansFiche');
+        if (present && (compteurs.sans_fiche_a_rattacher || 0) > 0) {
+            alerte.className = 'alert alert-warning';
+            alerte.innerHTML = '🏷️ <strong>' + (compteurs.sans_fiche_a_rattacher || 0) +
+                ' personne(s) sans fiche dans l\'Annuaire</strong> : elles restent autorisées et portent ' +
+                'l\'étiquette « à rattacher ». Aucune fiche ne sera créée automatiquement dans l\'Annuaire.';
+        } else if (present && (compteurs.sans_fiche_laisses || 0) > 0) {
+            alerte.className = 'alert alert-secondary';
+            alerte.innerHTML = '⚪ ' + (compteurs.sans_fiche_laisses || 0) +
+                ' personne(s) sans fiche ont été laissées telles quelles.';
+        } else {
+            alerte.className = 'alert alert-warning d-none';
+            alerte.innerHTML = '';
+        }
+
+        document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
+            bouton.classList.toggle('active', bouton.dataset.filtre === filtre);
+        });
+        rendreLignes();
+    }
+
+    async function charger() {
+        try {
+            message('');
+            var data = await api('/etat');
+            rendre(data);
+            return data;
+        } catch (e) {
+            message(e.message, 'danger');
+            return null;
+        }
+    }
+
+    async function mettreAJour(auto) {
+        var bouton = $('corrMettreAJour');
+        if (!bouton || bouton.disabled) return;
+        var texteAvant = bouton.innerHTML;
+        bouton.disabled = true;
+        bouton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Mise à jour…';
+        message('⏳ Mise à jour de l\'Annuaire depuis FabHome…', 'info');
+        try {
+            var data = await api('/mettre-a-jour', { method: 'POST', body: JSON.stringify({}) });
+            limite = LIMITE_PAS;
+            rendre(data);
+            var rafraichissement = data.rafraichissement || {};
+            message('✅ Annuaire mis à jour depuis FabHome : ' + (data.snapshot.actifs || 0) +
+                ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
+                ((rafraichissement.ignorees || 0) ? ' (' + rafraichissement.ignorees + ' ligne(s) ignorée(s))' : '') +
+                '. Les propositions sont à valider : rien n\'est confirmé automatiquement.', 'success');
+        } catch (e) {
+            message((auto ? 'Mise à jour automatique impossible : ' : '') + e.message, 'danger');
+        } finally {
+            bouton.disabled = false;
+            bouton.innerHTML = texteAvant;
+        }
+    }
+
+    function ouvrirModalLiensSurs() {
+        if (!etat || !etat.snapshot || !etat.snapshot.present) return;
+        var surs = etat.liens_surs || 0;
+        if (!surs) return;
+        var compteurs = etat.compteurs || {};
+        $('corrModalConfirmerSursCorps').innerHTML =
+            '<p>Vous allez confirmer <strong>' + surs + ' lien(s)</strong> en une seule fois : les propositions 🟡 non ambiguës, où le nom et le prénom correspondent à une seule fiche de l\'Annuaire (active ou archivée).</p>' +
+            '<p class="mb-2">Ne seront pas modifiés : 🟠 ' + (compteurs.ambigues || 0) +
+            ' ambiguë(s) (homonymes), ⚪ ' + (compteurs.sans_fiche || 0) +
+            ' sans fiche et les personnes laissées telles quelles.</p>' +
+            '<div class="alert alert-info small mb-0 py-2"><i class="bi bi-shield-check me-1"></i>Rien n\'est écrit dans l\'Annuaire FabHome. Les liens restent locaux à PretGo et chaque lien reste détachable un par un.</div>';
+        $('corrModalConfirmerSursLibelle').textContent = 'Confirmer ' + surs + ' lien(s)';
+        bootstrap.Modal.getOrCreateInstance($('corrModalConfirmerSurs')).show();
+    }
+
+    async function confirmerLiensSurs() {
+        var valider = $('corrModalConfirmerSursValider');
+        if (!valider || valider.disabled) return;
+        var texteAvant = valider.innerHTML;
+        valider.disabled = true;
+        $('corrConfirmerSurs').disabled = true;
+        valider.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Confirmation…';
+        try {
+            var data = await api('/confirmer-liens-surs', { method: 'POST', body: JSON.stringify({}) });
+            limite = LIMITE_PAS;
+            rendre(data);
+            var conf = data.confirmation || {};
+            var c = data.compteurs || {};
+            if ((conf.confirmes || 0) > 0) {
+                message('✅ ' + conf.confirmes + ' lien(s) sûr(s) confirmé(s) en une fois. Restant : 🟡 ' +
+                    (c.a_confirmer || 0) + ' à confirmer · 🟠 ' + (c.ambigues || 0) + ' ambiguë(s) · ⚪ ' +
+                    (c.sans_fiche_a_rattacher || 0) + ' sans fiche à rattacher. Les liens restent locaux à PretGo et détachables un par un.', 'success');
+            } else {
+                message('Aucun lien sûr à confirmer.', 'warning');
+            }
+        } catch (e) {
+            message(e.message, 'danger');
+        } finally {
+            var modal = bootstrap.Modal.getInstance($('corrModalConfirmerSurs'));
+            if (modal) modal.hide();
+            valider.disabled = false;
+            valider.innerHTML = texteAvant;
+            if (etat && etat.snapshot && etat.snapshot.present) {
+                $('corrConfirmerSurs').disabled = !(etat.liens_surs > 0);
+            }
+        }
+    }
+
+    async function envoyerDecision(pid, action, annuaireId, bouton) {
+        if (bouton) bouton.disabled = true;
+        try {
+            message('');
+            var data = await api('/decision', {
+                method: 'POST',
+                body: JSON.stringify({
+                    personne_id: Number(pid),
+                    action: action,
+                    annuaire_id: annuaireId || ''
+                })
+            });
+            limite = Math.max(limite, LIMITE_PAS);
+            rendre(data);
+            var textes = {
+                rattacher: 'Lien confirmé et enregistré dans PretGo.',
+                detacher: 'Lien détaché. L\'ancien nom local reste conservé.',
+                laisser_tel_quel: 'Personne laissée telle quelle.',
+                retablir: 'Alerte « à rattacher » rétablie.'
+            };
+            message(textes[action] || 'Décision enregistrée.', 'success');
+        } catch (e) {
+            message(e.message, 'danger');
+            if (bouton) bouton.disabled = false;
+        }
+    }
+
+    function lierActions() {
+        var corps = $('corrCorps');
+        corps.querySelectorAll('.btn-confirmer, .btn-choisir').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                envoyerDecision(bouton.dataset.pid, 'rattacher', bouton.dataset.aid, bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-detacher').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                if (!window.confirm('Détacher ce lien ? La personne redeviendra à confirmer ou sans fiche.')) return;
+                envoyerDecision(bouton.dataset.pid, 'detacher', '', bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-laisser').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                envoyerDecision(bouton.dataset.pid, 'laisser_tel_quel', '', bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-retablir').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                envoyerDecision(bouton.dataset.pid, 'retablir', '', bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-chercher').forEach(function (bouton) {
+            bouton.addEventListener('click', async function () {
+                var zone = bouton.closest('td').querySelector('.resultats-recherche');
+                var champ = bouton.parentElement.querySelector('.input-recherche');
+                var requete = (champ.value || '').trim();
+                if (!requete) {
+                    message('Saisissez un nom ou un identifiant h-XXXX pour chercher une fiche.', 'warning');
+                    champ.focus();
+                    return;
+                }
+                bouton.disabled = true;
+                try {
+                    var data = await api('/annuaire?q=' + encodeURIComponent(requete));
+                    var resultats = data.resultats || [];
+                    if (!resultats.length) {
+                        zone.innerHTML = '<span class="small text-muted">Aucune fiche Annuaire trouvée.</span>';
+                    } else {
+                        zone.innerHTML = resultats.map(function (c) {
+                            return blocFiche(c,
+                                '<button type="button" class="btn btn-sm btn-primary btn-choisir-resultat" data-pid="' +
+                                echapper(bouton.dataset.pid) + '" data-aid="' + echapper(c.id) + '">' +
+                                '<i class="bi bi-check2 me-1"></i>Rattacher ' + echapper(c.id) + '</button>');
+                        }).join('');
+                        zone.querySelectorAll('.btn-choisir-resultat').forEach(function (choix) {
+                            choix.addEventListener('click', function () {
+                                envoyerDecision(choix.dataset.pid, 'rattacher', choix.dataset.aid, choix);
+                            });
+                        });
+                    }
+                } catch (e) {
+                    message(e.message, 'danger');
+                } finally {
+                    bouton.disabled = false;
+                }
+            });
+        });
+    }
+
+    async function importerSnapshot(fichier) {
+        if (!fichier) return;
+        if (fichier.size > 16 * 1024 * 1024) {
+            message('Fichier trop volumineux (max 16 Mo).', 'danger');
+            return;
+        }
+        try {
+            message('');
+            var contenu = await fichier.text();
+            var data = await api('/snapshot', {
+                method: 'POST',
+                body: JSON.stringify({ nom_fichier: fichier.name, contenu: contenu })
+            });
+            rendre(data);
+            limite = LIMITE_PAS;
+            var ignorees = data.ignorees || 0;
+            message('🏛️ Annuaire chargé depuis le fichier de secours : ' + (data.snapshot.actifs || 0) +
+                ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
+                (ignorees ? ' (' + ignorees + ' ligne(s) ignorée(s))' : '') + '.', 'success');
+        } catch (e) {
+            message(e.message, 'danger');
+        } finally {
+            $('corrFichier').value = '';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var params = new URLSearchParams(window.location.search);
+        var q = params.get('q') || '';
+        if (q) {
+            recherche = q;
+            $('corrRecherche').value = q;
+        }
+        var personneId = params.get('personne_id') || '';
+        if (personneId) {
+            personneSelectionnee = personneId;
+        }
+        $('corrFichier').addEventListener('change', function (evt) {
+            importerSnapshot(evt.target.files && evt.target.files[0]);
+        });
+        $('corrMettreAJour').addEventListener('click', function () {
+            mettreAJour(false);
+        });
+        $('corrConfirmerSurs').addEventListener('click', ouvrirModalLiensSurs);
+        $('corrModalConfirmerSursValider').addEventListener('click', confirmerLiensSurs);
+        $('corrRafraichir').addEventListener('click', function () {
+            charger();
+        });
+        $('corrReinitialiser').addEventListener('click', async function () {
+            if (!window.confirm('Réinitialiser tous les liens et décisions locales de correspondance ? Les fiches de l\'Annuaire et la base PretGo ne sont pas modifiées.')) return;
+            var bouton = $('corrReinitialiser');
+            bouton.disabled = true;
+            try {
+                message('');
+                var data = await api('/reinitialiser', { method: 'POST', body: JSON.stringify({}) });
+                rendre(data);
+                message('Liens et décisions locales réinitialisés.', 'success');
+            } catch (e) {
+                message(e.message, 'danger');
+            } finally {
+                bouton.disabled = false;
+            }
+        });
+        $('corrRecherche').addEventListener('input', function (evt) {
+            recherche = evt.target.value || '';
+            personneSelectionnee = '';
+            limite = LIMITE_PAS;
+            rendreLignes();
+        });
+        $('corrActifsSeulement').addEventListener('change', async function (evt) {
+            var voulu = !!evt.target.checked;
+            evt.target.disabled = true;
+            try {
+                var data = await api('/filtre', {
+                    method: 'POST',
+                    body: JSON.stringify({ actifs_seulement: voulu })
+                });
+                personneSelectionnee = '';
+                limite = LIMITE_PAS;
+                rendre(data);
+            } catch (e) {
+                evt.target.checked = !voulu;
+                message(e.message, 'danger');
+            } finally {
+                evt.target.disabled = false;
+            }
+        });
+        $('corrVoirTout').addEventListener('click', function () {
+            personneSelectionnee = '';
+            recherche = '';
+            filtre = 'toutes';
+            $('corrRecherche').value = '';
+            if (etat) rendre(etat);
+        });
+        $('corrPlus').addEventListener('click', function () {
+            limite += LIMITE_PAS;
+            rendreLignes();
+        });
+        document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                filtre = bouton.dataset.filtre;
+                personneSelectionnee = '';
+                limite = LIMITE_PAS;
+                document.querySelectorAll('.corr-filtre').forEach(function (b) {
+                    b.classList.toggle('active', b === bouton);
+                });
+                rendreLignes();
+            });
+        });
+        (async function demarrer() {
+            var data = await charger();
+            if (data && !(data.snapshot && data.snapshot.present)) {
+                message('Aucun Annuaire chargé : mise à jour automatique depuis FabHome…', 'info');
+                await mettreAJour(true);
+            }
+        })();
+    });
+})();
+</script>
+{% endblock %}

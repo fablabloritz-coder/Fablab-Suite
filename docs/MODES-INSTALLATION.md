@@ -1,5 +1,16 @@
 # Modes d'installation
 
+> **Mode simple par version (interface v2.68)** : le choix STABLE/BÊTA en tête
+du mode simple oriente toutes les actions vers l'environnement de cette seule
+version (`~/fabsuite-installer/fabsuite-ubuntu.env` ou
+`~/fablab-suite-beta/.env`). Le domaine se saisit dans le mode simple ; la
+bascule stable ↔ bêta est un geste séparé, non destructif et contrôlé : un
+schéma source plus récent est accepté s'il reste lisible par la cible (colonnes
+ou tables en plus ignorées), sinon un rollback automatique restaure la cible et
+le message nomme l'app et la raison. En mode local, aucun domaine, DNS ou NPM
+n'est requis ; un ancien domaine est effacé de l'environnement choisi. Voir
+`docs/CANAL_BETA.md`.
+
 Installer la suite ne demande pas de choisir « un type d'installation ». Deux
 questions séparées se posent, et se combinent librement :
 
@@ -8,7 +19,7 @@ questions séparées se posent, et se combinent librement :
    certificat maison, ou HTTPS avec un nom de domaine et un certificat public.
 
 Ce document décrit les deux axes, les six combinaisons, quatre profils qui
-couvrent les besoins réels, et ce qui **n'existe pas encore**. Il ne décrit que
+couvrent les besoins réels, et ce qui reste à faire à la main. Il décrit ce qui est
 ce qui est réglable dans le code au 11/12/2026 ; les points vérifiables
 renvoient au fichier qui les porte.
 
@@ -18,29 +29,34 @@ renvoient au fichier qui les porte.
 
 | Choix | Ce que voit la personne | Ce qu'il faut | État dans le code |
 |---|---|---|---|
-| **Compte administrateur local** | Une page de connexion par application. Départ `admin` / `1234`, mot de passe changé à la première connexion. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
-| **SSO (Keycloak ou autre fournisseur OIDC)** | Un bouton « Se connecter avec FabDesk ». Le formulaire local est masqué. | Un serveur d'identité, un client OIDC par application, un groupe administrateur. | Code présent dans les cinq applications ; le Compose ne transmet les variables qu'à quatre d'entre elles (voir §5). |
+| **Compte administrateur local (secours)** | Une page de connexion par application avec le badge « Keycloak non configuré » et le formulaire de secours si le compte est réglé. Plus de départ `admin` / `1234` : le mot de passe local est celui réglé dans le lanceur ou `suite_admin.py`. | Rien de plus que l'installation. | Présent partout (`fabsuite_core/auth.py`). |
+| **SSO (Keycloak ou autre fournisseur OIDC) — voie normale** | Un bouton « Se connecter avec FabDesk » seul. Le formulaire local n'est pas proposé ; un lien discret « Keycloak indisponible ? » l'ouvre, et il revient automatiquement avec un bandeau « Mode secours » si le fournisseur ne répond plus. | Un serveur d'identité, un client OIDC par application, un groupe administrateur pour les apps qui l'utilisent (aucun groupe requis pour les cinq applications de la suite). | Code présent dans les cinq applications ; les composes transmettent les variables à chacune d'elles. |
 
 Deux précisions qui évitent les malentendus :
 
 - **« Compte administrateur commun » veut dire même contrat, un seul mot de
   passe.** Les cinq applications gardent chacune leur stockage : un fichier
-  `admin_auth.json` pour FabHome, Fabtrack, PretGo et FabBoard, la table
+  `admin_auth.json` pour FabHome, FabTrack, PretGo et FabBoard, la table
   `admin_users` pour FabInventory. Un changement de mot de passe fait dans
   n'importe laquelle des cinq applications — changement forcé de la première
   connexion comme changement volontaire — écrit le même mot de passe dans les
   cinq, puis relit les cinq comptes. Les sessions ouvertes sur les cinq
-  applications sont alors fermées. FabInventory est la seule application qui
-  sait créer plusieurs comptes locaux par personne, avec un rôle administrateur
-  ou technicien (`FabInventory/FabInventory/app.py`, page `/admin/comptes`) ;
-  ces comptes-là restent locaux. En mode SSO, le changement ne touche que le
+  applications sont alors fermées. En mode SSO, le changement ne touche que le
   compte de secours local de l'application où il est fait.
-- **Le SSO donne un compte par personne, avec un seul niveau.** Une identité
-  doit appartenir au groupe administrateur ; hors de ce groupe elle est
-  authentifiée puis refusée. Il n'existe pas de niveau « visiteur / staff /
-  admin » : seulement authentifié ou non (`docs/IDENTITY.md`). La seule
-  hiérarchie du produit est celle des comptes locaux de FabInventory
-  (administrateur, technicien).
+- **FabInventory n'a qu'un compte local, le compte admin partagé de la suite.**
+  Ce compte est reconnu administrateur sans fiche Annuaire ; Keycloak reste la
+  connexion des personnes. Les deux servent seulement à entrer dans le logiciel
+  et à accéder à ses fonctions : FabInventory ne crée pas de doublon de compte
+  admin local (`/admin/comptes/add` refuse la création) et la page `/admin/comptes`
+  explique ce choix. La table `admin_users` et le compte existant sont conservés ;
+  un éventuel compte local historique hors compte partagé reste gérable. Il n'y
+  a plus de rôle technicien (migration 18).
+- **Le SSO donne un compte par personne, avec un seul niveau.** Pour les cinq
+  applications de la suite, `FABSUITE_OIDC_ADMIN_GROUP` est vide : tout compte
+  du realm ouvre la session, sans groupe requis (voir `docs/IDENTITY.md`). Il
+  n'existe pas de niveau « visiteur / staff / admin » : seulement authentifié
+  ou non, et la seule hiérarchie locale Restante est le rôle unique `admin` de
+  FabInventory.
 
 ### Les trois états de connexion
 
@@ -245,9 +261,13 @@ réseau fermé et de confiance.
 - **Pour qui** : un lycée, un seul poste d'administration, un réseau local fermé.
 - **Ce qu'il faut** : un serveur Ubuntu avec Docker, et les ports 3001, 5555,
   5000, 5580 et 5590 joignables depuis le réseau local.
-- **Ce qui change** : rien. `./fabsuite-ubuntu.sh install`, puis `admin` / `1234`
-  et un mot de passe choisi sur chaque application utilisée.
-- **À faire à la main** : changer les cinq mots de passe. Ils sont indépendants.
+- **Ce qui change** : rien. `./fabsuite-ubuntu.sh install` ; l'écran affiche
+  « Keycloak non configuré » et le formulaire local n'est utilisable qu'après
+  avoir réglé le compte de secours dans le lanceur ou avec `suite_admin.py`
+  (jamais `1234`).
+- **À faire à la main** : régler le compte de secours local avec un mot de passe
+  choisi, puis le changer si besoin depuis l'application. Sans ce compte, la
+  page explique comment le régler au lieu d'ouvrir une session par défaut.
 
 ### Local + SSO
 
@@ -286,68 +306,51 @@ réseau fermé et de confiance.
 - **À faire à la main** : les mêmes étapes que les deux profils précédents, sur
   les mêmes fichiers.
 
-## 5. Ce qui n'existe pas encore
+## 5. Ce qui est automatisé et ce qui reste manuel
 
-### L'assistant tout-en-un
+Le mode simple par version (interface v2.68) pose les deux questions à la
+place de l'opérateur et prépare l'environnement de la version choisie
+(stable ou bêta). Il enchaîne l'installation ou la mise à jour de la suite,
+l'installation et la réparation de Keycloak et de sa base PostgreSQL, le
+branchement des cinq applications sur Keycloak et la création du premier compte
+ou la réutilisation du compte partagé `admin`.
 
-L'idée : le même script installe tout, puis l'interface pose deux questions
-(« comment voulez-vous vous connecter ? », « comment exposez-vous les
-applications ? ») et active les réglages correspondants.
+- **Keycloak** : la carte « Connexion (Keycloak) » installe, répare, sauvegarde
+  et met à jour Keycloak et sa base ; elle porte le realm `fabsuite`, les cinq
+  clients, le compte partagé des applications et le compte `kcadmin` de la
+  console.
+- **SSO des cinq applications** : FabHome, FabTrack, PretGo, FabBoard et
+  FabInventory reçoivent leur client, leur secret et leur URL de retour ; le
+  compose de chaque application transmet ses variables `FABSUITE_OIDC_*`.
+- **Domaine** : le domaine public se saisit dans le mode simple. La console
+  Keycloak reste accessible par l'adresse locale, et les URL de retour
+  publiques sont ajoutées aux URL locales existantes.
+- **Exposition** : le mode d'exposition est enregistré dans le fichier
+  d'environnement ; le panneau **Accès sécurisé** de FabHome (`/acces-securise`)
+  affiche les commandes exactes pour le certificat et le reverse proxy.
 
-**Les deux questions existent depuis le 11/12/2026 (GUI 2.23) ; le reste est
-encore manuel.** Aujourd'hui :
+Ce qui reste à la main :
 
-- la fenêtre « Centre de contrôle — configuration » pose les deux questions et
-  écrit le fichier : « Connexion » (liste : Compte local, SSO OIDC) et
-  « Exposition » (quatre boutons : Local serveur seulement, Réseau HTTP,
-  HTTPS local, Nom de domaine).
-  Elle écrit `FABSUITE_EXPOSITION`, `FABSUITE_OIDC_ENABLED` et, en mode
-  domaine, `FABSUITE_DOMAINE` ;
-- `./fabsuite-ubuntu.sh install` installe la suite sans poser aucune de ces deux
-  questions : il clone le dépôt, génère les secrets, démarre les conteneurs et
-  enregistre les applications dans FabHome ;
-- le mode HTTPS local ne démarre pas le profil Compose `tls`, et le mode
-  domaine ne crée ni les noms DNS, ni le certificat, ni la route du proxy ;
-- il n'existe pas de notion de « profil d'installation » dans le code. Le mot
-  « profil » y désigne ailleurs le sélecteur d'identité
-  (`fabsuite_core/profile.py`) et les profils d'affichage du lanceur FabHome,
-  jamais un choix d'installation ;
-- le panneau **Accès sécurisé** de FabHome (`/acces-securise`) enregistre le
-  niveau choisi dans `tls_access.json`, affiche les commandes exactes et les
-  avertissements. Il ne modifie pas `fabsuite-ubuntu.env` et ne redémarre pas
-  Caddy : l'opérateur colle les commandes ;
-- le centre de contrôle n'écrit rien chez le fournisseur d'identité, et il ne
-  vérifie que les quatre applications branchées sur le SSO.
-
-### Ce qu'il reste à faire pour que l'assistant existe
-
-| Aujourd'hui | Pour l'assistant |
-|---|---|
-| Le mode d'exposition est enregistré, mais `TLS_*` reste à écrire à la main | Un choix qui écrit aussi `TLS_*` et lève l'avertissement de certificat |
-| Commandes Compose à coller pour Caddy | Le script démarre le bon profil `tls` selon le mode |
-| Clients OIDC à créer chez le fournisseur | Reste manuel : aucune API standard ne crée un client chez tous les fournisseurs |
-| Quatre applications branchées pour le SSO | Brancher FabInventory dans le Compose |
-| Connexion réelle à un Keycloak jamais testée | Un test de bout en bout avec un vrai royaume |
-
-### Le cas FabInventory
-
-Le parcours SSO existe dans le code de FabInventory (`oidc_routes.py`,
-`/oidc/login`, `/oidc/callback`), mais son fichier Compose ne transmet aucune
-variable `FABSUITE_OIDC_*`. Activer le SSO sur cette application demande donc
-d'injecter les variables à la main dans le conteneur : c'est un bricolage, pas
-un réglage prévu. Le SSO est branché sur FabHome, Fabtrack, PretGo et FabBoard ;
-il n'a pas encore été essayé avec un vrai Keycloak (§7).
+- les noms DNS, le certificat public et la route du reverse proxy pour un
+  accès par nom de domaine ;
+- l'import du certificat local sur chaque poste pour un accès HTTPS local ;
+- la création des clients chez un fournisseur OIDC extérieur si vous ne
+  utilisez pas le Keycloak du lanceur ;
+- les commandes Caddy du panneau Accès sécurisé (l'opérateur les colle ; le
+  panneau ne redémarre pas le proxy à sa place).
 
 ## 6. Ce qui a été vérifié dans le code
 
-- Compte local : `fabsuite_core/auth.py` (`admin` / `1234`, changement imposé,
-  `admin_auth.json` pour quatre applications, `admin_users` pour FabInventory)
-  et `docs/APPLICATIONS.md`.
+- Compte local de secours : `fabsuite_core/auth.py` (pas de seed `admin` /
+  `1234`, mot de passe réglé par le lanceur ou `suite_admin.py`, forçage du
+  changement si une empreinte historique vérifie encore `1234`, `admin_auth.json`
+  pour les quatre applications JSON, `admin_users` pour FabInventory) et
+  `docs/APPLICATIONS.md`.
 - Comptes multiples : `FabInventory/FabInventory/app.py`, routes
   `/admin/comptes` (ajout, mot de passe, activation, rôle).
 - SSO : `fabsuite_core/oidc.py`, `fabsuite_core/sso_mode.py`, les paires
-  `*_OIDC_CLIENT_ID` / `*_OIDC_REDIRECT_URL` dans `docker-compose.yml` pour
-  FabHome, Fabtrack, PretGo et FabBoard — aucune pour FabInventory.
+  `*_OIDC_CLIENT_ID` / `*_OIDC_REDIRECT_URL` et les secrets dans
+  `docker-compose.yml` pour les cinq applications, FabInventory comprise.
 - HTTPS : `docs/ACCES_TLS.md`, `docker-compose.tls-interne.yml`,
   `docker-compose.tls-acme.yml`, `FabHome/routes/tls_access.py`.
 - Installation : `INSTALL_UBUNTU.md`, `fabsuite-ubuntu.env.example`, et le
@@ -362,24 +365,21 @@ il n'a pas encore été essayé avec un vrai Keycloak (§7).
   `tests/test_adresses.py`. La ligne « Adresses des applications » du centre de
   contrôle est vérifiée par `tests/test_adresses.py`.
 
-## 7. Ce qui n'a pas été vérifié
+## 7. Vérifications et limites
 
-- Une connexion réelle à un Keycloak : le parcours est testé avec un
-  fournisseur simulé. Aucun royaume réel n'a servi aux tests.
-- Le SSO en HTTP simple, de bout en bout : le code accepte une URI de retour en
-  `http://`, mais le comportement d'un vrai Keycloak en HTTP n'a pas été mesuré.
-- Le niveau 3 avec un vrai nom de domaine et un certificat public : il faut un
-  DNS public et les ports 80/443 ouverts.
-- L'import du certificat local sur Windows, macOS, iOS et Android.
-- Le démarrage réel de Caddy en Docker : aucun binaire `docker` dans
-  l'environnement de développement.
-- `FABSUITE_DOMAINE` derrière un vrai Nginx Proxy Manager et un vrai certificat :
-  la dérivation est testée, mais aucun nom public n'a été basculé dans cette
-  session. La bascule d'un vrai domaine n'a pas été mesurée.
-- La fenêtre de configuration a été rendue en local par Playwright (trois
-  modes, deux connexions, captures `docs/IMAGES/configuration-*.png`), pas
-  branchée à un serveur SSH réel. Aucune écriture réelle dans
-  `fabsuite-ubuntu.env` : l'écriture est testée sur un fichier temporaire.
-- Aucune écriture réelle dans le fichier d'environnement d'un serveur et aucun
-  redémarrage réel : la capture utilise un rapport simulé, l'écriture est
-  testée sur un fichier temporaire.
+Le parcours de connexion des cinq applications est couvert par des tests
+automatisés avec un fournisseur OIDC simulé, et par des essais réels sur une
+installation de test : redirection vers Keycloak, retour dans l'application,
+déconnexion, mode secours quand Keycloak ne répond pas et rattachement d'un
+compte à une fiche de l'Annuaire.
+
+Pour une installation réelle, contrôlez après déploiement :
+
+- la redirection de `/admin/login` vers Keycloak et le retour sur
+  l'application pour chacun des cinq clients ;
+- l'accès par le nom de domaine public (DNS, ports 80/443, certificat et
+  reverse proxy) ;
+- l'import du certificat local sur Windows, macOS, iOS et Android si vous
+  utilisez HTTPS local ;
+- le retour en mode secours en arrêtant brièvement Keycloak, puis le retour
+  automatique au mode normal à son redémarrage.

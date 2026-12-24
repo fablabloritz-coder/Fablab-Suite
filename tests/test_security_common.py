@@ -21,6 +21,8 @@ from fabsuite_core.auth import (  # noqa: E402
     reprise_correspond,
 )
 
+TEST_PASSWORD = "Test-Local-2026!"
+
 
 class SecurityCommonTests(unittest.TestCase):
     def _app(self, testing=False, exempt=()):
@@ -64,6 +66,17 @@ class SecurityCommonTests(unittest.TestCase):
             app_name="securitytest",
             csrf_exempt_endpoints=exempt,
         )
+        ok, message = app.extensions["fabsuite_auth"].reset_password(
+            TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
+        data_path = os.path.join(self._tmp.name, "admin_auth.json")
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(data_path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
         return app
 
     def _client(self, **kwargs):
@@ -174,11 +187,11 @@ class SecurityCommonTests(unittest.TestCase):
             data={
                 "_csrf_token": login_token,
                 "username": "admin",
-                "password": "1234",
+                "password": TEST_PASSWORD,
             },
         )
         self.assertEqual(success.status_code, 302)
-        self.assertIn("/admin/password", success.headers["Location"])
+        self.assertEqual(success.headers["Location"], "/")
 
         # Mode SSO : changement local sans l'agent des cinq applications.
         os.environ["FABSUITE_OIDC_ENABLED"] = "1"
@@ -188,7 +201,7 @@ class SecurityCommonTests(unittest.TestCase):
             "/admin/password",
             data={
                 "_csrf_token": password_token,
-                "current_password": "1234",
+                "current_password": TEST_PASSWORD,
                 "new_password": "nouveaupass",
                 "confirm_password": "nouveaupass",
             },
@@ -221,7 +234,7 @@ class SecurityCommonTests(unittest.TestCase):
         path = client.application.extensions["fabsuite_audit"].path
         with open(path, encoding="utf-8") as handle:
             raw = handle.read()
-        for secret in ("mauvais-secret", "1234", "nouveaupass"):
+        for secret in ("mauvais-secret", TEST_PASSWORD, "nouveaupass"):
             self.assertNotIn(secret, raw)
         if os.name == "posix":
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
@@ -306,7 +319,14 @@ class MotDePasseHachageTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.store = AdminAuth(self._tmp.name)
-        self.store.ensure_account()
+        ok, message = self.store.reset_password(TEST_PASSWORD)
+        self.assertTrue(ok, message)
+        with open(self.store.path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(self.store.path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
 
     def _donnees(self):
         with open(self.store.path, encoding="utf-8") as handle:

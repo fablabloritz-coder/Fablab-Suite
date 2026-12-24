@@ -185,8 +185,22 @@
     const modalListe = document.getElementById('modal-liste-selection');
     const btnConfirmer = document.getElementById('btn-confirmer-masse');
     const form = document.getElementById('form-retour-masse');
+    let retourEnCours = false;
 
     if (!selectAll) return;
+
+    function bloquerDoubleRetour() {
+        form.querySelectorAll('button[type="submit"]').forEach(b => { b.disabled = true; });
+    }
+
+    form.addEventListener('submit', function(e) {
+        if (retourEnCours) {
+            e.preventDefault();
+            return;
+        }
+        retourEnCours = true;
+        setTimeout(bloquerDoubleRetour, 0);
+    });
 
     function updateUI() {
         const checked = document.querySelectorAll('.cb-retour-masse:checked');
@@ -218,6 +232,10 @@
     });
 
     btnConfirmer.addEventListener('click', function() {
+        if (retourEnCours) return;
+        retourEnCours = true;
+        btnConfirmer.disabled = true;
+        bloquerDoubleRetour();
         form.submit();
     });
 })();

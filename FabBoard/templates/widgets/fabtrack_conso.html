@@ -46,7 +46,7 @@
                 <div class="activite-titre">${esc(typeNom)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
                 <div class="activite-meta">
                     <span class="badge activite-badge">${esc(machine)}</span>
-                    <span>${esc(item.preparateur_nom || item.nom_preparateur || '')}</span>
+                    <span>${esc(item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || '')}</span>
                     ${qtyTxt ? `<span class="conso-qty">${esc(qtyTxt)}</span>` : ''}
                     <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
                 </div>
@@ -72,7 +72,7 @@
 
     function render(items, fabtrackError, indisponibleSource) {
         if (fabtrackError && !items.length) {
-            const titre = indisponibleSource ? 'Source indisponible' : 'Fabtrack non connecté';
+            const titre = indisponibleSource ? 'Source indisponible' : 'FabTrack non connecté';
             const detail = indisponibleSource
                 ? 'La source sélectionnée ne répond pas.'
                 : 'Configurez l’URL dans Paramètres → Sources';
@@ -110,7 +110,7 @@
                 items = body.data || [];
                 periodeLabel = body.periode_label || '';
             } else {
-                errorMsg = body.error || 'Fabtrack indisponible';
+                errorMsg = body.error || 'FabTrack indisponible';
             }
         } catch (e) {
             errorMsg = 'Erreur réseau';

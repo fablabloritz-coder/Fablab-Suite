@@ -28,6 +28,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ static_asset('css/style.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/sso-rattacher.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_acces.static', filename='acces.css') }}">
@@ -38,6 +39,7 @@
 <body>
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% include "fabsuite_sso/bandeau.html" %}
+{% include "_sso_sans_annuaire.html" %}
     {% block content %}{% endblock %}
     <!-- Toast container -->
     <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" style="z-index:9999;"></div>

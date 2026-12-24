@@ -7,7 +7,7 @@ from flask import session
 import models
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "1.45.5"
+APP_VERSION = "1.56.2"
 
 
 def get_current_profile_id():
@@ -34,6 +34,7 @@ def register_blueprints(app):
     from routes.api_utils import bp as api_utils_bp
     from routes.api_suite import bp as api_suite_bp
     from routes.tls_access import bp as tls_access_bp
+    from routes.annuaire import bp as annuaire_bp
     from fabsuite_core.manifest import create_fabsuite_blueprint
     from fabsuite_core.profile import create_profile_blueprint
     from fabsuite_core.access_policy import create_access_blueprint
@@ -50,6 +51,7 @@ def register_blueprints(app):
     app.register_blueprint(api_utils_bp)
     app.register_blueprint(api_suite_bp)
     app.register_blueprint(tls_access_bp)
+    app.register_blueprint(annuaire_bp)
 
     # Blueprint FabLab Suite (manifest + health de FabHome lui-même)
     fabsuite_bp = create_fabsuite_blueprint(
@@ -80,3 +82,53 @@ def register_blueprints(app):
 
     # Version exposée aux templates.
     app.jinja_env.globals["app_version"] = APP_VERSION
+
+    # Un compte Keycloak sans fiche Annuaire est « à rattacher » : les
+    # gabarits affichent un état clair et un accès au rattachement explicite.
+    # Le compte admin partagé de la Suite reste hors Annuaire et ne voit
+    # jamais cet état.
+    @app.context_processor
+    def _injecter_sso_annuaire():
+        # Un seul contrôle pour tout le bandeau : le compte admin partagé est
+        # reconnu depuis la configuration à chaque rendu, y compris pour une
+        # session ouverte avant l'ajout du contrôle.
+        admin_partage = False
+        if session.get("oidc_sub"):
+            try:
+                import keycloak_comptes
+
+                admin_partage = keycloak_comptes.est_admin_partage_session(
+                    session
+                )
+            except Exception:
+                admin_partage = False
+        sans_fiche = bool(
+            session.get("oidc_sub")
+            and not session.get("oidc_fiche_id")
+            and not admin_partage
+        )
+        return {
+            "sso_sans_annuaire": sans_fiche,
+            "sso_username": (
+                session.get("oidc_username")
+                or session.get("admin_username")
+                or ""
+            ),
+        }
+
+    # Raccourci vers la console Keycloak : dans l'en-tête pour une session
+    # admin, dans le menu « Connexion » quand personne n'est connecté. L'URL
+    # vient toujours des réglages OIDC existants, sans valeur codée en dur.
+    @app.context_processor
+    def _injecter_console_keycloak():
+        try:
+            import keycloak_comptes
+
+            url = keycloak_comptes.url_console()
+        except Exception:
+            url = ""
+        connecte = bool(session.get("admin_logged_in"))
+        return {
+            "console_keycloak_url": url if connecte else "",
+            "console_keycloak_url_connexion": "" if connecte else url,
+        }

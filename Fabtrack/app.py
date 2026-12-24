@@ -56,12 +56,12 @@ app.secret_key = load_secret_key(DATA_DIR)
 # ── Enregistrement des blueprints ──
 register_blueprints(app)
 
-# ── Administration : compte unique admin / 1234, cookie propre a Fabtrack ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par le lanceur, cookie propre a FabTrack ──
 init_admin_auth(
     app,
     data_dir=DATA_DIR,
     app_name='fabtrack',
-    brand='Fabtrack',
+    brand='FabTrack',
     login_redirect='/',
     logo_url='/static/img/combo_track.png',
     # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis
@@ -87,27 +87,23 @@ init_oidc_sso(app)
 # crée jamais de session administrateur et ces écritures ne durent pas : la
 # révocation coupe l'accès à la requête suivante (voir fabsuite_core/poste.py).
 def _personnes_comptoir():
-    """Préparateurs actifs proposés sur un poste de comptoir."""
+    """Personnes proposées sur un poste de comptoir : fiches de l'Annuaire."""
     try:
-        db = get_db()
-        try:
-            lignes = db.execute(
-                'SELECT id, nom FROM preparateurs WHERE actif = 1 ORDER BY nom'
-            ).fetchall()
-        finally:
-            db.close()
+        import annuaire_personnes
         return [
-            {'cle': f"preparateur:{ligne['id']}", 'nom': ligne['nom']}
-            for ligne in lignes
+            {'cle': personne['key'], 'nom': personne['libelle']}
+            for personne in annuaire_personnes.choix_personnes()
         ]
     except Exception:
         # Un référentiel illisible ne casse pas la page : liste vide.
-        logging.exception('Liste des préparateurs indisponible pour le comptoir')
+        logging.exception('Liste des personnes indisponible pour le comptoir')
         return []
 
 
 init_poste(app, app_name='fabtrack', data_dir=DATA_DIR)
 declarer_personnes(app, {'mode': 'liste', 'liste': _personnes_comptoir})
+from poste_personne import init_poste_personne
+init_poste_personne(app)
 
 # Correspondance route d'écriture FabTrack -> action de la politique d'accès.
 FABTRACK_ACCESS_ROUTES = {
@@ -130,6 +126,11 @@ FABTRACK_ACCESS_ROUTES = {
     'api_consommations.api_delete_consommation': 'fabtrack.consumption.edit',
     'api_consommations.api_stats_seuils_put': 'fabtrack.custom.settings',
     'api_consommations.api_import_csv': 'fabtrack.import.csv',
+    # Correspondance Annuaire (arbitrage et régénération)
+    'correspondance_annuaire.api_upload_snapshot': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_decision': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_regenerer': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_validation': 'fabtrack.ref.manage',
     # Stock
     'stock.api_stock_add_mouvement': 'fabtrack.stock.movement',
     'stock.api_stock_mouvement_rapide': 'fabtrack.stock.movement',
@@ -147,12 +148,6 @@ FABTRACK_ACCESS_ROUTES = {
     'api_reference.api_add_classe': 'fabtrack.ref.manage',
     'api_reference.api_update_classe': 'fabtrack.ref.manage',
     'api_reference.api_delete_classe': 'fabtrack.ref.manage',
-    'api_reference.api_add_referent': 'fabtrack.ref.manage',
-    'api_reference.api_update_referent': 'fabtrack.ref.manage',
-    'api_reference.api_delete_referent': 'fabtrack.ref.manage',
-    'api_reference.api_add_preparateur': 'fabtrack.ref.manage',
-    'api_reference.api_update_preparateur': 'fabtrack.ref.manage',
-    'api_reference.api_delete_preparateur': 'fabtrack.ref.manage',
     'missions.api_create_category': 'fabtrack.ref.manage',
     'missions.api_update_category': 'fabtrack.ref.manage',
     'missions.api_delete_category': 'fabtrack.ref.manage',
@@ -231,6 +226,27 @@ def _api_writes_require_admin_json():
     return jsonify(error="Authentification administrateur requise"), 401
 
 
+@app.before_request
+def _classes_lecture_seule_avant_confirmation():
+    """Refuse tôt les écritures sur les classes en lecture seule.
+
+    La politique d'accès demanderait sinon le mot de passe admin pour une
+    action qui ne peut plus aboutir : on répond directement 403 JSON.
+    """
+    if request.method not in _API_WRITE_METHODS:
+        return None
+    chemin = request.path or ''
+    if chemin != '/api/classes' and not chemin.startswith('/api/classes/'):
+        return None
+    if not session.get('admin_logged_in'):
+        return None
+    from routes.api_reference import _ERREUR_CLASSES_LECTURE_SEULE
+    return jsonify(
+        success=False,
+        error=_ERREUR_CLASSES_LECTURE_SEULE,
+    ), 403
+
+
 # Politique d'accès commune : demander le mot de passe avant les actions
 # cochées ou verrouillées, sans jamais couper la session du poste.
 init_access_policy(
@@ -280,6 +296,28 @@ def page_not_found(e):
     if _is_api_path():
         return jsonify({'success': False, 'error': 'Ressource introuvable'}), 404
     return render_template('base.html', page='erreur'), 404
+
+
+@app.errorhandler(400)
+def bad_request(e):
+    """JSON malforme ou requete invalide : reponse JSON courte, jamais de trace."""
+    if _is_api_path():
+        return jsonify({
+            'success': False,
+            'error': 'Requête invalide (JSON malformé ou données incorrectes)',
+        }), 400
+    return render_template('erreur.html'), 400
+
+
+@app.errorhandler(415)
+def unsupported_media_type(e):
+    if _is_api_path():
+        return jsonify({
+            'success': False,
+            'error': 'Corps JSON attendu (Content-Type: application/json)',
+        }), 415
+    return render_template('erreur.html'), 415
+
 
 @app.errorhandler(500)
 def internal_error(e):

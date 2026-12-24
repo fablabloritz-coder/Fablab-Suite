@@ -1,4 +1,4 @@
-"""Enregistrement des blueprints Fabtrack + configuration FabSuite."""
+"""Enregistrement des blueprints FabTrack + configuration FabSuite."""
 
 from datetime import datetime, timedelta
 from models import get_db
@@ -12,7 +12,7 @@ import logging
 logger = logging.getLogger(__name__)
 
     # Source unique de la version : manifeste FabSuite, bannière et pied de page.
-APP_VERSION = "2.30.0"
+APP_VERSION = "2.33.0"
 
 
 def register_blueprints(app):
@@ -23,6 +23,7 @@ def register_blueprints(app):
     from routes.api_admin import bp as admin_bp
     from routes.api_stock import bp as stock_bp
     from routes.api_missions import bp as missions_bp
+    from routes.correspondance_annuaire import bp as correspondance_bp
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(ref_bp)
@@ -30,6 +31,7 @@ def register_blueprints(app):
     app.register_blueprint(admin_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(missions_bp)
+    app.register_blueprint(correspondance_bp)
 
     # Filtres et helpers Jinja pour le module stock
     app.jinja_env.filters['fmt_qte'] = _fmt_qte
@@ -48,7 +50,7 @@ def register_blueprints(app):
     # ── FabSuite blueprint via fabsuite_core ──
     fabsuite_bp = create_fabsuite_blueprint(
         app_id='fabtrack',
-        name='Fabtrack',
+        name='FabTrack',
         version=APP_VERSION,
         description='Suivi des consommations machines et matériaux du FabLab',
         capabilities=['stats', 'machines', 'consumptions', 'stock', 'tasks'],
@@ -140,6 +142,65 @@ def register_blueprints(app):
 
     # Version exposée aux templates (pied de page).
     app.jinja_env.globals['app_version'] = APP_VERSION
+
+    # Utilisateur actif : la personne connectée (compte Keycloak ou compte
+    # local) est exposée aux gabarits. Un compte relié à une fiche de
+    # l'Annuaire impose son préparateur ; sinon l'interface affiche le bandeau
+    # et garde le choix manuel provisoire.
+    @app.context_processor
+    def _injecter_utilisateur_actif():
+        try:
+            import utilisateur_actif
+            contexte = utilisateur_actif.contexte_utilisateur_actif()
+        except Exception:
+            logger.exception("Contexte utilisateur actif indisponible")
+            contexte = {}
+        if isinstance(contexte, dict):
+            try:
+                import annuaire_personnes
+                contexte["personnes"] = annuaire_personnes.presentations_choix(
+                    annuaire_personnes.choix_personnes()
+                )
+                contexte["annuaire_indisponible"] = not (
+                    annuaire_personnes.annuaire_disponible()
+                )
+                # Liste du contrôle « + ajouter un préparateur » : tout
+                # l'Annuaire actif hors comptes génériques (élèves,
+                # enseignants, personnels, préparateurs). Injectée seulement
+                # sur la saisie et les missions pour ne pas alourdir les
+                # autres pages.
+                from flask import has_request_context, request
+                if (has_request_context()
+                        and request.endpoint in (
+                            "pages.index", "missions.missions_index"
+                        )):
+                    contexte["personnes_supplementaires"] = (
+                        annuaire_personnes.presentations_choix(
+                            annuaire_personnes.choix_personnes_supplementaires()
+                        )
+                    )
+                if (has_request_context()
+                        and request.endpoint in (
+                            "pages.index", "pages.historique", "pages.statistiques"
+                        )):
+                    contexte.update(annuaire_personnes.contexte_referents())
+            except Exception:
+                logger.exception("Liste des personnes de l'Annuaire indisponible")
+                contexte["personnes"] = []
+                contexte["personnes_supplementaires"] = []
+                contexte["annuaire_indisponible"] = True
+                contexte.setdefault("personnes_referents", [])
+                contexte.setdefault("regle_referents", {
+                    "choix_multiple": True, "texte_libre": False,
+                })
+            try:
+                import poste_personne
+                comptoir = poste_personne.contexte_comptoir()
+                if comptoir:
+                    contexte["comptoir"] = comptoir
+            except Exception:
+                logger.exception("Contexte du poste de comptoir indisponible")
+        return {"active_user_context": contexte}
 
 
 # ── Widget callbacks ──
@@ -452,7 +513,7 @@ def _get_notifications():
                     id="missions-open-count",
                     type="info",
                     title=f"Missions ouvertes : {open_count}",
-                    message="Des missions sont encore à traiter dans le tableau Fabtrack",
+                    message="Des missions sont encore à traiter dans le tableau FabTrack",
                     link="/missions/",
                     created_at=datetime.now().isoformat(),
                 ))

@@ -74,7 +74,7 @@
                 </thead>
                 <tbody>
                     {% for p in resultats_personnes %}
-                    <tr onclick="window.location='{{ url_for('personnes.modifier_personne', personne_id=p.id) }}'" style="cursor:pointer">
+                    <tr>
                         <td><strong>{{ p.nom }}</strong></td>
                         <td>{{ p.prenom }}</td>
                         <td><span class="cat-badge" style="{{ p.categorie | style_categorie }}">{{ p.categorie | label_categorie }}</span></td>

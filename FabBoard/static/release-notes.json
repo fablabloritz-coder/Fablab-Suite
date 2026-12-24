@@ -1,6 +1,155 @@
 {
   "history": [
     {
+      "version": "3.43.0",
+      "date": "2026-12-20",
+      "title": "Déconnexion Keycloak : retour automatique dans l'application",
+      "notes": [
+        "FabBoard : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.",
+        "Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation."
+      ]
+    },
+    {
+      "version": "3.42.0",
+      "date": "2026-12-20",
+      "title": "Connexion FabDesk (OIDC) commune et mode secours",
+      "notes": [
+        "FabBoard passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » avec connexion locale de secours quand Keycloak ne répond pas",
+        "Tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak ; aucun droit ni colonne d'auteur n'est inventé pour FabBoard",
+        "Variables FABBOARD_OIDC_CLIENT_ID, FABBOARD_OIDC_CLIENT_SECRET et FABBOARD_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.42.0"
+    },
+    {
+      "version": "3.41.0",
+      "date": "2026-12-20",
+      "title": "Missions : tampon retiré, logo proportionnel, détails visibles dans tous les filtres",
+      "notes": [
+        "Tampon « NOUVEAU » : supprimé complètement (HTML, CSS, JS, tests). Aucune trace dans le DOM, les styles ou les scripts, en Pundus comme en Classique.",
+        "Logo Missions : le rond sombre et le picto (drapeau) grandissent ensemble avec le slider de 0,50 à 3,00, en tuile étroite, en tuile large et en plein écran, en clair et en sombre ; le picto occupe 70 % du rond.",
+        "Widget Missions : les détails d'une mission (commentaire/description, note de la dernière étape, auteur) s'affichent dans tous les filtres (Toutes, service externe, sans service externe, filtre par service, missions en retard) et en tuile étroite ; les missions épinglées restent visibles dans chaque filtre.",
+        "Style Classique identique au pixel ; captures Playwright avant/après, mesures et tests dans artifacts/fabboard-beta-341/."
+      ],
+      "url": "fabboard-v3.41.0"
+    },
+    {
+      "version": "3.40.0",
+      "date": "2026-12-19",
+      "title": "Tampon NOUVEAU dans l'en-tête Missions, grille chaude centrée et picto météo agrandi",
+      "notes": [
+        "Missions : le tampon « NOUVEAU » quitte les cartes chaudes et se pose discrètement à droite du titre dans l'en-tête du widget ; il ne pousse plus le haut des cartes et ne chevauche jamais titre, description, étape ni pastille, en tuile étroite ou large, en plein écran, en clair et en sombre, avec un titre long, de 0,50 à 3,00.",
+        "Missions chaudes : dans une tuile étroite, deux missions chaudes occupent désormais deux colonnes (et trois missions trois colonnes) au lieu de laisser un tiers vide à droite ; la grille est centrée quand elle ne remplit pas la largeur, en tuile comme en plein écran.",
+        "Météo : le picto est agrandi face à la température (46 à 96 px selon la hauteur de la tuile, multipliés par l'échelle) et reste centré verticalement sur le titre « Météo » ; vérifié en tuile étroite et en grande tuile, échelles 0,50 / 1,00 / 3,00, thèmes clair et sombre.",
+        "La marge d'en-tête du grand widget Missions reste inchangée (13/16/10) ; le style Classique est identique au pixel ; captures avant/après et mesures dans artifacts/fabboard-beta-340/."
+      ],
+      "url": "fabboard-v3.40.0"
+    },
+    {
+      "version": "3.39.0",
+      "date": "2026-12-19",
+      "title": "Picto météo harmonisé et marge d'en-tête Missions identique partout",
+      "notes": [
+        "Météo : le picto suit maintenant le slider de taille sur toute la plage (0,50 à 4,00) comme les autres widgets ; son glyphe occupe 72 % de la tuile d'icône (au lieu de 54 %), son centre vertical est aligné sur le titre « Météo » et l'écart icône-titre reste cohérent (10 px × l'échelle).",
+        "Missions : la marge interne de l'en-tête est la même pour tous les widgets Missions, quelle que soit la tuile (large, étroite, grand widget ou plein écran) : padding 13 px 16 px 10 px et écart icône-titre 10 px, alignés sur les autres en-têtes. Le titre « Missions » ne touche plus le bord supérieur dans la tuile étroite.",
+        "Vérifié avec la slide réelle de la bêta 5680 (missions grand + missions étroit, météo) rejouée en local sur la 3.38.0 puis après correction, thèmes clair et sombre, échelles 0,50 / 1,00 / 2,00 / 2,25 / 3,00 ; style Classique non touché."
+      ],
+      "url": "fabboard-v3.39.0"
+    },
+    {
+      "version": "3.38.0",
+      "date": "2026-12-19",
+      "title": "Tampon NOUVEAU des Missions sans chevauchement et slider actif sur tout l'intérieur",
+      "notes": [
+        "Missions : le tampon « NOUVEAU » de la mission chaude quitte la superposition et entre dans le flux de l'en-tête, après le badge de retard ; l'en-tête passe à la ligne si besoin et une marge compense sa rotation. Il ne recouvre plus jamais le titre, la description, les pastilles ni la ligne d'étape, en tuile large ou serrée, en plein écran, en clair et en sombre, y compris avec un titre long ; sa taille et sa police suivent le slider.",
+        "Slider de taille : la borne qui bloquait l'échelle des Missions (plafond 1,00) et les plafonds/plancher par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, imprimantes 1,10, météo 1,40, activités 1,25, plancher 0,80) sont retirés ; tout l'intérieur des Missions (titre, pastilles, description, tampon, lignes d'infos, en-tête et tableau) et des autres widgets suit désormais le slider de 0,50 à 4,00 en tuile et en plein écran. Seuls les décors animés (cadran, sablier, rayons, gouttes, buse) restent bornés à 1,50.",
+        "Tailles fixes restantes adaptées à l'échelle : avatars, points de service, pastilles de filtre, icône d'en-tête et icônes des pastilles des Missions suivent le slider ; en cas de contenu plus grand que la carte, l'alignement se fait par le haut (justify-content: safe center) pour garder le tampon lisible.",
+        "Disposition validée et style Classique inchangés ; captures Playwright avant/après, mesures et mini-audit des autres widgets dans artifacts/fabboard-missions-echelle/."
+      ],
+      "url": "fabboard-v3.38.0"
+    },
+    {
+      "version": "3.37.0",
+      "date": "2026-12-19",
+      "title": "La buse et le trait de filament ne mordent plus le texte",
+      "notes": [
+        "Imprimantes 3D : la buse et le trait de filament ont une zone réservée dans le coin haut droit de la tuile, au-dessus de la ligne du nom ; la boîte coupe tout débordement (overflow: hidden) et le trait est borné à cette zone.",
+        "Une bande est réservée dans la tuile d'une imprimante active : le nom et le badge restent sous la buse quelle que soit la hauteur de la tuile. Le nom, le badge d'état, la barre et le pourcentage passent au-dessus de la buse (z-index), et un nom trop long est tronqué avec une ellipse (nom complet en infobulle) au lieu de déborder de la tuile ; en pause, la buse s'arrête aussi.",
+        "Vérifié sans chevauchement avec un nom court et un nom long (« Prusa MINI+ », « Prusa MK4S avec enceinte »), aux tailles 0,50 / 1,00 / 3,00, en tuile et en plein écran, thème clair et sombre, buse animée ou à l'arrêt (animations réduites).",
+        "Les hachures variante A et le remplissage de la barre restent inchangés ; le style Classique reste identique au pixel."
+      ],
+      "url": "fabboard-v3.37.0"
+    },
+    {
+      "version": "3.36.0",
+      "date": "2026-12-19",
+      "title": "Hachures animées sur la barre de progression des imprimantes",
+      "notes": [
+        "Imprimantes 3D : hachures diagonales fines (45°) qui défilent en continu dans le remplissage de la barre de progression (variante A retenue par Steven, boucle lente de 2,8 s sans saut), en style Pundus seulement, sombre et clair ; seul transform est animé, léger pour le SoC d'une TV.",
+        "Correctif du remplissage : le remplissage de la barre devient un bloc (display: block, position: relative, overflow: hidden) ; la largeur en pourcentage s'applique enfin et la barre se remplit vraiment, en tuile comme aux tailles 0,50 / 1,00 / 3,00.",
+        "Imprimante active : l'état « En cours » est posé en classe JS sur la carte (pas de sélecteur :has, absent de certains navigateurs de TV) ; les hachures ne défilent que sur une imprimante en cours, et restent visibles et figées en pause ou à l'arrêt.",
+        "Animations réduites (réglage ou prefers-reduced-motion) : hachures figées, barre et pourcentage lisibles. Le style Classique reste identique au pixel."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.36.0"
+    },
+    {
+      "version": "3.35.0",
+      "date": "2026-12-19",
+      "title": "Animations Pundus v2.1 sur les widgets FabBoard",
+      "notes": [
+        "Animations Pundus validées par Steven portées sur les vrais widgets : cadran d'horloge et bascule de la minute, sablier et pulsation du timer, chiffres des compteurs, barres de répartition, cachet et point de retard des Missions, buse qui dépose le filament sur chaque imprimante en cours (remplace la vapeur), soleil qui tourne, nuage qui dérive et gouttes sous la pluie, arrivée de ligne et trait des activités, arrivée des tuiles et des cadres.",
+        "Météo : marges dynamiques (icône et animation dégagées du coin haut gauche, textes dégagés du bas) et trois états Ensoleillé, Nuageux, Pluie alimentés par les vraies données du tableau ; l'icône et l'animation suivent l'état.",
+        "Missions : en-tête à marges dynamiques et fond translucide une ligne sur deux dans « Le reste des missions », en tuile et en plein écran, sombre et clair, avec l'accent de catégorie.",
+        "Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,00, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.",
+        "Transitions de diapositives réglables dans Paramètres : fondu enchaîné par défaut (comme la maquette), glissement, papier tourné ou aucune ; le style Classique garde son fondu d'origine.",
+        "Nouveau réglage « Animations réduites » dans Paramètres, en plus de la préférence système prefers-reduced-motion : aucune animation en cours, états finaux lisibles (cachet, sablier, cadran, buse) ; animations en transform et opacité pour ménager le SoC d'une TV ; style Classique identique au pixel."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.35.0"
+    },
+    {
+      "version": "3.34.0",
+      "date": "2026-12-19",
+      "title": "Accents Missions élargis et Menu de la semaine mis de côté",
+      "notes": [
+        "Accents de catégorie : le rouge de la maquette Pundus revient, suivi de Rose, Violet, Orange, Brun et Ardoise après Production, Planning, Parc et Accueil ; la liste de la modale reste ordonnée (Automatique, les dix teintes, Aucun en fin).",
+        "Les accents colorent le widget Missions en Pundus (panneau, cartes chaudes, pastilles, tableau) et en Classique (liseré, halo, pastilles et icônes), en sombre et en clair ; contrastes vérifiés dans le navigateur (encre/panneau et encre/tuile >= 4,5 en Pundus, accent/carte >= 6 en Classique).",
+        "Menu de la semaine : Pronote étant clos depuis le 16/12/2026, le widget est mis de côté même si l'intégration Pronote est réactivée pour d'autres usages (FABSUITE_MENU_SEMAINE_ENABLED=0 par défaut) ; code et données conservés, /api/pretgo/menus en 503 sans appel à PretGo, aucun rafraîchissement de menu.",
+        "Tableau TV : quand un widget est masqué, les widgets visibles remontent dans l'ordre de lecture du gabarit ; la case libérée n'est plus dessinée (ni trou entre deux widgets ni panneau vide), en Pundus comme en Classique."
+      ]
+    },
+    {
+      "version": "3.33.0",
+      "date": "2026-12-19",
+      "title": "Missions Pundus : missions chaudes au-dessus et reste en dessous",
+      "notes": [
+        "Missions en style Pundus : la tuile de grille reprend la disposition stable du widget — les missions chaudes en haut (1 à 3 selon la charge, toutes visibles) et le tableau « Le reste des missions » en dessous — avec cadres au trait de feutre, polices, pictos et grain Pundus ; le plein écran garde sa grille de trois missions chaudes et son tableau.",
+        "L'accent de catégorie choisi colore tout le panneau Missions (fond, cadre, cartes chaudes, pastilles, tableau) en sombre et en clair ; Aucun laisse le panneau neutre.",
+        "La tuile tient sans débordement ni texte tronqué aux tailles de grille 803×422, 515×281 et 371×422 ; en tuile étroite, les trois cartes chaudes partagent une ligne et le reste s'affiche en lignes compactes ; le Classique reste identique au pixel.",
+        "La rotation des missions chaudes reste active sur slide fixe (bannière suivante après ~9 s), vérifiée aussi en Classique."
+      ]
+    },
+    {
+      "version": "3.32.0",
+      "date": "2026-12-19",
+      "title": "Missions Pundus à l'accent de catégorie et rotation sur slide fixe",
+      "notes": [
+        "Missions Pundus : le panneau, le cadre, les pastilles et la bannière chaude suivent l'accent de catégorie choisi dans la modale, en sombre et en clair, avec les palettes Production (bleu), Planning (ambre), Parc (menthe) et Accueil (sarcelle) ; Aucun laisse le panneau neutre. Automatique reprend Planning comme en Classique ; les autres panneaux Pundus gardent leur couleur.",
+        "Missions : la rotation des missions chaudes continue même sur une slide fixe, pour afficher toutes les missions chaudes au lieu de rester bloquée sur la première ; le défilement des listes reste en pause sur slide fixe.",
+        "Tests de contraste (encre/fond >= 4,5) pour chaque accent en sombre et en clair, Classique inchangé."
+      ]
+    },
+    {
+      "version": "3.31.0",
+      "date": "2026-12-18",
+      "title": "Widgets FabBoard : direction Verre & halo",
+      "notes": [
+        "Direction Verre & halo : cartes en verre, halos ambiants derrière les groupes, chip d'icône plein, liseré et halo derrière la valeur clé ; la couleur ne remplit jamais la carte.",
+        "Chiffres héros figés : 1 284 en 124 px (Compteurs), total en 114 px (Répartition) en grande carte, avec repli adaptatif en carte étroite pour garder la liste entière ; 4 imprimantes et 8 missions à faire en 118–136 px ; thème clair et sombre par widget, fond de page lié au thème de l'application.",
+        "Missions plein écran : héros à gauche, trois missions chaudes à droite, tableau avec colonne Service (liseré, pastille et point couleur) ; en carte 2×2, héros et mission chaude unique.",
+        "Réglage « Accent de catégorie » dans la modale (Automatique, Aucun, Production, Planning, Parc, Accueil) ; mapping par défaut Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning, accent neutre pour les autres widgets.",
+        "Repli sans flou quand backdrop-filter est absent ou avec prefers-reduced-transparency (cartes opaques, contrastes vérifiés) ; échelle 0,50×–4×, rotation des bannières, filtre de dépendances, CSRF et PrêtGo masqué conservés."
+      ]
+    },
+    {
       "version": "3.30.0",
       "date": "2026-12-18",
       "title": "Jeton CSRF autonome sur une page restée ouverte",
@@ -313,15 +462,6 @@
         "Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.0"
-    },
-    {
-      "version": "3.17.2",
-      "date": "2026-12-07",
-      "title": "Client PretGo : tournée à l'heure de départ",
-      "notes": [
-        "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.17.2"
     }
   ],
   "_source": "manuel"

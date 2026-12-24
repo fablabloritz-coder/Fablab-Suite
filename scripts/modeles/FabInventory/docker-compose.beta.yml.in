@@ -1,0 +1,26 @@
+# Canal beta — surcouche de ./@@APP_DIR_FABINVENTORY@@/@@COMPOSE@@.
+#
+# Utilisee UNIQUEMENT par @@SCRIPT_BETA@@ (branche beta, dossier
+# $HOME/@@DIR_BETA@@). Le stable lance @@COMPOSE@@ seul : ce
+# fichier ne change rien pour lui.
+#
+# Les ports viennent de l'environnement beta (ceux du stable + 100) ; le nom
+# du conteneur change pour ne jamais entrer en conflit avec le stable.
+services:
+  @@APP_ID_FABINVENTORY@@:
+    container_name: @@APP_BETA_CONTAINER_FABINVENTORY@@
+    # La beta redemarre avec le serveur, meme si le conteneur a ete arrete
+    # proprement avant le redemarrage (contrairement a unless-stopped).
+    restart: always
+    environment:
+      FABSUITE_CHANNEL: beta
+
+networks:
+  # Plage propre au canal beta : @@SUBNET_BETA_APP_FABHOME@@ a @@SUBNET_BETA_APP_FABINVENTORY@@.
+  # Le stable garde @@SUBNET_STABLE_APP_FABHOME@@ a @@SUBNET_STABLE_APP_FABINVENTORY@@ : les deux canaux peuvent
+  # donc tourner sur le meme moteur Docker sans « Pool overlaps ».
+  # Tout reste dans @@TRUSTED_PROXIES@@, la valeur par defaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: @@SUBNET_BETA_APP_FABINVENTORY@@

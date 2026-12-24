@@ -19,6 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='fabsuite-tokens.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/launcher.css') }}">
+    <link rel="stylesheet" href="{{ static_asset('css/sso-rattacher.css') }}">
     <link rel="stylesheet" href="{{ static_asset('css/suite-controls.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_profil.static', filename='profil.css') }}">
     <link rel="stylesheet" href="{{ url_for('fabsuite_acces.static', filename='acces.css') }}">
@@ -28,6 +29,7 @@
 <body class="lz-page lz-theme-{{ theme }}">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% include "fabsuite_sso/bandeau.html" %}
+{% include "_sso_sans_annuaire.html" %}
     {% include '_theme_body.html' %}
     <div class="lz-shell">
         <header class="lz-top">
@@ -92,6 +94,15 @@
                     </div>
                 </div>
                 {% if is_admin %}
+                {% if console_keycloak_url %}
+                <a class="lz-kc-console" href="{{ console_keycloak_url }}"
+                   target="_blank" rel="noopener noreferrer"
+                   title="Ouvrir la console d'administration Keycloak"
+                   aria-label="Ouvrir la console d'administration Keycloak">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    <span>Console Keycloak</span>
+                </a>
+                {% endif %}
                 <form class="lz-edit-form" method="get" action="{{ url_for('launcher.home') }}">
                     {% if not edit_mode %}<input type="hidden" name="edition" value="1">{% endif %}
                     <button type="submit"
@@ -140,10 +151,38 @@
                     <span class="lz-online-dot" aria-hidden="true"></span>
                     En ligne
                 </span>
+                {% if console_keycloak_url_connexion %}
+                <div class="lz-connexion-wrap">
+                    <a class="lz-connexion" href="{{ login_url }}">
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        <span>Connexion</span>
+                    </a>
+                    <button type="button" class="lz-connexion-toggle"
+                            data-lz-connexion-toggle
+                            aria-haspopup="true" aria-expanded="false"
+                            aria-controls="lz-connexion-menu"
+                            aria-label="Autres options de connexion"
+                            title="Autres options de connexion">
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div class="lz-connexion-menu" id="lz-connexion-menu"
+                         data-lz-connexion-menu role="menu"
+                         aria-label="Autres options de connexion" hidden>
+                        <a class="lz-compte-lien lz-connexion-console"
+                           href="{{ console_keycloak_url_connexion }}"
+                           role="menuitem" target="_blank"
+                           rel="noopener noreferrer">
+                            <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                            Console Keycloak
+                        </a>
+                    </div>
+                </div>
+                {% else %}
                 <a class="lz-connexion" href="{{ login_url }}">
                     <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                     <span>Connexion</span>
                 </a>
+                {% endif %}
                 {% endif %}
                 <button type="button"
                         class="btn btn-sm lz-theme-toggle"
@@ -169,6 +208,9 @@
                 </a>
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('launcher.shortcuts_page') }}">
                     <i class="bi bi-link-45deg" aria-hidden="true"></i> Raccourcis
+                </a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">
+                    <i class="bi bi-journal-address" aria-hidden="true"></i> Annuaire
                 </a>
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tls_access.page') }}">
                     <i class="bi bi-shield-lock" aria-hidden="true"></i> Accès sécurisé

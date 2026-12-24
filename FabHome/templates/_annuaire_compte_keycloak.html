@@ -1,0 +1,59 @@
+<div class="ann-kc-field" data-ann-kc-field>
+    <div class="ann-kc-current">
+        <span class="ann-kc-label">Compte Keycloak</span>
+        {% if human.keycloak_sub %}
+        <span class="ann-kc-linked">
+            <i class="bi bi-person-check" aria-hidden="true"></i>
+            <code>{{ human.keycloak_username or human.keycloak_sub }}</code>
+            {% if compte_keycloak_absent is defined and compte_keycloak_absent %}
+            <span class="ann-badge ann-badge--conflit">absent de Keycloak</span>
+            {% endif %}
+        </span>
+        <span class="ann-sub">identifiant stable : <code>{{ human.keycloak_sub }}</code></span>
+        {% else %}
+        <span class="ann-muted">Aucun compte rattaché</span>
+        {% endif %}
+    </div>
+    {% if human.statut == 'archive' %}
+    <p class="ann-hint ann-kc-disabled">
+        <i class="bi bi-archive" aria-hidden="true"></i>
+        Fiche archivée : elle ne capte plus de compte Keycloak. Remettez-la au statut Actif pour rattacher un compte.
+    </p>
+    {% else %}
+    <form class="ann-inline-form ann-kc-attach" method="post"
+          action="{{ url_for('annuaire.compte_keycloak', human_id=human.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="rattacher">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <input type="search" name="compte" list="ann-kc-comptes"
+               placeholder="Rechercher…"
+               title="Rechercher un compte Keycloak"
+               aria-label="Compte Keycloak de {{ human.nom }} {{ human.prenom }}"
+               required autocomplete="off"
+               {% if not comptes_keycloak.modifiable %}disabled{% endif %}>
+        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                {% if not comptes_keycloak.modifiable %}disabled{% endif %}>
+            <i class="bi bi-link-45deg" aria-hidden="true"></i> Rattacher
+        </button>
+    </form>
+    {% endif %}
+    {% if human.keycloak_sub %}
+    <form class="ann-inline-form ann-kc-detach" method="post"
+          action="{{ url_for('annuaire.compte_keycloak', human_id=human.id) }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="detacher">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                {% if not comptes_keycloak.modifiable %}disabled{% endif %}
+                title="{{ 'Détacher le compte Keycloak' if comptes_keycloak.modifiable else 'Indisponible tant que Keycloak ne répond pas' }}">
+            <i class="bi bi-person-dash" aria-hidden="true"></i> Détacher
+        </button>
+    </form>
+    {% endif %}
+    {% if not comptes_keycloak.modifiable %}
+    <p class="ann-hint ann-kc-disabled">
+        <i class="bi bi-lock" aria-hidden="true"></i>
+        Édition désactivée : {{ comptes_keycloak.message }}
+    </p>
+    {% endif %}
+</div>

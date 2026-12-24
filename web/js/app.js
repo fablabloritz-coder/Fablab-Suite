@@ -4,6 +4,72 @@ const DEFAULT_HELP = "Survole un bouton pour voir precisement ce qu'il fait.";
 let selectedDirPath = "";
 let currentMode = "local";
 
+/* ─── Registre des applications et valeurs d'exemple ─── */
+// Miroir de fabsuite_modes.APPS ; un test verifie la synchronisation.
+const FABSUITE_APPS = [
+  { id: "fabhome", prefix: "FABHOME", label: "FabHome", oidcLabel: "FabHome", port: 3001 },
+  { id: "fabtrack", prefix: "FABTRACK", label: "FabTrack", oidcLabel: "FabTrack", port: 5555 },
+  { id: "pretgo", prefix: "PRETGO", label: "PretGo", oidcLabel: "PretGo", port: 5000 },
+  { id: "fabboard", prefix: "FABBOARD", label: "FabBoard", oidcLabel: "FabBoard", port: 5580 },
+  { id: "fabinventory", prefix: "FABINVENTORY", label: "FabInventory", oidcLabel: "FabInventory", port: 5590 },
+];
+const FABSUITE_APP_IDS = FABSUITE_APPS.map(app => app.id);
+const FABSUITE_APP_LABELS = Object.fromEntries(FABSUITE_APPS.map(app => [app.id, app.label]));
+const PRETGO_LABEL = FABSUITE_APP_LABELS.pretgo;
+const FABSUITE_OIDC_CALLBACK_PATH = "/oidc/callback";
+const FABSUITE_EXEMPLE_HOTE = "192.168.1.65";
+const FABSUITE_EXEMPLE_KEYCLOAK_PORT = 8080;
+const FABSUITE_REALM_DEFAUT = "fabsuite";
+const FABSUITE_ENV_FILE = "fabsuite-ubuntu.env";
+const FABSUITE_HELPER_SCRIPT = "fabsuite-ubuntu.sh";
+const FABSUITE_STABLE_DIR = "$HOME/fablab-suite";
+const FABSUITE_BETA_DIR = "$HOME/fablab-suite-beta";
+const FABSUITE_PORT_OFFSET_BETA = 100;
+const FABSUITE_OFFSITE_HEURE_DEFAUT = "12:30";
+const FABSUITE_CLE_SSH_NOM = "fabsuite_ed25519";
+
+function libelleApplication(nom) {
+  const cle = String(nom || "").trim().toLowerCase();
+  const trouve = FABSUITE_APPS.find(
+    app => app.id.toLowerCase() === cle || app.label.toLowerCase() === cle
+  );
+  return trouve ? trouve.label : nom;
+}
+
+function listeApplicationsOidc() {
+  const noms = FABSUITE_APPS.map(app => app.oidcLabel);
+  return noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1];
+}
+
+function exempleIssuer() {
+  return `http://${FABSUITE_EXEMPLE_HOTE}:${FABSUITE_EXEMPLE_KEYCLOAK_PORT}/realms/${FABSUITE_REALM_DEFAUT}`;
+}
+
+function peuplerListesApplications() {
+  const select = document.getElementById("maintenanceLogApp");
+  if (select) {
+    select.innerHTML = "";
+    FABSUITE_APPS.forEach(app => {
+      const option = document.createElement("option");
+      option.value = app.label;
+      option.textContent = app.label;
+      if (app.id === "fabtrack") option.selected = true;
+      select.appendChild(option);
+    });
+  }
+  ["localLogsApp", "sshLogsApp"].forEach(id => {
+    const champ = document.getElementById(id);
+    if (champ && !champ.value) champ.value = FABSUITE_APP_LABELS.fabtrack;
+  });
+  const portsBeta = document.getElementById("simpleDomainePortsBeta");
+  if (portsBeta) {
+    const ports = FABSUITE_APPS.map(app => app.port + FABSUITE_PORT_OFFSET_BETA);
+    portsBeta.textContent = ports.slice(0, -1).join(", ") + " et " + ports[ports.length - 1];
+  }
+  const dossierBeta = document.getElementById("betaDirLabel");
+  if (dossierBeta) dossierBeta.textContent = FABSUITE_BETA_DIR;
+}
+
 /* ─── Eel-exposed functions (called from Python) ─── */
 
 // Le journal garde les dernieres lignes en memoire pour l'apercu replie de la
@@ -28,27 +94,9 @@ function log_append(text, tag) {
 }
 
 function renderJournalPreview() {
-  const pre = document.getElementById("journalPreview");
-  const hint = document.getElementById("journalHint");
-  if (hint) {
-    hint.textContent = logLines.length ? `${logLines.length} ligne(s)` : "Aucune ligne";
-  }
   // Le mode simple lit les memes lignes, sans seconde source de journal.
+  // La vue Journal affiche le terminal complet ; Sante n'a plus d'apercu.
   renderSimpleJournal();
-  if (!pre) return;
-  pre.innerHTML = "";
-  if (!logLines.length) {
-    pre.textContent = "Aucune ligne.";
-    return;
-  }
-  logLines.slice(-8).forEach(entree => {
-    const ligne = document.createElement("span");
-    ligne.className = "log-line " + entree.tag.replace(/_/g, "-");
-    ligne.textContent = entree.text;
-    pre.appendChild(ligne);
-    pre.appendChild(document.createTextNode("\n"));
-  });
-  pre.scrollTop = pre.scrollHeight;
 }
 
 // Boutons actifs seulement en mode Serveur SSH et une fois connecte.
@@ -142,7 +190,7 @@ function set_action_running(label) {
   // Fin d'action : le journal de sante est relu pour montrer le resultat
   // (conteneur relance, snapshot cree, timer installe) sans clic supplementaire.
   if (!actionLabel && sshConnected) refreshHealthPanel();
-  if (!actionLabel && sshConnected && currentView === "beta") refreshBetaStatus();
+  if (!actionLabel && sshConnected && currentView === "installation") refreshBetaStatus();
 }
 
 async function cancelCurrentAction() {
@@ -235,10 +283,161 @@ function set_connection_status(text, connected) {
   // chaque connexion. Sans connexion, le bouton reste inactif.
   refreshSimpleSetup();
   refreshShortcutProposal();
+  refreshChannelCheck();
 }
 
 const SHORTCUT_KEY = "fabsuite.raccourciPropose";
 let shortcutBusy = false;
+
+/* ─── Verification du canal du lanceur (raccourci, cache, helper) ───
+   Au demarrage et a chaque changement de session, le backend compare le
+   raccourci du Bureau, le cache local et le helper distant au canal installe.
+   Un ecart s'affiche en clair, avec un bouton qui repare sans terminal. */
+let channelCheckBusy = false;
+let channelCheckMessage = "";
+
+const CHANNEL_CHECK_BLOCKS = [
+  {
+    zone: "simpleChannelCheck",
+    title: "simpleChannelCheckTitle",
+    list: "simpleChannelCheckList",
+    result: "simpleChannelCheckResult",
+    buttons: {
+      shortcut: "simpleShortcutRepair",
+      cache: "simpleCacheRepair",
+      helper: "simpleHelperRepair",
+    },
+  },
+  {
+    zone: "channelCheckAvance",
+    title: "channelCheckAvanceTitle",
+    list: "channelCheckAvanceList",
+    result: "channelCheckAvanceResult",
+    buttons: {
+      shortcut: "channelCheckRepairShortcut",
+      cache: "channelCheckRepairCache",
+      helper: "channelCheckRepairHelper",
+    },
+  },
+];
+
+function renderChannelCheck(etat) {
+  const canal = etat && etat.channel_label ? String(etat.channel_label) : "";
+  const raccourci = (etat && etat.shortcut) || {};
+  const cache = (etat && etat.cache) || {};
+  const helper = (etat && etat.helper) || {};
+  const lignes = [];
+  if (raccourci.needs_repair) {
+    lignes.push({
+      code: "shortcut",
+      texte:
+        raccourci.message ||
+        "Le raccourci du Bureau ne suit pas le canal installé.",
+    });
+  }
+  if (cache.needs_repair) {
+    lignes.push({
+      code: "cache",
+      texte: cache.message || "Le cache du lanceur ne suit pas le canal installé.",
+    });
+  }
+  if (helper.needs_repair) {
+    lignes.push({
+      code: "helper",
+      texte:
+        helper.message || "Le helper du serveur ne correspond pas au canal installé.",
+    });
+  }
+  CHANNEL_CHECK_BLOCKS.forEach(bloc => {
+    const zone = document.getElementById(bloc.zone);
+    if (!zone) return;
+    if (!lignes.length && !channelCheckMessage) {
+      zone.classList.add("d-none");
+      return;
+    }
+    const titre = document.getElementById(bloc.title);
+    if (titre) {
+      titre.textContent = lignes.length
+        ? `Le lanceur ne suit pas le canal installé (${canal}).`
+        : `Le lanceur suit le canal installé (${canal}).`;
+    }
+    const liste = document.getElementById(bloc.list);
+    if (liste) {
+      liste.innerHTML = "";
+      lignes.forEach(ligne => {
+        const item = document.createElement("li");
+        item.textContent = ligne.texte;
+        liste.appendChild(item);
+      });
+    }
+    Object.keys(bloc.buttons).forEach(code => {
+      const bouton = document.getElementById(bloc.buttons[code]);
+      if (!bouton) return;
+      const actif = lignes.some(ligne => ligne.code === code);
+      bouton.classList.toggle("d-none", !actif);
+      bouton.disabled = false;
+    });
+    const resultat = document.getElementById(bloc.result);
+    if (resultat) resultat.textContent = channelCheckMessage;
+    zone.classList.remove("d-none");
+  });
+}
+
+async function refreshChannelCheck(garderMessage = false) {
+  if (!garderMessage) channelCheckMessage = "";
+  if (!sshConnected) {
+    // Deconnecte : aucun appel au backend, le bandeau se masque.
+    renderChannelCheck(null);
+    return;
+  }
+  if (typeof eel === "undefined" || typeof eel.launcher_channel_status !== "function") return;
+  let etat = null;
+  try {
+    etat = await eel.launcher_channel_status()();
+  } catch (e) {
+    etat = null;
+  }
+  if (!etat || etat.ok === false) {
+    renderChannelCheck(null);
+    return;
+  }
+  renderChannelCheck(etat);
+}
+
+async function reparerCanalLanceur(code) {
+  if (channelCheckBusy) return;
+  channelCheckBusy = true;
+  channelCheckMessage = "";
+  CHANNEL_CHECK_BLOCKS.forEach(bloc => {
+    const resultat = document.getElementById(bloc.result);
+    if (resultat) resultat.textContent = "Réparation en cours…";
+  });
+  let reponse = null;
+  try {
+    if (code === "shortcut") {
+      reponse = await eel.create_desktop_shortcut()();
+    } else if (code === "cache") {
+      reponse = await eel.repair_launcher_cache()();
+    } else if (code === "helper") {
+      reponse = await eel.repair_launcher_helper()();
+    }
+  } catch (e) {
+    reponse = { ok: false, error: String(e) };
+  }
+  channelCheckBusy = false;
+  if (reponse && reponse.ok) {
+    channelCheckMessage =
+      reponse.message ||
+      (code === "shortcut"
+        ? "Le raccourci du Bureau est réparé."
+        : "C'est réparé.");
+  } else {
+    channelCheckMessage =
+      (reponse && reponse.error) || "La réparation n'a pas pu être faite.";
+  }
+  await refreshChannelCheck(true);
+}
+
 
 function masquerRaccourci() {
   const bloc = document.getElementById("simpleShortcut");
@@ -267,7 +466,18 @@ function refreshShortcutProposal() {
       }
       const bouton = document.getElementById("simpleShortcutCreate");
       const texte = document.getElementById("simpleShortcutText");
-      if (etat.exists) {
+      if (etat.exists && etat.needs_repair) {
+        if (texte) {
+          texte.textContent =
+            etat.message ||
+            "Le raccourci du bureau ne suit pas le canal installé. Tu peux le réparer.";
+        }
+        if (bouton) {
+          bouton.textContent = "Réparer le raccourci";
+          bouton.classList.remove("d-none");
+          bouton.disabled = false;
+        }
+      } else if (etat.exists) {
         if (texte) {
           texte.textContent =
             "Le raccourci est déjà sur le bureau. Tu peux le mettre à jour.";
@@ -375,7 +585,7 @@ function show_pretgo_reset_result(result) {
   const summary = document.getElementById("pretgoResetResultSummary");
   summary.className = "alert py-2 mb-2 " + (ok ? "alert-success" : "alert-danger");
   summary.textContent = ok
-    ? "Le mot de passe du compte admin PretGo a été réinitialisé."
+    ? `Le mot de passe du compte admin ${PRETGO_LABEL} a été réinitialisé.`
     : "La réinitialisation a échoué ; consultez le détail avant de réessayer.";
 
   const password = ok && result.password ? String(result.password) : "";
@@ -784,10 +994,10 @@ async function deleteCleanupSelection() {
 const VIEW_TITLES = {
   sante: "Sant\u00e9",
   installation: "Installation",
+  connexion: "Connexion",
   sauvegardes: "Sauvegardes",
   alertes: "Alertes",
-  nettoyage: "Nettoyage",
-  beta: "Canal b\u00eata",
+  entretien: "Entretien",
   journal: "Journal",
 };
 
@@ -807,11 +1017,8 @@ function showView(name) {
   const zone = document.getElementById("viewContainer");
   if (zone) zone.scrollTop = 0;
   closeSidebar();
-  if (name === "beta") {
-    if (!lastHealthReport && sshConnected) refreshHealthPanel();
-    refreshBetaStatus();
-  }
-  if (name === "nettoyage" && !cleanupInventory && sshConnected) refreshCleanupInventory();
+  if (name === "installation" && sshConnected) refreshBetaStatus();
+  if (name === "entretien" && !cleanupInventory && sshConnected) refreshCleanupInventory();
   if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
   if (name === "alertes" && sshConnected) {
     refreshNotificationState();
@@ -819,7 +1026,384 @@ function showView(name) {
     // Alertes : elle ne garde jamais une valeur d'avant la connexion.
     refreshSimpleBackupAlerts();
   }
-  if (name === "sante") refreshPostes();
+  if (name === "sante") {
+    if (!lastHealthReport && sshConnected) refreshHealthPanel();
+  }
+  if (name === "connexion") {
+    refreshPostes();
+    refreshKeycloak();
+    if (typeof refreshSuiteAdminState === "function") refreshSuiteAdminState();
+  }
+}
+
+/* ─── Connexion (Keycloak), interface avancée ─── */
+
+let keycloakLoaded = false;
+
+const KEYCLOAK_APP_NAMES = FABSUITE_APP_LABELS;
+
+const KEYCLOAK_STATE_LABELS = {
+  arrete: "Arrêté",
+  demarrage: "En démarrage",
+  pret: "Prêt",
+  erreur: "Erreur",
+};
+
+function keycloakAfficherEtat(etat) {
+  const badge = document.getElementById("keycloakStateBadge");
+  if (badge) {
+    const code = KEYCLOAK_STATE_LABELS[etat] ? etat : "erreur";
+    badge.textContent = KEYCLOAK_STATE_LABELS[code];
+    badge.className = "badge keycloak-state keycloak-state--" + code;
+  }
+}
+
+function keycloakRenderClients(clients) {
+  const corps = document.getElementById("keycloakClients");
+  if (!corps) return;
+  if (!Array.isArray(clients) || !clients.length) {
+    corps.innerHTML = '<tr><td colspan="4" class="text-muted">Aucun client Keycloak local (bascule externe ou non installé).</td></tr>';
+    return;
+  }
+  corps.innerHTML = clients.map(client => {
+    const uris = (client.redirect_uris || []).map(uri => esc(uri)).join("<br>");
+    return `<tr>
+      <td>${esc(KEYCLOAK_APP_NAMES[client.app] || client.app)}</td>
+      <td><code>${esc(client.client_id)}</code></td>
+      <td>${client.secret_configure ? '<span class="text-success">Généré</span>' : '<span class="text-danger">Absent</span>'}</td>
+      <td class="small">${uris || "—"}</td>
+    </tr>`;
+  }).join("");
+}
+
+let keycloakModeCourant = null;
+
+async function refreshKeycloak(force = false) {
+  const carte = document.getElementById("keycloakCard");
+  if (!carte) return;
+  if (keycloakLoaded && !force) return;
+  const message = document.getElementById("keycloakMessage");
+  const erreur = document.getElementById("keycloakStatus");
+  if (erreur) erreur.textContent = "";
+  if (!window.eel || typeof eel.keycloak_state !== "function") {
+    if (message) message.textContent = "Centre de contrôle non initialisé.";
+    return;
+  }
+  keycloakLoaded = true;
+  if (message) message.textContent = "Lecture de l'état…";
+  let reponse = {};
+  try {
+    reponse = await eel.keycloak_state()();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  if (!reponse || !reponse.ok) {
+    keycloakLoaded = false;
+    keycloakAfficherEtat("erreur");
+    if (message) message.textContent = (reponse && reponse.error) || "État Keycloak illisible.";
+    return;
+  }
+  keycloakAfficherEtat(reponse.etat || "arrete");
+  if (message) message.textContent = reponse.message || "";
+  keycloakModeCourant = reponse.mode === "externe" ? "externe" : "local";
+  const mode = document.getElementById("keycloakMode");
+  if (mode) {
+    mode.textContent = reponse.mode === "externe" ? "Keycloak existant (bascule)" : "Keycloak interne (conteneurs)";
+  }
+  const consoleEl = document.getElementById("keycloakConsole");
+  if (consoleEl) consoleEl.textContent = reponse.console_url || "—";
+  const externe = reponse.mode === "externe";
+  const consoleUser = reponse.console_username || (externe ? "—" : "kcadmin");
+  for (const id of ["keycloakConsoleUser", "keycloakConsoleBoxUser"]) {
+    const champ = document.getElementById(id);
+    if (champ) champ.textContent = consoleUser;
+  }
+  const partageUser = document.getElementById("keycloakSharedUser");
+  if (partageUser) partageUser.textContent = reponse.shared_username || (externe ? "—" : "admin");
+  const consoleBox = document.getElementById("keycloakConsoleBox");
+  if (consoleBox) consoleBox.classList.toggle("d-none", externe);
+  const noteEl = document.getElementById("keycloakConsoleNote");
+  if (noteEl) {
+    noteEl.textContent = reponse.console_note || "";
+    noteEl.classList.toggle("d-none", !reponse.console_note);
+  }
+  const realmEl = document.getElementById("keycloakRealm");
+  if (realmEl) realmEl.textContent = reponse.realm || "fabsuite";
+  keycloakRenderClients(reponse.clients || []);
+  const url = document.getElementById("keycloakExternalUrl");
+  if (url && !url.value && reponse.mode === "externe") url.value = reponse.console_url || "";
+  const realm = document.getElementById("keycloakExternalRealm");
+  if (realm && !realm.value && reponse.mode === "externe") realm.value = reponse.realm || "";
+  const client = document.getElementById("keycloakExternalClient");
+  if (client && !client.value && reponse.mode === "externe") client.value = reponse.client_id || "";
+  const issuer = document.getElementById("keycloakIssuer");
+  if (issuer && !issuer.value) {
+    issuer.value = reponse.issuer || reponse.issuer_local || "";
+  }
+  const noteIssuer = document.getElementById("keycloakAppEnvNote");
+  if (noteIssuer && reponse.mode !== "externe") {
+    const actuel = reponse.issuer || reponse.issuer_local || "";
+    const defaut = reponse.issuer_local || "";
+    const consoleLocale = reponse.hostname_admin ? " · console locale : " + reponse.hostname_admin : "";
+    noteIssuer.textContent =
+      "Émetteur actuel du realm : " + (actuel || "non réglé") +
+      (reponse.hostname_public ? " · adresse publique : " + reponse.hostname_public : "") +
+      consoleLocale +
+      (reponse.hostname_public ? "" : (defaut ? " · défaut local : " + defaut : "")) +
+      ". Le domaine public règle automatiquement KC_HOSTNAME (découverte OIDC, jetons et endpoints) " +
+      "et KC_HOSTNAME_ADMIN garde la console locale. Brancher les applications enregistre l'émetteur, " +
+      `les clients ${listeApplicationsOidc()}, et leurs secrets côté serveur, ` +
+      "règle le frontendUrl du realm, puis redémarre les applications pour appliquer. En cas de panne " +
+      "de Keycloak, le compte local de secours prend le relais.";
+  }
+}
+
+async function lancerKeycloak(action, params = {}, libelle = "") {
+  const statut = document.getElementById("keycloakStatus");
+  const message = document.getElementById("keycloakMessage");
+  if (statut) {
+    statut.className = "small text-muted mt-1";
+    statut.textContent = (libelle || "Action Keycloak") + " en cours…";
+  }
+  let reponse = {};
+  try {
+    reponse = await eel.keycloak_action(action, params)();
+  } catch (e) {
+    reponse = { ok: false, error: "Le centre de contrôle n'a pas répondu." };
+  }
+  if (!reponse || !reponse.ok) {
+    if (statut) {
+      statut.className = "small text-danger mt-1";
+      statut.textContent = (reponse && reponse.error) || "Action Keycloak impossible.";
+    }
+    if (message && reponse && reponse.error) message.textContent = reponse.error;
+    keycloakLoaded = false;
+    refreshKeycloak(true);
+    return reponse || {};
+  }
+  if (statut) {
+    statut.className = "small text-success mt-1";
+    statut.textContent = reponse.message || "Action terminée.";
+  }
+  if (reponse.password) {
+    const versConsole = reponse.password_target === "console" || reponse.username === "kcadmin";
+    if (versConsole) {
+      const champConsole = document.getElementById("keycloakConsolePassword");
+      if (champConsole) {
+        champConsole.value = reponse.password;
+        champConsole.classList.remove("d-none");
+      }
+      const boutonReveal = document.getElementById("keycloakConsoleReveal");
+      if (boutonReveal) boutonReveal.textContent = "Masquer le mot de passe de la console";
+    } else {
+      const zone = document.getElementById("keycloakPasswordZone");
+      const champ = document.getElementById("keycloakPasswordValue");
+      const utilisateur = document.getElementById("keycloakPasswordUser");
+      if (utilisateur) utilisateur.textContent = reponse.username || "admin";
+      if (champ) champ.value = reponse.password;
+      if (zone) zone.classList.remove("d-none");
+    }
+  }
+  if (reponse.log) {
+    const journal = document.getElementById("keycloakLog");
+    if (journal) {
+      journal.classList.remove("d-none");
+      journal.textContent = reponse.log;
+    }
+  }
+  keycloakLoaded = false;
+  await refreshKeycloak(true);
+  return reponse;
+}
+
+async function keycloakConsoleReveal() {
+  const champ = document.getElementById("keycloakConsolePassword");
+  const bouton = document.getElementById("keycloakConsoleReveal");
+  if (champ && !champ.classList.contains("d-none")) {
+    champ.value = "";
+    champ.classList.add("d-none");
+    if (bouton) bouton.textContent = "Afficher le mot de passe de la console";
+    return;
+  }
+  await lancerKeycloak("console_password", {}, "Lecture du mot de passe de la console");
+}
+
+async function keycloakConsoleCopier() {
+  const statut = document.getElementById("keycloakStatus");
+  const champ = document.getElementById("keycloakConsolePassword");
+  let valeur = champ && !champ.classList.contains("d-none") ? champ.value : "";
+  if (!valeur) {
+    const reponse = await lancerKeycloak("console_password", {}, "Lecture du mot de passe de la console");
+    valeur = (reponse && reponse.password) || "";
+  }
+  if (!valeur) return;
+  let copie = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(valeur);
+      copie = true;
+    }
+  } catch (e) {
+    copie = false;
+  }
+  if (!copie && champ) {
+    champ.classList.remove("d-none");
+    champ.value = valeur;
+    champ.focus();
+    champ.select();
+    try {
+      copie = document.execCommand("copy");
+    } catch (e) {
+      copie = false;
+    }
+  }
+  if (statut) {
+    statut.className = copie ? "small text-success mt-1" : "small text-danger mt-1";
+    statut.textContent = copie
+      ? "Mot de passe de la console copié."
+      : "Copie impossible : sélectionne le texte affiché, puis fais Ctrl+C.";
+  }
+}
+
+async function keycloakLogs() {
+  const journal = document.getElementById("keycloakLog");
+  if (journal) {
+    journal.classList.remove("d-none");
+    journal.textContent = "Lecture du journal…";
+  }
+  const reponse = await lancerKeycloak("logs", {}, "Lecture du journal");
+  if (reponse && reponse.ok && journal) {
+    journal.textContent = reponse.log || "Journal vide.";
+  }
+}
+
+async function keycloakExterne() {
+  const url = (document.getElementById("keycloakExternalUrl")?.value || "").trim();
+  const realm = (document.getElementById("keycloakExternalRealm")?.value || "").trim();
+  const client = (document.getElementById("keycloakExternalClient")?.value || "").trim();
+  const secretChamp = document.getElementById("keycloakExternalSecret");
+  const secret = (secretChamp?.value || "").trim();
+  const statut = document.getElementById("keycloakStatus");
+  if (!url || !realm || !client || !secret) {
+    if (statut) {
+      statut.className = "small text-danger mt-1";
+      statut.textContent = "URL, realm, client et secret sont obligatoires.";
+    }
+    return;
+  }
+  if (!window.confirm(`Basculer vers le Keycloak existant ${url} (realm ${realm}) ?`)) return;
+  const reponse = await lancerKeycloak(
+    "external",
+    { url, realm, client_id: client, secret },
+    "Bascule vers le Keycloak existant"
+  );
+  if (reponse && reponse.ok && secretChamp) secretChamp.value = "";
+}
+
+function initKeycloak() {
+  const refresh = document.getElementById("keycloakRefresh");
+  if (refresh) refresh.addEventListener("click", () => refreshKeycloak(true));
+  const actions = [
+    ["keycloakInstall", "install", "Installation de Keycloak"],
+    ["keycloakReinstall", "reinstall", "Réinstallation de Keycloak"],
+    ["keycloakStart", "start", "Démarrage de Keycloak"],
+    ["keycloakStop", "stop", "Arrêt de Keycloak"],
+    ["keycloakRepair", "repair", "Réparation de Keycloak"],
+    ["keycloakResetPassword", "reset_password", "Changement du mot de passe partagé"],
+    ["keycloakBackup", "backup", "Sauvegarde de Keycloak"],
+    ["keycloakRestore", "restore", "Restauration de Keycloak"],
+  ];
+  for (const [id, action, libelle] of actions) {
+    const bouton = document.getElementById(id);
+    if (!bouton) continue;
+    bouton.addEventListener("click", async () => {
+      let question = "";
+      if (action === "reinstall") {
+        question = "Réinstaller les conteneurs Keycloak ? Les volumes, le realm et les comptes sont conservés.";
+      } else if (action === "restore") {
+        question = "Restaurer la base et le realm Keycloak depuis le dernier snapshot valide ? Les comptes Keycloak actuels seront remplacés.";
+      } else if (action === "reset_password") {
+        question = "Changer le mot de passe du compte admin partagé Keycloak ? L'ancien ne sera plus valable.";
+      }
+      if (question && !window.confirm(question)) return;
+      let params = {};
+      if (action === "install" || action === "reinstall") {
+        const champ = document.getElementById("keycloakAdminPassword");
+        const motDePasse = champ ? champ.value : "";
+        if (motDePasse) params = { password: motDePasse };
+        const reponse = await lancerKeycloak(action, params, libelle);
+        if (reponse && reponse.ok && champ) champ.value = "";
+        return;
+      }
+      await lancerKeycloak(action, params, libelle);
+    });
+  }
+  const update = document.getElementById("keycloakUpdate");
+  if (update) {
+    update.addEventListener("click", async () => {
+      const version = (document.getElementById("keycloakVersion")?.value || "").trim();
+      await lancerKeycloak("update", version ? { version } : {}, "Mise à jour de Keycloak");
+    });
+  }
+  const reveal = document.getElementById("keycloakConsoleReveal");
+  if (reveal) reveal.addEventListener("click", keycloakConsoleReveal);
+  const copier = document.getElementById("keycloakConsoleCopy");
+  if (copier) copier.addEventListener("click", keycloakConsoleCopier);
+  const resetConsole = document.getElementById("keycloakConsoleReset");
+  if (resetConsole) {
+    resetConsole.addEventListener("click", async () => {
+      const question = "Réinitialiser le mot de passe de la console Keycloak (compte kcadmin) ? L'ancien ne sera plus valable. Le realm fabsuite, les clients et le compte partagé admin ne changent pas.";
+      if (!window.confirm(question)) return;
+      const champ = document.getElementById("keycloakConsolePassword");
+      if (champ) {
+        champ.value = "";
+        champ.classList.add("d-none");
+      }
+      await lancerKeycloak("console_reset_password", {}, "Réinitialisation du mot de passe de la console");
+    });
+  }
+  const logs = document.getElementById("keycloakLogs");
+  if (logs) logs.addEventListener("click", keycloakLogs);
+  const externe = document.getElementById("keycloakExternalSwitch");
+  if (externe) externe.addEventListener("click", keycloakExterne);
+  const brancher = document.getElementById("keycloakAppEnv");
+  if (brancher) {
+    brancher.addEventListener("click", async () => {
+      const champ = document.getElementById("keycloakIssuer");
+      const issuer = (champ?.value || "").trim();
+      if (!issuer || !/^https?:\/\//i.test(issuer)) {
+        show_alert(
+          "Émetteur invalide",
+          `Saisis l'émetteur OIDC complet, par exemple ${exempleIssuer()}.`
+        );
+        return;
+      }
+      if (keycloakModeCourant === null) await refreshKeycloak(true);
+      const externe = keycloakModeCourant === "externe";
+      const apps = externe ? [FABSUITE_APP_IDS[0]] : FABSUITE_APP_IDS;
+      const cible = externe
+        ? `${FABSUITE_APPS[0].oidcLabel} (client externe unique)`
+        : listeApplicationsOidc();
+      if (!window.confirm(`Brancher ${cible} sur Keycloak avec l'émetteur ${issuer} ? Le realm et les environnements seront mis à jour.`)) return;
+      const reponse = await lancerKeycloak(
+        "app_env",
+        { issuer, apps },
+        externe
+          ? `Branchement de ${FABSUITE_APP_LABELS.fabhome}`
+          : "Branchement des applications"
+      );
+      if (reponse && reponse.ok) {
+        show_alert(
+          externe
+            ? `${FABSUITE_APP_LABELS.fabhome} branché sur Keycloak`
+            : "Applications branchées sur Keycloak",
+          (reponse.message || "Émetteur enregistré.") +
+            "\n\nCompte admin partagé : admin (realm fabsuite). Compte local de secours : " +
+            "utilisé seulement si Keycloak ne répond pas."
+        );
+      }
+    });
+  }
 }
 
 /* ─── Postes de comptoir (interface avancée) ─── */
@@ -1394,7 +1978,7 @@ async function refreshOffsiteState() {
     champ.value = etat.dest || "";
   }
   const heure = document.getElementById("offsiteHour");
-  if (heure && !heure.value) heure.value = etat.hour || "12:30";
+  if (heure && !heure.value) heure.value = etat.hour || FABSUITE_OFFSITE_HEURE_DEFAUT;
 
   const fraicheur = etat.freshness || {};
   const snapshot = fraicheur.snapshot ? ` (${fraicheur.snapshot})` : "";
@@ -1537,6 +2121,9 @@ function appliquerInfosLancement(state) {
   const source = String(donnees.launch_source || "").trim();
   const ignoree = String(donnees.launch_local_ignored || "").trim();
   simpleLaunchSource = source;
+  // La version affichee distingue le canal : un numero identique sur main et
+  // sur beta ne peut plus faire croire que la bonne interface est chargee.
+  const canalAffiche = simpleLaunchChannel || "";
   if (note) {
     if (!version && !source && !ignoree) {
       note.textContent = "";
@@ -1545,12 +2132,23 @@ function appliquerInfosLancement(state) {
       let texte = version
         ? `Interface ${version} utilisée`
         : "Interface du cache utilisée";
+      if (version && canalAffiche) texte += ` · ${canalAffiche}`;
       if (source === "cache") texte += " (cache du lanceur)";
       else if (source === "local") texte += " (dossier local)";
       if (ignoree) texte += ` — copie locale ${ignoree} ignorée`;
       note.textContent = texte + ".";
       note.classList.remove("d-none");
     }
+  }
+  if (version && typeof document.querySelectorAll === "function") {
+    const libelle = canalAffiche
+      ? `interface v${version} · ${canalAffiche}`
+      : `interface v${version}`;
+    document.querySelectorAll(".simple-version").forEach(el => {
+      el.textContent = libelle;
+    });
+    const badge = document.getElementById("sidebarVersion");
+    if (badge) badge.textContent = canalAffiche ? `v${version} ${canalAffiche}` : `v${version}`;
   }
   renderSimpleChannel();
 }
@@ -1645,7 +2243,63 @@ function simpleNewestChannel() {
   return "differ";
 }
 
+function renderSimpleCanalCards() {
+  ["stable", "beta"].forEach(canal => {
+    const suffixe = canal === "beta" ? "Beta" : "Stable";
+    const info = simpleChannels && simpleChannels[canal];
+    const active = Boolean(simpleChannels && simpleChannels.active === canal);
+    const carte = document.getElementById("simpleCanalCard-" + canal);
+    if (carte) {
+      carte.classList.toggle("simple-canal-card--active", active);
+      carte.classList.toggle("simple-canal-card--chosen", simpleChoixCanal() === canal);
+    }
+    const badge = document.getElementById("simpleCanal" + suffixe + "Badge");
+    if (badge) {
+      badge.textContent = info ? (active ? "active en ce moment" : "installée") : "non lue";
+      badge.className =
+        "simple-canal-badge" +
+        (active ? " simple-canal-badge--active" : "") +
+        (!info ? " simple-canal-badge--unread" : "");
+    }
+    const etat = document.getElementById("simpleCanal" + suffixe + "Etat");
+    if (etat) {
+      if (!info) etat.textContent = "Installée : non lue";
+      else if (!info.installed) etat.textContent = "Non installée";
+      else etat.textContent = active ? "Installée et active" : "Installée, arrêtée";
+    }
+    const version = document.getElementById("simpleCanal" + suffixe + "Version");
+    if (version) {
+      if (!info) version.textContent = "Version non lue";
+      else if (!info.installed) version.textContent = "Version : aucune";
+      else {
+        const noms = FABSUITE_APP_LABELS;
+        const versions = info.versions || {};
+        const apps = Object.keys(noms)
+          .filter(id => versions[id])
+          .map(id => `${noms[id]} ${versions[id]}`);
+        const morceaux = [];
+        if (apps.length) morceaux.push(apps.join(" · "));
+        else if (info.version) morceaux.push("version " + info.version);
+        if (info.commit) morceaux.push(info.commit);
+        if (info.date) morceaux.push(info.date);
+        version.textContent = morceaux.length ? morceaux.join(" · ") : "Version non lue";
+      }
+    }
+  });
+  const rappel = document.getElementById("simpleTargetReminder");
+  if (rappel) {
+    const canal = simpleChoixCanal();
+    rappel.innerHTML = "";
+    rappel.appendChild(document.createTextNode("Les réglages suivants s'appliquent à : "));
+    const fort = document.createElement("strong");
+    fort.textContent = simpleNomCanal(canal);
+    rappel.appendChild(fort);
+    rappel.className = "simple-target-reminder simple-target-reminder--" + canal;
+  }
+}
+
 function renderSimpleVersions() {
+  renderSimpleCanalCards();
   const texteActif = document.getElementById("simpleActiveText");
   const point = document.getElementById("simpleActiveDot");
   const compare = document.getElementById("simpleCompare");
@@ -2822,6 +3476,39 @@ let simplePlanLoaded = false;
 let simpleChoixTouche = false;
 let simpleRunning = false;
 let simpleProgressSeen = [];
+let simpleCanalChoisi = "";
+
+function simpleNomCanal(canal) {
+  return canal === "beta" ? "BÊTA" : "STABLE";
+}
+
+function simpleLibelleCanal(canal) {
+  return canal === "beta" ? "la bêta" : "la stable";
+}
+
+function simpleChoixCanal() {
+  const beta = document.getElementById("simpleCanalBeta");
+  const stable = document.getElementById("simpleCanalStable");
+  if (beta && beta.checked) return "beta";
+  if (stable && stable.checked) return "stable";
+  if (simpleCanalChoisi) return simpleCanalChoisi;
+  if (simplePlan && simplePlan.ok && simplePlan.canal) return simplePlan.canal;
+  return simpleChannels && simpleChannels.active === "beta" ? "beta" : "stable";
+}
+
+function simpleSetCanal(canal) {
+  const valeur = canal === "beta" ? "beta" : "stable";
+  simpleCanalChoisi = valeur;
+  const beta = document.getElementById("simpleCanalBeta");
+  const stable = document.getElementById("simpleCanalStable");
+  if (beta) beta.checked = valeur === "beta";
+  if (stable) stable.checked = valeur === "stable";
+}
+
+function simpleChoixDomaine() {
+  const entree = document.getElementById("simpleDomaine");
+  return entree ? String(entree.value || "").trim() : "";
+}
 
 function simpleChoixExposition() {
   const trouve = Object.keys(SIMPLE_EXPOSITION_IDS).find(valeur => {
@@ -2855,62 +3542,197 @@ function simpleSetChoix(exposition, connexion) {
 
 function simpleChoixChanges(plan) {
   if (!plan || !plan.ok) return false;
+  const domaineChange =
+    simpleChoixExposition() === "domaine" &&
+    simpleChoixDomaine() !== String(plan.domaine || "").trim();
   return (
     simpleChoixExposition() !== plan.exposition ||
-    simpleChoixConnexion() !== plan.connexion
+    simpleChoixConnexion() !== plan.connexion ||
+    domaineChange ||
+    simpleChoixCanal() !== (plan.canal || "stable")
   );
+}
+
+function simpleConnexionPrete(plan) {
+  return Boolean(
+    plan &&
+      plan.ok &&
+      plan.keycloak_ready &&
+      plan.apps_connected &&
+      plan.first_account_ready !== false
+  );
+}
+
+// Sur un serveur neuf, « Un compte pour tout le monde » est proposé même si
+// l'ancien plan ne portait pas encore `connexion_suggeree`.
+function simpleConnexionSuggeree(plan) {
+  if (!plan || !plan.ok) return "sso";
+  if (plan.connexion_suggeree) return plan.connexion_suggeree;
+  return plan.installed === false ? "sso" : (plan.connexion || "local");
+}
+
+function renderSimpleReadiness() {
+  const plan = simplePlan;
+  const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
+  const sso = simpleChoixConnexion() === "sso";
+  const lignes = [
+    {
+      rangee: "readyService",
+      ico: "readyServiceIco",
+      etat: "readyServiceState",
+      pret: connecte && sso && Boolean(plan.keycloak_ready),
+      ok: sso
+        ? (plan && (plan.keycloak_etat === "pret" || plan.keycloak_ready)
+            ? "prêt"
+            : "à installer")
+        : "non utilisé",
+      non: sso ? "à installer" : "compte local",
+    },
+    {
+      rangee: "readyApps",
+      ico: "readyAppsIco",
+      etat: "readyAppsState",
+      pret: connecte && sso && Boolean(plan.apps_connected),
+      ok: "branchées",
+      non: "à relier",
+    },
+    {
+      rangee: "readyAccount",
+      ico: "readyAccountIco",
+      etat: "readyAccountState",
+      pret: connecte && sso && Boolean(plan.first_account_ready),
+      ok: "prêt",
+      non: "à créer",
+    },
+  ];
+  lignes.forEach(ligne => {
+    const pret = Boolean(ligne.pret);
+    const ico = document.getElementById(ligne.ico);
+    if (ico) ico.textContent = pret ? "\u2713" : "\u25CB";
+    const etat = document.getElementById(ligne.etat);
+    if (etat) etat.textContent = pret ? ligne.ok : ligne.non;
+    const rangee = document.getElementById(ligne.rangee);
+    if (rangee) {
+      rangee.classList.toggle("simple-readiness-row--ok", pret);
+      rangee.classList.toggle("simple-readiness-row--ko", !pret);
+    }
+  });
+}
+
+function renderSimpleDomaine(estBeta) {
+  const bloc = document.getElementById("simpleDomaineBloc");
+  if (!bloc) return;
+  const visible = simpleChoixExposition() === "domaine";
+  bloc.classList.toggle("d-none", !visible);
+  const aideBeta = document.getElementById("simpleDomaineAideBeta");
+  if (aideBeta) aideBeta.classList.toggle("d-none", !estBeta);
+  const entree = document.getElementById("simpleDomaine");
+  if (entree) {
+    entree.placeholder = estBeta ? "beta.mawheart.fr" : "mawheart.fr";
+  }
+  const saisie = simpleChoixDomaine();
+  const erreur = saisie ? domaineErreur(saisie) : "";
+  const zoneErreur = document.getElementById("simpleDomaineErreur");
+  if (zoneErreur) {
+    zoneErreur.textContent = erreur || "";
+    zoneErreur.classList.toggle("d-none", !erreur);
+  }
+  const apercu = document.getElementById("simpleDomaineApercu");
+  if (apercu) {
+    apercu.innerHTML = "";
+    if (visible && saisie && !erreur) {
+      domaineAdresses(domaineNormalise(saisie)).forEach(([nom, url]) => {
+        const ligne = document.createElement("div");
+        ligne.className = "simple-domain-line";
+        ligne.textContent = `${nom} : ${url}`;
+        apercu.appendChild(ligne);
+      });
+    }
+  }
+}
+
+function renderSimpleSwitch(canal, estBeta, connecte) {
+  const bloc = document.getElementById("simpleSwitch");
+  if (!bloc) return;
+  const plan = simplePlan;
+  const actif = plan && plan.ok ? plan.active || "" : "";
+  const montre = Boolean(
+    connecte && plan && plan.ok && plan.installed && actif && actif !== canal
+  );
+  bloc.classList.toggle("d-none", !montre);
+  if (!montre) return;
+  const texte = document.getElementById("simpleSwitchText");
+  if (texte) {
+    texte.textContent = estBeta
+      ? "La bêta est installée mais ce n'est pas elle qui tourne en ce moment. Tu peux basculer sur la bêta : la stable sera arrêtée et conservée."
+      : "La bêta tourne en ce moment. Tu peux revenir à la stable : la bêta sera arrêtée et conservée.";
+  }
+  const bouton = document.getElementById("simpleSwitchButton");
+  if (bouton) {
+    bouton.textContent = estBeta ? "Basculer sur la bêta" : "Revenir à la stable";
+    bouton.dataset.canal = canal;
+  }
 }
 
 function renderSimpleSetup() {
   const bouton = document.getElementById("simpleInstallUpdate");
   const note = document.getElementById("simpleSetupNote");
   const hint = document.getElementById("simpleRunHint");
-  const ssoRadio = document.getElementById("simpleSsoRadio");
   const ssoTexte = document.getElementById("simpleSsoText");
   const plan = simplePlan;
+  const canal = simpleChoixCanal();
+  const estBeta = canal === "beta";
+  const nomCanal = simpleNomCanal(canal);
+  const libelleCanal = simpleLibelleCanal(canal);
   const connecte = Boolean(sshConnected) && Boolean(plan && plan.ok);
-  const ssoDispo = Boolean(plan && plan.ok && plan.sso_available);
-
-  if (ssoRadio) {
-    ssoRadio.disabled = !ssoDispo;
-    if (!ssoDispo && ssoRadio.checked) {
-      ssoRadio.checked = false;
-      const local = document.getElementById("simpleAuthLocal");
-      if (local) local.checked = true;
+  const sso = simpleChoixConnexion() === "sso";
+  const pret = simpleConnexionPrete(plan);
+  renderSimpleCanalCards();
+  renderSimpleDomaine(estBeta);
+  renderSimpleSwitch(canal, estBeta, connecte);
+  // Le certificat HTTPS local est réservé à la stable.
+  const httpsLocal = document.getElementById("simpleExpoHttpsLocal");
+  if (httpsLocal) {
+    httpsLocal.disabled = estBeta;
+    if (estBeta && httpsLocal.checked) {
+      const domaine = document.getElementById("simpleExpoDomaine");
+      if (domaine) domaine.checked = true;
     }
   }
+
   if (ssoTexte) {
-    if (!sshConnected) {
-      ssoTexte.textContent =
-        "Disponible après la connexion au serveur. Le compte admin local reste l'issue de secours.";
-    } else if (ssoDispo) {
-      ssoTexte.textContent =
-        "Une seule connexion pour toutes les applications, avec le compte du lycée.";
-    } else {
-      ssoTexte.textContent =
-        "Pas encore disponible sur ce serveur : le SSO n'est pas configuré. Le compte admin local reste disponible.";
-    }
+    ssoTexte.textContent =
+      "Une seule connexion pour les cinq applications. Le premier compte est créé automatiquement, et le compte admin local reste l'issue de secours.";
   }
 
-  let libelle = "Installer / Mettre à jour";
+  const nomBouton = estBeta ? "la bêta" : "la stable";
+  let libelle = `\u2B07 Appliquer à ${nomBouton}`;
   let actif = false;
   let texteHint = "";
+  const updateDispo = Boolean(plan && plan.ok && (plan.update_available || plan.remote_error));
   if (simpleRunning) {
-    libelle = "Installation en cours…";
+    libelle = "Application en cours…";
   } else if (!connecte) {
-    libelle = "Installer / Mettre à jour";
+    libelle = `\u2B07 Appliquer à ${nomBouton}`;
   } else if (!plan.installed) {
-    libelle = "Installer la suite";
+    libelle = estBeta ? "\u2B07 Installer la bêta" : "\u2B07 Installer la suite";
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
-  } else if (plan.update_available || plan.remote_error) {
-    libelle = "Mettre à jour la suite";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (updateDispo) {
+    libelle = estBeta ? "Mettre à jour la bêta" : "Mettre à jour la suite";
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (sso && !pret) {
+    libelle = `Appliquer à ${nomBouton}`;
+    actif = true;
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
   } else if (simpleChoixChanges(plan)) {
-    libelle = "Appliquer les choix";
+    libelle = `Appliquer à ${nomBouton}`;
     actif = true;
-    texteHint = "Les applications vont redémarrer, comptez une minute.";
+    texteHint = "Les applications de " + nomBouton + " vont redémarrer, comptez une minute.";
+  } else if (sso) {
+    libelle = "\u2713 Tout est prêt";
+    texteHint = "La connexion et le premier compte sont prêts.";
   } else {
     libelle = "Tout est à jour";
   }
@@ -2929,14 +3751,16 @@ function renderSimpleSetup() {
       texte = "L'état du serveur n'a pas pu être lu. Réessaie dans un instant.";
       ko = true;
     } else if (!plan.installed) {
-      texte = "Rien n'est encore installé sur ce serveur.";
+      texte = estBeta
+        ? "La bêta n'est pas encore installée sur ce serveur."
+        : "Rien n'est encore installé sur ce serveur.";
     } else if (plan.update_available) {
       texte = "Une version plus récente est disponible.";
     } else if (plan.remote_error) {
       texte = "La version distante n'a pas pu être vérifiée : tu peux quand même mettre à jour.";
       ko = true;
     } else {
-      texte = "La suite est à jour.";
+      texte = estBeta ? "La bêta est à jour." : "La suite est à jour.";
     }
     if (plan && plan.ok && plan.state_mismatch && plan.state_mismatch_message) {
       texte += " " + plan.state_mismatch_message;
@@ -2946,9 +3770,25 @@ function renderSimpleSetup() {
       texte += " La configuration n'a pas pu être lue : vérifie l'interface avancée.";
       ko = true;
     }
+    const avertissementsPlan =
+      plan && plan.ok && Array.isArray(plan.avertissements)
+        ? plan.avertissements
+        : [];
+    if (avertissementsPlan.length) {
+      texte += " " + avertissementsPlan.join(" ");
+    }
+    const bloquantsPlan =
+      plan && plan.ok && Array.isArray(plan.controles)
+        ? plan.controles.filter(c => c.bloquant).map(c => c.message)
+        : [];
+    if (bloquantsPlan.length) {
+      texte += " " + bloquantsPlan.join(" ");
+      ko = true;
+    }
     note.textContent = texte;
     note.className = "simple-setup-note" + (ko ? " simple-setup-note--ko" : "");
   }
+  renderSimpleReadiness();
   renderSimpleHttpsLocal();
 }
 
@@ -2959,14 +3799,52 @@ async function refreshSimpleSetup() {
     renderSimpleSetup();
     return;
   }
+  // Sans choix explicite, le backend renvoie la version active : c'est elle
+  // qui devient le choix par défaut dans les cartes.
+  const canalDemande = simpleCanalChoisi;
   try {
-    simplePlan = await eel.simple_plan()();
+    simplePlan = await eel.simple_plan(canalDemande)();
   } catch (e) {
     simplePlan = { error: String(e) };
   }
-  if (simplePlan && simplePlan.ok && !simplePlanLoaded && !simpleChoixTouche) {
-    simpleSetChoix(simplePlan.exposition, simplePlan.connexion);
-    simplePlanLoaded = true;
+  if (simplePlan && simplePlan.ok) {
+    if (!simpleCanalChoisi && simplePlan.canal) {
+      simpleSetCanal(simplePlan.canal);
+    }
+    const canal = simplePlan.canal || simpleChoixCanal();
+    if (simplePlan.channels) {
+      const lire = nom => {
+        const info = simplePlan.channels[nom] || {};
+        const ancien = simpleChannels && simpleChannels[nom] ? simpleChannels[nom] : {};
+        return {
+          installed: Boolean(info.installed),
+          active: Boolean(info.active),
+          commit: info.commit || "",
+          date: info.date || "",
+          version: info.version || "",
+          versions: info.versions || {},
+          localSeulement: ancien.localSeulement || 0,
+        };
+      };
+      simpleChannels = {
+        active: simplePlan.active || simplePlan.actif || "stable",
+        stable: lire("stable"),
+        beta: lire("beta"),
+      };
+      renderSimpleVersions();
+    }
+    if (!simplePlanLoaded && !simpleChoixTouche) {
+      let expo = simplePlan.exposition;
+      let conn = simpleConnexionSuggeree(simplePlan);
+      if (canal === "beta" && expo === "https-local") expo = "domaine";
+      simpleSetChoix(expo, conn);
+      const entree = document.getElementById("simpleDomaine");
+      if (entree) {
+        const enregistre = String(simplePlan.domaine || "").trim();
+        entree.value = enregistre || (canal === "beta" ? "beta.mawheart.fr" : "");
+      }
+      simplePlanLoaded = true;
+    }
   }
   renderSimpleSetup();
   renderSimpleAddresses();
@@ -3210,24 +4088,86 @@ function afficherSimpleResultat(donnees) {
     action.textContent = "À faire : " + resultat.action;
     zone.appendChild(action);
   }
+  const compte = resultat.compte && typeof resultat.compte === "object" ? resultat.compte : null;
+  if (ok && compte && compte.utilisateur) {
+    const bloc = document.createElement("div");
+    bloc.className = "simple-result-account";
+    const ligne = document.createElement("p");
+    ligne.className = "simple-result-account-user";
+    ligne.textContent = "Identifiant : " + compte.utilisateur;
+    bloc.appendChild(ligne);
+    if (compte.mot_de_passe) {
+      const alerte = document.createElement("p");
+      alerte.className = "simple-result-account-warn";
+      alerte.textContent = "Mot de passe du premier compte, affiché une seule fois : note-le maintenant.";
+      const champ = document.createElement("textarea");
+      champ.className = "simple-result-account-value";
+      champ.readOnly = true;
+      champ.rows = 2;
+      champ.spellcheck = false;
+      champ.value = String(compte.mot_de_passe);
+      champ.textContent = String(compte.mot_de_passe);
+      const copier = document.createElement("button");
+      copier.type = "button";
+      copier.className = "btn btn-outline-secondary btn-sm";
+      copier.textContent = "Copier";
+      copier.addEventListener("click", () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(String(compte.mot_de_passe)).then(() => {
+            copier.textContent = "Copié";
+            setTimeout(() => {
+              copier.textContent = "Copier";
+            }, 1600);
+          }).catch(() => {});
+        }
+      });
+      bloc.append(alerte, champ, copier);
+    } else {
+      const deja = document.createElement("p");
+      deja.className = "simple-result-account-note";
+      deja.textContent = "Le compte existant est conservé : utilise son mot de passe habituel.";
+      bloc.appendChild(deja);
+    }
+    zone.appendChild(bloc);
+  }
 }
 
 async function runSimpleInstallUpdate() {
   if (simpleRunning) return;
   const exposition = simpleChoixExposition();
   const connexion = simpleChoixConnexion();
+  const canal = simpleChoixCanal();
+  const estBeta = canal === "beta";
+  const nomCanal = simpleNomCanal(canal);
+  const domaine = exposition === "domaine" ? simpleChoixDomaine() : "";
+  if (exposition === "domaine" && !domaine) {
+    const zone = document.getElementById("simpleDomaineErreur");
+    const entree = document.getElementById("simpleDomaine");
+    if (zone) {
+      zone.textContent = "Écris le nom de domaine public, par exemple mawheart.fr ou beta.mawheart.fr.";
+      zone.classList.remove("d-none");
+    }
+    if (entree && entree.focus) entree.focus();
+    return;
+  }
+  if (exposition === "domaine" && domaine && domaineErreur(domaine)) {
+    renderSimpleDomaine(estBeta);
+    return;
+  }
   const plan = simplePlan;
   const vaRedemarrer =
     !plan ||
     !plan.ok ||
     !plan.installed ||
     plan.update_available ||
-    simpleChoixChanges(plan);
+    simpleChoixChanges(plan) ||
+    (connexion === "sso" && !simpleConnexionPrete(plan));
   if (vaRedemarrer) {
-    const ok = await confirmDialog(
-      "Les applications vont redémarrer",
-      "Comptez une minute. Personne ne pourra s'en servir pendant ce temps.\n\nContinuer ?"
-    );
+    const cible = estBeta ? "la bêta" : "la stable";
+    const message = connexion === "sso"
+      ? `Les réglages s'appliquent à ${cible} uniquement. Le service de connexion est préparé, puis les applications de ${cible} redémarrent (une minute).\n\nContinuer ?`
+      : `Les réglages s'appliquent à ${cible} uniquement. Comptez une minute : personne ne pourra s'en servir pendant ce temps. L'autre version n'est pas modifiée.\n\nContinuer ?`;
+    const ok = await confirmDialog("Les applications vont redémarrer", message);
     if (!ok) return;
   }
 
@@ -3241,7 +4181,7 @@ async function runSimpleInstallUpdate() {
   renderSimpleSetup();
 
   try {
-    const reponse = await eel.simple_install_update(exposition, connexion)();
+    const reponse = await eel.simple_install_update(exposition, connexion, canal, domaine)();
     if (reponse && reponse.ok === false) {
       simpleRunning = false;
       afficherSimpleResultat(reponse);
@@ -3257,6 +4197,53 @@ async function runSimpleInstallUpdate() {
     });
     renderSimpleSetup();
   }
+}
+
+async function runSimpleSwitch() {
+  if (simpleRunning) return;
+  const cible = simpleChoixCanal();
+  const versBeta = cible === "beta";
+  const message = versBeta
+    ? "La stable va être sauvegardée puis arrêtée, ses données copiées vers la bêta, et la bêta démarrera. La stable est conservée : tu pourras revenir.\n\nBasculer sur la bêta ?"
+    : "La bêta va être sauvegardée puis arrêtée, ses données copiées vers la stable, et la stable démarrera. La bêta est conservée : tu pourras revenir.\n\nRevenir à la stable ?";
+  const ok = await confirmDialog(
+    versBeta ? "Basculer sur la bêta" : "Revenir à la stable",
+    message
+  );
+  if (!ok) return;
+  simpleRunning = true;
+  simpleProgressSeen = [];
+  const liste = document.getElementById("simpleProgressSteps");
+  if (liste) liste.innerHTML = "";
+  const resultat = document.getElementById("simpleResult");
+  if (resultat) resultat.classList.add("d-none");
+  afficherSimpleProgress({ pourcentage: 0, texte: "Préparation de la bascule…", etape: "depart" });
+  renderSimpleSetup();
+  try {
+    const reponse = await eel.simple_switch(cible)();
+    if (reponse && reponse.ok === false) {
+      simpleRunning = false;
+      afficherSimpleResultat(reponse);
+      renderSimpleSetup();
+    }
+  } catch (e) {
+    simpleRunning = false;
+    afficherSimpleResultat({
+      ok: false,
+      titre: "La bascule n'a pas pu démarrer",
+      message: "Le centre de contrôle n'a pas répondu.",
+      action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+    });
+    renderSimpleSetup();
+  }
+}
+
+function ouvrirReglagesModeSimple(cible) {
+  setInterfaceMode(false, true);
+  setTimeout(() => {
+    const bloc = document.getElementById(cible || "simpleSetup");
+    if (bloc && bloc.scrollIntoView) bloc.scrollIntoView({ block: "start" });
+  }, 50);
 }
 
 eel.expose(simple_progress);
@@ -3831,7 +4818,7 @@ function renderSimpleConnection(state) {
   if (cle) {
     cle.textContent = infos.cle
       ? "Clé du poste : " + infos.cle
-      : "Clé du poste : ~/.ssh/fabsuite_ed25519, créée à la première connexion.";
+      : "Clé du poste : ~/.ssh/" + FABSUITE_CLE_SSH_NOM + ", créée à la première connexion.";
   }
 }
 
@@ -4104,17 +5091,12 @@ const HEALTH_CONFIG = {
     modes: true,
     domainField: true,
     fields: [
-      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: "https://auth.exemple.org/realms/fablab" },
-      { key: "FABSUITE_OIDC_CLIENT_SECRET", label: "Secret client OIDC", type: "password" },
-      { key: "FABSUITE_OIDC_ADMIN_GROUP", label: "Groupe administrateur", placeholder: "fablab-admins" },
-      { key: "FABHOME_OIDC_CLIENT_ID", label: "FabHome \u2014 identifiant client", placeholder: "fabhome" },
-      { key: "FABHOME_OIDC_REDIRECT_URL", label: "FabHome \u2014 URL de retour", placeholder: "https://fabhome.exemple.org/oidc/callback" },
-      { key: "FABTRACK_OIDC_CLIENT_ID", label: "Fabtrack \u2014 identifiant client", placeholder: "fabtrack" },
-      { key: "FABTRACK_OIDC_REDIRECT_URL", label: "Fabtrack \u2014 URL de retour", placeholder: "https://fabtrack.exemple.org/oidc/callback" },
-      { key: "PRETGO_OIDC_CLIENT_ID", label: "PretGo \u2014 identifiant client", placeholder: "pretgo" },
-      { key: "PRETGO_OIDC_REDIRECT_URL", label: "PretGo \u2014 URL de retour", placeholder: "https://pretgo.exemple.org/oidc/callback" },
-      { key: "FABBOARD_OIDC_CLIENT_ID", label: "FabBoard \u2014 identifiant client", placeholder: "fabboard" },
-      { key: "FABBOARD_OIDC_REDIRECT_URL", label: "FabBoard \u2014 URL de retour", placeholder: "https://fabboard.exemple.org/oidc/callback" },
+      { key: "FABSUITE_OIDC_ISSUER", label: "Emetteur OIDC (issuer)", placeholder: exempleIssuer() },
+      ...FABSUITE_APPS.flatMap(app => [
+        { key: `${app.prefix}_OIDC_CLIENT_ID`, label: `${app.oidcLabel} \u2014 identifiant client`, placeholder: app.id },
+        { key: `${app.prefix}_OIDC_CLIENT_SECRET`, label: `${app.oidcLabel} \u2014 secret client`, type: "password" },
+        { key: `${app.prefix}_OIDC_REDIRECT_URL`, label: `${app.oidcLabel} \u2014 URL de retour`, placeholder: `http://${FABSUITE_EXEMPLE_HOTE}:${app.port}${FABSUITE_OIDC_CALLBACK_PATH}` },
+      ]),
     ],
   },
 };
@@ -4284,17 +5266,27 @@ function renderHealthReport(rapport) {
 
     const boutons = document.createElement("div");
     boutons.className = "health-buttons";
+    const liensVus = new Set();
     (controle.buttons || []).forEach(def => {
+      const lien = HEALTH_VIEW_LINKS[def.id];
+      if (lien && liensVus.has(lien[0])) return;
       const bouton = document.createElement("button");
       bouton.type = "button";
       bouton.className =
         "btn btn-sm " + (def.danger ? "btn-outline-danger" : "btn-outline-primary") +
         " health-action-btn";
-      bouton.dataset.healthAction = def.id;
-      bouton.dataset.healthArg = def.arg || "";
-      bouton.dataset.healthConfirm = def.confirm || "";
-      if (def.confirm) bouton.dataset.confirm = def.confirm;
-      bouton.textContent = def.label;
+      if (lien) {
+        // Santé est une vue de synthèse : l'action vit dans sa vue dédiée.
+        liensVus.add(lien[0]);
+        bouton.dataset.viewTarget = lien[0];
+        bouton.textContent = "\u2192 " + lien[1];
+      } else {
+        bouton.dataset.healthAction = def.id;
+        bouton.dataset.healthArg = def.arg || "";
+        bouton.dataset.healthConfirm = def.confirm || "";
+        if (def.confirm) bouton.dataset.confirm = def.confirm;
+        bouton.textContent = def.label;
+      }
       boutons.appendChild(bouton);
     });
 
@@ -4372,7 +5364,7 @@ async function refreshHealthPanel() {
 
 /* ─── Canal beta : commit deploye et etat des cinq apps ─── */
 
-const BETA_VIEW_IDS = ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"];
+const BETA_VIEW_IDS = FABSUITE_APP_IDS;
 let betaStatusLoaded = false;
 
 function resetBetaCard() {
@@ -4472,13 +5464,7 @@ async function refreshBetaStatus() {
 
 // FabHome est le portail d'entree : son adresse porte son nom, pas celui de
 // la suite. Les quatre autres applications gardent le leur.
-const DOMAINE_APPS = [
-  ["fabhome", "FabHome"],
-  ["fabtrack", "Fabtrack"],
-  ["pretgo", "PretGo"],
-  ["fabboard", "FabBoard"],
-  ["fabinventory", "FabInventory"],
-];
+const DOMAINE_APPS = FABSUITE_APPS.map(app => [app.id, app.label]);
 
 // Prefixe deja present dans une valeur enregistree, retire avant la deduction.
 // Il ne produit jamais d'adresse affichee : l'ancien nom est mort.
@@ -4870,7 +5856,7 @@ function openHealthConfig(mode, options) {
   const fichier = lastHealthReport && lastHealthReport.env_file;
   document.getElementById("healthConfigFile").textContent = fichier
     ? "Fichier serveur : " + fichier + " (une copie horodatee est gardee avant ecriture)."
-    : "Fichier serveur : fabsuite-ubuntu.env (une copie horodatee est gardee avant ecriture).";
+    : `Fichier serveur : ${FABSUITE_ENV_FILE} (une copie horodatee est gardee avant ecriture).`;
 
   const zone = document.getElementById("healthConfigFields");
   zone.innerHTML = "";
@@ -4890,19 +5876,42 @@ function openHealthConfig(mode, options) {
   expositionTouched = false;
 
   if (config.modes) {
-    appendModeChooser(zone);
-    appendCustomTlsField(zone);
+    // Le choix de la connexion, de l'exposition et du domaine se fait
+    // désormais dans le mode simple, par version. Ici : résumé en lecture et
+    // lien vers le mode simple ; les réparations restent en mode avancé.
+    const resume = document.createElement("div");
+    resume.className = "health-config-field";
+    resume.id = "healthConfigSimpleSummary";
+    const titre = document.createElement("div");
+    titre.className = "health-config-key";
+    const etat = lastHealthReport && !lastHealthReport.env_error ? lastHealthReport : null;
+    const lignes = [];
+    lignes.push("Connexion : " + (etat && etat.oidc_enabled ? "Un compte pour tout le monde" : "Compte admin local"));
+    lignes.push("Exposition : " + ((etat && etat.exposition) || "non lue"));
+    lignes.push("Domaine : " + ((etat && etat.domaine) || "aucun"));
+    titre.textContent = lignes.join(" · ");
+    const lien = document.createElement("button");
+    lien.type = "button";
+    lien.className = "btn btn-outline-primary btn-sm mt-2";
+    lien.id = "healthConfigGoSimple";
+    lien.textContent = "Changer dans le mode simple";
+    lien.addEventListener("click", () => {
+      const modale = document.getElementById("healthConfigModal");
+      if (modale && bootstrap.Modal) {
+        const instance = bootstrap.Modal.getInstance(modale);
+        if (instance) instance.hide();
+      }
+      ouvrirReglagesModeSimple("simpleSetup");
+    });
+    resume.append(titre, lien);
+    zone.appendChild(resume);
+    getModal("healthConfigModal").show();
+    return;
   }
 
   // Les champs OIDC vivent dans un bloc : « Compte local » le masque sans
   // retirer les valeurs deja saisies.
   let cible = zone;
-  if (config.modes) {
-    cible = document.createElement("div");
-    cible.id = "healthConfigOidcFields";
-    cible.className = "health-mode-block";
-    zone.appendChild(cible);
-  }
 
   config.fields.forEach(champ => {
     const groupe = document.createElement("div");
@@ -5442,10 +6451,42 @@ async function saveHealthConfig() {
   if (healthConfigMode === "notify") refreshNotificationState();
 }
 
+// Actions qui existent dans leur vue dédiée : dans Santé, un lien y mène
+// au lieu de dupliquer le bouton (matrice de docs/REFONTE_GUI_SSO.md).
+const HEALTH_VIEW_LINKS = {
+  backup: ["sauvegardes", "Ouvrir Sauvegardes"],
+  verify: ["sauvegardes", "Ouvrir Sauvegardes"],
+  quarantine: ["sauvegardes", "Ouvrir Sauvegardes"],
+  "pull-offsite": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "choose-offsite-dir": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "disable-offsite-task": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "install-backup-timer": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "install-verify-timer": ["sauvegardes", "Ouvrir Sauvegardes"],
+  "configure-notify": ["alertes", "Ouvrir Alertes"],
+  "notify-test": ["alertes", "Ouvrir Alertes"],
+  install: ["installation", "Ouvrir Installation"],
+  audit: ["installation", "Ouvrir Installation"],
+  "repair-env": ["installation", "Ouvrir Installation"],
+  "configure-oidc": ["connexion", "Ouvrir Connexion"],
+  "configure-domaine": ["installation", "Ouvrir Installation"],
+};
+
+function healthActionView(action) {
+  return HEALTH_VIEW_LINKS[action] ? HEALTH_VIEW_LINKS[action][0] : "";
+}
+
 async function runHealthAction(bouton) {
   const action = bouton.dataset.healthAction;
   const arg = bouton.dataset.healthArg || "";
   const confirmation = bouton.dataset.healthConfirm;
+  const vueAction = healthActionView(action);
+  if (
+    typeof bouton.closest === "function" &&
+    bouton.closest("#view-sante") &&
+    vueAction
+  ) {
+    showView(vueAction);
+  }
   if (confirmation) {
     const ok = await confirmDialog("Confirmation", confirmation);
     if (!ok) return;
@@ -5624,7 +6665,7 @@ async function refreshVerifyTimerState() {
     el.className = "text-warning";
     el.textContent =
       etat.hint ||
-      "Timer non installé : lance ./fabsuite-ubuntu.sh install-verify-timer.";
+      `Timer non installé : lance ./${FABSUITE_HELPER_SCRIPT} install-verify-timer.`;
     setHealthCard(
       "healthVerifyValue", "healthVerifyDetail",
       "Non planifi\u00e9e",
@@ -5744,7 +6785,7 @@ async function refreshBackupTimerState() {
     el.className = "text-warning";
     el.textContent =
       etat.hint ||
-      "Timer non installé : lance ./fabsuite-ubuntu.sh install-backup-timer.";
+      `Timer non installé : lance ./${FABSUITE_HELPER_SCRIPT} install-backup-timer.`;
     maintenanceSet("healthNextBackup", "non planifi\u00e9e");
     return;
   }
@@ -6256,7 +7297,7 @@ async function dispatchAction(action, btn) {
   }
   if (action === "action_enable_offsite_task") {
     const champ = document.getElementById("offsiteHour");
-    const heure = (champ && champ.value) || "12:30";
+    const heure = (champ && champ.value) || FABSUITE_OFFSITE_HEURE_DEFAUT;
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(heure)) {
       show_alert("Heure invalide", "Choisis une heure au format HH:MM (par exemple 12:30).");
       return;
@@ -6299,8 +7340,9 @@ async function dispatchAction(action, btn) {
   // Canal beta : dossier separe, ports +100, copie de la base du stable.
   if (action === "action_install_beta") {
     const ok = await confirmDialog(
-      "Installer la bêta",
-      "Installer le code de main dans $HOME/fablab-suite-beta ?\n\n" +
+      "Installer ou mettre à jour la bêta",
+      "Installer ou mettre à jour le code de la branche beta dans " +
+        `${FABSUITE_BETA_DIR} ?\n\n` +
         "La bêta a sa propre copie de la base (prise maintenant) et ses " +
         "propres ports (+100). Le stable, ses données et ses services ne " +
         "sont pas touchés.\n\nLes applications beta afficheront un bandeau " +
@@ -6452,8 +7494,10 @@ function submitPretgoReset(event) {
     showPretgoResetValidation("Complétez les champs obligatoires.");
     return;
   }
-  if (confirmation !== "PretGo") {
-    showPretgoResetValidation("Saisissez exactement PretGo pour confirmer.");
+  if (confirmation !== PRETGO_LABEL) {
+    showPretgoResetValidation(
+      `Saisissez exactement ${PRETGO_LABEL} pour confirmer.`
+    );
     confirmationInput.focus();
     return;
   }
@@ -6527,8 +7571,9 @@ function applyBackendState(state) {
   }
 
   if (state.logs_app) {
-    document.getElementById("localLogsApp").value = state.logs_app;
-    document.getElementById("sshLogsApp").value = state.logs_app;
+    const logsApp = libelleApplication(state.logs_app);
+    document.getElementById("localLogsApp").value = logsApp;
+    document.getElementById("sshLogsApp").value = logsApp;
   }
 
   if (state.auth === "key") {
@@ -6551,11 +7596,23 @@ function applyBackendState(state) {
   if (sshConnected) refreshSimpleBackupAlerts();
 }
 
-/* ─── Compte admin partage des cinq applications ─── */
+/* ─── Compte de secours unique des cinq applications ─── */
 
 // Une seule carte, deux emplacements (mode simple et mode avance). Aucun
 // identifiant unique n'est duplique : tout passe par data-suite-admin.
-let suiteAdminInfo = { connected: false, sso: false };
+const SUITE_ADMIN_INFO_VIDE = {
+  connected: false,
+  sso: false,
+  channel: "",
+  channel_label: "",
+  unified: false,
+  different: true,
+  username: "",
+  apps: [],
+  accounts_ok: false,
+  accounts_error: "",
+};
+let suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
 
 function suiteAdminCards() {
   return Array.from(document.querySelectorAll("[data-suite-admin]"));
@@ -6564,19 +7621,88 @@ function suiteAdminCards() {
 function renderSuiteAdmin() {
   suiteAdminCards().forEach(carte => {
     const note = carte.querySelector("[data-suite-admin-note]");
+    const alerte = carte.querySelector("[data-suite-admin-different]");
+    const appsZone = carte.querySelector("[data-suite-admin-apps]");
+    const champNom = carte.querySelector("[data-suite-admin-username]");
     const bouton = carte.querySelector("[data-suite-admin-reset]");
+    const info = suiteAdminInfo;
     if (note) {
-      note.textContent = suiteAdminInfo.sso
-        ? "Le SSO est actif : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
-        : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas.";
+      const parties = [];
+      if (info.channel_label) {
+        parties.push("Version active : " + info.channel_label + ".");
+      }
+      parties.push(
+        info.sso
+          ? "La connexion unique est active : cette carte ne change que le compte de secours local. Le compte du lycée n'est pas touché."
+          : "Cette carte change le compte partagé des cinq applications. Les données, les prêts et les autres comptes ne changent pas."
+      );
+      if (info.unified && info.username) {
+        parties.push("Compte de secours unifié actuel : " + info.username + ".");
+      }
+      note.textContent = parties.join(" ");
     }
-    if (bouton) bouton.disabled = !sshConnected;
+    if (champNom) {
+      if (
+        info.username &&
+        document.activeElement !== champNom &&
+        !champNom.value.trim()
+      ) {
+        champNom.value = info.username;
+      }
+    }
+    const different = Boolean(
+      info.connected && info.accounts_ok && info.different
+    );
+    if (alerte) {
+      if (!info.connected) {
+        alerte.textContent = "";
+        alerte.className = "suite-admin-alert d-none";
+      } else if (info.accounts_error) {
+        alerte.textContent =
+          "État des comptes de secours indisponible : " + info.accounts_error;
+        alerte.className = "suite-admin-alert suite-admin-alert--ko";
+      } else if (different) {
+        alerte.textContent =
+          "Comptes de secours différents selon les apps : un même identifiant et un même mot de passe ne sont pas encore appliqués aux cinq. Saisis-les puis clique sur « Unifier les cinq comptes ».";
+        alerte.className = "suite-admin-alert suite-admin-alert--warn";
+      } else if (info.unified) {
+        alerte.textContent =
+          "Les cinq applications ont le même compte de secours.";
+        alerte.className = "suite-admin-alert suite-admin-alert--ok";
+      } else {
+        alerte.textContent = "";
+        alerte.className = "suite-admin-alert d-none";
+      }
+    }
+    if (appsZone) {
+      if (info.apps && info.apps.length) {
+        appsZone.textContent =
+          "Par application : " +
+          info.apps
+            .map(app => {
+              const nom = app.exists
+                ? app.username || "compte sans identifiant"
+                : "compte absent";
+              const erreur = app.error ? " (" + app.error + ")" : "";
+              return `${suiteAdminAppName(app.app)} : ${nom}${erreur}`;
+            })
+            .join(" · ");
+      } else {
+        appsZone.textContent = "";
+      }
+    }
+    if (bouton) {
+      bouton.disabled = !sshConnected;
+      bouton.textContent = different
+        ? "Unifier les cinq comptes"
+        : "Appliquer aux cinq applications";
+    }
   });
 }
 
 async function refreshSuiteAdminState() {
   if (!sshConnected) {
-    suiteAdminInfo = { connected: false, sso: false };
+    suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
     renderSuiteAdmin();
     return;
   }
@@ -6586,10 +7712,18 @@ async function refreshSuiteAdminState() {
       suiteAdminInfo = {
         connected: Boolean(etat.connected),
         sso: Boolean(etat.sso),
+        channel: String(etat.channel || ""),
+        channel_label: String(etat.channel_label || ""),
+        unified: Boolean(etat.unified),
+        different: etat.different !== false,
+        username: String(etat.username || ""),
+        apps: Array.isArray(etat.apps) ? etat.apps : [],
+        accounts_ok: Boolean(etat.accounts_ok),
+        accounts_error: String(etat.accounts_error || ""),
       };
     }
   } catch (e) {
-    suiteAdminInfo = { connected: false, sso: false };
+    suiteAdminInfo = { ...SUITE_ADMIN_INFO_VIDE };
   }
   renderSuiteAdmin();
 }
@@ -6603,18 +7737,11 @@ function suiteAdminStatus(carte, texte, etat) {
 }
 
 function suiteAdminAppName(app) {
-  const libelles = {
-    fabhome: "FabHome",
-    fabtrack: "Fabtrack",
-    pretgo: "PretGo",
-    fabboard: "FabBoard",
-    fabinventory: "FabInventory",
-  };
-  return libelles[app] || app || "application inconnue";
+  return FABSUITE_APP_LABELS[app] || app || "application inconnue";
 }
 
-// Une ligne par fait : mot de passe change, echec, audit non ecrit. Le secret
-// n'est jamais dans ce texte, seulement dans la zone dediee.
+// Une ligne par fait : changement, échec, audit non écrit. Aucun secret n'est
+// jamais renvoyé par le backend ni affiché ici.
 function suiteAdminResultText(reponse) {
   const donnees = reponse || {};
   const reussies = (donnees.apps || []).map(
@@ -6627,13 +7754,20 @@ function suiteAdminResultText(reponse) {
     alerte => `${suiteAdminAppName(alerte.app)} : ${alerte.error || "audit non écrit"}`
   );
   const lignes = [];
-  // Aucun fait app par app : le message du backend porte la cause, la
-  // commande et la fin de sortie. Il ne doit jamais être remplacé par
-  // l'en-tête du helper.
   if (!reussies.length && !echecs.length && !audits.length) {
     lignes.push(donnees.error || "La réinitialisation n'a pas pu être faite.");
   }
   if (reussies.length) {
+    const canal = donnees.channel_label || suiteAdminInfo.channel_label;
+    const nom = donnees.username || suiteAdminInfo.username;
+    if (canal || nom) {
+      lignes.push(
+        "Compte de secours appliqué sur la version " +
+          (canal || "active") +
+          (nom ? " (identifiant " + nom + ")" : "") +
+          "."
+      );
+    }
     lignes.push("Mot de passe changé pour " + reussies.join(", ") + ".");
   }
   if (echecs.length) {
@@ -6642,8 +7776,13 @@ function suiteAdminResultText(reponse) {
   if (audits.length) {
     lignes.push(audits.join(" ; ") + ".");
   }
-  // « Méthode : hôte » ou « Méthode : Docker (…) » : le serveur dit par où
-  // l'écriture est passée, sans jargon.
+  if (
+    !donnees.ok &&
+    donnees.error &&
+    (reussies.length || echecs.length || audits.length)
+  ) {
+    lignes.push(donnees.error);
+  }
   if (donnees.method) {
     lignes.push(donnees.method);
   }
@@ -6652,8 +7791,6 @@ function suiteAdminResultText(reponse) {
       "Les sessions ouvertes sont fermées : il faut se reconnecter."
     );
   }
-  // Sur un échec, le helper du serveur et le résultat du pré-vol expliquent
-  // ce qui a été tenté avant la commande.
   if (!donnees.ok && donnees.helper_version) {
     lignes.push("Helper serveur : " + donnees.helper_version + ".");
   }
@@ -6679,13 +7816,16 @@ function suiteAdminOutputText(reponse) {
 async function resetSuiteAdmin(carte) {
   if (!carte) return;
   const bouton = carte.querySelector("[data-suite-admin-reset]");
-  const zoneMotDePasse = carte.querySelector("[data-suite-admin-password]");
-  const valeur = carte.querySelector("[data-suite-admin-value]");
+  const champNom = carte.querySelector("[data-suite-admin-username]");
+  const champMotDePasse = carte.querySelector(
+    "[data-suite-admin-password-input]"
+  );
+  const champConfirmation = carte.querySelector(
+    "[data-suite-admin-password-confirm]"
+  );
   const zoneSortie = carte.querySelector("[data-suite-admin-output]");
   const sortie = carte.querySelector("[data-suite-admin-output-value]");
   const indiceSortie = carte.querySelector("[data-suite-admin-output-hint]");
-  if (zoneMotDePasse) zoneMotDePasse.classList.add("d-none");
-  if (valeur) valeur.value = "";
   if (zoneSortie) zoneSortie.classList.add("d-none");
   if (sortie) {
     sortie.value = "";
@@ -6695,23 +7835,56 @@ async function resetSuiteAdmin(carte) {
   if (!sshConnected) {
     suiteAdminStatus(
       carte,
-      "Connecte-toi au serveur pour changer le compte admin.",
+      "Connecte-toi au serveur pour changer le compte de secours.",
       "ko"
     );
     return;
   }
-  // Les deux montages (simple et santé) se bloquent ensemble : deux resets
-  // en parallèle perdraient le premier mot de passe.
+  const nom = champNom ? champNom.value.trim() : "";
+  const motDePasse = champMotDePasse ? champMotDePasse.value : "";
+  const confirmation = champConfirmation ? champConfirmation.value : "";
+  if (!nom) {
+    suiteAdminStatus(carte, "Saisis un identifiant.", "ko");
+    if (champNom) champNom.focus();
+    return;
+  }
+  if (!motDePasse) {
+    suiteAdminStatus(carte, "Saisis un mot de passe.", "ko");
+    if (champMotDePasse) champMotDePasse.focus();
+    return;
+  }
+  if (motDePasse !== confirmation) {
+    suiteAdminStatus(
+      carte,
+      "Les deux mots de passe ne correspondent pas.",
+      "ko"
+    );
+    if (champConfirmation) champConfirmation.focus();
+    return;
+  }
+  if (motDePasse.length < 6) {
+    suiteAdminStatus(
+      carte,
+      "Le mot de passe doit contenir au moins 6 caractères.",
+      "ko"
+    );
+    return;
+  }
+  // Les deux montages (simple et santé) se bloquent ensemble.
   const boutons = suiteAdminCards()
     .map(el => el.querySelector("[data-suite-admin-reset]"))
     .filter(Boolean);
   boutons.forEach(el => {
     el.disabled = true;
   });
-  suiteAdminStatus(carte, "Je prépare le compte admin…", "");
+  suiteAdminStatus(
+    carte,
+    "Application du compte de secours aux cinq applications…",
+    ""
+  );
   let reponse;
   try {
-    reponse = await eel.suite_admin_reset()();
+    reponse = await eel.suite_admin_reset(nom, motDePasse, confirmation)();
   } catch (e) {
     reponse = {
       ok: false,
@@ -6722,16 +7895,10 @@ async function resetSuiteAdmin(carte) {
     el.disabled = !sshConnected;
   });
   if (bouton) bouton.disabled = !sshConnected;
-  // Un échec partiel laisse un mot de passe sur certaines apps : le montrer
-  // une seule fois évite de les verrouiller. Le secret ne va que dans la
-  // zone dédiée, jamais dans le texte d'état ni dans le journal.
-  if (reponse && reponse.password) {
-    if (valeur) valeur.value = reponse.password;
-    if (zoneMotDePasse) {
-      zoneMotDePasse.classList.remove("d-none");
-      // Sur telephone, le statut est long : amene le mot de passe a l'ecran.
-      zoneMotDePasse.scrollIntoView({ block: "center" });
-    }
+  // Jamais de mot de passe affiché : on vide les champs après un succès.
+  if (reponse && reponse.ok) {
+    if (champMotDePasse) champMotDePasse.value = "";
+    if (champConfirmation) champConfirmation.value = "";
   }
   const texteSortie = suiteAdminOutputText(reponse);
   if (zoneSortie && reponse && !reponse.ok && texteSortie.trim()) {
@@ -6776,6 +7943,7 @@ function initSuiteAdmin() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  peuplerListesApplications();
   simpleNotifyInit();
   initSuiteAdmin();
 
@@ -6828,6 +7996,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Tab switching
   document.querySelectorAll('#deployTabs button[data-bs-toggle="tab"]').forEach(tab => {
     tab.addEventListener("shown.bs.tab", e => {
+      if (e.target.id === "betaTab") {
+        if (sshConnected) {
+          refreshBetaStatus();
+          refreshHealthPanel();
+        }
+        return;
+      }
       currentMode = e.target.dataset.mode;
       eel.set_state("run_mode", currentMode);
       refreshModeUI();
@@ -6847,11 +8022,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("#mainNav [data-view]").forEach(bouton => {
     bouton.addEventListener("click", () => showView(bouton.dataset.view));
   });
-  document.querySelectorAll("[data-view-target]").forEach(lien => {
-    lien.addEventListener("click", evenement => {
-      evenement.preventDefault();
-      showView(lien.dataset.viewTarget);
-    });
+  document.addEventListener("click", evenement => {
+    const lien = evenement.target.closest("[data-view-target]");
+    if (!lien) return;
+    evenement.preventDefault();
+    showView(lien.dataset.viewTarget);
   });
   const sidebarToggle = document.getElementById("sidebarToggle");
   if (sidebarToggle) {
@@ -6862,18 +8037,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const sidebarBackdrop = document.getElementById("sidebarBackdrop");
   if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeSidebar);
-  const journalToggle = document.getElementById("journalToggle");
-  if (journalToggle) {
-    journalToggle.addEventListener("click", () => {
-      const corps = document.getElementById("journalBody");
-      if (!corps) return;
-      const ouvert = !corps.classList.contains("d-none");
-      corps.classList.toggle("d-none", ouvert);
-      journalToggle.setAttribute("aria-expanded", String(!ouvert));
-      journalToggle.classList.toggle("journal-toggle--open", !ouvert);
-      if (!ouvert) renderJournalPreview();
-    });
-  }
+  initKeycloak();
   const posteRefresh = document.getElementById("posteRefresh");
   if (posteRefresh) posteRefresh.addEventListener("click", () => refreshPostes(true));
   const posteAdd = document.getElementById("posteAdd");
@@ -7104,6 +8268,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const shortcutLaterBtn = document.getElementById("simpleShortcutLater");
   if (shortcutLaterBtn) shortcutLaterBtn.addEventListener("click", plusTardRaccourci);
+  [
+    ["simpleShortcutRepair", "shortcut"],
+    ["simpleCacheRepair", "cache"],
+    ["simpleHelperRepair", "helper"],
+    ["channelCheckRepairShortcut", "shortcut"],
+    ["channelCheckRepairCache", "cache"],
+    ["channelCheckRepairHelper", "helper"],
+  ].forEach(([id, code]) => {
+    const bouton = document.getElementById(id);
+    if (bouton) {
+      bouton.addEventListener("click", () => reparerCanalLanceur(code));
+    }
+  });
+  refreshChannelCheck();
   const simpleStatusBtn = document.getElementById("simpleStatusAction");
   if (simpleStatusBtn) {
     simpleStatusBtn.addEventListener("click", () => {
@@ -7127,6 +8305,43 @@ document.addEventListener("DOMContentLoaded", () => {
       el.addEventListener("change", () => {
         simpleMarquerChoixTouche();
         renderSimpleSetup();
+      });
+    }
+  });
+  ["simpleCanalStable", "simpleCanalBeta"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", () => {
+        simpleCanalChoisi = el.value === "beta" ? "beta" : "stable";
+        simplePlanLoaded = false;
+        simpleChoixTouche = false;
+        const entree = document.getElementById("simpleDomaine");
+        if (entree) entree.value = "";
+        refreshSimpleSetup();
+      });
+    }
+  });
+  const simpleDomaineInput = document.getElementById("simpleDomaine");
+  if (simpleDomaineInput) {
+    simpleDomaineInput.addEventListener("input", () => {
+      simpleMarquerChoixTouche();
+      renderSimpleSetup();
+    });
+  }
+  const simpleSwitchBtn = document.getElementById("simpleSwitchButton");
+  if (simpleSwitchBtn) {
+    simpleSwitchBtn.addEventListener("click", runSimpleSwitch);
+  }
+  ["betaGoSimple", "keycloakGoSimple"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("click", () => {
+        const modale = document.getElementById("healthConfigModal");
+        if (modale && bootstrap.Modal) {
+          const instance = bootstrap.Modal.getInstance(modale);
+          if (instance) instance.hide();
+        }
+        ouvrirReglagesModeSimple(id === "betaGoSimple" ? "simpleVersionTitle" : "simpleSetup");
       });
     }
   });

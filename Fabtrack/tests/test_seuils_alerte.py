@@ -21,6 +21,7 @@ if _APP_DIR not in sys.path:
 import app as app_module  # noqa: E402
 import models  # noqa: E402
 from auth_support import access_headers, login_admin  # noqa: E402
+from auth_support import annuaire_preparateurs_disponibles
 
 # Donnees de reference rejouees avant chaque test :
 # (date, cle de type, surface_m2, longueur_mm, largeur_mm, poids_g, feuilles)
@@ -65,6 +66,7 @@ class SeuilsAlerteTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        annuaire_preparateurs_disponibles(self)
         """Remet la base a zero puis rejoue les donnees de reference."""
         db = models.get_db()
         try:
@@ -578,11 +580,12 @@ class SeuilsAlerteTests(unittest.TestCase):
         from datetime import datetime as dt
 
         trois_d = str(self.type_ids['3d'])
-        aujourd_hui = dt.now().strftime('%Y-%m-%d')
+        maintenant = dt.now()
+        aujourd_hui = maintenant.strftime('%Y-%m-%d')
         self._enregistrer({trois_d: 500}, depuis=None)
 
         payload = {
-            'date_saisie': f'{aujourd_hui} 10:00',
+            'date_saisie': maintenant.strftime('%Y-%m-%d %H:%M'),
             'preparateur_id': self.prep_id,
             'projet_nom': 'Saisie periode desactivee',
             'actions': [{

@@ -1,0 +1,270 @@
+{
+  "viewport": {
+    "w": 1600,
+    "h": 900
+  },
+  "bodyClass": "dashboard-tv",
+  "scene": "atelier",
+  "cards": [
+    {
+      "i": 0,
+      "code": "fabtrack_missions",
+      "tone": "planning",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 20,
+        "y": 20,
+        "w": 365,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": null,
+      "text": "MISSIONS 8 MISSIONS À FAIRE 2 en cours · 4 en retard CMIL Organisation Urgente En retard 4"
+    },
+    {
+      "i": 1,
+      "code": "horloge",
+      "tone": "",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 405,
+        "y": 20,
+        "w": 790,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 788,
+        "cw": 788,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 788,
+        "cw": 788,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": null,
+      "text": "HEURE ACTUELLE vendredi 18 décembre 21:54:38 LORITZ'LAB"
+    },
+    {
+      "i": 2,
+      "code": "compteurs",
+      "tone": "production",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 1215,
+        "y": 20,
+        "w": 365,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": null,
+      "text": "COMPTEURS FABTRACK — Année scolaire 2026-2027 1 284 INTERVENTIONS 18,42 kg FILAMENT 3D 38,"
+    },
+    {
+      "i": 3,
+      "code": "imprimantes",
+      "tone": "parc",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 20,
+        "y": 460,
+        "w": 365,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": null,
+      "text": "IMPRIMANTES 3D 4 IMPRIMANTES SUIVIES 2 en cours · 1 prêt · 1 en panne Prusa MK4 En cours 6"
+    },
+    {
+      "i": 4,
+      "code": "fabtrack_stats",
+      "tone": "production",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 405,
+        "y": 460,
+        "w": 790,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 788,
+        "cw": 788,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 788,
+        "cw": 788,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": {
+        "rect": {
+          "x": 406,
+          "y": 529,
+          "w": 788,
+          "h": 350
+        },
+        "totalFont": "114px",
+        "totalRect": {
+          "x": 430,
+          "y": 636,
+          "w": 311,
+          "h": 98
+        },
+        "rows": [
+          {
+            "x": 752,
+            "y": 535,
+            "w": 418,
+            "h": 81,
+            "countRight": 1170,
+            "countText": "612"
+          },
+          {
+            "x": 752,
+            "y": 616,
+            "w": 418,
+            "h": 81,
+            "countRight": 1170,
+            "countText": "386"
+          },
+          {
+            "x": 752,
+            "y": 697,
+            "w": 418,
+            "h": 81,
+            "countRight": 1170,
+            "countText": "198"
+          },
+          {
+            "x": 752,
+            "y": 778,
+            "w": 418,
+            "h": 81,
+            "countRight": 1170,
+            "countText": "88"
+          }
+        ]
+      },
+      "text": "RÉPARTITION ACTIVITÉS — Année scolaire 2026-2027 🖨️ Impression 3D 612 ✂️ Découpe laser 38"
+    },
+    {
+      "i": 5,
+      "code": "timer",
+      "tone": "",
+      "theme": "sombre",
+      "variant": "carte",
+      "rect": {
+        "x": 1215,
+        "y": 460,
+        "w": 365,
+        "h": 420
+      },
+      "overflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "widgetOverflow": {
+        "sw": 363,
+        "cw": 363,
+        "sh": 418,
+        "ch": 418
+      },
+      "stats": null,
+      "text": "COMPTE À REBOURS PORTES OUVERTES 27 JOURS : 11 HEURES 15/01/2027 à 09:00"
+    }
+  ],
+  "ambiants": [
+    {
+      "i": 0,
+      "cls": "ambient ambient--production",
+      "rect": {
+        "x": 96,
+        "y": 18,
+        "w": 928,
+        "h": 324
+      }
+    },
+    {
+      "i": 1,
+      "cls": "ambient ambient--parc",
+      "rect": {
+        "x": 32,
+        "y": 477,
+        "w": 608,
+        "h": 396
+      }
+    },
+    {
+      "i": 2,
+      "cls": "ambient ambient--planning",
+      "rect": {
+        "x": 608,
+        "y": 459,
+        "w": 960,
+        "h": 432
+      }
+    }
+  ],
+  "cardOverlaps": [],
+  "ambientOverlaps": [
+    [
+      "ambient ambient--parc",
+      "ambient ambient--planning",
+      12672
+    ]
+  ],
+  "grid": {
+    "x": 0,
+    "y": 0,
+    "w": 1600,
+    "h": 900,
+    "sw": 1600,
+    "cw": 1600,
+    "sh": 900,
+    "ch": 900
+  }
+}

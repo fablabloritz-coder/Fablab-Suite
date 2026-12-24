@@ -186,7 +186,10 @@ function executer(config, missions, options) {
         set innerHTML(valeur) { htmlFiltres = String(valeur); },
         get hidden() { return filtresHidden; },
         set hidden(valeur) { filtresHidden = Boolean(valeur); },
-        addEventListener: function () {},
+        ecouteurs: [],
+        addEventListener: function (type, fn) {
+            if (type === 'click') filtres.ecouteurs.push(fn);
+        },
         removeEventListener: function () {},
     };
     const root = {
@@ -223,6 +226,7 @@ function executer(config, missions, options) {
         ? Object.assign({ missions: missions }, options.source)
         : null;
     const fauxWindow = {
+        location: options.location || undefined,
         FabBoardStore: {
             data: donneesStore,
             getSource: function (id) {
@@ -254,6 +258,16 @@ function executer(config, missions, options) {
     new Function('document', 'window', 'console', 'setInterval', 'clearInterval', script)(
         fauxDocument, fauxWindow, console, fauxSetInterval, fauxClearInterval
     );
+
+    // Simule un clic sur une pastille de filtre par service (filtre actif).
+    if (options.clickFiltre) {
+        const cible = {
+            getAttribute: function (nom) { return nom === 'data-service-filtre' ? options.clickFiltre : null; },
+        };
+        filtres.ecouteurs.forEach(function (fn) {
+            fn({ target: { closest: function () { return cible; } } });
+        });
+    }
 
     const ticks = Number(options.tickBanniere) || 0;
     for (let t = 0; t < ticks; t += 1) {
@@ -307,6 +321,33 @@ const missionsRegressionServices = [
     }),
     mission({ id: 4, titre: 'Interne épinglée', epingle: 1 }),
     mission({ id: 5, titre: 'Interne simple' }),
+];
+
+// Fixture des détails de mission : description (commentaire), dernière étape
+// (note datée), auteur, échéance en retard et mission épinglée dans chaque vue.
+const missionsDetails = [
+    mission({
+        id: 1, titre: 'CMIL détail épinglé', service_id: 7, service_nom: 'CMIL',
+        service_couleur: '#75c4ed', depend_service_externe: 1, epingle: 1, priorite: 2,
+        date_echeance: isoDans(-3), description: 'Commentaire CMIL à afficher',
+        derniere_etape_texte: 'Note CMIL à afficher', derniere_etape_auteur_nom: 'Ada Lovelace',
+    }),
+    mission({
+        id: 2, titre: 'Rectorat détail', service_id: 8, service_nom: 'Rectorat',
+        service_couleur: '#fea087', depend_service_externe: 1, statut: 'en_cours',
+        date_echeance: isoDans(3), description: 'Commentaire Rectorat à afficher',
+        derniere_etape_texte: 'Note Rectorat à afficher', derniere_etape_auteur_nom: 'Grace Hopper',
+    }),
+    mission({
+        id: 3, titre: 'Interne détail épinglé', epingle: 1, priorite: 1,
+        description: 'Commentaire interne à afficher',
+        derniere_etape_texte: 'Note interne à afficher', derniere_etape_auteur_nom: 'Linus Torvalds',
+    }),
+    mission({
+        id: 4, titre: 'Interne simple détail',
+        description: 'Commentaire simple à afficher',
+        derniere_etape_texte: 'Note simple à afficher', derniere_etape_auteur_nom: 'Ada Lovelace',
+    }),
 ];
 
 const scenarios = {
@@ -370,6 +411,40 @@ const scenarios = {
                 priorite: 2,
                 derniere_etape_texte: 'Relancé le service',
                 derniere_etape_auteur_nom: 'Ada "AL" Lovelace',
+            }),
+        ],
+    },
+    // Hote interne Docker remplace par l'hote de la page (poste du LAN).
+    etape_photo_hote_docker: {
+        config: {},
+        location: { hostname: '192.168.1.65' },
+        data: { fabtrack_url: 'http://host.docker.internal:5655' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
+            }),
+        ],
+    },
+    // Localhost serveur remplace lui aussi par l'hote de la page.
+    etape_photo_localhost: {
+        config: {},
+        location: { hostname: '192.168.1.65' },
+        data: { fabtrack_url: 'http://localhost:5555' },
+        missions: [
+            mission({
+                id: 1,
+                titre: 'Relance CMIL',
+                statut: 'en_cours',
+                priorite: 2,
+                derniere_etape_texte: 'Relancé le service',
+                derniere_etape_auteur_nom: 'Ada Lovelace',
+                derniere_etape_auteur_image: '/static/uploads/ada.png',
             }),
         ],
     },
@@ -656,6 +731,31 @@ const scenarios = {
         ],
     },
 
+    // Détails d'une mission (commentaire, note/étape, auteur) et épingle dans
+    // tous les filtres : Toutes, externes (groupé), sans externe, et pastille
+    // de service active.
+    details_toutes: {
+        config: {},
+        missions: missionsDetails,
+    },
+    details_externes: {
+        config: { filtre_dependances: 'externes' },
+        missions: missionsDetails,
+    },
+    details_sans_externe: {
+        config: { filtre_dependances: 'sans_externe' },
+        missions: missionsDetails,
+    },
+    details_retard: {
+        config: { nombre_chaudes: 1 },
+        missions: missionsDetails,
+    },
+    details_filtre_service: {
+        config: {},
+        missions: missionsDetails,
+        clickFiltre: 'id:7',
+    },
+
     // Régression 17/12 : mission de service épinglée et rotation par groupe.
     // Deux services : CMIL (mission épinglée + mission urgente) et Rectorat
     // (mission épinglée seule). Un minuteur global masquait le bandeau du
@@ -692,7 +792,9 @@ const scenarios = {
             mission({ id: 2, titre: 'Interne simple' }),
         ],
     },
-    regression_banniere_pause_slide_fixe: {
+    // Sur une slide fixe, la rotation des missions chaudes continue : toutes
+    // les missions chaudes défilent dans le même bandeau.
+    regression_banniere_rotation_slide_fixe: {
         config: { filtre_dependances: 'externes', nombre_chaudes: 3 },
         missions: missionsRegressionServices,
         tickBanniere: 1,
@@ -706,10 +808,12 @@ for (const nom of Object.keys(scenarios)) {
     const scenario = scenarios[nom];
     sortie.scenarios[nom] = executer(scenario.config, scenario.missions, {
         data: scenario.data,
+        location: scenario.location,
         source: scenario.source,
         source_id: scenario.source_id,
         tickBanniere: scenario.tickBanniere,
         rotationAuto: scenario.rotationAuto,
+        clickFiltre: scenario.clickFiltre,
         rapportBannieres: Boolean(scenario.rapportBannieres || scenario.tickBanniere !== undefined),
     });
 }

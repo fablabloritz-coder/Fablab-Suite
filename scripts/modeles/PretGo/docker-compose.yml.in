@@ -1,0 +1,90 @@
+services:
+  @@APP_ID_PRETGO@@:
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
+    container_name: @@APP_ID_PRETGO@@
+    ports:
+      - "${@@APP_PORT_FRAGMENT_PRETGO@@}:@@APP_PORT_PRETGO@@"
+    volumes:
+      - ${@@VOLUME_APP_PRETGO_DATA_PATH@@}:/app/data
+      - ${@@ADMIN_DIR_APP_FRAGMENT@@}:/suite-admin
+      - ${@@VOLUME_APP_PRETGO_UPLOADS_PATH@@}:/app/static/uploads/materiel
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # Image en lecture seule : data et uploads restent des volumes inscriptibles.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Capacités minimales du point d'entrée : chown des volumes, puis gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    cpus: 1.0
+    environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: @@APP_ID_PRETGO@@
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
+      FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-1440}
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-24}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
+      TRUSTED_PROXIES: ${@@TRUSTED_PROXIES_FRAGMENT@@}
+      TZ: ${TZ:-@@TZ_DEFAUT@@}
+      PRONOTE_URL: ${PRONOTE_URL:-}
+      PRONOTE_USERNAME: ${PRONOTE_USERNAME:-}
+      PRONOTE_PASSWORD: ${PRONOTE_PASSWORD:-}
+      PRONOTE_SPACE: ${PRONOTE_SPACE:-@@PRONOTE_SPACE_DEFAUT@@}
+      PRONOTE_ACCOUNT_PIN: ${PRONOTE_ACCOUNT_PIN:-}
+      PRONOTE_DEVICE_NAME: ${PRONOTE_DEVICE_NAME:-}
+      # Intégration Pronote : coupée par défaut (réactiver avec 1).
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Adresse de @@APP_DIR_FABHOME@@ pour la mise à jour directe de l'Annuaire.
+      # Déduite des variables de la Suite (aucune adresse en dur).
+      FABHOME_URL: ${FABHOME_URL:-}
+      FABHOME_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
+      FABSUITE_LOCAL_IP: ${FABSUITE_LOCAL_IP:-}
+      # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_PRETGO@@.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${PRETGO_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${PRETGO_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
+      FABSUITE_OIDC_REDIRECT_URL: ${PRETGO_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+    extra_hosts:
+      - "@@HOST_DOCKER_INTERNAL@@:@@HOST_GATEWAY@@"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('@@APP_HEALTH_URL_PRETGO@@', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${@@APP_MEM_FRAGMENT_PRETGO@@}"
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours @@GATEWAY_STABLE_APP_PRETGO@@, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: @@SUBNET_STABLE_APP_PRETGO@@

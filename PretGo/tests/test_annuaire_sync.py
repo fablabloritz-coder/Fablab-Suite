@@ -96,6 +96,13 @@ class AnnuaireSyncTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def _conn_total(self, table):
+        conn = self._conn()
+        try:
+            return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        finally:
+            conn.close()
+
     def _state(self, personne_id):
         conn = self._conn()
         try:
@@ -423,7 +430,7 @@ class AnnuaireSyncTests(unittest.TestCase):
         self.assertNotIn("Traceback", texte)
         self.assertNotIn("pronotepy", texte)
 
-    def test_pronote_en_erreur_import_csv_intact(self):
+    def test_pronote_en_erreur_import_csv_ne_cree_plus_personne(self):
         from routes import annuaire as annuaire_routes
 
         with mock.patch.object(
@@ -446,13 +453,15 @@ class AnnuaireSyncTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(reponse.status_code, 200)
+        self.assertIn("Rapprochement", reponse.get_data(as_text=True))
         conn = self._conn()
         try:
             rows = conn.execute("SELECT * FROM personnes").fetchall()
         finally:
             conn.close()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["nom"], "DURAND")
+        self.assertEqual(rows, [])
+        self.assertEqual(self._conn_total("personnes_import_drafts"), 0)
+        self.assertEqual(self._conn_total("personnes_import_log"), 0)
 
     def test_application_route_selectionnee(self):
         from routes import annuaire as annuaire_routes
@@ -535,7 +544,7 @@ class AnnuaireSyncTests(unittest.TestCase):
         self.assertIn("507", texte)
         self.assertEqual(self._state(personne_id)["actif"], 1)
 
-    def test_import_csv_protege_une_reservation_a_venir(self):
+    def test_import_csv_ne_touche_pas_une_reservation_a_venir(self):
         personne_id = self._personne(nom="ABSENT", prenom="Test", pronote_id="", classe="1A")
         conn = self._conn()
         try:
@@ -561,6 +570,7 @@ class AnnuaireSyncTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200)
         self.assertIn("réservation", reponse.get_data(as_text=True))
         self.assertEqual(self._state(personne_id)["actif"], 1)
+        self.assertEqual(self._conn_total("personnes"), 1)
 
     def test_page_import_csv_affiche_apercu(self):
         reponse = self.client.get("/personnes/importer")

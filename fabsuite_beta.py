@@ -10,55 +10,33 @@ prepare l'environnement, les ports, les messages de refus et les URLs.
 import posixpath
 import secrets
 
-BETA_DIRNAME = "fablab-suite-beta"
+import fabsuite_modes as modes
+
+BETA_DIRNAME = modes.DOSSIER_BETA_NOM
 BETA_BRANCH = "beta"
 # Source du code beta : la branche `beta`, integration des PR. `main` reste
 # la version stable. Une beta en retard ou divergente est refusee avant toute
 # installation (voir ``refus``).
 BRANCHE_SOURCE = "beta"
-PORT_OFFSET = 100
+PORT_OFFSET = modes.PORT_OFFSET_BETA
 
-# Ports publies du stable (valeurs par defaut du compose) ; la beta ajoute 100.
-STABLE_PORTS = {
-    "FABHOME_PORT": 3001,
-    "FABTRACK_PORT": 5555,
-    "PRETGO_PORT": 5000,
-    "FABBOARD_PORT": 5580,
-    "FABINVENTORY_PORT": 5590,
-}
+# Ports publies du stable (source unique : fabsuite_modes) ; la beta ajoute 100.
+STABLE_PORTS = dict(modes.PORTS_STABLES)
 
 # Chemins de donnees : cle du fichier d'environnement -> (dossier de l'app,
 # valeur par defaut relative a ce dossier). Le stable utilise les memes cles.
-DATA_PATHS = {
-    "FABHOME_DATA_PATH": ("FabHome", "./data"),
-    "FABHOME_ICONS_PATH": ("FabHome", "./icons"),
-    "FABTRACK_DATA_PATH": ("Fabtrack", "./docker-data/data"),
-    "FABTRACK_UPLOADS_PATH": ("Fabtrack", "./docker-data/uploads"),
-    "PRETGO_DATA_PATH": ("PretGo", "./docker-data/data"),
-    "PRETGO_UPLOADS_PATH": ("PretGo", "./docker-data/uploads/materiel"),
-    "FABBOARD_DATA_PATH": ("FabBoard", "./docker-data/data"),
-    "FABBOARD_UPLOADS_PATH": ("FabBoard", "./docker-data/uploads"),
-    "FABINVENTORY_DATA_PATH": ("FabInventory", "./docker-data/data"),
-}
+DATA_PATHS = dict(modes.APP_DATA_PATHS)
 
 # Les cinq applications tournent en conteneurs separes : la beta joigne ses
 # propres ports par host.docker.internal, jamais ceux du stable.
-CONTAINER_URLS = (
-    "FABTRACK_URL",
-    "PRETGO_URL",
-    "FABBOARD_URL",
-    "FABINVENTORY_URL",
+CONTAINER_URLS = tuple(
+    f"{app['env_prefix']}_URL" for app in modes.APPS
 )
 
 # Prefixes retires de la copie : une beta ne doit pas se connecter au SSO avec
 # les URLs de retour du stable (elle renverrait l'operateur sur le stable).
-OIDC_PREFIXES = (
-    "FABSUITE_OIDC_",
-    "FABHOME_OIDC_",
-    "FABTRACK_OIDC_",
-    "PRETGO_OIDC_",
-    "FABBOARD_OIDC_",
-    "FABINVENTORY_OIDC_",
+OIDC_PREFIXES = ("FABSUITE_OIDC_",) + tuple(
+    f"{app['env_prefix']}_OIDC_" for app in modes.APPS
 )
 
 CLEFS_REMPLACEES = (
@@ -79,6 +57,72 @@ CLEFS_REMPLACEES = (
     | set(DATA_PATHS)
     | set(CONTAINER_URLS)
 )
+
+
+# Réglages propres à la bêta qui survivent à une mise à jour du code : une
+# mise à jour régénère l'environnement depuis la stable, mais ne doit pas
+# effacer le domaine, l'exposition ni le SSO déjà choisis pour la bêta.
+CLEFS_PRESERVEES_BETA = (
+    "FABSUITE_EXPOSITION",
+    "FABSUITE_DOMAINE",
+    "FABSUITE_BIND_IP",
+    "FABSUITE_LOCAL_IP",
+    "FABSUITE_OIDC_ENABLED",
+    "FABSUITE_OIDC_ISSUER",
+    "FABSUITE_OIDC_ADMIN_GROUP",
+    "FABSUITE_OIDC_CLIENT_SECRET",
+    "FABSUITE_KEYCLOAK_DIR",
+    "FABSUITE_ADMIN_PARTAGE_USERNAME",
+    "TLS_HOST",
+    "TLS_DOMAIN",
+    "TLS_CERT_FILE",
+    "TLS_KEY_FILE",
+)
+
+
+def fusionner_env_beta(genere, existant):
+    """Remet dans l'environnement régénéré les réglages déjà choisis.
+
+    Seules les clés gérées par le mode simple (exposition, domaine, SSO,
+    certificat) et les clés OIDC des applications sont reprises de l'ancien
+    fichier bêta. Ports, chemins de données et secrets de session restent
+    ceux que le générateur vient de calculer : ils ne peuvent pas être écrasés
+    par une ancienne copie.
+    """
+    ancien = parse_env(existant)
+    if not ancien:
+        return genere
+    reprises = {}
+    for cle, valeur in ancien.items():
+        if cle in CLEFS_PRESERVEES_BETA or cle.endswith("_OIDC_CLIENT_ID") \
+                or cle.endswith("_OIDC_CLIENT_SECRET") \
+                or cle.endswith("_OIDC_REDIRECT_URL"):
+            reprises[cle] = valeur
+    if not reprises:
+        return genere
+    lignes = []
+    vues = set()
+    for ligne in (genere or "").splitlines():
+        depouillee = ligne.strip()
+        cle = ""
+        if depouillee and not depouillee.startswith("#") and "=" in depouillee:
+            cle = depouillee.split("=", 1)[0].strip()
+        if cle in reprises:
+            lignes.append(f"{cle}={_literal_env(reprises[cle])}")
+            vues.add(cle)
+        else:
+            lignes.append(ligne.rstrip("\r"))
+    for cle, valeur in reprises.items():
+        if cle not in vues:
+            lignes.append(f"{cle}={_literal_env(valeur)}")
+    return "\n".join(lignes) + "\n"
+
+
+def _literal_env(valeur):
+    texte = str(valeur if valeur is not None else "")
+    if texte and all(c.isalnum() or c in "_-./:" for c in texte):
+        return texte
+    return "'" + texte.replace("'", "'\\''") + "'"
 
 
 def parse_env(texte):
@@ -104,18 +148,7 @@ def _sans_quotes(valeur):
 
 def beta_ports(texte_env_stable):
     """Ports de la beta : valeur du stable + 100, ou defaut + 100."""
-    valeurs = parse_env(texte_env_stable)
-    ports = {}
-    for cle, defaut in STABLE_PORTS.items():
-        brut = str(valeurs.get(cle, "")).strip()
-        try:
-            base = int(brut)
-        except (TypeError, ValueError):
-            base = defaut
-        if base <= 0 or base + PORT_OFFSET > 65535:
-            base = defaut
-        ports[cle] = base + PORT_OFFSET
-    return ports
+    return modes.beta_ports_depuis_stable(parse_env(texte_env_stable))
 
 
 def beta_data_paths(dossier_beta):
@@ -130,23 +163,14 @@ def beta_data_paths(dossier_beta):
 def beta_urls(ports):
     """URLs Docker internes de la beta (les conteneurs beta entre eux)."""
     return {
-        "FABTRACK_URL": f"http://host.docker.internal:{ports['FABTRACK_PORT']}",
-        "PRETGO_URL": f"http://host.docker.internal:{ports['PRETGO_PORT']}",
-        "FABBOARD_URL": f"http://host.docker.internal:{ports['FABBOARD_PORT']}",
-        "FABINVENTORY_URL": f"http://host.docker.internal:{ports['FABINVENTORY_PORT']}",
+        f"{app['env_prefix']}_URL": f"http://host.docker.internal:{ports[app['port_key']]}"
+        for app in modes.APPS
     }
 
 
 def urls_navigateur(hote, ports):
     """URLs a ouvrir depuis le navigateur de l'operateur (beta seulement)."""
-    hote = (hote or "localhost").strip() or "localhost"
-    return {
-        "FabHome": f"http://{hote}:{ports['FABHOME_PORT']}",
-        "Fabtrack": f"http://{hote}:{ports['FABTRACK_PORT']}",
-        "PretGo": f"http://{hote}:{ports['PRETGO_PORT']}",
-        "FabBoard": f"http://{hote}:{ports['FABBOARD_PORT']}",
-        "FabInventory": f"http://{hote}:{ports['FABINVENTORY_PORT']}",
-    }
+    return modes.urls_navigateur(hote, ports)
 
 
 def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
@@ -186,7 +210,7 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
         f"FABSUITE_SESSION_SECRET={secrets.token_hex(24)}",
         # L'agent des mots de passe de la beta ne doit pas entrer en conflit
         # avec le conteneur fabsuite-admin-agent du stable.
-        "FABSUITE_ADMIN_AGENT_CONTAINER_NAME=fabsuite-admin-agent-beta",
+        f"FABSUITE_ADMIN_AGENT_CONTAINER_NAME={modes.CONTAINER_ADMIN_AGENT_BETA}",
     ]
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.
@@ -227,8 +251,13 @@ def branche_a_installer(faits):
 def refus(faits):
     """Cause et action faisable pour un refus, ou None si tout est pret."""
     if faits.get("beta_stable") != "ok":
-        dossier = faits.get("beta_stable_dir") or "$HOME/fablab-suite"
-        env = faits.get("beta_stable_env") or "$HOME/fablab-suite/fabsuite-ubuntu.env"
+        dossier = (
+            faits.get("beta_stable_dir") or f"$HOME/{modes.DOSSIER_STABLE_NOM}"
+        )
+        env = (
+            faits.get("beta_stable_env")
+            or f"$HOME/{modes.DOSSIER_STABLE_NOM}/{modes.FICHIER_ENV}"
+        )
         code_ok = faits.get("beta_stable_code", "absent") == "ok"
         env_ok = faits.get("beta_stable_env_fichier", "absent") == "ok"
         if code_ok and not env_ok:
@@ -243,13 +272,17 @@ def refus(faits):
             )
         manques = []
         if not code_ok:
-            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+            manques.append(
+                f"le dossier stable {dossier} ({modes.FICHIER_COMPOSE})"
+            )
         if not env_ok:
             manques.append(f"le fichier d'environnement {env}")
         if not manques:
             # Preflight coherent ne produit pas ce cas ; une cause vide serait
             # pire qu'une cause large si un autre appelant fournit les faits.
-            manques.append(f"le dossier stable {dossier} (docker-compose.yml)")
+            manques.append(
+                f"le dossier stable {dossier} ({modes.FICHIER_COMPOSE})"
+            )
             manques.append(f"le fichier d'environnement {env}")
         verbe = "manque" if len(manques) == 1 else "manquent"
         return (
@@ -276,7 +309,7 @@ def refus(faits):
         )
     dossier = faits.get("beta_dossier", "")
     if dossier == "autre_canal":
-        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
         return (
             "Bêta impossible : ce dossier est le stable",
             f"CAUSE : {chemin} est une installation FabLab Suite du canal "
@@ -286,11 +319,11 @@ def refus(faits):
             "et ses données sont là.",
         )
     if dossier in ("etranger", "occupe"):
-        chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+        chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
         return (
             "Bêta impossible : dossier non reconnu",
             f"CAUSE : {chemin} n'est pas une installation FabLab Suite : pas de "
-            "dépôt git ni de docker-compose.yml reconnu.\n\n"
+            f"dépôt git ni de {modes.FICHIER_COMPOSE} reconnu.\n\n"
             "ACTION : choisis un autre dossier dans « Dossiers ». Ce dossier "
             "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
         )
@@ -364,7 +397,7 @@ def beta_deja_a_jour(faits, branche):
 
 def message_beta_a_jour(faits):
     """Texte quand la bêta est déjà à jour : rien à faire, rien n'est modifié."""
-    chemin = faits.get("beta_dir") or "$HOME/fablab-suite-beta"
+    chemin = faits.get("beta_dir") or f"$HOME/{modes.DOSSIER_BETA_NOM}"
     branche = faits.get("beta_branche_actuelle") or "inconnue"
     commit = faits.get("beta_commit") or "inconnu"
     return (

@@ -1,0 +1,13 @@
+{% if sso_sans_annuaire %}
+<div class="sso-rattacher" role="status" data-sso-sans-annuaire>
+    <span class="sso-rattacher-icone" aria-hidden="true">🏷️</span>
+    <div class="sso-rattacher-texte">
+        <strong>Compte Keycloak à rattacher</strong>
+        <span>
+            {% if sso_username %}Le compte <code>{{ sso_username }}</code> n'est pas encore relié à une fiche de l'Annuaire.{% else %}Ce compte n'est pas encore relié à une fiche de l'Annuaire.{% endif %}
+            Un administrateur doit le rattacher à votre fiche pour que votre profil et vos droits s'appliquent.
+        </span>
+        <a class="sso-rattacher-action" href="{{ url_for('annuaire.rattacher_compte', compte=sso_username) if sso_username else url_for('annuaire.rattacher_compte') }}">🏷️ Rattacher ce compte à une fiche</a>
+    </div>
+</div>
+{% endif %}

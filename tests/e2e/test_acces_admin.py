@@ -160,7 +160,7 @@ class AccesAdminTests(unittest.TestCase):
                 page.evaluate(
                     """() => {
                         window.__accesResultat = null;
-                        fetch('/api/preparateurs', {
+                        fetch('/api/types_activite', {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {
@@ -187,7 +187,7 @@ class AccesAdminTests(unittest.TestCase):
                 dialogue = page.locator("dialog.fs-acces-demande[open]")
                 dialogue.wait_for(state="visible")
                 self.assertIn(
-                    "Gérer les classes, référents, préparateurs",
+                    "Gérer les services, types d'activité, catégories",
                     dialogue.locator("[data-fs-acces-libelle]").inner_text(),
                 )
                 self.assertIn(
@@ -558,23 +558,22 @@ class AccesAdminTests(unittest.TestCase):
 
             with run.step("demande-mot-de-passe-pretgo"):
                 self._expirer_deverrouillage(run)
-                page.goto(run.base + "/categories-personnes", wait_until="load")
+                # Les catégories de personnes sont retirées (PT-5) : on passe
+                # par une autre action proposée (catégories de matériel).
+                page.goto(run.base + "/categories", wait_until="load")
                 run.dismiss_updates()
                 nom = "E2E Catégorie Acces Admin"
-                page.fill('input[name="libelle"]', nom)
+                page.fill('#nom', nom)
                 page.locator(
-                    'form[action*="/categories-personnes"] '
-                    'button[type="submit"]'
+                    'form[action$="/categories"] button[type="submit"]'
                 ).first.click()
                 dialogue = self._dialogue(
                     run,
-                    "Catégories de personnes",
+                    "Inventaire du matériel",
                     "4-demande-mot-de-passe-pretgo.png",
                 )
                 # La saisie reste sur la page sous la fenêtre.
-                self.assertEqual(
-                    page.input_value('input[name="libelle"]'), nom
-                )
+                self.assertEqual(page.input_value('#nom'), nom)
                 self._confirmer(dialogue, NEW_PASSWORD)
                 page.wait_for_function(
                     "nom => document.body.innerText.includes(nom)",

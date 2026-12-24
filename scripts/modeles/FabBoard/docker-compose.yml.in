@@ -1,0 +1,91 @@
+services:
+  @@APP_ID_FABBOARD@@:
+    build:
+      context: .
+      additional_contexts:
+        fabsuite: ..
+    container_name: @@APP_ID_FABBOARD@@
+    ports:
+      - "${@@APP_PORT_FRAGMENT_FABBOARD@@}:@@APP_PORT_FABBOARD@@"
+    volumes:
+      - ${@@VOLUME_APP_FABBOARD_DATA_PATH@@}:/app/data
+      - ${@@ADMIN_DIR_APP_FRAGMENT@@}:/suite-admin
+      - ${@@VOLUME_APP_FABBOARD_UPLOADS_PATH@@}:/app/static/uploads
+    restart: unless-stopped
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:${FABSUITE_NO_NEW_PRIVILEGES:-true}
+    # Image en lecture seule : data et uploads restent des volumes inscriptibles.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    # Capacités minimales du point d'entrée : chown des volumes, puis gosu.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    cpus: 1.0
+    environment:
+      # Adresse publique deduite de FABSUITE_DOMAINE (vide : IP:port).
+      FABSUITE_APP_ID: @@APP_ID_FABBOARD@@
+      FABSUITE_DOMAINE: ${FABSUITE_DOMAINE:-}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-}
+      FLASK_DEBUG: "0"
+      FABSUITE_SESSION_IDLE_MINUTES: ${FABSUITE_SESSION_IDLE_MINUTES:-1440}
+      FABSUITE_SESSION_SECRET: ${FABSUITE_SESSION_SECRET:-}
+      FABSUITE_ADMIN_SOCKET: /suite-admin/run/admin.sock
+      FABSUITE_ADMIN_TOKEN_FILE: /suite-admin/run/token
+      FABSUITE_SHARED_SESSION_HOURS: ${FABSUITE_SHARED_SESSION_HOURS:-24}
+      FABSUITE_SHARED_SESSION_DOMAIN: ${FABSUITE_SHARED_SESSION_DOMAIN:-}
+      TRUSTED_PROXIES: ${@@TRUSTED_PROXIES_FRAGMENT@@}
+      TZ: ${TZ:-@@TZ_DEFAUT@@}
+      # Sources de données préconfigurées au premier lancement
+      # Adaptez les URLs si les apps tournent sur un autre hôte
+      FABTRACK_URL: ${FABTRACK_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_FABTRACK@@}
+      PRETGO_URL: ${PRETGO_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_PRETGO@@}
+      # Même jeton que @@APP_DIR_PRETGO@@ ; vide = widgets @@APP_DIR_PRETGO@@ indisponibles, sans erreur bloquante.
+      PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Annuaire : noms courants des widgets (FB-2).
+      FABHOME_URL: ${FABHOME_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_FABHOME@@}
+      FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
+      FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
+      FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}
+      # Intégration Pronote (widgets Tournée / Menu) : coupée par défaut.
+      FABSUITE_PRONOTE_ENABLED: ${FABSUITE_PRONOTE_ENABLED:-0}
+      # Menu de la semaine : à activer en plus pour le réafficher dans @@APP_DIR_FABBOARD@@.
+      FABSUITE_MENU_SEMAINE_ENABLED: ${FABSUITE_MENU_SEMAINE_ENABLED:-0}
+      # Connexion unique FabDesk : commun + client/URL propres à @@APP_DIR_FABBOARD@@.
+      # Vide ou 0 conserve la connexion locale, sans route /oidc.
+      FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
+      FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
+      FABSUITE_OIDC_CLIENT_ID: ${FABBOARD_OIDC_CLIENT_ID:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABBOARD_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
+      FABSUITE_OIDC_REDIRECT_URL: ${FABBOARD_OIDC_REDIRECT_URL:-}
+      FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+    extra_hosts:
+      - "@@HOST_DOCKER_INTERNAL@@:@@HOST_GATEWAY@@"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('@@APP_HEALTH_URL_FABBOARD@@', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    # 768 Mo : mesure et marge dans README.md, « Mémoire des conteneurs ».
+    mem_limit: "${@@APP_MEM_FRAGMENT_FABBOARD@@}"
+
+networks:
+  # Sous-réseau fixe de cette application lancée seule : le pair vu derrière
+  # un proxy est toujours @@GATEWAY_STABLE_APP_FABBOARD@@, comme le défaut de TRUSTED_PROXIES.
+  default:
+    ipam:
+      config:
+        - subnet: @@SUBNET_STABLE_APP_FABBOARD@@

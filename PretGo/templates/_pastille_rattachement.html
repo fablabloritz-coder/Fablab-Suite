@@ -1,0 +1,12 @@
+{% if indicateur %}
+<a class="fs-rattachement fs-rattachement--{{ indicateur.etat }}{% if not indicateur.get('actif', True) %} fs-rattachement--inactif{% endif %}"
+   href="{{ indicateur.url }}"
+   title="{{ indicateur.titre }}{% if not indicateur.get('actif', True) %} — compte inactif{% endif %}{% if indicateur.get('regle_nom') %} — Règle : {{ indicateur.regle_nom }}{% endif %}"
+   aria-label="{{ indicateur.libelle }} : {{ indicateur.titre }}{% if not indicateur.get('actif', True) %} — compte inactif{% endif %}{% if indicateur.get('regle_nom') %} — Règle : {{ indicateur.regle_nom }}{% endif %}"
+   data-etat="{{ indicateur.etat }}"
+   data-annuaire-id="{{ indicateur.annuaire_id or '' }}"
+   {% if indicateur.get('regle_nom') %}data-regle="{{ indicateur.regle_nom }}"{% endif %}>
+    <span aria-hidden="true">{{ indicateur.emoji }}</span><span class="fs-rattachement-texte">{{ indicateur.libelle }}</span>
+    {% if indicateur.get('regle_nom') %}<span class="fs-rattachement-regle" aria-hidden="true" title="Classé par la règle : {{ indicateur.regle_nom }}">⚖️</span>{% endif %}
+</a>
+{% endif %}

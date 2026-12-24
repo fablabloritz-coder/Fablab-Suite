@@ -105,6 +105,7 @@ class ComposeAndWorkflowTests(unittest.TestCase):
         "fabtrack": "FABTRACK",
         "pretgo": "PRETGO",
         "fabboard": "FABBOARD",
+        "fabinventory": "FABINVENTORY",
     }
 
     @staticmethod
@@ -126,11 +127,12 @@ class ComposeAndWorkflowTests(unittest.TestCase):
         return environnement
 
     def _attendu_oidc(self, prefixe):
+        secret = f"${{{prefixe}_OIDC_CLIENT_SECRET:-${{FABSUITE_OIDC_CLIENT_SECRET:-}}}}"
         return {
             "FABSUITE_OIDC_ENABLED": "${FABSUITE_OIDC_ENABLED:-}",
             "FABSUITE_OIDC_ISSUER": "${FABSUITE_OIDC_ISSUER:-}",
             "FABSUITE_OIDC_CLIENT_ID": f"${{{prefixe}_OIDC_CLIENT_ID:-}}",
-            "FABSUITE_OIDC_CLIENT_SECRET": "${FABSUITE_OIDC_CLIENT_SECRET:-}",
+            "FABSUITE_OIDC_CLIENT_SECRET": secret,
             "FABSUITE_OIDC_REDIRECT_URL": f"${{{prefixe}_OIDC_REDIRECT_URL:-}}",
             "FABSUITE_OIDC_ADMIN_GROUP": "${FABSUITE_OIDC_ADMIN_GROUP:-}",
         }
@@ -172,13 +174,15 @@ class ComposeAndWorkflowTests(unittest.TestCase):
                     environnement.get(cle), valeur, f"{application}: {cle}"
                 )
 
-        fabinventory = self._environnement_du_service(
-            ROOT / "docker-compose.yml", "fabinventory"
-        )
-        self.assertFalse(
-            any(cle.startswith("FABSUITE_OIDC_") for cle in fabinventory),
-            "FabInventory ne partage pas fabsuite_core : aucune variable OIDC attendue",
-        )
+        for chemin in (
+            ROOT / "docker-compose.yml",
+            ROOT / "FabInventory" / "docker-compose.yml",
+        ):
+            fabinventory = self._environnement_du_service(chemin, "fabinventory")
+            for cle, valeur in self._attendu_oidc("FABINVENTORY").items():
+                self.assertEqual(
+                    fabinventory.get(cle), valeur, f"{chemin}: fabinventory: {cle}"
+                )
 
     def test_les_exemples_env_documentent_oidc_par_application(self):
         communes = {
@@ -192,6 +196,10 @@ class ComposeAndWorkflowTests(unittest.TestCase):
             "FABTRACK": ("fabtrack", "https://fabtrack.example.org/oidc/callback"),
             "PRETGO": ("pretgo", "https://pretgo.example.org/oidc/callback"),
             "FABBOARD": ("fabboard", "https://fabboard.example.org/oidc/callback"),
+            "FABINVENTORY": (
+                "fabinventory",
+                "https://fabinventory.example.org/oidc/callback",
+            ),
         }
         applications = {
             "FabHome": "FABHOME",
@@ -227,10 +235,11 @@ class ComposeAndWorkflowTests(unittest.TestCase):
             steps = build_workflow(
                 operation, WorkflowContext(mode=DeploymentMode.LOCAL)
             )
-            self.assertEqual(steps[0].step_id, "local-pretgo-token")
-            self.assertIn("ensure_pretgo_token.py", steps[0].command)
-            self.assertFalse(steps[0].stop_on_failure)
-            self.assertEqual(steps[1].step_id, "local-up")
+            self.assertEqual(steps[0].step_id, "local-secret-key")
+            self.assertEqual(steps[1].step_id, "local-pretgo-token")
+            self.assertIn("ensure_pretgo_token.py", steps[1].command)
+            self.assertFalse(steps[1].stop_on_failure)
+            self.assertEqual(steps[2].step_id, "local-up")
 
 
 class HelperTokenTests(unittest.TestCase):

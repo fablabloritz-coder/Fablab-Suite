@@ -89,6 +89,9 @@ class EnvironnementBetaTest(unittest.TestCase):
 
     def test_urls_inter_apps_vers_les_ports_beta(self):
         self.assertEqual(
+            self.valeurs["FABHOME_URL"], "http://host.docker.internal:3101"
+        )
+        self.assertEqual(
             self.valeurs["PRETGO_URL"], "http://host.docker.internal:5100"
         )
         self.assertEqual(
@@ -925,10 +928,12 @@ class GuiBetaTest(unittest.TestCase):
         cls.gui = (ROOT / "fabsuite_ssh_gui.py").read_text(encoding="utf-8")
 
     def test_les_deux_boutons_existent(self):
-        self.assertIn('data-action="action_install_beta"', self.html)
-        self.assertIn('data-action="action_back_to_stable"', self.html)
-        self.assertIn("Installer la b", self.html)
-        self.assertIn("Revenir au stable", self.html)
+        # Les boutons d'installation et de retour vivent dans le mode simple.
+        self.assertNotIn('data-action="action_install_beta"', self.html)
+        self.assertNotIn('data-action="action_back_to_stable"', self.html)
+        self.assertIn('id="betaGoSimple"', self.html)
+        self.assertIn("Changer de version dans le mode simple", self.html)
+        self.assertIn('id="simpleSwitchButton"', self.html)
 
     def test_les_actions_sont_exposees(self):
         self.assertIn("def action_install_beta(self, depuis_main=False):", self.gui)
@@ -943,7 +948,7 @@ class GuiBetaTest(unittest.TestCase):
         self.assertIn('eel.action_back_to_stable();', self.js)
 
     def test_version_gui_incremente(self):
-        self.assertIn(">v2.57<", self.html)
+        self.assertIn(">v2.68<", self.html)
 
     def test_beta_deja_a_jour_ne_reconstruit_rien(self):
         self.assertIn("beta_deja_a_jour", self.gui)
@@ -971,7 +976,7 @@ class LanceurBetaTest(unittest.TestCase):
         self.assertIn("fabsuite_beta.sh", bloc.group(1))
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
         self.assertIsNotNone(schema)
-        self.assertEqual(int(schema.group(1)), 59)
+        self.assertEqual(int(schema.group(1)), 66)
 
     def test_le_script_beta_suit_beta(self):
         script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")

@@ -16,7 +16,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 DB_PATH = os.path.join(DATA_DIR, 'fabtrack.db')
-FABTRACK_SCHEMA_VERSION = 2026121601
+FABTRACK_SCHEMA_VERSION = 2026122403
 
 ANNEE_SCOLAIRE_DEBUT_KEY = 'annee_scolaire_debut'
 ANNEE_SCOLAIRE_FIN_KEY = 'annee_scolaire_fin'
@@ -866,6 +866,7 @@ def init_db():
         nom TEXT NOT NULL UNIQUE,
         categorie TEXT DEFAULT 'Professeur',
         image_path TEXT DEFAULT '',
+        annuaire_id TEXT DEFAULT '',
         actif INTEGER DEFAULT 1
     );
 
@@ -915,6 +916,7 @@ def init_db():
         consommation_id INTEGER NOT NULL,
         ordre INTEGER NOT NULL DEFAULT 0,
         referent_id INTEGER,
+        fiche_id TEXT DEFAULT '',
         nom_referent TEXT DEFAULT '',
         PRIMARY KEY (consommation_id, ordre),
         FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE,
@@ -1019,6 +1021,7 @@ def init_db():
         quantite_apres REAL NOT NULL,
         date DATETIME DEFAULT CURRENT_TIMESTAMP,
         utilisateur TEXT DEFAULT '',
+        auteur_cle TEXT DEFAULT '',
         notes TEXT DEFAULT '',
         source TEXT DEFAULT 'manuel' CHECK(source IN ('manuel','inventaire','consommation')),
         FOREIGN KEY (article_id) REFERENCES stock_articles(id)
@@ -1146,6 +1149,8 @@ def _migrate_db(c):
         c.execute("ALTER TABLE referents ADD COLUMN categorie TEXT DEFAULT 'Professeur'")
     if 'image_path' not in rcols:
         c.execute("ALTER TABLE referents ADD COLUMN image_path TEXT DEFAULT ''")
+    if 'annuaire_id' not in rcols:
+        c.execute("ALTER TABLE referents ADD COLUMN annuaire_id TEXT DEFAULT ''")
 
     tcols = [r[1] for r in c.execute("PRAGMA table_info(types_activite)").fetchall()]
     if 'unite_defaut' not in tcols:
@@ -1187,6 +1192,7 @@ def _migrate_db(c):
             consommation_id INTEGER NOT NULL,
             ordre INTEGER NOT NULL DEFAULT 0,
             referent_id INTEGER,
+            fiche_id TEXT DEFAULT '',
             nom_referent TEXT DEFAULT '',
             PRIMARY KEY (consommation_id, ordre),
             FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE,
@@ -1271,6 +1277,9 @@ def _migrate_db(c):
     _ensure_missions_idempotence_schema(c)
     _ensure_mission_events_schema(c)
     _ensure_mission_steps_schema(c)
+    _ensure_personnes_annuaire_schema(c)
+    _ensure_stock_auteur_schema(c)
+    backfill_consommations_preparateur_fiche(c)
     _backfill_mission_events(c)
     _sync_base_material_pack_into_image_library(c)
     _migrate_material_icons(c)
@@ -1453,6 +1462,120 @@ def _ensure_mission_steps_schema(c):
         if col not in scols:
             c.execute(f"ALTER TABLE mission_steps ADD COLUMN {col} TEXT DEFAULT ''")
     c.execute('CREATE INDEX IF NOT EXISTS idx_mission_steps_auteur ON mission_steps(auteur_id)')
+
+
+def _ensure_personnes_annuaire_schema(c):
+    """Traces stables des personnes Annuaire (sans toucher aux lignes existantes)."""
+    ccols = [r[1] for r in c.execute("PRAGMA table_info(consommations)").fetchall()]
+    if 'preparateur_fiche_id' not in ccols:
+        c.execute("ALTER TABLE consommations ADD COLUMN preparateur_fiche_id TEXT DEFAULT ''")
+    if 'referent_fiche_id' not in ccols:
+        c.execute("ALTER TABLE consommations ADD COLUMN referent_fiche_id TEXT DEFAULT ''")
+
+    crcols = [r[1] for r in c.execute("PRAGMA table_info(consommation_referents)").fetchall()]
+    if crcols and 'fiche_id' not in crcols:
+        c.execute("ALTER TABLE consommation_referents ADD COLUMN fiche_id TEXT DEFAULT ''")
+
+    c.executescript('''
+        CREATE TABLE IF NOT EXISTS consommation_preparateurs (
+            consommation_id INTEGER NOT NULL,
+            ordre INTEGER NOT NULL DEFAULT 0,
+            fiche_id TEXT NOT NULL DEFAULT '',
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            PRIMARY KEY (consommation_id, ordre),
+            FOREIGN KEY (consommation_id) REFERENCES consommations(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_conso_preps_conso
+            ON consommation_preparateurs(consommation_id);
+
+        CREATE TABLE IF NOT EXISTS mission_preparateurs (
+            mission_id INTEGER NOT NULL,
+            ordre INTEGER NOT NULL DEFAULT 0,
+            fiche_id TEXT NOT NULL DEFAULT '',
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            PRIMARY KEY (mission_id, ordre),
+            FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_mission_preps_mission
+            ON mission_preparateurs(mission_id);
+
+        CREATE TABLE IF NOT EXISTS poste_personnes_recentes (
+            poste_id TEXT NOT NULL,
+            fiche_id TEXT NOT NULL,
+            preparateur_id INTEGER,
+            nom TEXT DEFAULT '',
+            nb_choix INTEGER NOT NULL DEFAULT 1,
+            derniere_fois TEXT DEFAULT '',
+            PRIMARY KEY (poste_id, fiche_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_poste_recentes_date
+            ON poste_personnes_recentes(poste_id, derniere_fois DESC);
+    ''')
+
+    mcols = [r[1] for r in c.execute("PRAGMA table_info(missions)").fetchall()]
+    for col, spec in (
+        ('preparateur_id', 'INTEGER'),
+        ('preparateur_fiche_id', "TEXT DEFAULT ''"),
+        ('preparateur_nom', "TEXT DEFAULT ''"),
+    ):
+        if col not in mcols:
+            c.execute(f"ALTER TABLE missions ADD COLUMN {col} {spec}")
+
+    scols = [r[1] for r in c.execute("PRAGMA table_info(mission_steps)").fetchall()]
+    if 'auteur_fiche_id' not in scols:
+        c.execute("ALTER TABLE mission_steps ADD COLUMN auteur_fiche_id TEXT DEFAULT ''")
+
+
+def _ensure_stock_auteur_schema(c):
+    """Ajoute la clé d'auteur stable des mouvements et migre les traces admin."""
+    cols = [r[1] for r in c.execute("PRAGMA table_info(stock_mouvements)").fetchall()]
+    if not cols:
+        return
+    if 'auteur_cle' not in cols:
+        c.execute("ALTER TABLE stock_mouvements ADD COLUMN auteur_cle TEXT DEFAULT ''")
+    # Les 4 mouvements historiques « admin » reçoivent la clé stable admin ;
+    # le nom affiché dans utilisateur reste intact.
+    c.execute(
+        "UPDATE stock_mouvements SET auteur_cle='admin' "
+        "WHERE COALESCE(TRIM(auteur_cle), '') = '' "
+        "AND LOWER(TRIM(COALESCE(utilisateur, ''))) = 'admin'"
+    )
+
+
+def backfill_consommations_preparateur_fiche(conn):
+    """Complète preparateur_fiche_id depuis la correspondance Annuaire.
+
+    N'écrase jamais une fiche déjà présente et laisse intactes les lignes
+    des comptes génériques sans fiche (par exemple « Eleve »).
+    """
+    try:
+        import correspondance_annuaire as corr
+        table = corr.charger_table_chemin(corr.chemin_table(DATA_DIR))
+    except Exception:
+        return 0
+    if not isinstance(table, dict):
+        return 0
+    modifies = 0
+    for entree in table.get("entrees") or ():
+        if entree.get("type_local") != "preparateur":
+            continue
+        fiche_id = str(entree.get("annuaire_id") or "").strip()
+        if not fiche_id or entree.get("statut") != "rattache":
+            continue
+        try:
+            id_local = int(entree.get("id_local"))
+        except (TypeError, ValueError):
+            continue
+        cur = conn.execute(
+            "UPDATE consommations SET preparateur_fiche_id = ? "
+            "WHERE preparateur_id = ? "
+            "AND COALESCE(TRIM(preparateur_fiche_id), '') = ''",
+            (fiche_id, id_local),
+        )
+        modifies += max(0, cur.rowcount or 0)
+    return modifies
 
 
 def _backfill_mission_events(c):
@@ -2004,7 +2127,11 @@ def reset_db():
 # ============================================================
 
 def generate_demo_data():
-    """Génère ~150 consommations fictives + classes, préparateurs, référents, fournisseurs, stock et missions fictifs."""
+    """Génère ~150 consommations fictives, fournisseurs, stock et missions fictifs.
+
+    La démo ne crée ni préparateur, ni référent, ni classe locale : les
+    personnes et les classes viennent de l'Annuaire FabHome.
+    """
     # S'assure que toutes les tables existent (y compris après une migration partielle).
     init_db()
 
@@ -2017,35 +2144,6 @@ def generate_demo_data():
         if nb_types == 0:
             _insert_reference_data(c)
 
-        # Préparateurs fictifs
-        demo_preps = ['Préparateur A', 'Préparateur B', 'Préparateur C', 'Élève', 'Professeur']
-        for nom in demo_preps:
-            c.execute('INSERT OR IGNORE INTO preparateurs (nom) VALUES (?)', (nom,))
-
-        # Classes fictives
-        demo_classes = [
-            'Classe 1A', 'Classe 1B', 'Classe 2A', 'Classe 2B',
-            'Classe 3A', 'Classe 3B', 'Terminale A', 'Terminale B',
-            'BTS 1', 'BTS 2', 'Licence Pro', 'Extérieur',
-        ]
-        for cl in demo_classes:
-            c.execute('INSERT OR IGNORE INTO classes (nom) VALUES (?)', (cl,))
-
-        # Référents fictifs
-        demo_refs = [
-            ('M. Martin','Professeur'),('Mme Dubois','Professeur'),
-            ('M. Laurent','Professeur'),('Mme Moreau','Professeur'),
-            ('M. Garcia','Agent technique'),('Mme Petit','Agent technique'),
-            ('M. Bernard','Agent technique'),
-            ('Association locale','Demande extérieure'),
-            ('Entreprise ABC','Demande extérieure'),
-            ('Club Robotique','Demande extérieure'),
-            ('Secrétariat','Administration'),
-            ('Service Communication','Administration'),
-        ]
-        for nom, cat in demo_refs:
-            c.execute('INSERT OR IGNORE INTO referents (nom,categorie) VALUES (?,?)',(nom,cat))
-    
         # Fournisseurs de démonstration
         demo_fournisseurs = [
             ('Dédouane Service', 'Jean Dupont', 'contact@dedouane-service.fr', '01.23.45.67.89', '01.23.45.67.90',
@@ -2127,25 +2225,110 @@ def generate_demo_data():
                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                       (nom, ref, cat_id, fournisseur_id, unite, long_cm, larg_cm, qte_actuelle, qte_min, qte_max, prix, emplacement, description))
     
-        # Missions de démonstration
+        # Missions de démonstration : échéances et étapes calculées par rapport
+        # à la date du jour (missions en retard, dues aujourd'hui, à venir et une
+        # terminée). Chaque mission de démo porte un jeton `demo:<slug>` : un
+        # nouveau clic actualise ses dates au lieu de la dupliquer.
+        aujourdhui = datetime.now().date()
+        maintenant = datetime.now()
         demo_missions = [
-        ('Réparer imprimante Ender 3', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.', 'a_faire', 2, 100, '2026-03-15'),
-        ('Commander filament PLA', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.', 'a_faire', 1, 200, '2026-03-14'),
-        ('Formation découpe laser nouveaux élèves', 'Planifier session formation sécurité laser pour classe 2A.', 'en_cours', 1, 300, '2026-03-20'),
-        ('Maintenance préventive CNC grande strato', 'Graissage, vérification alignements, calibrage axes.', 'a_faire', 2, 400, '2026-03-18'),
-        ('Inventaire stock papier', 'Compter les ramettes A4/A3 et cartouches d\'encre.', 'a_faire', 0, 500, '2026-03-16'),
-        ('Installer nouveau logiciel CAO', 'Déployer Fusion 360 sur les postes étudiants.', 'en_cours', 1, 600, '2026-03-25'),
-        ('Nettoyer atelier après projet BTS', 'Rangement général, aspirateur, nettoyage surfaces.', 'termine', 0, 700, '2026-03-10'),
-        ('Calibrer thermoformeuse', 'Vérifier températures et réglages vide.', 'a_faire', 1, 800, '2026-03-22'),
-        ('Mettre à jour documentation sécurité', 'Réviser consignes machines et affichage obligatoire.', 'a_faire', 1, 900, '2026-03-30'),
-        ('Organiser portes ouvertes FabLab', 'Préparer démonstrations et projets d\'exposition.', 'en_cours', 2, 1000, '2026-04-05'),
+            # titre, description, statut, priorite, ordre, échéance (jours), catégorie, étape, jours étape
+            ('Réparer imprimante Ender 3', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.',
+             'a_faire', 2, 100, -3, 'Maintenance', 'Pièce commandée, remplacement prévu', 2),
+            ('Commander filament PLA', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.',
+             'a_faire', 1, 200, -8, 'Approvisionnement', 'Quantités vérifiées avec le fournisseur', 5),
+            ('Formation découpe laser nouveaux élèves', 'Planifier session formation sécurité laser pour classe 2A.',
+             'en_cours', 1, 300, 4, 'Formation', 'Salle et créneaux réservés', 1),
+            ('Maintenance préventive CNC grande strato', 'Graissage, vérification alignements, calibrage axes.',
+             'a_faire', 2, 400, 0, 'Maintenance', 'Graissage commencé', 0),
+            ('Inventaire stock papier', 'Compter les ramettes A4/A3 et cartouches d\'encre.',
+             'a_faire', 0, 500, 12, 'Organisation', 'Étagère papier terminée', 3),
+            ('Installer nouveau logiciel CAO', 'Déployer Fusion 360 sur les postes étudiants.',
+             'en_cours', 1, 600, 7, 'Organisation', 'Postes pilotes équipés', 2),
+            ('Nettoyer atelier après projet BTS', 'Rangement général, aspirateur, nettoyage surfaces.',
+             'termine', 0, 700, -10, 'Organisation', 'Atelier rangé et nettoyé', 6),
+            ('Calibrer thermoformeuse', 'Vérifier températures et réglages vide.',
+             'a_faire', 1, 800, 18, 'Maintenance', 'Températures relevées', 1),
+            ('Mettre à jour documentation sécurité', 'Réviser consignes machines et affichage obligatoire.',
+             'a_faire', 1, 900, 25, 'Formation', 'Consignes relues', 4),
+            ('Organiser portes ouvertes FabLab', 'Préparer démonstrations et projets d\'exposition.',
+             'en_cours', 2, 1000, 30, 'Organisation', 'Programme de la journée défini', 2),
         ]
 
-        for titre, description, statut, priorite, ordre, echeance in demo_missions:
-            c.execute('''INSERT OR IGNORE INTO missions
-                       (titre, description, statut, priorite, ordre, date_echeance, date_creation)
-                       VALUES (?,?,?,?,?,?,datetime('now','localtime'))''',
-                      (titre, description, statut, priorite, ordre, echeance))
+        # Anciennes missions de démo figées en mars/avril 2026 : les retirer pour
+        # éviter des doublons en retard après mise à jour du générateur.
+        anciennes_echeances = {
+            'Réparer imprimante Ender 3': ('2026-03-15', 'Problème d\'extrusion, vérifier le hotend et nettoyer la buse.'),
+            'Commander filament PLA': ('2026-03-14', 'Stock critique, commander 5 bobines PLA blanc + 3 bobines couleur.'),
+            'Formation découpe laser nouveaux élèves': ('2026-03-20', 'Planifier session formation sécurité laser pour classe 2A.'),
+            'Maintenance préventive CNC grande strato': ('2026-03-18', 'Graissage, vérification alignements, calibrage axes.'),
+            'Inventaire stock papier': ('2026-03-16', 'Compter les ramettes A4/A3 et cartouches d\'encre.'),
+            'Installer nouveau logiciel CAO': ('2026-03-25', 'Déployer Fusion 360 sur les postes étudiants.'),
+            'Nettoyer atelier après projet BTS': ('2026-03-10', 'Rangement général, aspirateur, nettoyage surfaces.'),
+            'Calibrer thermoformeuse': ('2026-03-22', 'Vérifier températures et réglages vide.'),
+            'Mettre à jour documentation sécurité': ('2026-03-30', 'Réviser consignes machines et affichage obligatoire.'),
+            'Organiser portes ouvertes FabLab': ('2026-04-05', 'Préparer démonstrations et projets d\'exposition.'),
+        }
+        for titre, (echeance, ancienne_description) in anciennes_echeances.items():
+            c.execute(
+                "DELETE FROM missions WHERE request_token IS NULL AND titre = ? "
+                "AND date_echeance = ? AND description = ?",
+                (titre, echeance, ancienne_description),
+            )
+
+        cats_mission = {nom: mid for mid, nom in c.execute(
+            'SELECT id, nom FROM mission_categories'
+        ).fetchall()}
+        auteurs_demo = ['Démonstration']
+
+        for index, (titre, description, statut, priorite, ordre, jours_echeance,
+                    categorie, etape, jours_etape) in enumerate(demo_missions):
+            echeance = (aujourdhui + timedelta(days=jours_echeance)).isoformat()
+            creation = maintenant - timedelta(days=max(3, abs(jours_echeance) + 4))
+            auteur_nom = auteurs_demo[index % len(auteurs_demo)]
+            auteur_id = None
+            updated = maintenant - timedelta(days=jours_etape)
+            token = 'demo:' + titre.lower().replace(' ', '-')
+            existing = c.execute(
+                'SELECT id FROM missions WHERE request_token = ?', (token,)
+            ).fetchone()
+            if existing:
+                mission_id = existing[0]
+                c.execute('''UPDATE missions
+                             SET titre = ?, description = ?, category_id = ?, statut = ?,
+                                 priorite = ?, ordre = ?, date_echeance = ?, date_creation = ?,
+                                 created_at = ?, updated_at = ?
+                             WHERE id = ?''',
+                          (titre, description, cats_mission.get(categorie), statut, priorite,
+                           ordre, echeance, creation.date().isoformat(),
+                           creation.strftime('%Y-%m-%d %H:%M:%S'),
+                           updated.strftime('%Y-%m-%d %H:%M:%S'), mission_id))
+            else:
+                c.execute('''INSERT INTO missions
+                             (titre, description, category_id, statut, priorite, ordre,
+                              date_echeance, date_creation, request_token, created_at, updated_at)
+                             VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                          (titre, description, cats_mission.get(categorie), statut, priorite,
+                           ordre, echeance, creation.date().isoformat(), token,
+                           creation.strftime('%Y-%m-%d %H:%M:%S'),
+                           updated.strftime('%Y-%m-%d %H:%M:%S')))
+                mission_id = c.lastrowid
+            deja = c.execute(
+                'SELECT 1 FROM mission_steps WHERE mission_id = ? AND texte = ?',
+                (mission_id, etape),
+            ).fetchone()
+            if deja:
+                c.execute('''UPDATE mission_steps
+                             SET created_at = ?, auteur_id = ?, auteur_nom = ?
+                             WHERE mission_id = ? AND texte = ?''',
+                          (updated.strftime('%Y-%m-%d %H:%M:%S'),
+                           auteur_id, auteur_nom, mission_id, etape))
+            else:
+                c.execute('''INSERT INTO mission_steps
+                             (mission_id, texte, created_at, auteur_id, auteur_nom, auteur_image)
+                             VALUES (?,?,?,?,?,'')''',
+                          (mission_id, etape, updated.strftime('%Y-%m-%d %H:%M:%S'),
+                           auteur_id, auteur_nom))
 
         _backfill_mission_events(c)
 

@@ -95,7 +95,10 @@ class DocumentationDebutantTest(unittest.TestCase):
         self.assertIn("Chiffré (HTTPS local)", self.html)
         self.assertIn("simple-choice-recommended", self.html)
         self.assertIn("fabriquer", self.html)
-        self.assertIn(".simple-setup-tip", (ROOT / "web" / "css" / "app.css").read_text())
+        self.assertIn(
+            ".simple-setup-tip",
+            (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8"),
+        )
 
 
 @unittest.skipUnless(NODE, "node introuvable : parcours naif ignore")
@@ -263,6 +266,8 @@ class ErreursBackendTest(unittest.TestCase):
 
 
 class PremierCompteAdminTest(unittest.TestCase):
+    TEST_PASSWORD = "Test-Local-2026!"
+
     def setUp(self):
         self.auth = _charger_auth()
         self.tmp = tempfile.TemporaryDirectory()
@@ -276,35 +281,40 @@ class PremierCompteAdminTest(unittest.TestCase):
             app_name="naif",
             brand="FabLab Suite",
         )
+        ok, message = self.auth.AdminAuth(self.tmp.name).reset_password(
+            self.TEST_PASSWORD
+        )
+        self.assertTrue(ok, message)
 
     def test_les_champs_disent_ce_qu_ils_attendent(self):
         client = self.app.test_client()
         page = client.get("/admin/login")
         self.assertEqual(page.status_code, 200)
         texte = page.get_data(as_text=True)
-        self.assertIn("Première connexion", texte)
-        self.assertIn("admin", texte)
+        self.assertIn("Keycloak non configuré", texte)
+        self.assertIn("Identifiant", texte)
+        self.assertIn("Mot de passe", texte)
+        self.assertNotIn("Première connexion", texte)
 
-        client.post(
+        login = client.post(
             "/admin/login",
-            data={"username": "admin", "password": "1234"},
-            follow_redirects=True,
+            data={"username": "admin", "password": self.TEST_PASSWORD},
         )
+        self.assertEqual(login.status_code, 302)
         page = client.get("/admin/password")
         texte = page.get_data(as_text=True)
         self.assertIn("Mot de passe actuel", texte)
         self.assertIn("Nouveau mot de passe", texte)
         self.assertIn("Confirmer le nouveau mot de passe", texte)
-        self.assertIn("le mot de passe de départ est 1234", texte)
+        self.assertNotIn("1234", texte)
         self.assertIn("une phrase facile à retenir", texte)
         self.assertIn("Tapez le même mot de passe une seconde fois", texte)
 
     def test_mot_de_passe_trop_simple_refuse_avec_une_phrase(self):
         store = self.auth.AdminAuth(self.tmp.name)
-        store.ensure_account()
         for faible in ("123456", "azerty", "motdepasse", "password"):
             with self.subTest(faible=faible):
-                ok, message = store.change_password("1234", faible)
+                ok, message = store.change_password(self.TEST_PASSWORD, faible)
                 self.assertFalse(ok)
                 self.assertIn("trop simple", message)
                 self.assertNotIn("regex", message.lower())
@@ -312,18 +322,18 @@ class PremierCompteAdminTest(unittest.TestCase):
 
     def test_mot_de_passe_vide_ou_court_refuse(self):
         store = self.auth.AdminAuth(self.tmp.name)
-        store.ensure_account()
-        ok, message = store.change_password("1234", "")
+        ok, message = store.change_password(self.TEST_PASSWORD, "")
         self.assertFalse(ok)
         self.assertIn("au moins", message)
-        ok, message = store.change_password("1234", "abc")
+        ok, message = store.change_password(self.TEST_PASSWORD, "abc")
         self.assertFalse(ok)
         self.assertIn("au moins", message)
 
     def test_mot_de_passe_correct_accepte(self):
         store = self.auth.AdminAuth(self.tmp.name)
-        store.ensure_account()
-        ok, message = store.change_password("1234", "trois mots solides")
+        ok, message = store.change_password(
+            self.TEST_PASSWORD, "trois mots solides"
+        )
         self.assertTrue(ok, message)
         self.assertTrue(store.verify("admin", "trois mots solides"))
 

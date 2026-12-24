@@ -11,14 +11,44 @@
         <form method="POST" action="{{ url_for('reservations.modifier_reservation', reservation_id=reservation.id) }}" id="formModifierReservation">
             <div class="mb-4">
                 <label class="form-label fw-bold">Emprunteur</label>
-                <select name="personne_id" class="form-select" required>
-                    <option value="">Choisir une personne...</option>
-                    {% for p in personnes %}
-                    <option value="{{ p.id }}" {% if p.id == reservation.personne_id %}selected{% endif %}>
-                        {{ p.nom }} {{ p.prenom }}{% if p.classe %} ({{ p.classe }}){% endif %}
-                    </option>
-                    {% endfor %}
-                </select>
+                <input type="hidden" id="personne_id" name="personne_id" value="{{ reservation.personne_id }}">
+                <input type="hidden" id="emprunteur_fiche_id" name="emprunteur_fiche_id" value="{{ selected_fiche_id }}">
+                <div class="position-relative">
+                    <div class="search-box" style="display:none">
+                        <i class="bi bi-search"></i>
+                        <input type="text"
+                               id="personne-search"
+                               class="form-control form-control-lg"
+                               placeholder="Tapez un nom ou prénom pour rechercher..."
+                               autocomplete="off"
+                               value="{{ reservation.prenom }} {{ reservation.nom }}">
+                    </div>
+                    <div id="autocomplete-results" class="autocomplete-results" style="display:none"></div>
+                </div>
+                {% if annuaire_ajouter_url %}
+                <div class="form-text">
+                    La personne n'est pas dans la liste ?
+                    <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire FabHome</a>.
+                </div>
+                {% endif %}
+                {% if regle_emprunteur.texte_libre %}
+                <div class="mt-2">
+                    <label class="form-label small text-muted" for="emprunteur_libre">Saisie libre autorisée par la règle</label>
+                    <input type="text" id="emprunteur_libre" name="emprunteur_libre" class="form-control"
+                           placeholder="Nom de l'emprunteur">
+                </div>
+                {% endif %}
+                <div id="personne-selected" class="mt-2">
+                    <div class="alert alert-info d-flex justify-content-between align-items-center mb-0">
+                        <div>
+                            <strong>{{ reservation.prenom }} {{ reservation.nom }}</strong>
+                            {% if reservation.classe %}<span class="ms-2">{{ reservation.classe }}</span>{% endif %}
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPersonne()">
+                            <i class="bi bi-x-lg"></i> Changer
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <div class="mb-4">
@@ -154,6 +184,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+window.REGLE_EMPRUNTEUR = {{ regle_emprunteur|tojson }};
+window.ANNUAIRE_AJOUTER_URL = {{ annuaire_ajouter_url|tojson }};
+</script>
 <script>
 (function () {
     'use strict';

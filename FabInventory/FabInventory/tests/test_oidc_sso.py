@@ -4,7 +4,7 @@ Aucun appel réseau : les fonctions de ``fabsuite_core.oidc`` qui parlent au
 fournisseur sont remplacées par des doubles, comme dans les tests des quatre
 autres applications. On couvre le parcours complet (state, nonce, PKCE), les
 refus, l'inertie quand le SSO est désactivé, et la non-régression des rôles
-FabInventory (admin unique, portail professeur).
+FabInventory (admin unique, application entière réservée aux admins).
 """
 
 import os
@@ -25,7 +25,7 @@ if _APP_DIR not in sys.path:
 
 from app import app, get_db, init_db  # noqa: E402
 from fabsuite_core import sso_mode  # noqa: E402
-from tests.support import login_admin, reset_temp_db  # noqa: E402
+from tests.support import LOCAL_PASSWORD, login_admin, reset_temp_db, seed_admin  # noqa: E402
 import oidc_routes  # noqa: E402
 
 ISSUER = "https://authdesk.example/realms/fabdesk"
@@ -70,6 +70,7 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.client = app.test_client()
         with app.app_context():
             reset_temp_db(init_db)
+            seed_admin(get_db())
         sso_mode.reinitialiser_cache()
         sso_mode.definir_sonde(lambda config: True)
 
@@ -137,7 +138,9 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
 
         page = self.client.get("/admin/login")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("<form", page.get_data(as_text=True))
+        html = page.get_data(as_text=True)
+        self.assertIn("<form", html)
+        self.assertIn("Keycloak non configuré", html)
 
     # ── Démarrage du parcours ──────────────────────────────────────────────
 
@@ -228,10 +231,34 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.assertGreater(session["admin_unlocked_at"], 0)
 
         # La session SSO est une vraie session admin : la garde par époque ne
-        # la révoque pas et l'espace /admin répond.
+        # la révoque pas et l'espace /admin répond, sans fiche Annuaire ni
+        # création d'un compte local supplémentaire.
+        with app.app_context():
+            comptes_avant = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
         self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/comptes").status_code, 200)
+        with app.app_context():
+            comptes_apres = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
+        self.assertEqual(comptes_apres, comptes_avant)
+
+        # L'audit de connexion est écrit avec l'auteur issu de la session OIDC.
+        with app.app_context():
+            lignes = get_db().execute(
+                "SELECT username, identifiant, target_label, summary FROM audit_log "
+                "WHERE action = 'login_sso'"
+            ).fetchall()
+        self.assertEqual(len(lignes), 1)
+        self.assertEqual(lignes[0]["username"], "Alice Fablab")
+        self.assertEqual(lignes[0]["identifiant"], "utilisateur-1")
+        self.assertEqual(lignes[0]["target_label"], "utilisateur-1")
+        self.assertIn("FabDesk", lignes[0]["summary"])
 
     def test_identite_lue_par_current_identity(self):
+        from app import _auteur_trace
         from fabsuite_core.identity import current_identity
 
         self._activer_sso()
@@ -247,16 +274,26 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
 
             flask_session.update(self._session())
             identite = current_identity()
+            auteur = _auteur_trace()
         self.assertEqual(identite.source, "sso")
         self.assertEqual(identite.identifiant, "utilisateur-1")
         self.assertEqual(identite.nom, "Alice Fablab")
+        self.assertEqual(auteur, ("utilisateur-1", "Alice Fablab"))
 
     # ── Refus : jamais le formulaire local, jamais de boucle ───────────────
 
     def _refus(self, chemin="/oidc/callback?code=c&state=etat-ok"):
+        self._activer_sso()
+        sso_mode.definir_sonde(lambda config: True)
+        sso_mode.reinitialiser_cache()
+        sso_mode.etat_actuel(attendre=True)
         response = self.client.get(chemin)
-        self.assertEqual(response.status_code, 200)
-        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 302)
+        location = self._localiser(response)
+        self.assertIn("sso_error=", location)
+        page = self.client.get(location)
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
         self.assertIn("La connexion SSO n'a pas abouti", html)
         self.assertNotIn("<form", html)
         self.assertIn("/oidc/login", html)
@@ -293,13 +330,17 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self._faux_verificateur(_claims(nonce="autre-nonce"))
         self._refus()
 
-    def test_compte_hors_groupe_admin_refuse(self):
+    def test_compte_hors_groupe_admin_accepte(self):
+        # Keycloak ne porte aucun rôle : tout compte valide du realm ouvre la
+        # session, comme dans FabHome, FabTrack, PretGo et FabBoard.
         self._activer_sso()
         self._preparer_callback()
         self._faux_echange()
         self._faux_verificateur(_claims(nonce="nonce-ok", groupes=()))
-        self._refus()
-        self.assertFalse(self._session().get("admin_logged_in"))
+        response = self.client.get("/oidc/callback?code=c&state=etat-ok")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._localiser(response), "/admin/")
+        self.assertTrue(self._session().get("admin_logged_in"))
 
     # ── Déconnexion ────────────────────────────────────────────────────────
 
@@ -367,10 +408,11 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
             sess["admin_username"] = "inconnu"
             sess["auth_epoch"] = 0
 
-        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/").status_code, 403)
         self.assertEqual(self.client.get("/admin/").status_code, 403)
+        self.assertEqual(self.client.get("/api/software").status_code, 403)
 
-    def test_portail_prof_public_reste_accessible(self):
+    def test_portail_prof_supprime_et_donnees_conservees(self):
         with app.app_context():
             db = get_db()
             db.execute(
@@ -379,12 +421,18 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
             )
             db.commit()
 
-        page = self.client.get("/prof/jeton-prof-ok")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("Prof Test", page.get_data(as_text=True))
-
-    def test_jeton_prof_invalide_refuse(self):
-        self.assertEqual(self.client.get("/prof/inconnu").status_code, 403)
+        self.assertEqual(self.client.get("/prof/jeton-prof-ok").status_code, 404)
+        self.assertEqual(self.client.get("/prof/inconnu").status_code, 404)
+        self.assertEqual(
+            self.client.post("/api/prof/jeton-prof-ok/demandes", json={}).status_code,
+            404,
+        )
+        with app.app_context():
+            prof = get_db().execute(
+                "SELECT nom FROM prof_tokens WHERE token = 'jeton-prof-ok'"
+            ).fetchone()
+        self.assertIsNotNone(prof)
+        self.assertEqual(prof["nom"], "Prof Test")
 
 
 if __name__ == "__main__":

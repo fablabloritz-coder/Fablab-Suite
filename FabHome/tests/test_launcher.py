@@ -214,11 +214,12 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("TES OUTILS", body)
         for name, description in (
                 ('PretGo', 'Gestion des prêts de matériel pour établissements'),
-                ('Fabtrack', 'Suivi des consommations machines et matériaux du FabLab'),
+                ('FabTrack', 'Suivi des consommations machines et matériaux du FabLab'),
                 ('FabBoard', 'Dashboard TV temps réel pour le FabLab'),
                 ('FabInventory', "Gestionnaire d'inventaire de masters informatique")):
             self.assertIn(name, body)
             self.assertIn(description, body)
+        self.assertNotIn("Fabtrack", body)
         self.assertIn("MES RACCOURCIS", body)
 
     def test_accueil_affiche_la_date_du_jour(self):
@@ -1053,6 +1054,53 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertNotIn('lz-connexion', body)
         self.assertNotIn('fs-profil-barre', body)
 
+    def test_raccourci_console_keycloak_connecte_dans_l_entete(self):
+        with patch('keycloak_comptes.url_console',
+                   return_value='http://192.168.1.65:8080'):
+            body = html.unescape(
+                self.admin.get('/').get_data(as_text=True))
+        self.assertIn('Console Keycloak', body)
+        self.assertIn('lz-kc-console', body)
+        self.assertIn('href="http://192.168.1.65:8080"', body)
+        self.assertIn('target="_blank"', body)
+        self.assertIn('rel="noopener noreferrer"', body)
+        self.assertNotIn('lz-connexion-wrap', body)
+        self.assertNotIn('lz-connexion-menu', body)
+
+    def test_console_keycloak_deconnecte_dans_le_menu_connexion(self):
+        with patch('keycloak_comptes.url_console',
+                   return_value='http://192.168.1.65:8080'):
+            body = html.unescape(self._home())
+        self.assertIn('lz-connexion-wrap', body)
+        self.assertIn('data-lz-connexion-toggle', body)
+        self.assertIn('data-lz-connexion-menu', body)
+        self.assertIn('aria-controls="lz-connexion-menu"', body)
+        self.assertIn('role="menu"', body)
+        self.assertIn('Console Keycloak', body)
+        self.assertIn('lz-connexion-console', body)
+        self.assertIn('href="http://192.168.1.65:8080"', body)
+        self.assertIn('target="_blank"', body)
+        self.assertIn('rel="noopener noreferrer"', body)
+        # Le bouton Connexion reste un lien direct vers la connexion.
+        self.assertIn('<a class="lz-connexion" href="/admin/login', body)
+        self.assertNotIn('lz-kc-console', body)
+
+    def test_console_keycloak_deconnecte_absente_sans_adresse(self):
+        with patch('keycloak_comptes.url_console', return_value=''):
+            body = self._home()
+        self.assertNotIn('Console Keycloak', body)
+        self.assertNotIn('data-lz-connexion-toggle', body)
+        self.assertIn('<a class="lz-connexion" href="/admin/login', body)
+
+    def test_console_keycloak_deconnecte_suit_l_issuer_oidc(self):
+        with patch.dict(os.environ, {
+            'FABSUITE_OIDC_ISSUER':
+                'https://auth.exemple.test:8443/realms/fabsuite',
+        }):
+            body = html.unescape(self._home())
+        self.assertIn('href="https://auth.exemple.test:8443"', body)
+        self.assertEqual(body.count('Console Keycloak'), 1)
+
     def test_bouton_edition_reserve_a_l_admin(self):
         body = self._home(client=self.admin)
         self.assertIn('data-lz-edit-toggle', body)
@@ -1079,7 +1127,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('MODE ÉDITION', body.upper())
         self.assertIn('href="/outils"', body)
         self.assertIn('href="/raccourcis"', body)
-        self.assertEqual(body.count('launchpad-app-item'), 4)
+        # 4 apps de la Suite + la carte Annuaire réservée aux admins.
+        self.assertEqual(body.count('launchpad-app-item'), 5)
         self.assertNotIn('Pronote vie scolaire', body)
 
         normal = self._home(client=self.admin)
@@ -1133,6 +1182,25 @@ class FabHomeLauncherTests(unittest.TestCase):
         for app in self.models.get_suite_apps():
             if (app.get('app_id') or '') == app_id:
                 self.models.delete_suite_app(app['id'])
+
+    def test_carte_annuaire_visible_seulement_pour_l_admin(self):
+        from routes import APP_VERSION
+
+        body = self._home(client=self.admin)
+        card = body.split('data-tool-app="annuaire"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('launchpad-app', card)
+        self.assertIn('launchpad-app-link', card)
+        self.assertIn('href="/annuaire"', card)
+        self.assertIn('aria-label="Ouvrir Annuaire"', card)
+        self.assertIn('bi-journal-address', card)
+        self.assertIn(f'v{APP_VERSION}', card)
+        self.assertNotIn('fabsuite-annuaire', card)
+        self.assertNotIn('data-suite-tab="annuaire"', card)
+        self.assertIn('Admin', card)
+
+        anonyme = self._home()
+        self.assertNotIn('data-tool-app="annuaire"', anonyme)
+        self.assertNotIn('aria-label="Ouvrir Annuaire"', anonyme)
 
     def test_les_quatre_outils_sont_des_cartes_photo(self):
         body = self._home()
@@ -1476,7 +1544,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('/admin/login', response.headers['Location'])
         body = self.admin.get('/outils').get_data(as_text=True)
         self.assertIn('Réglages des outils', body)
-        for name in ('PretGo', 'Fabtrack', 'FabBoard', 'FabInventory'):
+        for name in ('PretGo', 'FabTrack', 'FabBoard', 'FabInventory'):
             self.assertIn(f'>{name}</h2>', body)
         self.assertIn('data-bg-blur', body)
         self.assertIn('data-bg-vignette', body)

@@ -1,0 +1,632 @@
+{% extends "base.html" %}
+
+{% block title %}Correspondance Annuaire{% endblock %}
+
+{% block content %}
+<style>
+.corr-carte { border-radius: 14px; }
+.corr-nombre { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+.corr-ligne-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.corr-candidat { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .25rem; }
+.corr-table td { vertical-align: middle; }
+.corr-regle-tri { line-height: 1.25; }
+.corr-filtre.active { background: #0E7C5A; color: #fff; }
+</style>
+
+<div class="container-fluid px-3 px-lg-4" id="corrApp">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div>
+            <h1 class="h3 mb-1"><i class="bi bi-diagram-3 me-2"></i>Correspondance Annuaire</h1>
+            <p class="text-muted mb-0">Rapprochement FabTrack → Annuaire FabHome. Aucune donnée métier n'est modifiée.</p>
+        </div>
+        <span id="corrStatutValidation" class="badge text-bg-secondary fs-6">Chargement…</span>
+    </div>
+
+    <div id="corrMessage" class="alert d-none" role="alert"></div>
+
+    <div class="alert alert-info d-flex gap-2 align-items-start mb-3" role="note">
+        <i class="bi bi-info-circle-fill mt-1"></i>
+        <div>
+            <strong>Une personne n'est pas dans l'Annuaire ?</strong>
+            Ajoutez-la d'abord dans <strong>FabHome → Annuaire → Ajouter une fiche</strong>
+            (pour un référent FabTrack, choisissez le type <strong>Enseignant</strong>), puis rouvrez cet écran
+            ou cliquez sur <strong>Régénérer la table</strong>. FabTrack ne crée jamais de fiche et n'invente jamais
+            de personne : un référent sans fiche reste affiché avec son nom et la pastille ❌ « À rattacher ».
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3">
+            <div class="card corr-carte h-100"><div class="card-body">
+                <div class="text-muted small">Lignes locales</div>
+                <div class="corr-nombre" id="corrTotal">—</div>
+                <div class="small text-muted" id="corrTotalDetail">Référents + préparateurs</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card corr-carte h-100 border-success-subtle"><div class="card-body">
+                <div class="text-muted small">Rattachées</div>
+                <div class="corr-nombre text-success" id="corrRattaches">—</div>
+                <div class="small text-muted" id="corrRattachesDetail">—</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card corr-carte h-100 border-warning-subtle"><div class="card-body">
+                <div class="text-muted small">À vérifier</div>
+                <div class="corr-nombre text-warning" id="corrAVerifier">—</div>
+                <div class="small text-muted">Homonymies ou rôles divergents</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card corr-carte h-100 border-secondary-subtle"><div class="card-body">
+                <div class="text-muted small">Non rattachées</div>
+                <div class="corr-nombre text-secondary" id="corrNonRattaches">—</div>
+                <div class="small text-muted">Absentes ou noms incomplets</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card corr-carte mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-5">
+                    <div class="fw-semibold mb-1">Snapshot Annuaire local</div>
+                    <div class="small text-muted" id="corrSnapshotInfo">Chargement…</div>
+                    <div class="small text-muted mt-1">Quand FabHome est joignable, l'Annuaire est rechargé automatiquement à l'ouverture de cet écran. Sinon, téléchargez <code>/api/annuaire/humains</code> (JSON) depuis FabHome puis chargez le fichier ici.</div>
+                    <div class="small mt-1 d-none text-warning" id="corrSnapshotAlerte">
+                        <i class="bi bi-exclamation-triangle me-1"></i>L'Annuaire ou les référentiels FabTrack ont changé depuis la table : régénérez-la.
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
+                        <label class="btn btn-outline-secondary btn-sm mb-0" for="corrFichier">
+                            <i class="bi bi-upload me-1"></i>Charger l'Annuaire (JSON ou CSV)
+                        </label>
+                        <input type="file" id="corrFichier" accept=".json,.csv,application/json,text/csv" class="d-none">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="corrRegenerer" disabled>
+                            <i class="bi bi-arrow-repeat me-1"></i>Régénérer la table
+                        </button>
+                        <a class="btn btn-outline-secondary btn-sm" href="/correspondance-annuaire/rapport.md" id="corrRapport">
+                            <i class="bi bi-download me-1"></i>Liste des cas (.md)
+                        </a>
+                        <button type="button" class="btn btn-success btn-sm" id="corrValider" disabled>
+                            <i class="bi bi-check2-circle me-1"></i>Valider la table
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm d-none" id="corrInvalider">
+                            <i class="bi bi-x-circle me-1"></i>Invalider
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card corr-carte">
+        <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2">
+            <div class="fw-semibold">Lignes de correspondance</div>
+            <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Filtrer les lignes">
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="a_verifier">À vérifier (<span id="corrTabAVerifier">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="non_rattaches">Non rattachées (<span id="corrTabNonRattaches">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="sans_fiche">Référents sans fiche (<span id="corrTabSansFiche">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="rattaches">Rattachées (<span id="corrTabRattaches">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ignore">⏭️ Ignorés (<span id="corrTabIgnores">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="technique">🧪 Techniques / tests (<span id="corrTabTechniques">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="toutes">Toutes (<span id="corrTabToutes">0</span>)</button>
+            </div>
+            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis d-none" id="corrSelectionInfo"></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="corrVoirTout">Tout afficher</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover corr-table mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width: 130px">Identifiant local</th>
+                        <th>Rôle</th>
+                        <th>Statut</th>
+                        <th>Libellé court</th>
+                        <th style="min-width: 230px">Fiche Annuaire</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="corrCorps">
+                    <tr><td colspan="6" class="text-center text-muted py-4">Chargement…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    'use strict';
+    var API = '/api/correspondance-annuaire';
+    var etat = null;
+    var filtre = 'a_verifier';
+    var selectionCle = '';
+
+    function $(id) { return document.getElementById(id); }
+    function echapper(valeur) {
+        if (valeur === null || valeur === undefined) return '';
+        var div = document.createElement('div');
+        div.textContent = String(valeur);
+        return div.innerHTML;
+    }
+    function message(texte, type) {
+        var box = $('corrMessage');
+        if (!texte) { box.className = 'alert d-none'; box.textContent = ''; return; }
+        box.className = 'alert alert-' + (type || 'warning');
+        box.textContent = texte;
+    }
+    function toast(texte, type) {
+        if (typeof showToast === 'function') showToast(texte, type || 'success');
+    }
+
+    async function api(chemin, options) {
+        var reponse;
+        try {
+            reponse = await fetch(API + chemin, options || {});
+        } catch (e) {
+            throw new Error('Réseau indisponible.');
+        }
+        var data = null;
+        try { data = await reponse.json(); } catch (e) { data = null; }
+        if (!reponse.ok || !data || !data.success) {
+            if (data && data.code === 'access_password_required') {
+                throw new Error('Confirmation du mot de passe administrateur requise ou annulée.');
+            }
+            throw new Error((data && data.error) || ('Erreur HTTP ' + reponse.status));
+        }
+        return data.data;
+    }
+
+    function badgeStatut(entree) {
+        if (entree.statut === 'ignore') {
+            return '<span class="badge text-bg-secondary">⏭️ Ignoré</span>';
+        }
+        if (entree.statut === 'technique') {
+            return '<span class="badge text-bg-info text-dark">🧪 Classé à part</span>';
+        }
+        if (entree.copie_secondaire || entree.motif === 'copie_secondaire') {
+            return '<span class="badge text-bg-info text-dark">👥 Copie secondaire</span>';
+        }
+        if (entree.a_rattacher_regle || entree.motif === 'a_rattacher_regle') {
+            return '<span class="badge corr-badge-rattacher">🏷️ À rattacher</span>';
+        }
+        if (entree.statut === 'rattache') {
+            if (entree.methode === 'manuel') return '<span class="badge text-bg-primary">Rattachée (manuel)</span>';
+            return '<span class="badge text-bg-success">Rattachée (auto)</span>';
+        }
+        if (entree.statut === 'a_verifier') {
+            if (entree.motif === 'lien_auto_interdit') {
+                return '<span class="badge corr-badge-ambigu">🟠 Ambiguë — lien auto interdit</span>';
+            }
+            if (entree.motif === 'regle_a_confirmer') {
+                return '<span class="badge text-bg-warning">🟡 À confirmer</span>';
+            }
+            return '<span class="badge text-bg-warning">À vérifier</span>';
+        }
+        return '<span class="badge text-bg-secondary">❌ À rattacher</span>';
+    }
+
+    function libelleMotif(e) {
+        if (e.statut === 'non_rattache' && e.motif) {
+            if (e.motif === 'nom_incomplet') return 'Nom incomplet';
+            if (e.motif === 'copie_secondaire') return 'Copie secondaire';
+            if (e.motif === 'a_rattacher_regle') return 'À rattacher (règle de tri)';
+            return 'Absent de l\'Annuaire';
+        }
+        if (e.motif === 'lien_auto_interdit') return 'Lien automatique interdit';
+        if (e.motif === 'regle_a_confirmer') return 'À confirmer (règle de tri)';
+        return '';
+    }
+
+    function lignesFiltrees() {
+        if (!etat) return [];
+        var entrees = etat.entrees || [];
+        if (selectionCle) {
+            return entrees.filter(function (e) { return e.cle === selectionCle; });
+        }
+        if (filtre === 'a_verifier') return entrees.filter(function (e) { return e.statut === 'a_verifier'; });
+        if (filtre === 'non_rattaches') return entrees.filter(function (e) { return e.statut === 'non_rattache'; });
+        if (filtre === 'sans_fiche') { return entrees.filter(function (e) {
+            return e.type_local === 'referent' && e.statut !== 'ignore' && e.statut !== 'technique' &&
+                !e.annuaire_id && e.statut !== 'rattache';
+        }); }
+        if (filtre === 'rattaches') return entrees.filter(function (e) { return e.statut === 'rattache'; });
+        if (filtre === 'ignore') return entrees.filter(function (e) { return e.statut === 'ignore'; });
+        if (filtre === 'technique') return entrees.filter(function (e) { return e.statut === 'technique'; });
+        return entrees.filter(function (e) { return e.statut !== 'ignore' && e.statut !== 'technique'; });
+    }
+
+    function majSelection() {
+        var info = $('corrSelectionInfo');
+        var bouton = $('corrVoirTout');
+        if (!info || !bouton) return;
+        if (!etat || !selectionCle) {
+            info.classList.add('d-none');
+            bouton.classList.add('d-none');
+            return;
+        }
+        var choisie = (etat.entrees || []).filter(function (e) { return e.cle === selectionCle; })[0];
+        if (choisie) {
+            var typeLocal = choisie.type_local === 'referent' ? 'Référent' : 'Préparateur';
+            info.textContent = 'Compte sélectionné : ' + typeLocal + ' #' + choisie.id_local;
+        } else {
+            info.textContent = 'Compte sélectionné introuvable dans cette table';
+        }
+        info.classList.remove('d-none');
+        bouton.classList.remove('d-none');
+    }
+
+    function cellulesFiche(entree) {
+        if (entree.statut === 'ignore' || entree.statut === 'technique') {
+            var trace = '<div class="small text-muted mb-1">' +
+                (entree.statut === 'ignore'
+                    ? 'Compte ignoré par une règle de tri : hors compteurs, trace conservée.'
+                    : 'Compte technique / test : hors compteurs personnes, historique conservé.') +
+                '</div>';
+            (entree.candidats_details || []).forEach(function (c) {
+                trace += '<div class="small">' + echapper(c.libelle) + '</div>';
+            });
+            return trace;
+        }
+        if (entree.statut === 'rattache') {
+            var html = '<div><code>' + echapper(entree.annuaire_id || '—') + '</code>' +
+                (entree.fiche && entree.fiche.est_archive
+                    ? ' <span class="badge text-bg-secondary">archivée</span>' : '') + '</div>';
+            if (entree.methode === 'manuel') {
+                html += '<button type="button" class="btn btn-sm btn-outline-danger mt-1 btn-retirer" data-cle="' +
+                    echapper(entree.cle) + '">Retirer la décision</button>';
+            } else {
+                var texteRattachement = etat && etat.table && etat.table.validee
+                    ? 'Rattachée par la table validée'
+                    : 'Rattachement automatique par nom unique';
+                html += '<div class="small text-muted mt-1">' + texteRattachement + '</div>';
+            }
+            return html;
+        }
+        if (entree.statut === 'a_verifier') {
+            var candidats = entree.candidats_details || [];
+            if (!candidats.length) return '<span class="text-muted">—</span>';
+            return candidats.map(function (c) {
+                return '<div class="corr-candidat">' +
+                    '<span class="small">' + echapper(c.libelle) + '</span>' +
+                    (c.est_archive
+                        ? ' <span class="badge text-bg-secondary">archivée</span>' : '') +
+                    '<button type="button" class="btn btn-sm btn-outline-primary btn-choisir" data-cle="' +
+                    echapper(entree.cle) + '" data-aid="' + echapper(c.id) + '">Choisir ' + echapper(c.id) + '</button>' +
+                    '</div>';
+            }).join('');
+        }
+        var copieTrace = '';
+        if (entree.motif === 'copie_secondaire') {
+            copieTrace = '<div class="small text-muted mb-1">👥 Copie secondaire : jamais candidate au lien automatique. Une fiche active reste prioritaire ; choisissez manuellement si besoin.</div>' +
+                (entree.candidats_details || []).map(function (c) {
+                    return '<div class="corr-candidat"><span class="small">' + echapper(c.libelle) + '</span></div>';
+                }).join('');
+        }
+        return copieTrace + '<div class="small text-muted mb-1">Absent de l\'Annuaire : ajoutez la personne dans FabHome → Annuaire (puis régénérez la table).</div>' +
+            '<div class="corr-ligne-actions">' +
+            '<input type="text" class="form-control form-control-sm input-manuel" style="max-width:110px" placeholder="h-XXXX" ' +
+            'aria-label="Fiche Annuaire pour ' + echapper(entree.cle) + '">' +
+            '<button type="button" class="btn btn-sm btn-outline-primary btn-rattacher" data-cle="' +
+            echapper(entree.cle) + '">Rattacher</button></div>' +
+            '<div class="corr-ligne-actions mt-1">' +
+            '<input type="text" class="form-control form-control-sm input-recherche" style="max-width:150px" placeholder="Chercher par nom" ' +
+            'aria-label="Chercher une fiche Annuaire pour ' + echapper(entree.cle) + '">' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary btn-chercher" data-cle="' +
+            echapper(entree.cle) + '">Chercher</button></div>' +
+            '<div class="resultats-recherche mt-1"></div>';
+    }
+
+    function rendreLignes() {
+        majSelection();
+        var corps = $('corrCorps');
+        var lignes = lignesFiltrees();
+        if (!etat || !etat.table.present) {
+            corps.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' +
+                'Aucune table générée. Chargez le snapshot Annuaire (JSON ou CSV) pour la créer.</td></tr>';
+            return;
+        }
+        if (!lignes.length) {
+            var libelles = { a_verifier: 'Aucun cas à vérifier.', non_rattaches: 'Aucune ligne non rattachée.', sans_fiche: 'Aucun référent sans fiche à rapprocher.', rattaches: 'Aucune ligne rattachée.', ignore: 'Aucun compte ignoré.', technique: 'Aucun compte technique / test.', toutes: 'Aucune ligne.' };
+            corps.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' +
+                echapper(libelles[filtre] || 'Aucune ligne.') + '</td></tr>';
+            return;
+        }
+        corps.innerHTML = lignes.map(function (e) {
+            var typeLocal = e.type_local === 'referent' ? 'Référent' : 'Préparateur';
+            var role = echapper(e.role || '—');
+            if (!e.actif) role += ' <span class="badge text-bg-light text-muted">inactif</span>';
+            var selectionnee = selectionCle && e.cle === selectionCle;
+            return '<tr' + (selectionnee ? ' class="table-active"' : '') + '>' +
+                '<td class="fw-semibold">' + typeLocal + ' #' + echapper(e.id_local) + '</td>' +
+                '<td>' + role + '</td>' +
+                '<td>' + badgeStatut(e) + '</td>' +
+                '<td>' + echapper(e.libelle || '') +
+                    (e.classement && e.classement.regle_nom
+                        ? '<div class="small text-muted corr-regle-tri" title="Règle de tri appliquée">⚖️ Règle : ' +
+                          echapper(e.classement.regle_nom) +
+                          (e.classement.action_libelle ? ' — ' + echapper(e.classement.action_libelle) : '') + '</div>'
+                        : '') + '</td>' +
+                '<td>' + cellulesFiche(e) + '</td>' +
+                '<td class="small text-muted">' + echapper(libelleMotif(e)) + '</td>' +
+                '</tr>';
+        }).join('');
+        lierActions();
+    }
+
+    function rendre(etatRecu) {
+        etat = etatRecu;
+        var table = etat.table || {};
+        var snapshot = etat.snapshot || {};
+        var compteurs = table.compteurs || {};
+        var total = compteurs.total || {};
+        var referents = compteurs.referents || {};
+        var preparateurs = compteurs.preparateurs || {};
+
+        $('corrTotal').textContent = total.total || 0;
+        $('corrTotalDetail').textContent = (referents.total || 0) + ' référents · ' + (preparateurs.total || 0) + ' préparateurs' +
+            ((total.ignores || 0) ? ' · ' + total.ignores + ' ignoré(s)' : '') +
+            ((total.techniques || 0) ? ' · ' + total.techniques + ' technique(s)' : '');
+        $('corrRattaches').textContent = total.rattaches || 0;
+        $('corrRattachesDetail').textContent = (total.rattaches_auto || 0) + ' auto · ' + (total.rattaches_manuel || 0) + ' manuel';
+        $('corrAVerifier').textContent = total.a_verifier || 0;
+        $('corrNonRattaches').textContent = total.non_rattaches || 0;
+        $('corrTabAVerifier').textContent = total.a_verifier || 0;
+        $('corrTabNonRattaches').textContent = total.non_rattaches || 0;
+        $('corrTabSansFiche').textContent = (etat.entrees || []).filter(function (e) {
+            return e.type_local === 'referent' && e.statut !== 'ignore' && e.statut !== 'technique' &&
+                !e.annuaire_id && e.statut !== 'rattache';
+        }).length;
+        $('corrTabRattaches').textContent = total.rattaches || 0;
+        $('corrTabIgnores').textContent = total.ignores || 0;
+        $('corrTabTechniques').textContent = total.techniques || 0;
+        $('corrTabToutes').textContent = total.total || 0;
+
+        var badge = $('corrStatutValidation');
+        if (!table.present) {
+            badge.className = 'badge text-bg-secondary fs-6';
+            badge.textContent = 'Table non générée';
+        } else if (table.validee) {
+            badge.className = 'badge text-bg-success fs-6';
+            badge.textContent = 'Table validée — les noms ne sont plus utilisés';
+        } else {
+            badge.className = 'badge text-bg-warning fs-6';
+            badge.textContent = 'Non validée — repli par nom actif';
+        }
+
+        var info = $('corrSnapshotInfo');
+        if (snapshot.present) {
+            info.textContent = snapshot.actifs + ' fiches actives' +
+                ((snapshot.archivees || 0) ? ' + ' + snapshot.archivees + ' archivées' : '') +
+                ' · empreinte ' + String(snapshot.empreinte || '').slice(0, 12) + '…';
+        } else {
+            info.textContent = 'Aucun snapshot Annuaire chargé.';
+        }
+        $('corrSnapshotAlerte').classList.toggle(
+            'd-none', !(snapshot.present && table.present &&
+                !(table.snapshot_correspond && table.referentiels_correspond))
+        );
+
+        $('corrRegenerer').disabled = !snapshot.present;
+        var fraiche = table.snapshot_correspond && table.referentiels_correspond;
+        var peutValider = snapshot.present && table.present && !table.validee &&
+            (total.a_verifier || 0) === 0 && fraiche;
+        $('corrValider').disabled = !peutValider;
+        $('corrValider').title = !snapshot.present ? 'Chargez l\'Annuaire d\'abord.' :
+            (table.present && (total.a_verifier || 0) > 0 ? 'Il reste des cas à vérifier.' :
+            (table.present && !fraiche ? 'Régénérez la table après un changement d\'Annuaire ou de référentiels.' :
+            (table.validee ? 'La table est déjà validée.' : '')));
+        var invalider = $('corrInvalider');
+        invalider.classList.toggle('d-none', !(table.present && table.validee));
+
+        document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
+            bouton.classList.toggle('active', bouton.dataset.filtre === filtre);
+        });
+        rendreLignes();
+    }
+
+    async function charger() {
+        try {
+            message('');
+            rendre(await api('/etat'));
+        } catch (e) {
+            message(e.message, 'danger');
+        }
+    }
+
+    async function enregistrerDecision(cle, annuaireId, bouton) {
+        if (bouton) bouton.disabled = true;
+        try {
+            message('');
+            var data = await api('/decision', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cle: cle, annuaire_id: annuaireId || '' })
+            });
+            rendre(data);
+            toast(annuaireId ? 'Décision enregistrée et table régénérée.' : 'Décision retirée et table régénérée.');
+        } catch (e) {
+            message(e.message, 'danger');
+            toast(e.message, 'error');
+            if (bouton) bouton.disabled = false;
+        }
+    }
+
+    function lierActions() {
+        var corps = $('corrCorps');
+        corps.querySelectorAll('.btn-choisir').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                enregistrerDecision(bouton.dataset.cle, bouton.dataset.aid, bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-retirer').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                enregistrerDecision(bouton.dataset.cle, '', bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-rattacher').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                var champ = bouton.parentElement.querySelector('.input-manuel');
+                var valeur = (champ.value || '').trim();
+                if (!/^h-\d{4,}$/.test(valeur)) {
+                    message('Identifiant Annuaire attendu au format h-XXXX.', 'warning');
+                    champ.focus();
+                    return;
+                }
+                enregistrerDecision(bouton.dataset.cle, valeur, bouton);
+            });
+        });
+        corps.querySelectorAll('.btn-chercher').forEach(function (bouton) {
+            bouton.addEventListener('click', async function () {
+                var champ = bouton.parentElement.querySelector('.input-recherche');
+                var zone = bouton.closest('td').querySelector('.resultats-recherche');
+                var requete = (champ.value || '').trim();
+                if (!requete) { message('Saisissez un nom ou un identifiant pour chercher une fiche.', 'warning'); champ.focus(); return; }
+                bouton.disabled = true;
+                try {
+                    var data = await api('/annuaire?q=' + encodeURIComponent(requete));
+                    var resultats = data.resultats || [];
+                    if (!resultats.length) {
+                        zone.innerHTML = '<span class="small text-muted">Aucune fiche Annuaire.</span>';
+                    } else {
+                        zone.innerHTML = resultats.map(function (c) {
+                            return '<div class="corr-candidat">' +
+                                '<span class="small">' + echapper(c.libelle) + '</span>' +
+                                '<button type="button" class="btn btn-sm btn-outline-primary btn-choisir-resultat" data-cle="' +
+                                echapper(bouton.dataset.cle) + '" data-aid="' + echapper(c.id) + '">Rattacher ' + echapper(c.id) + '</button>' +
+                                '</div>';
+                        }).join('');
+                        zone.querySelectorAll('.btn-choisir-resultat').forEach(function (choix) {
+                            choix.addEventListener('click', function () {
+                                enregistrerDecision(choix.dataset.cle, choix.dataset.aid, choix);
+                            });
+                        });
+                    }
+                } catch (e) {
+                    message(e.message, 'danger');
+                } finally {
+                    bouton.disabled = false;
+                }
+            });
+        });
+    }
+
+    async function importerSnapshot(fichier) {
+        if (!fichier) return;
+        if (fichier.size > 16 * 1024 * 1024) {
+            message('Fichier trop volumineux (max 16 Mo).', 'danger');
+            return;
+        }
+        var bouton = $('corrRegenerer');
+        bouton.disabled = true;
+        try {
+            message('');
+            var contenu = await fichier.text();
+            var data = await api('/snapshot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nom_fichier: fichier.name, contenu: contenu })
+            });
+            rendre(data);
+            var ignorees = data.ignorees || 0;
+            toast('Annuaire chargé : ' + data.snapshot.actifs + ' fiches actives' +
+                ((data.snapshot.archivees || 0) ? ' + ' + data.snapshot.archivees + ' archivées' : '') +
+                (ignorees ? ' (' + ignorees + ' lignes ignorées)' : '') + '.');
+        } catch (e) {
+            message(e.message, 'danger');
+            toast(e.message, 'error');
+            if (etat && etat.snapshot) $('corrRegenerer').disabled = !etat.snapshot.present;
+        } finally {
+            $('corrFichier').value = '';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        $('corrFichier').addEventListener('change', function (evt) {
+            importerSnapshot(evt.target.files && evt.target.files[0]);
+        });
+        $('corrRegenerer').addEventListener('click', async function () {
+            var bouton = $('corrRegenerer');
+            bouton.disabled = true;
+            try {
+                message('');
+                var data = await api('/regenerer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                rendre(data);
+                toast('Table régénérée.');
+            } catch (e) {
+                message(e.message, 'danger');
+                toast(e.message, 'error');
+                bouton.disabled = false;
+            }
+        });
+        $('corrValider').addEventListener('click', async function () {
+            var bouton = $('corrValider');
+            bouton.disabled = true;
+            try {
+                message('');
+                var data = await api('/validation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ validee: true })
+                });
+                rendre(data);
+                toast('Table validée : FabTrack lit uniquement la table.');
+            } catch (e) {
+                message(e.message, 'danger');
+                toast(e.message, 'error');
+                if (etat) rendre(etat);
+            }
+        });
+        $('corrInvalider').addEventListener('click', function () {
+            if (typeof showConfirm === 'function') {
+                showConfirm('Invalider la table ?', 'Le rapprochement par nom redeviendra le repli tant que la table n\'est pas revalidée.', async function () {
+                    try {
+                        message('');
+                        var data = await api('/validation', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ validee: false })
+                        });
+                        rendre(data);
+                        toast('Table invalidée.');
+                    } catch (e) {
+                        message(e.message, 'danger');
+                    }
+                });
+            }
+        });
+        $('corrVoirTout').addEventListener('click', function () {
+            selectionCle = '';
+            filtre = 'toutes';
+            if (etat) rendre(etat);
+        });
+        document.querySelectorAll('.corr-filtre').forEach(function (bouton) {
+            bouton.addEventListener('click', function () {
+                filtre = bouton.dataset.filtre;
+                selectionCle = '';
+                document.querySelectorAll('.corr-filtre').forEach(function (b) {
+                    b.classList.toggle('active', b === bouton);
+                });
+                rendreLignes();
+            });
+        });
+        var params = new URLSearchParams(window.location.search);
+        var cle = params.get('cle') || '';
+        if (cle) {
+            selectionCle = cle;
+            filtre = 'toutes';
+        } else {
+            var filtreParam = params.get('filtre') || '';
+            if (['a_verifier', 'non_rattaches', 'sans_fiche', 'rattaches', 'ignore', 'technique', 'toutes'].indexOf(filtreParam) !== -1) {
+                filtre = filtreParam;
+            }
+        }
+        charger();
+    });
+})();
+</script>
+{% endblock %}

@@ -54,15 +54,19 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Activités récentes** | Dernières consommations Fabtrack avec couleur par type d'activité |
 | **Dépendances externes** | Missions Fabtrack qui dépendent d'un autre service (CMIL, rectorat…), regroupées par service avec échéance et dernière étape ; liste de services filtrable par widget |
 | **Tournée du jour** | Tournée Pronote du jour exposée par PretGo : arrêts, horaires, salles, élèves, compteur et bandeau de sélection partielle (masqué par défaut) |
-| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité |
+| **Menu de la semaine** | Menus de la semaine en cours exposés par PretGo : midi et soir, jour courant, allergènes et labels qualité (masqué par défaut) |
 | **Météo** | Température, icône, description, humidité, vent (Open-Meteo, sans clé API) |
 | **Image** | Affichage d'image uploadée (contain/cover/fill) |
 | **Texte libre** | Texte HTML personnalisé |
 
 ### Personnalisation TV
-- **Échelle par widget** (×1 à ×3) — adapte la taille de tous les textes
-- **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani)
-- **Mode sombre** natif optimisé pour écran TV
+- **Style du tableau de bord** (réglage global, Paramètres → Configuration Générale) : **Pundus** (dessiné, par défaut) ou **Classique** (rendu de la stable, conservé en secours)
+- **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
+- **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
+- **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
+- **Accent de catégorie** par widget : Automatique, Production (bleu), Planning (ambre), Parc (menthe), Accueil (sarcelle), Rouge (maquette Pundus), Rose, Violet, Orange, Brun, Ardoise, puis Aucun (neutre). En style Pundus, tout le panneau Missions (fond, cadre, pastilles, cartes chaudes et tableau) suit l'accent choisi ; en style Classique, l'accent colore le liseré, le halo, les pastilles et les icônes du widget ; les autres panneaux Pundus gardent leur couleur
+- **Missions en Pundus** : disposition stable du widget — les missions chaudes (1 à 3 selon la charge) sont toutes affichées en haut et le tableau « Le reste des missions » en dessous, dans une tuile de grille comme en plein écran, avec le rendu dessiné Pundus ; la tuile s'adapte à sa taille sans débordement ni texte tronqué
+- **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
 - Les emplacements non assignés sont automatiquement transparents
 
@@ -138,7 +142,8 @@ Pour trouver l'IP du serveur : `hostname -I | awk '{print $1}'`
 | `FLASK_SECRET_KEY` | Clé secrète Flask (recommandé en production) | Générée automatiquement |
 | `TZ` | Fuseau horaire | `Europe/Paris` |
 | `FABTRACK_URL` | URL de Fabtrack pour le bootstrap automatique | `http://host.docker.internal:5555` |
-| `FABSUITE_PRONOTE_ENABLED` | Active l'intégration Pronote et les widgets Tournée / Menu (`0` par défaut ; mettre `1` puis redémarrer pour réactiver) | `0` |
+| `FABSUITE_PRONOTE_ENABLED` | Active l'intégration Pronote et le widget Tournée (`0` par défaut ; mettre `1` puis redémarrer pour réactiver) | `0` |
+| `FABSUITE_MENU_SEMAINE_ENABLED` | Réaffiche en plus le widget Menu de la semaine, avec `FABSUITE_PRONOTE_ENABLED=1` (`0` par défaut ; Pronote clos le 16/12/2026) | `0` |
 | `PRETGO_URL` | URL de l'API PretGo (tournée et menus) | `http://localhost:5000` en local, `http://host.docker.internal:5000` en Docker isolé, `http://pretgo:5000` en compose racine |
 | `PRETGO_API_TOKEN` | Jeton partagé des API inter-apps PretGo ; généré automatiquement dans le `.env` racine en déploiement suite (vide = widgets indisponibles) | vide / généré |
 | `FABBOARD_PRETGO_CACHE_TTL` | Durée du cache serveur des réponses PretGo, en secondes (`0` = désactivé) | `60` |
@@ -157,6 +162,23 @@ PretGo et FabBoard avec le même `.env` (la valeur est respectée au prochain
 Sans jeton, FabBoard démarre normalement, écrit un avertissement dans le
 journal et affiche les widgets Tournée du jour / Menu de la semaine en état
 indisponible ; les autres widgets et le dashboard continuent de fonctionner.
+
+#### Connexion unique FabDesk (OIDC)
+
+FabBoard partage le socle OIDC commun (`fabsuite_core/oidc_routes.py`) :
+`/oidc/login` (PKCE S256, `state`, `nonce`), `/oidc/callback`, session,
+déconnexion vers le fournisseur, bandeau « Mode secours » et connexion locale
+de secours quand Keycloak ne répond pas. Sans configuration OIDC complète, le
+mode local reste inchangé et les routes `/oidc/*` répondent 404.
+
+En Docker, le service reçoit `FABSUITE_OIDC_ENABLED`, `FABSUITE_OIDC_ISSUER`,
+`FABSUITE_OIDC_CLIENT_ID` (depuis `FABBOARD_OIDC_CLIENT_ID`),
+`FABSUITE_OIDC_CLIENT_SECRET` (depuis `FABBOARD_OIDC_CLIENT_SECRET`, avec repli
+sur `FABSUITE_OIDC_CLIENT_SECRET`) et `FABSUITE_OIDC_REDIRECT_URL` (depuis
+`FABBOARD_OIDC_REDIRECT_URL`). Le bouton « Brancher les applications » du
+lanceur règle ces valeurs côté serveur, sans afficher ni journaliser le secret.
+FabBoard n'a aucune colonne d'auteur ou de « modifié par » : aucune n'est
+inventée.
 
 #### Mise a jour / arret / relance (procedures precises)
 
@@ -415,21 +437,47 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 ---
 
+## 🔐 Accès : affichage public, réglages admin
+
+- **Affichage TV public, sans compte, en lecture seule.** `/`, `/ecran/<n>`, les
+  fichiers statiques et les lectures d'affichage (configuration minimale,
+  slides publiées, thème, bandeau d'état, données du dashboard et des widgets,
+  météo, rendu des widgets, proxies FabTrack/PretGo) restent accessibles à un
+  visiteur anonyme. Le rafraîchissement automatique continue de fonctionner.
+- **Réglages réservés au compte admin de la suite.** Les pages `/slides`,
+  `/parametres`, `/medias`, `/test-api` et toutes les API de configuration
+  (slides, widgets, layouts, réglages, rotation, couleurs, médias, sources,
+  cache, statut worker, menu de la semaine via la politique d'accès) exigent
+  une session admin avec le rôle `admin` : compte local admin, session
+  partagée d'un admin local ou compte Keycloak admin. Sans session, une page
+  renvoie vers `/admin/login` et une API répond `401` en JSON ; une session
+  sans rôle admin reçoit `403` (page française « Accès refusé » ou JSON).
+- **Configuration d'affichage minimale.** Le dashboard public lit
+  `/api/display/config`, limité à `refresh_interval`, `police_dashboard`,
+  `font_family`, `ecran_1_orientation`, `ecran_2_orientation`,
+  `animations_reduites` et `transition_slides`. `/api/parametres` n'est plus
+  lisible sans compte.
+- **Pas de donnée sensible dans l'affichage public.** `/api/widget-data/<id>`
+  n'expose plus le nom de la source ; les erreurs FabTrack sont génériques.
+  Les URL de sources et identifiants restent réservés aux administrateurs.
+
 ## 🔌 API REST
 
 ### Dashboard
 
 | Méthode | Endpoint | Description |
 |---|---|---|
+| `GET` | `/api/display/config` | Configuration minimale d'affichage (public) |
+| `GET` | `/api/display/slides?ecran=<n>` | Slides publiées pour l'écran (public) |
 | `GET` | `/api/dashboard/data` | Données agrégées (stats, activités, machines) |
-| `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique |
+| `GET` | `/api/widget-data/<source_id>` | Données d'une source spécifique (sans nom ni identifiants) |
 | `GET` | `/api/meteo?ville=Nancy,FR` | Météo par ville |
 
 ### Slides & Widgets
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/slides` | Liste des slides avec widgets |
+| `GET` | `/api/slides` | Liste des slides avec widgets (admin) |
 | `POST` | `/api/slides` | Créer une slide |
 | `PUT` | `/api/slides/<id>` | Modifier une slide |
 | `DELETE` | `/api/slides/<id>` | Supprimer une slide |
@@ -446,7 +494,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/sources` | Liste des sources configurées |
+| `GET` | `/api/sources` | Liste des sources configurées (admin) |
 | `POST` | `/api/sources` | Ajouter une source |
 | `PUT` | `/api/sources/<id>` | Modifier une source |
 | `DELETE` | `/api/sources/<id>` | Supprimer une source |
@@ -457,8 +505,8 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/parametres` | Lire les paramètres |
-| `PUT` | `/api/parametres` | Modifier les paramètres |
+| `GET` | `/api/parametres` | Lire tous les paramètres (admin) |
+| `PUT` | `/api/parametres/<cle>` | Modifier un paramètre (admin) |
 
 ---
 
@@ -470,8 +518,9 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 |---|---|---|
 | Intervalle de rafraîchissement | Fréquence de mise à jour des données | 30s |
 | Nom du Fablab | Affiché dans l'interface | Fablab |
-| Police du dashboard | Police Google Fonts pour l'affichage TV | System |
-| Mode sombre | Thème clair ou sombre | Sombre |
+| Style du tableau de bord | Pundus (dessiné) ou Classique (stable, secours) — global à tous les écrans | Pundus |
+| Mode (thème du tableau de bord) | Sombre ou clair — global à tous les écrans | Sombre |
+| Police du dashboard | Police Google Fonts pour l'affichage TV (style Classique) | System |
 
 ### Configuration des sources (Paramètres → Sources)
 
@@ -491,12 +540,24 @@ répondent `503` sans appel à PretGo ni à Pronote. Les associations existantes
 restent en base et reviennent en réactivant l'intégration avec
 `FABSUITE_PRONOTE_ENABLED=1` puis redémarrage.
 
+Le **Menu de la semaine** dépendait des menus Pronote, clos le 16/12/2026 :
+il reste mis de côté même si l'intégration Pronote est réactivée pour d'autres
+usages. Il faut aussi `FABSUITE_MENU_SEMAINE_ENABLED=1` pour le réafficher ;
+sans ce drapeau, le widget n'est pas rendu, `/api/pretgo/menus` répond `503`
+sans appel à PretGo et aucun rafraîchissement de menu ne tourne. Code et
+données sont conservés.
+
+Quand un widget est masqué (Menu de la semaine, Tournée du jour, etc.), les
+widgets visibles de la slide remontent dans l'ordre de lecture du gabarit :
+la case libérée n'est plus dessinée (pas de trou entre deux widgets ni de
+panneau vide), en Pundus comme en Classique.
+
 FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
 
 - `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
 - `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus`, borné à la semaine en cours.
 
-Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur), car `/api/parametres` est public.
+Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur). `/api/parametres` est réservé aux administrateurs et `/api/display/config`, public, ne renvoie que les réglages d'affichage.
 
 | Widget | Options |
 |---|---|
@@ -636,6 +697,147 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.43.0 — 2026-12-20
+
+#### Déconnexion Keycloak : retour automatique dans l'application
+
+- FabBoard : la déconnexion SSO envoie id_token_hint et post_logout_redirect_uri vers Keycloak et revient automatiquement dans l'application (page d'accueil), en sortie classique comme en sortie JSON. Le mode secours local reste inchangé.
+- Keycloak : realm fabsuite en français par défaut et URL de retour après déconnexion déclarées sur les cinq clients par fabsuite_keycloak.py, conservées par Réparer et la réinstallation.
+
+---
+
+### v3.42.0 — 2026-12-20
+
+#### Connexion FabDesk (OIDC) commune et mode secours
+
+- FabBoard passe sur le socle OIDC commun : /oidc/login avec PKCE S256, state et nonce, /oidc/callback, session, déconnexion vers le fournisseur et bandeau « Mode secours » avec connexion locale de secours quand Keycloak ne répond pas
+- Tout compte valide du realm fabsuite ouvre la session, sans groupe ni rôle dans Keycloak ; aucun droit ni colonne d'auteur n'est inventé pour FabBoard
+- Variables FABBOARD_OIDC_CLIENT_ID, FABBOARD_OIDC_CLIENT_SECRET et FABBOARD_OIDC_REDIRECT_URL (repli commun FABSUITE_OIDC_CLIENT_SECRET), compose et contrôle de santé à jour ; le bouton « Brancher les applications » gère les cinq applications en local et FabHome seul en mode Keycloak externe
+
+---
+
+### v3.41.0 — 2026-12-20
+
+#### Missions : tampon retiré, logo proportionnel, détails visibles dans tous les filtres
+
+- Tampon « NOUVEAU » : supprimé complètement (HTML, CSS, JS, tests). Aucune trace dans le DOM, les styles ou les scripts, en Pundus comme en Classique.
+- Logo Missions : le rond sombre et le picto (drapeau) grandissent ensemble avec le slider de 0,50 à 3,00, en tuile étroite, en tuile large et en plein écran, en clair et en sombre ; le picto occupe 70 % du rond.
+- Widget Missions : les détails d'une mission (commentaire/description, note de la dernière étape, auteur) s'affichent dans tous les filtres (Toutes, service externe, sans service externe, filtre par service, missions en retard) et en tuile étroite ; les missions épinglées restent visibles dans chaque filtre.
+- Style Classique identique au pixel ; captures Playwright avant/après, mesures et tests dans artifacts/fabboard-beta-341/.
+
+---
+
+### v3.40.0 — 2026-12-19
+
+#### Tampon NOUVEAU dans l'en-tête Missions, grille chaude centrée et picto météo agrandi
+
+- Missions : le tampon « NOUVEAU » quitte les cartes chaudes et se pose discrètement à droite du titre dans l'en-tête du widget ; il ne pousse plus le haut des cartes et ne chevauche jamais titre, description, étape ni pastille, en tuile étroite ou large, en plein écran, en clair et en sombre, avec un titre long, de 0,50 à 3,00.
+- Missions chaudes : dans une tuile étroite, deux missions chaudes occupent désormais deux colonnes (et trois missions trois colonnes) au lieu de laisser un tiers vide à droite ; la grille est centrée quand elle ne remplit pas la largeur, en tuile comme en plein écran.
+- Météo : le picto est agrandi face à la température (46 à 96 px selon la hauteur de la tuile, multipliés par l'échelle) et reste centré verticalement sur le titre « Météo » ; vérifié en tuile étroite et en grande tuile, échelles 0,50 / 1,00 / 3,00, thèmes clair et sombre.
+- La marge d'en-tête du grand widget Missions reste inchangée (13/16/10) ; le style Classique est identique au pixel ; captures avant/après et mesures dans artifacts/fabboard-beta-340/.
+
+---
+
+### v3.39.0 — 2026-12-19
+
+#### Picto météo harmonisé et marge d'en-tête Missions identique partout
+
+- Météo : le picto suit maintenant le slider de taille sur toute la plage (0,50 à 4,00) comme les autres widgets ; son glyphe occupe 72 % de la tuile d'icône (au lieu de 54 %), son centre vertical est aligné sur le titre « Météo » et l'écart icône-titre reste cohérent (10 px × l'échelle).
+- Missions : la marge interne de l'en-tête est la même pour tous les widgets Missions, quelle que soit la tuile (large, étroite, grand widget ou plein écran) : padding 13 px 16 px 10 px et écart icône-titre 10 px, alignés sur les autres en-têtes. Le titre « Missions » ne touche plus le bord supérieur dans la tuile étroite.
+- Vérifié avec la slide réelle de la bêta 5680 (missions grand + missions étroit, météo) rejouée en local sur la 3.38.0 puis après correction, thèmes clair et sombre, échelles 0,50 / 1,00 / 2,00 / 2,25 / 3,00 ; style Classique non touché.
+
+---
+
+### v3.38.0 — 2026-12-19
+
+#### Tampon NOUVEAU des Missions sans chevauchement et slider actif sur tout l'intérieur
+
+- Missions : le tampon « NOUVEAU » de la mission chaude quitte la superposition et entre dans le flux de l'en-tête, après le badge de retard ; l'en-tête passe à la ligne si besoin et une marge compense sa rotation. Il ne recouvre plus jamais le titre, la description, les pastilles ni la ligne d'étape, en tuile large ou serrée, en plein écran, en clair et en sombre, y compris avec un titre long ; sa taille et sa police suivent le slider.
+- Slider de taille : la borne qui bloquait l'échelle des Missions (plafond 1,00) et les plafonds/plancher par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, imprimantes 1,10, météo 1,40, activités 1,25, plancher 0,80) sont retirés ; tout l'intérieur des Missions (titre, pastilles, description, tampon, lignes d'infos, en-tête et tableau) et des autres widgets suit désormais le slider de 0,50 à 4,00 en tuile et en plein écran. Seuls les décors animés (cadran, sablier, rayons, gouttes, buse) restent bornés à 1,50.
+- Tailles fixes restantes adaptées à l'échelle : avatars, points de service, pastilles de filtre, icône d'en-tête et icônes des pastilles des Missions suivent le slider ; en cas de contenu plus grand que la carte, l'alignement se fait par le haut (justify-content: safe center) pour garder le tampon lisible.
+- Disposition validée et style Classique inchangés ; captures Playwright avant/après, mesures et mini-audit des autres widgets dans artifacts/fabboard-missions-echelle/.
+
+---
+
+### v3.37.0 — 2026-12-19
+
+#### La buse et le trait de filament ne mordent plus le texte
+
+- Imprimantes 3D : la buse et le trait de filament ont une zone réservée dans le coin haut droit de la tuile, au-dessus de la ligne du nom ; la boîte coupe tout débordement (overflow: hidden) et le trait est borné à cette zone.
+- Une bande est réservée dans la tuile d'une imprimante active : le nom et le badge restent sous la buse quelle que soit la hauteur de la tuile. Le nom, le badge d'état, la barre et le pourcentage passent au-dessus de la buse (z-index), et un nom trop long est tronqué avec une ellipse (nom complet en infobulle) au lieu de déborder de la tuile ; en pause, la buse s'arrête aussi.
+- Vérifié sans chevauchement avec un nom court et un nom long (« Prusa MINI+ », « Prusa MK4S avec enceinte »), aux tailles 0,50 / 1,00 / 3,00, en tuile et en plein écran, thème clair et sombre, buse animée ou à l'arrêt (animations réduites).
+- Les hachures variante A et le remplissage de la barre restent inchangés ; le style Classique reste identique au pixel.
+
+---
+
+### v3.36.0 — 2026-12-19
+
+#### Hachures animées sur la barre de progression des imprimantes
+
+- Imprimantes 3D : hachures diagonales fines (45°) qui défilent en continu dans le remplissage de la barre de progression (variante A retenue par Steven, boucle lente de 2,8 s sans saut), en style Pundus seulement, sombre et clair ; seul transform est animé, léger pour le SoC d'une TV.
+- Correctif du remplissage : le remplissage de la barre devient un bloc (display: block, position: relative, overflow: hidden) ; la largeur en pourcentage s'applique enfin et la barre se remplit vraiment, en tuile comme aux tailles 0,50 / 1,00 / 3,00.
+- Imprimante active : l'état « En cours » est posé en classe JS sur la carte (pas de sélecteur :has, absent de certains navigateurs de TV) ; les hachures ne défilent que sur une imprimante en cours, et restent visibles et figées en pause ou à l'arrêt.
+- Animations réduites (réglage ou prefers-reduced-motion) : hachures figées, barre et pourcentage lisibles. Le style Classique reste identique au pixel.
+
+---
+
+### v3.35.0 — 2026-12-19
+
+#### Animations Pundus v2.1 sur les widgets FabBoard
+
+- Animations Pundus validées par Steven portées sur les vrais widgets : cadran d'horloge et bascule de la minute, sablier et pulsation du timer, chiffres des compteurs, barres de répartition, cachet et point de retard des Missions, buse qui dépose le filament sur chaque imprimante en cours (remplace la vapeur), soleil qui tourne, nuage qui dérive et gouttes sous la pluie, arrivée de ligne et trait des activités, arrivée des tuiles et des cadres.
+- Météo : marges dynamiques (icône et animation dégagées du coin haut gauche, textes dégagés du bas) et trois états Ensoleillé, Nuageux, Pluie alimentés par les vraies données du tableau ; l'icône et l'animation suivent l'état.
+- Missions : en-tête à marges dynamiques et fond translucide une ligne sur deux dans « Le reste des missions », en tuile et en plein écran, sombre et clair, avec l'accent de catégorie.
+- Slider de taille des widgets (0,50 à 3,00) : plancher 0,80 et plafonds par widget (horloge 1,20, compteurs 1,20, timer 1,10, répartition 1,40, Missions 1,00, imprimantes 1,10, météo 1,40, activités 1,25, plein écran Missions 1,00) ; lecture condensée de Missions sous 0,65 avec la colonne « Dernière étape » masquée ; plus de texte coupé ni hors cadre sur toute la plage, en tuile et en plein écran.
+- Transitions de diapositives réglables dans Paramètres : fondu enchaîné par défaut (comme la maquette), glissement, papier tourné ou aucune ; le style Classique garde son fondu d'origine.
+- Nouveau réglage « Animations réduites » dans Paramètres, en plus de la préférence système prefers-reduced-motion : aucune animation en cours, états finaux lisibles (cachet, sablier, cadran, buse) ; animations en transform et opacité pour ménager le SoC d'une TV ; style Classique identique au pixel.
+
+---
+
+### v3.34.0 — 2026-12-19
+
+#### Accents Missions élargis et Menu de la semaine mis de côté
+
+- Accents de catégorie : le rouge de la maquette Pundus revient, suivi de Rose, Violet, Orange, Brun et Ardoise après Production, Planning, Parc et Accueil ; la liste de la modale reste ordonnée (Automatique, les dix teintes, Aucun en fin).
+- Les accents colorent le widget Missions en Pundus (panneau, cartes chaudes, pastilles, tableau) et en Classique (liseré, halo, pastilles et icônes), en sombre et en clair ; contrastes vérifiés dans le navigateur (encre/panneau et encre/tuile >= 4,5 en Pundus, accent/carte >= 6 en Classique).
+- Menu de la semaine : Pronote étant clos depuis le 16/12/2026, le widget est mis de côté même si l'intégration Pronote est réactivée pour d'autres usages (FABSUITE_MENU_SEMAINE_ENABLED=0 par défaut) ; code et données conservés, /api/pretgo/menus en 503 sans appel à PretGo, aucun rafraîchissement de menu.
+- Tableau TV : quand un widget est masqué, les widgets visibles remontent dans l'ordre de lecture du gabarit ; la case libérée n'est plus dessinée (ni trou entre deux widgets ni panneau vide), en Pundus comme en Classique.
+
+---
+
+### v3.33.0 — 2026-12-19
+
+#### Missions Pundus : missions chaudes au-dessus et reste en dessous
+
+- Missions en style Pundus : la tuile de grille reprend la disposition stable du widget — les missions chaudes en haut (1 à 3 selon la charge, toutes visibles) et le tableau « Le reste des missions » en dessous — avec cadres au trait de feutre, polices, pictos et grain Pundus ; le plein écran garde sa grille de trois missions chaudes et son tableau.
+- L'accent de catégorie choisi colore tout le panneau Missions (fond, cadre, cartes chaudes, pastilles, tableau) en sombre et en clair ; Aucun laisse le panneau neutre.
+- La tuile tient sans débordement ni texte tronqué aux tailles de grille 803×422, 515×281 et 371×422 ; en tuile étroite, les trois cartes chaudes partagent une ligne et le reste s'affiche en lignes compactes ; le Classique reste identique au pixel.
+- La rotation des missions chaudes reste active sur slide fixe (bannière suivante après ~9 s), vérifiée aussi en Classique.
+
+---
+
+### v3.32.0 — 2026-12-19
+
+#### Missions Pundus à l'accent de catégorie et rotation sur slide fixe
+
+- Missions Pundus : le panneau, le cadre, les pastilles et la bannière chaude suivent l'accent de catégorie choisi dans la modale, en sombre et en clair, avec les palettes Production (bleu), Planning (ambre), Parc (menthe) et Accueil (sarcelle) ; Aucun laisse le panneau neutre. Automatique reprend Planning comme en Classique ; les autres panneaux Pundus gardent leur couleur.
+- Missions : la rotation des missions chaudes continue même sur une slide fixe, pour afficher toutes les missions chaudes au lieu de rester bloquée sur la première ; le défilement des listes reste en pause sur slide fixe.
+- Tests de contraste (encre/fond >= 4,5) pour chaque accent en sombre et en clair, Classique inchangé.
+
+---
+
+### v3.31.0 — 2026-12-18
+
+#### Widgets FabBoard : direction Verre & halo
+
+- Direction Verre & halo : cartes en verre, halos ambiants derrière les groupes, chip d'icône plein, liseré et halo derrière la valeur clé ; la couleur ne remplit jamais la carte.
+- Chiffres héros figés : 1 284 en 124 px (Compteurs), total en 114 px (Répartition) en grande carte, avec repli adaptatif en carte étroite pour garder la liste entière ; 4 imprimantes et 8 missions à faire en 118–136 px ; thème clair et sombre par widget, fond de page lié au thème de l'application.
+- Missions plein écran : héros à gauche, trois missions chaudes à droite, tableau avec colonne Service (liseré, pastille et point couleur) ; en carte 2×2, héros et mission chaude unique.
+- Réglage « Accent de catégorie » dans la modale (Automatique, Aucun, Production, Planning, Parc, Accueil) ; mapping par défaut Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning, accent neutre pour les autres widgets.
+- Repli sans flou quand backdrop-filter est absent ou avec prefers-reduced-transparency (cartes opaques, contrastes vérifiés) ; échelle 0,50×–4×, rotation des bannières, filtre de dépendances, CSRF et PrêtGo masqué conservés.
+
+---
+
 ### v3.30.0 — 2026-12-18
 
 #### Jeton CSRF autonome sur une page restée ouverte
@@ -708,7 +910,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 #### Widget Missions en disposition G et thème Clair/Sombre
 
 - Widget Missions : bandeau adaptatif de 1 à 3 missions chaudes (Épinglées + Mix : retard ou échéance à 7 jours, échéance à 30 jours, Urgente, Haute ; égalités départagées par retard, urgence puis ordre de la liste) et tableau compact Mission, Catégorie, État, Dernière étape, Retard, sans doublon, missions terminées exclues.
-- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css (étendus à tous les widgets en 3.27.0). Guideline : docs/STYLE-FABSUITE.md §11.
+- Réglage d'affichage Clair/Sombre par widget Missions (Sombre par défaut, thème actuel conservé) ; jetons CSS communs dans static/css/widgets-theme.css, appliqués au seul widget Missions. Guideline : docs/STYLE-FABSUITE.md §11.
 - Slides : le déverrouillage admin de 30 minutes n'est plus redemandé à chaque ajout, modification, réordonnancement ou suppression ; les requêtes en attente après une confirmation rejouent sans nouveau dialogue.
 - Socle partagé : plus de faux refus CSRF après connexion admin sur un brouillon restauré ; copies alignées.
 
@@ -756,7 +958,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 #### Accès admin réglable par action
 
-- Page /acces-admin : onglet FabBoard, actions des diapos, médias, sources et du thème classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
+- Page /acces-admin : onglet de l'application, actions classées libre, proposée (coché) ou toujours protégée ; les actions toujours protégées sont verrouillées avec cadenas et refusées côté serveur si on tente de les désactiver.
 - Chaque écriture protégée demande le mot de passe admin une seule fois, sans quitter la page ni perdre la saisie ; la session du poste reste ouverte.
 - Les exports CSV/PDF restent classés « coché » et ne demandent pas encore de mot de passe.
 

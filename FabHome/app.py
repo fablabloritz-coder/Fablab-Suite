@@ -135,8 +135,9 @@ _reset_favicon_cache()
 
 # ============================================================
 #  ADMINISTRATION
-#  Compte unique admin / 1234, changement de mot de passe impose a la
-#  premiere connexion. Le cookie est propre a FabHome.
+#  Connexion Keycloak par defaut ; compte local de secours regle par le
+#  lanceur ou suite_admin.py (1234 n'ouvre jamais une application sans
+#  changement). Le cookie est propre a FabHome.
 # ============================================================
 
 init_admin_auth(
@@ -222,6 +223,19 @@ FABHOME_ACCESS_ROUTES = {
     'api_profiles.api_update_settings': 'fabhome.config.import_icon',
     # Toujours protégé : accès sécurisé (HTTPS, certificat)
     'tls_access.page': 'fabhome.secure_access',
+    # Annuaire : écritures réservées à l'administration (mêmes actions que
+    # les autres réglages FabHome tant que le noyau partagé n'a pas d'action
+    # dédiée à l'Annuaire).
+    'annuaire.add': 'fabhome.profiles.manage',
+    'annuaire.edit': 'fabhome.profiles.manage',
+    'annuaire.compte_keycloak': 'fabhome.profiles.manage',
+    'annuaire.archive_filter': 'fabhome.profiles.manage',
+    'annuaire.types': 'fabhome.profiles.manage',
+    'annuaire.regles_tri': 'fabhome.profiles.manage',
+    'annuaire.champs_lies': 'fabhome.profiles.manage',
+    'annuaire.annee': 'fabhome.profiles.manage',
+    'annuaire.profils': 'fabhome.profiles.manage',
+    'annuaire.import_csv': 'fabhome.config.import_icon',
 }
 
 # Seules les ecritures d'administration exigent une connexion. La consultation

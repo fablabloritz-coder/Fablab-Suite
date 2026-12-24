@@ -24,6 +24,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -84,6 +85,14 @@ APP_DIRS = {
     "pretgo": "PretGo",
     "fabboard": "FabBoard",
 }
+# Marqueur commun écrit dans les cinq comptes lors d'un reset unifié. Il ne
+# dérive pas du mot de passe : il permet au GUI de reconnaître un compte
+# réellement appliqué aux cinq applications sans jamais lire un secret.
+SUITE_ADMIN_CAPABILITIES = "compte-secours-v2"
+SUITE_CREDENTIAL_FIELD = "suite_credential_id"
+SUITE_USERNAME_META = "suite_admin_username"
+SUITE_CREDENTIAL_META = "suite_credential_id"
+USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 
 
 class AdminCliError(Exception):
@@ -126,6 +135,20 @@ def _app_path(root, app, data_dir=None):
 
 
 # ── Hachage compatible werkzeug (scrypt) ─────────────────────────────────────
+
+def username_error(username):
+    """Règle unique de l'identifiant du compte de secours, ou None."""
+    texte = str(username or "").strip()
+    if not texte:
+        return "L'identifiant ne peut pas etre vide."
+    if not USERNAME_RE.fullmatch(texte):
+        return (
+            "L'identifiant doit commencer par une lettre ou un chiffre et ne "
+            "contenir que des lettres, chiffres, points, tirets, underscores "
+            "ou @ (64 caracteres maximum)."
+        )
+    return None
+
 
 def password_error(password):
     """Regle unique des cinq applications, ou None si le mot de passe convient."""
@@ -503,13 +526,21 @@ def _status_fabinventory(app, path):
         connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         connection.row_factory = sqlite3.Row
         try:
-            flag = connection.execute(
-                "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
+            nom = connection.execute(
+                "SELECT value FROM app_meta WHERE key = 'suite_admin_username'"
             ).fetchone()
+            username = (nom["value"] if nom else "") or "admin"
+            compte = connection.execute(
+                "SELECT password_hash FROM admin_users WHERE username = ?",
+                (username,),
+            ).fetchone()
+            legacy = False
+            if compte and compte["password_hash"]:
+                legacy = verify_hash(compte["password_hash"], "1234")
             epoch = connection.execute(
                 "SELECT value FROM app_meta WHERE key = 'auth_epoch'"
             ).fetchone()
-            entry["must_change"] = bool(flag and flag["value"] == "1")
+            entry["must_change"] = legacy
             try:
                 entry["session_version"] = max(0, int(epoch["value"])) if epoch else 0
             except (TypeError, ValueError):
@@ -555,7 +586,16 @@ def _print_status(entries):
 
 # ── Reset JSON ───────────────────────────────────────────────────────────────
 
-def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
+def _reset_json(
+    root,
+    app,
+    password,
+    force_change,
+    dry_run,
+    data_dir=None,
+    username=None,
+    credential_id=None,
+):
     path = _auth_path(root, app, data_dir)
     data = _read_json(path) if path.exists() else None
     previous_version = 0
@@ -589,10 +629,17 @@ def _reset_json(root, app, password, force_change, dry_run, data_dir=None):
             "sauvegarde impossible : " + _permission_message(path.parent, exc)
         ) from None
     payload = dict(data or {})
-    payload["username"] = str(payload.get("username") or "admin")
+    cible = str(
+        username if username is not None else (payload.get("username") or "admin")
+    ).strip()
+    probleme = username_error(cible)
+    if probleme:
+        raise AdminCliError(probleme)
+    payload["username"] = cible
     payload["password_hash"] = hash_password(password)
     payload["must_change_password"] = bool(force_change)
     payload["session_version"] = new_version
+    payload["suite_credential_id"] = credential_id or secrets.token_hex(12)
     payload["password_changed_at"] = now
     payload["updated_at"] = now
     try:
@@ -626,7 +673,15 @@ def _connect_sqlite(path, wait):
     return connection
 
 
-def _reset_fabinventory(root, password, force_change, wait, dry_run):
+def _reset_fabinventory(
+    root,
+    password,
+    force_change,
+    wait,
+    dry_run,
+    username=None,
+    credential_id=None,
+):
     path = _fabinventory_path(root)
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
@@ -697,19 +752,53 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
             row["name"]
             for row in connection.execute("PRAGMA table_info(admin_users)")
         }
-        existing = connection.execute(
-            "SELECT id FROM admin_users WHERE username = 'admin'"
+        meta_username = connection.execute(
+            "SELECT value FROM app_meta WHERE key = ?", (SUITE_USERNAME_META,)
         ).fetchone()
-        if existing:
+        ancien_nom = (
+            str(meta_username["value"]).strip()
+            if meta_username and str(meta_username["value"] or "").strip()
+            else "admin"
+        )
+        cible = str(username if username is not None else ancien_nom).strip()
+        probleme = username_error(cible)
+        if probleme:
+            raise AdminCliError(probleme)
+        existant = connection.execute(
+            "SELECT id FROM admin_users WHERE username = ?", (cible,)
+        ).fetchone()
+        ancien = None
+        if ancien_nom != cible:
+            ancien = connection.execute(
+                "SELECT id FROM admin_users WHERE username = ?", (ancien_nom,)
+            ).fetchone()
+        if existant:
             connection.execute(
                 "UPDATE admin_users SET password_hash = ?, is_active = 1 WHERE id = ?"
                 if "is_active" in columns
                 else "UPDATE admin_users SET password_hash = ? WHERE id = ?",
-                (hash_password(password), existing["id"]),
+                (hash_password(password), existant["id"]),
             )
+            # Un ancien compte de secours qui porte encore un autre nom ne doit
+            # pas rester une porte d'entrée avec son ancien mot de passe.
+            if ancien and ancien["id"] != existant["id"] and "is_active" in columns:
+                connection.execute(
+                    "UPDATE admin_users SET is_active = 0 WHERE id = ?",
+                    (ancien["id"],),
+                )
+            compte_id = existant["id"]
+        elif ancien:
+            nom_colonnes = "username = ?, password_hash = ?, is_active = 1"
+            if "is_active" not in columns:
+                nom_colonnes = "username = ?, password_hash = ?"
+            connection.execute(
+                f"UPDATE admin_users SET {nom_colonnes} WHERE id = ?",
+                (cible, hash_password(password), ancien["id"]),
+            )
+            compte_id = ancien["id"]
         else:
             names = ["username", "password_hash"]
-            values = ["admin", hash_password(password)]
+            values = [cible, hash_password(password)]
             if "role" in columns:
                 names.append("role")
                 values.append("admin")
@@ -717,14 +806,18 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
                 names.append("is_active")
                 values.append(1)
             placeholders = ", ".join("?" for _ in values)
-            connection.execute(
+            curseur = connection.execute(
                 f"INSERT INTO admin_users ({', '.join(names)}) VALUES ({placeholders})",
                 values,
             )
+            compte_id = curseur.lastrowid
         connection.execute(
-            "INSERT OR REPLACE INTO app_meta (key, value) "
-            "VALUES ('admin_password_is_default', ?)",
-            ("1" if force_change else "0",),
+            "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+            (SUITE_USERNAME_META, cible),
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+            (SUITE_CREDENTIAL_META, credential_id or secrets.token_hex(12)),
         )
         connection.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('auth_epoch', ?)",
@@ -762,10 +855,11 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
                     "user_id": None,
                     "action": "auth_reset_cli",
                     "target_type": "admin_users",
-                    "target_id": existing["id"] if existing else None,
-                    "target_label": "admin",
+                    "target_id": compte_id,
+                    "target_label": cible,
                     "summary": (
-                        f"Réinitialisation CLI (force_change={bool(force_change)}, "
+                        f"Réinitialisation CLI (compte={cible}, "
+                        f"force_change={bool(force_change)}, "
                         f"session_version={new_epoch})"
                     ),
                     "ip": "local",
@@ -789,16 +883,154 @@ def _reset_fabinventory(root, password, force_change, wait, dry_run):
         connection.close()
 
 
+# ── État des comptes, sans aucun secret ────────────────────────────────────
+
+def _state_json(path, app):
+    entry = {
+        "app": app,
+        "kind": "json",
+        "path": str(path),
+        "exists": path.is_file(),
+        "username": "",
+        "credential_id": "",
+        "error": "",
+    }
+    if not entry["exists"]:
+        return entry
+    try:
+        data = _read_json(path)
+        entry["username"] = str(data.get("username") or "admin")
+        entry["credential_id"] = str(data.get(SUITE_CREDENTIAL_FIELD) or "")
+    except (OSError, AdminCliError) as exc:
+        entry["error"] = str(exc)
+    return entry
+
+
+def _state_fabinventory(path):
+    entry = {
+        "app": "fabinventory",
+        "kind": "sqlite",
+        "path": str(path),
+        "exists": path.is_file(),
+        "username": "",
+        "credential_id": "",
+        "error": "",
+    }
+    if not entry["exists"]:
+        return entry
+    try:
+        connection = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, timeout=5
+        )
+        connection.row_factory = sqlite3.Row
+        try:
+            meta = {
+                ligne["key"]: ligne["value"]
+                for ligne in connection.execute(
+                    "SELECT key, value FROM app_meta WHERE key IN (?, ?)",
+                    (SUITE_USERNAME_META, SUITE_CREDENTIAL_META),
+                )
+            }
+            nom = str(meta.get(SUITE_USERNAME_META) or "").strip()
+            if not nom:
+                ligne = connection.execute(
+                    "SELECT username FROM admin_users WHERE username = 'admin'"
+                ).fetchone()
+                nom = ligne["username"] if ligne else "admin"
+            entry["username"] = nom
+            entry["credential_id"] = str(
+                meta.get(SUITE_CREDENTIAL_META) or ""
+            )
+        finally:
+            connection.close()
+    except (OSError, sqlite3.Error) as exc:
+        entry["error"] = f"{path} : {exc}"
+    return entry
+
+
+def _run_state(args):
+    """Lit identifiant et marqueur commun des cinq apps, sans hash ni secret."""
+    dirs = _parse_data_dirs(getattr(args, "data_dirs", ""))
+    if dirs and args.data_dir:
+        raise AdminCliError("Choisir --data-dir ou --data-dirs, pas les deux.")
+    apps = _parse_apps(args.app)
+    if dirs:
+        missing = [
+            app for app in apps if app != "fabinventory" and app not in dirs
+        ]
+        if missing:
+            raise AdminCliError(
+                "dossier de donnees non fourni (--data-dirs) pour "
+                + ", ".join(missing)
+                + "."
+            )
+    root = _root(args.root)
+    entries = []
+    errors = []
+    for app in apps:
+        if app == "fabinventory":
+            entry = _state_fabinventory(_fabinventory_path(root))
+        else:
+            entry = _state_json(
+                _auth_path(root, app, dirs.get(app, args.data_dir)), app
+            )
+        if entry["error"]:
+            errors.append({"app": app, "error": entry["error"]})
+        entries.append(entry)
+    presents = [e for e in entries if e["exists"] and not e["error"]]
+    all_present = len(presents) == len(entries) and bool(entries)
+    usernames = [e["username"] for e in presents]
+    ids = [e["credential_id"] for e in presents]
+    same_username = bool(all_present and len({u.lower() for u in usernames}) == 1)
+    same_id = bool(all_present and all(ids) and len(set(ids)) == 1)
+    unified = bool(same_username and same_id)
+    username = usernames[0] if unified and usernames else ""
+    public_apps = [
+        {
+            "app": entry["app"],
+            "exists": bool(entry["exists"]),
+            "username": entry["username"],
+            "error": entry["error"],
+        }
+        for entry in entries
+    ]
+    payload = {
+        "apps": public_apps,
+        "unified": unified,
+        "different": not unified,
+        "username": username,
+        "errors": errors,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for entry in entries:
+            etat = "OK" if entry["exists"] and not entry["error"] else "ERREUR"
+            nom = entry["username"] or "-"
+            print(f"[{etat}] {entry['app']} : identifiant {nom}")
+            if entry["error"]:
+                print(f"  {entry['error']}", file=sys.stderr)
+        if unified:
+            print(f"Compte de secours unifie : {username}")
+        else:
+            print("Comptes de secours differents selon les applications.")
+    return 0 if not errors else 1
+
+
 # ── Relecture sans écriture ────────────────────────────────────────────────
 
-def _verify_json(path, password):
+def _verify_json(path, password, username=None):
     data = _read_json(path)
     if data is None:
         raise AdminCliError(f"{path} : compte administrateur absent.")
+    if username is not None:
+        attendu = str(data.get("username") or "admin")
+        if str(username).strip().lower() != attendu.lower():
+            return False
     return verify_hash(data.get("password_hash"), password)
 
 
-def _verify_fabinventory(path, password, wait):
+def _verify_fabinventory(path, password, wait, username=None):
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
     try:
@@ -812,11 +1044,23 @@ def _verify_fabinventory(path, password, wait):
             + _permission_message(path.parent, exc)
         ) from None
     try:
+        if username is None:
+            meta = connection.execute(
+                "SELECT value FROM app_meta WHERE key = ?", (SUITE_USERNAME_META,)
+            ).fetchone()
+            username = (
+                str(meta["value"]).strip()
+                if meta and str(meta["value"] or "").strip()
+                else "admin"
+            )
         row = connection.execute(
-            "SELECT password_hash FROM admin_users WHERE username = 'admin'"
+            "SELECT password_hash FROM admin_users WHERE username = ?",
+            (str(username).strip(),),
         ).fetchone()
         if not row:
-            raise AdminCliError(f"{path} : compte admin absent de la base.")
+            raise AdminCliError(
+                f"{path} : compte admin « {str(username).strip()} » absent de la base."
+            )
         return verify_hash(row["password_hash"], password)
     except sqlite3.Error as exc:
         raise AdminCliError(
@@ -851,17 +1095,25 @@ def _run_verify(args):
                 + "."
             )
     password = _read_stdin_password()
+    username = getattr(args, "username", None)
+    if username is not None:
+        username = str(username).strip()
+        probleme = username_error(username)
+        if probleme:
+            raise AdminCliError(probleme)
     root = _root(args.root)
     results = []
     errors = []
     for app in apps:
         try:
             if app == "fabinventory":
-                ok = _verify_fabinventory(_fabinventory_path(root), password, args.wait)
+                ok = _verify_fabinventory(
+                    _fabinventory_path(root), password, args.wait, username
+                )
                 path = _fabinventory_path(root)
             else:
                 path = _auth_path(root, app, dirs.get(app, args.data_dir))
-                ok = _verify_json(path, password)
+                ok = _verify_json(path, password, username)
             results.append(
                 {"app": app, "ok": bool(ok), "path": str(path), "error": ""}
             )
@@ -953,6 +1205,12 @@ def build_parser():
         help="Application, liste « fabhome,pretgo », ou all.",
     )
     reset.add_argument(
+        "--username",
+        default=None,
+        metavar="IDENTIFIANT",
+        help="Identifiant du compte de secours (défaut : identifiant existant ou admin).",
+    )
+    reset.add_argument(
         "--generate",
         action="store_true",
         help="Générer un mot de passe et l'afficher une fois.",
@@ -1023,6 +1281,12 @@ def build_parser():
         help="Application, liste « fabhome,pretgo », ou all (defaut).",
     )
     verify.add_argument(
+        "--username",
+        default=None,
+        metavar="IDENTIFIANT",
+        help="Vérifier aussi l'identifiant du compte (défaut : identifiant du compte).",
+    )
+    verify.add_argument(
         "--password-stdin",
         action="store_true",
         required=True,
@@ -1040,6 +1304,24 @@ def build_parser():
         default=0,
         metavar="SECONDES",
         help="Attendre un eventuel verrou SQLite (FabInventory).",
+    )
+
+    state = actions.add_parser(
+        "state",
+        help="Identifier les comptes de secours des cinq apps, sans secret.",
+    )
+    _add_common(state)
+    state.add_argument(
+        "--app",
+        default="all",
+        metavar="APP[,APP]",
+        help="Application, liste « fabhome,pretgo », ou all (defaut).",
+    )
+    state.add_argument(
+        "--data-dirs",
+        default="",
+        metavar="APP=DOSSIER,...",
+        help="Dossiers reels des applications JSON (meme format que reset).",
     )
     return parser
 
@@ -1092,6 +1374,55 @@ def _parse_data_dirs(value):
     return mapping
 
 
+def _credential_id_partage(root, apps, dirs, data_dir, username, password, wait):
+    """Réutilise le marqueur commun si le compte reste identique aux autres.
+
+    Une reprise après échec partiel réécrit une seule application : elle doit
+    garder le marqueur des quatre autres uniquement si l'identifiant et le mot
+    de passe sont déjà acceptés par ces quatre applications. Sinon un nouveau
+    marqueur est créé, et l'état signale des comptes différents.
+    """
+    if not username or len(set(apps)) >= len(APP_NAMES):
+        return secrets.token_hex(12)
+    autres = [app for app in APP_NAMES if app not in apps]
+    marqueurs = set()
+    noms = []
+    chemins = {}
+    for app in autres:
+        try:
+            if app == "fabinventory":
+                chemin = _fabinventory_path(root)
+                entry = _state_fabinventory(chemin)
+            else:
+                chemin = _auth_path(root, app, dirs.get(app, data_dir))
+                entry = _state_json(chemin, app)
+        except (AdminCliError, OSError, sqlite3.Error):
+            return secrets.token_hex(12)
+        if entry["error"] or not entry["exists"] or not entry["credential_id"]:
+            return secrets.token_hex(12)
+        marqueurs.add(entry["credential_id"])
+        noms.append(entry["username"])
+        chemins[app] = chemin
+    if len(marqueurs) != 1:
+        return secrets.token_hex(12)
+    if (
+        len({nom.lower() for nom in noms}) != 1
+        or noms[0].lower() != str(username).strip().lower()
+    ):
+        return secrets.token_hex(12)
+    for app in autres:
+        try:
+            if app == "fabinventory":
+                ok = _verify_fabinventory(chemins[app], password, wait, username)
+            else:
+                ok = _verify_json(chemins[app], password, username)
+        except (AdminCliError, OSError, sqlite3.Error):
+            ok = False
+        if not ok:
+            return secrets.token_hex(12)
+    return next(iter(marqueurs))
+
+
 def _run_reset(args):
     if args.generate == args.password_stdin:
         raise AdminCliError("Choisir exactement --generate ou --password-stdin.")
@@ -1123,6 +1454,12 @@ def _run_reset(args):
                 f"{data_path / AUTH_FILENAME} : compte administrateur introuvable."
             )
 
+    username = getattr(args, "username", None)
+    if username is not None:
+        username = str(username).strip()
+        probleme = username_error(username)
+        if probleme:
+            raise AdminCliError(probleme)
     apps = _parse_apps(args.app)
     root = _root(args.root)
     password = None
@@ -1154,6 +1491,18 @@ def _run_reset(args):
                         "error": "dossier de donnees non fourni (--data-dirs).",
                     }
                 )
+    if args.dry_run:
+        credential_id = ""
+    else:
+        credential_id = _credential_id_partage(
+            root,
+            apps,
+            dirs,
+            args.data_dir,
+            username,
+            password,
+            args.wait,
+        )
     for app in apps:
         if app in sans_dossier:
             continue
@@ -1165,6 +1514,8 @@ def _run_reset(args):
                     args.force_change,
                     args.wait,
                     args.dry_run,
+                    username,
+                    credential_id,
                 )
             else:
                 result = _reset_json(
@@ -1174,7 +1525,39 @@ def _run_reset(args):
                     args.force_change,
                     args.dry_run,
                     dirs.get(app, args.data_dir),
+                    username,
+                    credential_id,
                 )
+            if not args.dry_run:
+                # Relecture immédiate : un écran ne dit « enregistré » que si
+                # le compte écrit accepte vraiment le nouveau mot de passe.
+                try:
+                    if app == "fabinventory":
+                        verifie = _verify_fabinventory(
+                            _fabinventory_path(root), password, args.wait, username
+                        )
+                    else:
+                        verifie = _verify_json(
+                            _auth_path(root, app, dirs.get(app, args.data_dir)),
+                            password,
+                            username,
+                        )
+                    verif_erreur = ""
+                except (AdminCliError, OSError, sqlite3.Error) as exc:
+                    verifie = False
+                    verif_erreur = str(exc)
+                result["verified"] = bool(verifie)
+                if not verifie:
+                    errors.append(
+                        {
+                            "app": app,
+                            "error": verif_erreur
+                            or (
+                                "le fichier a été écrit, mais le compte refuse "
+                                "ensuite le nouveau mot de passe."
+                            ),
+                        }
+                    )
             if not args.dry_run and args.generate and not args.json:
                 result["password"] = password
             elif not args.dry_run and args.show_password:
@@ -1210,6 +1593,8 @@ def main(argv=None):
     try:
         if args.auth_command == "status":
             return _run_status(args)
+        if args.auth_command == "state":
+            return _run_state(args)
         if args.auth_command == "verify":
             return _run_verify(args)
         return _run_reset(args)

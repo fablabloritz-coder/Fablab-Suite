@@ -11,6 +11,8 @@ import os
 import shutil
 import sys
 
+E2E_ADMIN_PASSWORD = "E2e-Local-2026!"
+
 APP = sys.argv[1]
 PORT = int(sys.argv[2])
 DATA_DIR = os.path.abspath(sys.argv[3])
@@ -146,9 +148,47 @@ if APP in ("fabhome", "fabhome_visual"):
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "fabtrack":
+    # Annuaire FabHome simulé localement : depuis FT-8, les choix de personnes
+    # viennent uniquement de l'Annuaire (plus de repli local silencieux).
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class _AnnuaireE2E(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.split("?", 1)[0] != "/api/annuaire/humains":
+                self.send_response(404)
+                self.end_headers()
+                return
+            corps = json.dumps({
+                "humains": [{
+                    "id": "h-e2e-1",
+                    "nom": "E2E Préparateur",
+                    "prenom": "",
+                    "type_code": "preparateur",
+                    "type_libelle": "Préparateur",
+                    "statut": "actif",
+                }]
+            }, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *args):
+            return None
+
+    annuaire = ThreadingHTTPServer(("127.0.0.1", 0), _AnnuaireE2E)
+    threading.Thread(target=annuaire.serve_forever, daemon=True).start()
+    os.environ["FABHOME_URL"] = f"http://127.0.0.1:{annuaire.server_address[1]}"
+    os.environ["PRETGO_API_TOKEN"] = "e2e-annuaire-token"
+
     import models
 
     models.DATA_DIR = DATA_DIR
@@ -175,23 +215,110 @@ elif APP == "fabtrack":
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "pretgo":
+    # Annuaire FabHome simulé : la liste rouge et les emprunteurs suivent
+    # désormais les fiches de l'Annuaire (PT-2/PT-5).
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class _AnnuairePretgoE2E(BaseHTTPRequestHandler):
+        def do_GET(self):
+            chemin = self.path.split("?", 1)[0]
+            if chemin == "/api/annuaire/humains":
+                corps_json = {
+                    "humains": [{
+                        "id": "h-0042",
+                        "nom": "Prêt",
+                        "prenom": "E2E",
+                        "type_code": "enseignant",
+                        "type_libelle": "Enseignant",
+                        "statut": "actif",
+                    }]
+                }
+            elif chemin == "/api/annuaire/champs-lies":
+                corps_json = {
+                    "version": 1,
+                    "champs": [
+                        {
+                            "cle": "pretgo.liste_rouge.personne",
+                            "app": "pretgo",
+                            "libelle": "Personne de la liste rouge",
+                            "description": "",
+                            "source": {"mode": "tout", "valeurs": []},
+                            "choix_multiple": False,
+                            "texte_libre": False,
+                            "modifiable": True,
+                        },
+                        {
+                            "cle": "pretgo.emprunteur",
+                            "app": "pretgo",
+                            "libelle": "Emprunteur",
+                            "description": "",
+                            "source": {"mode": "tout", "valeurs": []},
+                            "choix_multiple": False,
+                            "texte_libre": False,
+                            "modifiable": True,
+                        },
+                    ],
+                }
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            corps = json.dumps(
+                corps_json, ensure_ascii=False
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *args):
+            return None
+
+    annuaire = ThreadingHTTPServer(("127.0.0.1", 0), _AnnuairePretgoE2E)
+    threading.Thread(target=annuaire.serve_forever, daemon=True).start()
+    os.environ[
+        "FABHOME_URL"
+    ] = f"http://127.0.0.1:{annuaire.server_address[1]}"
+    os.environ["PRETGO_API_TOKEN"] = "e2e-pretgo-token"
+
     import database
 
     database.DATA_DIR = DATA_DIR
     database.DATABASE_PATH = os.path.join(DATA_DIR, "gestion_prets.db")
     import app as app_module
 
-    # Une personne suffit pour le parcours de création de prêt.
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
+
+    # Une personne liée à la fiche Annuaire suffit pour le parcours de prêt.
     conn = database.get_db()
     try:
-        conn.execute(
-            "INSERT INTO personnes (nom, prenom, categorie) "
-            "VALUES (?, ?, ?)",
-            ("E2E", "Prêt", "enseignant"),
-        )
+        colonnes = {
+            ligne[1]
+            for ligne in conn.execute("PRAGMA table_info(personnes)")
+        }
+        if "annuaire_id" in colonnes:
+            conn.execute(
+                "INSERT INTO personnes "
+                "(nom, prenom, categorie, annuaire_id, annuaire_nom) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("E2E", "Prêt", "enseignant", "h-0042", "E2E Prêt"),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO personnes (nom, prenom, categorie) "
+                "VALUES (?, ?, ?)",
+                ("E2E", "Prêt", "enseignant"),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -226,6 +353,9 @@ elif APP == "fabboard":
 
     import app as app_module
 
+    from fabsuite_core.auth import AdminAuth
+
+    AdminAuth(app_module.DATA_DIR).reset_password(E2E_ADMIN_PASSWORD)
     _run(app_module)
 
 elif APP == "fabinventory":
@@ -238,8 +368,18 @@ elif APP == "fabinventory":
 
     # Un master inventorie minimal alimente la selection « logiciels deja
     # analyses » et la liste de preparation du parcours metier.
+    from werkzeug.security import generate_password_hash
+
     with app_module.app.app_context():
         db = app_module.get_db()
+        # Compte de secours local de test : la production n'en crée plus par
+        # défaut (Keycloak est la voie normale, le local reste un secours).
+        db.execute(
+            "INSERT OR IGNORE INTO admin_users "
+            "(username, password_hash, role, is_active) "
+            "VALUES ('admin', ?, 'admin', 1)",
+            (generate_password_hash(E2E_ADMIN_PASSWORD),),
+        )
         master_id = db.execute(
             "INSERT INTO masters (pc_name, pc_name_key, workflow_type) "
             "VALUES ('E2E-SOURCE', 'e2e-source', 'inventory')"

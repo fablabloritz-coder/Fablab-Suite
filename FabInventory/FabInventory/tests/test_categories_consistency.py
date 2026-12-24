@@ -15,7 +15,7 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
-from tests.support import reset_temp_db  # noqa: E402
+from tests.support import login_admin, reset_temp_db  # noqa: E402
 from app import (  # noqa: E402
     _software_masters_count,
     _upsert_snapshot_software_index,
@@ -64,6 +64,7 @@ class CategoryConsistencyTests(unittest.TestCase):
             ).lastrowid
             _upsert_snapshot_software_index(db, new_id, self.master_id, new_software)
             db.commit()
+        login_admin(self.client)
 
     def test_master_affiche_la_categorie_de_l_index(self):
         html = self.client.get(f"/master/{self.master_id}").get_data(as_text=True)

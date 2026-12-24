@@ -74,7 +74,11 @@ window.eel = new Proxy({}, {
         return Promise.resolve(window.__eelSave || {});
       }
       if (nom === "suite_admin_state") {
-        return Promise.resolve(window.__eelSuiteAdminState || { connected: true, sso: false });
+        return Promise.resolve(window.__eelSuiteAdminState || {
+          connected: true, sso: false, channel: "stable", channel_label: "stable",
+          unified: true, different: false, username: "admin",
+          apps: [], accounts_ok: true, accounts_error: ""
+        });
       }
       if (nom === "suite_admin_reset") {
         return Promise.resolve(window.__eelSuiteAdminReset || {});

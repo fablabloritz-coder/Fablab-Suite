@@ -28,11 +28,46 @@
                         </div>
                         
                         <div class="mb-3">
-                            <label for="param-theme" class="form-label">Thème</label>
+                            <label for="param-style" class="form-label">Style du tableau de bord</label>
+                            <select class="form-select" id="param-style">
+                                <option value="pundus">Pundus (dessiné, par défaut)</option>
+                                <option value="classique">Classique (stable, secours)</option>
+                            </select>
+                            <div class="form-text">
+                                S'applique à tout le tableau de bord, sur tous les écrans. Le style Classique rend le FabBoard de la stable.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="param-theme" class="form-label">Mode (thème du tableau de bord)</label>
                             <select class="form-select" id="param-theme">
                                 <option value="dark">Sombre</option>
                                 <option value="light">Clair</option>
                             </select>
+                            <div class="form-text">
+                                Pundus possède un thème sombre et un thème clair « papier » ; le style Classique garde son thème clair/sombre actuel.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="param-transition-slides" class="form-label">Transition entre slides (style Pundus)</label>
+                            <select class="form-select" id="param-transition-slides">
+                                <option value="fondu">Fondu enchaîné (par défaut)</option>
+                                <option value="glisse">Glissement</option>
+                                <option value="papier">Papier tourné</option>
+                                <option value="aucune">Aucune</option>
+                            </select>
+                            <div class="form-text">
+                                S'applique au style Pundus ; le style Classique garde son fondu d'origine.
+                            </div>
+                        </div>
+
+                        <div class="mb-3 form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="param-animations-reduites">
+                            <label class="form-check-label" for="param-animations-reduites">Animations réduites (style Pundus)</label>
+                            <div class="form-text">
+                                Fige les animations des widgets Pundus : sablier, cadran et buse restent visibles, sans mouvement. La préférence système « réduire les animations » est toujours respectée.
+                            </div>
                         </div>
 
                         <div class="mb-3">
@@ -69,7 +104,7 @@
                     <hr>
                     <p><strong>Stack :</strong> Flask 3.1, SQLite, Bootstrap 5.3</p>
                     <p><strong>Licence :</strong> MIT © 2026 Fablab Loritz</p>
-                    <p><strong>Projet lié :</strong> <a href="https://github.com/fablabloritz-coder/Fabtrack" target="_blank">Fabtrack</a></p>
+                    <p><strong>Projet lié :</strong> <a href="https://github.com/fablabloritz-coder/Fabtrack" target="_blank">FabTrack</a></p>
                 </div>
             </div>
         </div>
@@ -336,7 +371,7 @@
                     </div>
                 </div>
                 <div class="card-body">
-                    <p class="text-muted mb-2">Configurez les intégrations externes utilisées par les widgets (Fabtrack, météo, APIs HTTP).</p>
+                    <p class="text-muted mb-2">Configurez les intégrations externes utilisées par les widgets (FabTrack, météo, APIs HTTP).</p>
                     <div class="alert alert-secondary py-2 mb-3" role="alert">
                         <i class="bi bi-shield-lock"></i>
                         Les credentials ne sont jamais renvoyés par l'API. En édition, laissez les champs secrets vides pour les conserver.
@@ -382,7 +417,7 @@
                             <li><strong>~10 Slides</strong> de test (1×1)</li>
                             <li><strong>Widgets variés</strong> (horloge, stats, missions...)</li>
                             <li><strong>5 secondes</strong> d'intervalle</li>
-                            <li><strong>Source Fabtrack</strong> auto-configurée</li>
+                            <li><strong>Source FabTrack</strong> auto-configurée</li>
                         </ul>
                     </div>
                     
@@ -419,7 +454,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label for="source-nom" class="form-label">Nom *</label>
-                            <input type="text" class="form-control" id="source-nom" required placeholder="Fabtrack prod">
+                            <input type="text" class="form-control" id="source-nom" required placeholder="FabTrack prod">
                         </div>
 
                         <div class="col-md-6">

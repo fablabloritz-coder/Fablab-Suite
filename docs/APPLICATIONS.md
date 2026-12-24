@@ -16,7 +16,7 @@ Cas d'usage:
 - ouvrir rapidement chaque application
 - superviser les alertes consolidées
 
-## Fabtrack (production et atelier)
+## FabTrack (production et atelier)
 
 Rôle:
 - suivi des machines et disponibilités
@@ -53,8 +53,8 @@ Cas d'usage:
 
 Rôle:
 - afficher les informations de la suite sur écran (dashboard)
-- consommer les données de Fabtrack/PretGo en lecture
-- afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote (widgets masqués par défaut tant que `FABSUITE_PRONOTE_ENABLED` n'est pas activé)
+- consommer les données de FabTrack/PretGo en lecture
+- afficher la tournée du jour et les menus de la semaine en cours via l'API PretGo, sans connexion Pronote (widgets masqués par défaut tant que `FABSUITE_PRONOTE_ENABLED` n'est pas activé ; le Menu de la semaine demande aussi `FABSUITE_MENU_SEMAINE_ENABLED=1`)
 - présenter des widgets dynamiques et des slides
 
 Pour qui:
@@ -66,12 +66,19 @@ Cas d'usage:
 - afficher missions en cours
 - diffuser informations synthétiques sur écran
 
+Accès:
+- affichage TV **public sans compte**, en lecture seule : `/`, `/ecran/<n>`, `/api/display/config` (réglages d'affichage limités), `/api/display/slides` et lectures des widgets ; aucun nom, e-mail, jeton ni erreur serveur dans ces réponses
+- paramètres et API de configuration **réservés au compte admin de la suite** (local admin, session partagée admin ou Keycloak admin) : slides, widgets, layouts, réglages, rotation, couleurs, médias, sources, cache, menu de la semaine ; sans session une page renvoie vers `/admin/login` et une API répond `401` JSON, un rôle non admin reçoit `403`
+
 ## FabInventory (inventaire IT)
 
 Rôle:
 - centraliser les inventaires logiciels des masters
 - suivre les versions, licences, absences et l'évolution du parc
 - produire les rapports et exports d'audit
+- outil interne réservé aux administrateurs : toutes les pages et API exigent
+  une session admin (hors `/admin/login`, parcours OIDC et fichiers statiques) ;
+  la gestion des professeurs a été retirée, l'Annuaire de FabHome fait foi
 
 Pour qui:
 - équipe informatique du FabLab
@@ -86,13 +93,13 @@ Cas d'usage:
 
 Les cinq applications partagent le même contrat d'administration :
 
-- compte de base `admin` / `1234` ;
-- changement du mot de passe imposé à la première connexion ;
+- connexion par Keycloak (bouton « Se connecter avec FabDesk »), même à la première connexion ; le formulaire local n'est qu'un secours (lien discret, mode secours automatique si le fournisseur ne répond pas, badge « Keycloak non configuré » sinon) ;
+- compte de secours local sans seed `admin` / `1234` : mot de passe réglé par le lanceur ou `suite_admin.py` ; un ancien compte local dont l'empreinte vérifie encore `1234` force le changement à la connexion locale ; `1234` n'est que le mot de passe de départ temporaire du compte partagé Keycloak (changement imposé) quand aucun mot de passe n'est fourni ;
 - un cookie et une clé de signature par application (`fabsuite_<app>_session`, sous-clé HMAC de la clé de base de l'application), donc aucune connexion croisée entre deux ports ; FabHome lit `FABHOME_SECRET`, les autres applications lisent `FLASK_SECRET_KEY` (FabInventory : `SECRET_KEY`) ;
 - pages `/admin/login`, `/admin/logout` et `/admin/password` ;
-- l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres.
+- l'administration ne conditionne que les écrans de configuration : la saisie, la consultation et l'affichage TV restent libres, sauf FabInventory, outil interne dont toutes les pages et API demandent une session admin.
 
-Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, Fabtrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) avec les mêmes identifiants initiaux et un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe.
+Les cinq applications embarquent la copie commune `fabsuite_core/auth.py`. FabHome, FabTrack, PretGo et FabBoard lui confient aussi leur compte administrateur. FabInventory garde ses comptes en base (rôle unique `admin` depuis la version 2.20.0, migration 18) sans seed automatique et avec un contrôle de rôle fail-closed : un rôle absent ou inconnu n'ouvre jamais l'administration ; depuis la version 2.19.0, il lui emprunte la **politique de session** (`init_session_policy` : inactivité 1440 minutes, verrou des réglages 30 minutes), pas son stockage de mot de passe. **Son compte admin local est le compte admin partagé de la suite** (`suite_admin_username`), reconnu administrateur sans fiche Annuaire ; **Keycloak reste la connexion** des personnes. Les deux servent seulement à entrer dans le logiciel et à accéder à ses fonctions : la page `/admin/comptes` explique ce choix, `/admin/comptes/add` refuse de créer un doublon de compte local, et le compte partagé n'est ni réinitialisé ni désactivé depuis cette page. La table `admin_users` et le compte existant sont conservés ; un éventuel compte local historique hors compte partagé reste listé et gérable.
 
 ### Règle de synchronisation de `fabsuite_core`
 
@@ -121,9 +128,11 @@ for app in Fabtrack PretGo FabBoard FabInventory/FabInventory; do
 done
 ```
 
-Au dernier contrôle (2026-12-10), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.0.0` partout.
+Le script `scripts/sync_fabsuite_core.py` automatise ce contrôle et cette recopie depuis la référence `FabHome/fabsuite_core/` : `python3 scripts/sync_fabsuite_core.py` affiche fichier par fichier ce qui serait copié sans rien changer, et `python3 scripts/sync_fabsuite_core.py --apply` applique les mises à jour sûres. Toute divergence inverse (application de `VERSION` strictement plus récente ou fichier en plus) est signalée et conservée, jamais écrasée.
 
-Récupération : supprimer `data/admin_auth.json` dans l'application concernée. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
+Au dernier contrôle (2026-12-22), les cinq copies de `fabsuite_core` sont identiques et `VERSION` vaut `1.1.0` partout.
+
+Récupération : ne pas supprimer `data/admin_auth.json` (cela retire le secours local de l'application). Utiliser `python3 suite_admin.py auth reset --app <application> --generate --yes`, ou régler le compte de secours dans le lanceur. FabInventory n'utilise pas ce fichier : sa commande de réinitialisation est dans son README.
 
 ## Communication inter-apps
 
@@ -139,7 +148,7 @@ Endpoints FabSuite standard:
 ## Ports par défaut
 
 - FabHome: 3001 (container 3000)
-- Fabtrack: 5555
+- FabTrack : 5555
 - PretGo: 5000
 - FabBoard: 5580
 - FabInventory: 5590

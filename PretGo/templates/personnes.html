@@ -2,22 +2,48 @@
 {% block title %}Personnes{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="page-title mb-0">
-        <i class="bi bi-people-fill text-primary"></i> Personnes enregistrées
-    </h1>
-    <div class="d-flex gap-2">
-        {% if pronote_enabled %}
-        <a href="{{ url_for('annuaire.synchronisation') }}" class="btn btn-outline-primary">
-            <i class="bi bi-arrow-repeat"></i> Synchro Pronote
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="page-title mb-1">
+            <i class="bi bi-people-fill text-primary"></i> Personnes enregistrées
+        </h1>
+        <p class="text-muted mb-0">
+            Consultation des personnes déjà en base et de leur rattachement à l'Annuaire.
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('correspondance_annuaire.page_correspondance') }}" class="btn btn-outline-primary">
+            <i class="bi bi-diagram-3"></i> Correspondance Annuaire
         </a>
-        {% endif %}
         <a href="{{ url_for('export.export_page') }}" class="btn btn-outline-info">
             <i class="bi bi-download"></i> Exporter
         </a>
-        <a href="{{ url_for('personnes.ajouter_personne') }}" class="btn btn-primary">
-            <i class="bi bi-plus-lg"></i> Ajouter
+        {% if annuaire_ajouter_url %}
+        <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary">
+            <i class="bi bi-box-arrow-up-right"></i> Ajouter dans l'Annuaire
         </a>
+        {% endif %}
+        <form method="POST" action="{{ url_for('personnes.relancer_rapprochement') }}" class="d-inline"
+              onsubmit="return confirm('Relancer le rapprochement par lot avec l\'Annuaire ? Les liens sûrs seront confirmés, les cas à confirmer resteront en attente.')">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-arrow-repeat"></i> Relancer le rapprochement
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-info d-flex align-items-start mb-4" role="status">
+    <i class="bi bi-info-circle-fill me-2 mt-1" aria-hidden="true"></i>
+    <div>
+        Une nouvelle personne s'ajoute d'abord dans l'Annuaire FabHome
+        {% if annuaire_ajouter_url %}
+        : <a href="{{ annuaire_ajouter_url }}" class="alert-link" target="_blank" rel="noopener">ajouter une fiche dans l'Annuaire</a>.
+        {% else %}
+        . Aucune adresse FabHome n'est configurée pour le moment.
+        {% endif %}
+        Les personnes déjà en base restent avec leur historique de prêts : aucun ajout, aucune modification
+        ni aucune suppression n'est proposé depuis PretGo.
     </div>
 </div>
 
@@ -70,43 +96,35 @@
                         <th data-sort="text">Prénom</th>
                         <th data-sort="text">Catégorie</th>
                         <th data-sort="text">Classe</th>
+                        <th>Annuaire</th>
                         <th data-sort="text">Email</th>
-                        <th class="text-end" style="width: 220px">Actions</th>
+                        <th class="text-end" style="width: 80px">Historique</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for p in personnes %}
                     <tr>
                         <td>
-                            <strong>{{ p.nom }}</strong>
+                            <strong>{{ p.nom_affiche }}</strong>
                             {% if p.liste_rouge %}
                             <span class="badge bg-danger ms-1" title="Cette personne est sur liste rouge">
                                 <i class="bi bi-exclamation-triangle-fill"></i> Liste rouge
                             </span>
                             {% endif %}
                         </td>
-                        <td>{{ p.prenom }}</td>
+                        <td>{{ p.prenom_affiche }}</td>
                         <td><span class="cat-badge" style="{{ p.categorie | style_categorie }}">{{ p.categorie | label_categorie }}</span></td>
                         <td>{{ p.classe or '—' }}</td>
+                        <td class="text-nowrap">
+                            {% set indicateur = indicateurs.get(p.id) %}
+                            {% include '_pastille_rattachement.html' %}
+                        </td>
                         <td>{{ p.email or '—' }}</td>
                         <td class="text-end" style="white-space:nowrap;">
-                            <div class="d-inline-flex align-items-center gap-1 justify-content-end">
-                                <a href="{{ url_for('personnes.historique_personne', personne_id=p.id) }}"
-                                   class="btn btn-sm btn-outline-secondary" title="Historique d'emprunts">
-                                    <i class="bi bi-clock-history"></i>
-                                </a>
-                                <a href="{{ url_for('personnes.modifier_personne', personne_id=p.id) }}"
-                                   class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <form method="POST" action="{{ url_for('personnes.supprimer_personne', personne_id=p.id) }}"
-                                      class="d-inline"
-                                      onsubmit="return confirm('Supprimer ' + {{ (p.prenom ~ ' ' ~ p.nom)|tojson }} + ' ?')">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            </div>
+                            <a href="{{ url_for('personnes.historique_personne', personne_id=p.id) }}"
+                               class="btn btn-sm btn-outline-secondary" title="Historique d'emprunts">
+                                <i class="bi bi-clock-history"></i>
+                            </a>
                         </td>
                     </tr>
                     {% endfor %}
@@ -156,12 +174,17 @@
 <div class="empty-state">
     <i class="bi bi-people"></i>
     <p>Aucune personne enregistrée</p>
-    <div class="d-flex gap-2 justify-content-center">
-        <a href="{{ url_for('personnes.ajouter_personne') }}" class="btn btn-primary">
-            <i class="bi bi-plus-lg"></i> Ajouter une personne
+    <p class="text-muted">
+        Une personne nouvelle s'ajoute d'abord dans l'Annuaire FabHome, puis le rapprochement la relie à PretGo.
+    </p>
+    <div class="d-flex gap-2 justify-content-center flex-wrap">
+        {% if annuaire_ajouter_url %}
+        <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener" class="btn btn-primary">
+            <i class="bi bi-box-arrow-up-right"></i> Ajouter une fiche dans l'Annuaire
         </a>
-        <a href="{{ url_for('personnes.importer_personnes') }}" class="btn btn-outline-primary">
-            <i class="bi bi-file-earmark-arrow-up"></i> Importer un fichier CSV
+        {% endif %}
+        <a href="{{ url_for('correspondance_annuaire.page_correspondance') }}" class="btn btn-outline-primary">
+            <i class="bi bi-diagram-3"></i> Correspondance Annuaire
         </a>
     </div>
 </div>

@@ -48,10 +48,11 @@ il existe déjà.
 faire ensuite. Le message d'erreur parlait encore de « trois options » alors
 qu'il y en a quatre.
 
-**Corrigé.** Le message final donne la prochaine étape : ouvrir FabHome, se
-connecter avec `admin / 1234`, puis choisir son mot de passe. Le message parle
-maintenant de quatre options. Les étapes d'installation sont annoncées une par
-une, avec un pourcentage.
+**Corrigé.** Le message final donne la prochaine étape : ouvrir FabHome et se
+connecter avec son compte Keycloak (ou, si Keycloak n'est pas prêt, le compte de
+secours local réglé dans le lanceur). Le message parle maintenant de quatre
+options. Les étapes d'installation sont annoncées une par une, avec un
+pourcentage.
 
 **Gêne réelle.** Un chargement tardif de l'état du serveur pouvait remettre le
 choix « local seulement » après que l'utilisateur avait cliqué sur « Chiffré
@@ -68,18 +69,18 @@ utiliser au départ, ni ce qu'on attend dans chaque champ. La règle refusait
 `1234` et les mots trop courts, mais acceptait `123456`, `azerty` ou
 `password`.
 
-**Corrigé.** Le formulaire affiche « À la première connexion, le mot de passe de
-départ est 1234 », demande une phrase facile à retenir, et rappelle de taper le
-même mot de passe une seconde fois. Une liste courte de mots de passe trop
-simples est refusée avec la phrase : « Ce mot de passe est trop simple.
-Choisissez une phrase que vous seul connaissez, avec plusieurs mots. » La règle
-est renforcée, pas désactivée.
+**Corrigé.** Le formulaire demande une phrase facile à retenir et de la taper
+une seconde fois. Une liste courte de mots de passe trop simples est refusée
+avec la phrase : « Ce mot de passe est trop simple. Choisissez une phrase que
+vous seul connaissez, avec plusieurs mots. » La règle est renforcée, pas
+désactivée.
 
-**Reste trop gros pour cette mission.** Le tout premier compte n'est pas créé
-dans la fenêtre du centre de contrôle. Il se crée sur la page de première
-connexion de chaque application. Le faire dans le GUI demande un nouveau canal
-SSH pour envoyer le mot de passe et une écriture dans les cinq applications.
-C'est noté ici, pas bâclé.
+**Depuis la décision du 24 décembre 2026**, la première connexion passe par
+Keycloak : le compte partagé `admin` du realm `fabsuite` démarre avec `1234` et
+l'action exigée « Mettre à jour le mot de passe » quand aucun mot de passe
+n'est fourni ; si `ADMIN_PASSWORD` ou le champ du lanceur est renseigné, c'est
+lui qui sert sans changement imposé. Le compte local de secours n'est plus créé
+avec `1234` : il se règle dans le lanceur ou avec `suite_admin.py`.
 
 ## 6. Les cinq adresses
 

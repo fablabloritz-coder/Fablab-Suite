@@ -79,17 +79,18 @@ class BackupStatesJsTest(unittest.TestCase):
                 f"{nom} : etat inattendu pour {identifiant}",
             )
 
-    def assertLuDepuisLeServeur(self, nom, appels=11):
+    def assertLuDepuisLeServeur(self, nom, appels=12):
         """Les trois lignes, la fraicheur, la sante, le disque, la beta, la mise en route.
 
         La carte Sauvegarde relit ses quatre etats ; la connexion declenche en
         plus le journal de sante (`health_report`), puis les lectures des
         cartes de la vue Sante : `maintenance_status` (disque), `beta_status`
         (canal beta), `simple_plan` (mise en route du mode simple),
-        `desktop_shortcut_status` (raccourci du bureau), `suite_admin_state`
-        (compte admin, qui depend du mode SSO) et `entretien_status` (carte
-        Entretien). Le retour sur l'onglet SSH ne relit ni la mise en route ni
-        le raccourci : 8 appels.
+        `desktop_shortcut_status` (raccourci du bureau), `launcher_channel_status`
+        (verification du canal du lanceur), `suite_admin_state` (compte admin,
+        qui depend du mode SSO) et `entretien_status` (carte Entretien). Le
+        retour sur l'onglet SSH ne relit ni la mise en route, ni le raccourci,
+        ni la verification du canal : 8 appels.
         """
         mesures = self.mesures_de(nom)
         self.assertEqual(

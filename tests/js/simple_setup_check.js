@@ -30,6 +30,20 @@ let raccourciActuel = {
   path: "C:\\Users\\fablab\\Desktop\\FabLab Suite.lnk",
 };
 let raccourciCreation = { ok: true, path: raccourciActuel.path };
+let canalActuel = {
+  ok: true,
+  expected_channel: "beta",
+  channel_label: "bêta",
+  shortcut: { needs_repair: false, message: "" },
+  cache: { needs_repair: false, message: "" },
+  helper: { needs_repair: false, message: "" },
+  needs_repair: false,
+  problems: [],
+};
+let reparationCache = {
+  ok: true,
+  message: "Cache du lanceur remis à jour depuis le canal bêta.",
+};
 
 const eel = new Proxy(
   {},
@@ -45,6 +59,15 @@ const eel = new Proxy(
         }
         if (nom === "create_desktop_shortcut") {
           return () => Promise.resolve(raccourciCreation);
+        }
+        if (nom === "launcher_channel_status") {
+          return () => Promise.resolve(canalActuel);
+        }
+        if (nom === "repair_launcher_cache") {
+          return () => Promise.resolve(reparationCache);
+        }
+        if (nom === "repair_launcher_helper") {
+          return () => Promise.resolve({ ok: true, message: "Helper du serveur mis à jour." });
         }
         return () => Promise.resolve({});
       };
@@ -141,6 +164,17 @@ function lignesAdresses() {
   }));
 }
 
+function lignesReadiness() {
+  return [
+    ["readyServiceIco", "readyServiceState"],
+    ["readyAppsIco", "readyAppsState"],
+    ["readyAccountIco", "readyAccountState"],
+  ].map(([ico, etat]) => ({
+    ico: getElement(ico).textContent,
+    etat: getElement(etat).textContent,
+  }));
+}
+
 async function appliquerPlan(plan) {
   planActuel = plan;
   await contexte.refreshSimpleSetup();
@@ -150,6 +184,7 @@ async function appliquerPlan(plan) {
     ssoDisabled: Boolean(getElement("simpleSsoRadio").disabled),
     ssoTexte: getElement("simpleSsoText").textContent,
     choix: etatChoix(),
+    readiness: lignesReadiness(),
   };
 }
 
@@ -192,9 +227,77 @@ async function main() {
     bouton: getElement("simpleShortcutCreate").textContent,
   };
 
+  // Raccourci qui pointe vers un autre canal : le bouton propose de le reparer.
+  contexte.localStorage.removeItem("fabsuite.raccourciPropose");
+  raccourciActuel = {
+    ...raccourciActuel,
+    exists: true,
+    needs_repair: true,
+    message:
+      "Le raccourci du Bureau ne suit pas le canal installé : il ouvre le canal stable au lieu du canal bêta.",
+  };
+  contexte.refreshShortcutProposal();
+  await Promise.resolve();
+  await Promise.resolve();
+  resultat.raccourciAReparer = {
+    visible: !getElement("simpleShortcut").classList.contains("d-none"),
+    texte: getElement("simpleShortcutText").textContent,
+    bouton: getElement("simpleShortcutCreate").textContent,
+  };
+
+  // Verification du canal : raccourci et cache a reparer, helper a jour.
+  canalActuel = {
+    ok: true,
+    expected_channel: "beta",
+    channel_label: "bêta",
+    shortcut: {
+      needs_repair: true,
+      message:
+        "Le raccourci du Bureau ne suit pas le canal installé : il ouvre le canal stable au lieu du canal bêta.",
+    },
+    cache: {
+      needs_repair: true,
+      message: "Le cache du lanceur vient du canal stable au lieu du canal bêta.",
+    },
+    helper: { needs_repair: false, message: "" },
+    needs_repair: true,
+    problems: ["shortcut", "cache"],
+  };
+  await contexte.refreshChannelCheck();
+  resultat.canalVerifie = {
+    visible: !getElement("simpleChannelCheck").classList.contains("d-none"),
+    titre: getElement("simpleChannelCheckTitle").textContent,
+    lignes: texteDe(getElement("simpleChannelCheckList")),
+    boutonRaccourci: !getElement("simpleShortcutRepair").classList.contains("d-none"),
+    boutonCache: !getElement("simpleCacheRepair").classList.contains("d-none"),
+    boutonHelperCache: getElement("simpleHelperRepair").classList.contains("d-none"),
+  };
+
+  // Reparation du cache en un clic : le resultat s'affiche et l'ecart disparait.
+  canalActuel = {
+    ok: true,
+    expected_channel: "beta",
+    channel_label: "bêta",
+    shortcut: { needs_repair: false, message: "" },
+    cache: { needs_repair: false, message: "" },
+    helper: { needs_repair: false, message: "" },
+    needs_repair: false,
+    problems: [],
+  };
+  await contexte.reparerCanalLanceur("cache");
+  resultat.canalRepare = {
+    titre: getElement("simpleChannelCheckTitle").textContent,
+    resultat: getElement("simpleChannelCheckResult").textContent,
+  };
+
   // Poste non Windows : aucune proposition.
   contexte.localStorage.removeItem("fabsuite.raccourciPropose");
-  raccourciActuel = { ...raccourciActuel, available: false };
+  raccourciActuel = {
+    ...raccourciActuel,
+    available: false,
+    needs_repair: false,
+    message: "",
+  };
   contexte.refreshShortcutProposal();
   await Promise.resolve();
   await Promise.resolve();
@@ -203,7 +306,13 @@ async function main() {
   };
 
   // « Plus tard » masque la proposition et la memorise.
-  raccourciActuel = { ...raccourciActuel, available: true, exists: false };
+  raccourciActuel = {
+    ...raccourciActuel,
+    available: true,
+    exists: false,
+    needs_repair: false,
+    message: "",
+  };
   contexte.refreshShortcutProposal();
   await Promise.resolve();
   await Promise.resolve();
@@ -350,6 +459,45 @@ async function main() {
     choix: etatChoix(),
   };
 
+  // Compte unique deja pret : les trois lignes sont cochees, le bouton
+  // n'annonce plus rien a preparer.
+  getElement("simpleExpoDomaine").checked = false;
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = false;
+  getElement("simpleSsoRadio").checked = true;
+  resultat.compteUniquePret = await appliquerPlan({
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "sso",
+    connexion_suggeree: "sso",
+    sso_available: true,
+    keycloak_ready: true,
+    keycloak_etat: "pret",
+    apps_connected: true,
+    first_account_ready: true,
+  });
+
+  // Serveur neuf en compte unique : le bouton unique installe la suite puis
+  // prepare le service de connexion et le premier compte.
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = false;
+  getElement("simpleSsoRadio").checked = true;
+  resultat.compteUniqueASso = await appliquerPlan({
+    ok: true,
+    installed: false,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    connexion_suggeree: "sso",
+    sso_available: false,
+    keycloak_ready: false,
+    keycloak_etat: "arrete",
+    apps_connected: false,
+    first_account_ready: false,
+  });
+
   // Progression : texte, pourcentage, barre et etapes.
   contexte.simple_progress({
     etape: "fichiers",
@@ -385,6 +533,27 @@ async function main() {
     message: getElement("simpleResult").children[1].textContent,
   };
 
+  // Fin reussie avec le premier compte : le mot de passe n'est affiche qu'ici.
+  contexte.simple_done({
+    ok: true,
+    titre: "C'est prêt",
+    message: "La connexion est prête.",
+    action: "",
+    compte: {
+      utilisateur: "admin",
+      mot_de_passe: "Secret42",
+      nouveau: true,
+    },
+  });
+  const blocCompte = getElement("simpleResult").children[2];
+  resultat.compteResultat = {
+    className: getElement("simpleResult").className,
+    utilisateur: blocCompte ? blocCompte.children[0].textContent : "",
+    alerte: blocCompte && blocCompte.children[1] ? blocCompte.children[1].textContent : "",
+    motDePasse: blocCompte && blocCompte.children[2] ? blocCompte.children[2].value : "",
+    bouton: blocCompte && blocCompte.children[3] ? blocCompte.children[3].textContent : "",
+  };
+
   // Fin en echec : une phrase et une action, jamais un code brut.
   contexte.simple_done({
     ok: false,
@@ -409,7 +578,11 @@ async function main() {
     sso_available: false,
   };
   await contexte.refreshSimpleSetup();
+  getElement("simpleExpoLocalOnly").checked = false;
+  getElement("simpleExpoLocal").checked = false;
+  getElement("simpleExpoDomaine").checked = false;
   getElement("simpleExpoHttpsLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
   getElement("simpleAuthLocal").checked = true;
   const promesse = contexte.runSimpleInstallUpdate();
   getElement("confirmOk").declencher("click");
@@ -417,6 +590,180 @@ async function main() {
   await promesse;
   const appel = appels.filter(([nom]) => nom === "simple_install_update").pop();
   resultat.appel = appel ? appel[1] : null;
+
+  // Fin de l'action precedente puis choix de la beta, domaine et rappel cible.
+  contexte.simple_done({ ok: true, titre: "C'est prêt", message: "ok", action: "" });
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "domaine",
+    connexion: "local",
+    sso_available: false,
+    canal: "stable",
+    active: "stable",
+    domaine: "mawheart.fr",
+    channels: {
+      stable: { installed: true, active: true, version: "1.45.5", commit: "aaa1111", date: "2026-12-01" },
+      beta: { installed: true, active: false, version: "1.55.1", commit: "bbb2222", date: "2026-12-20" },
+    },
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  ["simpleExpoLocalOnly", "simpleExpoLocal", "simpleExpoHttpsLocal"].forEach(id => {
+    getElement(id).checked = false;
+  });
+  getElement("simpleExpoDomaine").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "beta.mawheart.fr";
+  contexte.renderSimpleSetup();
+  resultat.canalBeta = {
+    choix: contexte.simpleChoixCanal(),
+    rappel: texteDe(getElement("simpleTargetReminder")),
+    bouton: etatBouton(),
+    apercu: texteDe(getElement("simpleDomaineApercu")),
+    basculeVisible: !getElement("simpleSwitch").classList.contains("d-none"),
+    basculeBouton: getElement("simpleSwitchButton").textContent,
+  };
+
+  // Le clic sur Appliquer en beta envoie le canal et le domaine.
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    canal: "beta",
+    active: "stable",
+    domaine: "",
+    channels: {
+      stable: { installed: true, active: true },
+      beta: { installed: true, active: false },
+    },
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  ["simpleExpoLocalOnly", "simpleExpoLocal", "simpleExpoHttpsLocal"].forEach(id => {
+    getElement(id).checked = false;
+  });
+  getElement("simpleExpoDomaine").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "beta.mawheart.fr";
+  const promesseBeta = contexte.runSimpleInstallUpdate();
+  getElement("confirmOk").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesseBeta;
+  const appelBeta = appels.filter(([nom]) => nom === "simple_install_update").pop();
+  resultat.appelBeta = appelBeta ? appelBeta[1] : null;
+  contexte.simple_done({ ok: true, titre: "C'est prêt", message: "ok", action: "" });
+
+  // Bascule vers la beta : confirmation puis appel simple_switch("beta").
+  planActuel.active = "stable";
+  planActuel.canal = "beta";
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  contexte.renderSimpleSetup();
+  const promesseBascule = contexte.runSimpleSwitch();
+  getElement("confirmOk").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesseBascule;
+  const appelBascule = appels.filter(([nom]) => nom === "simple_switch").pop();
+  resultat.bascule = {
+    appel: appelBascule ? appelBascule[1] : null,
+    visible: !getElement("simpleSwitch").classList.contains("d-none"),
+    bouton: getElement("simpleSwitchButton").textContent,
+  };
+
+  // Parcours local de la beta : ni domaine, ni DNS, ni NPM. Le champ domaine
+  // et l'apercu beta.mawheart.fr restent disponibles quand on choisit domaine.
+  contexte.simple_done({ ok: true, titre: "C'est prêt", message: "ok", action: "" });
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "local",
+    connexion: "local",
+    canal: "beta",
+    active: "beta",
+    domaine: "",
+    channels: {
+      stable: { installed: true, active: false },
+      beta: { installed: true, active: true },
+    },
+    addresses: [
+      { nom: "FabHome", url: "http://192.168.1.50:3101", note: "" },
+      { nom: "Fabtrack", url: "http://192.168.1.50:5655", note: "" },
+      { nom: "PretGo", url: "http://192.168.1.50:5100", note: "" },
+      { nom: "FabBoard", url: "http://192.168.1.50:5680", note: "" },
+      { nom: "FabInventory", url: "http://192.168.1.50:5690", note: "" },
+    ],
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "";
+  // En local, le bloc domaine est masque et les adresses sont en http local.
+  ["simpleExpoLocalOnly", "simpleExpoLocal", "simpleExpoHttpsLocal", "simpleExpoDomaine"].forEach(id => {
+    getElement(id).checked = false;
+  });
+  getElement("simpleExpoLocal").checked = true;
+  contexte.renderSimpleSetup();
+  contexte.renderSimpleAddresses();
+  const localBeta = {
+    exposition: contexte.simpleChoixExposition(),
+    connexion: contexte.simpleChoixConnexion(),
+    domaineVisible: !getElement("simpleDomaineBloc").classList.contains("d-none"),
+    domaine: getElement("simpleDomaine").value,
+    rappel: texteDe(getElement("simpleTargetReminder")),
+    bouton: etatBouton(),
+    adresses: lignesAdresses().map(ligne => ligne.url),
+    apercuDomaine: "",
+  };
+  // En choisissant « Nom de domaine », le champ et l'apercu beta restent la.
+  getElement("simpleExpoLocal").checked = false;
+  getElement("simpleExpoDomaine").checked = true;
+  getElement("simpleDomaine").value = "beta.mawheart.fr";
+  contexte.renderSimpleSetup();
+  localBeta.apercuDomaine = texteDe(getElement("simpleDomaineApercu"));
+  resultat.localBeta = localBeta;
+
+  // Clic sur Appliquer en local beta : aucun domaine transmis.
+  planActuel = {
+    ok: true,
+    installed: true,
+    update_available: false,
+    exposition: "domaine",
+    connexion: "local",
+    canal: "beta",
+    active: "beta",
+    domaine: "beta.mawheart.fr",
+    channels: {
+      stable: { installed: true, active: false },
+      beta: { installed: true, active: true },
+    },
+  };
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  getElement("simpleExpoDomaine").checked = false;
+  getElement("simpleExpoLocal").checked = true;
+  getElement("simpleAuthLocal").checked = true;
+  getElement("simpleSsoRadio").checked = false;
+  getElement("simpleDomaine").value = "";
+  contexte.renderSimpleSetup();
+  const promesseLocal = contexte.runSimpleInstallUpdate();
+  getElement("confirmOk").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesseLocal;
+  const appelLocal = appels.filter(([nom]) => nom === "simple_install_update").pop();
+  resultat.appelLocalBeta = appelLocal ? appelLocal[1] : null;
 
   console.log(JSON.stringify(resultat));
 }

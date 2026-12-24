@@ -7,9 +7,14 @@ dossier de données temporaire, puis vérifie :
 
 1. les pages publiques (parcours anonyme) ;
 2. le refus d'une action d'administration sans session ;
-3. la connexion `admin` / `1234` ;
-4. le changement de mot de passe imposé à la première connexion ;
+3. la connexion par le secours local dans une application sans Keycloak
+   configuré (badge « Keycloak non configuré » et formulaire local de test) ;
+4. le changement volontaire du mot de passe depuis la page prévue ;
 5. l'accès à l'espace d'administration avec le nouveau mot de passe.
+
+Le banc n'a pas de Keycloak : chaque application démarre avec l'OIDC activé
+mais sans configuration complète, donc en état `local`, et un compte de secours
+de test est créé dans son dossier temporaire uniquement.
 
 Pour FabHome, le scénario bascule l'accueil entre la grille et le launchpad
 via les réglages, puis vérifie le rafraîchissement des statuts : succès du

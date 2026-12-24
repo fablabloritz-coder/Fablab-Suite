@@ -31,7 +31,8 @@
 <h5 class="mb-1">FabInventory — Demandes d'installation logiciels</h5>
 <p class="text-muted small mb-2">
   Cette page exporte uniquement les demandes d'installation, pas l'inventaire
-  ni le catalogue.
+  ni le catalogue. Les noms et emails de professeurs proviennent de l'historique
+  en lecture seule ; l'Annuaire de FabHome fait foi pour les personnes.
 </p>
 <p class="text-muted small mb-3">
   Statut : <strong>{{ filtre_statut or 'Tous' }}</strong> &mdash;
@@ -44,7 +45,7 @@
   <thead>
     <tr>
       <th>#</th>
-      <th>Professeur</th>
+      <th>Professeur (historique)</th>
       <th>Logiciel</th>
       <th>Catégorie</th>
       <th>Version</th>
@@ -57,7 +58,7 @@
     {% for d in demandes %}
     <tr>
       <td>{{ d.id }}</td>
-      <td>{{ d.prof_nom }}<br><small class="text-muted">{{ d.prof_email }}</small></td>
+      <td>{{ d.prof_nom }}{% if d.prof_nom_annuaire %}<br><small>Annuaire : {{ d.prof_nom_annuaire }}</small>{% endif %}<br><small class="text-muted">{{ d.prof_email }}</small></td>
       <td class="fw-semibold">{{ d.logiciel_nom }}</td>
       <td>{{ d.logiciel_categorie or '—' }}</td>
       <td>{{ d.numero_version or '—' }}</td>

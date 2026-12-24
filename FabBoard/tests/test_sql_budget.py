@@ -57,6 +57,10 @@ class SqlQueryBudgetTests(unittest.TestCase):
             app_module.app.config['TESTING'] = True
             app_module._db_initialized = True
             cls.client = app_module.app.test_client()
+        with cls.client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
 
         cls._ajouter_slides(8)
 

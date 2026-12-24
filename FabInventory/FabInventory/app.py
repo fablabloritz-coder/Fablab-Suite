@@ -36,9 +36,10 @@ from pdf_export import (
     build_master_checklist_pdf,
     build_parc_checklist_pdf,
 )
+from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.23.5"
+APP_VERSION = "2.25.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -272,11 +273,12 @@ def _complete_shared_admin_session():
         epoch = _auth_epoch(get_db())
         if session.get("auth_epoch") != epoch:
             session["auth_epoch"] = epoch
-        # Le compte admin FabInventory encore sur le mot de passe par défaut
-        # impose le changement, même quand la session vient d'une autre
-        # application : changer d'application ne contourne pas la règle.
-        if _admin_password_is_default(get_db()) and not session.get(
-            "force_password_change"
+        # Le compte admin FabInventory encore sur 1234 impose le changement,
+        # même quand la session vient d'une autre application ou que le SSO
+        # est activé : changer d'application ne contourne pas la règle.
+        if (
+            _admin_password_is_default(get_db())
+            and not session.get("force_password_change")
         ):
             session["force_password_change"] = True
     return None
@@ -289,10 +291,6 @@ def _complete_shared_admin_session():
 CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _CSRF_EXEMPT_ENDPOINTS = {
     "static",
-    "healthz",
-    "api_compare",
-    "api_prof_creer_demande",
-    "api_prof_annuler_demande",
 }
 
 def _csrf_value():
@@ -326,6 +324,35 @@ def _protect_csrf():
     if request.path.startswith("/api/"):
         return jsonify({"error": "Jeton CSRF manquant ou invalide"}), 403
     return render_template("csrf_error.html"), 403
+
+
+def _jeton_soumission():
+    """Jeton unique genere pour chaque formulaire d'ecriture."""
+    return secrets.token_urlsafe(24)
+
+
+def _consommer_jeton_soumission(db):
+    """Consomme un jeton de formulaire une seule fois (anti double soumission).
+
+    Le jeton est stocke dans ``app_meta`` : un second envoi identique (double
+    clic, bouton Precedent puis renvoi, rechargement) est refuse sans ecrire.
+    Sans jeton (anciens clients ou tests), le controle reste compatible.
+    """
+    jeton = (request.form.get("_submission_token") or "").strip()
+    if not jeton:
+        return True
+    maintenant = int(time.time())
+    db.execute(
+        "DELETE FROM app_meta WHERE key LIKE 'form_token:%' "
+        "AND CAST(value AS INTEGER) < ?",
+        (maintenant - 86400,),
+    )
+    curseur = db.execute(
+        "INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)",
+        (f"form_token:{jeton}", str(maintenant)),
+    )
+    db.commit()
+    return (curseur.rowcount or 0) == 1
 
 
 _COMPRESSIBLE_TYPES = ("text/", "application/json", "application/javascript", "image/svg+xml")
@@ -489,20 +516,12 @@ def close_db(exception):
     if db: db.close()
 
 
-# Compte admin cree au premier demarrage, sur le modele de PretGo : mot de passe
-# par defaut faible et changement impose a la premiere connexion. ADMIN_PASSWORD
-# permet de fournir directement un mot de passe initial ; dans ce cas aucun
-# changement n'est impose.
+# Identifiant historique du compte de secours. Aucun compte n'est cree au
+# premier demarrage : le compte de secours est configure depuis le lanceur
+# (suite_admin.py) ou repris d'une base existante. 1234 n'est plus qu'un mot de
+# passe de depart Keycloak, jamais un mot de passe local par defaut.
 DEFAULT_ADMIN_USERNAME = "admin"
-DEFAULT_ADMIN_PASSWORD = "1234"
-
-
-def _admin_initial_credentials():
-    """Mot de passe initial et drapeau `admin_password_is_default` associe."""
-    password = (os.environ.get("ADMIN_PASSWORD") or "").strip()
-    if password:
-        return password, "0"
-    return DEFAULT_ADMIN_PASSWORD, "1"
+DEFAULT_ADMIN_PASSWORD = "1234"  # empreinte historique detectee puis changee
 
 
 # Version du schema, portee par la table `schema_version`. Chaque etape de
@@ -1370,26 +1389,8 @@ def _seed_initial_data(db):
         "SELECT value FROM app_meta WHERE key = 'initial_seed'"
     ).fetchone()
     if not seed_done:
-        existing_admin = db.execute(
-            "SELECT id FROM admin_users WHERE username = ?",
-            (DEFAULT_ADMIN_USERNAME,),
-        ).fetchone()
-        if not existing_admin:
-            # Modele PretGo : sans ADMIN_PASSWORD, le compte est admin / 1234 et
-            # la premiere connexion impose de choisir un autre mot de passe.
-            # Avec ADMIN_PASSWORD, le mot de passe initial est celui fourni et
-            # aucun changement n'est impose.
-            admin_password, is_default = _admin_initial_credentials()
-            db.execute(
-                "INSERT INTO admin_users (username, password_hash) VALUES (?, ?)",
-                (DEFAULT_ADMIN_USERNAME, generate_password_hash(admin_password))
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO app_meta (key, value) "
-                "VALUES ('admin_password_is_default', ?)",
-                (is_default,),
-            )
-
+        # Aucun compte admin n'est cree ici : sur une installation neuve, le
+        # compte de secours est regle par le lanceur / suite_admin.py.
         pack_base = [
             ("VLC media player", "Multimédia", "Lecteur multimédia universel", 1),
             ("7-Zip", "Utilitaires", "Archiveur de fichiers gratuit", 1),
@@ -1403,30 +1404,6 @@ def _seed_initial_data(db):
         db.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('initial_seed', '1')"
         )
-    else:
-        # Base creee avant ce mecanisme (drapeau absent) : on applique une seule
-        # fois le compte par defaut admin / 1234 avec changement impose, comme
-        # PretGo. ADMIN_PASSWORD reste prioritaire. Une base deja passee par ce
-        # mecanisme garde son mot de passe.
-        has_flag = db.execute(
-            "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
-        ).fetchone()
-        if not has_flag:
-            existing_admin = db.execute(
-                "SELECT id FROM admin_users WHERE username = ?",
-                (DEFAULT_ADMIN_USERNAME,),
-            ).fetchone()
-            if existing_admin:
-                admin_password, is_default = _admin_initial_credentials()
-                db.execute(
-                    "UPDATE admin_users SET password_hash = ? WHERE id = ?",
-                    (generate_password_hash(admin_password), existing_admin["id"]),
-                )
-                db.execute(
-                    "INSERT OR REPLACE INTO app_meta (key, value) "
-                    "VALUES ('admin_password_is_default', ?)",
-                    (is_default,),
-                )
 
 
 
@@ -1563,12 +1540,43 @@ def _get_admin_user():
     return session.get('admin_username', 'admin')
 
 
+def _suite_admin_username(db):
+    """Identifiant du compte de secours commun, réglé par le lanceur."""
+    try:
+        row = db.execute(
+            "SELECT value FROM app_meta WHERE key = 'suite_admin_username'"
+        ).fetchone()
+    except sqlite3.Error:
+        row = None
+    nom = str(row["value"] or "").strip() if row else ""
+    return nom or DEFAULT_ADMIN_USERNAME
+
+
+def _effacer_marqueur_suite(db):
+    """Un changement local fait diverger le compte des autres applications."""
+    try:
+        db.execute("DELETE FROM app_meta WHERE key = 'suite_credential_id'")
+    except sqlite3.Error:
+        pass
+
+
 def _admin_password_is_default(db):
-    """Vrai tant que le compte admin garde le mot de passe par defaut."""
+    """Vrai si le compte historique porte encore le mot de passe 1234.
+
+    Le drapeau `admin_password_is_default` n'est plus lu ni ecrit : une base
+    existante qui gardait admin / 1234 est detectee par son empreinte et le
+    changement reste impose a la connexion locale.
+    """
     row = db.execute(
-        "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
+        "SELECT password_hash FROM admin_users WHERE username = ?",
+        (_suite_admin_username(db),),
     ).fetchone()
-    return bool(row and row["value"] == "1")
+    if not row:
+        return False
+    try:
+        return bool(check_password_hash(row["password_hash"], DEFAULT_ADMIN_PASSWORD))
+    except (TypeError, ValueError):
+        return False
 
 
 def _auth_epoch(db):
@@ -1624,6 +1632,7 @@ def _inject_role():
         "admin_initials": initiales,
         "csrf_token": _csrf_value,
         "csrf_script": CSRF_SCRIPT,
+        "jeton_soumission": _jeton_soumission,
     }
 
 
@@ -1781,16 +1790,26 @@ def _audit_filter_args(args):
     }
 
 
-# ─── PROTECTION DES ÉCRITURES ────────────────────────────────────────────────
-# Toute ecriture exige une session admin ; les lectures restent publiques.
-# Le portail professeur (token dedie) et la comparaison (POST en lecture seule)
-# gardent leur acces propre.
-_PUBLIC_WRITE_ENDPOINTS = {
+# ─── ACCÈS ADMINISTRATEUR UNIQUE ─────────────────────────────────────────────
+# FabInventory est un outil interne : toutes les pages et API exigent une
+# session administrateur (compte local, compte de la suite ou profil admin
+# Keycloak). Seuls la page de connexion, le parcours OIDC de connexion et
+# les fichiers statiques restent accessibles sans session.
+_ADMIN_ONLY_EXEMPT_ENDPOINTS = {
+    "static",
     "admin_login",
-    "api_compare",
-    "api_prof_creer_demande",
-    "api_prof_annuler_demande",
+    "oidc_sso.login",
+    "oidc_sso.callback",
 }
+
+
+def _admin_only_exempt(endpoint):
+    """Vrai pour la connexion et les fichiers statiques uniquement."""
+    if not endpoint:
+        return True
+    if endpoint in _ADMIN_ONLY_EXEMPT_ENDPOINTS:
+        return True
+    return endpoint == "static" or endpoint.endswith(".static")
 
 
 @app.before_request
@@ -1805,6 +1824,32 @@ def _revoke_stale_admin_session():
     if session_epoch != _auth_epoch(get_db()):
         session.clear()
     return None
+
+
+@app.before_request
+def _require_admin_for_all():
+    """Ferme chaque page et chaque API sans session administrateur."""
+    if _admin_only_exempt(request.endpoint):
+        return None
+    if not session.get("admin_logged_in"):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Authentification admin requise"}), 401
+        if request.path == "/admin/password":
+            return redirect(url_for("admin_login", next=url_for("admin_password")))
+        if request.path == "/admin/unlock":
+            return redirect(url_for("admin_login", next=url_for("admin_settings")))
+        return redirect(url_for("admin_login"))
+    if _current_role() != ROLE_ADMIN:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Action réservée aux administrateurs"}), 403
+        abort(403)
+    return None
+
+
+# ─── PROTECTION DES ÉCRITURES ────────────────────────────────────────────────
+# Les écritures gardent leur garde propre (401 JSON ou redirection) pour
+# rester défendues même si une route future oubliait la garde globale.
+_PUBLIC_WRITE_ENDPOINTS = {"admin_login"}
 
 
 @app.before_request
@@ -1967,23 +2012,6 @@ STATUT_BADGE = {
     'Installé': 'success',
     'Refusé': 'danger',
 }
-
-
-def _logiciel_full(db, logiciel_id):
-    """Retourne logiciel + ses versions + plugins + guide."""
-    log = db.execute("SELECT * FROM logiciels WHERE id = ?", (logiciel_id,)).fetchone()
-    if not log:
-        return None
-    versions = db.execute(
-        "SELECT * FROM logiciel_versions WHERE logiciel_id = ? ORDER BY id DESC", (logiciel_id,)
-    ).fetchall()
-    plugins = db.execute(
-        "SELECT * FROM logiciel_plugins WHERE logiciel_id = ? ORDER BY nom", (logiciel_id,)
-    ).fetchall()
-    guide = db.execute(
-        "SELECT * FROM logiciel_guides WHERE logiciel_id = ?", (logiciel_id,)
-    ).fetchone()
-    return dict(log), [dict(v) for v in versions], [dict(p) for p in plugins], dict(guide) if guide else None
 
 
 def _demande_detail(db, demande_id):
@@ -2245,7 +2273,32 @@ def admin_login():
         if request.args.get("session") == "expired"
         else None
     )
+    sso_url = None
+    try:
+        sso_url = url_for("oidc_sso.login", next=next_url or "/")
+    except Exception:
+        sso_url = None
+    etat_sso = sso_mode.etat_actuel()
+    if sso_url and etat_sso == sso_mode.STATE_SSO:
+        auth_mode = "sso"
+        local_visible = (
+            request.args.get("secours") == "1"
+            or request.values.get("secours") == "1"
+            or request.method == "POST"
+        )
+    elif sso_url and etat_sso == sso_mode.STATE_SECOURS:
+        auth_mode = "secours"
+        local_visible = True
+    else:
+        auth_mode = "local"
+        local_visible = True
     if request.method == "POST":
+        if (
+            etat_sso == sso_mode.STATE_SSO
+            and not sso_mode.connexion_locale_autorisee()
+            and sso_url
+        ):
+            return redirect(sso_url)
         client_ip = _client_ip()
         retry_after = _login_retry_after(client_ip)
         if retry_after:
@@ -2254,6 +2307,7 @@ def admin_login():
         password = request.form.get("password") or ""
         db = get_db()
         user = db.execute("SELECT * FROM admin_users WHERE username = ?", (username,)).fetchone()
+        suite_username = _suite_admin_username(db)
         # Un compte desactive est refuse comme un mauvais mot de passe :
         # l'ecran de connexion ne revele pas l'existence du compte.
         if (
@@ -2282,7 +2336,7 @@ def admin_login():
             # Le compte administrateur historique ouvre aussi les quatre
             # autres applications : c'est le compte admin commun de la suite.
             # Un autre administrateur FabInventory reste local.
-            if username == DEFAULT_ADMIN_USERNAME:
+            if username == suite_username:
                 mark_shared_session(
                     "fabinventory", session['auth_epoch'], username=username
                 )
@@ -2290,7 +2344,7 @@ def admin_login():
             # passage par Parametres avant tout autre ecran (modele PretGo).
             if (
                 role == ROLE_ADMIN
-                and username == DEFAULT_ADMIN_USERNAME
+                and username == suite_username
                 and _admin_password_is_default(db)
             ):
                 session['force_password_change'] = True
@@ -2304,8 +2358,26 @@ def admin_login():
         if retry_after:
             return _login_rate_limit_response(retry_after)
         error = "Identifiants incorrects."
+    db = get_db()
+    # Tout compte administrateur actif peut ouvrir le secours local (compte
+    # partagé ou compte historique renommé) : ne jamais afficher « aucun
+    # compte » alors qu'un compte admin permet de se connecter.
+    local_configured = bool(
+        db.execute(
+            "SELECT id FROM admin_users "
+            "WHERE is_active = 1 AND role = 'admin' LIMIT 1"
+        ).fetchone()
+    )
     return render_template(
-        "admin/login.html", error=error, notice=notice, next_url=next_url or ""
+        "admin/login.html",
+        error=error,
+        notice=notice,
+        next_url=next_url or "",
+        auth_mode=auth_mode,
+        local_visible=local_visible,
+        local_configured=local_configured,
+        sso_url=sso_url,
+        secours_url=url_for("admin_login", next=next_url or "", secours=1),
     )
 
 
@@ -2365,17 +2437,18 @@ def admin_dashboard():
         LIMIT 8
     """).fetchall()
 
-    recentes = db.execute("""
-        SELECT d.id, d.statut, d.date_demande, pt.nom AS prof_nom, l.nom AS logiciel_nom
+    recentes = [dict(r) for r in db.execute("""
+        SELECT d.id, d.statut, d.date_demande, pt.nom AS prof_nom,
+               pt.email AS prof_email, l.nom AS logiciel_nom
         FROM demandes d
         JOIN prof_tokens pt ON pt.id = d.prof_token_id
         JOIN logiciels l ON l.id = d.logiciel_id
         ORDER BY d.date_demande DESC
         LIMIT 8
-    """).fetchall()
+    """).fetchall()]
+    _ajouter_noms_annuaire_demandes(recentes)
 
     nb_logiciels = db.execute("SELECT COUNT(*) AS c FROM logiciels WHERE actif = 1").fetchone()['c']
-    nb_profs = db.execute("SELECT COUNT(*) AS c FROM prof_tokens WHERE actif = 1").fetchone()['c']
 
     # ── Inventaire ──
     nb_masters = db.execute(
@@ -2407,7 +2480,6 @@ def admin_dashboard():
         top_logiciels=top_logiciels,
         recentes=recentes,
         nb_logiciels=nb_logiciels,
-        nb_profs=nb_profs,
         nb_masters=nb_masters,
         nb_snapshots=nb_snapshots,
         nb_couverts=nb_couverts,
@@ -2452,6 +2524,32 @@ def admin_masters():
     )
 
 
+def _ajouter_noms_annuaire_demandes(demandes):
+    """Ajoute le nom courant de l'Annuaire sans toucher au nom figé."""
+    if not demandes:
+        return demandes
+    emails = {
+        str(d.get("prof_email") or "").strip()
+        for d in demandes
+        if isinstance(d, dict) and str(d.get("prof_email") or "").strip()
+    }
+    if not emails:
+        for d in demandes:
+            if isinstance(d, dict):
+                d["prof_nom_annuaire"] = ""
+        return demandes
+    try:
+        noms = noms_courants_par_email(emails)
+    except Exception:
+        noms = {}
+    for d in demandes:
+        if not isinstance(d, dict):
+            continue
+        email = str(d.get("prof_email") or "").strip().casefold()
+        d["prof_nom_annuaire"] = noms.get(email, "")
+    return demandes
+
+
 @app.route("/admin/demandes")
 @admin_required
 def admin_demandes():
@@ -2481,6 +2579,7 @@ def admin_demandes():
     query += " ORDER BY d.date_demande DESC"
 
     demandes = [dict(r) for r in db.execute(query, params).fetchall()]
+    _ajouter_noms_annuaire_demandes(demandes)
     logiciels = db.execute("SELECT id, nom FROM logiciels WHERE actif=1 ORDER BY nom").fetchall()
 
     return render_template("admin/demandes.html",
@@ -2612,6 +2711,9 @@ def admin_logiciels_add():
         flash("Le nom est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
             "INSERT INTO logiciels "
@@ -2621,7 +2723,8 @@ def admin_logiciels_add():
         )
         db.commit()
         flash(f"Logiciel « {nom} » ajouté.", "success")
-    except Exception:
+    except sqlite3.IntegrityError:
+        db.rollback()
         flash("Ce nom de logiciel existe déjà.", "error")
     return redirect(url_for('admin_logiciels'))
 
@@ -2642,14 +2745,27 @@ def admin_logiciels_edit(logiciel_id):
     if not nom:
         return jsonify({"error": "Nom obligatoire"}), 400
     db = get_db()
-    db.execute(
-        "UPDATE logiciels SET nom=?, categorie=?, categorie_inventaire=?, "
-        "description=?, dans_pack_base=?, actif=? WHERE id=?",
-        (nom, categorie, categorie_inventaire, description, dans_pack_base,
-         actif, logiciel_id)
-    )
-    db.commit()
-    flash(f"Logiciel « {nom} » mis à jour.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    log = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not log:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "UPDATE logiciels SET nom=?, categorie=?, categorie_inventaire=?, "
+            "description=?, dans_pack_base=?, actif=? WHERE id=?",
+            (nom, categorie, categorie_inventaire, description, dans_pack_base,
+             actif, logiciel_id)
+        )
+        db.commit()
+        flash(f"Logiciel « {nom} » mis à jour.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Ce nom de logiciel existe déjà.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2657,11 +2773,16 @@ def admin_logiciels_edit(logiciel_id):
 @admin_required
 def admin_logiciels_delete(logiciel_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
     log = db.execute("SELECT nom FROM logiciels WHERE id=?", (logiciel_id,)).fetchone()
-    if log:
-        db.execute("DELETE FROM logiciels WHERE id=?", (logiciel_id,))
-        db.commit()
-        flash(f"Logiciel « {log['nom']} » supprimé.", "success")
+    if not log:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    db.execute("DELETE FROM logiciels WHERE id=?", (logiciel_id,))
+    db.commit()
+    flash(f"Logiciel « {log['nom']} » supprimé.", "success")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2677,12 +2798,33 @@ def admin_logiciels_version_add(logiciel_id):
         flash("Le numéro de version est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
-    db.execute(
-        "INSERT INTO logiciel_versions (logiciel_id, numero_version, type_licence, gratuit_education, url_download, commentaires) VALUES (?,?,?,?,?,?)",
-        (logiciel_id, numero, type_licence, gratuit_education, url_download, commentaires)
-    )
-    db.commit()
-    flash(f"Version {numero} ajoutée.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    logiciel = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not logiciel:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    existe = db.execute(
+        "SELECT id FROM logiciel_versions WHERE logiciel_id=? "
+        "AND lower(numero_version)=lower(?)",
+        (logiciel_id, numero),
+    ).fetchone()
+    if existe:
+        flash("Cette version existe déjà pour ce logiciel.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "INSERT INTO logiciel_versions (logiciel_id, numero_version, type_licence, gratuit_education, url_download, commentaires) VALUES (?,?,?,?,?,?)",
+            (logiciel_id, numero, type_licence, gratuit_education, url_download, commentaires)
+        )
+        db.commit()
+        flash(f"Version {numero} ajoutée.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Impossible d'ajouter cette version.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2690,6 +2832,22 @@ def admin_logiciels_version_add(logiciel_id):
 @admin_required
 def admin_logiciels_version_delete(logiciel_id, version_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    version = db.execute(
+        "SELECT id FROM logiciel_versions WHERE id=? AND logiciel_id=?",
+        (version_id, logiciel_id),
+    ).fetchone()
+    if not version:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Version introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute("DELETE FROM logiciel_versions WHERE id=? AND logiciel_id=?", (version_id, logiciel_id))
     db.commit()
     flash("Version supprimée.", "success")
@@ -2705,12 +2863,33 @@ def admin_logiciels_plugin_add(logiciel_id):
         flash("Le nom du plugin est obligatoire.", "error")
         return redirect(url_for('admin_logiciels'))
     db = get_db()
-    db.execute(
-        "INSERT INTO logiciel_plugins (logiciel_id, nom, optionnel) VALUES (?,?,?)",
-        (logiciel_id, nom, optionnel)
-    )
-    db.commit()
-    flash(f"Plugin « {nom} » ajouté.", "success")
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    logiciel = db.execute(
+        "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+    ).fetchone()
+    if not logiciel:
+        flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    existe = db.execute(
+        "SELECT id FROM logiciel_plugins WHERE logiciel_id=? "
+        "AND lower(nom)=lower(?)",
+        (logiciel_id, nom),
+    ).fetchone()
+    if existe:
+        flash("Ce plugin existe déjà pour ce logiciel.", "error")
+        return redirect(url_for('admin_logiciels'))
+    try:
+        db.execute(
+            "INSERT INTO logiciel_plugins (logiciel_id, nom, optionnel) VALUES (?,?,?)",
+            (logiciel_id, nom, optionnel)
+        )
+        db.commit()
+        flash(f"Plugin « {nom} » ajouté.", "success")
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("Impossible d'ajouter ce plugin.", "error")
     return redirect(url_for('admin_logiciels'))
 
 
@@ -2718,6 +2897,22 @@ def admin_logiciels_plugin_add(logiciel_id):
 @admin_required
 def admin_logiciels_plugin_delete(logiciel_id, plugin_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    plugin = db.execute(
+        "SELECT id FROM logiciel_plugins WHERE id=? AND logiciel_id=?",
+        (plugin_id, logiciel_id),
+    ).fetchone()
+    if not plugin:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Plugin introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute("DELETE FROM logiciel_plugins WHERE id=? AND logiciel_id=?", (plugin_id, logiciel_id))
     db.commit()
     flash("Plugin supprimé.", "success")
@@ -2738,6 +2933,9 @@ def admin_logiciels_alias_add(logiciel_id):
     alias_norm = _normalize_software_name(alias_nom)
     if not alias_norm:
         flash("L'alias est vide ou invalide.", "error")
+        return redirect(url_for('admin_logiciels'))
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
         return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
@@ -2760,6 +2958,22 @@ def admin_logiciels_alias_add(logiciel_id):
 @admin_required
 def admin_logiciels_alias_delete(logiciel_id, alias_id):
     db = get_db()
+    if not _consommer_jeton_soumission(db):
+        flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    alias = db.execute(
+        "SELECT id FROM logiciel_aliases WHERE id=? AND logiciel_id=?",
+        (alias_id, logiciel_id),
+    ).fetchone()
+    if not alias:
+        logiciel = db.execute(
+            "SELECT id FROM logiciels WHERE id=?", (logiciel_id,)
+        ).fetchone()
+        flash(
+            "Alias introuvable." if logiciel else "Logiciel introuvable.",
+            "error",
+        )
+        return redirect(url_for('admin_logiciels'))
     db.execute(
         "DELETE FROM logiciel_aliases WHERE id=? AND logiciel_id=?",
         (alias_id, logiciel_id),
@@ -2767,86 +2981,6 @@ def admin_logiciels_alias_delete(logiciel_id, alias_id):
     db.commit()
     flash("Alias supprimé.", "success")
     return redirect(url_for('admin_logiciels'))
-
-
-@app.route("/admin/profs")
-@admin_required
-def admin_profs():
-    db = get_db()
-    profs = db.execute("SELECT * FROM prof_tokens ORDER BY nom").fetchall()
-    # Un seul comptage groupé plutôt qu'une requête par professeur.
-    demandes_par_prof = {
-        row["prof_token_id"]: row["c"]
-        for row in db.execute(
-            "SELECT prof_token_id, COUNT(*) AS c FROM demandes GROUP BY prof_token_id"
-        ).fetchall()
-    }
-    result = []
-    for p in profs:
-        prof = dict(p)
-        prof['nb_demandes'] = demandes_par_prof.get(p['id'], 0)
-        result.append(prof)
-    return render_template("admin/profs.html",
-        profs=result,
-        admin_user=_get_admin_user(),
-    )
-
-
-@app.route("/admin/profs/add", methods=["POST"])
-@admin_required
-def admin_profs_add():
-    import uuid
-    email = (request.form.get("email") or "").strip().lower()
-    nom = (request.form.get("nom") or "").strip()
-    if not email or not nom:
-        flash("Email et nom sont obligatoires.", "error")
-        return redirect(url_for('admin_profs'))
-    token = str(uuid.uuid4())
-    db = get_db()
-    try:
-        db.execute(
-            "INSERT INTO prof_tokens (email, nom, token) VALUES (?,?,?)",
-            (email, nom, token)
-        )
-        db.commit()
-        lien = url_for('prof_catalogue', token=token, _external=True)
-        flash(f"Professeur « {nom} » ajouté. Lien d'accès : {lien}", "success")
-    except Exception:
-        flash("Cet email est déjà enregistré.", "error")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/revoke", methods=["POST"])
-@admin_required
-def admin_profs_revoke(prof_id):
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET actif=0 WHERE id=?", (prof_id,))
-    db.commit()
-    flash("Token révoqué.", "warning")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/activate", methods=["POST"])
-@admin_required
-def admin_profs_activate(prof_id):
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET actif=1 WHERE id=?", (prof_id,))
-    db.commit()
-    flash("Token réactivé.", "success")
-    return redirect(url_for('admin_profs'))
-
-
-@app.route("/admin/profs/<int:prof_id>/regen", methods=["POST"])
-@admin_required
-def admin_profs_regen(prof_id):
-    import uuid
-    new_token = str(uuid.uuid4())
-    db = get_db()
-    db.execute("UPDATE prof_tokens SET token=?, actif=1 WHERE id=?", (new_token, prof_id))
-    db.commit()
-    lien = url_for('prof_catalogue', token=new_token, _external=True)
-    flash(f"Nouveau lien généré : {lien}", "success")
-    return redirect(url_for('admin_profs'))
 
 
 @app.route("/admin/wiki")
@@ -2914,6 +3048,7 @@ def admin_export_pdf():
         params.append(filtre_statut)
     query += " ORDER BY l.nom, pt.nom"
     demandes = [dict(r) for r in db.execute(query, params).fetchall()]
+    _ajouter_noms_annuaire_demandes(demandes)
     return render_template("admin/export_pdf.html",
         demandes=demandes,
         filtre_statut=filtre_statut,
@@ -3013,13 +3148,14 @@ def admin_settings():
         new_password = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
         suite_retry = request.form.get("suite_retry") == "1"
+        suite_username = _suite_admin_username(db)
         user_id = session.get('admin_user_id')
         if user_id is None and session.get("fabsuite_shared_admin"):
             # Session venue du cookie commun : aucun identifiant local. Le
-            # changement obligatoire porte sur le compte admin historique.
+            # changement obligatoire porte sur le compte de secours commun.
             seeded = db.execute(
                 "SELECT id FROM admin_users WHERE username=?",
-                (DEFAULT_ADMIN_USERNAME,),
+                (suite_username,),
             ).fetchone()
             user_id = seeded["id"] if seeded else None
         user = db.execute("SELECT * FROM admin_users WHERE id=?", (user_id,)).fetchone()
@@ -3028,7 +3164,7 @@ def admin_settings():
             error = "Mot de passe actuel incorrect."
         elif new_password != confirm:
             error = "Les mots de passe ne correspondent pas."
-        elif user["username"] == DEFAULT_ADMIN_USERNAME and not sso_enabled():
+        elif user["username"] == suite_username and not sso_enabled():
             # Compte admin de la suite, hors SSO : une seule écriture pour les cinq.
             if suite_retry:
                 age = time.time() - float(retry.get("at") or 0)
@@ -3051,7 +3187,9 @@ def admin_settings():
                         session.pop("fabsuite_retry", None)
                 else:
                     result = suite_password.change_admin_password(
-                        apps=retry.get("apps"), password=new_password
+                        apps=retry.get("apps"),
+                        password=new_password,
+                        username=suite_username,
                     )
                     if result.get("ok"):
                         session["auth_epoch"] = _auth_epoch(db)
@@ -3076,7 +3214,7 @@ def admin_settings():
                     error = problem
                 else:
                     result = suite_password.change_admin_password(
-                        password=new_password
+                        password=new_password, username=suite_username
                     )
                     if result.get("ok"):
                         session["auth_epoch"] = _auth_epoch(db)
@@ -3113,13 +3251,9 @@ def admin_settings():
                     "UPDATE admin_users SET password_hash=? WHERE id=?",
                     (generate_password_hash(new_password), user_id)
                 )
-                if user["username"] == DEFAULT_ADMIN_USERNAME:
-                    # Mode SSO : le compte admin reste un secours local, mais le
-                    # drapeau de mot de passe par defaut doit tomber.
-                    db.execute(
-                        "UPDATE app_meta SET value='0' "
-                        "WHERE key='admin_password_is_default'"
-                    )
+                if user["username"] == suite_username:
+                    # Mode SSO : le compte admin reste un secours local.
+                    _effacer_marqueur_suite(db)
                 new_epoch = _bump_auth_epoch(db)
                 _audit(
                     db,
@@ -3156,16 +3290,17 @@ def admin_settings():
 
 
 def _admin_du_changement(db):
-    """Compte admin de la session, ou compte historique du cookie commun."""
+    """Compte admin de la session, ou compte de secours du cookie commun."""
+    suite_username = _suite_admin_username(db)
     user_id = session.get("admin_user_id")
     if user_id is None and (
         session.get("fabsuite_shared_admin")
         or session.get("oidc_sub")
-        or session.get("admin_username") == DEFAULT_ADMIN_USERNAME
+        or session.get("admin_username") == suite_username
     ):
         seeded = db.execute(
             "SELECT id FROM admin_users WHERE username=?",
-            (DEFAULT_ADMIN_USERNAME,),
+            (suite_username,),
         ).fetchone()
         user_id = seeded["id"] if seeded else None
     if user_id is None:
@@ -3195,10 +3330,8 @@ def _ecrire_mot_de_passe_local(db, user_id, username, new_password, resume):
         "UPDATE admin_users SET password_hash=? WHERE id=?",
         (generate_password_hash(new_password), user_id),
     )
-    if username == DEFAULT_ADMIN_USERNAME:
-        db.execute(
-            "UPDATE app_meta SET value='0' WHERE key='admin_password_is_default'"
-        )
+    if username == _suite_admin_username(db):
+        _effacer_marqueur_suite(db)
     _audit(
         db,
         "settings",
@@ -3269,7 +3402,8 @@ def admin_password():
                 suite_ok = True
             else:
                 result = suite_password.change_admin_password(
-                    password=new_password
+                    password=new_password,
+                    username=_suite_admin_username(db),
                 )
                 if result.get("ok"):
                     _audit(
@@ -3340,7 +3474,9 @@ def admin_password_retry():
             session.pop("fabsuite_retry", None)
     else:
         result = suite_password.change_admin_password(
-            apps=retry.get("apps"), password=new_password
+            apps=retry.get("apps"),
+            password=new_password,
+            username=_suite_admin_username(db),
         )
         if result.get("ok"):
             if user_id is not None:
@@ -3373,17 +3509,21 @@ def admin_password_retry():
 # administrateur ne peut pas se retirer lui-même l'accès.
 
 def _managed_account(db, user_id):
-    """Compte cible : jamais le compte actuellement connecté.
+    """Compte cible : jamais le compte partagé ni le compte connecté.
 
-    La session SSO ne porte pas toujours l'identifiant numérique du compte :
-    le nom de connexion sert alors de repli, pour ne jamais désactiver ou
-    réinitialiser sa propre session.
+    Le compte local de FabInventory est le compte admin partagé de la suite
+    (`suite_admin_username`) : il ne se réinitialise ni ne se désactive depuis
+    cette page, y compris depuis une session Keycloak. La session SSO ne porte
+    pas toujours l'identifiant numérique du compte : le nom de connexion sert
+    alors de repli.
     """
     account = db.execute(
         "SELECT id, username, is_active FROM admin_users WHERE id = ?",
         (user_id,),
     ).fetchone()
     if not account:
+        return None
+    if account["username"] == _suite_admin_username(db):
         return None
     connected = session.get("admin_user_id")
     if connected is not None and str(connected) == str(account["id"]):
@@ -3406,6 +3546,7 @@ def admin_accounts():
         "admin/accounts.html",
         accounts=accounts,
         current_user_id=session.get("admin_user_id"),
+        suite_username=_suite_admin_username(db),
         min_password=MIN_PASSWORD_LENGTH,
     )
 
@@ -3413,41 +3554,12 @@ def admin_accounts():
 @app.route("/admin/comptes/add", methods=["POST"])
 @admin_required
 def admin_accounts_add():
-    """Crée un compte administrateur ; c'est le seul rôle existant."""
-    db = get_db()
-    username = (request.form.get("username") or "").strip()
-    password = request.form.get("password") or ""
-    confirm = request.form.get("confirm_password") or ""
-    if not username or len(username) > 64:
-        flash("Nom d'utilisateur obligatoire (64 caractères maximum).", "error")
-    elif len(password) < MIN_PASSWORD_LENGTH:
-        flash(
-            f"Le mot de passe doit faire au moins {MIN_PASSWORD_LENGTH} caractères.",
-            "error",
-        )
-    elif password != confirm:
-        flash("Les mots de passe ne correspondent pas.", "error")
-    else:
-        try:
-            cur = db.execute(
-                "INSERT INTO admin_users (username, password_hash, role) "
-                "VALUES (?, ?, ?)",
-                (username, generate_password_hash(password), ROLE_ADMIN),
-            )
-        except sqlite3.IntegrityError:
-            db.rollback()
-            flash("Ce nom d'utilisateur existe déjà.", "error")
-            return redirect(url_for("admin_accounts"))
-        _audit(
-            db,
-            "account_create",
-            "utilisateur",
-            cur.lastrowid,
-            username,
-            "Compte administrateur créé",
-        )
-        db.commit()
-        flash(f"Compte administrateur « {username} » créé.", "success")
+    """Refuse la création d'un compte local : un seul compte partagé existe."""
+    flash(
+        "Un seul compte local est autorisé : le compte admin partagé de la "
+        "suite. Keycloak sert de connexion pour les autres personnes.",
+        "error",
+    )
     return redirect(url_for("admin_accounts"))
 
 
@@ -3473,6 +3585,8 @@ def admin_accounts_password(user_id):
             "UPDATE admin_users SET password_hash = ? WHERE id = ?",
             (generate_password_hash(password), user_id),
         )
+        if account["username"] == _suite_admin_username(db):
+            _effacer_marqueur_suite(db)
         _audit(
             db,
             "account_password",
@@ -3496,6 +3610,8 @@ def admin_accounts_toggle(user_id):
         return redirect(url_for("admin_accounts"))
     active = 0 if account["is_active"] else 1
     db.execute("UPDATE admin_users SET is_active = ? WHERE id = ?", (active, user_id))
+    if not active and account["username"] == _suite_admin_username(db):
+        _effacer_marqueur_suite(db)
     _audit(
         db,
         "account_toggle",
@@ -3611,176 +3727,6 @@ def admin_audit_export():
             "adresse_ip",
         ],
         "FabInventory-Journal-Audit.csv",
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# SECTION : PORTAIL PROFESSEURS (accès via token UUID)
-# ═══════════════════════════════════════════════════════════════════════════════
-
-def _get_prof_by_token(token):
-    """Retourne le prof si son token est actif, sinon None."""
-    db = get_db()
-    prof = db.execute(
-        "SELECT * FROM prof_tokens WHERE token=? AND actif=1", (token,)
-    ).fetchone()
-    return dict(prof) if prof else None
-
-
-@app.route("/prof/<token>")
-def prof_catalogue(token):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return render_template("prof/token_invalide.html"), 403
-    db = get_db()
-    nb_masters_total = db.execute(
-        "SELECT COUNT(*) AS c FROM masters WHERE workflow_type='inventory'"
-    ).fetchone()['c']
-    logiciels = db.execute(
-        "SELECT * FROM logiciels WHERE actif=1 ORDER BY categorie, nom"
-    ).fetchall()
-    # Set des logiciels déjà demandés par ce prof et pas encore terminés
-    demandes_en_cours = set(
-        r['logiciel_id'] for r in db.execute("""
-            SELECT logiciel_id FROM demandes
-            WHERE prof_token_id=? AND statut NOT IN ('Installé','Refusé')
-        """, (prof['id'],)).fetchall()
-    )
-    result = []
-    for log in logiciels:
-        l = dict(log)
-        # Seules les colonnes utilisees par le portail sont serialisees :
-        # url_download et commentaires restent reserves a l'administration.
-        l['versions'] = [dict(v) for v in db.execute(
-            "SELECT id, numero_version, type_licence, gratuit_education "
-            "FROM logiciel_versions WHERE logiciel_id=? ORDER BY id DESC",
-            (l['id'],)
-        ).fetchall()]
-        l['plugins'] = [dict(p) for p in db.execute(
-            "SELECT * FROM logiciel_plugins WHERE logiciel_id=? ORDER BY nom", (l['id'],)
-        ).fetchall()]
-        l['nb_masters_total'] = nb_masters_total
-        l['demande_en_cours'] = l['id'] in demandes_en_cours
-        result.append(l)
-
-    coverage = _coverage_for_logiciels(db, result)
-    for l in result:
-        l['nb_masters'] = coverage.get(l['id'], 0)
-
-    mes_demandes = db.execute("""
-        SELECT d.id, d.statut, d.date_demande, d.precisions,
-               l.nom AS logiciel_nom, lv.numero_version
-        FROM demandes d
-        JOIN logiciels l ON l.id = d.logiciel_id
-        LEFT JOIN logiciel_versions lv ON lv.id = d.version_id
-        WHERE d.prof_token_id = ?
-        ORDER BY d.date_demande DESC
-    """, (prof['id'],)).fetchall()
-
-    categories = sorted(set(l['categorie'] for l in result if l['categorie']))
-    return render_template("prof/catalogue.html",
-        prof=prof,
-        logiciels=result,
-        categories=categories,
-        mes_demandes=mes_demandes,
-        STATUT_BADGE=STATUT_BADGE,
-        token=token,
-    )
-
-
-@app.route("/api/prof/<token>/demandes", methods=["POST"])
-def api_prof_creer_demande(token):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return jsonify({"error": "Token invalide"}), 403
-
-    data = request.get_json(silent=True) or {}
-    logiciel_id = data.get("logiciel_id")
-    version_id = data.get("version_id")
-    precisions = (data.get("precisions") or "").strip()
-    plugin_ids = data.get("plugin_ids") or []
-
-    if not logiciel_id:
-        return jsonify({"error": "logiciel_id obligatoire"}), 400
-
-    db = get_db()
-    log = db.execute("SELECT id FROM logiciels WHERE id=? AND actif=1", (logiciel_id,)).fetchone()
-    if not log:
-        return jsonify({"error": "Logiciel introuvable"}), 404
-
-    # Validation version
-    if version_id:
-        ver = db.execute(
-            "SELECT id FROM logiciel_versions WHERE id=? AND logiciel_id=?",
-            (version_id, logiciel_id)
-        ).fetchone()
-        if not ver:
-            version_id = None
-
-    # Empêcher les doublons (même prof, même logiciel, demande en cours)
-    existing = db.execute("""
-        SELECT id FROM demandes
-        WHERE prof_token_id=? AND logiciel_id=? AND statut NOT IN ('Installé','Refusé')
-    """, (prof['id'], logiciel_id)).fetchone()
-    if existing:
-        return jsonify({"error": "Vous avez déjà une demande en cours pour ce logiciel."}), 409
-
-    db.execute(
-        "INSERT INTO demandes (prof_token_id, logiciel_id, version_id, precisions) VALUES (?,?,?,?)",
-        (prof['id'], logiciel_id, version_id, precisions)
-    )
-    demande_id = db.execute("SELECT last_insert_rowid() AS id").fetchone()['id']
-
-    # Plugins sélectionnés
-    for pid in plugin_ids:
-        plug = db.execute(
-            "SELECT id FROM logiciel_plugins WHERE id=? AND logiciel_id=?",
-            (pid, logiciel_id)
-        ).fetchone()
-        if plug:
-            db.execute(
-                "INSERT OR IGNORE INTO demande_plugins (demande_id, plugin_id) VALUES (?,?)",
-                (demande_id, pid)
-            )
-    db.commit()
-    return jsonify({"ok": True, "demande_id": demande_id})
-
-
-@app.route("/api/prof/<token>/demandes/<int:demande_id>/cancel", methods=["POST"])
-def api_prof_annuler_demande(token, demande_id):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return jsonify({"error": "Token invalide"}), 403
-    db = get_db()
-    demande = db.execute(
-        "SELECT id, statut FROM demandes WHERE id=? AND prof_token_id=?",
-        (demande_id, prof['id'])
-    ).fetchone()
-    if not demande:
-        return jsonify({"error": "Demande introuvable"}), 404
-    if demande['statut'] not in ('Demandé', 'Validé'):
-        return jsonify({"error": "Cette demande ne peut plus être annulée."}), 400
-    db.execute("DELETE FROM demandes WHERE id=?", (demande_id,))
-    db.commit()
-    return jsonify({"ok": True})
-
-
-@app.route("/prof/<token>/guide/<int:logiciel_id>")
-def prof_guide(token, logiciel_id):
-    prof = _get_prof_by_token(token)
-    if not prof:
-        return render_template("prof/token_invalide.html"), 403
-    db = get_db()
-    logiciel = db.execute("SELECT * FROM logiciels WHERE id=? AND actif=1", (logiciel_id,)).fetchone()
-    if not logiciel:
-        flash("Logiciel introuvable.", "error")
-        return redirect(url_for('prof_catalogue', token=token))
-    guide = db.execute("SELECT * FROM logiciel_guides WHERE logiciel_id=?", (logiciel_id,)).fetchone()
-    return render_template("prof/guide.html",
-        prof=prof,
-        logiciel=logiciel,
-        guide=guide,
-        token=token,
     )
 
 
@@ -4990,7 +4936,6 @@ FOLLOWUP_STATUS_LABELS = {
     "to_install": "À installer",
     "resolved": "Résolu",
 }
-FOLLOWUP_STATUS_ORDER = {"to_install": 0, "pending": 1, "intentional": 2, "resolved": 3}
 LICENSE_TYPE_LABELS = {
     "": "—",
     "reseau": "Réseau",
@@ -9675,19 +9620,10 @@ from fabsuite_core.sso_mode import init_sso_mode  # noqa: E402
 from oidc_routes import init_oidc_sso  # noqa: E402
 
 
-def _mot_de_passe_admin_par_defaut():
-    """Vrai tant que le compte admin local porte le mot de passe d'usine."""
-    try:
-        return _admin_password_is_default(get_db())
-    except Exception:
-        return False
-
-
 init_oidc_sso(app)
 init_sso_mode(
     app,
     login_paths=("/admin/login",),
-    mot_de_passe_par_defaut=_mot_de_passe_admin_par_defaut,
 )
 
 
@@ -9735,7 +9671,7 @@ def _action_export_search(args=None):
 
 FABINVENTORY_ACCESS_ROUTES = {
     # Gestes quotidiens : masters, logiciels, préparation, feuille de route,
-    # snapshots, demandes d'installation par le lien prof.
+    # snapshots, validation des demandes d'installation.
     "master_new": "fabinventory.master.create_edit",
     "master_update": "fabinventory.master.create_edit",
     "master_edit": "fabinventory.master.create_edit",
@@ -9754,8 +9690,6 @@ FABINVENTORY_ACCESS_ROUTES = {
     "minimal_pack_add_item": "fabinventory.roadmap.edit",
     "minimal_pack_update_item": "fabinventory.roadmap.edit",
     "snapshot_delete": "fabinventory.snapshot",
-    "api_prof_creer_demande": "fabinventory.request",
-    "api_prof_annuler_demande": "fabinventory.request",
     # Proposés : suppressions et validation des demandes
     "master_delete": "fabinventory.master.delete",
     "master_software_manual_delete": "fabinventory.master.software.remove",
@@ -9773,10 +9707,6 @@ FABINVENTORY_ACCESS_ROUTES = {
     "admin_logiciels_plugin_delete": "fabinventory.admin.catalog",
     "admin_logiciels_alias_add": "fabinventory.admin.catalog",
     "admin_logiciels_alias_delete": "fabinventory.admin.catalog",
-    "admin_profs_add": "fabinventory.admin.teacher_links",
-    "admin_profs_revoke": "fabinventory.admin.teacher_links",
-    "admin_profs_activate": "fabinventory.admin.teacher_links",
-    "admin_profs_regen": "fabinventory.admin.teacher_links",
     "admin_wiki_save": "fabinventory.admin.space",
     "admin_accounts_add": "fabinventory.admin.space",
     "admin_accounts_password": "fabinventory.admin.space",

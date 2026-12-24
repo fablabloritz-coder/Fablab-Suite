@@ -859,10 +859,8 @@ def admin_reset_db_partiel():
         'prets': 'Prêts / Historique',
         'reservations': 'Réservations',
         'cat_materiel': 'Catégories matériel',
-        'cat_personnes': 'Catégories personnes',
         'lieux': 'Lieux',
         'champs_materiel': 'Champs personnalisés matériel',
-        'champs_personnes': 'Champs personnalisés personnes',
     }
 
     selected = {s for s in selected if s in labels}
@@ -920,12 +918,6 @@ def admin_reset_db_partiel():
             flash('Impossible de réinitialiser "Catégories matériel" sans "Matériel" tant que des matériels existent.', 'danger')
             return redirect(url_for('admin.admin_reglages'))
 
-    if 'cat_personnes' in selected and 'personnes' not in selected:
-        nb_pers = conn.execute('SELECT COUNT(*) FROM personnes WHERE actif = 1').fetchone()[0]
-        if nb_pers > 0:
-            flash('Impossible de réinitialiser "Catégories personnes" sans "Personnes" tant que des personnes existent.', 'danger')
-            return redirect(url_for('admin.admin_reglages'))
-
     try:
         # 1) Prêts / historique
         if 'prets' in selected:
@@ -972,23 +964,7 @@ def admin_reset_db_partiel():
             for nom, prefixe in categories_defaut:
                 conn.execute('INSERT INTO categories_materiel (nom, prefixe_inventaire) VALUES (?, ?)', (nom, prefixe))
 
-        # 5) Catégories personnes
-        if 'cat_personnes' in selected:
-            conn.execute('DELETE FROM categories_personnes')
-            categories_personnes_defaut = [
-                ('eleve', 'Élève', 'bi-mortarboard', '#e8f0fe', '#1a73e8', 1),
-                ('enseignant', 'Enseignant', 'bi-person-workspace', '#e6f4ea', '#0d904f', 2),
-                ('agent', 'Agent', 'bi-person-badge', '#fef7e0', '#ea8600', 3),
-                ('non_enseignant', 'Non enseignant', 'bi-person', '#f1f3f4', '#5f6368', 4),
-            ]
-            for row in categories_personnes_defaut:
-                conn.execute(
-                    '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
-                       VALUES (?, ?, ?, ?, ?, ?)''',
-                    row
-                )
-
-        # 6) Lieux
+        # 5) Lieux
         if 'lieux' in selected:
             if 'prets' not in selected:
                 conn.execute('UPDATE prets SET lieu_id = NULL')
@@ -996,11 +972,9 @@ def admin_reset_db_partiel():
             for nom_lieu in ['Salle informatique', 'CDI', 'Salle de réunion', 'Bureau administratif', 'Atelier', 'Gymnase']:
                 conn.execute('INSERT INTO lieux (nom) VALUES (?)', (nom_lieu,))
 
-        # 7) Champs personnalisés
+        # 6) Champs personnalisés matériel
         if 'champs_materiel' in selected:
             conn.execute("DELETE FROM champs_personnalises WHERE entite = 'materiel'")
-        if 'champs_personnes' in selected:
-            conn.execute("DELETE FROM champs_personnalises WHERE entite = 'personne'")
 
         conn.commit()
 
@@ -1025,103 +999,19 @@ def admin_generer_demo():
     #  1. LECTURE DYNAMIQUE DES CATÉGORIES EXISTANTES
     # ══════════════════════════════════════════════════════════
 
-    # ── Catégories de personnes ──
-    cats_personnes = conn.execute(
-        'SELECT cle, libelle FROM categories_personnes WHERE actif = 1 ORDER BY ordre'
-    ).fetchall()
-    cats_personnes_cles = [c['cle'] for c in cats_personnes]
-
     # ── Catégories de matériel (avec préfixes) ──
     cats_materiel = conn.execute(
         'SELECT id, nom, prefixe_inventaire FROM categories_materiel ORDER BY nom'
     ).fetchall()
 
-    if not cats_personnes_cles:
-        flash("Aucune catégorie de personnes active. Créez-en au moins une avant de générer la démo.", 'warning')
-        return redirect(url_for('admin.admin_dashboard'))
     if not cats_materiel:
         flash("Aucune catégorie de matériel. Créez-en au moins une avant de générer la démo.", 'warning')
         return redirect(url_for('admin.admin_dashboard'))
 
     # ══════════════════════════════════════════════════════════
-    #  2. PERSONNES DE DÉMONSTRATION (dynamique)
+    #  2. PERSONNES : la démo n'en crée plus (l'Annuaire fait foi)
     # ══════════════════════════════════════════════════════════
-
-    # Banque de noms réutilisable
-    noms_banque = [
-        ('Martin', 'Lucas'), ('Dubois', 'Emma'), ('Bernard', 'Léo'),
-        ('Petit', 'Chloé'), ('Robert', 'Nathan'), ('Richard', 'Jade'),
-        ('Moreau', 'Hugo'), ('Simon', 'Manon'), ('Laurent', 'Thomas'),
-        ('Leroy', 'Camille'), ('Roux', 'Enzo'), ('David', 'Léa'),
-        ('Bertrand', 'Mathis'), ('Morel', 'Sarah'), ('Dupont', 'Marie'),
-        ('Lefebvre', 'Pierre'), ('Garcia', 'Sophie'), ('Fournier', 'Jean'),
-        ('Girard', 'François'), ('Bonnet', 'Catherine'), ('Mercier', 'Julie'),
-        ('Boyer', 'Antoine'), ('Blanc', 'Clara'), ('Guérin', 'Maxime'),
-        ('Faure', 'Alice'), ('Rousseau', 'Arthur'), ('Fontaine', 'Inès'),
-        ('Chevalier', 'Raphaël'), ('Robin', 'Louise'), ('Masson', 'Gabriel'),
-    ]
-    classes_demo = [
-        '2nde 1', '2nde 3', '2nde 5', '1ère STI2D', '1ère G1', '1ère G2',
-        'Tle S1', 'Tle S2', 'Tle STMG', 'Tle L', 'BTS SIO 1', 'BTS SIO 2',
-    ]
-
-    # Données spécifiques par clé de catégorie connue (avec classe ou non)
-    cats_avec_classe = {'eleve', 'etudiant', 'stagiaire', 'apprenti'}
-
-    # Répartition : première catégorie = 50 %, les autres se partagent le reste
-    nb_total_personnes = min(len(noms_banque), 24)
-    nb_par_cat = {}
-    if len(cats_personnes_cles) == 1:
-        nb_par_cat[cats_personnes_cles[0]] = nb_total_personnes
-    else:
-        nb_premiere = max(4, nb_total_personnes // 2)
-        reste = nb_total_personnes - nb_premiere
-        nb_par_cat[cats_personnes_cles[0]] = nb_premiere
-        nb_autres = max(1, len(cats_personnes_cles) - 1)
-        par_autre = max(2, reste // nb_autres)
-        for cle in cats_personnes_cles[1:]:
-            nb_par_cat[cle] = par_autre
-
-    idx_nom = 0
     personnes_ids = []
-    for cle in cats_personnes_cles:
-        nb = nb_par_cat.get(cle, 2)
-        a_classe = cle in cats_avec_classe
-        for i in range(nb):
-            if idx_nom >= len(noms_banque):
-                break
-            nom, prenom = noms_banque[idx_nom]
-            classe = random.choice(classes_demo) if a_classe else ''
-            # Email fictif pour ~60 % des personnes (plus réaliste)
-            if random.random() < 0.6:
-                domaines = ['ecole.fr', 'lycee-exemple.fr', 'college-demo.net', 'etablissement.edu']
-                email_base = f'{prenom.lower()}.{nom.lower()}'.replace('é', 'e').replace('è', 'e').replace('ë', 'e').replace('ê', 'e').replace('à', 'a').replace('ç', 'c').replace('ï', 'i').replace('î', 'i').replace('ô', 'o').replace('ü', 'u').replace('û', 'u')
-                email = f'{email_base}@{random.choice(domaines)}'
-            else:
-                email = ''
-            try:
-                cursor = conn.execute(
-                    'INSERT INTO personnes (nom, prenom, categorie, classe, email, actif) VALUES (?, ?, ?, ?, ?, 1)',
-                    (nom, prenom, cle, classe, email)
-                )
-                personnes_ids.append(cursor.lastrowid)
-            except Exception:
-                personnes_ids.append(None)
-            idx_nom += 1
-
-    # Quelques personnes inactives (simulation rentrée / départs)
-    personnes_inactives = [
-        ('ANCIEN', 'Paul', cats_personnes_cles[0], '3A', ''),
-        ('PARTIE', 'Lucie', cats_personnes_cles[0], '2nde 3', ''),
-    ]
-    for nom, prenom, cat, classe, email in personnes_inactives:
-        try:
-            conn.execute(
-                'INSERT INTO personnes (nom, prenom, categorie, classe, email, actif) VALUES (?, ?, ?, ?, ?, 0)',
-                (nom, prenom, cat, classe, email)
-            )
-        except Exception:
-            pass
 
     # ══════════════════════════════════════════════════════════
     #  2b. LIEUX DE DÉMONSTRATION
@@ -1409,12 +1299,11 @@ def admin_generer_demo():
 
     conn.commit()
 
-    nb_pers = len([p for p in personnes_ids if p is not None])
     nb_mat = len([m for m in materiels_ids if m is not None])
     nb_lieux = conn.execute('SELECT COUNT(*) FROM lieux WHERE actif = 1').fetchone()[0]
     _audit.info('DEMO_GENERATED depuis %s', request.remote_addr)
-    flash(f'Base de démonstration générée : {nb_pers} personnes, {nb_mat} matériels, '
-          f'{nb_lieux} lieux et des prêts de test.', 'success')
+    flash(f'Base de démonstration générée : {nb_mat} matériels et '
+          f'{nb_lieux} lieux (aucune personne locale créée).', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
 
@@ -1474,6 +1363,10 @@ def admin_restaurer():
                     if fname:
                         with zf.open(name) as src, open(os.path.join(DOCUMENTS_DIR, fname), 'wb') as dst:
                             dst.write(src.read())
+            # Correspondance Annuaire FabHome : restaurer, ou retirer les
+            # anciens fichiers locaux si l'archive n'en contient pas.
+            from correspondance_annuaire import restaurer_fichiers_depuis_archive
+            restaurer_fichiers_depuis_archive(zf, DATA_DIR)
         os.remove(temp_path)
         # Réinitialiser les migrations (s'assurer que les nouvelles colonnes existent)
         init_db()
@@ -1661,18 +1554,17 @@ def export_statistiques():
 @bp.route('/admin/champs-personnalises')
 @admin_required
 def champs_personnalises():
-    """Gestion des champs personnalisés pour personnes et matériel."""
+    """Gestion des champs personnalisés du matériel uniquement.
+
+    Les champs et catégories de personne locaux sont périmés : l'Annuaire
+    FabHome fait foi. Les anciennes valeurs restent en base pour l'historique.
+    """
     conn = get_app_db()
-    champs_personnes = conn.execute(
-        'SELECT * FROM champs_personnalises WHERE entite = ? ORDER BY ordre, id',
-        ('personne',)
-    ).fetchall()
     champs_materiel = conn.execute(
         'SELECT * FROM champs_personnalises WHERE entite = ? ORDER BY ordre, id',
         ('materiel',)
     ).fetchall()
     return render_template('champs_personnalises.html',
-                           champs_personnes=champs_personnes,
                            champs_materiel=champs_materiel)
 
 
@@ -1681,7 +1573,14 @@ def champs_personnalises():
 @admin_required
 def ajouter_champ_personnalise():
     """Ajouter un champ personnalisé."""
-    entite = request.form.get('entite', 'personne')
+    entite = request.form.get('entite', 'materiel') or 'materiel'
+    if entite != 'materiel':
+        flash(
+            "Les champs personnalisés de personne ne sont plus gérés dans "
+            "PretGo : utilisez l'Annuaire FabHome.",
+            'warning',
+        )
+        return redirect(url_for('admin.champs_personnalises'))
     label = request.form.get('label', '').strip()
     type_champ = request.form.get('type_champ', 'texte')
     options = request.form.get('options', '').strip()
@@ -1711,8 +1610,7 @@ def ajouter_champ_personnalise():
     )
     conn.commit()
 
-    type_label = 'personne' if entite == 'personne' else 'matériel'
-    flash(f'Champ « {label} » ajouté pour les fiches {type_label}.', 'success')
+    flash(f'Champ « {label} » ajouté pour les fiches matériel.', 'success')
     return redirect(url_for('admin.champs_personnalises'))
 
 
@@ -1724,8 +1622,15 @@ def supprimer_champ_personnalise(champ_id):
     conn = get_app_db()
     champ = conn.execute('SELECT label, entite FROM champs_personnalises WHERE id = ?', (champ_id,)).fetchone()
     if champ:
+        if champ['entite'] != 'materiel':
+            flash(
+                "Ce champ de personne est conservé pour l'historique : "
+                "les champs de personne sont gérés dans l'Annuaire FabHome.",
+                'warning',
+            )
+            return redirect(url_for('admin.champs_personnalises'))
         conn.execute('DELETE FROM valeurs_champs_personnalises WHERE champ_id = ?', (champ_id,))
-        conn.execute('DELETE FROM champs_personnalises WHERE id = ?', (champ_id,))
+        conn.execute('DELETE FROM champs_personnalises WHERE id = ? AND entite = ?', (champ_id, 'materiel'))
         conn.commit()
         flash(f'Champ « {champ["label"]} » supprimé.', 'success')
     return redirect(url_for('admin.champs_personnalises'))
@@ -1746,11 +1651,21 @@ def modifier_champ_personnalise(champ_id):
         return redirect(url_for('admin.champs_personnalises'))
 
     conn = get_app_db()
+    existant = conn.execute(
+        'SELECT entite FROM champs_personnalises WHERE id = ?', (champ_id,)
+    ).fetchone()
+    if existant and existant['entite'] != 'materiel':
+        flash(
+            "Ce champ de personne est conservé pour l'historique : "
+            "les champs de personne sont gérés dans l'Annuaire FabHome.",
+            'warning',
+        )
+        return redirect(url_for('admin.champs_personnalises'))
     conn.execute(
         '''UPDATE champs_personnalises
            SET label = ?, type_champ = ?, options = ?, obligatoire = ?
-           WHERE id = ?''',
-        (label, type_champ, options, obligatoire, champ_id)
+           WHERE id = ? AND entite = ?''',
+        (label, type_champ, options, obligatoire, champ_id, 'materiel')
     )
     conn.commit()
     flash(f'Champ « {label} » modifié.', 'success')
@@ -1762,13 +1677,17 @@ def modifier_champ_personnalise(champ_id):
 @admin_required
 def reordonner_champs():
     """Réordonner les champs via AJAX."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     if not data or 'ordre' not in data:
         return jsonify({'error': 'Données manquantes'}), 400
 
     conn = get_app_db()
     for i, champ_id in enumerate(data['ordre']):
-        conn.execute('UPDATE champs_personnalises SET ordre = ? WHERE id = ?', (i, champ_id))
+        conn.execute(
+            "UPDATE champs_personnalises SET ordre = ? "
+            "WHERE id = ? AND entite = 'materiel'",
+            (i, champ_id),
+        )
     conn.commit()
     return jsonify({'success': True})
 
@@ -1808,7 +1727,7 @@ def api_email_actions():
         return jsonify(result)
     
     elif action == 'save_template':
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         template = data.get('template', '').strip()
         if not template:
             return jsonify({'success': False, 'message': 'Template vide'}), 400

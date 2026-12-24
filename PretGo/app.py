@@ -7,7 +7,8 @@ Pour lancer : python app.py
 Puis ouvrir http://localhost:5000
 """
 
-from flask import Flask, request, session, g, abort, render_template
+from flask import Flask, request, session, g, abort, render_template, jsonify
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 from database import (
     init_db, get_db, get_setting, purge_legacy_admin_settings,
     DATA_DIR, PRETGO_SCHEMA_VERSION,
@@ -139,10 +140,11 @@ register_context_processors(app)
 register_alertes_cache_invalidation(app)
 register_blueprints(app)
 
-# ── Administration : compte commun admin / 1234, cookie propre a PretGo ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par
+# le lanceur ou suite_admin.py, cookie propre a PretGo ──
 # Une installation existante garde son mot de passe (hash werkzeug repris).
-# Les anciennes bases SHA-256, non verifiables par le module commun, repartent
-# sur le mot de passe par defaut avec changement impose.
+# Les anciennes bases SHA-256, non verifiables par le module commun, ne creent
+# plus de compte par defaut : le secours local se regle avec suite_admin.py.
 _AUTH_MIGRATION_MARKER = os.path.join(DATA_DIR, '.admin_auth_legacy_imported')
 _legacy_hash = None
 _legacy_must_change = None
@@ -191,14 +193,11 @@ init_admin_auth(
 # Le registre partagé vit dans <parent du data>/comptoir (ou
 # FABSUITE_COMPTOIR_DIR). Aucun compte administrateur n'est créé ni prolongé :
 # le poste n'ouvre que les écritures réversibles (voir require_poste_ou_admin).
-import comptoir_personnes  # noqa: E402  (module local, après DATA_DIR)
+from poste_personne import init_poste_personne, personnes_socle  # noqa: E402
 
 init_poste(app, app_name='pretgo', data_dir=DATA_DIR)
-declarer_personnes(app, {
-    'mode': 'libre',
-    'liste': comptoir_personnes.lister,
-    'enregistrer': comptoir_personnes.enregistrer,
-})
+declarer_personnes(app, {'mode': 'liste', 'liste': personnes_socle})
+init_poste_personne(app)
 
 # SSO FabDesk optionnel : routes /oidc/*, bouton de connexion et deconnexion
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
@@ -232,9 +231,7 @@ PRETGO_ACCESS_ROUTES = {
     # Proposés : suppressions, référentiels, réglages
     'prets.supprimer_pret': 'pretgo.loan.delete',
     'reservations.supprimer_reservation': 'pretgo.reservation.delete',
-    'personnes.ajouter_personne': 'pretgo.people.manage',
-    'personnes.modifier_personne': 'pretgo.people.manage',
-    'personnes.supprimer_personne': 'pretgo.people.manage',
+    'personnes.relancer_rapprochement': 'pretgo.people.manage',
     'personnes.importer_personnes': 'pretgo.people.manage',
     'personnes.preparer_import_pronote': 'pretgo.people.manage',
     'personnes.appliquer_import': 'pretgo.people.manage',
@@ -254,6 +251,12 @@ PRETGO_ACCESS_ROUTES = {
     'api.api_upload_image': 'pretgo.inventory.manage',
     'api.api_supprimer_image': 'pretgo.inventory.manage',
     'annuaire.appliquer': 'pretgo.annuaire.sync',
+    'correspondance_annuaire.api_upload_snapshot': 'pretgo.people.manage',
+    'correspondance_annuaire.api_mettre_a_jour': 'pretgo.people.manage',
+    'correspondance_annuaire.api_filtre': 'pretgo.people.manage',
+    'correspondance_annuaire.api_confirmer_liens_surs': 'pretgo.people.manage',
+    'correspondance_annuaire.api_decision': 'pretgo.people.manage',
+    'correspondance_annuaire.api_reinitialiser': 'pretgo.people.manage',
     'liste_rouge.ajouter_liste_rouge': 'pretgo.redlist.manage',
     'liste_rouge.retirer_liste_rouge': 'pretgo.redlist.manage',
     'admin.ajouter_champ_personnalise': 'pretgo.loan.custom_fields',
@@ -341,6 +344,26 @@ a { display: inline-block; margin-top: 1rem; padding: .5rem 1rem;
 </main>
 </body>
 </html>"""
+
+
+@app.errorhandler(BadRequest)
+@app.errorhandler(UnsupportedMediaType)
+def requete_invalide(e):
+    """JSON malforme ou requete invalide : erreur francaise, jamais de trace."""
+    code = getattr(e, 'code', 400) or 400
+    if request.path.startswith(('/api/', '/admin/')) or request.is_json:
+        return jsonify({
+            'error': 'Requête invalide : données JSON mal formées ou incomplètes.'
+        }), code
+    return (
+        '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+        '<title>Requête invalide — PretGo</title></head><body>'
+        '<main><h1>Requête invalide</h1>'
+        '<p>La requête envoyée est incomplète ou mal formée.</p>'
+        '<a href="/">Retour à l\'accueil</a></main></body></html>',
+        code,
+        {'Content-Type': 'text/html; charset=utf-8'},
+    )
 
 
 @app.errorhandler(500)

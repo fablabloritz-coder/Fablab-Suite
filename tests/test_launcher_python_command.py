@@ -11,6 +11,7 @@ Windows : la semantique PowerShell est verifiee sous Linux, pas l'ouverture de
 la fenetre Windows.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -18,7 +19,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from test_launcher_cache_modules import liste_tableau
@@ -27,7 +30,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "run_fabsuite_ssh.ps1"
 GUI = ROOT / "fabsuite_ssh_gui.py"
 PWSH = shutil.which("pwsh")
-RAW_BASE = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main"
+
+
+class _Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
 
 
 def ecrire_stub(chemin):
@@ -55,6 +62,35 @@ class ResolveurPythonTest(unittest.TestCase):
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         self.args_log = self.tmp / "args.txt"
+        self.webroot = self.tmp / "webroot"
+        distant = self.webroot / "main" / "web" / "index.html"
+        distant.parent.mkdir(parents=True)
+        contenu = "interface v0.1"
+        distant.write_text(contenu, encoding="utf-8")
+        self.serveur = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            lambda *args, **kwargs: _Handler(
+                *args, directory=str(self.webroot), **kwargs
+            ),
+        )
+        self.port = self.serveur.server_address[1]
+        self.raw_base = f"http://127.0.0.1:{self.port}/main"
+        self.thread = threading.Thread(
+            target=self.serveur.serve_forever, daemon=True
+        )
+        self.thread.start()
+
+        def arreter():
+            try:
+                self.serveur.shutdown()
+            except Exception:
+                pass
+            try:
+                self.serveur.server_close()
+            except Exception:
+                pass
+
+        self.addCleanup(arreter)
 
         script = SCRIPT.read_text(encoding="utf-8-sig")
         obligatoires = liste_tableau(script, "requiredFiles")
@@ -75,14 +111,24 @@ class ResolveurPythonTest(unittest.TestCase):
             fichier.write_text("", encoding="utf-8")
         # Le depot local (2.46) doit gagner contre ce cache ancien : le test
         # verifie le resolveur Python, pas le choix de version.
-        (cache / "web" / "index.html").write_text(
-            "interface v0.1", encoding="utf-8"
-        )
+        index = cache / "web" / "index.html"
+        index.write_text(contenu, encoding="utf-8")
+        lignes = []
+        for rel in obligatoires + optionnels:
+            octets = (
+                contenu.encode("utf-8") if rel == "web/index.html" else b""
+            )
+            lignes.append(f"{rel}={hashlib.sha256(octets).hexdigest()}")
+        empreinte = hashlib.sha256("\n".join(lignes).encode("utf-8")).hexdigest()
         (cache / "cache-manifest.json").write_text(
             json.dumps(
                 {
                     "schema_version": int(schema.group(1)),
-                    "raw_base": RAW_BASE,
+                    "raw_base": self.raw_base,
+                    "channel": "stable",
+                    "version": "0.1",
+                    "interface_sha256": hashlib.sha256(index.read_bytes()).hexdigest(),
+                    "fingerprint": empreinte,
                     "file_count": len(obligatoires) + len(optionnels),
                 }
             ),
@@ -96,8 +142,23 @@ class ResolveurPythonTest(unittest.TestCase):
         env["LOCALAPPDATA"] = str(self.localappdata)
         env["PATH"] = str(self.bin)
         env["ARGS_LOG"] = str(self.args_log)
+        # Le canal lance doit suivre la branche du depot : sur une copie de
+        # `beta`, le lanceur ecarte sinon la copie locale au profit du cache.
+        head = ROOT / ".git" / "HEAD"
+        branche = "main"
+        if head.is_file() and "refs/heads/beta" in head.read_text(encoding="utf-8"):
+            branche = "beta"
         resultat = subprocess.run(
-            [PWSH, "-NoProfile", "-File", str(SCRIPT)],
+            [
+                PWSH,
+                "-NoProfile",
+                "-File",
+                str(SCRIPT),
+                "-Branch",
+                branche,
+                "-RawBase",
+                self.raw_base,
+            ],
             cwd=str(ROOT),
             capture_output=True,
             text=True,

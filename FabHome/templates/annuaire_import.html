@@ -1,0 +1,212 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Import CSV de l'Annuaire{% endblock %}
+{% block heading %}Import CSV{% endblock %}
+{% block lede %}Comparez le fichier à l'Annuaire avant d'écrire quoi que ce soit. Rien n'est enregistré sans votre validation.{% endblock %}
+
+{% block content %}
+{% set action_labels = {
+    'ajout': 'Arrivée',
+    'modification': 'Changement',
+    'inchange': 'Inchangée',
+    'doublon': 'Doublon ignoré',
+    'conflit': 'Conflit à trancher',
+    'erreur': 'Erreur bloquante',
+    'depart': 'Départ proposé en archive',
+    'ignore': 'Ignorée (caractère exclu)',
+} %}
+{% set action_badges = {
+    'ajout': 'ajout',
+    'modification': 'modification',
+    'inchange': 'inchange',
+    'doublon': 'inchange',
+    'conflit': 'conflit',
+    'erreur': 'erreur',
+    'depart': 'depart',
+    'ignore': 'inchange',
+} %}
+
+<section class="lz-admin-block ann-block">
+    <h2 class="lz-admin-title">Fichier CSV</h2>
+    <form class="ann-reminder-setting ann-import-ignore" method="post"
+          action="{{ url_for('annuaire.import_csv') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="regler_ignore">
+        <label class="ann-check ann-reminder-check">
+            <input type="checkbox" name="import_ignore_actif" value="1"
+                   {% if import_ignore.actif %}checked{% endif %}>
+            <span><strong>Ignorer les fiches dont le nom ou le prénom contient ces caractères</strong></span>
+        </label>
+        <label class="ann-import-ignore-chars">
+            <span>Caractères à ignorer</span>
+            <input type="text" name="import_ignore_chars"
+                   value="{{ import_ignore.chars }}" maxlength="40"
+                   spellcheck="false" autocomplete="off"
+                   aria-label="Caractères à ignorer dans le nom ou le prénom">
+        </label>
+        <button class="btn btn-sm btn-primary" type="submit">
+            <i class="bi bi-check2" aria-hidden="true"></i>
+            Enregistrer le réglage
+        </button>
+    </form>
+    <p class="ann-hint">
+        Réglage enregistré dans l'Annuaire et appliqué à l'essai à blanc comme à l'import.
+        {% if import_ignore.actif %}
+        <strong>Actif :</strong> une fiche dont le nom ou le prénom contient l'un des caractères
+        <code>{{ import_ignore.chars }}</code> est ignorée (aucune écriture, aucun envoi vers Keycloak).
+        {% else %}
+        <strong>Désactivé :</strong> aucune fiche n'est ignorée selon son nom ou son prénom.
+        {% endif %}
+    </p>
+    <div class="ann-template-bar">
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{{ url_for('annuaire.import_template') }}" download>
+            <i class="bi bi-download" aria-hidden="true"></i>
+            Télécharger le gabarit CSV
+        </a>
+        <p class="ann-hint">Le gabarit suit les types configurés dans l'Annuaire :
+            en-tête complet et un exemple par type. Supprimez ou remplacez les lignes d'exemple.
+            Types reconnus : {% for item in types %}<code>{{ item.libelle }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+            Anciens noms reconnus si absent : <code>parent</code> → Responsable, <code>fabmanager</code> → Préparateur.
+        </p>
+    </div>
+    <form class="lz-form ann-import-form" method="post" action="{{ url_for('annuaire.import_csv') }}"
+          enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="lz-field lz-field--full">
+            <label for="ann-csv-file">Fichier CSV (UTF-8, séparateur point-virgule ou virgule détecté)</label>
+            <input id="ann-csv-file" name="csv_file" type="file" accept=".csv,text/csv">
+        </div>
+        <div class="lz-field lz-field--full">
+            <label for="ann-csv-text">Ou contenu CSV</label>
+            <textarea id="ann-csv-text" name="csv_text" rows="8" spellcheck="false"
+                      placeholder="{{ columns|join(';') }}">{{ csv_text }}</textarea>
+            <p class="ann-hint">En-tête obligatoire (recopié tel quel) :
+                <code>{{ columns|join(';') }}</code>. Colonnes facultatives acceptées :
+                <code>{{ optional_columns|join(';') }}</code> (identifiant Pronote stable, date de naissance AAAA-MM-JJ).
+                L'année scolaire n'est pas une colonne du CSV.</p>
+        </div>
+        <div class="lz-form-actions ann-form-actions">
+            <button class="btn btn-primary" type="submit" name="action" value="preview">
+                <i class="bi bi-eye" aria-hidden="true"></i> Essai à blanc
+            </button>
+            {% if report and report.types_inconnus %}
+            <button class="btn btn-outline-primary" type="submit" name="action" value="ajouter_types">
+                <i class="bi bi-tags" aria-hidden="true"></i>
+                Ajouter {{ report.types_inconnus|join(', ') }} à la liste des types
+            </button>
+            {% endif %}
+            {% if report and report.ok %}
+            <button class="btn btn-success" type="submit" name="action" value="apply">
+                <i class="bi bi-check2-circle" aria-hidden="true"></i> Valider et appliquer
+            </button>
+            {% endif %}
+        </div>
+    </form>
+
+    <p class="ann-note">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Blocages : colonne manquante ou renommée dans l'en-tête, nom vide, valeur hors liste pour
+        <code>acces</code> ou <code>statut</code>, type inconnu, date de naissance hors format
+        AAAA-MM-JJ, identifiant Pronote en double dans le fichier. Un courriel vide ou partagé ne
+        bloque jamais ; un nom en double est seulement signalé.
+    </p>
+    <p class="ann-hint">
+        Association : par <code>id</code> quand il est rempli, sinon par <code>pronote_id</code>.
+        Une fiche sans <code>pronote_id</code> n'est jamais proposée en archive. Sur une fiche
+        existante, <code>acces</code>, le profil et le compte Keycloak ne sont jamais modifiés.
+        Conflits : rien n'est jamais écrasé. Corrigez la fiche concernée ou le CSV, puis relancez
+        l'essai à blanc pour trancher.
+    </p>
+</section>
+
+{% if report %}
+<section class="lz-admin-block ann-block" id="rapport">
+    <h2 class="lz-admin-title">
+        {% if report.applied %}Import appliqué{% else %}Rapport de l'essai à blanc{% endif %}
+    </h2>
+
+    <div class="ann-report-summary">
+        <span class="ann-chip ann-badge--ajout"><strong>{{ report.counts.ajout }}</strong> arrivée(s)</span>
+        <span class="ann-chip ann-badge--modification"><strong>{{ report.counts.modification }}</strong> changement(s)</span>
+        <span class="ann-chip ann-badge--depart"><strong>{{ report.counts.depart }}</strong> départ(s) en archive</span>
+        <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.inchange }}</strong> inchangée(s)</span>
+        <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.doublon }}</strong> doublon(s) ignoré(s)</span>
+        <span class="ann-chip ann-badge--inchange"><strong>{{ report.counts.ignore }}</strong> ligne(s) ignorée(s) (caractère exclu)</span>
+        <span class="ann-chip ann-badge--conflit"><strong>{{ report.counts.conflit }}</strong> conflit(s)</span>
+        <span class="ann-chip ann-badge--erreur"><strong>{{ report.counts.erreur }}</strong> erreur(s)</span>
+    </div>
+
+    {% if report.errors %}
+    <div class="ann-errors" role="alert">
+        <p><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <strong>En-tête refusé :</strong></p>
+        <ul>{% for item in report.errors %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    {% if not report.applied %}
+    <p class="ann-note">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        {% if report.ok %}
+        Aucune écriture n'a été faite. Vérifiez chaque ligne ci-dessous puis cliquez sur
+        « Valider et appliquer ».
+        {% else %}
+        Des blocages empêchent l'import : rien ne sera écrit tant qu'ils sont présents.
+        {% endif %}
+    </p>
+    {% endif %}
+
+    {% if report.lines %}
+    <h3 class="ann-subtitle">Rapport ligne par ligne</h3>
+    <div class="ann-table-wrap">
+        <table class="ann-table ann-report-table">
+            <thead>
+                <tr><th>Ligne</th><th>Identifiant</th><th>Fiche</th><th>Action</th><th>Détail</th></tr>
+            </thead>
+            <tbody>
+                {% for line in report.lines %}
+                <tr>
+                    <td>{{ line.ligne if line.ligne is not none else '—' }}</td>
+                    <td>
+                        <code>{{ line.id_attribue or line.id or 'automatique' }}</code>
+                        {% if line.action == 'ajout' and not line.id_attribue and not line.id %}
+                        <span class="ann-sub">attribué à la validation</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ line.data.get('nom', line.nom) }} {{ line.data.get('prenom', line.prenom) }}
+                        {% if line.data.get('classe') %}<span class="ann-sub">{{ line.data.get('classe') }}</span>{% endif %}
+                        {% if line.data.get('type_libelle') %}<span class="ann-sub">{{ line.data.get('type_libelle') }}</span>{% endif %}
+                    </td>
+                    <td><span class="ann-badge ann-badge--{{ action_badges.get(line.action, 'inchange') }}">{{ action_labels.get(line.action, line.action) }}</span></td>
+                    <td>
+                        {% for change in line.changes %}
+                        <div class="ann-change">
+                            <strong>{{ change.libelle }} :</strong>
+                            <span class="ann-before">{{ change.avant or '—' }}</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            <span class="ann-after">{{ change.apres or '—' }}</span>
+                        </div>
+                        {% endfor %}
+                        {% for item in line.messages %}
+                        <div class="ann-line-message">{{ item }}</div>
+                        {% endfor %}
+                        {% for item in line.warnings %}
+                        <div class="ann-line-warning"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> {{ item }}</div>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if report.avertissements %}
+    <h3 class="ann-subtitle">Avertissements non bloquants</h3>
+    <ul class="ann-warning-list">
+        {% for item in report.avertissements %}<li>{{ item }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

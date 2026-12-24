@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.57 &middot; 18/12/2026</span>
+      <span class="simple-version">interface v2.68 &middot; 21/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -220,16 +220,36 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.57 &middot; 18/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.68 &middot; 21/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
 
     <main class="simple-main">
-      <!-- Quelle version est active, et laquelle des deux est la plus récente.
-           Le mode simple informe seulement : changer de canal reste une action
-           de l'interface avancée. -->
-      <section class="simple-versions" aria-label="Versions installées">
+
+      <!-- Étape 1 : choisir la version visée. Le choix oriente tous les
+           réglages situés en dessous et la bascule de version active. -->
+      <section class="simple-versions" aria-label="Choix de la version">
+        <h2 class="simple-versions-title" id="simpleVersionTitle">1. Quelle version veux-tu régler ?</h2>
+        <div class="simple-canal-cards" role="radiogroup" aria-labelledby="simpleVersionTitle">
+          <label class="simple-canal-card" id="simpleCanalCard-stable">
+            <input type="radio" name="simpleCanal" value="stable" id="simpleCanalStable" checked>
+            <span class="simple-canal-body">
+              <span class="simple-canal-name">STABLE <span class="simple-canal-badge" id="simpleCanalStableBadge">non lue</span></span>
+              <span class="simple-canal-state" id="simpleCanalStableEtat">Installée : non lue</span>
+              <span class="simple-canal-meta" id="simpleCanalStableVersion">Version non lue</span>
+            </span>
+          </label>
+          <label class="simple-canal-card" id="simpleCanalCard-beta">
+            <input type="radio" name="simpleCanal" value="beta" id="simpleCanalBeta">
+            <span class="simple-canal-body">
+              <span class="simple-canal-name">BÊTA <span class="simple-canal-badge" id="simpleCanalBetaBadge">non lue</span></span>
+              <span class="simple-canal-state" id="simpleCanalBetaEtat">Installée : non lue</span>
+              <span class="simple-canal-meta" id="simpleCanalBetaVersion">Version non lue</span>
+            </span>
+          </label>
+        </div>
+        <p class="simple-target-reminder" id="simpleTargetReminder" aria-live="polite">Les réglages suivants s'appliquent à : <strong>STABLE</strong></p>
         <p class="simple-active">
           <span class="simple-active-label">Version active en ce moment :</span>
           <span class="simple-active-dot" id="simpleActiveDot" aria-hidden="true">&#x25CF;</span>
@@ -238,6 +258,14 @@
         <p class="simple-compare" id="simpleCompare">Stable et bêta non lues.</p>
         <p class="simple-gap" id="simpleGap"></p>
         <p class="simple-explain" id="simpleExplain">Connectez-vous en SSH pour savoir quelle version est active.</p>
+      </section>
+
+      <!-- Bascule non destructive : une seule version tourne à la fois. -->
+      <section class="simple-switch d-none" id="simpleSwitch" aria-labelledby="simpleSwitchTitle">
+        <h2 class="simple-switch-title" id="simpleSwitchTitle">Changer de version active</h2>
+        <p class="simple-switch-text" id="simpleSwitchText"></p>
+        <button type="button" class="btn btn-primary simple-switch-button" id="simpleSwitchButton">Basculer sur la bêta</button>
+        <p class="simple-switch-note">Les deux versions sont sauvegardées avant le changement. La version arrêtée garde son code et ses données : tu peux revenir en arrière.</p>
       </section>
 
       <!-- Connexion au serveur en mode simple : l'adresse et la clé du poste
@@ -256,6 +284,137 @@
         </div>
       </section>
 
+      <section class="simple-status" id="simpleStatus" aria-live="polite">
+        <span class="simple-status-ico" id="simpleStatusIcon" aria-hidden="true">&#x25CF;</span>
+        <div class="simple-status-body">
+          <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
+          <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
+          <p class="simple-status-extra" id="simpleStatusExtra"></p>
+          <div class="simple-status-conn-line">
+            <span class="indicateur d-none" id="simpleConnIndicator" aria-hidden="true"></span>
+            <p class="simple-status-conn" id="simpleConnState" role="status"></p>
+          </div>
+          <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
+          <button type="button" class="simple-status-action d-none" id="simpleConnRetry">Se reconnecter</button>
+        </div>
+      </section>
+
+      <!-- Mise en route : deux choix, puis un seul bouton. Le detail de
+           l'action s'affiche ici, jamais dans une fenetre separee. -->
+      <section class="simple-setup" id="simpleSetup" aria-labelledby="simpleSetupTitle">
+        <div class="simple-setup-head">
+          <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
+          <p class="simple-setup-lead">Choisis d'abord la version en haut, puis comment la joindre et s'y connecter. Un seul bouton applique les réglages à cette version uniquement.</p>
+          <p class="simple-setup-tip" id="simpleSetupTip"><strong>Conseil :</strong> pour un FabLab, choisis « Chiffré (HTTPS local) ». Les autres postes y accèdent par le réseau, et le mot de passe ne circule pas en clair.</p>
+        </div>
+
+        <fieldset class="simple-choice-group simple-choice-cards">
+          <legend class="simple-choice-legend">2. Comment la suite est-elle jointe ?</legend>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local-only" id="simpleExpoLocalOnly" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Local (ce serveur seulement)</span>
+              <span class="simple-choice-text">Les applications n'&eacute;coutent que sur le serveur. Les autres postes du r&eacute;seau ne les joignent plus.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">R&eacute;seau, sans chiffrement (http)</span>
+              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="https-local" id="simpleExpoHttpsLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local) <span class="simple-choice-recommended">recommand&eacute;</span></span>
+              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste. Rien &agrave; fabriquer &agrave; la main : le serveur s'en occupe.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleExposition" value="domaine" id="simpleExpoDomaine">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Nom de domaine (HTTPS)</span>
+              <span class="simple-choice-text">Accessible depuis Internet, avec un nom de domaine et un certificat public.</span>
+            </span>
+          </label>
+          <details class="simple-more">
+            <summary>En savoir plus</summary>
+            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local fabrique un certificat pour localhost, l'adresse IP et le nom du serveur : il est &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le fabrique et renouvelle le certificat local ; le mode avanc&eacute; permet de fournir le certificat de l'&eacute;tablissement.</p>
+          </details>
+        </fieldset>
+
+        <div class="simple-domain d-none" id="simpleDomaineBloc">
+          <label class="simple-domain-label" for="simpleDomaine">Nom de domaine public</label>
+          <input type="text" class="form-control simple-domain-input" id="simpleDomaine" placeholder="mawheart.fr" autocomplete="off" spellcheck="false">
+          <p class="simple-domain-help" id="simpleDomaineAide">Écris seulement le nom, sans http:// ni /.</p>
+          <div class="simple-domain-preview" id="simpleDomaineApercu" aria-live="polite"></div>
+          <p class="simple-domain-error d-none" id="simpleDomaineErreur" role="alert"></p>
+          <details class="simple-domain-more d-none" id="simpleDomaineAideBeta">
+            <summary>DNS et certificat pour la bêta</summary>
+            <p>Pour <strong>beta.mawheart.fr</strong>, crée un enregistrement DNS <code>*.beta.mawheart.fr</code> (ou les cinq noms) vers l'IP publique, puis cinq routes dans NPM vers les ports <span id="simpleDomainePortsBeta">3101, 5655, 5100, 5680 et 5690</span>. Le domaine stable et ses routes ne changent pas.</p>
+          </details>
+        </div>
+
+        <fieldset class="simple-choice-group simple-choice-cards">
+          <legend class="simple-choice-legend">3. Comment se connecter ?</legend>
+          <label class="simple-choice" id="simpleSsoChoice">
+            <input type="radio" name="simpleConnexion" value="sso" id="simpleSsoRadio" checked>
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Un compte pour tout le monde <span class="simple-choice-recommended">recommand&eacute;</span></span>
+              <span class="simple-choice-text" id="simpleSsoText">Une seule connexion pour les cinq applications. Le premier compte est cr&eacute;&eacute; automatiquement, et le compte admin local reste l'issue de secours.</span>
+            </span>
+          </label>
+          <label class="simple-choice">
+            <input type="radio" name="simpleConnexion" value="local" id="simpleAuthLocal">
+            <span class="simple-choice-body">
+              <span class="simple-choice-title">Compte admin local (secours)</span>
+              <span class="simple-choice-text">Un compte cr&eacute;&eacute; sur le serveur, sans connexion partag&eacute;e. C'est toujours l'issue de secours.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <div class="simple-readiness" id="simpleReadiness" aria-live="polite">
+          <p class="simple-readiness-title">4. Ce que le bouton pr&eacute;pare</p>
+          <ul class="simple-readiness-list">
+            <li class="simple-readiness-row" id="readyService"><span class="simple-readiness-ico" id="readyServiceIco" aria-hidden="true">&#x25CB;</span><span class="simple-readiness-label">Service de connexion</span><span class="simple-readiness-state" id="readyServiceState">&agrave; installer</span></li>
+            <li class="simple-readiness-row" id="readyApps"><span class="simple-readiness-ico" id="readyAppsIco" aria-hidden="true">&#x25CB;</span><span class="simple-readiness-label">Applications branch&eacute;es</span><span class="simple-readiness-state" id="readyAppsState">&agrave; relier</span></li>
+            <li class="simple-readiness-row" id="readyAccount"><span class="simple-readiness-ico" id="readyAccountIco" aria-hidden="true">&#x25CB;</span><span class="simple-readiness-label">Premier compte</span><span class="simple-readiness-state" id="readyAccountState">&agrave; cr&eacute;er</span></li>
+          </ul>
+        </div>
+
+        <p class="simple-setup-note" id="simpleSetupNote" aria-live="polite"></p>
+
+        <div class="simple-run">
+          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">&#x2B07; Appliquer &agrave; la stable</button>
+          <span class="simple-run-hint" id="simpleRunHint"></span>
+        </div>
+
+        <div class="simple-progress d-none" id="simpleProgress" aria-live="polite">
+          <div class="simple-progress-head">
+            <span id="simpleProgressText">Pr&eacute;paration&hellip;</span>
+            <span id="simpleProgressPercent">0 %</span>
+          </div>
+          <div class="simple-progress-track"><div class="simple-progress-bar" id="simpleProgressBar"></div></div>
+          <ol class="simple-progress-steps" id="simpleProgressSteps"></ol>
+        </div>
+
+        <div class="simple-result d-none" id="simpleResult" role="status"></div>
+      </section>
+
+      <!-- Verification du canal : raccourci du Bureau, cache du lanceur et
+           helper du serveur. Un bouton repare chaque ecart, sans terminal. -->
+      <section class="channel-check d-none" id="simpleChannelCheck" aria-live="polite">
+        <p class="channel-check-title" id="simpleChannelCheckTitle"></p>
+        <ul class="channel-check-list" id="simpleChannelCheckList"></ul>
+        <div class="channel-check-actions">
+          <button type="button" class="btn btn-primary btn-sm channel-check-btn" id="simpleShortcutRepair">R&eacute;parer le raccourci</button>
+          <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="simpleCacheRepair">R&eacute;parer le cache</button>
+          <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="simpleHelperRepair">Mettre &agrave; jour le helper</button>
+        </div>
+        <p class="channel-check-result" id="simpleChannelCheckResult" role="status"></p>
+      </section>
+
       <!-- Le moteur de vérification : un problème principal, les autres en
            une ligne. Une réparation faite tout seul est dite ici. -->
       <section class="simple-repair d-none" id="simpleRepair" aria-live="polite">
@@ -267,6 +426,68 @@
         <div class="simple-repair-others d-none" id="simpleRepairOthers"></div>
         <div class="simple-repair-repaired d-none" id="simpleRepairRepaired"></div>
         <div class="simple-repair-actions" id="simpleRepairActions"></div>
+      </section>
+
+      <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
+      <div class="simple-alert d-none" id="simpleAlert" role="alert"></div>
+
+      <!-- Raccourci du bureau : propose une fois, sur Windows seulement. -->
+      <section class="simple-shortcut d-none" id="simpleShortcut" aria-labelledby="simpleShortcutTitle">
+        <div class="simple-shortcut-body">
+          <h2 class="simple-shortcut-title" id="simpleShortcutTitle">Un raccourci pour ouvrir cette fenêtre ?</h2>
+          <p class="simple-shortcut-text" id="simpleShortcutText">Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.</p>
+        </div>
+        <div class="simple-shortcut-actions">
+          <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
+          <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
+        </div>
+      </section>
+
+      <!-- Les cinq adresses reelles, une ligne par application. Le bouton
+           ouvre le navigateur du poste, pas la fenetre du centre de controle. -->
+      <section class="simple-addresses" id="simpleAddresses" aria-labelledby="simpleAddressesTitle">
+        <div class="simple-addresses-head">
+          <h2 class="simple-addresses-title" id="simpleAddressesTitle">Vos adresses</h2>
+          <button type="button" class="simple-copy" id="simpleCopyAddresses">Copier la liste</button>
+        </div>
+        <p class="simple-addresses-lead" id="simpleAddressesLead">Connecte-toi au serveur pour voir les adresses.</p>
+        <ul class="simple-addresses-list" id="simpleAddressesList"></ul>
+      </section>
+
+      <!-- Le certificat local : etat, empreinte et explication de l'avertissement.
+           Le bloc n'apparait qu'en mode HTTPS local. -->
+      <section class="simple-https d-none" id="simpleHttpsPanel" aria-labelledby="simpleHttpsTitle">
+        <div class="simple-https-head">
+          <h2 class="simple-https-title" id="simpleHttpsTitle">Le certificat local</h2>
+          <span class="simple-https-badge" id="simpleHttpsBadge"></span>
+        </div>
+        <p class="simple-https-lead" id="simpleHttpsLead"></p>
+        <div class="simple-https-facts">
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Empreinte SHA-256</div>
+            <code class="simple-https-fingerprint" id="simpleHttpsFingerprint">Non disponible</code>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Valable pour</div>
+            <div id="simpleHttpsNames">Non disponible</div>
+          </div>
+          <div class="simple-https-fact">
+            <div class="simple-https-label">Fin de validité</div>
+            <div id="simpleHttpsExpiry">Non disponible</div>
+          </div>
+        </div>
+        <details class="simple-https-help">
+          <summary>Le navigateur affiche un avertissement : est-ce normal ?</summary>
+          <p>Oui. Le certificat est fabriqué par votre serveur. Les navigateurs ne le connaissent pas d'avance, donc ils affichent « Votre connexion n'est pas privée ». Ce n'est pas une attaque et la connexion reste chiffrée.</p>
+          <ol>
+            <li>Cliquez sur <strong>Avancé</strong>, puis sur <strong>Continuer vers l'adresse</strong> (Chrome, Edge) ou <strong>Accepter le risque</strong> (Firefox).</li>
+            <li>Vérifiez que l'empreinte affichée par le navigateur correspond à celle ci-dessus.</li>
+            <li>Acceptez une fois par poste. Les visites suivantes ne demandent plus rien.</li>
+          </ol>
+          <p>Si l'empreinte ne correspond pas, arrêtez-vous et prévenez la personne qui gère le serveur.</p>
+        </details>
+        <p class="simple-https-renew" id="simpleHttpsRenew"></p>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleHttpsToHttp">Revenir à HTTP</button>
       </section>
 
       <!-- Alertes de sauvegarde : une case décochée par défaut, trois choix,
@@ -337,185 +558,36 @@
         </div>
       </section>
 
-      <!-- Un problème s'affiche ici, en clair, avec l'action à faire. -->
-      <div class="simple-alert d-none" id="simpleAlert" role="alert"></div>
-
-      <section class="simple-status" id="simpleStatus" aria-live="polite">
-        <span class="simple-status-ico" id="simpleStatusIcon" aria-hidden="true">&#x25CF;</span>
-        <div class="simple-status-body">
-          <p class="simple-status-text" id="simpleStatusText">Lecture de l'&eacute;tat&hellip;</p>
-          <p class="simple-status-hint" id="simpleStatusHint">Connexion au serveur en attente.</p>
-          <p class="simple-status-extra" id="simpleStatusExtra"></p>
-          <div class="simple-status-conn-line">
-            <span class="indicateur d-none" id="simpleConnIndicator" aria-hidden="true"></span>
-            <p class="simple-status-conn" id="simpleConnState" role="status"></p>
-          </div>
-          <button type="button" class="simple-status-action d-none" id="simpleStatusAction">Aller au bouton</button>
-          <button type="button" class="simple-status-action d-none" id="simpleConnRetry">Se reconnecter</button>
-        </div>
-      </section>
-
-      <!-- Raccourci du bureau : propose une fois, sur Windows seulement. -->
-      <section class="simple-shortcut d-none" id="simpleShortcut" aria-labelledby="simpleShortcutTitle">
-        <div class="simple-shortcut-body">
-          <h2 class="simple-shortcut-title" id="simpleShortcutTitle">Un raccourci pour ouvrir cette fenêtre ?</h2>
-          <p class="simple-shortcut-text" id="simpleShortcutText">Double-clique ensuite sur l'icône du bureau. La ligne va toujours chercher la dernière version.</p>
-        </div>
-        <div class="simple-shortcut-actions">
-          <button type="button" class="simple-shortcut-create" id="simpleShortcutCreate">Poser un raccourci sur le bureau</button>
-          <button type="button" class="simple-shortcut-later" id="simpleShortcutLater">Plus tard</button>
-        </div>
-      </section>
-
-      <!-- Compte admin partage : un seul geste pour les cinq apps. Le mot de
-           passe s'affiche une fois, dans une zone selectionnable (aucun
-           presse-papiers JavaScript). -->
+      <!-- Compte de secours unique : un seul formulaire pour les cinq apps
+           du canal actif. Le mot de passe n'est jamais affiche ni journalise. -->
       <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleSimple">
-        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte admin</h2>
-        <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
-        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
+        <h2 class="suite-admin-title" id="suiteAdminTitleSimple">Compte de secours</h2>
+        <p class="suite-admin-lead">Un seul identifiant et un seul mot de passe pour les cinq applications.</p>
+        <p class="suite-admin-lead">Ce compte sert uniquement de dépannage si le service de connexion ne répond pas. Le compte partagé normal reste dans le service de connexion et n'est pas touché.</p>
         <p class="suite-admin-note" data-suite-admin-note></p>
-        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
+        <p class="suite-admin-alert d-none" data-suite-admin-different role="status"></p>
+        <p class="suite-admin-apps" data-suite-admin-apps></p>
+        <div class="suite-admin-form">
+          <label class="suite-admin-field">
+            <span>Identifiant</span>
+            <input type="text" class="form-control form-control-sm" autocomplete="username" maxlength="64" spellcheck="false" data-suite-admin-username placeholder="admin">
+          </label>
+          <label class="suite-admin-field">
+            <span>Mot de passe</span>
+            <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-input>
+          </label>
+          <label class="suite-admin-field">
+            <span>Confirmer le mot de passe</span>
+            <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-confirm>
+          </label>
+        </div>
+        <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Appliquer aux cinq applications</button>
         <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
-        <div class="suite-admin-password d-none" data-suite-admin-password>
-          <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
-          <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
-          <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
-        </div>
         <div class="suite-admin-output d-none" data-suite-admin-output>
-          <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
+          <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie complète</button>
           <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
-          <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
+          <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est sélectionné : fais Ctrl+C pour le copier.</p>
         </div>
-      </section>
-
-      <!-- Mise en route : deux choix, puis un seul bouton. Le detail de
-           l'action s'affiche ici, jamais dans une fenetre separee. -->
-      <section class="simple-setup" id="simpleSetup" aria-labelledby="simpleSetupTitle">
-        <div class="simple-setup-head">
-          <h2 class="simple-setup-title" id="simpleSetupTitle">Mise en route</h2>
-          <p class="simple-setup-lead">Choisis comment la suite est jointe et comment on s'y connecte. Un seul bouton fait le reste.</p>
-          <p class="simple-setup-tip" id="simpleSetupTip"><strong>Conseil :</strong> pour un FabLab, choisis « Chiffré (HTTPS local) ». Les autres postes y accèdent par le réseau, et le mot de passe ne circule pas en clair.</p>
-        </div>
-
-        <fieldset class="simple-choice-group">
-          <legend class="simple-choice-legend">Comment la suite est-elle jointe ?</legend>
-          <label class="simple-choice">
-            <input type="radio" name="simpleExposition" value="local-only" id="simpleExpoLocalOnly" checked>
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">Local (ce serveur seulement)</span>
-              <span class="simple-choice-text">Les applications n'&eacute;coutent que sur le serveur. Les autres postes du r&eacute;seau ne les joignent plus.</span>
-            </span>
-          </label>
-          <label class="simple-choice">
-            <input type="radio" name="simpleExposition" value="local" id="simpleExpoLocal">
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">R&eacute;seau, sans chiffrement (http)</span>
-              <span class="simple-choice-text">Les autres postes du FabLab y acc&egrave;dent par l'adresse IP et le port. Le mot de passe circule en clair sur le r&eacute;seau local.</span>
-            </span>
-          </label>
-          <label class="simple-choice">
-            <input type="radio" name="simpleExposition" value="https-local" id="simpleExpoHttpsLocal">
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">Chiffr&eacute; (HTTPS local) <span class="simple-choice-recommended">recommand&eacute;</span></span>
-              <span class="simple-choice-text">Comme ci-dessus, mais le trafic est chiffr&eacute;. Un certificat est &agrave; accepter une fois par poste. Rien &agrave; fabriquer &agrave; la main : le serveur s'en occupe.</span>
-            </span>
-          </label>
-          <label class="simple-choice">
-            <input type="radio" name="simpleExposition" value="domaine" id="simpleExpoDomaine">
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">Nom de domaine (HTTPS)</span>
-              <span class="simple-choice-text">Accessible depuis Internet, avec un nom de domaine et un certificat public.</span>
-            </span>
-          </label>
-          <details class="simple-more">
-            <summary>En savoir plus</summary>
-            <p>En mode local, les ports ne sont publi&eacute;s que sur 127.0.0.1 : les autres postes du r&eacute;seau ne joignent plus la suite. En mode r&eacute;seau, les ports restent ouverts sur toutes les interfaces, comme avant. Le mode chiffr&eacute; local fabrique un certificat pour localhost, l'adresse IP et le nom du serveur : il est &agrave; accepter sur chaque poste. Le mode domaine demande un nom public et l'ouverture des ports 80 et 443. Le centre de contr&ocirc;le fabrique et renouvelle le certificat local ; le mode avanc&eacute; permet de fournir le certificat de l'&eacute;tablissement.</p>
-          </details>
-        </fieldset>
-
-        <fieldset class="simple-choice-group">
-          <legend class="simple-choice-legend">Comment se connecter ?</legend>
-          <label class="simple-choice">
-            <input type="radio" name="simpleConnexion" value="local" id="simpleAuthLocal" checked>
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">Compte admin local</span>
-              <span class="simple-choice-text">Un compte cr&eacute;&eacute; sur le serveur. C'est toujours l'issue de secours.</span>
-            </span>
-          </label>
-          <label class="simple-choice" id="simpleSsoChoice">
-            <input type="radio" name="simpleConnexion" value="sso" id="simpleSsoRadio">
-            <span class="simple-choice-body">
-              <span class="simple-choice-title">SSO</span>
-              <span class="simple-choice-text" id="simpleSsoText">Pas encore disponible sur ce serveur : le SSO n'est pas configur&eacute;. Le compte admin local reste disponible.</span>
-            </span>
-          </label>
-        </fieldset>
-
-        <p class="simple-setup-note" id="simpleSetupNote" aria-live="polite"></p>
-
-        <div class="simple-run">
-          <button type="button" class="btn btn-primary simple-install" id="simpleInstallUpdate">Installer / Mettre &agrave; jour</button>
-          <span class="simple-run-hint" id="simpleRunHint"></span>
-        </div>
-
-        <div class="simple-progress d-none" id="simpleProgress" aria-live="polite">
-          <div class="simple-progress-head">
-            <span id="simpleProgressText">Pr&eacute;paration&hellip;</span>
-            <span id="simpleProgressPercent">0 %</span>
-          </div>
-          <div class="simple-progress-track"><div class="simple-progress-bar" id="simpleProgressBar"></div></div>
-          <ol class="simple-progress-steps" id="simpleProgressSteps"></ol>
-        </div>
-
-        <div class="simple-result d-none" id="simpleResult" role="status"></div>
-      </section>
-
-      <!-- Les cinq adresses reelles, une ligne par application. Le bouton
-           ouvre le navigateur du poste, pas la fenetre du centre de controle. -->
-      <section class="simple-addresses" id="simpleAddresses" aria-labelledby="simpleAddressesTitle">
-        <div class="simple-addresses-head">
-          <h2 class="simple-addresses-title" id="simpleAddressesTitle">Vos adresses</h2>
-          <button type="button" class="simple-copy" id="simpleCopyAddresses">Copier la liste</button>
-        </div>
-        <p class="simple-addresses-lead" id="simpleAddressesLead">Connecte-toi au serveur pour voir les adresses.</p>
-        <ul class="simple-addresses-list" id="simpleAddressesList"></ul>
-      </section>
-
-      <!-- Le certificat local : etat, empreinte et explication de l'avertissement.
-           Le bloc n'apparait qu'en mode HTTPS local. -->
-      <section class="simple-https d-none" id="simpleHttpsPanel" aria-labelledby="simpleHttpsTitle">
-        <div class="simple-https-head">
-          <h2 class="simple-https-title" id="simpleHttpsTitle">Le certificat local</h2>
-          <span class="simple-https-badge" id="simpleHttpsBadge"></span>
-        </div>
-        <p class="simple-https-lead" id="simpleHttpsLead"></p>
-        <div class="simple-https-facts">
-          <div class="simple-https-fact">
-            <div class="simple-https-label">Empreinte SHA-256</div>
-            <code class="simple-https-fingerprint" id="simpleHttpsFingerprint">Non disponible</code>
-          </div>
-          <div class="simple-https-fact">
-            <div class="simple-https-label">Valable pour</div>
-            <div id="simpleHttpsNames">Non disponible</div>
-          </div>
-          <div class="simple-https-fact">
-            <div class="simple-https-label">Fin de validité</div>
-            <div id="simpleHttpsExpiry">Non disponible</div>
-          </div>
-        </div>
-        <details class="simple-https-help">
-          <summary>Le navigateur affiche un avertissement : est-ce normal ?</summary>
-          <p>Oui. Le certificat est fabriqué par votre serveur. Les navigateurs ne le connaissent pas d'avance, donc ils affichent « Votre connexion n'est pas privée ». Ce n'est pas une attaque et la connexion reste chiffrée.</p>
-          <ol>
-            <li>Cliquez sur <strong>Avancé</strong>, puis sur <strong>Continuer vers l'adresse</strong> (Chrome, Edge) ou <strong>Accepter le risque</strong> (Firefox).</li>
-            <li>Vérifiez que l'empreinte affichée par le navigateur correspond à celle ci-dessus.</li>
-            <li>Acceptez une fois par poste. Les visites suivantes ne demandent plus rien.</li>
-          </ol>
-          <p>Si l'empreinte ne correspond pas, arrêtez-vous et prévenez la personne qui gère le serveur.</p>
-        </details>
-        <p class="simple-https-renew" id="simpleHttpsRenew"></p>
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="simpleHttpsToHttp">Revenir à HTTP</button>
       </section>
 
       <div class="simple-actions">
@@ -537,7 +609,8 @@
           <span>Interface avanc&eacute;e</span>
         </label>
       </div>
-    </main>
+
+</main>
   </div>
 
   <div class="app-shell" id="appShell">
@@ -547,7 +620,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto">v2.57</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.68</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -556,10 +629,10 @@
       <nav class="sidebar-nav" id="mainNav" aria-label="Vues du GUI">
         <button type="button" class="sidebar-link active" data-view="sante"><span class="sidebar-ico">&#x2764;</span>Sant&eacute;</button>
         <button type="button" class="sidebar-link" data-view="installation"><span class="sidebar-ico">&#x2B07;</span>Installation</button>
+        <button type="button" class="sidebar-link" data-view="connexion"><span class="sidebar-ico">&#x1F510;</span>Connexion</button>
         <button type="button" class="sidebar-link" data-view="sauvegardes"><span class="sidebar-ico">&#x1F4BE;</span>Sauvegardes</button>
         <button type="button" class="sidebar-link" data-view="alertes"><span class="sidebar-ico">&#x1F514;</span>Alertes</button>
-        <button type="button" class="sidebar-link" data-view="nettoyage"><span class="sidebar-ico">&#x1F9F9;</span>Nettoyage</button>
-        <button type="button" class="sidebar-link" data-view="beta"><span class="sidebar-ico">&#x1F9EA;</span>Canal b&ecirc;ta</button>
+        <button type="button" class="sidebar-link" data-view="entretien"><span class="sidebar-ico">&#x1F9F9;</span>Entretien</button>
         <button type="button" class="sidebar-link" data-view="journal"><span class="sidebar-ico">&#x25A4;</span>Journal</button>
       </nav>
       <!-- Bascule visible aussi depuis l'interface avancée : décocher ramène au
@@ -591,6 +664,22 @@
 
         <!-- ═══ VUE SANTE ═══ -->
         <section class="view view-sante active" id="view-sante" role="region" aria-labelledby="viewTitle">
+          <!-- Verification du canal : raccourci, cache et helper. Meme
+               controle qu'en mode simple, visible en mode avance. -->
+          <div class="channel-check d-none" id="channelCheckAvance" aria-live="polite">
+            <p class="channel-check-title" id="channelCheckAvanceTitle"></p>
+            <ul class="channel-check-list" id="channelCheckAvanceList"></ul>
+            <div class="channel-check-actions">
+              <button type="button" class="btn btn-primary btn-sm channel-check-btn" id="channelCheckRepairShortcut">R&eacute;parer le raccourci</button>
+              <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="channelCheckRepairCache">R&eacute;parer le cache</button>
+              <button type="button" class="btn btn-outline-primary btn-sm channel-check-btn" id="channelCheckRepairHelper">Mettre &agrave; jour le helper</button>
+            </div>
+            <p class="channel-check-result" id="channelCheckAvanceResult" role="status"></p>
+          </div>
+          <div class="gui-view-head">
+            <h2>🩺 Santé de la suite</h2>
+            <p>Vue de synthèse : état général, sauvegarde, vérification, disque et contrôles détaillés. Chaque action s'ouvre dans sa vue dédiée.</p>
+          </div>
           <div class="health-banner" id="healthBanner">
             <div class="health-banner-main">
               <div class="health-banner-title">Centre de contr&ocirc;le de la suite</div>
@@ -603,54 +692,16 @@
             <div class="health-banner-side">
               <span class="badge health-summary" id="healthSummary">Non lu</span>
               <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="healthRefresh" data-help="Relit les controles de sante sur le serveur : sauvegarde, timers, canaux d'alerte, conteneurs, configuration et sources. Aucune action n'est lancee.">V&eacute;rifier</button>
-              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" data-health-action="configure-domaine" data-help="Ouvre la fenetre de configuration sur le champ « Domaine public des applications » et place le curseur dedans. Le domaine regle les adresses https:// des cinq applications.">Domaine public</button>
             </div>
+                    </div>
+
+          <div class="gui-quick-links" aria-label="Acc&egrave;s rapide par vue">
+            <button type="button" class="gui-quick-link" data-view-target="installation">&#x2699; Installation</button>
+            <button type="button" class="gui-quick-link" data-view-target="sauvegardes">&#x1F4BE; Sauvegardes</button>
+            <button type="button" class="gui-quick-link" data-view-target="connexion">&#x1F510; Connexion et comptes</button>
+            <button type="button" class="gui-quick-link" data-view-target="entretien">&#x1F9F9; Entretien</button>
+            <button type="button" class="gui-quick-link" data-view-target="alertes">&#x1F514; Alertes</button>
           </div>
-
-          <!-- Compte admin partage : meme carte qu'en mode simple. -->
-          <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleAdvanced">
-            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte admin</h2>
-            <p class="suite-admin-lead">Le m&ecirc;me compte pour les cinq applications.</p>
-        <p class="suite-admin-lead">Un changement de mot de passe fait dans une application s&rsquo;applique aux cinq. Si une application dit que l&rsquo;agent des mots de passe manque, lance &laquo;&nbsp;Mettre &agrave; jour la suite&nbsp;&raquo;.</p>
-            <p class="suite-admin-note" data-suite-admin-note></p>
-            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Cr&eacute;er ou r&eacute;initialiser le compte admin</button>
-            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
-            <div class="suite-admin-password d-none" data-suite-admin-password>
-              <p class="suite-admin-password-title">&#x2713; Mot de passe, affich&eacute; une seule fois</p>
-              <textarea class="suite-admin-password-value" data-suite-admin-value readonly rows="2" spellcheck="false"></textarea>
-              <p class="suite-admin-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite.</p>
-            </div>
-            <div class="suite-admin-output d-none" data-suite-admin-output>
-              <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie compl&egrave;te</button>
-              <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
-              <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est s&eacute;lectionn&eacute; : fais Ctrl+C pour le copier.</p>
-            </div>
-          </section>
-
-          <!-- Entretien hebdomadaire : analyse chiffree et menage prudent. -->
-          <section class="entretien-card" id="entretienCard" aria-labelledby="entretienTitle">
-            <div class="entretien-head">
-              <h2 class="entretien-title" id="entretienTitle">&#x1F9F9; Entretien</h2>
-              <span class="badge maintenance-badge" id="entretienState">NON LU</span>
-            </div>
-            <p class="entretien-lead">Un passage automatique chaque dimanche. Il ne touche jamais &agrave; une sauvegarde valide et ne red&eacute;marre rien.</p>
-            <ul class="entretien-lines">
-              <li><span>&#x1F4C5; Dernier passage</span><strong id="entretienLast">inconnu</strong></li>
-              <li><span>&#x1F4BE; Espace r&eacute;cup&eacute;r&eacute;</span><strong id="entretienFreed">&mdash;</strong></li>
-              <li><span>&#x23F0; Prochain passage</span><strong id="entretienNext">inconnu</strong></li>
-            </ul>
-            <div class="entretien-actions">
-              <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" id="entretienAnalyse" data-help="Liste ce qui pourrait partir : sauvegardes invalides, images Docker inutilisees, journaux. Rien n'est supprime.">&#x1F50D; Analyser maintenant</button>
-              <button class="btn btn-primary btn-sm ssh-btn" type="button" id="entretienApply" data-help="Fait le menage : supprime les sauvegardes invalides de plus de 14 jours, les images inutilisees, reduit les journaux. Un snapshot valide n'est jamais supprime.">&#x1F9FD; Entretenir maintenant</button>
-            </div>
-            <div class="entretien-settings">
-              <label>&#x1F5C2;&#xFE0F; Sauvegardes invalides apr&egrave;s <input type="number" id="entretienAge" min="0" max="3650" value="14" step="1" aria-label="Age de purge des sauvegardes invalides, en jours"> jours</label>
-              <label>&#x1F4DD; Journaux limit&eacute;s &agrave; <input type="text" id="entretienJournal" value="300M" size="5" aria-label="Taille maximale des journaux systemd, par exemple 300M"></label>
-              <label>&#x1F553; Heure du dimanche <input type="time" id="entretienHeure" value="04:00" aria-label="Heure du passage hebdomadaire du dimanche"></label>
-              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="entretienSave" data-help="Enregistre les trois r&eacute;glages et r&eacute;installe le timer d'entretien. Aucun conteneur n'est arr&ecirc;t&eacute;.">Enregistrer</button>
-            </div>
-            <p class="entretien-status" id="entretienStatus" aria-live="polite"></p>
-          </section>
 
           <div class="stat-grid">
             <div class="stat-card">
@@ -670,20 +721,6 @@
             </div>
           </div>
 
-          <div class="action-grid">
-            <div class="action-card">
-              <div class="stat-label">Alertes</div>
-              <div class="stat-value stat-value--small" id="healthAlertsValue">Non lu</div>
-              <div class="stat-detail" id="healthAlertsDetail">Webhook et e-mail</div>
-              <button class="btn btn-outline-primary btn-sm action-main" type="button" data-health-action="notify-test" data-help="Ouvre la configuration des alertes et envoie un message de test aux canaux enregistrés.">Tester l'alerte</button>
-            </div>
-            <div class="action-card">
-              <div class="stat-label">Canal b&ecirc;ta</div>
-              <div class="stat-value stat-value--small" id="healthBetaValue">Non lu</div>
-              <div class="stat-detail" id="healthBetaDetail">Stable ou b&ecirc;ta</div>
-              <button class="btn btn-outline-primary btn-sm action-main action-btn ssh-btn" type="button" data-action="action_install_beta" data-help="Installe ou met a jour la beta dans $HOME/fablab-suite-beta, sur les ports du stable + 100. Le stable n'est pas modifie. La vue Canal beta montre le commit et l'etat des cinq apps.">Mettre &agrave; jour</button>
-            </div>
-          </div>
 
           <!-- Controles detailles -->
           <div class="card card-dark mb-3" id="healthCard">
@@ -698,135 +735,23 @@
             </div>
           </div>
 
-          <!-- Espace & maintenance (lecture seule) -->
-          <div class="card card-dark mb-3" id="maintenanceCard">
-            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
-              <small>&#x25A6; Espace &amp; maintenance</small>
-              <span class="badge maintenance-badge">LECTURE SEULE</span>
-              <span class="small text-muted ms-auto" id="maintenanceLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
-              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="maintenanceRefresh" data-help="Lit les tailles Docker, le disque, le dernier snapshot valide et les journaux. Aucune action de suppression ou d'arret n'est lancee.">Rafra&icirc;chir</button>
-            </div>
-            <div class="card-body py-2 px-2">
-              <div class="row g-2" id="maintenanceStats">
-                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Disque</div><div class="maintenance-stat-value" id="maintenanceDiskValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDiskDetail">Non lu</div></div></div>
-                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Docker</div><div class="maintenance-stat-value" id="maintenanceDockerValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDockerDetail">Non lu</div></div></div>
-                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Sauvegardes</div><div class="maintenance-stat-value" id="maintenanceBackupValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceBackupDetail">Non lu</div></div></div>
-                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Journal systemd</div><div class="maintenance-stat-value" id="maintenanceJournalValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceJournalDetail">Non lu</div></div></div>
-              </div>
 
-              <div class="row g-2 mt-1">
-                <div class="col-lg-7">
-                  <div class="maintenance-section">
-                    <div class="maintenance-section-head"><span>Docker &mdash; occupation</span><span class="maintenance-source" id="maintenanceDockerMode">docker system df</span></div>
-                    <table class="table table-sm maintenance-table mb-0">
-                      <thead><tr><th>Type</th><th>Nombre</th><th>Taille</th><th>R&eacute;cup&eacute;rable</th></tr></thead>
-                      <tbody id="maintenanceDockerRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
-                    </table>
-                    <div class="maintenance-note">Aucun prune, nettoyage ou red&eacute;marrage dans ce panneau.</div>
-                  </div>
 
-                  <div class="maintenance-section mt-2">
-                    <div class="maintenance-section-head"><span>Conteneurs arr&ecirc;t&eacute;s</span><span class="badge maintenance-count" id="maintenanceStoppedCount">&mdash;</span></div>
-                    <table class="table table-sm maintenance-table mb-0">
-                      <thead><tr><th>Nom</th><th>&Eacute;tat</th><th>Image</th><th>Taille</th></tr></thead>
-                      <tbody id="maintenanceStoppedRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
-                    </table>
-                    <div class="maintenance-note">Lecture seule : aucun bouton D&eacute;marrer, Arr&ecirc;ter ou Supprimer.</div>
-                  </div>
-                </div>
 
-                <div class="col-lg-5">
-                  <div class="maintenance-section">
-                    <div class="maintenance-section-head"><span>Dernier snapshot valide</span><span class="badge maintenance-count" id="maintenanceSnapshotBadge">&mdash;</span></div>
-                    <div class="maintenance-snapshot" id="maintenanceSnapshotBody">Non lu.</div>
-                  </div>
-
-                  <div class="maintenance-section mt-2">
-                    <div class="maintenance-section-head"><span>Journaux r&eacute;cents</span><span class="maintenance-source" id="maintenanceLogSource">Applications &middot; Timers</span></div>
-                    <div class="maintenance-tabs">
-                      <button class="maintenance-tab active ssh-btn" type="button" data-maintenance-tab="apps">Applications</button>
-                      <button class="maintenance-tab ssh-btn" type="button" data-maintenance-tab="timers">Timers</button>
-                      <select class="form-select form-select-sm ms-auto ssh-btn" id="maintenanceLogApp" style="width:135px" aria-label="Application pour les logs">
-                        <option value="FabHome">FabHome</option>
-                        <option value="Fabtrack" selected>Fabtrack</option>
-                        <option value="PretGo">PretGo</option>
-                        <option value="FabBoard">FabBoard</option>
-                        <option value="FabInventory">FabInventory</option>
-                      </select>
-                    </div>
-                    <pre class="maintenance-log" id="maintenanceLogText">Non lu.</pre>
-                    <div class="maintenance-note" id="maintenanceLogFoot">Applications : docker logs --tail &middot; Timers : journalctl -n 60</div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="maintenance-footer">
-                Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
-              </div>
-            </div>
-          </div>
-
-          <!-- Postes de comptoir (mode avance uniquement) -->
-          <div class="card card-dark mb-3" id="posteCard">
-            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
-              <small>&#x1F5A5; Postes de comptoir</small>
-              <span class="badge maintenance-badge">AVANC&Eacute;</span>
-              <span class="small text-muted ms-auto" id="posteLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
-              <button class="btn btn-outline-secondary btn-sm" type="button" id="posteRefresh" data-help="Lit le registre des postes de comptoir dans le dossier comptoir de l'installation. Aucune action n'est lancee.">Rafra&icirc;chir</button>
-            </div>
-            <div class="card-body py-2 px-2">
-              <p class="maintenance-note mt-1" id="posteIntro">
-                Un poste de comptoir est un ordinateur partag&eacute; qui ouvre Fabtrack et PretGo sans mot de passe&nbsp;; la personne qui agit se d&eacute;clare en un clic.
-              </p>
-              <p class="maintenance-note" id="posteHonesty">
-                La personne d&eacute;clar&eacute;e sur un poste n'est pas prouv&eacute;e&nbsp;: elle dit qui elle est.
-              </p>
-
-              <div class="row g-2 align-items-end mt-1">
-                <div class="col-12 col-lg-5">
-                  <label class="maintenance-stat-label" for="posteNom">Nom du poste</label>
-                  <input class="form-control form-control-sm" id="posteNom" type="text" maxlength="60"
-                         placeholder="Comptoir pr&ecirc;ts, Comptoir atelier&hellip;" autocomplete="off">
-                </div>
-                <div class="col-12 col-lg-3">
-                  <button class="btn btn-outline-primary btn-sm w-100" type="button" id="posteAdd"
-                          data-help="D&eacute;clare ce nom comme poste de comptoir, avec un secret propre. Les liens d'activation s'ouvrent une fois sur le navigateur du poste.">Enregistrer le poste</button>
-                </div>
-              </div>
-              <div class="small text-danger mt-1" id="posteError" role="status"></div>
-
-              <table class="table table-sm maintenance-table mt-2 mb-0">
-                <thead>
-                  <tr><th>Nom</th><th>&Eacute;tat</th><th>Cr&eacute;&eacute; par</th><th>Liens d'activation</th><th></th></tr>
-                </thead>
-                <tbody id="posteRows">
-                  <tr><td colspan="5" class="text-muted">Non lu.</td></tr>
-                </tbody>
-              </table>
-              <div class="maintenance-note mt-2">
-                Un poste r&eacute;voqu&eacute; perd l'acc&egrave;s &agrave; la requ&ecirc;te suivante. Le panneau admin et les actions irr&eacute;versibles demandent toujours une connexion.
-              </div>
-            </div>
-          </div>
-
-          <!-- Journal replie -->
-          <div class="card card-dark health-journal" id="healthJournalCard">
-            <button class="journal-toggle" type="button" id="journalToggle" aria-expanded="false" aria-controls="journalBody">
-              <span>Journal r&eacute;cent</span>
-              <span class="journal-hint" id="journalHint">Aucune ligne</span>
-              <span class="journal-chevron" aria-hidden="true">&#x25BE;</span>
-            </button>
-            <div class="journal-body d-none" id="journalBody">
-              <pre class="maintenance-log journal-preview" id="journalPreview">Aucune ligne.</pre>
-              <div class="journal-foot"><a href="#" data-view-target="journal">Ouvrir le journal complet</a></div>
-            </div>
-          </div>
         </section>
 
         <!-- ═══ VUE INSTALLATION ═══ -->
         <section class="view" id="view-installation" role="region" aria-labelledby="viewTitle">
 
           <!-- Installation locale / Serveur SSH -->
+          <div class="card card-dark mb-3 gui-domain-card" id="guiDomaineCard">
+            <div class="card-header py-1 px-2"><small>🌐 Adresses et domaine public</small></div>
+            <div class="card-body py-2 px-2">
+              <p>Règle le nom de domaine public des cinq applications. Les adresses <code>https://</code> suivent automatiquement.</p>
+                            <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" data-health-action="configure-domaine" data-help="Ouvre la fenetre de configuration sur le champ « Domaine public des applications » et place le curseur dedans. Le domaine regle les adresses https:// des cinq applications.">🌐 Domaine public</button>
+            </div>
+          </div>
+
           <ul class="nav nav-tabs px-0 pt-0 mb-2" id="deployTabs" role="tablist">
             <li class="nav-item" role="presentation">
               <button class="nav-link active" id="localTab" data-bs-toggle="tab"
@@ -839,6 +764,9 @@
                       data-bs-target="#sshPane" data-mode="ssh" type="button" role="tab">
                 &#x2601; Serveur SSH
               </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="betaTab" data-bs-toggle="tab" data-bs-target="#betaPane" type="button" role="tab">🧪 Bêta</button>
             </li>
           </ul>
 
@@ -857,8 +785,8 @@
               </div>
               <div class="d-flex align-items-center gap-2">
                 <label class="small text-muted">Logs app :</label>
-                <input type="text" class="form-control form-control-sm" id="localLogsApp" style="width:120px" value="Fabtrack">
-                <button class="btn btn-sm btn-outline-secondary action-btn" data-action="action_logs_app" data-help="Affiche les logs locaux d'une app (ex: Fabtrack ou FabInventory).">Afficher</button>
+                <input type="text" class="form-control form-control-sm" id="localLogsApp" style="width:120px">
+                <button class="btn btn-sm btn-outline-secondary action-btn" data-action="action_logs_app" data-help="Affiche les logs locaux d'une app (ex: FabTrack ou FabInventory).">Afficher</button>
               </div>
             </div>
 
@@ -869,7 +797,7 @@
               <section class="install-flow" id="installFlow" aria-labelledby="installFlowTitle">
                 <div class="install-flow-head">
                   <h2 class="install-flow-title" id="installFlowTitle">Proc&eacute;dure sur le serveur SSH</h2>
-                  <p class="install-flow-sub">Appuie sur les &eacute;tapes dans l&rsquo;ordre. Chaque &eacute;tape lance la m&ecirc;me action que le bouton plac&eacute; plus bas, et aucun bouton n&rsquo;est retir&eacute;. La pr&eacute;paration (1 &agrave; 6) est commune au stable et &agrave; la b&ecirc;ta. Les &eacute;tapes 7 et 8 visent le stable ; pour la b&ecirc;ta, garde cette pr&eacute;paration puis utilise les boutons de la vue &laquo; Canal b&ecirc;ta &raquo;.</p>
+                  <p class="install-flow-sub">Appuie sur les &eacute;tapes dans l&rsquo;ordre. Chaque &eacute;tape lance la m&ecirc;me action que le bouton plac&eacute; plus bas, et aucun bouton n&rsquo;est retir&eacute;. La pr&eacute;paration (1 &agrave; 6) est commune au stable et &agrave; la b&ecirc;ta. Les &eacute;tapes 7 et 8 visent le stable ; pour la b&ecirc;ta, garde cette pr&eacute;paration puis utilise les boutons de l&rsquo;onglet &laquo; B&ecirc;ta &raquo;.</p>
                   <p class="install-flow-next" id="installFlowNext" aria-live="polite">Prochaine &eacute;tape : 2. Audit serveur.</p>
                 </div>
 
@@ -902,7 +830,7 @@
                     <span class="install-tip" role="tooltip" id="installTipAudit">Touche&nbsp;: rien, c&rsquo;est une lecture seule. Lit Docker, Docker Compose, Git, l&rsquo;espace disque, les conteneurs et les liens entre applications. Ne touche pas&nbsp;: aucune &eacute;criture, aucun red&eacute;marrage. En cas d&rsquo;&eacute;chec&nbsp;: la connexion SSH ou sudo ne r&eacute;pond pas&nbsp;; v&eacute;rifie la connexion puis relance.</span>
                   </li>
                   <li class="install-step" data-step="cleanup" data-action="action_cleanup_safe" data-required="false">
-                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_cleanup_safe" aria-describedby="installTipCleanup">
+                    <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Exécuter cleanup-safe ? Un snapshot vérifié sera créé. Seuls les conteneurs FabSuite nommés (fabhome, fabtrack, pretgo, fabboard, fabinventory) seront supprimés. Aucun volume, aucune donnée, aucune image et aucun réseau ne sera supprimé. Continuer ?" aria-describedby="installTipCleanup">
                       <span class="install-step-num" aria-hidden="true">3</span>
                       <span class="install-step-label">Nettoyage Docker</span>
                       <span class="install-step-badge">si besoin</span>
@@ -954,7 +882,7 @@
                 </ol>
 
                 <h3 class="install-flow-group-head">Installation ou mise &agrave; jour</h3>
-                <p class="install-flow-group-sub">Canal stable&nbsp;: choisis une seule des deux &eacute;tapes, selon que le serveur est neuf ou d&eacute;j&agrave; install&eacute;. Pour la b&ecirc;ta, la pr&eacute;paration ci-dessus est la m&ecirc;me&nbsp;; les boutons sont dans la vue &laquo;&nbsp;Canal b&ecirc;ta&nbsp;&raquo;.</p>
+                <p class="install-flow-group-sub">Canal stable&nbsp;: choisis une seule des deux &eacute;tapes, selon que le serveur est neuf ou d&eacute;j&agrave; install&eacute;. Pour la b&ecirc;ta, la pr&eacute;paration ci-dessus est la m&ecirc;me&nbsp;; les boutons sont dans l&rsquo;onglet &laquo;&nbsp;B&ecirc;ta&nbsp;&raquo; de cette vue.</p>
                 <ol class="install-flow-group install-flow-group--canal" id="installFlowCanal" aria-label="Installation ou mise &agrave; jour, canal stable">
                   <li class="install-step" data-step="install" data-action="action_install" data-required="false">
                     <button type="button" class="install-step-btn action-btn ssh-btn" data-action="action_install" aria-describedby="installTipInstall">
@@ -978,7 +906,7 @@
                       <span class="visually-hidden install-step-state"></span>
                     </button>
                     <p class="install-step-short">Met &agrave; jour la suite stable sans perdre les donn&eacute;es.</p>
-                    <span class="install-tip" role="tooltip" id="installTipUpdate">Touche&nbsp;: le code et les images du canal stable. Ne touche pas&nbsp;: les bases, les uploads et la b&ecirc;ta. En cas d&rsquo;&eacute;chec&nbsp;: les donn&eacute;es restent en place&nbsp;; lis le journal puis relance. Pour la b&ecirc;ta, utilise &laquo;&nbsp;Mettre &agrave; jour&nbsp;&raquo; dans la vue Canal b&ecirc;ta.</span>
+                    <span class="install-tip" role="tooltip" id="installTipUpdate">Touche&nbsp;: le code et les images du canal stable. Ne touche pas&nbsp;: les bases, les uploads et la b&ecirc;ta. En cas d&rsquo;&eacute;chec&nbsp;: les donn&eacute;es restent en place&nbsp;; lis le journal puis relance. Pour la b&ecirc;ta, utilise &laquo;&nbsp;Mettre &agrave; jour&nbsp;&raquo; dans l&rsquo;onglet B&ecirc;ta de cette vue.</span>
                   </li>
                 </ol>
               </section>
@@ -1039,47 +967,235 @@
                 </div>
               </div>
 
-              <!-- Phase 1 : Preparation -->
-              <div class="card card-dark mb-2">
-                <div class="card-header py-1 px-2"><small>&#x2460; Pr&eacute;paration</small></div>
-                <div class="card-body py-2 px-2">
-                  <div class="row g-2">
-                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_upload_files" data-help="Copie fabsuite-ubuntu.sh et fichiers associes sur le serveur.">&#x2191; Upload fichiers</button></div>
-                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_audit" data-help="Conteneurs Docker, projets compose et diagnostics inter-apps.">&#x2699; Audit serveur</button></div>
-                    <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_cleanup_safe" data-confirm="Exécuter cleanup-safe ? Un snapshot vérifié sera créé. Seuls les conteneurs FabSuite nommés (fabhome, fabtrack, pretgo, fabboard, fabinventory) seront supprimés. Aucun volume, aucune donnée, aucune image et aucun réseau ne sera supprimé. Continuer ?" data-help="Crée un snapshot vérifié puis supprime uniquement les conteneurs FabSuite nommés.">&#x2672; Cleanup Docker</button></div>
-                    <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_prepare_host" data-help="Installe Docker + Docker Compose + Git sur le serveur Ubuntu.">&#x229B; Pr&eacute;parer h&ocirc;te</button></div>
-                  </div>
-                </div>
-              </div>
 
-              <!-- Phase 2 : Deploiement -->
-              <div class="card card-dark mb-2">
-                <div class="card-header py-1 px-2"><small>&#x2461; D&eacute;ploiement</small></div>
-                <div class="card-body py-2 px-2">
-                  <div class="row g-2">
-                    <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_repair_env" data-help="Cree/repare fabsuite-ubuntu.env et valide la config monorepo.">&#x2692; Repair env</button></div>
-                    <div class="col"><button class="btn btn-warning btn-sm w-100 action-btn ssh-btn" data-action="action_data_safety" data-help="Verifie les risques de changement de chemin data.">&#x26A0; Data safety</button></div>
-                    <div class="col"><button class="btn btn-success btn-sm w-100 action-btn ssh-btn" data-action="action_install" data-help="Execute repair-env + data safety + install helper (rebuild complet).">&#x2B07; Installer</button></div>
-                    <div class="col"><button class="btn btn-primary btn-sm w-100 action-btn ssh-btn" data-action="action_update" data-help="Execute repair-env + data safety + update helper (sync git + rebuild).">&#x21BB; Mettre a jour</button></div>
-                  </div>
-                </div>
-              </div>
 
-              <!-- Phase 3 : Monitoring -->
+              <!-- Surveillance du serveur : relance, etat et logs -->
               <div class="card card-dark mb-2">
-                <div class="card-header py-1 px-2"><small>&#x2462; Monitoring</small></div>
+                <div class="card-header py-1 px-2"><small>&#x2462; Surveillance du serveur</small></div>
                 <div class="card-body py-2 px-2">
                   <div class="row g-2 align-items-center">
                     <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn ssh-btn" data-action="action_restart" data-help="Relance la suite serveur sans pull git ni rebuild.">&#x27F3; Relancer la suite</button></div>
                     <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_status" data-help="Etat (running/health) de chaque app deployee.">&#x2714; Status</button></div>
                     <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_all" data-help="Derniers logs de toutes les apps cote serveur.">&#x2630; Logs</button></div>
                     <div class="col-auto"><label class="col-form-label col-form-label-sm">App :</label></div>
-                    <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" value="Fabtrack" style="width:120px"></div>
-                    <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: Fabtrack ou FabInventory).">Afficher</button></div>
+                    <div class="col-auto"><input type="text" class="form-control form-control-sm" id="sshLogsApp" style="width:120px"></div>
+                    <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_logs_app" data-help="Logs d'une app cote serveur (ex: FabTrack ou FabInventory).">Afficher</button></div>
                   </div>
                 </div>
               </div>
 
+
+
+            </div>
+
+            <!-- ═══ BETA TAB ═══ -->
+            <div class="tab-pane fade" id="betaPane" role="tabpanel">
+          <div class="card card-dark mb-3">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F9EA; Canal b&ecirc;ta (b&ecirc;ta de pr&eacute;visualisation)</small>
+              <span class="badge maintenance-badge" id="betaStateBadge">NON LU</span>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="small text-muted mb-2">La b&ecirc;ta vit dans <span class="maintenance-mono" id="betaDirLabel">$HOME/fablab-suite-beta</span>, sur les ports du stable + 100, avec sa propre copie des bases. Le dossier stable, ses donn&eacute;es et ses services ne sont pas modifi&eacute;s.</p>
+
+              <div class="row g-2 align-items-center">
+                <div class="col"><small class="text-muted" id="betaCommit">Commit d&eacute;ploy&eacute; : non lu.</small></div>
+              </div>
+
+              <div class="row g-2 mt-2">
+                <div class="col-12">
+                  <p class="maintenance-note mb-2">Choisir la version active, installer ou mettre &agrave; jour, et r&eacute;gler le domaine ou la connexion se font dans le mode simple.</p>
+                  <button class="btn btn-outline-info btn-sm ssh-btn" type="button" id="betaGoSimple">Changer de version dans le mode simple</button>
+                </div>
+              </div>
+
+              <div class="maintenance-section mt-3">
+                <div class="maintenance-section-head"><span>&Eacute;tat des cinq apps</span><span class="maintenance-source" id="betaAppsSource">journal de sant&eacute;</span></div>
+                <table class="table table-sm maintenance-table mb-0">
+                  <thead><tr><th>Application</th><th>&Eacute;tat</th><th>D&eacute;tail</th></tr></thead>
+                  <tbody id="betaAppsRows"><tr><td colspan="3" class="text-muted">Non lu. Clique sur V&eacute;rifier pour lire le journal de sant&eacute;.</td></tr></tbody>
+                </table>
+              </div>
+              <div class="maintenance-note">Le commit du dossier b&ecirc;ta et celui du stable sont lus en SSH. Les cinq apps reprennent les contr&ocirc;les de conteneurs du journal de sant&eacute;.</div>
+            </div>
+          </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ VUE CONNEXION ═══ -->
+        <section class="view" id="view-connexion" role="region" aria-labelledby="viewTitle">
+          <div class="gui-view-head">
+            <h2>🔐 Connexion et comptes</h2>
+            <p>Un seul endroit pour le service de connexion, les comptes et les postes de comptoir. En cas de panne du service de connexion, le compte admin local reste l'issue de secours.</p>
+          </div>
+          <p class="gui-block-title">&#x1F510; Service de connexion</p>
+          <div class="card card-dark mb-3 keycloak-card" id="keycloakCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F510; Service de connexion (Keycloak)</small>
+              <span class="badge keycloak-state keycloak-state--arrete ms-auto" id="keycloakStateBadge">Arr&ecirc;t&eacute;</span>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakRefresh"
+                      data-help="Lit l'&eacute;tat des conteneurs Keycloak et de sa base PostgreSQL. Aucune action n'est lanc&eacute;e.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note mt-1" id="keycloakIntro">
+                Keycloak g&egrave;re seulement les comptes et les mots de passe des utilisateurs des applications&nbsp;: il ne d&eacute;finit aucun droit. FabHome garde l'Annuaire et ses profils, FabTrack et PretGo gardent leurs profils, postes de comptoir et cases &agrave; cocher.
+              </p>
+              <p class="maintenance-note" id="keycloakHonesty">
+                FabHome, FabTrack, PretGo, FabBoard et FabInventory sont branch&eacute;s sur Keycloak&nbsp;: tout compte valide du realm fabsuite ouvre la session, et Keycloak ne fournit que le compte et le mot de passe. Les droits fins restent dans chaque application (profils et cases &agrave; cocher, postes de comptoir, logique d'administration locale). En cas de panne de Keycloak, le compte local de secours de chaque application prend le relais automatiquement, avec un bandeau &laquo;&nbsp;Mode secours&nbsp;&raquo;.
+              </p>
+              <p class="keycloak-message" id="keycloakMessage">Lecture de l'&eacute;tat&hellip;</p>
+              <div class="keycloak-meta">
+                <span>Mode&nbsp;: <strong id="keycloakMode">&mdash;</strong></span>
+                <span>Console d'administration Keycloak&nbsp;: <strong id="keycloakConsoleUser">kcadmin</strong></span>
+                <span>Adresse de la console&nbsp;: <strong id="keycloakConsole">&mdash;</strong></span>
+                <span>Compte partag&eacute; des applications&nbsp;: <strong id="keycloakSharedUser">admin</strong></span>
+                <span>Realm&nbsp;: <strong id="keycloakRealm">fabsuite</strong></span>
+              </div>
+              <p class="maintenance-note keycloak-console-note d-none" id="keycloakConsoleNote"></p>
+
+              <div class="mt-2" id="keycloakAdminPasswordZone">
+                <label class="maintenance-stat-label" for="keycloakAdminPassword">Mot de passe initial du compte partag&eacute; admin (optionnel)</label>
+                <input class="form-control form-control-sm" id="keycloakAdminPassword" type="password"
+                       placeholder="Vide : 1234 temporaire, changement impos&eacute; &agrave; la premi&egrave;re connexion"
+                       autocomplete="new-password" spellcheck="false">
+                <p class="maintenance-note mt-1">Laisse vide pour d&eacute;marrer avec <strong>1234</strong>&nbsp;: Keycloak impose alors de choisir un nouveau mot de passe &agrave; la premi&egrave;re connexion. Si tu saisis un autre mot de passe ici, c'est lui qui sert, sans changement impos&eacute;. Si tu saisis <strong>1234</strong>, il reste temporaire et le changement reste impos&eacute;.</p>
+              </div>
+
+              <div class="keycloak-actions mt-2">
+                <button class="btn btn-success btn-sm" type="button" id="keycloakInstall"
+                        data-help="Installe Keycloak et sa base PostgreSQL d&eacute;di&eacute;e, puis cr&eacute;e le realm, les cinq clients et le compte admin partag&eacute; (mot de passe initial 1234 temporaire avec changement impos&eacute;, ou celui saisi ci-dessus ; 1234 saisi reste temporaire).">Installer</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakReinstall"
+                        data-help="Recr&eacute;e les conteneurs Keycloak sans supprimer les volumes ni les comptes.">R&eacute;installer</button>
+                <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakStart"
+                        data-help="D&eacute;marre les conteneurs Keycloak et sa base.">D&eacute;marrer</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakStop"
+                        data-help="Arr&ecirc;te les conteneurs Keycloak et sa base, sans supprimer les donn&eacute;es.">Arr&ecirc;ter</button>
+                <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakRepair"
+                        data-help="R&eacute;applique la configuration de la console locale (sans DNS public), v&eacute;rifie le realm, les cinq clients, l'&eacute;metteur OIDC, les URL de retour et les secrets, sans changer les mots de passe.">R&eacute;parer</button>
+                <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakResetPassword"
+                        data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte admin partag&eacute; des applications, affich&eacute; une seule fois. La console d'administration reste sur le compte kcadmin.">Changer le mot de passe partag&eacute; (admin)</button>
+                <span class="keycloak-update">
+                  <input class="form-control form-control-sm" id="keycloakVersion" type="text"
+                         placeholder="26.0" aria-label="Version de l'image Keycloak" autocomplete="off">
+                  <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakUpdate"
+                          data-help="T&eacute;l&eacute;charge la version demand&eacute;e de l'image Keycloak et red&eacute;marre les conteneurs en gardant les volumes.">Mettre &agrave; jour</button>
+                </span>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakLogs"
+                        data-help="Affiche les 100 derni&egrave;res lignes du journal du conteneur Keycloak.">Journal r&eacute;cent</button>
+              </div>
+
+              <div class="small text-danger mt-1" id="keycloakStatus" role="status"></div>
+
+              <div class="keycloak-console-box mt-2" id="keycloakConsoleBox">
+                <p class="keycloak-password-user">Mot de passe de la console d'administration (compte <strong id="keycloakConsoleBoxUser">kcadmin</strong>)&nbsp;:</p>
+                <div class="keycloak-actions">
+                  <button class="btn btn-outline-primary btn-sm" type="button" id="keycloakConsoleReveal"
+                          data-help="Affiche le mot de passe du compte kcadmin conserv&eacute; sur le serveur (fichier r&eacute;serv&eacute; &agrave; l'administrateur). Il n'est jamais &eacute;crit dans le journal.">Afficher le mot de passe de la console</button>
+                  <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakConsoleCopy"
+                          data-help="Copie le mot de passe du compte kcadmin dans le presse-papiers.">Copier</button>
+                  <button class="btn btn-outline-warning btn-sm" type="button" id="keycloakConsoleReset"
+                          data-help="G&eacute;n&egrave;re un nouveau mot de passe pour le compte kcadmin du realm master via l'API Admin, affich&eacute; une seule fois. Le realm fabsuite, les clients et le compte partag&eacute; admin ne changent pas.">R&eacute;initialiser le mot de passe de la console</button>
+                </div>
+                <textarea class="keycloak-password-value mt-1 d-none" id="keycloakConsolePassword" readonly rows="2" spellcheck="false"></textarea>
+                <p class="keycloak-password-hint">Le compte <strong>kcadmin</strong> ouvre la console d'administration Keycloak (realm master). Le compte partag&eacute; <strong>admin</strong> sert aux applications (realm fabsuite) et ne se connecte pas &agrave; la console.</p>
+              </div>
+
+              <div class="keycloak-password d-none" id="keycloakPasswordZone">
+                <p class="keycloak-password-title">&#x2713; Mot de passe du compte partag&eacute;, affich&eacute; une seule fois</p>
+                <p class="keycloak-password-user">Compte partag&eacute; des applications&nbsp;: <strong id="keycloakPasswordUser">admin</strong></p>
+                <textarea class="keycloak-password-value" id="keycloakPasswordValue" readonly rows="2" spellcheck="false"></textarea>
+                <p class="keycloak-password-hint">S&eacute;lectionne le texte, puis fais Ctrl+C. Il ne sera plus affich&eacute; ensuite. Ce compte sert aux applications, pas &agrave; la console d'administration.</p>
+              </div>
+
+              <details class="keycloak-clients mt-2">
+                <summary>Clients et URL de retour</summary>
+                <table class="table table-sm maintenance-table mt-1 mb-0">
+                  <thead><tr><th>Application</th><th>Client</th><th>Secret</th><th>URL de retour</th></tr></thead>
+                  <tbody id="keycloakClients">
+                    <tr><td colspan="4" class="text-muted">Non lu.</td></tr>
+                  </tbody>
+                </table>
+                <p class="maintenance-note mt-1">Les secrets sont conserv&eacute;s sur le serveur (fichier r&eacute;serv&eacute; &agrave; l'administrateur) et ne sont jamais r&eacute;affich&eacute;s.</p>
+              </details>
+
+              <div class="keycloak-app-env mt-2" id="keycloakAppEnvZone">
+                <p class="maintenance-note" id="keycloakAppEnvNote">
+                  Le branchement des applications sur le service de connexion se fait d&eacute;sormais dans le mode simple, pour la version choisie (stable ou b&ecirc;ta). Les boutons R&eacute;parer restent disponibles pour le secours. Keycloak reste unique et partag&eacute; : les URL des deux versions restent d&eacute;clar&eacute;es, et la console reste accessible par l'adresse locale.
+                </p>
+                <button class="btn btn-outline-primary btn-sm mt-1" type="button" id="keycloakGoSimple">R&eacute;gler la connexion dans le mode simple</button>
+                <div class="d-none" id="keycloakLegacyAppEnv" aria-hidden="true">
+                  <label for="keycloakIssuer">&Eacute;metteur OIDC pour les cinq applications (issuer)</label>
+                  <input id="keycloakIssuer" type="text">
+                  <button type="button" id="keycloakAppEnv">Brancher les applications</button>
+                </div>
+              </div>
+
+              <details class="keycloak-external mt-2" id="keycloakExternalZone">
+                <summary>Basculer vers un Keycloak existant</summary>
+                <div class="row g-2 align-items-end mt-1">
+                  <div class="col-12 col-lg-4">
+                    <label class="maintenance-stat-label" for="keycloakExternalUrl">URL du Keycloak</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalUrl" type="text"
+                           placeholder="https://keycloak.exemple.org" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-6 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalRealm">Realm</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalRealm" type="text"
+                           placeholder="fabsuite" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-6 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalClient">Client</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalClient" type="text"
+                           placeholder="fabhome" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="col-12 col-lg-2">
+                    <label class="maintenance-stat-label" for="keycloakExternalSecret">Secret</label>
+                    <input class="form-control form-control-sm" id="keycloakExternalSecret" type="password"
+                           autocomplete="new-password" spellcheck="false">
+                  </div>
+                  <div class="col-12 col-lg-2">
+                    <button class="btn btn-outline-primary btn-sm w-100" type="button" id="keycloakExternalSwitch"
+                            data-help="Enregistre la bascule vers un Keycloak d&eacute;j&agrave; install&eacute;. Le secret est envoy&eacute; par l'entr&eacute;e standard et jamais journalis&eacute;.">Basculer</button>
+                  </div>
+                </div>
+                <p class="maintenance-note mt-1">Le secret est conserv&eacute; sur le serveur et n'est jamais r&eacute;affich&eacute;. Une r&eacute;installation locale reprend le Keycloak interne.</p>
+              </details>
+
+              <pre class="maintenance-log keycloak-log mt-2 d-none" id="keycloakLog">Aucun journal lu.</pre>
+            </div>
+          </div>
+          <p class="gui-block-title">&#x1F6DF; Comptes de secours</p>
+          <!-- Compte de secours unique : même carte qu'en mode simple. -->
+          <section class="suite-admin-card" data-suite-admin aria-labelledby="suiteAdminTitleAdvanced">
+            <h2 class="suite-admin-title" id="suiteAdminTitleAdvanced">Compte de secours</h2>
+            <p class="suite-admin-lead">Un seul identifiant et un seul mot de passe pour les cinq applications.</p>
+            <p class="suite-admin-lead">Ce compte sert uniquement de dépannage si Keycloak ne répond pas. Le compte partagé normal reste dans Keycloak et n'est pas touché.</p>
+            <p class="suite-admin-note" data-suite-admin-note></p>
+            <p class="suite-admin-alert d-none" data-suite-admin-different role="status"></p>
+            <p class="suite-admin-apps" data-suite-admin-apps></p>
+            <div class="suite-admin-form">
+              <label class="suite-admin-field">
+                <span>Identifiant</span>
+                <input type="text" class="form-control form-control-sm" autocomplete="username" maxlength="64" spellcheck="false" data-suite-admin-username placeholder="admin">
+              </label>
+              <label class="suite-admin-field">
+                <span>Mot de passe</span>
+                <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-input>
+              </label>
+              <label class="suite-admin-field">
+                <span>Confirmer le mot de passe</span>
+                <input type="password" class="form-control form-control-sm" autocomplete="new-password" maxlength="256" data-suite-admin-password-confirm>
+              </label>
+            </div>
+            <button type="button" class="btn btn-primary suite-admin-button" data-suite-admin-reset>Appliquer aux cinq applications</button>
+            <p class="suite-admin-status" data-suite-admin-status aria-live="polite"></p>
+            <div class="suite-admin-output d-none" data-suite-admin-output>
+              <button type="button" class="btn btn-link suite-admin-output-toggle" data-suite-admin-output-toggle>Afficher la sortie complète</button>
+              <textarea class="suite-admin-output-value d-none" data-suite-admin-output-value readonly rows="8" spellcheck="false"></textarea>
+              <p class="suite-admin-output-hint d-none" data-suite-admin-output-hint>Le texte est sélectionné : fais Ctrl+C pour le copier.</p>
+            </div>
+          </section>
               <!-- Maintenance serveur : compte admin PretGo -->
               <div class="card card-dark mb-2" id="pretgoAdminCard">
                 <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
@@ -1094,41 +1210,58 @@
                   <div class="maintenance-note mt-2">Le mot de passe saisi n'est jamais placé dans la commande ni dans les journaux ; un mot de passe temporaire n'est affiché qu'une seule fois. La réinitialisation révoque les sessions admin existantes. Si le GUI est inaccessible, utilisez sur le serveur <span class="maintenance-mono">./fabsuite-ubuntu.sh reset-password --confirm</span> (ou <span class="maintenance-mono">--generate</span>).</div>
                 </div>
               </div>
+          <p class="gui-block-title">&#x1F5A5;&#xFE0F; Postes partagés</p>
+          <!-- Postes de comptoir (mode avance uniquement) -->
+          <div class="card card-dark mb-3" id="posteCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x1F5A5; Postes de comptoir</small>
+              <span class="badge maintenance-badge">AVANC&Eacute;</span>
+              <span class="small text-muted ms-auto" id="posteLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="posteRefresh" data-help="Lit le registre des postes de comptoir dans le dossier comptoir de l'installation. Aucune action n'est lancee.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note mt-1" id="posteIntro">
+                Un poste de comptoir est un ordinateur partag&eacute; qui ouvre FabTrack et PretGo sans mot de passe&nbsp;; la personne qui agit se d&eacute;clare en un clic.
+              </p>
+              <p class="maintenance-note" id="posteHonesty">
+                La personne d&eacute;clar&eacute;e sur un poste n'est pas prouv&eacute;e&nbsp;: elle dit qui elle est.
+              </p>
 
-              <!-- Maintenance dossiers -->
-              <div class="card card-dark mb-2">
-                <div class="card-header py-1 px-2"><small>&#x2637; Maintenance dossiers</small></div>
-                <div class="card-body py-2 px-2">
-                  <div class="d-flex align-items-center gap-2 mb-2">
-                    <label class="col-form-label col-form-label-sm">Racine :</label>
-                    <input type="text" class="form-control form-control-sm" id="dirRoot" value="~" style="width:120px">
-                    <label class="col-form-label col-form-label-sm">Prof. :</label>
-                    <input type="text" class="form-control form-control-sm" id="dirDepth" value="3" style="width:50px">
-                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_scan_dirs" data-help="Cherche les dossiers FabSuite et affiche taille/date.">&#x2315; Scanner</button>
-                    <span id="scanInfo" class="text-muted small">Aucun scan effectu&eacute;</span>
-                  </div>
-                  <div class="table-responsive" style="max-height:160px">
-                    <table class="table table-hover table-sm mb-2" id="dirTable">
-                      <thead><tr><th style="width:80px">Taille</th><th style="width:140px">Modifi&eacute;</th><th>Chemin</th></tr></thead>
-                      <tbody id="dirTableBody"></tbody>
-                    </table>
-                  </div>
-                  <div class="d-flex align-items-center gap-2">
-                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_inspect_dir" data-help="Contenu et sous-dossiers du dossier selectionne.">&#x2690; Inspecter</button>
-                    <button class="btn btn-warning btn-sm action-btn ssh-btn" data-action="action_fix_permissions" data-confirm="Corriger les permissions pour ce dossier ? Cela peut utiliser sudo et appliquer chown/chmod de facon recursive." data-help="Reprendre la propriete du dossier selectionne.">&#x2692; Permissions</button>
-                    <button class="btn btn-primary btn-sm action-btn ssh-btn" data-action="action_archive_dir" data-confirm="Creer une archive de sauvegarde pour ce dossier ?" data-help="Archive .tgz de sauvegarde avant suppression.">&#x2B07; Archiver</button>
-                    <button class="btn btn-danger btn-sm action-btn ssh-btn" data-action="action_delete_dir" data-help="Suppression definitive (double confirmation).">&#x2716; Supprimer</button>
-                    <span id="selectedDir" class="text-muted small ms-2">Aucun dossier s&eacute;lectionn&eacute;</span>
-                  </div>
+              <div class="row g-2 align-items-end mt-1">
+                <div class="col-12 col-lg-5">
+                  <label class="maintenance-stat-label" for="posteNom">Nom du poste</label>
+                  <input class="form-control form-control-sm" id="posteNom" type="text" maxlength="60"
+                         placeholder="Comptoir pr&ecirc;ts, Comptoir atelier&hellip;" autocomplete="off">
+                </div>
+                <div class="col-12 col-lg-3">
+                  <button class="btn btn-outline-primary btn-sm w-100" type="button" id="posteAdd"
+                          data-help="D&eacute;clare ce nom comme poste de comptoir, avec un secret propre. Les liens d'activation s'ouvrent une fois sur le navigateur du poste.">Enregistrer le poste</button>
                 </div>
               </div>
+              <div class="small text-danger mt-1" id="posteError" role="status"></div>
 
+              <table class="table table-sm maintenance-table mt-2 mb-0">
+                <thead>
+                  <tr><th>Nom</th><th>&Eacute;tat</th><th>Cr&eacute;&eacute; par</th><th>Liens d'activation</th><th></th></tr>
+                </thead>
+                <tbody id="posteRows">
+                  <tr><td colspan="5" class="text-muted">Non lu.</td></tr>
+                </tbody>
+              </table>
+              <div class="maintenance-note mt-2">
+                Un poste r&eacute;voqu&eacute; perd l'acc&egrave;s &agrave; la requ&ecirc;te suivante. Le panneau admin et les actions irr&eacute;versibles demandent toujours une connexion.
+              </div>
             </div>
           </div>
         </section>
 
         <!-- ═══ VUE SAUVEGARDES ═══ -->
         <section class="view" id="view-sauvegardes" role="region" aria-labelledby="viewTitle">
+          <div class="gui-view-head">
+            <h2>💾 Sauvegardes</h2>
+            <p>Snapshots, vérification, restauration et copie hors-site. Les alertes de sauvegarde s'acquittent dans la vue Alertes.</p>
+          </div>
+
 
           <!-- Sauvegarde / restauration -->
           <div class="card card-dark mb-3">
@@ -1140,7 +1273,6 @@
                 <div class="col-auto"><button class="btn btn-outline-info btn-sm action-btn ssh-btn" data-action="action_verify_snapshots" data-help="Relit les snapshots du serveur (manifeste, sha256, archives, integrite SQLite) et signale ceux qui sont degrades.">&#x2714; Vérifier les snapshots</button></div>
                 <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn ssh-btn" type="button" id="restoreTestBtn" data-action="action_test_restore" data-confirm="Tester une vraie restauration du dernier snapshot valide ? Il est restauré dans un dossier temporaire du serveur, contrôlé, puis supprimé. Les données en service ne sont ni lues, ni remplacées, ni modifiées." data-help="Restaure pour de vrai le dernier snapshot valide dans un staging temporaire, vérifie les bases SQLite restaurées, puis supprime le staging. La production n'est jamais touchée.">&#x1F9EA; <span id="restoreTestLabel">Tester la restauration</span></button></div>
                 <div class="col-auto"><button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_quarantine_invalid_snapshots" data-help="Affiche les snapshots invalides (nom, date, raison, taille), puis les deplace dans <racine>/invalides/<nom> apres confirmation. Aucune suppression ; un snapshot valide est toujours refuse.">&#x1F4E6; Mettre de côté les invalides</button></div>
-                <div class="col-auto"><button class="btn btn-outline-danger btn-sm action-btn ssh-btn" data-action="action_clear_markers" data-confirm="Acquitter les marqueurs backup-failed et verify-degrade ? Lance d'abord une verification ou un backup pour confirmer que la situation est reglee." data-help="Supprime les marqueurs d'echec persistants apres verification.">&#x2716; Acquitter les alertes</button></div>
                 <div class="col"><span class="text-muted small">Staging par defaut du helper si aucune destination n'est saisie.</span></div>
               </div>
               <div class="row g-2 align-items-center mt-1">
@@ -1161,6 +1293,19 @@
               </div>
               <div class="row g-2 align-items-center mt-1">
                 <div class="col"><small class="text-muted" id="backupFreshness">Dernier snapshot valide : état inconnu (connecte-toi en SSH).</small></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card card-dark mb-3 gui-kc-backup" id="guiKeycloakBackup">
+            <div class="card-header py-1 px-2"><small>🔐 Sauvegarde de la connexion</small></div>
+            <div class="card-body py-2 px-2">
+              <p class="maintenance-note">Sauvegarde ou restaure les comptes et les réglages de la connexion (Keycloak), sans toucher aux données des applications.</p>
+              <div class="gui-row">
+                                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakBackup"
+                        data-help="Exporte la base PostgreSQL et le realm Keycloak dans la sauvegarde de la suite.">💾 Sauvegarder les comptes</button>
+                                <button class="btn btn-outline-secondary btn-sm" type="button" id="keycloakRestore"
+                        data-help="Restaure la base et le realm Keycloak depuis le dernier snapshot valide de la suite.">↺ Restaurer les comptes</button>
               </div>
             </div>
           </div>
@@ -1196,7 +1341,7 @@
         <section class="view" id="view-alertes" role="region" aria-labelledby="viewTitle">
           <div class="card card-dark mb-3">
             <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
-              <small>&#x1F514; Alertes webhook et e-mail</small>
+              <small>&#x1F514; Alertes et acquittement</small>
               <span class="badge maintenance-badge">ECHECS DE SAUVEGARDE ET DE VERIFICATION</span>
             </div>
             <div class="card-body py-2 px-2">
@@ -1205,6 +1350,7 @@
                 <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="alertStateBtn" data-action="action_notify_status" data-help="Affiche les destinations de notification configurées (webhook/mail), la présence des fichiers notify-backup.state et notify-verify.state et la date de la dernière alerte envoyée, lus par le helper.">&#x1F4E3; État notifications</button>
                 <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" data-health-action="configure-notify" data-help="Ouvre la configuration des canaux d'alerte : URL du webhook et adresse e-mail.">Configurer les alertes</button>
                 <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" data-health-action="notify-test" data-help="Ouvre la configuration et envoie un message de test aux canaux enregistrés.">Tester l'alerte</button>
+                <div class="col-auto"><button class="btn btn-outline-danger btn-sm action-btn ssh-btn" data-action="action_clear_markers" data-confirm="Acquitter les marqueurs backup-failed et verify-degrade ? Lance d'abord une verification ou un backup pour confirmer que la situation est reglee." data-help="Supprime les marqueurs d'echec persistants apres verification.">🚩 Acquitter les alertes</button></div>
               </div>
               <div class="row g-2 align-items-center">
                 <div class="col"><small class="text-muted" id="notifyState">Notifications d'échec : état inconnu (clique sur État notifications).</small></div>
@@ -1214,9 +1360,103 @@
           </div>
         </section>
 
-        <!-- ═══ VUE NETTOYAGE ═══ -->
-        <section class="view" id="view-nettoyage" role="region" aria-labelledby="viewTitle">
-          <!-- Onglet Nettoyage : inventaire d'abord, suppression explicite ensuite -->
+
+
+        <!-- ═══ VUE ENTRETIEN ═══ -->
+        <section class="view" id="view-entretien" role="region" aria-labelledby="viewTitle">
+          <div class="gui-view-head">
+            <h2>🧰 Entretien et espace</h2>
+            <p>Tout ce qui libère de la place et garde le serveur propre, au même endroit : entretien hebdomadaire, espace disque, restes d'installation et dossiers du serveur. Rien n'est supprimé sans ton accord.</p>
+          </div>
+          <p class="gui-block-title">&#x23F0; Entretien automatique</p>
+          <!-- Entretien hebdomadaire : analyse chiffree et menage prudent. -->
+          <section class="entretien-card" id="entretienCard" aria-labelledby="entretienTitle">
+            <div class="entretien-head">
+              <h2 class="entretien-title" id="entretienTitle">&#x1F9F9; Entretien</h2>
+              <span class="badge maintenance-badge" id="entretienState">NON LU</span>
+            </div>
+            <p class="entretien-lead">Un passage automatique chaque dimanche. Il ne touche jamais &agrave; une sauvegarde valide et ne red&eacute;marre rien.</p>
+            <ul class="entretien-lines">
+              <li><span>&#x1F4C5; Dernier passage</span><strong id="entretienLast">inconnu</strong></li>
+              <li><span>&#x1F4BE; Espace r&eacute;cup&eacute;r&eacute;</span><strong id="entretienFreed">&mdash;</strong></li>
+              <li><span>&#x23F0; Prochain passage</span><strong id="entretienNext">inconnu</strong></li>
+            </ul>
+            <div class="entretien-actions">
+              <button class="btn btn-outline-primary btn-sm ssh-btn" type="button" id="entretienAnalyse" data-help="Liste ce qui pourrait partir : sauvegardes invalides, images Docker inutilisees, journaux. Rien n'est supprime.">&#x1F50D; Analyser maintenant</button>
+              <button class="btn btn-primary btn-sm ssh-btn" type="button" id="entretienApply" data-help="Fait le menage : supprime les sauvegardes invalides de plus de 14 jours, les images inutilisees, reduit les journaux. Un snapshot valide n'est jamais supprime.">&#x1F9FD; Entretenir maintenant</button>
+            </div>
+            <div class="entretien-settings">
+              <label>&#x1F5C2;&#xFE0F; Sauvegardes invalides apr&egrave;s <input type="number" id="entretienAge" min="0" max="3650" value="14" step="1" aria-label="Age de purge des sauvegardes invalides, en jours"> jours</label>
+              <label>&#x1F4DD; Journaux limit&eacute;s &agrave; <input type="text" id="entretienJournal" value="300M" size="5" aria-label="Taille maximale des journaux systemd, par exemple 300M"></label>
+              <label>&#x1F553; Heure du dimanche <input type="time" id="entretienHeure" value="04:00" aria-label="Heure du passage hebdomadaire du dimanche"></label>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="entretienSave" data-help="Enregistre les trois r&eacute;glages et r&eacute;installe le timer d'entretien. Aucun conteneur n'est arr&ecirc;t&eacute;.">Enregistrer</button>
+            </div>
+            <p class="entretien-status" id="entretienStatus" aria-live="polite"></p>
+          </section>
+          <p class="gui-block-title">&#x1F4CA; Espace et lecture seule</p>
+          <!-- Espace & maintenance (lecture seule) -->
+          <div class="card card-dark mb-3" id="maintenanceCard">
+            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
+              <small>&#x25A6; Espace &amp; maintenance</small>
+              <span class="badge maintenance-badge">LECTURE SEULE</span>
+              <span class="small text-muted ms-auto" id="maintenanceLastRead">Non lu &mdash; clique sur Rafra&icirc;chir.</span>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn" type="button" id="maintenanceRefresh" data-help="Lit les tailles Docker, le disque, le dernier snapshot valide et les journaux. Aucune action de suppression ou d'arret n'est lancee.">Rafra&icirc;chir</button>
+            </div>
+            <div class="card-body py-2 px-2">
+              <div class="row g-2" id="maintenanceStats">
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Disque</div><div class="maintenance-stat-value" id="maintenanceDiskValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDiskDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Docker</div><div class="maintenance-stat-value" id="maintenanceDockerValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceDockerDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Sauvegardes</div><div class="maintenance-stat-value" id="maintenanceBackupValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceBackupDetail">Non lu</div></div></div>
+                <div class="col-6 col-lg-3"><div class="maintenance-stat"><div class="maintenance-stat-label">Journal systemd</div><div class="maintenance-stat-value" id="maintenanceJournalValue">&mdash;</div><div class="maintenance-stat-detail" id="maintenanceJournalDetail">Non lu</div></div></div>
+              </div>
+
+              <div class="row g-2 mt-1">
+                <div class="col-lg-7">
+                  <div class="maintenance-section">
+                    <div class="maintenance-section-head"><span>Docker &mdash; occupation</span><span class="maintenance-source" id="maintenanceDockerMode">docker system df</span></div>
+                    <table class="table table-sm maintenance-table mb-0">
+                      <thead><tr><th>Type</th><th>Nombre</th><th>Taille</th><th>R&eacute;cup&eacute;rable</th></tr></thead>
+                      <tbody id="maintenanceDockerRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                    </table>
+                    <div class="maintenance-note">Aucun prune, nettoyage ou red&eacute;marrage dans ce panneau.</div>
+                  </div>
+
+                  <div class="maintenance-section mt-2">
+                    <div class="maintenance-section-head"><span>Conteneurs arr&ecirc;t&eacute;s</span><span class="badge maintenance-count" id="maintenanceStoppedCount">&mdash;</span></div>
+                    <table class="table table-sm maintenance-table mb-0">
+                      <thead><tr><th>Nom</th><th>&Eacute;tat</th><th>Image</th><th>Taille</th></tr></thead>
+                      <tbody id="maintenanceStoppedRows"><tr><td colspan="4" class="text-muted">Non lu.</td></tr></tbody>
+                    </table>
+                    <div class="maintenance-note">Lecture seule : aucun bouton D&eacute;marrer, Arr&ecirc;ter ou Supprimer.</div>
+                  </div>
+                </div>
+
+                <div class="col-lg-5">
+                  <div class="maintenance-section">
+                    <div class="maintenance-section-head"><span>Dernier snapshot valide</span><span class="badge maintenance-count" id="maintenanceSnapshotBadge">&mdash;</span></div>
+                    <div class="maintenance-snapshot" id="maintenanceSnapshotBody">Non lu.</div>
+                  </div>
+
+                  <div class="maintenance-section mt-2">
+                    <div class="maintenance-section-head"><span>Journaux r&eacute;cents</span><span class="maintenance-source" id="maintenanceLogSource">Applications &middot; Timers</span></div>
+                    <div class="maintenance-tabs">
+                      <button class="maintenance-tab active ssh-btn" type="button" data-maintenance-tab="apps">Applications</button>
+                      <button class="maintenance-tab ssh-btn" type="button" data-maintenance-tab="timers">Timers</button>
+                      <select class="form-select form-select-sm ms-auto ssh-btn" id="maintenanceLogApp" style="width:135px" aria-label="Application pour les logs"></select>
+                    </div>
+                    <pre class="maintenance-log" id="maintenanceLogText">Non lu.</pre>
+                    <div class="maintenance-note" id="maintenanceLogFoot">Applications : docker logs --tail &middot; Timers : journalctl -n 60</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="maintenance-footer">
+                Commandes passives uniquement : <span class="maintenance-mono">df</span>, <span class="maintenance-mono">docker system df</span>, <span class="maintenance-mono">docker ps -a</span>, <span class="maintenance-mono">docker logs</span>, <span class="maintenance-mono">journalctl</span> et <span class="maintenance-mono">suite_backup.py report</span>.
+              </div>
+            </div>
+          </div>
+          <p class="gui-block-title">&#x1F9F9; Nettoyage prudent</p>
+          <!-- Nettoyage prudent : inventaire d'abord, suppression explicite ensuite -->
           <div class="card card-dark mb-3" id="cleanupCard">
             <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
               <small>&#x1F9F9; Nettoyage de l'installation</small>
@@ -1243,48 +1483,50 @@
               </div>
             </div>
           </div>
-        </section>
-
-        <!-- ═══ VUE CANAL BETA ═══ -->
-        <section class="view" id="view-beta" role="region" aria-labelledby="viewTitle">
-          <div class="card card-dark mb-3">
-            <div class="card-header py-1 px-2 d-flex align-items-center gap-2">
-              <small>&#x1F9EA; Canal b&ecirc;ta</small>
-              <span class="badge maintenance-badge" id="betaStateBadge">NON LU</span>
-            </div>
-            <div class="card-body py-2 px-2">
-              <p class="small text-muted mb-2">La b&ecirc;ta vit dans <span class="maintenance-mono">$HOME/fablab-suite-beta</span>, sur les ports du stable + 100, avec sa propre copie des bases. Le dossier stable, ses donn&eacute;es et ses services ne sont pas modifi&eacute;s.</p>
-
-              <div class="row g-2 align-items-center">
-                <div class="col"><small class="text-muted" id="betaCommit">Commit d&eacute;ploy&eacute; : non lu.</small></div>
+          <p class="gui-block-title">&#x1F4C1; Dossiers et permissions</p>
+              <!-- Maintenance dossiers -->
+              <div class="card card-dark mb-2" id="dirsCard">
+                <div class="card-header py-1 px-2"><small>&#x2637; Maintenance dossiers</small></div>
+                <div class="card-body py-2 px-2">
+                  <div class="d-flex align-items-center gap-2 mb-2">
+                    <label class="col-form-label col-form-label-sm">Racine :</label>
+                    <input type="text" class="form-control form-control-sm" id="dirRoot" value="~" style="width:120px">
+                    <label class="col-form-label col-form-label-sm">Prof. :</label>
+                    <input type="text" class="form-control form-control-sm" id="dirDepth" value="3" style="width:50px">
+                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_scan_dirs" data-help="Cherche les dossiers FabSuite et affiche taille/date.">&#x2315; Scanner</button>
+                    <span id="scanInfo" class="text-muted small">Aucun scan effectu&eacute;</span>
+                  </div>
+                  <div class="table-responsive" style="max-height:160px">
+                    <table class="table table-hover table-sm mb-2" id="dirTable">
+                      <thead><tr><th style="width:80px">Taille</th><th style="width:140px">Modifi&eacute;</th><th>Chemin</th></tr></thead>
+                      <tbody id="dirTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-outline-secondary btn-sm action-btn ssh-btn" data-action="action_inspect_dir" data-help="Contenu et sous-dossiers du dossier selectionne.">&#x2690; Inspecter</button>
+                    <button class="btn btn-warning btn-sm action-btn ssh-btn" data-action="action_fix_permissions" data-confirm="Corriger les permissions pour ce dossier ? Cela peut utiliser sudo et appliquer chown/chmod de facon recursive." data-help="Reprendre la propriete du dossier selectionne.">&#x2692; Permissions</button>
+                    <button class="btn btn-primary btn-sm action-btn ssh-btn" data-action="action_archive_dir" data-confirm="Creer une archive de sauvegarde pour ce dossier ?" data-help="Archive .tgz de sauvegarde avant suppression.">&#x2B07; Archiver</button>
+                    <button class="btn btn-danger btn-sm action-btn ssh-btn" data-action="action_delete_dir" data-help="Suppression definitive (double confirmation).">&#x2716; Supprimer</button>
+                    <span id="selectedDir" class="text-muted small ms-2">Aucun dossier s&eacute;lectionn&eacute;</span>
+                  </div>
+                </div>
               </div>
-
-              <div class="row g-2 mt-2">
-                <div class="col"><button class="btn btn-outline-info btn-sm w-100 action-btn ssh-btn" data-action="action_install_beta" data-help="Installe le code de main dans $HOME/fablab-suite-beta, sur les ports du stable + 100, avec une copie de la base. Le stable n'est pas modifie.">&#x1F9EA; Installer la b&ecirc;ta</button></div>
-                <div class="col"><button class="btn btn-outline-secondary btn-sm w-100 action-btn ssh-btn" data-action="action_back_to_stable" data-help="Arrete la beta et relance le stable. Les donnees de la beta sont conservees.">&#x21A9; Revenir au stable</button></div>
-              </div>
-
-              <div class="maintenance-section mt-3">
-                <div class="maintenance-section-head"><span>&Eacute;tat des cinq apps</span><span class="maintenance-source" id="betaAppsSource">journal de sant&eacute;</span></div>
-                <table class="table table-sm maintenance-table mb-0">
-                  <thead><tr><th>Application</th><th>&Eacute;tat</th><th>D&eacute;tail</th></tr></thead>
-                  <tbody id="betaAppsRows"><tr><td colspan="3" class="text-muted">Non lu. Ouvre Sant&eacute; puis clique sur V&eacute;rifier.</td></tr></tbody>
-                </table>
-              </div>
-              <div class="maintenance-note">Le commit du dossier b&ecirc;ta et celui du stable sont lus en SSH. Les cinq apps reprennent les contr&ocirc;les de conteneurs du journal de sant&eacute;.</div>
-            </div>
-          </div>
         </section>
 
         <!-- ═══ VUE JOURNAL ═══ -->
         <section class="view view-journal" id="view-journal" role="region" aria-labelledby="viewTitle">
+          <div class="gui-view-head">
+            <h2>📜 Journal</h2>
+            <p>Le terminal complet des actions de la suite. Le journal de la connexion reste dans la vue Connexion.</p>
+          </div>
+
           <!-- Terminal -->
           <div class="terminal-section">
             <div class="d-flex align-items-center px-3 py-1">
               <span class="terminal-icon me-1">&#x2588;&#x2588;</span>
               <span class="terminal-label">Terminal</span>
               <div class="ms-auto d-flex gap-2">
-                <button class="btn btn-outline-secondary btn-xs" id="btnClear">&#x2716; Clear</button>
+                <button class="btn btn-outline-secondary btn-xs" id="btnClear">&#x1F9F9; Effacer</button>
                 <button class="btn btn-outline-warning btn-xs" id="btnUnlock" data-help="Debloque l'interface sans interrompre l'action en cours : Connecter, Deconnecter et le lancement d'une seconde action restent bloques jusqu'a la fin du worker.">&#x26A1; D&eacute;bloquer</button>
               </div>
             </div>

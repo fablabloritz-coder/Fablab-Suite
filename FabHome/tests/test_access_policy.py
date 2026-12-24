@@ -1,5 +1,6 @@
 """Politique d'accès admin : branchement complet de FabHome."""
 
+import json
 import os
 import shutil
 import sys
@@ -33,6 +34,18 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         cls.app.config["FABSUITE_ACCESS_POLICY_FALLBACK"] = os.environ[
             "FABSUITE_ACCESS_POLICY_FILE"
         ]
+        ok, message = cls.app.extensions["fabsuite_auth"].reset_password(
+            "FabHome-Local-2026!"
+        )
+        if not ok:
+            raise RuntimeError(message)
+        path = cls.app.extensions["fabsuite_auth"].path
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
 
     @classmethod
     def tearDownClass(cls):
@@ -47,7 +60,7 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
             session["admin_username"] = "admin"
             session["admin_role"] = "admin"
 
-    def _confirmer(self, action_id, password="1234"):
+    def _confirmer(self, action_id, password="FabHome-Local-2026!"):
         return self.client.post(
             "/acces-admin/api/confirmer",
             json={"action_id": action_id, "password": password},
@@ -180,7 +193,7 @@ class FabHomeAccessPolicyTests(unittest.TestCase):
         self.assertTrue(corps["requires_password"])
         self.assertEqual(corps["action_id"], "fabhome.profiles.manage")
         self.assertEqual(corps["level"], "checked")
-        self.assertEqual(corps["action_label"], "Créer ou supprimer un profil")
+        self.assertEqual(corps["action_label"], "Créer ou supprimer une ambiance")
         self.assertEqual(corps["confirm_url"], "/acces-admin/api/confirmer")
 
         verrouille = self.client.get(

@@ -40,7 +40,14 @@
                 <!-- Informations de l'emprunteur -->
                 <div class="row mb-3">
                     <div class="col-4 text-muted">Emprunteur</div>
-                    <div class="col-8 fs-5"><strong>{{ pret.nom }} {{ pret.prenom }}</strong></div>
+                    <div class="col-8 fs-5">
+                        <strong>{{ pret.nom }} {{ pret.prenom }}</strong>
+                        {% if personne_a_rattacher %}
+                        <a href="{{ url_for('correspondance_annuaire.page_correspondance', q=(pret.prenom ~ ' ' ~ pret.nom)) }}"
+                           class="badge bg-warning text-dark text-decoration-none align-middle ms-2"
+                           style="font-size:.65em" title="Absente de l'Annuaire FabHome : à rattacher">🏷️ À rattacher</a>
+                        {% endif %}
+                    </div>
                 </div>
                 <div class="row mb-3">
                     <div class="col-4 text-muted">Catégorie</div>

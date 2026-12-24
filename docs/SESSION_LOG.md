@@ -4,6 +4,823 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — Correctifs audit naïf/chaos : sauvegarde (PR #527), FabInventory (#528), FabHome (#529), FabTrack (#530), FabBoard (#531), PretGo (#532), docs (#533)
+
+**Fait**
+- Sauvegarde (PR #527) : `suite_backup.py` supprime uniquement les sidecars `-wal`/`-shm` créés par la sauvegarde hôte (nouveaux, appartenant à l'opérateur, WAL vide), conserve les sidecars actifs et utilise `immutable=1` pour les contrôles d'intégrité. Tests ajoutés pour la sauvegarde et la restauration (aucun sidecar, écriture SQLite possible après) ; cas 30 et 31 dans `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` et §7 de `docs/RESTAURATION_RUNBOOK.md`.
+- FabHome (PR #529) : fiche Annuaire idempotente (rejeu sans doublon, message clair), profil en doublon refusé en 409 avec message français, erreurs JSON/SQLite propres (plus de 500), boutons désactivés pendant l'envoi.
+- FabTrack (PR #530) : validation serveur de `date_saisie` et `date_echeance` (date invalide ou future refusée avec message français), erreurs JSON/SQLite propres, « Aucun référent trouvé » dans la recherche, `completed_at`/`timeline_finished_at` cohérents, boutons verrouillés pendant l'envoi.
+- FabBoard (PR #531) : URL publique FabTrack au lieu de `host.docker.internal` pour l'avatar préparateur, jeton d'idempotence des slides (table `idempotence_soumissions`), JSON malformé → 400, nom de slide `.strip()`, message d'erreur explicite du dashboard quand l'API échoue.
+- PretGo (PR #532) : index O(n) de l'autocomplétion (latence locale 152,5 ms → 20,4 ms ; pire cas 33 977 ms → 30,0 ms ; bêta ~4,2 s → 0,08–0,28 s), lien public FabHome (plus de `host.docker.internal`), idempotence des prêts (jeton, table `soumissions_idempotence`, schéma `2026122402`), second retour et prêt inexistant refusés, dates de retour invalides refusées, erreurs JSON/SQLite propres, états « Recherche… » et « Recherche impossible (réseau ou serveur indisponible). ».
+- FabInventory (PR #528) : contrôles d'existence avant édition, suppression et ajout de version (message « Logiciel introuvable. » au lieu d'une erreur d'intégrité 500), jetons de soumission dans `app_meta`, boutons désactivés pendant l'envoi.
+- Documentation (PR #533) : constats cochés « Corrigé (PR #…) » dans `AUDIT-NAIF-CHAOS.md`, captures avant/après clair/sombre dans `docs/captures/2026-12-24-correctifs-audit/` (README par app + README global), runbook et matrice de restauration complétés.
+
+**Vérifié**
+- CI des six PR d'apps et sauvegarde verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; toutes fusionnées dans `beta` (#527 `b3cf1e7`, #529 `c1f218a`, #530 `344c9bc`, #531 `2891c0a`, #532 `b583449`, #528 `d58a466`).
+- `ruff check .` OK dans FabHome, FabTrack, FabBoard, PretGo et FabInventory.
+- Tests : racine `test_suite_backup.py` (3 nouveaux) via CI Linux ; FabHome 9 tests ciblés OK (7 échecs préexistants Windows santé/sockets/TLS) ; FabTrack 13 nouveaux + 47 ciblés OK (suite 365 tests, 1 échec préexistant Windows) ; FabBoard 523 tests OK (9 nouveaux) ; PretGo 12 nouveaux OK (suite 602 tests, 4 échecs préexistants Windows séparés) ; FabInventory 14 nouveaux OK et `tests/run_all.py` 56 modules OK.
+- Captures relues visuellement (clair et sombre selon l'écran) : états d'attente/erreur PretGo, « Aucun référent trouvé » FabTrack, doublon profil et rejeu fiche FabHome, message « Logiciel introuvable. » FabInventory.
+- Bêta redéployée (`d58a4669`, `DEPLOY_EXIT=0`) : conteneurs `*-beta` healthy ; FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680 → 200 ; FabInventory 5690 → 302 vers sa connexion.
+- Point 1 prouvé sur la bêta : `./fabsuite_beta.sh backup` → `suite-2026-12-24-074603`, statut ok (35 bases SQLite vérifiées), aucun `-wal`/`-shm` dans `FabHome/data` après sauvegarde ; puis `PUT /api/theme` 200 (dark puis light), valeur `light` relue en base, base toujours en 100:101.
+- Latence bêta après correctif : `GET /api/annuaire/emprunteurs?q=a` en 0,277 s à froid puis 0,078 s, `q=du` 0,133 s, `q=mar` 0,097 s (contre ~4,2 s avant).
+
+**Non vérifié**
+- Parcours admin authentifié sur la bêta réelle (pas de compte admin bêta) : les formulaires d'écriture sont couverts par les tests et captures synthétiques locales.
+- Deux vrais onglets simultanés : approché par requêtes concurrentes/séquentielles ; multi-onglets réels non piloté.
+- Restauration réelle sur la bêta : non exécutée (seule la sauvegarde l'a été) ; restauration + écriture après restaurée couvertes par les tests et le script local.
+- Hors périmètre volontairement non traité : favicon FabHome, URL inconnue 200, bornes de longueur (champs/notes/titres/réglages/slides), pages hors ligne/indicateur chargement, lien public correspondance FabTrack, message Keycloak, alertes natives des formulaires vides (PretGo/FabTrack).
+
+**Prochaine action** : tester la bêta avec un compte admin réel (formulaires d'écriture, annuaire, slides) puis planifier un essai de restauration encadré avec Steven.
+
+## 2026-12-24 — Plus aucun lien mort : PT-1/PT-10 (PR #521), FT-10 (PR #522), fiche absente FabHome (PR #523), FB-3 (PR #524), FI-3 (PR #525)
+
+**Fait**
+- PretGo (PR #521) : PT-1 — la recherche sans résultat de `/admin/liste-rouge` renvoie vers l'ajout d'une fiche dans l'Annuaire (`/annuaire/ajouter`, nouvel onglet), ou affiche « Aucune fiche existante. » si FabHome n'est pas configuré, au lieu du lien mort `/personnes/ajouter`. PT-10 — la reprise d'un brouillon de prêt relit la fiche par son identifiant stable (`GET /api/annuaire/emprunteurs?fiche_id=…`) et affiche le nom courant, sinon « Fiche absente »/« Fiche indisponible » en vidant les identifiants périmés ; un cookie de poste dont la fiche a disparu n'affiche plus l'ancien nom, affiche « Fiche absente » et les cookies périmés sont retirés. Tables et fichiers historiques intacts.
+- FabTrack (PR #522) : FT-10 — `onReferenceDataLoaded()` traite `#donnees_test` comme `#personnalisation` et `#fablab` ; le lien « Ouvrir Paramètres → Données de test » de `/export` ouvre directement la section Données de test.
+- FabHome (PR #523) : une fiche absente ou supprimée affiche une page 404 propre « Fiche absente » (identifiant, retour à l'Annuaire, bouton Ajouter une fiche) sur `/annuaire/personne/<id>` et `/annuaire/personne/<id>/modifier` ; un POST `compte-keycloak` sur fiche absente redirige vers `/annuaire` avec un message clair, sans modification.
+- FabBoard (PR #524) : FB-3 — suppression des fichiers orphelins `templates/widgets/missions.html`, `static/js/dashboard_legacy.js`, `test_api.py` et `create_demo_slide.py` ; `/api/missions` répond une 404 JSON propre ; compatibilité des slides existantes conservée.
+- FabInventory (PR #525) : FI-3 — `MEMORY.md` aligné sur l'accès admin unique (toutes pages/écritures avec session admin, sauf `/admin/login`, OIDC et statiques ; portail professeur par jeton supprimé ; `/api/compare` exige une session).
+- Tests : nouveaux `PretGo/tests/test_liens_morts.py`, `Fabtrack/tests/test_liens_morts.py`, `FabHome/tests/test_liens_morts.py`, `FabBoard/tests/test_liens_morts.py` et cas ajoutés dans `test_liste_rouge.py`, `test_emprunteur_annuaire.py`, `test_personnes_comptoir_personne.py`, `test_security_xss.py`. Chaque test vérifie qu'une route retirée répond proprement (404 HTML/JSON, sans trace) et qu'aucun gabarit ne référence de route morte, d'endpoint `url_for` absent ou de lien littéral cassé.
+- Docs : `AUDIT-GLOBAL-SUITE.md` marque FT-10, PT-1, PT-10, FB-3 et FI-3 « Corrigé (PR #…) » et signale la page Fiche absente FabHome ; captures avant/après clair/sombre : `docs/captures/2026-12-24-liens-morts/` (12 images + README).
+
+**Vérifié**
+- `ruff check .` OK dans chaque app touchée (PretGo, FabTrack, FabHome, FabBoard, FabInventory) ; `tests/test_codeql_config.py` racine OK (aucun `.bind(` hors liste).
+- Suites : PretGo 590 tests (4 échecs préexistants connus : 3 tests de jeton inter-apps dans `test_correspondance_annuaire.py` + `test_erreur_500_sans_base`, 200 au lieu de 500), E2E brouillon `FABSUITE_E2E=1 python -m unittest tests.test_brouillon_navigateur` OK ; FabTrack 352 tests (1 échec préexistant `test_page_500_en_francais_sans_base`, 302 au lieu de 500 sous Windows) ; FabHome 483 tests (7 échecs préexistants liés à l'environnement : santé 501, sockets de `test_password_suite`, `port_state` Windows) ; FabBoard 512 tests OK ; FabInventory `python tests/run_all.py` OK (55 modules).
+- Captures relues visuellement : liste rouge PretGo (lien `/personnes/ajouter` avant, lien Annuaire après), Paramètres FabTrack depuis `/export` (Types d'activité avant, Données de test après), fiche `h-9999` FabHome (redirection accueil avant, page 404 « Fiche absente » après), en clair et en sombre.
+- CI des PR #521 à #525 verte ; PR fusionnées dans `beta` (`6cfeb00`, `6be4244`, `52693e4`, `4a8d643`, `4d64d4a`).
+- Bêta `servlefchr` : `prepare` sur `4d64d4a2` ; images PretGo, FabTrack, FabHome, FabBoard et FabInventory reconstruites et conteneurs recréés ; cinq conteneurs `*-beta` healthy ; FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680 → HTTP 200 ; FabInventory 5690 → `/admin/login` 302 → OIDC → Keycloak 200 ; marqueurs vérifiés dans les conteneurs (lien Annuaire liste rouge, `#donnees_test`, `annuaire_fiche_absente.html`, fichiers orphelins absents, `MEMORY.md` aligné) ; `GET /api/template/classes` FabTrack et `GET /api/missions` FabBoard → 404 JSON ; `/admin/liste-rouge` PretGo → 302 connexion. Rien sur `main`, stable non touchée.
+
+**Non vérifié**
+- Le parcours authentifié sur la bêta réelle (pas de session admin ouverte) : seuls les réponses HTTP, marqueurs et journaux des conteneurs ont été contrôlés à distance ; les écrans sont couverts par les tests et captures locales synthétiques.
+- Le rendu réel de la bêta déployée n'est pas couvert par les captures ; les captures « après » viennent du code bêta fusionné en local.
+
+**Prochaine action** : se connecter en admin sur la bêta pour confirmer visuellement la liste rouge PretGo, le lien Données de test FabTrack et la page Fiche absente FabHome, puis traiter les constats restants de `AUDIT-GLOBAL-SUITE.md`.
+
+## 2026-12-24 — Imports de personnes fermés : FabTrack FT-1 (PR #518) et PretGo PT-3 (PR #519)
+
+**Fait**
+- FabTrack (`routes/api_consommations.py`, `routes/pages.py`, `templates/export.html`) : `classes`, `referents` et `preparateurs` retirés des gabarits, du sélecteur et de l'import CSV ; ces routes répondent `404` JSON avec un message clair et `annuaire_url`. L'écran `/export` affiche l'alerte « Les personnes viennent uniquement de l'Annuaire FabHome » et un bouton vers `/annuaire/ajouter`. Machines, matériaux, stock et missions inchangés ; exports et imports machines/matériaux conservés.
+- PretGo (`routes/personnes.py`, `templates/importer.html`, `admin_dashboard.html`, `admin_rentree.html`, `annuaire_sync.html`) : mode « ajouter » supprimé ; `/personnes/importer` devient un rapprochement CSV → Annuaire en lecture seule (trouvées, homonymes, absentes, incomplètes), avec renvoi vers `/annuaire/ajouter` et vers la correspondance. Aucune écriture base (personnes, prêts, réservations, journaux) ; un ancien POST `mode=ajouter` est refusé avec un message, sans création. Tables, colonnes et fichiers historiques conservés en lecture (`personnes`, `comptoir_personnes.json`, `personnes_import.py`, routes Pronote, correspondance FabTrack).
+- Tests : nouveau `Fabtrack/tests/test_import_personnes.py` (7 tests : refus gabarits/imports personnes sans création, entité inconnue, machines/matériaux inchangés, page `/export` et lien Annuaire) ; `PretGo/tests/test_personnes_import.py` réécrit (11 tests : zéro création/modification/désactivation locale, prêts/réservations avec `emprunteur_fiche_id` et `emprunteur_nom` intacts, homonymes, absente, Annuaire indisponible, fichier vide, nom incomplet, CSV virgule/majuscules) ; `test_annuaire_sync.py` et `test_liste_rouge.py` adaptés.
+- Docs : `Fabtrack/README.md`, `PretGo/README.md`, `docs/ANNUAIRE_SYNC_PRETGO.md`, `docs/ANNUAIRE-CHAMPS-LIES.md` ; `AUDIT-GLOBAL-SUITE.md` marque FT-1 « Corrigé (PR #518) » et PT-3 « Corrigé (PR #519) ». Captures avant/après clair/sombre : `docs/captures/2026-12-24-imports-personnes/` (10 images + README).
+
+**Vérifié**
+- `python -m ruff check Fabtrack PretGo` OK ; `test_import_personnes` 7/7 OK ; `test_personnes_import` 11/11 OK ; modules ciblés PretGo (`test_personnes_import`, `test_annuaire_sync`, `test_liste_rouge`, `test_pronote_desactive`) OK ; `release_notes_gen.py --check` OK pour FabTrack et PretGo.
+- Suites complètes : FabTrack 349 tests (1 échec préexistant `test_page_500.py::test_page_500_en_francais_sans_base`, 302 au lieu de 500 sous Windows) ; PretGo 583 tests (4 échecs préexistants : 3 tests de jeton inter-apps dans `test_correspondance_annuaire.py` et `test_erreur_500_sans_base.test_page_500_en_francais_sans_base`, 200 au lieu de 500). Aucun échec lié à ces changements.
+- Captures relues visuellement : `/export` FabTrack et `/personnes/importer` PretGo avant/après en clair et sombre ; résultat de rapprochement avec DUPONT trouvée et NOUVEAU absente + lien d'ajout.
+- CI des PR #518 et #519 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; PR fusionnées dans `beta` (`07a4d3b`, `f0036d7`).
+- Bêta `servlefchr` : `prepare` sur `f0036d7`, images FabTrack et PretGo reconstruites et conteneurs recréés ; cinq apps HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690 → `/admin/login` 302 → `/oidc/login` → Keycloak 200) ; cinq conteneurs `*-beta` healthy ; marqueurs FT-1/PT-3 présents dans les conteneurs ; `GET /api/template/classes` FabTrack → `404` JSON avec `annuaire_url` ; `/personnes/importer` PretGo → `302` vers la connexion. Rien sur `main`, stable non touchée.
+
+**Non vérifié**
+- Le parcours authentifié sur la bêta réelle (pas de session admin ouverte) : l'écran `/export` et le formulaire `/personnes/importer` avec un compte et un CSV réel sont couverts par les tests et captures locales, pas par une connexion sur la bêta.
+- La vérification visuelle de la bêta déployée elle-même (seuls les marqueurs dans les conteneurs et les réponses HTTP ont été contrôlés à distance).
+
+**Prochaine action** : se connecter en admin sur la bêta, ouvrir `/export` FabTrack et `/personnes/importer` PretGo pour confirmer visuellement les nouveaux écrans, puis traiter les constats suivants de `AUDIT-GLOBAL-SUITE.md`.
+
+## 2026-12-24 — FabBoard : réglages réservés admin, affichage TV public (pièce 5, PR #516)
+
+**Fait**
+- `FabBoard/admin_guard.py` : garde locale qui enveloppe `fabsuite_core.auth.admin_required` (page sans session → `/admin/login`, API → `401` JSON) et ajoute le contrôle du rôle `admin` (`403` JSON ou page française « Accès refusé » pour une session non admin ou sans rôle). Elle déclare les endpoints d'affichage public et les flux de connexion exemptés.
+- `FabBoard/app.py` : garde centrale `_require_admin_for_settings` fermant toutes les pages et API hors affichage public, contrôle du rôle sur `_require_admin_for_api_writes`, complétion du rôle admin après connexion locale réussie et pour la session partagée d'un admin local (le SSO porte déjà `admin_role`), gestionnaire `403` français, nouveau gabarit `templates/403.html`.
+- Routes de réglages fermées et décorées `@admin_required` : `GET /api/slides`, `GET /api/slides/<id>`, `/api/layouts`, `/api/widgets`, `/api/medias`, `/api/sources`, `/api/sources/by-type/<type>`, `/api/sources/types`, `/api/worker/status`, `/api/cache/<id>`, `/api/tenor/search`, `GET /api/parametres` (les écritures l'étaient déjà), plus pages `/slides`, `/parametres`, `/medias`, `/test-api` et `/acces-admin` via le contrôle de rôle.
+- Nouvelle route publique `/api/display/config` limitée à `refresh_interval`, `police_dashboard`, `font_family`, `ecran_1_orientation`, `ecran_2_orientation`, `animations_reduites`, `transition_slides` ; `static/js/dashboard.js` et `templates/base.html` l'utilisent au lieu de `/api/parametres`.
+- Affichage public assaini : `/api/widget-data/<id>` ne renvoie plus `source_nom` (ni identifiants) et le détail d'erreur FabTrack de `/api/dashboard/data` devient générique. Les lectures TV restent publiques : `/`, `/ecran/<n>`, `/api/display/config`, `/api/display/slides`, `/api/display/status-banner`, `/api/display/override-status`, `/api/theme` GET, `/api/server-time`, `/api/dashboard/data`, `/api/widget-data/<id>`, `/api/meteo`, `/api/gif/resolve`, `POST /api/widgets/<code>/render`, `/api/fabtrack/summary`, `/api/fabtrack/consommations`, `/api/pretgo/tournee`, `/api/pretgo/menus`, plus `/api/fabsuite/*`, connexion/OIDC/profil et statiques.
+- Tests : `test_admin_only.py` exhaustif (chaque règle non publique porte la garde, refus anonyme 401/302, rôle non admin 403, absence de rôle 403, session partagée admin, config minimale, absence de nom/jeton dans `widget-data`, erreur FabBoard masquée) ; `test_public_usage.py` adapté (lectures d'affichage publiques, lectures de réglages fermées, rôle non admin) ; sessions admin complétées dans `test_contract_fabsuite`, `test_sql_budget`, `test_pretgo_widgets`, `test_csrf_autonome` ; rôle admin vérifié après connexion locale dans `test_oidc_sso`.
+- Docs : `docs/IDENTITY.md` §3, `docs/APPLICATIONS.md`, `FabBoard/README.md`. Captures synthétiques avant/après clair/sombre : `docs/captures/fabboard-admin-only/` (10 images + README).
+
+**Vérifié**
+- `cd FabBoard && python -m unittest discover -s tests` : 508 tests OK ; `python -m ruff check .` OK.
+- E2E ciblés FabBoard : `test_smoke.SmokeTests.test_fabboard` et `test_acces_admin.AccesAdminTests.test_reglages_et_demande_de_mot_de_passe_fabboard` OK (captures `docs/captures/acces-admin/` restaurées).
+- Captures relues visuellement (avant API lisible, après 401 JSON, page 403 français, Board public clair/sombre).
+- CI PR #516 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; PR fusionnée dans `beta` (`3fa2a84`).
+- Bêta redéployée après fusion (`DEPLOY_EXIT=0`) : cinq apps HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory `/admin/login` → OIDC → Keycloak 200) ; conteneurs `*-beta` healthy.
+- FabBoard bêta sans compte : `/`, `/ecran/2`, `/api/display/config` (seuls `font_family`, `police_dashboard`, `refresh_interval` renvoyés), `/api/display/slides?ecran=1`, `/api/theme`, `/api/display/status-banner`, `/api/display/override-status`, `/api/server-time`, `/api/dashboard/data` → 200 ; `/slides`, `/parametres`, `/medias`, `/test-api` → 302 `/admin/login` ; `/api/slides`, `/api/slides/1`, `/api/parametres`, `/api/sources`, `/api/sources/types`, `/api/sources/by-type/fabtrack`, `/api/layouts`, `/api/widgets`, `/api/medias`, `/api/worker/status`, `/api/cache/1`, `/api/tenor/search` → 401 JSON `{"error":"Authentification administrateur requise"}`.
+
+**Non vérifié**
+- La vérification du compte Keycloak rattaché au profil admin de l'Annuaire depuis FabBoard : le contrôle commun existant pose `admin_role=admin` pour tout compte SSO du realm, comme sur les autres applications hors FabHome.
+- Le parcours administrateur authentifié sur la bêta réelle (pas de session admin sur la bêta) : couvert par les tests et E2E locaux ; la bêta est vérifiée sans compte (Board public et refus des réglages).
+
+**Prochaine action** : se connecter à FabBoard sur la bêta avec un compte admin de la suite pour confirmer visuellement les réglages, puis vérifier le rattachement au profil admin de l'Annuaire pour les comptes Keycloak (hors FabHome).
+
+## 2026-12-24 — FabInventory : professeurs retirés et accès admin unique (pièce 4, PR #514)
+
+**Fait**
+- Gestion des professeurs retirée de `FabInventory/FabInventory/app.py` : routes `/admin/profs*`, `/prof/<token>`, `/prof/<token>/guide/<id>`, `/api/prof/<token>/demandes*` supprimées ; gabarits `templates/admin/profs.html` et `templates/prof/{catalogue,guide,token_invalide}.html` supprimés ; compteur « Professeurs actifs » et entrée de menu retirés. Les tables `prof_tokens` et `demandes.prof_token_id` restent en place, sans suppression ; dashboard, `/admin/demandes` et l'export PDF affichent le professeur en lecture seule avec la mention « l'Annuaire de FabHome fait foi ».
+- Accès d'outil interne : garde globale `_require_admin_for_all` fermant toutes les pages et API sans session admin, hors `/admin/login`, parcours OIDC (`/oidc/login`, `/oidc/callback`) et fichiers statiques ; sans session, une page renvoie `302` vers `/admin/login` et une API répond `401` ; un rôle non admin reçoit `403`. Routes publiques historiques fermées (`/`, `/search`, `/compare`, `/roadmaps`, `/sante`, `/reseau`, `/rapports`, `/healthz`, `/robots.txt`, `/api/software`, `/api/category-stats`, `/api/compare`, `/api/fabsuite/*`, exports). Healthchecks Docker et générateur `fabsuite_deploiement.py` alignés sur `/admin/login`.
+- Tests : modules FabInventory adaptés (anonyme / staff / admin) + test exhaustif de toutes les routes existantes anonymes, conservation des données historiques et absence des routes professeurs ; E2E racine (`tests/e2e/apps.py`, `support.py`) adapté au parcours anonyme redirigé vers la connexion. Docs : `README.md`, `docs/FABINVENTORY_FONCTIONNEMENT.md`, `docs/IDENTITY.md`, `docs/APPLICATIONS.md`. Captures synthétiques avant/après clair/sombre : `docs/captures/fabinventory-admin-only/` (9 images + README).
+
+**Vérifié**
+- `cd FabInventory/FabInventory && python -m ruff check .` OK ; `python tests/run_all.py` : 55 modules OK ; `python scripts/generer_deploiement.py --check` : 18 fichiers alignés.
+- E2E ciblés FabInventory : `test_smoke.SmokeTests.test_fabinventory` OK et `test_acces_admin.AccesAdminTests.test_reglages_et_demande_de_mot_de_passe_fabinventory` OK. Captures relues visuellement (clair/sombre).
+- CI PR #514 verte (unittest racine, unittest FabInventory, Playwright, CodeQL, analyses, PowerShell, Parc 500 PC) après alignement du healthcheck généré. PR fusionnée dans `beta` (`621f0d8`).
+- Bêta redéployée après fusion (`DEPLOY_EXIT=0`) : FabHome 200, FabTrack 200, PretGo 200, FabBoard 200, FabInventory `/admin/login` → OIDC → Keycloak 200 (conteneur `fabinventory-beta` healthy). Sans session : `/`, `/admin/`, `/healthz`, `/robots.txt` → 302 `/admin/login` ; `/admin/profs`, `/prof/prof-token` → 404 ; `/api/software`, `/api/fabsuite/health` → 401 JSON ; `/static/css/style.css` → 200. Templates professeurs absents du conteneur ; base bêta `prof_tokens=0`, `demandes=0` (aucune donnée existante supprimée).
+
+**Non vérifié**
+- Le parcours administrateur authentifié sur la bêta réelle (pas de session admin sur la bêta) : catalogue, demandes et dashboard sont couverts par la suite FabInventory et les E2E locaux. FabInventory ne porte ni stock ni prêts ; FabTrack et PretGo répondent 200 sur la bêta, sans parcours métier authentifié réel.
+- Le thème sombre des captures est simulé dans le navigateur (FabInventory n'a pas de bascule de thème intégrée).
+
+**Prochaine action** : se connecter à FabInventory sur la bêta avec un compte admin de la suite et confirmer visuellement le dashboard, le catalogue et les demandes historiques en lecture seule.
+
+## 2026-12-24 — FabTrack : réglages Référents et Préparateurs en consultation (PR #512)
+
+**Fait**
+- `Fabtrack/templates/parametres.html` : onglets **Référents** et **Préparateurs** transformés en consultation seule ; formulaires d'ajout/modification, cases à cocher, boutons de modification/suppression et sélection de masse retirés ; recherche conservée ; chaque ligne garde sa pastille ✅ Relié / 🟡 À confirmer / ❌ Sans fiche cliquable vers `/correspondance-annuaire?cle=...` ; phrase et renvoi `/annuaire/ajouter` calculé depuis `FABHOME_URL` (`annuaire_personnes.url_ajout_fiche`). Les autres onglets FabTrack (matériaux, machines, classes, types d'activité, champs perso, stock, missions) restent inchangés ; aucun autre écran de réglages de personnes trouvé (habitués du poste et utilisateur actif viennent déjà de l'Annuaire).
+- `Fabtrack/routes/api_reference.py` : `_enrichir_rattachement` pointe toujours les pastilles vers la correspondance ; routes `POST/PUT/DELETE /api/referents...` et `/api/preparateurs...` retirées ; suppression de masse, remplacement et compteur d'usage refusés pour `referents`/`preparateurs` (entités retirées de `ENTITY_FK_MAP` et `api_mass_delete`). Mapping d'accès `app.py` nettoyé. Données et historique intacts, aucune suppression.
+- Tests : `test_referents_annuaire` (consultation seule/routes retirées, pastilles vers la correspondance, ancien référent sans fiche toujours utilisable en saisie et marqué ❌ « Sans fiche » à rattacher) ; `test_preparateurs_annuaire` (mission + historique avec fiches Annuaire) ; `test_correspondance_annuaire`, `test_mission_steps`, `test_missions_history`, `test_write_auth`, `test_brouillon_navigateur` adaptés aux routes retirées ; E2E racine `tests/e2e/test_acces_admin.py` déclenche la confirmation via `/api/classes`.
+- Docs : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures Playwright synthétiques avant/après clair/sombre : `docs/captures/fabtrack-reglages-personnes/` (8 images + README).
+
+**Vérifié**
+- `cd Fabtrack && python -m ruff check .` OK. Tests ciblés séparés (7 modules) : 105 OK. Suite FabTrack : 342 tests, 1 échec préexistant `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, hors diff).
+- CI PR #512 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) après correction du scénario E2E accès admin.
+- Bêta redéployée après fusion de la PR #512 (`DEPLOY_EXIT=0`) : cinq apps en HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690) ; `GET /api/reference` 200 (415 personnes, 0 pastille hors correspondance), `GET /parametres` redirige vers la connexion (302) sans session ; `PERSON_RULES []` dans le conteneur FabTrack (routes personnes retirées) ; template bêta sans `refForm`, avec renvoi `annuaire_ajouter_url`.
+- Captures synthétiques relues visuellement (avant/après, clair/sombre).
+
+**Non vérifié**
+- Le parcours navigateur authentifié sur la bêta réelle (écran `/parametres` après connexion admin, clic sur les pastilles) : captures faites sur serveur temporaire local avec données et Annuaire fictifs ; pas de session admin sur la bêta.
+- La suite E2E longue `FABSUITE_E2E=1` (`test_brouillon_navigateur`) localement ; le scénario racine Playwright a tourné en CI.
+
+**Prochaine action** : ouvrir FabTrack → Paramètres → Référents/Préparateurs sur la bêta pour confirmer visuellement les pastilles et le renvoi Annuaire, puis cliquer une pastille vers la correspondance.
+
+## 2026-12-24 — PretGo : Personnes en consultation et barre « Je suis… » (pièce 3b, PR #510)
+
+**Fait**
+- Écran **Personnes** (`PretGo/routes/personnes.py`, `templates/personnes.html`) : consultation seule des personnes en base, pastilles ✅ Relié / 🟡 À confirmer / ❌ Sans fiche toutes cliquables vers `/correspondance-annuaire` (personne et filtre d'activité pré-sélectionnés), bouton « Relancer le rapprochement » qui appelle `annuaire_personnes.synchroniser(confirmer_surs=True)` (liens sûrs confirmés, cas 🟡 conservés), phrase et renvoi `/annuaire/ajouter` calculé depuis `FABHOME_URL`. Raccourci « Personnes » ajouté dans « Accès rapide » de `admin_reglages.html`. Routes `ajouter_personne`, `modifier_personne` et `supprimer_personne` retirées (404) ainsi que toutes leurs entrées ; gabarits `ajouter_personne.html` et `modifier_personne.html` supprimés. Les personnes existantes et leur historique de prêts restent intacts ; aucune suppression de personne.
+- Barre **« Je suis… »** des postes de comptoir PretGo (`PretGo/poste_personne.py`, même composant et principe que FabTrack, style repris dans `style.css` et `dark-mode.css`) : liste des fiches actives non génériques de l'Annuaire filtrée par `pretgo.comptoir_personne` (défaut : profil Administrateur), recherche, 5 habitués par poste (`poste_personnes_recentes`, schéma `2026122401`), choix en un clic mémorisé par identifiant de fiche stable dans un cookie durable `pg_poste_personne` (365 j, lié au poste) synchronisé avec le cookie partagé du socle. La trace des prêts/retours garde `fiche:h-XXXX`, le nom figé et le poste (`auteur_trace_comptoir` dans `routes/prets.py`). Le provider du socle passe en mode `liste` alimenté par `poste_personne.personnes_socle()`. Correctif au passage : le cache de `annuaire_personnes.fiches_annuaire()` ne mémorise plus les fiches brutes avant filtrage actif/générique.
+- Fichier de noms libres `comptoir_personnes.json` : `comptoir_personnes.py` est neutralisé (`lister()` renvoie `[]`, `enregistrer()` ne fait rien, aucun accès au fichier). Le fichier reste en place s'il existe, intact et non lu ; sur la bêta, aucun `/app/data/comptoir_personnes.json` n'était présent avant ni après le déploiement (rien supprimé).
+- Tests : nouveau `PretGo/tests/test_personnes_comptoir_personne.py` (consultation sans boutons et routes 404, lien `/annuaire/ajouter`, rapprochement par lot, règle `pretgo.comptoir_personne`, barre filtrée, cookie durable par fiche, habitués) ; `test_pret_comptoir.py` adapté (snapshot Annuaire admin, `POST /comptoir/je-suis`, clé `fiche:h-9001`, test de neutralisation du fichier) ; `test_correspondance_annuaire.py` adapté aux écrans sans modification de personne. Mapping d'accès `personnes.relancer_rapprochement` ajouté (`pretgo.people.manage`) et `correspondance_annuaire.api_filtre` complété.
+- Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures Playwright synthétiques avant/après clair/sombre : `docs/captures/pretgo-personnes-comptoir/` (8 images + README).
+
+**Vérifié**
+- Tests ciblés séparés : `test_personnes_comptoir_personne` 3 OK, `test_pret_comptoir` 10 OK, `test_correspondance_annuaire` 47 OK, `test_access_policy` 6 OK, `test_emprunteur_annuaire` 7 OK, `test_personnes_compteurs` 6 OK, `test_profile_selector` 4 OK, `test_droits_comptoir` 6 OK. `ruff check .` OK ; `git diff --check` OK.
+- Suite PretGo complète : 588 tests, 4 échecs non liés à la diff — `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, préexistant) et 3 tests de jeton inter-apps de `test_correspondance_annuaire` qui passent seuls (pollution d'ordre préexistante).
+- CI PR #510 verte (racine après relance d'un test `test_admin_agent` instable, Playwright, CodeQL, PowerShell, FabInventory, analyses). Captures synthétiques relues.
+- Bêta redéployée après fusion de la PR #510 (`DEPLOY_EXIT=0`) : cinq apps en HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690), `/nouveau-pret` en 200 ; `/personnes/ajouter` et `/personnes/modifier/1` en 404 ; schéma PretGo `2026122401` et table `poste_personnes_recentes` présentes.
+
+**Non vérifié**
+- Le parcours navigateur cliqué sur la bêta réelle après redéploiement (captures et tests sur base synthétique locale) : écran Personnes authentifié, clic sur « Relancer le rapprochement » et choix dans la barre sur un poste de comptoir réel.
+- La neutralisation d'un `comptoir_personnes.json` réellement présent sur un autre déploiement (absent de la bêta, couvert par les tests sur fichier temporaire).
+
+**Prochaine action**
+- Vérifier visuellement l'écran Personnes et la barre « Je suis… » sur la bêta réelle avec un poste déclaré, puis traiter la pièce suivante.
+
+## 2026-12-23 — PretGo : champ emprunteur lié à l'Annuaire (pièce 3a)
+
+**Fait**
+- `PretGo/annuaire_personnes.py` lit la règle `pretgo.emprunteur` des champs liés (même mécanisme que `fabtrack.referents`) : fiches actives non génériques de l'Annuaire, recherche par nom/prénom/classe/type via `GET /api/annuaire/emprunteurs?q=`, repli sur les personnes locales actives si FabHome est absent. La saisie libre n'est acceptée que si `texte_libre` est coché. Le renvoi vers l'ajout de fiche pointe sur `/annuaire/ajouter`, calculé depuis `FABHOME_URL` et les autres variables de la Suite (aucune adresse en dur).
+- Écrans « Enregistrer un nouveau prêt », Réservations et leurs modifications : composant de recherche des référents FabTrack (classe + type affichés), bouton « Nouvelle personne » retiré, renvoi vers l'Annuaire à la place.
+- Schéma PretGo `2026122301` : migration additive `personnes.annuaire_id`, `personnes.annuaire_nom`, `prets.emprunteur_fiche_id`, `prets.emprunteur_nom`, `reservations.emprunteur_fiche_id`, `reservations.emprunteur_nom`. À l'enregistrement, la fiche est liée à la personne PretGo sans écraser son nom, son prénom, sa classe ni son historique ; le prêt ou la réservation fige l'identifiant `h-XXXX` et le nom.
+- Rapprochement de l'existant avec le moteur `correspondance_annuaire` (snapshot rafraîchi, liens déjà confirmés recopiés sur `personnes.annuaire_id`, aucun cas 🟡 confirmé ni modifié). Comptes bêta après rejeu avec les classements FabHome : **2 901 personnes suivies dont 2 883 actives** ; **reliés ✅ 2 780** (2 771 actifs), **à confirmer 🟡 37** (37 actifs, tous laissés en attente) + **ambigus 🟡 16** (16 actifs), **sans fiche ❌ 68** (59 actifs) ; 875 ignorées par les règles de tri et 5 techniques, hors total. Les 2 771 personnes actives reliées ont reçu `annuaire_id` et `annuaire_nom`.
+- Tests : nouveau `PretGo/tests/test_emprunteur_annuaire.py` (règle tout/types/profils, miroir et nom figé, personne existante et historique intacts, texte libre, URL d'ajout, création prêt/réservation). Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md`. Captures synthétiques avant/après : `docs/captures/pretgo-emprunteur-annuaire/`.
+
+**Vérifié**
+- PretGo ciblé : `test_emprunteur_annuaire` + `test_saisie_pret` + `test_reservations_admin` 19 OK ; `test_correspondance_annuaire` 47 OK ; `ruff check .` OK ; `node --check PretGo/static/js/app.js` OK ; `git diff --check` OK. CI PR #508 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyse Python/JS).
+- Captures Playwright synthétiques relues (recherche Annuaire avec classe et type, sélection, absence de résultat avec lien d'ajout FabHome, réservation clair/sombre).
+- Suite PretGo complète : 586 tests, 5 échecs non liés à la diff — `test_page_500_en_francais_sans_base` (`chmod 000` inopérant sous Windows, préexistant) et 4 tests de jeton inter-apps de `test_correspondance_annuaire` qui passent seuls (pollution d'ordre préexistante). Contrat FabSuite : 5 échecs `oidc_routes` préexistants hors de cette diff.
+- Bêta redéployée après fusion de la PR #508 (`DEPLOY_EXIT=0`) : cinq apps en HTTP 200 (FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680, FabInventory 5690), `/nouveau-pret` et `/reservations` en 200 ; schéma PretGo `2026122301` et colonnes `annuaire_id`/`annuaire_nom`/`emprunteur_fiche_id`/`emprunteur_nom` présentes ; rapprochement exécuté dans `pretgo-beta` (snapshot rafraîchi, 2 771 personnes actives liées).
+
+**Non vérifié**
+- Le parcours navigateur cliqué sur la bêta réelle après redéploiement (captures faites sur base synthétique locale).
+
+**Prochaine action**
+- Vérifier visuellement le champ emprunteur sur la bêta réelle, puis traiter la pièce suivante (onglet « Personnes » et barre « Je suis… »).
+
+## 2026-12-23 — FabTrack : champ Référent lié à l'Annuaire et rapprochement des référents (PR #507)
+
+**Fait**
+- Le champ Référent de FabTrack (saisie, modification dans l'historique, filtre Statistiques) choisit désormais une fiche de l'Annuaire via la règle `fabtrack.referents` du tableau « Champs liés aux apps » : aujourd'hui les enseignants actifs, recherche par nom et classe, choix multiple. Le bouton d'ajout local `+` est retiré du formulaire de saisie. Le module partagé `fabsuite_core/annuaire_champs.py` est réutilisé avec repli sur les défauts puis sur les référents locaux si FabHome ou l'Annuaire ne répond pas. Si la case texte libre de la règle est cochée, un nom libre est accepté ; sinon il est refusé avec un message.
+- Stockage : `consommations.referent_fiche_id`, `consommation_referents.fiche_id` et `referent_fiche_id` gardent l'identifiant stable `h-XXXX` et le nom figé au moment du choix ; `consommations.referent_id` et `consommation_referents.referent_id` restent remplis quand un référent local est relié. Aucune fiche n'est jamais créée dans l'Annuaire. Les requêtes d'affichage, d'export et de statistiques préfèrent le nom figé. Schéma FabTrack `2026122302`.
+- Rapprochement par lot (`referents_annuaire.py`) : le moteur existant (`correspondance_annuaire`) est rejoué sur tous les référents existants (normalisation `* _ @ #`, nom + prénom, rôle compatible) dès que FabHome répond. Les fiches actives uniques sont reliées automatiquement (`✅`), les homonymies et rôles divergents passent en `🟡`, les archives en `🟡`, les sans-fiche restent `❌` avec lien vers `/correspondance-annuaire?cle=referent:<id>`. L'historique et le nom figé ne changent pas ; `referents.annuaire_id` mémorise le lien.
+- L'écran de correspondance explique où ajouter une personne absente (FabHome → Annuaire → Ajouter une fiche, type Enseignant) et recharge l'Annuaire automatiquement quand FabHome est joignable. Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md` (référents lus dans le tableau), `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (R17 à R19).
+- Tests : nouveau `Fabtrack/tests/test_referents_annuaire.py` (règle, filtrage par type, règle changée, repli, stockage fiche/nom figé/id local, texte libre, rapprochement net/ambigu/sans fiche, historique et nom figé).
+- Captures Playwright avant/après dans `docs/captures/fabtrack-referents-annuaire/` (thèmes clair et sombre).
+
+**Vérifié**
+- FabTrack : 339 tests, 1 échec d'environnement Windows préexistant (`test_page_500_en_francais_sans_base`, `chmod 000` inopérant), 5 ignorés ; dont `test_referents_annuaire.py` 11/11 OK, `test_brouillon_saisie.py` 7/7 OK, `ruff check .` OK. Les tests ciblés préparateurs (10/10), multi-référents (9/9) et correspondance (36/36) sont verts.
+- FabHome : 479 tests, 7 échecs d'environnement Windows préexistants (santé `psutil`, sockets/ports occupés, permissions), aucun fichier FabHome modifié.
+- Racine : 1 793 tests, 118 échecs et 15 erreurs d'environnement Windows préexistants (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun lié à l'Annuaire ou aux référents ; `tests/contract_fabsuite.py` : 32 tests, 5 échecs `oidc_routes` préexistants hors de cette diff.
+- Captures Playwright examinées (12 images + README) : avant depuis le code bêta `80019b3` (bouton `+` local, clair/sombre), après avec liste Annuaire par nom et classe, sélection, pastilles ✅/🟡/❌ clair/sombre, correspondance d'un référent à rattacher et modification dans l'historique. Deux bugs JS de la modification (`normalizeLookup` et `hideLookupSuggestions` absents de `historique.html`) ont été corrigés grâce au banc navigateur.
+
+**Non vérifié**
+- La validation visuelle sur la bêta réelle sera confirmée après le redéploiement (captures faites sur base temporaire sans donnée du lycée, avec un Annuaire fictif). Les suites navigateur E2E existantes (`FABSUITE_E2E=1`, >65 s) n'ont pas été relancées en entier.
+
+**Prochaine action** : après fusion de la PR et redéploiement de la bêta, ouvrir `/correspondance-annuaire` pour vérifier les compteurs de référents reliés / à rattacher et la liste Enseignants dans la saisie.
+
+## 2026-12-23 — Annuaire : tableau « Champs liés aux apps » et module partagé `fabsuite_core` (PR #506)
+
+**Fait**
+- FabHome gagne l'écran Annuaire → **Champs liés aux apps** (`/annuaire/champs-lies`, admin, CSRF, action `fabhome.profiles.manage`) et sa table `annuaire_champs_lies` (schéma `2026122301`). Une ligne par champ avec un résumé en clair (« Type : Enseignant · Choix multiple · Texte libre : non ») et le formulaire seulement à l'ouverture : liste source tout l'Annuaire / types / profils, choix simple ou multiple, texte libre oui/non. Les champs `modifiable = 0` sont listés en lecture seule.
+- Migration : les six champs connus sont semés depuis `fabsuite_core/annuaire_champs.json` uniquement s'ils manquent (`INSERT OR IGNORE` par clé), donc un choix enregistré n'est jamais écrasé. Départs : `fabtrack.referents` = type Enseignant, multiple, texte libre non ; `fabtrack.preparateur_supplementaire` = tout l'Annuaire, multiple, texte libre non ; `pretgo.emprunteur` = tout l'Annuaire, simple, texte libre non ; `pretgo.comptoir_personne` = profil Administrateur, simple, texte libre non ; `fabtrack.preparateur_principal` et `fabtrack.je_suis` en lecture seule (type `preparateur`, simple).
+- Module partagé `fabsuite_core/annuaire_champs.py` + fichier lisible `annuaire_champs.json` copiés à l'identique dans les cinq apps (contrat). API FabHome `GET /api/annuaire/champs-lies` (admin ou `X-FabSuite-Token`), lecture sans cache de succès, repli sur les défauts si FabHome absent, en erreur ou sans jeton (cache d'échec 5 s) ; filtrage par type, par profil (insensible à la casse, plusieurs valeurs) et `resume_regle`.
+- Preuve réelle : `Fabtrack/annuaire_personnes.choix_personnes_supplementaires()` lit `fabtrack.preparateur_supplementaire` via le module partagé et filtre les fiches actives non génériques. Comportement par défaut inchangé (tout l'Annuaire). Le préparateur principal (`choix_personnes`) et la barre « Je suis… » ne changent pas.
+- Documentation : `docs/ANNUAIRE-CHAMPS-LIES.md` (modèle, format exact, champs connus et défauts, lecture par une app, ajout d'un champ, limites). Captures Playwright dans `docs/captures/fabhome-champs-lies/`.
+
+**Vérifié**
+- `FabHome/tests/test_annuaire_champs.py` 8/8 OK ; `Fabtrack/tests/test_preparateurs_annuaire.py` 10/10 OK ; `tests/contract_fabsuite.py` nouveaux tests 6/6 OK (les 5 échecs `oidc_routes` préexistants hors de cette diff sont signalés séparément).
+- Suites complètes FabHome, FabTrack et racine : résultats détaillés dans le rapport de la PR.
+
+**Non vérifié**
+- PretGo, FabBoard et FabInventory ne lisent pas encore leurs champs dans ce tableau (règles enregistrées et affichées seulement, branchement prévu aux étapes suivantes).
+- Aucune règle réelle de la bêta n'est modifiée par la mission ; la preuve avant/après est faite sur bases et serveurs temporaires (captures Playwright).
+
+**Prochaine action** : après fusion de la PR et redéploiement de la bêta, ouvrir Annuaire → Champs liés aux apps sur la bêta (lecture seule, sans enregistrer) pour vérifier les six lignes et l'API.
+
+## 2026-12-23 — FabTrack : liste « + ajouter un préparateur » au-dessus de la page et tout l'Annuaire (PR #504)
+
+**Fait**
+- Empilement : la liste de suggestions est déplacée dans `<body>` et positionnée en `position: fixed` avec `z-index: 2000` (`ftPlacerSuggestions` dans `base.html`), sur la saisie et dans la modal de mission. Elle échappe au `transform` de survol des cartes, au cadre et au défilement de la modal, et reste au-dessus du bloc « Type d'activité » et du pied de la modal.
+- Contenu : nouveau choix `choix_personnes_supplementaires()` (toutes les fiches actives de l'Annuaire hors comptes génériques : élèves, enseignants, personnels, préparateurs), exposé dans `active_user_context.personnes_supplementaires` et utilisé uniquement par « + ajouter un préparateur » sur la saisie et les missions. La barre « Je suis… », le préparateur principal et le sélecteur provisoire restent sur la liste de rôle `preparateur`. Recherche par nom, classe et type conservée ; comptes génériques toujours exclus.
+- Fiche non préparateur : l'API `resoudre_supplementaires` accepte toute fiche active non générique ; la ligne de lien (`consommation_preparateurs` / `mission_preparateurs`) garde `fiche_id` `h-XXXX`, le nom figé et `preparateur_id` vide s'il n'y a pas de lien local, sans créer de fiche ni de préparateur local. Détail, liste et historique exposent le nom.
+- Documentation : section SSO de `Fabtrack/README.md` mise à jour.
+- Captures Playwright avant/après clair/sombre dans `docs/captures/fabtrack-preparateur-liste/` (8 images : saisie et modal de mission).
+
+**Prochaine action** : après fusion de la PR, déployer la bêta et vérifier la liste sur l'Annuaire réel (présence des élèves, enseignants, personnels et absence des comptes génériques).
+
+## 2026-12-23 — FabHome : console Keycloak accessible depuis le menu « Connexion » déconnecté (PR #503)
+
+**Fait**
+- Le bouton « Connexion » reste un lien direct vers la connexion. Quand personne n'est connecté, un chevron ouvre un menu déroulant contenant « Console Keycloak » (nouvel onglet, `rel="noopener noreferrer"`), avec fermeture au clic extérieur et à Échap. Quand un compte est connecté, le bouton « Console Keycloak » reste dans l'en-tête et le menu du compte ne change pas.
+- Adresse toujours déduite de l'issuer OIDC actif (`FABSUITE_OIDC_ISSUER`) ou de la configuration Keycloak existante via `keycloak_comptes.url_console()` ; aucune adresse en dur, aucun secret exposé. Le contexte fournit l'URL séparément pour la session admin et pour le menu déconnecté ; l'Annuaire garde son comportement admin.
+- Documentation : ligne « Console Keycloak » mise à jour dans `FabHome/README.md`.
+- Captures Playwright avant/après clair/sombre dans `docs/captures/fabhome-console-keycloak/` (8 images : déconnecté et connecté).
+
+**Vérifié**
+- `FabHome/tests/test_launcher.py` 89/89 OK, dont lien présent dans le menu « Connexion » déconnecté, lien présent connecté dans l'en-tête, adresse correcte depuis l'issuer OIDC, absence si non configuré, bouton « Connexion » et page d'accueil inchangés. `node --check` sur `launcher.js` OK.
+- FabHome complet : 471 tests, 7 échecs d'environnement Windows (`psutil` absent pour `/api/health`, socket agent introuvable ×4, port occupé, permissions) ; aucun autre échec. Racine : 1793 tests, 118 échecs et 15 erreurs d'environnement Windows (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun fichier racine modifié.
+- Captures examinées : menu déconnecté ouvert avec « Console Keycloak » lisible en clair et en sombre, page connectée avec bouton « Console Keycloak » et menu du compte inchangés, aucun message `ERREURS_JS`.
+
+**Non vérifié**
+- Connexion Keycloak réelle non cliquée pour les captures (session admin locale du navigateur de test) ; lien vers la console non ouvert sur la bêta avant déploiement.
+
+**Prochaine action** : après fusion de la PR #503 et déploiement de la bêta, vérifier le HTML déconnecté de la bêta (lien « Console Keycloak » avec l'adresse issue de l'issuer actif).
+
+## 2026-12-23 — FabTrack : préparateurs de l'Annuaire et barre « Je suis… » au comptoir (PR #502)
+
+**Fait**
+- Préparateur principal = personne connectée (SSO relié) ou personne active du poste de comptoir, affiché et imposé côté interface et API ; un seul contrôle « + ajouter un préparateur » (facultatif) accepte 0, 1 ou plusieurs fiches de l'Annuaire sur les saisies et les missions. Traces stables : `consommations.preparateur_fiche_id`, `missions.preparateur_fiche_id`, `mission_steps.auteur_fiche_id`, tables `consommation_preparateurs` et `mission_preparateurs` ; aucune donnée existante réécrite. Schéma `2026122301` (migration idempotente).
+- Listes de personnes depuis les fiches actives `preparateur` non génériques de l'Annuaire (`annuaire_personnes.py`), avec identifiant stable `h-XXXX` et repli local non générique si l'Annuaire est indisponible. Comptes génériques masqués des choix (saisie, missions, historique, statistiques, comptoir) sans suppression ; refus côté API pour une fiche générique ou générique locale.
+- Postes de comptoir (`poste_personne.py`) : barre « Je suis… » sur les écrans de saisie et de missions, 5 habitués max en un clic (avatars à initiales, table `poste_personnes_recentes`) plus recherche Annuaire ; changement immédiat sans mot de passe par cookie durable signé `ft_poste_personne` (365 j) lié au poste et synchronisé avec le cookie partagé du socle ; trace `fiche:h-XXXX` + poste. Route `POST /comptoir/je-suis` (endpoint `fabsuite_poste.je_suis`) ; `g.ft_personne_poste` mis à jour pour la requête.
+- Documentation : sections « Utilisateur actif et compte connecté » et « Postes de comptoir » de `Fabtrack/README.md`.
+- Captures Playwright avant/après clair/sombre dans `docs/captures/fabtrack-preparateurs-comptoir/` (12 images : saisie, missions, comptoir).
+
+**Vérifié**
+- Tests dédiés `Fabtrack/tests/test_preparateurs_annuaire.py` 6/6 OK et tests ciblés 53/53 OK (principal imposé, extras 0/1/plusieurs, génériques absents, barre avec habitués + recherche, changement en un clic, cookie durable, traces).
+- FabTrack complet : 324 tests, seul échec `test_page_500_en_francais_sans_base` lié à Windows (`chmod 000` inopérant), 5 ignorés.
+- FabHome : 468 tests, 7 échecs d'environnement Windows (socket agent, port occupé, permissions), aucun fichier FabHome modifié. Racine : 1793 tests, échecs/erreurs d'environnement Windows (WSL/bash absent, `chmod`/`chown`, scripts `.sh`), aucun fichier racine modifié.
+- Captures examinées : thème clair/sombre, barre avec 3 habitués et recherche « Camille », picker avec Axel BRUA et Benjamin HIRTZ, modal mission avec Axel BRUA, aucun message ERREURS JS au banc Playwright.
+
+**Non vérifié**
+- Parcours réel sur la bêta après déploiement (compte SSO relié, poste de comptoir réel) et connexion Keycloak réelle non cliquée ; Annuaire bêta simulé par un serveur HTTP local pour les captures (repli local couvert par les tests).
+
+**Prochaine action** : après fusion de la PR #502, déployer la bêta puis vérifier la barre « Je suis… » sur un vrai poste de comptoir et le refus des comptes génériques.
+
+## 2026-12-23 — FabTrack : « Utilisateur actif » issu du compte connecté et de sa fiche Annuaire
+
+**Fait**
+- FabTrack résout la personne connectée (session SSO Keycloak `oidc_sub` ou compte admin local `admin`) via la lecture seule de l'API FabHome `/api/annuaire/humains` (jeton `PRETGO_API_TOKEN`, `FABHOME_URL`), retrouve la fiche active par `keycloak_sub`, puis le préparateur FabTrack relié par la correspondance existante (`preparateurs_pour_fiche`, même lien que les pastilles ✅🟡❌).
+- Compte relié : fiche et préparateur imposés dans l'interface (nom et `fiche h-XXXX` affichés, sélecteur masqué) et côté API (`api_consommations` création simple/batch et `api_missions` étapes refusent un autre choix) ; les traces gardent `identite_cle` = `sub` (ou `admin`) en plus de l'identifiant du préparateur.
+- Compte admin local partagé (`raison=admin_partage`) ou compte Keycloak sans fiche/préparateur : aucune fiche inventée, bandeau « 🏷️ compte non rattaché à une fiche » avec lien vers `/correspondance-annuaire`, choix manuel conservé et marqué « choix provisoire — non attribué à la personne connectée ». Visiteur non connecté : ancien sélecteur inchangé.
+- PretGo : aucun sélecteur « Utilisateur actif » équivalent (le choix de la personne y concerne l'emprunteur d'un prêt) ; non modifié.
+- Documentation : section « Utilisateur actif et compte connecté » dans `Fabtrack/README.md`.
+- Bêta : PR #500 fusionnée sur `beta` (`afdecad`), déployée.
+
+**Vérifié**
+- Tests : `Fabtrack/tests/test_utilisateur_actif.py` 11/11 OK (compte relié, compte non relié, admin local, anonyme, garde-fous API) ; FabTrack complet 318 tests, seul échec `test_page_500_en_francais_sans_base` lié à Windows (`chmod 000` inopérant, 302 au lieu de 500), 5 ignorés ; FabHome 468 tests, 7 échecs d'environnement Windows (socket agent, port occupé, permissions), aucun fichier FabHome modifié ; racine ciblé 43 OK (hors modules non compatibles Windows) ; CI PR #500 verte (racine, Playwright, CodeQL, PowerShell, FabInventory, parc 500 PC).
+- Bêta : compte admin local → bandeau + choix provisoire visibles, aucun préparateur imposé ; compte SSO de Steven (`sub 63feeb26-ea5a-4d79-afd6-654c7981c69e`, session signée) → état `relie`, fiche `h-2961` (Steven LE FRANCOIS) et préparateur FabTrack 1 imposés, bandeau absent, sélecteur masqué.
+- Captures Playwright clair/sombre dans `docs/captures/fabtrack-utilisateur-actif/` : `avant-clair.png`, `avant-sombre.png` (avant) ; `apres-clair.png`, `apres-sombre.png` (admin local, bandeau + choix provisoire) ; `apres-relie-clair.png`, `apres-relie-sombre.png` (compte relié, fiche imposée).
+
+**Non vérifié**
+- Parcours de connexion Keycloak réel dans un navigateur non cliqué (session SSO simulée par cookie signé avec le `sub` de Steven) ; aucun enregistrement réel créé sur la bêta pour tester les garde-fous API en direct (couverts par les tests unitaires). Thème sombre et rendu vérifiés sur la page Saisie uniquement.
+
+**Prochaine action** : Steven se connecte avec son vrai compte Keycloak sur la bêta et vérifie que l'utilisateur actif affiché est bien sa fiche `h-2961` ; pour les comptes non rattachés, ouvrir le lien « Ouvrir la correspondance » pour rattacher la fiche.
+
+## 2026-12-23 — Annuaire : 14 règles de tri activées sur la bêta, critère « ancien compte » recalculé et seuil 8 mois réglable
+
+**Fait**
+- Critère `ancien_compte` (règle 11) : plus aucune date fixe (le « lot du 04/03 » disparaît), recalculé à chaque évaluation — compte `actif = 0` ET aucun prêt en cours ET dernière activité > seuil (8 mois par défaut, mois calendaires). Dernière activité = maximum de `personnes.date_creation`, du dernier `prets.date_emprunt` et du dernier `prets.date_retour`, exposée par PretGo (`/api/fabsuite/comptes-annuaire`) avec `pret_en_cours`. Migration idempotente des règles encore au défaut (`compte_actif=non`, action `ignorer`) vers `ancien_compte`, sans toucher une règle personnalisée.
+- Seuil réglable stocké en base (`annuaire_meta.regles_tri_seuil_ancien_compte_mois`, défaut 8, bornes 1..60) et formulaire dans l'écran « Annuaire → Règles de tri » de FabHome ; l'aperçu et « Appliquer » relisent le seuil à chaque appel, sans redémarrage.
+- Documentation : `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` § 6 (définition de `actif` dans PretGo : création/import/synchronisation/réactivation = 1 ; suppression/import départ/synchronisation désactivation = 0 sauf prêt non rendu ou réservation à venir ; pas de case à cocher dans PretGo ; date du 2026-12-23), ligne de la règle 11 mise à jour (seuil 8 mois réglable) et § 7 (activation bêta, tableau avant/après).
+- Compose : `FABHOME_URL`, `PRETGO_API_TOKEN` et `FABSUITE_LOCAL_IP` passés à FabTrack, `FABTRACK_URL` et `PRETGO_API_TOKEN` à FabHome ; `FABHOME_PORT` non injecté dans les applications (garde-fou P39). La bêta génère automatiquement `FABHOME_URL=http://host.docker.internal:<port bêta>` (`beta_urls`).
+- Bêta : PR #495 fusionnée sur `beta` (`bd2186d`), déployée ; 14 règles actives, 1 073 classements appliqués (5 classés à part, 72 copies secondaires, 884 ignorés, 37 proposés à confirmer, 16 liens auto interdits, 59 à rattacher). Avant : 0 règle active, 0 classement. Compteurs PretGo : inactifs 897 → 18, ignorés 0 → 875, techniques 0 → 5, sans fiche 948 → 68, actifs 2 884 → 2 883, total 3 781 → 2 901. Désactivation en un clic et classement manuel prioritaire conservés.
+
+**Vérifié**
+- Tests ciblés : FabHome `test_annuaire_regles_tri` + `test_annuaire` + `test_access_policy` + `test_admin_writes` 94 OK (dont seuil par défaut 8 mois, seuil réglable, changement d'aperçu sans redémarrage, aucune règle liée à une date fixe, migration) ; PretGo `test_correspondance_annuaire` 47 OK ; FabTrack `test_correspondance_annuaire.py` 36 OK ; racine `test_generation_deploiement`, `test_annuaire_regles_doc`, `test_suite_no_home_icon`, `test_audit_valeurs_en_dur`, `test_beta_channel` (partie Python) OK ; CI PR #495 verte (dont `unittest (racine)` et Playwright).
+- Bêta : 5 applications en HTTP 200 (3101, 5655, 5100, 5680, 5690), conteneurs `healthy`, `FABHOME_URL=http://host.docker.internal:3101` dans FabTrack et PretGo, seuil 8, 14 règles actives, 1 073 classements.
+
+**Non vérifié**
+- Captures Playwright clair/sombre de l'écran « Règles de tri » et du nouvel encart « Critère ancien compte » non refaites (à ajouter et regarder) ; parcours cliqué dans l'interface bêta non fait (activation faite par le module `annuaire_tri` en secours terminal).
+
+**Prochaine action** : Steven ouvre « Annuaire → Règles de tri » sur la bêta, relit le bilan et le seuil 8 mois, puis ajuste ou désactive une règle en un clic si besoin.
+
+## 2026-12-23 — Annuaire : actions des règles de tri branchées sur la correspondance PretGo/FabTrack (règles toujours désactivées)
+
+**Fait**
+- PretGo `correspondance_annuaire.py` : application effective des classements des règles actives dans `construire_etat` — `ignorer` (statut `ignore`, hors compteurs et hors candidats, trace dans le filtre « Ignorés »), `classer_a_part` (statut `technique`, hors compteurs personnes, filtre « Techniques / tests »), `copie_secondaire` (jamais candidate au lien automatique, fiche active prioritaire), `proposer_a_confirmer` (reste 🟡), `interdire_lien_auto` (reste 🟠 ambigu, jamais relié même à candidat unique), `a_rattacher` (statut sans fiche « à rattacher », aucune fiche créée). Nouveaux compteurs `ignores`/`techniques` et `actifs_*` ; `est_lien_sur` et `confirmer_liens_surs` excluent ignorés, techniques, copies et liens interdits ; un lien confirmé ou « laissé tel quel » reste toujours prioritaire (`prioritaire_manuel`).
+- FabTrack `correspondance_annuaire.py` : mêmes effets dans `construire_table` (statuts `ignore`/`technique`, motifs `copie_secondaire`, `regle_a_confirmer`, `lien_auto_interdit`, `a_rattacher_regle`), compteurs par rôle recalculés, priorité des décisions manuelles, lecture live des classements FabHome (`recuperer_classements_fabhome`) et remplacement des anciens champs `tri_*` pour un retour arrière immédiat à la désactivation. Pastilles enrichies des états ⏭️ Ignoré, 🧪 Classé à part, 👥 Copie secondaire, 🟠 Ambiguë, 🏷️ À rattacher (CSS et JS `parametres.html` mis à jour).
+- Bilan du bouton « Appliquer » dans FabHome : `annuaire_tri.appliquer_regles` lit les compteurs de correspondance avant/après via les nouveaux endpoints `GET /api/fabsuite/compteurs-correspondance?fresh=1` (PretGo et FabTrack, jeton obligatoire), puis stocke un bilan en session affiché sur l'écran des règles : compteurs par action, ajouts/changements/retraits et tableau Avant/Après/Variation par application (état « indisponible » signalé sans bloquer l'application).
+- Configuration : `FABTRACK_URL` passée à FabHome, `PRETGO_API_TOKEN`/`FABHOME_URL`/`FABHOME_PORT`/`FABSUITE_LOCAL_IP` passés à FabTrack, `FABHOME_PORT` passé à PretGo (compose racine et par application).
+- Documentation : section 7 « Comportement effectif des actions de tri » dans `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (tableau des six actions, priorité manuelle, retour arrière, bilan) ; journal de session.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 45 OK (dont actions ignorer, classer à part, copie secondaire, proposer, interdire, à rattacher, priorité manuelle, retour arrière, endpoint compteurs/jeton/droits admin) ; FabTrack `test_correspondance_annuaire.py` 34 OK (mêmes actions, compteurs avant/après, pastilles, endpoint compteurs, page) ; FabHome `test_annuaire_regles_tri` 16 OK (dont bilan actions + compteurs avant/après et affichage après « Appliquer », contrôle anonyme) ; `tests.test_annuaire_regles_doc` OK ; `py_compile`, `node --check`, `git diff --check` OK.
+- Revue de code et CI à faire avant fusion ; captures Playwright synthétiques clair/sombre à ajouter et regarder.
+- **État bêta attendu après déploiement : 14 règles désactivées, 0 règle active, 0 classement dans `annuaire_tri_classements`.**
+
+**Non vérifié**
+- Aucune règle n'a été activée ni appliquée sur les données réelles de la bêta (Steven n'a pas validé la liste). Les vraies liaisons manuelles et l'historique de prêts ne sont pas modifiés par cette mission ; aucun mot de passe n'a été utilisé. Déploiement bêta et cinq ports à vérifier après fusion.
+
+**Prochaine action** : Steven valide la liste des 14 règles, en active une ou plusieurs depuis l'écran, clique sur « Appliquer » et relit le bilan Avant/Après ; toute règle laissée inactive reste sans effet.
+
+## 2026-12-23 — Annuaire : moteur de règles de tri (écran Admin FabHome, aperçu seul, 14 règles désactivées)
+
+**Fait**
+- FabHome `annuaire_tri.py` (nouveau) : vocabulaire fermé de conditions en français simple (nom/prénom/nom ou prénom avec contient, commence par, est exactement ; compte actif ou non ; fiche archivée ; type élève/enseignant/personnel ; classe contient ; nom sans aucune lettre ; prénom vide ; situation de correspondance candidat unique / plusieurs candidats / aucun candidat) et six actions sans aucun lien automatique (classer à part, copie secondaire, ignorer, proposer à confirmer, interdire le lien automatique, marquer « à rattacher »). Conditions en ET, ordre d'application (première règle qui correspond gagne), R1 (lettres normalisées pour les valeurs ; motifs techniques `*`, `_`, `#`, `_10`, `S0` conservés). Évaluation pure, aperçu sans écriture, application séparée qui ne remplace que `annuaire_tri_classements`.
+- Tables `annuaire_regles_tri` et `annuaire_tri_classements` (migration `models.py`) ; liste initiale de **14 règles insérées désactivées** par marqueur `annuaire_meta.regles_tri_initialisees` (jamais réinsérées après suppression volontaire). Application refusée si PretGo est indisponible ou si aucune règle n'est active ; désactiver une règle retire ses classements ; supprimer une règle retire ses classements. Aucun lien de correspondance n'est créé ni modifié.
+- Écran Admin `GET/POST /annuaire/regles-tri` (réservé admin, CSRF) : liste ordonnée avec état actif/inactif, conditions et portée (Nom / Prénom / Nom et prénom / Compte / Fiche / Correspondance), action, date d'ajout, nombre de comptes concernés ; créer, modifier, monter/descendre, activer/désactiver, supprimer ; bouton « Tester sur les données actuelles » (`?apercu=1`) avec compteurs par action, simulation ordonnée de toutes les règles et liste des comptes touchés par règle ; bouton « Appliquer » séparé avec confirmation claire du nombre de comptes modifiés. Liens ajoutés dans la navigation Annuaire.
+- API `GET /api/annuaire/regles-tri/classements` (admin ou jeton inter-apps) ; `GET /api/annuaire/humains` enrichi de `tri_action`, `tri_action_libelle`, `tri_regle_id`, `tri_regle_nom`. Les snapshots PretGo et FabTrack conservent ces champs ; l'écran de correspondance affiche « ⚖️ Règle : … » et la pastille ajoute `⚖️` avec l'infobulle « Règle : … ».
+- Documentation : section 6 « Moteur de règles de tri » dans `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` (vocabulaire, R1, aperçu/application, tableau des 14 règles et renvoi R7/R8/R11/R6) ; captures synthétiques clair/sombre dans `docs/captures/annuaire-regles-tri/` (écran règles, aperçu, correspondance PretGo et personnes avec règle).
+- Revue de code : application refusée sur lecture partielle, classements retirés à la désactivation, valeur courante conservée dans les listes déroulantes d'édition, R1 corrigé pour tirets/apostrophes/chiffres d'une valeur alphabétique, marqueur anti-réinsertion, code mort supprimé.
+
+**Vérifié**
+- Tests ciblés : FabHome `test_annuaire_regles_tri` 15 OK + `test_annuaire`, `test_access_policy`, `test_admin_writes` (88 OK au total) ; PretGo `tests.test_correspondance_annuaire` 37 OK (nouveau test classements affichés, pastille et endpoint jeton) ; FabTrack `test_correspondance_annuaire.py` 28 OK (nouveau test snapshot `tri_*`, `/api/reference` et pastille) ; `tests.test_annuaire_regles_doc` OK ; `py_compile`, `node --check`, `git diff --check` OK.
+- Captures Playwright synthétiques (noms `FICTIF …`, aucune donnée réelle) regardées en clair et en sombre : règles désactivées avec compteurs, aperçu sans écriture et liste des comptes touchés, correspondance PretGo avec « ⚖️ Règle : … », pastille avec `⚖️`. Aucune erreur JavaScript.
+
+- PR #494 ouverte sur `beta` (branche `feat/annuaire-regles-tri-beta`, commit `2cce616`) ; CI à vérifier avant fusion.
+
+**Non vérifié**
+- Les actions métier dans PretGo/FabTrack (ignorer, classer à part, interdire le lien automatique) ne changent pas encore les compteurs, les propositions ou les liens : cette mission livre le moteur, l'aperçu et l'affichage de la règle, sans écrire ni modifier les liens. Aucune règle n'a été activée ni appliquée sur les données de la bêta ; les compteurs réels seront relevés via l'aperçu après déploiement. Déploiement bêta et cinq ports à vérifier après fusion.
+
+**Prochaine action** : Steven valide la liste des 14 règles et les compteurs de l'aperçu, puis active seulement les règles retenues et clique sur « Appliquer » ; le branchement comportemental des actions dans les apps fera l'objet d'une mission dédiée.
+
+## 2026-12-23 — Annuaire : filtre « comptes actifs seulement » et pastilles de rattachement
+
+**Fait**
+- PretGo `/correspondance-annuaire` : bascule « Comptes actifs seulement (N) » appliquée côté serveur (`_payload(actifs_seulement)`), qui filtre les listes de candidats et le tableau des personnes, recalcule les compteurs du haut, garde la vue complète et mémorise le choix dans la session (`corr_actifs_seulement`, `POST /api/correspondance-annuaire/filtre`, `?actifs=1|0`). La confirmation en lot des liens sûrs respecte le filtre actif (elle ne confirme pas les inactifs masqués). Aucune écriture en base ni dans le stockage local pendant le filtrage ; les liens de sélection (`personne_id`, `q`, `actifs`) surlignent la ligne et proposent « Effacer la sélection ».
+- Pastille unique de rattachement dans PretGo (liste des personnes, fiche d'une personne, historique) et FabTrack (listes des référents et préparateurs, en-tête du formulaire d'édition) : ✅ vert « Relié » (fiche active sans divergence), 🟡 ambre « À confirmer » (candidat, archive, divergence, homonymie ou rôle divergent), ❌ rouge sobre « Sans fiche ». Le badge « archivée » reste dans le détail de correspondance ; l'infobulle précise archive/divergence et « compte inactif ». Pastille cliquable vers la fiche Annuaire quand relié, sinon vers la correspondance avec le compte sélectionné (`?personne_id=…` côté PretGo, `?cle=referent:<id>`/`?cle=preparateur:<id>` côté FabTrack).
+- Comptes inactifs tranchés : exclus de l'affichage quand le filtre « Comptes actifs seulement » est actif ; dans les vues qui montrent un compte inactif (fiche personne), la pastille est grisée avec la mention « compte inactif » dans l'infobulle. Aucun lien automatique créé par l'affichage.
+- FabTrack : `adresse_fabhome()` déduit l'adresse FabHome (`FABHOME_URL`, `FABHOME_OIDC_REDIRECT_URL`, `FABSUITE_LOCAL_IP` + `FABHOME_PORT`, repli Docker `host.docker.internal`/`127.0.0.1` selon `FABHOME_PORT`, sinon `fabsuite_core.adresses.url_app("fabhome")`) ; `/api/reference` enrichit chaque référent et préparateur d'un bloc `rattachement` en lecture seule. La pastille FabTrack utilise la table locale, avec repli par nom tant qu'elle n'est pas validée, et aucun fichier de table n'est créé si seul le snapshot existe. Le détail de correspondance FabTrack affiche le badge « archivée » sur une fiche ou un candidat archivé.
+- Documentation : `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` complété par les règles R15 (filtre actifs) et R16 (pastille unique), avec renvoi depuis R11 ; captures synthétiques clair/sombre dans `docs/captures/annuaire-rattachement-pastilles/`.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 36 OK (dont 4 nouveaux tests : trois états/archive/ambigu, filtre actifs + session + compteurs sans écriture, pastilles liste/fiche/historique/liens/inactif grisé, confirmation en lot sous filtre actifs) ; FabTrack `test_correspondance_annuaire.py` 27 OK (dont 2 nouveaux tests : indicateurs trois états/archive/ambigu avec snapshot seul sans table, `/api/reference` enrichi + repli table non validée + archive + liens + pages) ; contrôle `tests.test_annuaire_regles_doc` OK ; `py_compile` et `git diff --check` OK ; revue de code effectuée et écarts corrigés (confirmation en lot sous filtre, badge « archivée » FabTrack, repli table non validée et adresse Docker, libellé « Effacer la sélection », CSS sombre dédupliqué).
+- Captures Playwright synthétiques (noms `FICTIF …`, aucune donnée réelle) regardées en clair et en sombre : PretGo liste des personnes (✅/🟡/❌), fiche Alpha, correspondance filtrée actifs (5 affichées sur 6, compteur 5) ; FabTrack référents et préparateurs (pastille dans la liste et dans l'en-tête d'édition), correspondance avec le référent #3 sélectionné et « Tout afficher », et détail d'une fiche archivée avec badge « archivée ». Aucune erreur JavaScript.
+- PR #493 ouverte sur `beta` (branche `feat/annuaire-filtre-actifs-pastilles-beta`, commit `5be7af6`) ; CI à vérifier avant fusion.
+
+**Non vérifié**
+- Les clics réels sur les liens de pastille vers la fiche FabHome et vers l'écran de correspondance n'ont pas été faits dans un navigateur connecté à la bêta (vérifiés par tests d'URL et captures); les données réelles de la bêta n'ont pas été modifiées ni parcourues à la main. Le déploiement bêta et les cinq ports seront vérifiés après fusion.
+
+**Prochaine action** : fusionner la PR sur `beta`, déployer la bêta, vérifier les cinq applications en 200, puis Steven clique les pastilles et le filtre sur les données réelles.
+
+## 2026-12-23 — Annuaire : document vivant des règles de rapprochement
+
+**Fait**
+- Création de `docs/ANNUAIRE-REGLES-RAPPROCHEMENT.md` : 14 règles datées (normalisation, archives candidates et priorité de la fiche active, refus des archives incompatibles, inactifs conservés/masqués, comptes de test/service, copies techniques, Keycloak/profils, archive sans compte, « à rattacher », e-mail facultatif, import protégé), avec raison, exemples anonymisés, comportement attendu et état d'application.
+- Sections « Cas en attente de décision » (16 ambiguës PretGo, 60 sans fiche actifs, 29 archives hors classe 1, 19 cas FabTrack) et « Comment tenir à jour » (procédure, modèle de règle, lien PR).
+- Contrôle automatisé `tests/test_annuaire_regles_doc.py` : existence du document, renvoi README, sections obligatoires, date ISO valide et champs obligatoires pour chaque règle, détection d'une règle sans date ou avec date impossible.
+- Renvois ajoutés dans `README.md` et `FabHome/README.md`. PR #492 vers `beta`.
+
+**Vérifié**
+- `python -m unittest tests.test_annuaire_regles_doc -v` : 8 tests OK ; `git diff --check` OK.
+- Aucun nom réel dans le document : exemples fictifs/anonymisés ; seuls les libellés techniques de comptes de test/service fournis par Steven sont cités.
+
+**Non vérifié**
+- Les règles 23/12 sur les comptes de test/service et les copies secondaires sont décidées mais pas encore toutes codées ; elles sont marquées comme telles (R7, R8).
+- Aucune table FabTrack validée sur la bêta : le cas à 19 entrées est une simulation sur copies.
+
+**Prochaine action** : Steven tranche les points listés dans le document (sort des 29 archives, 37 liens sûrs, 19 cas FabTrack, 16 ambiguës et 60 actifs sans fiche).
+
+## 2026-12-23 — Correspondance Annuaire : caractères spéciaux et fiches archivées
+
+**Fait**
+- Règle Steven (2026-12-23) appliquée dans `PretGo/correspondance_annuaire.py` et `Fabtrack/correspondance_annuaire.py` : `tokens_identite` ne garde que les lettres des noms/prénoms (accents, casse, ordre, chiffres et `*`, `_`, `@`, `#`, ponctuation ignorés).
+- Les fiches `archive` de l'Annuaire entrent dans les snapshots et les index de candidats sans être désarchivées. Une archive de même identité normalisée qu'une fiche active (`_LAMBERT`/`LAMBERT`, `_LEBOUBE`/`LEBOUBE`, `_THOMAS`/`THOMAS`, `#DORN`/`DORN`, `LEROY_10`/`LEROY`, `LIU_10`/`LIU`) reste hors candidats et hors décisions manuelles (refus explicite dans les deux API) ; la fiche active est prioritaire. Une archive de catégorie/rôle incompatible est refusée côté PretGo et non rattachée automatiquement côté FabTrack ; deux archives même nom restent ambiguës.
+- Diagnostic des 37 comptes PretGo classe 1 : 37/37 sont des enseignants actifs sans équivalent actif dans l'Annuaire ; chacun correspond à une unique fiche archivée de type enseignant (préfixe `_` ou `*`, sans accès ni compte Keycloak), par exemple AGENOR → h-2582 `_AGENOR` Laurent. Sur les 72 archives : 6 doublons d'une active, 37 cas classe 1, 29 autres (dont comptes service à prénom vide). Aucune archive supprimée ni désarchivée.
+- Écrans : compteurs `actifs` + `archivees`, badge « archivée » sur les candidats/fiches PretGo, libellés « fiche active ou archivée », info snapshot et messages mis à jour ; FabTrack aligné pour l'info snapshot et les libellés de candidats. Documentation `docs/ANNUAIRE_SYNC_PRETGO.md` mise à jour.
+- Aucun changement FabHome/Keycloak : les archives n'ont ni `keycloak_sub` ni `profil_code` et ne captent aucun compte de connexion.
+
+**Vérifié**
+- Tests ciblés : PretGo `tests.test_correspondance_annuaire` 32 OK ; FabTrack `test_correspondance_annuaire.py` 25 OK ; `py_compile`, `git diff --check` OK ; revue de code effectuée, écart FabTrack sur décision manuelle vers archive doublon corrigé.
+- PR #490 fusionnée dans `beta` (commit 607f0e4) après CI verte (racine, FabInventory, analyse Python/JS, Playwright, CodeQL). Bêta `servlefchr` déployée, cinq applications en 200.
+- Snapshot PretGo bêta rafraîchi depuis FabHome : 2957 actives + 72 archivées. Compteurs réels : 3781 personnes, 2780 reliées, 37 à confirmer (tous actifs), 16 ambiguës, 948 sans fiche (948 à rattacher, 0 laissées ; dont 60 actifs sans fiche). Aucun lien confirmé en plus (2780 liens enregistrés inchangés, 37 liens sûrs en attente).
+- Simulation FabTrack sur copies bêta : 327 rattachés / 19 à vérifier / 70 non rattachés (contre 290 / 19 / 107), dont 37 nouvelles archives uniques rattachées via les 37 cas classe 1.
+- Captures Playwright clair/sombre synthétiques (données fictives) dans `docs/captures/pretgo-correspondance-speciaux/` : compteurs, info « 5 fiches actives + 2 archivées », candidat archivé avec badge « archivée », priorité de la fiche active sur l'archive doublon.
+
+**Non vérifié**
+- Le clic réel sur « Confirmer les liens sûrs » n'a pas été fait sur la bêta (volontaire : les 37 liens restent à confirmer par Steven).
+- FabTrack bêta n'a pas de table de correspondance enregistrée : l'effet a été vérifié par tests et simulation sur copies, pas par une validation réelle de table.
+- Les captures sont synthétiques (noms fictifs), pas une capture des données réelles de la bêta.
+
+**Prochaine action** : Steven ouvre `/correspondance-annuaire` sur la bêta, vérifie les 37 propositions 🟡 (dont les archives uniques), confirme le lot s'il valide, puis décide du sort des 72 archives (les laisser archivées et rapprochables ou envisager une fusion/nettoyage ultérieur).
+
+## 2026-12-21 — Bascule : schéma plus récent accepté + parcours local sans domaine (interface v2.68)
+
+**Fait**
+- `fabsuite_bascule.py` : plus de refus sur le seul numéro de schéma. Si la source est plus récente que le code cible, la structure copiée est comparée à celle que la cible savait lire/écrire (`structure_base`, `compatibilite_structure`) : colonnes et tables en plus acceptées ; colonne renommée/supprimée, type changé, colonne `NOT NULL` sans défaut ajoutée ou table découpée refusés après démarrage, avec rollback automatique et message nommant l'app et la raison. La copie se fait toujours de la source vers la cible (stable → bêta ou bêta → stable).
+- `fabsuite_ssh_gui.py` : en exposition `local`, `local-only` ou `https-local`, le worker efface `FABSUITE_DOMAINE` de l'environnement de la version choisie (aucun DNS/NPM requis) ; le champ domaine et l'aperçu `beta.mawheart.fr` / `*.beta.mawheart.fr` restent dans le mode simple quand « Nom de domaine » est choisi.
+- Tests : `tests/test_bascule.py` (schéma 9 lisible → bascule réussie, structure incompatible à numéro égal ou supérieur → rollback + message, cas colonne/type/obligatoire/table) ; `tests/test_simple_setup.py` et `tests/js/simple_setup_check.js` (parcours local bêta compte local et SSO, sans domaine). Captures `docs/captures/simple-v268/05-beta-local-sans-domaine.png` (adresses http locales visibles).
+- Passe de code review : contrôle structurel appliqué dès qu'une base cible d'avant existe (même numéro de schéma), colonne existante devenue obligatoire refusée. Limite connue : une cible neuve sans base d'avant n'a pas de structure de référence, les contrôles apps/intégrité/compteurs s'appliquent seuls.
+- Docs mises à jour : `README.md`, `docs/CANAL_BETA.md`, `docs/MODES-INSTALLATION.md`.
+
+**Vérifié**
+- Tests ciblés bascule/mode simple/pilote JS, `py_compile`, `node --check`, `ruff check`, `git diff --check` ; capture Playwright synthétique locale regardée. Passe de code review effectuée. Aucune action réelle sur servlefchr, DNS, NPM ou Keycloak : bêta 1.55.1 et 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle et parcours local réel sur serveur : non exécutés. Mobile non vérifié.
+
+**Prochaine action** : Steven teste la bascule en local (exposition locale, SSO ou compte local) sans DNS ni NPM.
+
+## 2026-12-21 — Mode simple par version + bascule stable ↔ bêta (interface v2.68)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `simple_plan(canal)` et `simple_install_update(exposition, connexion, canal, domaine)` ciblent l'environnement, le dossier, les conteneurs et le script de la version choisie (`~/fabsuite-installer/fabsuite-ubuntu.env` pour la stable, `~/fablab-suite-beta/.env` pour la bêta). Défaut = version active. `health_save_env(values, canal)` écrit dans le bon env. Le SSO bêta appelle `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file ~/fablab-suite-beta/.env app-env` sans retirer les URL stable. `simple_switch(canal)` et son worker lancent la bascule.
+- `fabsuite_bascule.py` (nouveau) : preflight lecture seule (dossiers, schémas source/cible, intégrité), refus avant tout arrêt si source > cible, sauvegardes des deux versions, arrêt source, copie SQLite `.backup` + uploads/icônes, réécriture URL FabHome, démarrage cible, contrôles (apps/manifeste, intégrité, compteurs, marqueur) et rollback (arrêt cible, restauration de ses données, relance source).
+- `fabsuite_beta.py` : `fusionner_env_beta()` conserve domaine/exposition/SSO/TLS de la bêta lors d'une mise à jour.
+- `web/` : sélecteur STABLE/BÊTA avec cartes installée/active, rappel « Les réglages suivants s'appliquent à : … », champ domaine validé et prévisualisé (DNS/NPM manuels expliqués), bouton unique « Appliquer à la stable/bêta », section et confirmation de bascule, simplification du mode avancé (onglet Bêta en lecture + lien, plus de saisie domaine/SSO dans la modale, boutons de réparation conservés). Interface v2.68.
+- `run_fabsuite_ssh.ps1` : `fabsuite_bascule.py` dans le cache, schéma 64.
+- Tests : `tests/test_bascule.py` (schémas, refus, copie WAL, rollback, fusion env), `tests/test_simple_setup.py` (par version, domaine, isolement, Keycloak bêta, bascule), pilote JS étendu.
+
+**Vérifié**
+- `py_compile`, `node --check`, `ruff check` OK ; tests simples/bascule/cache/GUI/Keycloak/refonte ciblés OK (hors tests shell WSL et tags absents locaux, préexistants).
+- Captures Playwright synthétiques `docs/captures/simple-v268/` : sélecteur stable, bêta avec rappel/domaine/aperçu, confirmation de bascule, résultat. Aucune action sur servlefchr : bêta 1.55.1 et ses 3029 fiches intactes.
+
+**Non vérifié**
+- Bascule réelle, DNS/NPM et Keycloak sur servlefchr : non exécutés (à faire à la main par Steven après validation). Mobile non vérifié. Les tests shell/`bash` locaux échouent sous Windows (WSL sans distribution), préexistant.
+
+**Prochaine action** : Steven valide les six choix (domaine bêta, Keycloak partagé, refus de schéma, une seule version active, copie après sauvegarde, DNS/NPM manuels), puis teste une bascule réelle.
+
+## 2026-12-21 — Annuaire FabHome : bouton d'archivage des fiches affichées visible au-dessus de la liste (FabHome 1.55.1, bêta uniquement)
+
+**Objectif** : corriger le retour de Steven sur la bêta 1.55.0 — après le filtre « contient », aucune option d'archivage évidente depuis l'Annuaire. Le contrôle existait dans le HTML mais c'était un petit bouton gris placé loin de la liste.
+
+**Fait**
+- `FabHome/templates/annuaire_liste.html` : panneau « Archivage groupé » déplacé juste au-dessus de la liste, visible dès que le filtre « contient » est actif, avec bouton `btn-primary` « Archiver les N fiches affichées » (ou « Archiver la fiche affichée »), dialogue de confirmation inchangé et fenêtre de mot de passe admin. Messages explicites si aucune fiche ne correspond (« Aucune fiche à archiver ») ou si les fiches sont déjà archivées. Aide au-dessus de la liste quand « contient » n'est pas actif. Le `<dialog>` redevient un frère du panneau (il était étiré dans le conteneur flex).
+- `FabHome/static/js/annuaire.js` : ne rouvre plus la confirmation quand `acces.js` rejoue l'envoi natif d'une action déjà déverrouillée (`data-fs-acces-envoi="1"`), ce qui évitait l'archivage en boucle chez un admin déjà déverrouillé.
+- `FabHome/static/css/annuaire.css` : styles du panneau, du bouton principal et de l'aide.
+- `FabHome/tests/test_annuaire.py` : libellés mis à jour, test sur la position du panneau au-dessus de la liste et sur les cas sans résultat / déjà archivé.
+- Version FabHome 1.55.1, notes et changelog régénérés (`--max-entries 0`, URLs existantes conservées). PR #470 et #471 fusionnées dans `beta` (commits `df6f530`, `bfa3cb9`), bêta redéployée sur `192.168.1.65:3101` (image FabHome reconstruite). Rien sur `main`, stable non touchée.
+
+**Vérifié**
+- `tests.test_annuaire` 52 OK ; `test_release_notes` 3 OK ; `ruff`, `py_compile`, `node --check`, `release_notes_gen --check`, `changelog_gen --check`, `git diff --check` OK ; 8 checks GitHub verts sur chaque PR.
+- Navigateur local Playwright (données synthétiques) : admin déverrouillé → confirmation → archivage réussi sans boucle ; admin verrouillé → fenêtre de mot de passe → annulation → fiche intacte ; dialogue 210 px.
+- Bêta réelle `192.168.1.65:3101` (FabHome 1.55.1, base réelle 3029 fiches) : `/annuaire?contient=_` en 200 avec 39 lignes, bouton « Archiver les 39 fiches affichées » visible au-dessus de la liste, dialogue de confirmation normal (230 px), fenêtre « Mot de passe administrateur demandé » ouverte puis annulée sans POST ni écriture (`archiver-filtre` non appelé, base restée 3029 actives / 0 archivée). Captures `docs/captures/annuaire-beta/07..09` (données personnelles floutées).
+
+**Non vérifié** : saisie du vrai mot de passe administrateur et clic final d'archivage sur la bêta réelle (non exécuté volontairement pour ne pas archiver 39 fiches réelles) ; compte admin réel utilisé via une session créée côté conteneur pour la lecture seule. Aperçu mobile non testé ; cas JavaScript désactivé (repli statique `confirmation_requise.html` sans champ mot de passe). Le libellé de l'action admin reste « Créer ou supprimer un profil » (mapping existant inchangé).
+
+**Prochaine action** : Steven teste sur la bêta `/annuaire`, filtre `contient` avec `_`, puis clique sur « Archiver les N fiches affichées » au-dessus de la liste.
+
+## 2026-12-21 — Annuaire FabHome : fenêtre de mot de passe réparée, filtre contient, archivage groupé et import filtré (FabHome 1.55.0, bêta uniquement)
+
+**Objectif** : débloquer le rattachement d'un compte Keycloak depuis `/annuaire/personne/<id>/compte-keycloak` en rouvrant la fenêtre de mot de passe admin sans couper la session, ajouter le filtre « contient » nom/prénom avec archivage groupé confirmé, et un réglage GUI d'import ignorant les fiches dont le nom ou le prénom contient `_`, `#` ou `*`.
+
+**Fait**
+- `FabHome/templates/annuaire_base.html` : ajout de `acces.css` et `acces.js` du socle `fabsuite_core` (cause du cul-de-sac : le script n'était pas chargé sur les pages de l'Annuaire). La protection par mot de passe administrateur est conservée (`annuaire.compte_keycloak` et nouvelle route `annuaire.archive_filter` mappées sur `fabhome.profiles.manage`).
+- `FabHome/annuaire.py` : `list_humains(..., contient='')` filtre littéral (sans jokers SQL) sur le nom ou le prénom via `_fold` ; réglage persistant dans `annuaire_meta` (`import_ignore_actif` défaut `1`, `import_ignore_chars` défaut `_#*`), espaces de séparation retirés à l'enregistrement, `_ignore_par_caractere` teste nom et prénom séparément ; `analyze_import`/`apply_import` appliquent l'option, comptent les lignes ignorées (`counts.ignore`, `ignorees_caractere`, action `ignore`) sans écriture ni proposition de départ.
+- `FabHome/routes/annuaire.py` + `FabHome/app.py` : filtre `contient` et compteur `archive_count` dans `index` ; route POST `/annuaire/archiver-filtre` qui réapplique tous les filtres affichés (`q`, `contient`, type, classe, statut) et archive seulement les fiches actives correspondantes (`archive_humains`, statut `archive`, aucun appel Keycloak) ; action POST `regler_ignore` sur `/annuaire/import`.
+- `FabHome/templates/annuaire_liste.html`, `annuaire_import.html`, `static/js/annuaire.js`, `static/css/annuaire.css` : champ « Nom ou prénom contient », bandeau d'archivage groupé, dialogue `<dialog>` de confirmation clair (aucune suppression définitive, profil/Keycloak intacts), remise à zéro de la confirmation après annulation du mot de passe, formulaire et libellés du réglage d'import.
+- `FabHome/tests/test_annuaire.py` : 4 tests ajoutés (pages Annuaire chargent la fenêtre admin, filtre littéral `_`/`#`/`*`, archivage groupé limité aux fiches affichées dont `q` + `contient`, import ignoré avec réglage GUI persistant). Version FabHome 1.55.0, notes et changelog régénérés (`--max-entries 0`, historique complet conservé), captures dans `docs/captures/annuaire-beta/`.
+
+**Vérifié**
+- Tests ciblés : `test_annuaire` + `test_access_policy` + `test_admin_writes` + `test_adresses` 71 OK ; `tests.test_release_notes` 3 OK ; `py_compile`, `ruff check`, `node --check`, `git diff --check`, `release_notes_gen --check`, `changelog_gen --check` OK.
+- Suite FabHome complète : 429 tests, 7 échecs d'environnement préexistants sous Windows (5 sockets agent Unix de `test_password_suite`, port occupé `test_tls_access`, santé `test_api`), sans rapport avec le diff.
+- Revue de code `freebuff_auditor` faite et défauts corrigés : prise en compte de `q` dans l'archivage groupé, nettoyage des espaces dans les caractères ignorés, confirmation redemandée après annulation du mot de passe, test `q` + `contient`.
+- Parcours navigateur réel Chrome headless/Playwright sur instance locale temporaire (v1.55.0, base et données synthétiques, Keycloak simulé) : clic Rattacher → fenêtre « Mot de passe administrateur demandé » → confirmation → flash de succès et compte `alice` rattaché ; `/annuaire?contient=_` → une seule fiche, dialogue de confirmation puis annulation ; annulation de la fenêtre de mot de passe suivie d'un nouveau clic → confirmation redemandée ; page `/annuaire/import` avec `_#*` coché. Captures `docs/captures/annuaire-beta/01..06` contrôlées visuellement (v1.55.0).
+
+**Non vérifié** : déploiement et parcours sur la bêta réelle (`192.168.1.65`, h-2961 et vraie base) pas encore faits au moment de la rédaction ; aperçu mobile non testé ; cas JavaScript désactivé (le repli `confirmation_requise.html` reste un message statique avec retour arrière, sans champ mot de passe).
+
+**Prochaine action** : fusionner la PR vers `beta`, déployer la bêta, puis Steven teste le rattachement de `h-2961` par la fenêtre, le filtre `_`/`#`/`*` avec archivage groupé après confirmation, et le réglage d'import `_#*`.
+
+## 2026-12-21 — Keycloak s'annonce sur son URL publique, console locale conservée (interface v2.67 ; versions apps inchangées)
+
+**Objectif** : corriger la découverte OIDC qui annonçait encore `http://192.168.1.65:8080/realms/fabsuite` malgré le HTTPS public `https://keycloak.mawheart.fr`, garder la console locale et les apps bêta fonctionnelles, déclarer les URL de retour publiques des cinq clients.
+
+**Fait**
+- `fabsuite_keycloak.py` : réglages Keycloak 26 « hostname v2 » — `KEYCLOAK_HOSTNAME=https://keycloak.<domaine>`, `KEYCLOAK_HOSTNAME_ADMIN=http://<hôte_local>:<port>` (déduit de `FABSUITE_LOCAL_IP`, de l'IP locale du serveur puis de `TLS_HOST` seulement s'il est local, ou fixé explicitement ; la valeur dérivée est suivie dans `KEYCLOAK_HOSTNAME_ADMIN_AUTO` pour qu'un changement d'IP soit pris en compte), `KC_PROXY_HEADERS=xforwarded` ; le domaine réglé dans le lanceur est la référence : `frontendUrl` et `config["issuer"]` publics, un ancien émetteur local enregistré est remplacé par l'émetteur public à l'installation/réparation, et « Brancher les applications » refuse un émetteur local différent quand un domaine public est réglé. Retrait du domaine : l'émetteur public déduit est retiré de `config.json` et les deux variables d'hôte de l'environnement sont vidées. « Brancher les applications » fusionne les URL de retour et origines de déconnexion déjà déclarées (bêta, local, ajoutées) au lieu de les écraser. L'état détecte un compose ou un conteneur Keycloak sans les bons `KC_HOSTNAME` / `KC_HOSTNAME_ADMIN` et demande « Réparer » ; la note affiche l'adresse publique et la console locale (ou signale si l'hôte local n'est pas déduit).
+- `fabsuite_ssh_gui.py` : le mode simple (« Préparer la connexion ») choisit l'émetteur résolu par le backend (public quand le domaine est réglé), avec repli sur l'émetteur local seulement s'il n'y a pas d'émetteur réglé ; il n'envoie plus l'émetteur local qui était refusé avec un domaine public.
+- `keycloak/docker-compose.keycloak.yml`, `docker-compose.yml` et `COMPOSE_KEYCLOAK_CONTENU` : `KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}`, `KC_HOSTNAME_ADMIN: ${KEYCLOAK_HOSTNAME_ADMIN:-}` et `KC_PROXY_HEADERS: xforwarded`.
+- `web/js/app.js`, `web/index.html` : préremplissage de l'émetteur avec l'émetteur public (`reponse.issuer || reponse.issuer_local`), note mise à jour, interface v2.67.
+- `tests/test_keycloak.py` et `tests/test_simple_setup.py` : tests complets OK (dont `url_retour_oidc_publique` sans module `fabsuite_adresses`, l'hôte admin local et son suivi d'IP, le refus de l'émetteur local avec domaine, la migration d'émetteur, la détection conteneur, le retrait du domaine, la conservation des URL bêta par « Brancher les applications » et le choix de l'émetteur public par le mode simple).
+- `docs/KEYCLOAK.md` : section « Console locale et hostname public », retour arrière et ligne « Réparer » mises à jour ; résultats réels du 21 décembre ajoutés.
+
+**Vérifié sur `servlefchr` (réel)**
+- Réparation via `fabsuite_keycloak.py --base ~/fablab-suite/keycloak --env-file ~/fabsuite-installer/fabsuite-ubuntu.env repair` (sauvegardes dans `~/kc-backup-public`, supprimées après contrôle) : conteneur recréé avec `KC_HOSTNAME=https://keycloak.mawheart.fr`, `KC_HOSTNAME_ADMIN=http://192.168.1.65:8080`, `KC_PROXY_HEADERS=xforwarded` ; `config.json` `issuer` public ; realm `fabsuite` `frontendUrl=https://keycloak.mawheart.fr`.
+- Découverte publique : `issuer`, `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`, `jwks_uri`, `end_session_endpoint` tous sur `https://keycloak.mawheart.fr/realms/fabsuite/...`. Découverte locale : même émetteur public (jetons cohérents). Page de connexion publique (`client_id=fabhome`, PKCE, retour `https://fabhome.mawheart.fr/oidc/callback`) : 200, titre « Se connecter à FabLab Suite », champs utilisateur/mot de passe et formulaire pointant sur `https://keycloak.mawheart.fr`. Capture Playwright : `~/export-pronote/capture-keycloak-login-public.png`.
+- Console locale : `http://192.168.1.65:8080/` → `/admin/` → `/admin/master/console/` en 200 ; `/realms/fabsuite/.well-known/openid-configuration` en 200.
+- Cinq clients (`fabhome`, `fabtrack`, `pretgo`, `fabboard`, `fabinventory`) : `https://<app>.mawheart.fr/oidc/callback` et `https://<app>.mawheart.fr/` (déconnexion) ajoutés, URL locales et bêta conservées. Les cinq apps publiques `https://<app>.mawheart.fr/` répondent 200 (stables en mode local, non activées SSO).
+- Apps bêta : `FABSUITE_OIDC_ISSUER=https://keycloak.mawheart.fr/realms/fabsuite` dans `~/fablab-suite-beta/.env`, seuls les cinq conteneurs bêta recréés ; ports 3101, 5655, 5100, 5680, 5690 en 200 et `/oidc/login` redirige vers `https://keycloak.mawheart.fr/...`. Les cinq conteneurs stables n'ont pas été touchés (mêmes heures de démarrage).
+
+**Non vérifié** : soumission réelle d'un compte sur la page de connexion publique, parcours SSO complet des apps stables (SSO non activé sur le stable, non touché), clic réel dans le GUI du lanceur (le backend et le JS sont couverts par les tests ; la réparation a été lancée avec le même module que le bouton).
+
+**Prochaine action** : fusionner la PR vers `beta`, puis Steven vérifie la page publique depuis un navigateur externe et branche le stable sur l'émetteur public quand il le souhaite (réglage déjà prérempli dans le GUI).
+
+## 2026-12-21 — FabTrack : table de correspondance vers l'Annuaire et écran d'arbitrage (versions apps inchangées)
+
+**Objectif** : construire une table FabTrack → Annuaire FabHome (`referent_id`/`preparateur_id` → `h-XXXX`) sans modifier aucune donnée FabTrack, avec lecture par la table, repli par nom tant que la table n'est pas validée, écran d'arbitrage sans terminal et rapport dépersonnalisé des cas à trancher.
+
+**Fait**
+- `Fabtrack/correspondance_annuaire.py` : normalisation des noms (accents, casse, ordre, espaces collés), rapprochement unique par nom complet + rôle compatible, cas ambigus ou incomplets jamais rattachés automatiquement, décisions manuelles, table JSON déterministe sans aucun nom (`schema`, empreintes Annuaire et référentiels, décisions, entrées triées, compteurs, validation), CLI `--fabtrack-db` / `--annuaire-db` ou `--annuaire` (JSON/CSV) vers table + rapport, résolution pour les consommations.
+- `Fabtrack/routes/correspondance_annuaire.py` + `Fabtrack/templates/correspondance_annuaire.html` : page administrateur `/correspondance-annuaire` (compteurs rattachées / à vérifier / non rattachées, import JSON ou CSV, choix d'une fiche candidate, recherche par nom sans affichage du nom, décision, régénération, validation/invalidation, téléchargement du rapport) et API associées protégées par `admin_required` + politique d'accès `fabtrack.ref.manage`.
+- `Fabtrack/routes/api_consommations.py` : `/api/consommations` et `/api/consommations/<id>` exposent `preparateur_annuaire_id`, `referent_annuaire_id` et `referent_annuaire_ids` sans requête SQL supplémentaire ; lecture fail-open si la table locale est illisible, repli par nom sur le snapshot, puis table seule dès qu'elle est validée. La validation vérifie l'absence de cas à vérifier, la fraîcheur de l'Annuaire et celle des référentiels.
+- Tests `Fabtrack/tests/test_correspondance_annuaire.py` : 17 tests (unicité, homonymies, rôles divergents dont préparateur/enseignant et rôle inconnu, noms incomplets, ordre/casse/accents/compact, déterminisme, idempotence, décisions, validation, fraîcheur, repli, table corrompue, multi-référents, CLI sans écriture dans les bases, absence de noms, routes admin/API/CSRF/politique d'accès, consommations).
+- Rapport réel produit sur copies SQLite en lecture seule (puis supprimées) : `~/export-pronote/cas-a-trancher.md` (22 cas : 16 homonymies et 6 rôles divergents) et `~/export-pronote/correspondance-annuaire-fabtrack.json` (416 entrées : 324 rattachées, 22 à vérifier, 70 non rattachées ; aucun champ nominatif). Capture visuelle : `~/export-pronote/capture-correspondance-annuaire.png`.
+- `Fabtrack/README.md` : section Correspondance Annuaire (écran, fichiers locaux, lecture, CLI). Aucune donnée FabTrack, aucun prêt, aucune mission modifiés ; rien sur `main`.
+
+**Vérifié** : 17 tests ciblés et suite FabTrack complète (285 tests, 6 ignorés) OK dans l'image Docker bêta ; revue de code effectuée et défauts corrigés (rôle préparateur, fail-open, fraîcheur); CLI sur copies live sans écriture dans les bases ; rapport contrôlé sans nom ni champ nominatif ; parcours navigateur Chrome (agent-browser) sur instance temporaire avec données synthétiques : import du snapshot, compteurs, choix d'une fiche et régénération (compteurs mis à jour), bouton Régénérer, capture pleine page.
+
+**Prochaine action** : fusionner la PR vers `beta`, puis Steven ouvre `/correspondance-annuaire` sur la bêta, charge l'Annuaire, tranche les 22 cas de `~/export-pronote/cas-a-trancher.md`, régénère et valide la table.
+
+## 2026-12-21 — Annuaire FabHome : import Pronote avec clé Pronote et date de naissance, essai à blanc (FabHome 1.54.0)
+
+**Objectif** : permettre à l'Annuaire bêta d'importer `annuaire-import.csv` (12 colonnes) sans perdre la clé Pronote, avec migration additive et essai à blanc sur une copie de la base bêta, sans écriture dans la vraie base.
+
+**Fait**
+- `FabHome/models.py` (schéma 2026122101) : colonnes `pronote_id` et `date_naissance` dans `annuaire_humains` (création et migration additive `ALTER TABLE` sans perte), index unique partiel `idx_annuaire_humains_pronote_id_unique` sur `pronote_id` non vide.
+- `FabHome/annuaire.py` : colonnes facultatives `pronote_id` et `date_naissance` acceptées en plus des 10 colonnes obligatoires ; validation de `date_naissance` au format ISO `AAAA-MM-JJ` et refus des `pronote_id` en double dans le fichier (messages sans recopier les valeurs) ; association par `id` prioritaire puis par `pronote_id` ; conservation de la clé et de la date existantes si le CSV ne les fournit pas ; conflits si clé différente ou déjà portée par une autre fiche ; `acces`, `profil_code` et colonnes Keycloak retirés de la comparaison et de l'UPDATE ; une fiche sans `pronote_id` n'est jamais proposée en départ.
+- Écran `/annuaire/import` : colonnes facultatives et règles d'association, de préservation et de blocage affichées.
+- Tests `FabHome/tests/test_annuaire.py` : 6 nouveaux tests (import des deux colonnes, date invalide et doublon Pronote dans le fichier, mise à jour par `pronote_id` et second import idempotent, fiche sans `pronote_id` jamais archivée, préservation `acces`/profil/Keycloak, migration d'une base ancienne et index unique partiel) ; test de départ existant adapté. Total 47 tests OK.
+- Essai à blanc sur `servlefchr` : copie cohérente en lecture seule de la vraie base bêta, migration et import simulés sur la copie uniquement, puis copie supprimée. Diff chiffré sans aucune donnée nominative dans `~/export-pronote/diff-import.json` : 3029 ajouts (2581 Élève, 292 Enseignant, 156 Personnel), 0 modification, 0 conflit, 0 erreur, 0 départ, 0 doublon ; 42 lignes avec avertissement non bloquant (38 noms en double, 8 courriels partagés). Sur la copie, import simulé : 3029 fiches et 3029 `pronote_id` uniques ; second import identique : 3029 inchangées, 0 ajout. Vraie base bêta intacte (empreintes et schéma identiques, 0 fiche, pas de nouvelles colonnes).
+
+**Vérifié** : 47 tests `test_annuaire.py`, 12 tests `test_pronote_annuaire.py`, `py_compile` et `ruff check` OK ; diff relu sans PII ; vraie base bêta non modifiée après l'essai ; capture Playwright de `/annuaire/import` sur une instance locale temporaire (v1.54.0) : colonnes facultatives et règles visibles, mise en page correcte à 1440 px.
+
+**Prochaine action** : après fusion sur `beta`, déployer la bêta puis valider l'import réel du CSV (ou corriger d'abord les noms en double et courriels partagés signalés dans l'essai à blanc).
+
+## 2026-12-21 — Convertisseur d'exports Pronote vers l'Annuaire (script racine ; versions apps inchangées)
+
+**Objectif** : convertir les exports Pronote du lycée (élèves, professeurs, personnels) au format d'import de l'Annuaire FabHome sur la bêta, sans rien importer ni modifier de base.
+
+**Fait**
+- `scripts/pronote_annuaire.py` : convertisseur autonome (stdlib) qui repère les colonnes par leur nom (ordre libre, en-tête sur 1 ou 2 lignes, sous-colonnes `Fonction` / `Libellé` / `Genre`, guillemets Pronote), gère UTF-8 BOM, UTF-8, cp1252, latin-1, UTF-16 et les séparateurs `;`, tabulation, `,`. Sortie 12 colonnes (`id` à `note` + `pronote_id` + `date_naissance` en ISO), `;` en UTF-8 BOM, plus un rapport JSON chiffré sans aucune donnée nominative. Conserve les lignes sans `pronote_id`, vide et compte les classes qui contiennent une date, recopie le libellé de fonction des personnels dans la note, reconnaît les lignes d'élèves ajoutées dans l'export Personnels et les dédoublonne par `pronote_id`.
+- `tests/test_pronote_annuaire.py` : 12 tests avec fichiers factices (encodages, séparateurs, en-têtes 1/2 lignes, colonnes réordonnées, classes date, lignes d'élèves dans Personnels, doublons, sans `pronote_id`, absence de donnée dans le rapport, CLI).
+- Conversion sur la bêta : `~/export-pronote/annuaire-import.csv` (3029 lignes : 2581 Élève, 292 Enseignant, 156 Personnel) et `~/export-pronote/rapport-annuaire.json` ; exports bruts copiés puis effacés du PC.
+- Constats sur les exports : colonnes `Identifiant PRONOTE-ENT` et `Né(e) le` présentes ; 3029 lignes avec identifiant Pronote, 0 sans ; dates de naissance 2575 élèves et 172 enseignants, aucune colonne date pour les personnels ; classes 1810 élèves (73 libellés distincts), 105 classes remplacées par une date vidées, 666 classes vides ; 2424 lignes d'élèves identiques dans l'export Personnels dédoublonnées ; 11 groupes même nom+prénom (6 paires d'élèves, 5 paires Enseignant/Personnel), 0 doublon nom+prénom+date renseignée ; 4 adresses partagées (8 lignes) ; 45 prénoms vides ; 25 noms d'enseignants commençant par `_`.
+- Non fait (étape suivante) : `annuaire_humains` n'a pas encore `pronote_id` ni `date_naissance` ; l'import Annuaire actuel refuse ces colonnes, associe par `id` seulement et réécrirait `acces` ; l'Annuaire bêta contient 0 fiche.
+
+**Vérifié** : les 12 tests ciblés passent, `py_compile`, `ruff check` ; rapport et CSV contrôlés sur la bêta (3029 lignes, 12 colonnes, 0 doublon d'identifiant Pronote).
+
+**Prochaine action** : ajouter `pronote_id` et `date_naissance` à `annuaire_humains` et à l'import CSV, puis faire un essai à blanc avant tout import réel.
+
+## 2026-12-21 — Refonte du GUI : 7 vues, mode simple en 3 étapes, bouton unique connexion (interface v2.66 ; versions apps inchangées)
+
+**Objectif** : implémenter dans le vrai lanceur la refonte validée par Steven (PR #462, `docs/REFONTE_GUI_SSO.md`) : mode avancé à 7 vues rangées, mode simple sans jargon avec un seul bouton qui prépare la suite, le service de connexion, les applications et le premier compte.
+
+**Fait**
+- Mode avancé : sept vues dans l'ordre **Santé, Installation, Connexion, Sauvegardes, Alertes, Entretien, Journal**. Santé redevient une vue de synthèse (liens `→ Ouvrir …` vers les vues dédiées, sans doublon dans une ligne) et renvoie vers Installation, Sauvegardes, Connexion, Alertes ou Entretien. Canal bêta fusionné dans Installation (onglet **Bêta**), un seul bouton « Installer ou mettre à jour la bêta » (branche `beta` dans l'aide et la confirmation), cartes Phase 1/2 supprimées au profit de la frise 1→8. Une seule action par chose : Domaine public dans Installation, acquittement des alertes dans Alertes, sauvegarde/restauration de la connexion dans Sauvegardes, comptes et postes dans Connexion, entretien/espace/nettoyage/dossiers dans Entretien, terminal complet dans Journal (`🧹 Effacer`, `⚡ Débloquer`). `healthJournalCard` et l'aperçu de journal de Santé sont supprimés.
+- Mode simple : trois étapes numérotées, choix « Un compte pour tout le monde (recommandé) » coché par défaut et toujours sélectionnable, sans jargon visible ; récapitulatif `Service de connexion`, `Applications branchées`, `Premier compte` (✓ / ○) ; le bouton unique s'adapte (« Installer et préparer la connexion », « Mettre à jour et préparer la connexion », « Préparer la connexion », « Tout est prêt »).
+- Backend : `simple_plan()` expose `keycloak_ready`, `apps_connected`, `first_account_ready`, `keycloak_etat/mode/message`, `connexion_suggeree` (SSO sur serveur neuf), `first_account_username`. `_simple_preparer_connexion()` enchaîne état réel, installation/démarrage/réparation de Keycloak, branchement des cinq applications, redémarrage, puis rend le premier compte ; le mot de passe créé n'est affiché qu'une fois (bloc compte de `afficherSimpleResultat`) et n'est jamais journalisé. En cas d'échec, message simple + action, compte admin local de secours toujours cité. `simple_install_update()` accepte `sso` sans prérequis OIDC préalable.
+- Tests et outillage : `tests/test_refonte_gui_sso.py` (7 vues, une seule action par chose, matrice complète des actions, mode simple 3 étapes), adaptations des tests ciblés (`test_simple_setup`, `test_health_center`, `test_simple_repairs`, `test_beta_channel`, `test_interface_ids`, `test_keycloak`, `test_maintenance_panel`, `test_ssh_gui_backup`, `tests/js/health_check.js` et `simple_setup_check.js`). Outils de captures : `tools/gui_capture/capture_refonte_reelle.py` (vrai `web/`, sans maquette) et `capture_refonte_gui.py` complété.
+- Checks du commit de boot-garde-fou `c206601` : les quatre checks hors `unittest (racine)` sont verts ; les échecs racine sont corrigés côté tests (schéma de cache 63 dans `test_launcher_cache_refresh`, arguments `-Branch`/`-RawBase` dans `test_launcher_python_command` pour que la copie locale gagne sur `beta`, stubs `_ensure_remote_demarrage_module` dans `test_ssh_gui_backup`, faux `docker` répondant à `info` et `ps` dans `test_suite_backup`).
+- Documentation : README racine (section interface v2.66), `docs/KEYCLOAK.md` (mode simple et bouton unique ; carte dans Connexion ; sauvegarde dans Sauvegardes), `docs/captures/refonte-gui/README.md` et captures `docs/captures/refonte-gui/reel/`.
+
+**Vérifié**
+- CI de la PR #463 vers `beta` entièrement verte : `unittest (racine)` (les échecs de `c206601` sont corrigés), `unittest FabInventory`, `Cinq scénarios Playwright`, `Script PowerShell (pwsh)`, CodeQL, `Parc 500 PC et budgets`. PR fusionnée dans `beta` au commit `d73eae9` (rien sur `main`).
+- Tests ciblés locaux (Windows, `PYTHONUTF8=1 PYTHONPATH=tests`) : 439 tests passés sauf les cas d'environnement connus (`bash` WSL cassé, chemins Windows, tags git locaux absents) ; `node --check web/js/app.js`, `tests/js/simple_setup_check.js`, `tests/js/health_check.js`, `py_compile` et `git diff --check` verts ; générateurs de notes et de changelogs `--check` verts pour les cinq apps (aucune app modifiée).
+- Bêta `servlefchr` mise à jour : `fabsuite_beta.sh preflight`, `prepare` (commit `d73eae9e`), `start` ; les cinq ports bêta 3101, 5655, 5100, 5680 et 5690 répondent 200, les conteneurs bêta sont sains. Stable intacte : commit `0cad7f7`, cinq ports 3001, 5555, 5000, 5580 et 5590 en 200, conteneurs stables non recréés ; Keycloak non modifié.
+- Captures Playwright du vrai GUI déployé (`capture_refonte_reelle.py --web-dir <copie web de ~/fablab-suite-beta>`) : vérification OK (7 vues, 3 ✓ / 3 ○, liens de Santé, une action par chose) ; captures dans `docs/captures/refonte-gui/reel/`.
+- `docs/REFONTE_GUI_SSO.md` : les 36 actions de la matrice sont présentes et couvertes par `test_refonte_gui_sso.py`.
+
+**Non vérifié** : exécution réelle du bouton unique sur `servlefchr` (le parcours est couvert par les tests simulés ; un essai réel modifie Keycloak et redémarre les applications bêta, laissé à Steven), animations, navigation clavier, mobile et modales (non testés).
+
+**Prochaine action** : Steven ouvre le GUI bêta depuis son navigateur, essaie le bouton unique du mode simple et les sept vues, puis signale ce qui bloque.
+
+## 2026-12-21 — Garde-fou des deux moteurs Docker, bêta qui redémarre, contrôle de démarrage (helper v50, cache lanceur 63 ; versions apps inchangées)
+
+**Objectif** : sur `servlefchr`, deux moteurs Docker (apt et snap) pouvaient servir de vieilles images après un redémarrage ; la bêta ne repartait pas seule ; un contrôle devait signaler clairement une ancienne image.
+
+**Fait**
+- `fabsuite-ubuntu.sh` (helper v50) et `fabsuite_beta.sh` : avant `install`, `update`, `start` et `restart` (et `install`, `start`, `repair-env` pour la bêta), `nettoyer_homonymes_autres_moteurs` retire des autres sockets les conteneurs homonymes (noms exacts du canal, volumes et données conservés). `check_port_free` et `verifier_ports_beta` refusent un port tenu par un conteneur d'un autre moteur, par un conteneur étranger du bon moteur ou par un autre programme. Ces contrôles se déclenchent automatiquement depuis les boutons du GUI (aucun terminal requis).
+- Bêta : les cinq `docker-compose.beta.yml` forcent `restart: always` pour que les cinq conteneurs repartent avec le serveur, comme la stable ; nouvelle action `fabsuite_beta.sh start` (relance sans copie ni build) pour les opérations et les tests.
+- `fabsuite_demarrage.py` (module autonome + CLI) : vérifie pour stable et bêta que chaque port est tenu par le bon moteur/conteneur, que chaque app répond (`/api/fabsuite/manifest` et `/api/fabsuite/health`) et que la version servie correspond à `APP_VERSION` du code installé. Messages français simples, dont « Une ancienne image a pris la place de … » avec versions servie/attendue et moteur fautif ; code 0 si tout est vert, 1 sinon.
+- Centre de santé : contrôle « Démarrage (ports, moteur, versions) » ajouté (`fabsuite_health.py::_check_demarrage`), alimenté par `fabsuite_demarrage.py` lancé en lecture seule via SSH (`fabsuite_ssh_gui.py::_health_demarrage`) ; boutons « Installer la suite » et « Audit serveur ». Le module est envoyé par `_ensure_remote_helper_ready` et ajouté aux fichiers installateur + cache lanceur (`run_fabsuite_ssh.ps1`, schéma 63).
+- Tests : `tests/test_demarrage.py` (18 tests) et mise à jour des tests de santé, de cache lanceur et de canal bêta.
+
+**Vérifié**
+- `tests/test_demarrage.py` : 18 OK ; `test_health_center` OK hors test shell préexistant WSL sans distribution ; `ruff check` OK ; `bash -n` sur les deux scripts OK ; `test_launcher_cache_modules` et `test_launcher_cache_refresh` OK.
+- Sur `servlefchr` : commit `39a5532` déployé dans `~/fablab-suite-beta`, helper v50 + `fabsuite_demarrage.py` copiés dans `~/fabsuite-installer`, bêta relancée par `fabsuite_beta.sh start` (cinq conteneurs recréés, `restart=always`, tous `healthy`). Vérification `fabsuite_demarrage.py` (texte et JSON, code 0) : stable FabHome 1.45.5, Fabtrack 2.30.0, PretGo 1.38.5, FabBoard 3.30.0, FabInventory 2.23.5 sur 3001/5555/5000/5580/5590 ; bêta FabHome 1.53.0, Fabtrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 sur 3101/5655/5100/5680/5690 ; toutes sur `unix:///run/snap.docker/docker.sock`. Stable intacte (`unless-stopped`, `healthy`) ; aucun ancien conteneur de la suite sur le moteur apt. `https://beta.mawheart.fr/` et `https://fabhome.mawheart.fr/` en 200.
+- Sur `servlefchr`, test fonctionnel avec faux `docker` et sockets UNIX temporaires : la bêta retire `fabhome-beta` de l'autre moteur puis démarre ; un conteneur `intrus` sur le port 5100 est refusé (code 2) ; le helper stable refuse de démarrer FabHome quand `intrus` tient 13001 et retire les doublons de l'autre moteur.
+
+**Limites**
+- Le redémarrage réel de `servlefchr` (reboot) n'a pas pu être déclenché via SSH : `systemctl reboot` répond « Interactive authentication required ». `restart: always` est posé et vérifié sur les cinq conteneurs bêta, le test après reboot reste à faire par Steven.
+- Les tests racine qui lancent `bash` sous Windows échouent ici (relais WSL sans distribution), limite d'environnement déjà connue ; les tests fonctionnels POSIX ci-dessus ont été joués sur `servlefchr`.
+
+**Prochaine action** : Steven lance `sudo reboot` sur `servlefchr`, puis vérifie avec `python3 ~/fabsuite-installer/fabsuite_demarrage.py --env-file ~/fabsuite-installer/fabsuite-ubuntu.env --beta-env-file ~/fablab-suite-beta/.env` que les cinq apps stable et les cinq apps bêta répondent avec la bonne version.
+
+## 2026-12-20 — Finitions SSO : Console Keycloak admin, retour après déconnexion, Keycloak en français (FabHome 1.53.0, FabTrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 ; interface et helper inchangés)
+
+**Objectif** : trois finitions demandées par Steven après l'essai de la console Keycloak, sur `beta` uniquement : raccourci admin vers la console dans FabHome, retour automatique dans l'application après déconnexion, et Keycloak en français par défaut.
+
+**Fait**
+- Console Keycloak : `FabHome/keycloak_comptes.py::url_console(config=None)` déduit l'adresse de `FABSUITE_OIDC_ISSUER` en priorité (base avant `/realms/`), sinon de l'issuer ou de l'URL externe de `keycloak/config.json`. Bouton « Console Keycloak » dans l'en-tête du lanceur (`lz-kc-console`) et de l'Annuaire (`ann-kc-console`), accent `#75c4ed`, ouvert dans un nouvel onglet, rendu uniquement si la session est admin et qu'une URL est connue ; absent pour les autres et en mode local.
+- Déconnexion : le socle commun `fabsuite_core/oidc_routes.py` mémorise l'`id_token` au callback et expose `url_deconnexion_fournisseur(config, id_token=None)` avec `id_token_hint` et `post_logout_redirect_uri` (origine de l'application déduite de `redirect_url`). Le middleware `after_request` et la sortie JSON de `auth.py::_sso_logout_url` utilisent cette URL ; les cinq copies `fabsuite_core` restent identiques et le SHA256 du contrat `OIDC_ROUTES_SHA256` est mis à jour.
+- Keycloak : `fabsuite_keycloak.py` règle le realm `fabsuite` avec `internationalizationEnabled=true`, `supportedLocales=["fr"]` et `defaultLocale="fr"` ; les cinq clients déclarent leurs origines de retour après déconnexion (`post.logout.redirect.uris`, séparateur `##`) dans `_preparer` et `reconcilier`. La réparation et la réinstallation conservent aussi les origines déjà présentes dans les `redirect_uris` / `post_logout_redirect_uris` déclarées (PR #461), pour ne pas perdre les ports bêta quand l'environnement lu est celui de la stable.
+- Versions et documentation : FabHome 1.53.0, FabTrack 2.33.0, PretGo 1.40.0, FabBoard 3.43.0, FabInventory 2.25.0 ; notes de version et changelogs générés, anciennes URLs préservées ; `docs/KEYCLOAK.md` et READMEs mis à jour.
+- PR #460 fusionnée dans `beta` (`a015e621`, commit `e3aad6d`) et PR #461 fusionnée (`6f25c54`, commit `6dc8bda`). Bêta `servlefchr` mise à jour au commit `6f25c54`, `keycloak-repair` relancé avec le module corrigé.
+
+**Vérifié**
+- Tests ciblés : `tests/test_keycloak.py` 82 OK, contrat `fabsuite_core` 26 OK, `test_oidc` 53 OK, tests OIDC des cinq apps OK (FabHome 22, FabTrack 22, PretGo 22, FabBoard OK, FabInventory 19), tests FabHome `test_oidc_sso` + `test_keycloak_comptes` + `test_launcher` 119 OK ; `py_compile`, `node --check`, `git diff --check`, `changelog_gen --check` et `release_notes_gen --check` OK. Les 8 checks GitHub sont verts sur #460 et #461. Échec local préexistant de `tests.test_release_versions` / `release_publish.py --check` faute de tags locaux 1.52.0/2.32.0/1.39.0/3.42.0/2.24.0, exclu de la CI normale.
+- API Admin Keycloak après réparation : `i18n: True ['fr'] fr` ; chaque client contient les origines bêta `http://192.168.1.65:<port>/` (3101, 5655, 5100, 5680, 5690) en plus des origines stables.
+- Essai réel bêta avec compte jetable supprimé ensuite : pages de connexion et de déconnexion Keycloak en français (`lang=fr`), connexion SSO sur les cinq apps, bouton « Console Keycloak » sur le lanceur et l'Annuaire pour l'admin puis absent après déconnexion, déconnexion HTML et JSON retournant automatiquement sur chaque application (`id_token_hint` + `post_logout_redirect_uri`). Mode secours vérifié avec Keycloak arrêté et session admin active : formulaire local et bandeau « mode secours », déconnexion locale, puis Keycloak redémarré et compte jetable supprimé (0 compte restant).
+- Captures Playwright Chromium headless contre la bêta réelle (compte jetable supprimé après) : page de connexion Keycloak en français, lanceur FabHome admin avec bouton « Console Keycloak » (lien `http://192.168.1.65:8080`), Annuaire admin avec le même bouton. Les captures ont été ouvertes et contrôlées.
+- Cinq apps bêta HTTP 200 sur 3101/5655/5100/5680/5690, Keycloak HTTP 200, cinq apps stables HTTP 200 sur 3001/5555/5000/5580/5590 ; stable non modifiée.
+
+**Limites**
+- Les captures sont des rendus Chromium headless ; aucun clic dans le navigateur de Steven, aucune capture mobile ni mode sombre, et la page de déconnexion Keycloak n'a pas été capturée (textes et `lang=fr` vérifiés par requêtes).
+- Le cas d'un utilisateur non admin a été couvert par les tests et par l'absence du bouton après fermeture de session, pas par une capture visuelle dédiée.
+- La bascule future vers une URL publique de Keycloak n'a pas été testée en réel ; elle est couverte par le calcul depuis l'issuer et les tests.
+
+**Prochaine action** : Steven ouvre la bêta dans son navigateur pour valider visuellement le bouton « Console Keycloak » et la page de connexion française, puis confirme que le retour automatique après déconnexion lui convient.
+
+## 2026-12-20 — Annuaire FabHome : comptes Keycloak rattachés en lecture seule (FabHome 1.52.0, interface 2.65 et helper v49 inchangés)
+
+**Objectif** : étape 4 du chantier SSO sur `beta` uniquement : rattacher les profils et droits de l'Annuaire FabHome aux comptes Keycloak, en lecture seule, sans toucher aux quatre autres apps ni à `/app/comptoir`.
+
+**Fait**
+- `FabHome/keycloak_comptes.py` : lecture seule de la liste des comptes par l'API Admin Keycloak avec le compte de service `console_admin` de `keycloak/config.json` monté en lecture seule dans `/keycloak` (copie mémoire par l'entrypoint), cache 15 s, timeout 3 s, pagination, mode simulé `FABSUITE_KEYCLOAK_COMPTES_MODE=simule` (JSON, fichier ou comptes de démo). Aucune création, modification ou suppression de compte depuis FabHome ; seuls `sub`, `username`, nom, courriel et état activé sont conservés, aucun secret n'est affiché ni journalisé.
+- Schéma FabHome 2026122003 : colonnes `annuaire_humains.keycloak_sub` (index unique partiel sur les valeurs non vides) et `keycloak_username`, migration idempotente dans la chaîne existante.
+- Annuaire : champ « Compte Keycloak » par personne avec recherche, rattacher/détacher, fiche avec profil et droits détaillés, avertissement visible quand un compte Keycloak n'est rattaché à personne, personnes extérieures sans compte toujours listées. Si Keycloak ne répond pas, l'écran reste lisible, les rattachements enregistrés s'affichent et l'édition est désactivée avec explication ; les POST sont refusés.
+- SSO FabHome : rattachement de la fiche uniquement par `keycloak_sub`, jamais par courriel ; `oidc_annuaire_rattache` et `oidc_profil` vides pour un compte non rattaché, avec bandeau d'avertissement. Les profils et cases de droits restent dans `annuaire_profils_autorisations`, `annuaire_profils_droits` et `profil_code`.
+- Composes racine et FabHome, `entrypoint.sh`, `.env.example`, `fabsuite-ubuntu.env.example`, README, `docs/KEYCLOAK.md`, `docs/IDENTITY.md` ; version FabHome 1.52.0 et notes/changelog générés (79 entrées conservées).
+- PR #457 fusionnée (`0140376`) ; la première installation bêta a échoué sur l'ordre `chmod`/`chown` du point d'entrée (pas de `CAP_FOWNER`), corrigé par la PR #458 fusionnée (`bf4f564`).
+- Bêta `servlefchr` : `FABSUITE_KEYCLOAK_DIR=/home/steven/fablab-suite/keycloak` ajouté au `.env`, `prepare` puis `install` au commit `bf4f564` ; stable `~/fablab-suite` non modifiée. Interface et helper inchangés.
+
+**Vérifié**
+- Tests ciblés FabHome (`test_keycloak_comptes`, `test_annuaire`, `test_oidc_sso`) : 72 tests OK. Suite FabHome complète : 416 tests, 7 échecs environnementaux préexistant hors diff sous Windows (`psutil` absent, socket agent Unix, détection port occupé). `py_compile`, `node --check`, `git diff --check`, `changelog_gen --check`, `release_notes_gen --check` OK. Contrat `fabsuite_core` non modifié ; l'échec local de hash SHA256 vient des fins de ligne CRLF du checkout Windows (les cinq copies sont identiques).
+- Les 8 checks GitHub sont verts sur les PR #457 et #458.
+- Bêta : cinq apps et agent sains, `http://127.0.0.1` 3101/5655/5100/5680/5690 en HTTP 200 ; stable toujours saine. Captures Chromium headless locales de la liste et de la fiche en mode simulé et Keycloak injoignable : champ de recherche, comptes liés/non liés, avertissement sans personne, profil et droits, champs désactivés et message lisible quand Keycloak est arrêté.
+- Essai réel bêta avec un compte Keycloak et une personne `h-0001` jetables : connexion SSO non rattachée avec avertissement, création de la personne, rattachement par l'écran, profil `Lecteur` et droits lus sur la fiche et l'API, seconde connexion SSO confirmée rattachée par `sub` dans l'audit, détachement (profil conservé, avertissement revenu), puis suppression des deux éléments et contrôle d'absence (API 404, base 0 personne, compte Keycloak HTTP 404). Aucun secret affiché.
+
+**Limites**
+- Les captures sont des rendus Chromium headless locaux ; aucun clic dans un vrai navigateur n'a été fait pour les écrans de l'étape 4. L'essai réel bêta a utilisé des requêtes HTTP et SSO réelles contre FabHome et Keycloak, pas une navigation cliquée.
+- La personne jetable a été supprimée directement en base bêta (l'Annuaire ne propose pas de suppression de fiche), après détachement.
+- FabTrack, PretGo, le compte `admin` partagé et la bascule vers l'URL publique n'ont pas été retestés dans ce tour.
+
+**Prochaine action** : Steven ouvre `/annuaire` et une fiche sur la bêta dans son navigateur pour valider visuellement le champ « Compte Keycloak », puis rattache ses comptes réels ; il peut aussi faire tourner le mot de passe de la console Keycloak par prudence (voir compte rendu).
+
+## 2026-12-20 — FabBoard et FabInventory sur Keycloak via le socle OIDC commun (interface 2.65, helper v49)
+
+**Objectif** : terminer l'étape 3b du chantier SSO en branchant FabBoard et FabInventory sur le même socle Keycloak/OIDC que FabHome, FabTrack et PretGo, sur `beta` uniquement.
+
+**Fait**
+- Socle `fabsuite_core/oidc_routes.py` : endpoints de connexion et de déconnexion paramétrables (`login_endpoint` / `logout_endpoint`, défauts inchangés `fabsuite_admin.login` / `fabsuite_admin.logout`), recopié à l'identique dans les cinq copies `fabsuite_core` (contrat SHA256 vert).
+- FabBoard 3.42.0 : `routes/oidc.py` devient une enveloppe du socle commun (PKCE S256, `state`, `nonce`, session, déconnexion fournisseur, bandeau et connexion locale de secours) ; tout compte valide du realm ouvre la session, sans groupe ni rôle dans Keycloak. Aucune colonne d'auteur n'est inventée pour FabBoard.
+- FabInventory 2.24.0 : `oidc_routes.py` devient une enveloppe du socle commun avec les routes historiques `admin_login` / `admin_logout` ; la session reçoit `auth_epoch` et `last_activity`, l'audit `login_sso` est journalisé après ouverture de session, et les traces existantes (`created_by` / `created_by_identifiant`, journal d'audit) lisent l'auteur OIDC via `auteur_courant()`.
+- Helper et GUI : `fabsuite_keycloak.py` gère les cinq applications (`APPS_BRANCHES`, préfixes `FABBOARD_*` et `FABINVENTORY_*`, secrets par client) ; `fabsuite_health.OIDC_REQUIRED` demande les seize valeurs des cinq apps ; le bouton « Brancher les applications » branche les cinq apps en local et FabHome seul en mode Keycloak externe ; le formulaire de santé affiche les cinq apps sans jamais réafficher un secret. Interface v2.65, helper `2026-12-20-keycloak-v49`.
+- Composes et exemples d'environnement : fallbacks `${FABBOARD_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}` et `${FABINVENTORY_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}`, variables OIDC FabInventory ajoutées aux composes racine et autonome.
+- Documentation : `docs/KEYCLOAK.md`, `README.md`, `INSTALL_UBUNTU.md`, `FabHome/README.md`, `FabBoard/README.md`, `FabInventory/FabInventory/README.md` ; notes et changelogs FabBoard / FabInventory générés.
+- PR #454 fusionnée dans `beta` ; PR #455 ajoute `requests` à l'image FabInventory (le socle OIDC commun l'utilise pour l'échange de code et les jetons), avec un test des cinq requirements.
+- Déploiement bêta sur `servlefchr` (`~/fablab-suite-beta`, commit `2b8ff89`) et branchement serveur des cinq applications sur le Keycloak partagé (`~/fablab-suite/keycloak`), secrets écrits uniquement dans le `.env` bêta. Aucun changement de `~/fablab-suite` (hors arrêt bref du conteneur Keycloak partagé pour l'essai du mode secours).
+
+**Vérifié**
+- FabBoard : 490 tests OK ; FabInventory : 55 modules de tests OK ; racine : `test_keycloak` (79 tests), `test_security_common`, contrat `fabsuite_core` (26 tests avec verrou SHA256 `oidc_routes.py`), tests OIDC/identité/session (197 tests), `test_requirements_consistency` (5 tests), `test_pretgo_token`, contrôles de notes et changelogs, `py_compile`, `node --check`, `git diff --check`. Les échecs locaux restants de `test_beta_channel` / `test_health_center` / `test_simple_setup` viennent de `bash` indisponible sous Windows (WSL), pas du diff. Les 8 checks GitHub sont verts sur les PR #454 et #455.
+- Essai OIDC réel sur la bêta : compte jetable du realm `fabsuite` connecté sur FabBoard (port 5680) et FabInventory (port 5690), redirection `/admin/login` → `/oidc/login`, callback Keycloak, session ouverte (`/parametres` et `/admin/`), déconnexion vers Keycloak, audit FabInventory `login_sso` vérifié (`username="Test Beta454"`, `identifiant=sub`), puis compte supprimé et contrôlé absent. Le premier essai a révélé `requests` absent de l'image FabInventory, corrigé par la PR #455.
+- Essai réel du mode secours sur les deux apps bêta pendant un arrêt bref du Keycloak partagé : HTTP 200, bandeau « Mode secours » et formulaire local présents ; Keycloak redémarré, retour automatique en mode SSO confirmé. Captures Chromium headless des écrans SSO (page Keycloak) et secours des deux apps.
+
+**Limites**
+- L'essai réel n'a pas retesté FabHome, FabTrack et PretGo, ni le rattachement de la fiche de l'Annuaire, l'attribution des étapes/prêts/checklists, le compte `admin` partagé ou la bascule vers l'URL publique de Keycloak ; ces points restent à vérifier sur la machine.
+- Les captures sont des rendus Chromium headless ; aucun clic navigateur interactif n'a été fait au-delà des parcours HTTP réels décrits ci-dessus.
+
+## 2026-12-20 — Comptes Keycloak clairs dans le GUI (interface 2.62, helper v46)
+
+**Objectif** : après « Réparer » puis « Démarrer » sur `servlefchr`, la console s'ouvrait sur `http://192.168.1.65:8080` mais Steven ne pouvait pas s'y connecter : le GUI n'affichait que le mot de passe du compte partagé `admin` (realm `fabsuite`), alors que la console `master` demande le compte technique `kcadmin`, dont le mot de passe n'était que dans `~/fablab-suite/keycloak/config.json` sur le serveur.
+
+**Trouvé**
+- Lecture seule de `servlefchr` : `config.json` contient `console_admin.username=kcadmin` avec un mot de passe ; la connexion au realm `master` avec `kcadmin` et `console_admin.password` rend un jeton (HTTP 200). `admin` est refusé sur `master` (HTTP 401) : c'est le compte du realm `fabsuite`, pas de la console. Aucune modification du serveur, aucun secret affiché.
+
+**Fait**
+- `fabsuite_keycloak.py` : `etat()` expose `console_username`, `console_password_configure` et `shared_username` (jamais le mot de passe). Nouvelle action `console-password` (`mot_de_passe_console`) : lit `console_admin` dans `config.json` et le rend au GUI à la demande ; nouvelle action `console-reset-password` (`reinitialiser_mot_de_passe_console`) : change le mot de passe de `kcadmin` dans le realm `master` via l'API Admin (`/admin/realms/master/users/<id>/reset-password`), met à jour `config.json` et l'environnement, puis le rend une fois. Le realm `fabsuite`, les cinq clients, leurs secrets et le compte partagé `admin` ne changent pas. Les réponses portent `password_target` (`shared` ou `console`).
+- `fabsuite-ubuntu.sh` (helper v46) et `fabsuite_ssh_gui.py` : nouvelles actions `keycloak-console-password` et `keycloak-console-reset-password`, délais, libellés et messages ; aucun mot de passe journalisé (`log_output=False`).
+- GUI `web/index.html`, `web/js/app.js`, `web/css/app.css` : libellés sans ambiguïté « Console d'administration Keycloak : kcadmin » + « Adresse de la console », et « Compte partagé des applications : admin ». Nouveau bloc console avec « Afficher le mot de passe de la console » (bascule Afficher/Masquer), « Copier » (presse-papiers avec repli sur la sélection) et « Réinitialiser le mot de passe de la console » (confirmation, affichage une seule fois dans le bloc console, pas dans le bloc du compte partagé). Le bloc partagé précise qu'il ne sert pas à la console. Interface v2.62 (20/12/2026), schéma du cache inchangé (62).
+- Documentation : `docs/KEYCLOAK.md` (section « Comptes : console d'administration et compte partagé », tableau, commandes, limites) et `README.md` (entrée v2.62). La lecture de `config.json` au terminal n'est plus nécessaire.
+- Tests `tests/test_keycloak.py` : état avec comptes sans mot de passe, lecture du mot de passe console, refus en mode externe, réinitialisation console sans toucher au realm ni aux clients ni au compte partagé, CLI `console-password`, backend sans journalisation, carte et JS. Fixtures v2.62 et helper v46 ajustées.
+
+**Vérifié**
+- `tests/test_keycloak.py` complet, tests ciblés canaux/interface et sauvegarde, `py_compile`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`, ruff, `git diff --check` ; à confirmer après exécution.
+
+**Limites**
+- La réinitialisation du mot de passe de la console via l'API Admin et l'affichage/copie dans le GUI n'ont pas été exécutés contre un vrai conteneur Keycloak ni cliqués dans le GUI réel ; seuls la connexion `kcadmin`/`admin` en lecture seule sur `servlefchr` et les tests simulés ont tourné. Après fusion, Steven doit relancer le GUI bêta (helper v46), ouvrir la carte Keycloak, cliquer sur « Afficher le mot de passe de la console » ou « Copier », puis ouvrir `http://192.168.1.65:8080` et se connecter avec `kcadmin`.
+
+## 2026-12-20 — Console Keycloak accessible sans DNS public (interface 2.61)
+
+**Objectif** : après l'installation de Keycloak sur `servlefchr`, la console affichée par le GUI (`http://192.168.1.65:8080`) redirigeait vers `https://keycloak.mawheart.fr`, introuvable car les DNS `*.mawheart.fr` étaient retirés. Le domaine réglé (`FABSUITE_DOMAINE=mawheart.fr`) fixait `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr`, donc `KC_HOSTNAME` global dans le compose Keycloak : la console et la connexion admin suivaient ce nom public, sans DNS ni reverse proxy.
+
+**Trouvé**
+- Lecture seule de `servlefchr` : `~/fabsuite-installer/fabsuite-ubuntu.env` contient `FABSUITE_DOMAINE='mawheart.fr'`, `KEYCLOAK_PORT=8080` et `KEYCLOAK_HOSTNAME=https://keycloak.mawheart.fr` ; `~/fablab-suite/keycloak/docker-compose.keycloak.yml` contient encore `KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-}` ; `curl http://127.0.0.1:8080/` répond `302 Location: https://keycloak.mawheart.fr/admin/` et la découverte OIDC du realm `fabsuite` annonce l'issuer `https://keycloak.mawheart.fr/realms/fabsuite`. Aucune modification n'a été faite sur le serveur.
+- Avec Keycloak 26.0, `KC_HOSTNAME` global fixe aussi la découverte OIDC et la connexion de la console (le realm `master` utilise l'URL frontend). `KC_HOSTNAME_ADMIN` seul ne suffit donc pas : la page de connexion admin utilise encore l'URL frontend publique.
+
+**Fait**
+- `fabsuite_keycloak.py` et `keycloak/docker-compose.keycloak.yml` (ainsi que le compose racine) : suppression du `KC_HOSTNAME` global. Keycloak reste en `start-dev --hostname-strict=false` et résout la console et la connexion admin sur l'adresse demandée par le navigateur (IP LAN ou nom local), sans DNS public. Nouvelle vérification `compose_keycloak_a_jour` : un compose qui contient encore `KC_HOSTNAME:` est jugé obsolète et reposé avant toute action.
+- Le realm `fabsuite` reçoit désormais `attributes.frontendUrl=https://keycloak.<domaine>` via l'API Admin quand `FABSUITE_DOMAINE` est réglé (et l'attribut est retiré sans domaine). L'issuer `https://keycloak.mawheart.fr/realms/fabsuite` et les URL de retour HTTPS `https://<app>.<domaine>/oidc/callback` sont conservés ; les URL locales restent aussi enregistrées. `KEYCLOAK_HOSTNAME` reste dans l'environnement comme base publique du realm, mais n'est plus imposé à tout Keycloak.
+- État et GUI : `etat()` renvoie `hostname_public`, `issuer`, `console_note` et `config_a_reappliquer` (vrai si le compose ou le conteneur Keycloak lui-même porte encore un `KC_HOSTNAME` non vide). La carte affiche une note claire dans les deux cas (domaine réglé : console locale, émetteur OIDC et URL de retour conservés ; sans domaine : adresse locale) et demande de cliquer sur « Réparer » si l'ancien compose est encore en place. Le bouton « Réparer » réapplique le compose, recrée le conteneur (`up -d`), réécrit l'environnement et met à jour le realm sans changer les mots de passe. `keycloak_state()` continue d'afficher l'adresse locale `http://<hôte>:<port>` de la connexion GUI.
+- Tests `tests/test_keycloak.py` : compose sans `KC_HOSTNAME` global, compose obsolète reposé, `frontendUrl` avec domaine, absence de `frontendUrl` sans domaine, retrait de `frontendUrl` sur un realm existant, issuer et URL de retour HTTPS conservés, réparation d'une installation cassée, détection d'un ancien `KC_HOSTNAME` dans le conteneur, note et champs d'état, note affichée par le JS, backend. Interface `web/index.html` : v2.60 → v2.61 (20/12/2026), schéma du cache inchangé (62), helper inchangé (v45).
+
+**Vérifié**
+- `tests/test_keycloak.py` : 57 tests OK ; `py_compile`, `node --check web/js/app.js`, `bash -n fabsuite-ubuntu.sh`, ruff. Aucun test réel contre un conteneur Keycloak 26.0 ni aucune modification du serveur `servlefchr`.
+
+**Limites**
+- Le comportement réel de Keycloak 26.0 avec `attributes.frontendUrl` et sans `KC_HOSTNAME` global n'a pas été exécuté ici (pas de machine Docker disponible) ; il s'appuie sur le code source Keycloak 26.0. Après fusion, Steven doit mettre à jour le GUI puis cliquer sur « Réparer » dans la carte Keycloak pour appliquer la correction sur `servlefchr`.
+
+## 2026-12-20 — Raccourci Bureau : lanceur sans BOM et erreur lisible (interface 2.60)
+
+**Objectif** : le clic sur le raccourci Bureau affichait une erreur rouge qui disparaissait aussitôt, juste après la fusion de la PR #448 (interface 2.59, cache 62, helper v45). Le lanceur venait d'ajouter `keycloak/docker-compose.keycloak.yml` dans les fichiers du cache ; l'hypothèse d'un chemin en sous-dossier était à vérifier.
+
+**Trouvé**
+- En reproduisant la commande exacte du raccourci (`[scriptblock]::Create((Invoke-RestMethod '.../beta/run_fabsuite_ssh.ps1')) -Branch beta -Update`) depuis ce poste Windows, l'erreur réelle est une erreur d'analyse PowerShell : `[string]$RepoOwner = ... L'expression d'affectation n'est pas valide`, lignes 2 à 4 du bloc `param`. Le fichier `run_fabsuite_ssh.ps1` sur `beta` commençait par un BOM UTF-8 (`EF BB BF`) ; `Invoke-RestMethod` le conserve dans la chaîne et `[scriptblock]::Create` ne reconnaît plus `param(`. Le même fichier sur `main` n'a pas de BOM.
+- Le téléchargement du fichier dans un sous-dossier du cache (`keycloak/docker-compose.keycloak.yml`), l'empreinte et le manifeste fonctionnent : une fois le script exécuté sans BOM, le cache passe en schéma 62, interface v2.59, 30 fichiers, et `keycloak/docker-compose.keycloak.yml` est bien présent. Le sous-dossier n'était pas la cause de l'erreur rouge.
+- La fenêtre du raccourci se ferme dès que le script échoue : le message rouge n'avait pas le temps d'être lu.
+
+**Fait**
+- `run_fabsuite_ssh.ps1` : BOM UTF-8 retiré (le fichier reste en ASCII pur ; `bêta` est construit avec `[char]0xEA` pour un affichage correct sous Windows PowerShell 5.1 sans BOM). Gestionnaire d'erreur `Show-ErreurLanceur` et `trap` : affiche `[ERREUR] <message>` en rouge puis attend « Appuie sur Entrée pour fermer » quand la sortie n'est pas redirigée ; les tests et appels automatiques ne sont jamais bloqués. Un code retour non nul de Python au lancement du GUI affiche le même message lisible avant de quitter avec ce code.
+- Tests `tests/test_launcher_cache_refresh.py` : fichier de sous-dossier effectivement téléchargé et déclaré dans le manifeste ; lancement fidèle du raccourci via `[scriptblock]::Create((Invoke-RestMethod ...))` ; message clair sans pause si le fichier du sous-dossier est absent ; code retour Python non nul (42) affiché par `[ERREUR]` sans pause en sortie redirigée ; contrôle que le lanceur n'a ni BOM ni caractère non ASCII. Exécutés ici sous Windows PowerShell 5.1 réel (11 tests OK) et sous `pwsh` en CI.
+- Interface `web/index.html` : v2.59 → v2.60 (20/12/2026). Schéma du cache inchangé (62), helper inchangé (v45), aucune des cinq applications modifiée, `main` non touchée.
+
+**Vérifié**
+- Reproduction de l'erreur exacte avant correction ; après correction, `run_fabsuite_ssh.ps1 -Branch beta -Update -RefreshOnly` remplit le cache réel en schéma 62 / v2.59 (puis v2.60 après fusion) avec le fichier `keycloak/docker-compose.keycloak.yml` ; tests sous Windows PowerShell 5.1 : `test_launcher_cache_refresh` 11 OK, `test_launcher_canal` + `test_launcher_cache_modules` 34 OK (1 ignoré), `test_simple_setup -k MiseEnRoute` 65 OK ; ruff et `py_compile`.
+
+**Limites**
+- La pause interactive n'a pas été vue dans une vraie fenêtre de raccourci : elle est testée par le code et par la sortie redirigée qui, elle, ne bloque pas. Le lancement réel du raccourci après fusion reste à confirmer par Steven.
+
+## 2026-12-20 — Keycloak s'installe depuis son propre compose (interface 2.59)
+
+**Objectif** : le clic « Installer » de la carte Keycloak échouait sur le serveur avec « no such service: keycloak-db ». La carte lançait `docker compose ... up keycloak keycloak-db` dans le dossier de la suite installée, dont le `docker-compose.yml` stable ne contient pas ces services (ajoutés seulement sur la bêta). Le module était bien copié, mais le fichier Docker de la cible ne connaissait pas ces services.
+
+**Fait**
+- Nouveau fichier `keycloak/docker-compose.keycloak.yml` : compose autonome de Keycloak et PostgreSQL (projet distinct `fabsuite-keycloak` pour ne jamais viser les conteneurs des cinq applications, services `keycloak` et `keycloak-db`, conteneurs `fabsuite-keycloak-db` et `fabsuite-keycloak`, réseau `fabsuite` externe, volumes `keycloak_db` et `keycloak_data` par défaut, surchargeables par `KEYCLOAK_DB_VOLUME`/`KEYCLOAK_DATA_VOLUME`). Ajouté à `$requiredFiles` de `run_fabsuite_ssh.ps1` (cache schéma 62) et constant `COMPOSE_KEYCLOAK_CONTENU` dans `fabsuite_keycloak.py`.
+- `fabsuite_keycloak.py` : utilise toujours son propre fichier `keycloak/docker-compose.keycloak.yml`, jamais le `docker-compose.yml` de la suite. Avant chaque commande Docker, `assurer_compose_keycloak` vérifie la présence des services `keycloak` et `keycloak-db` et repose le fichier s'il manque ou est incomplet (`compose_placed` et message clair dans le GUI). Erreur « no such service » traduite en phrase claire, code 1 conservé ; pose impossible ou réseau/Docker impossible code 2. Le réseau `fabsuite` est créé s'il manque pour toutes les commandes compose. Le projet `fabsuite-keycloak` n'utilise jamais `--remove-orphans`. Si d'anciens conteneurs Keycloak d'un autre projet compose existent, le module lit leurs volumes réels, les inscrit dans `keycloak/.env` (`KEYCLOAK_DB_VOLUME`, `KEYCLOAK_DATA_VOLUME`), retire les anciens conteneurs sans toucher aux volumes puis recrée sur ces volumes ; reprise au démarrage, à la réparation, à la mise à jour, à la sauvegarde, à la restauration et à l'arrêt.
+- `fabsuite_ssh_gui.py` : envoie `fabsuite_keycloak.py` et `keycloak/docker-compose.keycloak.yml` sur le serveur avec la même action ; interface v2.59 (20/12/2026), `CACHE_SCHEMA_LANCEUR=62`.
+- `fabsuite-ubuntu.sh` (v45) : le helper préfère le module `fabsuite_keycloak.py` envoyé par le GUI dans son dossier (`SCRIPT_DIR`), sinon la copie du dépôt installé. L'export de sauvegarde (`run_keycloak_backup_export`) transmet le même `--env-file` que `run_keycloak`, et le module fusionne `--env-file`, `keycloak/.env` et le `.env` de l'installation pour retrouver volumes et secrets.
+- Tests : `tests/test_keycloak.py` complété (cible stable sans services Keycloak, cible bêta avec, compose propre présent/incomplet/manquant, réseau créé, message clair sans « no such service » brut, code 1 et code 2, reprise d'anciens conteneurs sans toucher aux volumes, upload module + compose par le GUI, compose du dépôt identique à la constante, helper préfère le module envoyé). Schémas 62 et interface 2.59 mis à jour dans les tests du lanceur et de mise en route.
+- README racine, `docs/KEYCLOAK.md` et ce journal à jour. Aucune des cinq applications ne change de version ; pas de tag GUI.
+
+**Vérifié**
+- `test_keycloak` (45 tests), `test_launcher_canal` + `test_launcher_cache_modules` (34 tests, 1 ignoré), `test_simple_setup -k MiseEnRoute` (65 tests), ruff, `py_compile`, `node --check`.
+
+**Limites**
+- Aucun essai contre un vrai Docker ni contre le serveur : l'installation réelle sur la cible stable, la création des conteneurs sur les volumes `keycloak_db`/`keycloak_data`, la console et le mot de passe affiché une seule fois restent à confirmer par Steven.
+
+**Prochaine action** : Steven relance le GUI (interface v2.59), ouvre la carte « Connexion (Keycloak) » et clique « Installer ». Il garde le mot de passe `admin` affiché une seule fois, puis ouvre la console sur http://192.168.1.65:8080.
+
+## 2026-12-20 — Raccourci Bureau et cache du lanceur suivent le canal installé (interface 2.58)
+
+**Objectif** : le raccourci du Bureau de FabLab Suite a encore lancé un vieux GUI sans la carte Keycloak. Il pointait vers le script de `main`, et la version d'interface v2.57, identique sur les deux branches, laissait l'ancien cache gagner. Corriger la cause dans le dépôt, pas seulement sur le PC.
+
+**Fait**
+- `fabsuite_ssh_gui.py` : le raccourci créé lance le helper du canal installé (`beta` si la bêta est installée, `main` sinon), avec `-Branch beta` pour la bêta. Lecture du `.lnk` par Windows (`_lire_raccourci_windows`) et analyse pure (`analyser_raccourci_lanceur`) : mauvais canal, autre dossier, ancien script local, dossier de travail ancien ou absence de `-Update` sont détectés et expliqués.
+- Vérification au démarrage `launcher_channel_status` : raccourci du Bureau, cache local (`analyser_cache_lanceur`, schéma et fichiers de base contrôlés) et helper du serveur sont comparés au canal installé ; le helper attendu est celui du canal (cache sain ou dépôt du canal sur le serveur), pas celui du vieux GUI ouvert. Bandeau visible en mode simple et en mode avancé, avec boutons « Réparer le raccourci », « Réparer le cache » (`repair_launcher_cache`, sans terminal) et « Mettre à jour le helper » (`repair_launcher_helper`). Sans serveur ni réseau, la vérification reste locale et le GUI démarre.
+- `run_fabsuite_ssh.ps1` : manifeste du cache avec canal, version et empreinte SHA-256 de `web/index.html` ; comparaison version et empreinte avec le bon canal à chaque lancement (`-Update` ou cache daté) ; rafraîchissement si elles diffèrent ; mode `-RefreshOnly` pour la réparation sans terminal ; `-RawBase` pour les tests locaux. Le choix local/cache compare d'abord le canal : un même numéro sur `main` et `beta` ne masque plus l'autre canal.
+- Interface `web/` : version affichée avec le canal (`Interface 2.58 utilisée · bêta`), badge latéral, bandeau de vérification dans les deux modes, bouton « Réparer le raccourci » quand le raccourci existe mais ne suit pas le canal.
+- Tests : `tests/test_launcher_canal.py` (22 tests : analyse et création du raccourci, vieux dossier, réparation du cache et du helper, vérification sans serveur), `tests/test_launcher_cache_refresh.py` (serveur HTTP local sous pwsh : premier téléchargement, cache à jour, même version avec empreinte différente, nouvelle version, bascule de canal, hors-ligne), tests JS de mise en route complétés, comparaison inter-canaux du lanceur ajoutée à `tests/test_launcher_gui_version.py`, tests de version et schéma mis à jour (61, v2.58).
+- Version interface `v2.57 → v2.58` (20/12/2026) ; cache du lanceur `60 → 61`. Aucune des cinq applications ne change de version. Pas de tag GUI (pas de `release-notes.json` pour le lanceur). README racine et ce journal à jour.
+
+**Vérifié**
+- `test_launcher_canal` (19 tests), `test_simple_setup` (-k MiseEnRoute, 65 tests), tests JS de mise en route et de persistance, ruff et compilation Python/JS.
+- Exécution réelle de `run_fabsuite_ssh.ps1` sous Windows PowerShell 5.1 contre un serveur HTTP local : téléchargement initial, cache à jour, même version avec empreinte différente, nouvelle version, bascule main → bêta, vérification distante impossible avec cache conservé, choix de la copie locale bêta devant un cache stable au même numéro.
+
+**Limites**
+- Pas de validation sur un vrai poste Windows avec le raccourci du Bureau recréé ni avec la fenêtre Eel ouverte : la lecture COM du `.lnk` et les boutons de réparation passent par des doubles et la CI Linux. Steven doit vérifier son raccourci sur son PC.
+- Les tests pwsh du rafraîchissement (`test_launcher_cache_refresh`) sont ignorés sur un poste sans `pwsh` ; la CI Linux les exécute.
+
+**Prochaine action** : Steven relance le GUI, vérifie que le raccourci du Bureau lance la bêta (bandeau vert ou aucune alerte) et que la carte « Connexion (Keycloak) » apparaît en mode avancé.
+
+## 2026-12-20 — L'Annuaire : accès, types, année automatique et gabarit CSV (FabHome 1.47.0)
+
+**Objectif** : retours de Steven sur l'Annuaire de la bêta FabHome 1.46.0 : carte d'accès visible admin, types Responsable et Préparateur, année scolaire automatique avec dates réglables et rappel de rentrée, gabarit CSV dynamique.
+
+**Fait**
+- Carte « Annuaire » sur l'accueil FabHome pour les admins, avec le même composant que les cartes d'apps (`_tool_card.html`) : icône, forme, accent et version FabHome ; lien interne, pas d'onglet d'app séparé. Rien pour les visiteurs.
+- Types par défaut : `responsable` (Responsable) et `preparateur` (Préparateur) ajoutés aux quatre existants. Migration idempotente dans `models.init_db` : seuls les codes manquants sont ajoutés, sans modifier les libellés renommés ni dupliquer un libellé déjà présent sous un autre code. Anciens noms CSV `parent` et `fabmanager` résolus vers `responsable` et `preparateur` seulement si aucun type ne porte déjà ce code ou ce libellé ; les fiches existantes gardent leur `type_code`.
+- Année scolaire (`/annuaire/annee`) : date de début récurrente réglable (1er septembre par défaut), date de fin calculée (veille de la date l'année suivante, 31 août par défaut). Le changement d'année est automatique à cette date, sans bouton « Passer à » ; corriger la date fonctionne dans les deux sens et conserve l'historique des classes. Aucune fiche n'est archivée automatiquement : un formulaire séparé permet de cocher et valider l'archivage. Rappel de rentrée discret et non bloquant sur les écrans de l'Annuaire, masquable pour l'année active et réaffiché à la nouvelle année. Schéma FabHome `2026122001`.
+- Import CSV : route `GET /annuaire/import/gabarit` et bouton « Télécharger le gabarit CSV ». Le gabarit suit les types configurés (en-tête complet, un exemple par type, y compris Responsable et Préparateur, classe seulement pour élève). Réimporté tel quel, il passe l'essai à blanc sans blocage. Anciens noms signalés sur l'écran d'import.
+- Tests : `FabHome/tests/test_annuaire.py` et `test_launcher.py` (carte admin) complétés.
+- Version FabHome `1.47.0`, notes, changelog et README à jour.
+
+**Vérifié**
+- Tests Annuaire + politique d'accès verts, tests lanceur verts, contrats racine 25 verts, ruff OK, CI de la PR à confirmer avant fusion.
+- Captures Playwright avant/après sur serveurs locaux temporaires.
+
+**Limites**
+- Les autres applications ne lisent toujours pas l'Annuaire ; `acces` ne donne aucun droit réel.
+- Vérification sur la bêta déployée `servlefchr:3101` à faire par Steven après reconstruction.
+
+---
+
+## 2026-12-19 — L'Annuaire dans FabHome (FabHome 1.46.0)
+
+**Objectif** : créer dans FabHome le répertoire de référence des humains de la FabLab Suite, avec import CSV sécurisé, types éditables, année scolaire et historique des classes, sans toucher aux autres applications.
+
+**Fait**
+- Tables `annuaire_types`, `annuaire_humains`, `annuaire_annees`, `annuaire_historique_classes`, `annuaire_meta` dans la base FabHome (schéma `2026121901`). Identifiants `h-0001`... jamais réutilisés ; aucun humain supprimé (archive seulement).
+- Module `FabHome/annuaire.py` : CRUD, types à code stable et libellé modifiable, année scolaire active, historique par année, import CSV (séparateur `;` ou `,`, essai à blanc sans écriture, rapport ligne par ligne, validation, conflits, départs en archive, blocages d'en-tête et de ligne, courriel vide/partagé accepté, nom en double signalé). Contrat de lecture `get_humains_for_apps()` et `GET /api/annuaire/humains`.
+- Écrans admin `/annuaire` (recherche et filtres type/classe/statut), fiche détail, ajout/modification, `/annuaire/types`, `/annuaire/annee`, `/annuaire/import`, style encre `#292d30` et accent `#75c4ed`. Note visible : `acces` ne donne encore aucun droit dans les autres apps.
+- Routes d'écriture mappées dans la politique d'accès existante FabHome ; lien « Annuaire » ajouté au mode édition du lanceur.
+- Tests `FabHome/tests/test_annuaire.py` (22 tests) ; version FabHome `1.46.0`, notes et changelog à jour. Aucune autre app modifiée.
+- Revue de code : correction du double comptage des avertissements de nom/courriel en double, ajout du bouton « Ajouter les types manquants » sur l'import (l'exemple CSV se débloque sans écrire de fiches), message des conflits non appliqués, isolation de `models.DB_PATH` dans les tests.
+
+**Vérifié**
+- `tests.test_annuaire` (22 tests) et `tests.test_access_policy` verts, dans les deux ordres. Contrats racine `contract_*.py` : 25 tests verts. Suite FabHome : 386 tests, 7 échecs liés à l'environnement local Windows (`psutil` absent, agent de mot de passe/socket, détection de port) hors fichiers modifiés.
+
+**Limites**
+- Rendu visuel contrôlé par captures sur serveur local temporaire ; non vérifié sur la bêta déployée tant que la PR n'est pas fusionnée et reconstruite.
+- Les autres apps ne lisent pas encore l'Annuaire ; `acces` reste déclaratif.
+
+**Prochaine action** : Steven ouvre `/annuaire` sur la bêta, ajoute les types `parent` et `partage` si besoin, puis teste l'import du CSV exemple en essai à blanc avant validation.
+
 ---
 
 ## 2026-12-18 — FabBoard : jeton CSRF autonome sur une page restée ouverte

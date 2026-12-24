@@ -1,13 +1,66 @@
-"""Routes API référentiels — CRUD types_activite, machines, materiaux, classes, referents, preparateurs."""
+"""Routes API référentiels — CRUD types_activite, machines, materiaux ; classes et personnes en consultation."""
 
 import sqlite3
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, url_for
 from fabsuite_core.auth import admin_required
+import correspondance_annuaire as corr_annuaire
+import models
+import referents_annuaire
 from models import get_db, init_db
 from stock_logic import CANONICAL_UNIT_NAMES, normalize_unit
 
 bp = Blueprint('api_reference', __name__)
+
+
+def _enrichir_rattachement(referents, preparateurs):
+    """Ajoute la pastille de rattachement et le nom Annuaire courant."""
+    indicateurs = corr_annuaire.indicateurs_rattachement(
+        {'referents': referents, 'preparateurs': preparateurs},
+        models.DATA_DIR,
+    )
+    noms_courants = corr_annuaire.noms_courants(models.DATA_DIR)
+    for type_local, items in (
+        ('referent', referents), ('preparateur', preparateurs),
+    ):
+        for personne in items:
+            cle = f"{type_local}:{personne.get('id')}"
+            ind = dict(indicateurs.get(cle) or corr_annuaire.indicateur_rattachement(
+                'non_rattache', '', fiche=None, fiche_connue=False,
+            ))
+            url_correspondance = url_for(
+                'correspondance_annuaire.page_correspondance', cle=cle,
+            )
+            # Les pastilles des réglages ouvrent toujours la correspondance,
+            # y compris pour une personne reliée.
+            ind['url'] = url_correspondance
+            ind['url_correspondance'] = url_correspondance
+            personne['rattachement'] = ind
+            aid = str(personne.get('annuaire_id') or ind.get('annuaire_id') or '').strip()
+            personne['nom_annuaire'] = noms_courants.get(aid, '') if aid else ''
+
+
+def _payload_reference(db):
+    # Rejoue le rapprochement des référents avec l'Annuaire quand il est
+    # joignable (no-op rapide si FabHome n'est pas configuré ou déjà synchronisé).
+    referents_annuaire.synchroniser_si_besoin(db=db)
+    preparateurs = rows_to_list(db.execute(
+        'SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom'
+    ).fetchall())
+    referents = rows_to_list(db.execute(
+        'SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom'
+    ).fetchall())
+    _enrichir_rattachement(referents, preparateurs)
+    return {
+        'preparateurs': preparateurs,
+        'types_activite': rows_to_list(db.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
+        'machines': rows_to_list(db.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
+        'materiaux': rows_to_list(db.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
+        'machine_type_activite': rows_to_list(db.execute('SELECT * FROM machine_type_activite').fetchall()),
+        'machine_type_materiau': rows_to_list(db.execute('SELECT * FROM machine_type_materiau').fetchall()),
+        'classes': rows_to_list(db.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
+        'referents': referents,
+    }
 
 
 def rows_to_list(rows):
@@ -45,16 +98,7 @@ def api_reference():
     db = get_db()
     try:
         try:
-            return jsonify({
-                'preparateurs':  rows_to_list(db.execute('SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom').fetchall()),
-                'types_activite':rows_to_list(db.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
-                'machines':      rows_to_list(db.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
-                'materiaux':     rows_to_list(db.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
-                'machine_type_activite': rows_to_list(db.execute('SELECT * FROM machine_type_activite').fetchall()),
-                'machine_type_materiau': rows_to_list(db.execute('SELECT * FROM machine_type_materiau').fetchall()),
-                'classes':       rows_to_list(db.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
-                'referents':     rows_to_list(db.execute('SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom').fetchall()),
-            })
+            return jsonify(_payload_reference(db))
         except sqlite3.OperationalError as e:
             # Auto-répare les cas "no such table" observés après certaines réinitialisations.
             if 'no such table' not in str(e).lower():
@@ -63,16 +107,7 @@ def api_reference():
             init_db()
             db2 = get_db()
             try:
-                return jsonify({
-                    'preparateurs':  rows_to_list(db2.execute('SELECT * FROM preparateurs WHERE actif=1 ORDER BY nom').fetchall()),
-                    'types_activite':rows_to_list(db2.execute('SELECT * FROM types_activite WHERE actif=1 ORDER BY id').fetchall()),
-                    'machines':      rows_to_list(db2.execute('SELECT * FROM machines WHERE actif=1 ORDER BY type_activite_id, nom').fetchall()),
-                    'materiaux':     rows_to_list(db2.execute('SELECT * FROM materiaux WHERE actif=1 ORDER BY nom').fetchall()),
-                    'machine_type_activite': rows_to_list(db2.execute('SELECT * FROM machine_type_activite').fetchall()),
-                    'machine_type_materiau': rows_to_list(db2.execute('SELECT * FROM machine_type_materiau').fetchall()),
-                    'classes':       rows_to_list(db2.execute('SELECT * FROM classes WHERE actif=1 ORDER BY nom').fetchall()),
-                    'referents':     rows_to_list(db2.execute('SELECT * FROM referents WHERE actif=1 ORDER BY categorie, nom').fetchall()),
-                })
+                return jsonify(_payload_reference(db2))
             finally:
                 db2.close()
     finally:
@@ -353,147 +388,44 @@ def api_update_matrix_cell():
         db.close()
 
 
-# ── Classes ──
+# ── Classes : lecture seule ──
+# Les classes viennent de l'Annuaire FabHome pour les nouvelles saisies.
+# Les tables et les liens historiques (consommations.classe_id) restent en
+# place ; aucune création, modification ni suppression locale n'est acceptée.
+
+_ERREUR_CLASSES_LECTURE_SEULE = (
+    "Les classes sont en lecture seule : elles viennent de l'Annuaire "
+    "FabHome et l'historique des consommations reste conservé."
+)
+
+
+def _refus_classe_lecture_seule():
+    return jsonify({
+        'success': False,
+        'error': _ERREUR_CLASSES_LECTURE_SEULE,
+    }), 403
+
 
 @bp.route('/api/classes', methods=['POST'])
 @admin_required
 def api_add_classe():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cur = db.execute('INSERT OR IGNORE INTO classes (nom,image_path) VALUES (?,?)', (nom, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM classes WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 @bp.route('/api/classes/<int:id>', methods=['DELETE'])
 @admin_required
 def api_delete_classe(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE classes SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 @bp.route('/api/classes/<int:id>', methods=['PUT'])
 @admin_required
 def api_update_classe(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE classes SET nom=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+    return _refus_classe_lecture_seule()
 
 
-# ── Référents ──
-
-@bp.route('/api/referents', methods=['POST'])
-@admin_required
-def api_add_referent():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cat = data.get('categorie','Professeur').strip() or 'Professeur'
-        cur = db.execute('INSERT OR IGNORE INTO referents (nom,categorie,image_path) VALUES (?,?,?)',
-                         (nom, cat, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM referents WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/referents/<int:id>', methods=['PUT'])
-@admin_required
-def api_update_referent(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE referents SET nom=?,categorie=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('categorie','Professeur'), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/referents/<int:id>', methods=['DELETE'])
-@admin_required
-def api_delete_referent(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE referents SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-
-# ── Préparateurs ──
-
-@bp.route('/api/preparateurs', methods=['POST'])
-@admin_required
-def api_add_preparateur():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cur = db.execute('INSERT OR IGNORE INTO preparateurs (nom,image_path) VALUES (?,?)', (nom, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM preparateurs WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/preparateurs/<int:id>', methods=['DELETE'])
-@admin_required
-def api_delete_preparateur(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE preparateurs SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/preparateurs/<int:id>', methods=['PUT'])
-@admin_required
-def api_update_preparateur(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE preparateurs SET nom=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+# ── Référents et préparateurs : consultation seule ──
+# Les personnes s'ajoutent dans l'Annuaire FabHome. FabTrack n'expose plus
+# de route d'ajout, de modification ni de suppression locale ; les données
+# existantes et leur historique restent en place.
 
 
 # ── Vérification dépendances avant suppression ──
@@ -503,8 +435,6 @@ ENTITY_FK_MAP = {
     'types_activite': 'type_activite_id',
     'materiaux': 'materiau_id',
     'classes': 'classe_id',
-    'referents': 'referent_id',
-    'preparateurs': 'preparateur_id',
 }
 
 @bp.route('/api/<entity>/<int:id>/usage-count')
@@ -524,6 +454,8 @@ def api_usage_count(entity, id):
 @admin_required
 def api_replace_and_delete(entity, id):
     """Remplace toutes les références puis désactive l'élément."""
+    if entity == 'classes':
+        return _refus_classe_lecture_seule()
     col = ENTITY_FK_MAP.get(entity)
     if not col:
         return jsonify({'success': False, 'error': 'Entité inconnue'}), 400
@@ -532,9 +464,9 @@ def api_replace_and_delete(entity, id):
     db = get_db()
     try:
         nom_col_map = {
-            'preparateur_id': 'nom_preparateur', 'type_activite_id': 'nom_type_activite',
+            'type_activite_id': 'nom_type_activite',
             'machine_id': 'nom_machine', 'classe_id': 'nom_classe',
-            'referent_id': 'nom_referent', 'materiau_id': 'nom_materiau',
+            'materiau_id': 'nom_materiau',
         }
         nom_col = nom_col_map.get(col)
         if replacement_id:
@@ -562,7 +494,9 @@ def api_replace_and_delete(entity, id):
 @admin_required
 def api_mass_delete(entity):
     """Supprime (désactive) plusieurs éléments à la fois."""
-    allowed = {'machines','materiaux','classes','referents','preparateurs','types_activite'}
+    if entity == 'classes':
+        return _refus_classe_lecture_seule()
+    allowed = {'machines','materiaux','types_activite'}
     if entity not in allowed:
         return jsonify({'success':False,'error':'Entité inconnue'}), 400
 

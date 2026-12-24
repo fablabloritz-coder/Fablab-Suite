@@ -224,7 +224,27 @@ async function loadParametres() {
         const params = await apiCall('/api/parametres');
         document.getElementById('param-fablab-name').value = params.fablab_name || "Loritz'Lab";
         document.getElementById('param-refresh').value = params.refresh_interval || 30;
-        document.getElementById('param-theme').value = params.theme || 'light';
+        // Mode et style globaux du tableau de bord vivent dans /api/theme.
+        let theme = { mode: params.theme || 'light', style: 'pundus' };
+        try {
+            const reponseTheme = await apiCall('/api/theme');
+            if (reponseTheme && reponseTheme.data) theme = { ...theme, ...reponseTheme.data };
+        } catch (e) { /* valeurs par défaut */ }
+        document.getElementById('param-theme').value = theme.mode === 'light' ? 'light' : 'dark';
+        const styleSelect = document.getElementById('param-style');
+        if (styleSelect) styleSelect.value = theme.style === 'classique' ? 'classique' : 'pundus';
+
+        // Animations Pundus : transition des diapos et mode réduit.
+        const transitionSelect = document.getElementById('param-transition-slides');
+        if (transitionSelect) {
+            const choix = ['fondu', 'glisse', 'papier', 'aucune'];
+            const valeur = String(params.transition_slides || 'fondu').toLowerCase();
+            transitionSelect.value = choix.includes(valeur) ? valeur : 'fondu';
+        }
+        const animationsReduitesEl = document.getElementById('param-animations-reduites');
+        if (animationsReduitesEl) {
+            animationsReduitesEl.checked = String(params.animations_reduites || '0') === '1';
+        }
 
         const policeValue = params.police_dashboard || params.font_family || 'inter';
         const policeSelect = document.getElementById('param-police');
@@ -405,6 +425,9 @@ async function saveParametres() {
         fablab_name: document.getElementById('param-fablab-name').value.trim(),
         refresh_interval: document.getElementById('param-refresh').value,
         theme: document.getElementById('param-theme').value,
+        transition_slides: document.getElementById('param-transition-slides')?.value || 'fondu',
+        animations_reduites: document.getElementById('param-animations-reduites')?.checked ? '1' : '0',
+        style: (document.getElementById('param-style')?.value === 'classique') ? 'classique' : 'pundus',
         police_dashboard: (document.getElementById('param-police')?.value
             || document.getElementById('param-font-family')?.value
             || 'inter'),
@@ -450,9 +473,21 @@ async function saveParametres() {
                 method: 'PUT',
                 body: JSON.stringify({ valeur: params.refresh_interval }),
             }),
+            apiCall('/api/theme', {
+                method: 'PUT',
+                body: JSON.stringify({ mode: params.theme, style: params.style }),
+            }),
             apiCall('/api/parametres/theme', {
                 method: 'PUT',
                 body: JSON.stringify({ valeur: params.theme }),
+            }),
+            apiCall('/api/parametres/transition_slides', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.transition_slides }),
+            }),
+            apiCall('/api/parametres/animations_reduites', {
+                method: 'PUT',
+                body: JSON.stringify({ valeur: params.animations_reduites }),
             }),
             apiCall('/api/parametres/police_dashboard', {
                 method: 'PUT',
@@ -550,6 +585,9 @@ async function saveParametres() {
         ]);
 
         applyFontFamily(params.police_dashboard);
+        if (typeof applyTheme === 'function') {
+            applyTheme(params.theme === 'light' ? 'light' : 'dark');
+        }
         showToast('Paramètres enregistrés', 'success');
     } catch (error) {
         showToast(`Erreur sauvegarde: ${error.message}`, 'error');
@@ -754,7 +792,7 @@ async function loadSourceTypes() {
         const host = window.location.hostname || 'localhost';
         const fabtrackDefaultUrl = `http://${host}:5555`;
         sourceTypes = [
-            { code: 'fabtrack', label: 'Fabtrack', description: 'Statistiques et consommations Fabtrack', default_url: fabtrackDefaultUrl },
+            { code: 'fabtrack', label: 'FabTrack', description: 'Statistiques et consommations FabTrack', default_url: fabtrackDefaultUrl },
             { code: 'repetier', label: 'Repetier Server', description: 'Etat des imprimantes 3D', default_url: 'http://localhost:3344' },
             { code: 'prusalink', label: 'PrusaLink', description: 'Imprimantes Prusa', default_url: 'http://localhost:8080' },
             { code: 'openweathermap', label: 'OpenWeatherMap', description: 'Données météo', default_url: 'https://api.openweathermap.org' },

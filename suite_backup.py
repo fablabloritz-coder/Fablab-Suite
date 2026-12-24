@@ -713,9 +713,14 @@ def _sha256(path: Path) -> str:
 
 
 def _integrite_sqlite(path: Path) -> str:
-    """`PRAGMA integrity_check` sur une copie : 'ok' ou le detail de l'erreur."""
+    """`PRAGMA integrity_check` sur une copie autonome, sans creer de sidecar.
+
+    La copie controlee est un fichier isole (archive, staging ou copie
+    `backup`) : `immutable=1` empeche SQLite de creer un `-shm` ou un `-wal`
+    autour de lui, y compris si l'en-tete indique encore le mode WAL.
+    """
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
         try:
             lignes = conn.execute("PRAGMA integrity_check").fetchall()
         finally:
@@ -861,12 +866,63 @@ def _supprimer_compagnons_sqlite(destination: Path) -> None:
             pass
 
 
-def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
-    """Copie une base avec son WAL, sans copier les fichiers -wal/-shm."""
-    uri = source.resolve().as_uri() + "?mode=ro"
-    src = sqlite3.connect(uri, uri=True, timeout=30)
-    dst = sqlite3.connect(str(destination))
+def _etat_compagnons_sqlite(base: Path) -> dict[str, bool]:
+    """Presence des compagnons SQLite avant une ouverture."""
+    return {
+        suffixe: base.with_name(base.name + suffixe).exists()
+        for suffixe in ("-wal", "-shm", "-journal")
+    }
+
+
+def _nettoyer_compagnons_crees(base: Path, avant: dict[str, bool]) -> None:
+    """Retire les sidecars crees par notre lecture, sans toucher a l'existant.
+
+    Une ouverture `mode=ro` d'une base en mode WAL cree un `-shm` (32768 o)
+    et un `-wal` vide si le dossier est inscriptible. Cote hote, ces fichiers
+    appartiennent a l'operateur (1000:1000) et bloquent ensuite toutes les
+    ecritures du conteneur `app` (100:101). On ne supprime que les fichiers
+    qui n'existaient pas avant notre ouverture, et seulement s'ils nous
+    appartiennent et que le WAL ne contient aucune page.
+    """
+    wal = base.with_name(base.name + "-wal")
+    cree_wal = not avant.get("-wal") and wal.exists()
+    wal_non_vide = cree_wal and wal.stat().st_size > 0
     try:
+        uid = os.geteuid()
+    except AttributeError:
+        uid = None
+    for suffixe in ("-wal", "-shm", "-journal"):
+        if avant.get(suffixe):
+            continue
+        chemin = base.with_name(base.name + suffixe)
+        if not chemin.exists():
+            continue
+        if suffixe == "-wal" and wal_non_vide:
+            # Ne jamais effacer des pages ecrites par un autre processus.
+            continue
+        if suffixe == "-shm" and wal_non_vide:
+            continue
+        if uid is not None:
+            try:
+                if chemin.stat().st_uid != uid:
+                    continue
+            except OSError:
+                continue
+        try:
+            chemin.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
+    """Copie une base avec son WAL, sans copier ni laisser de -wal/-shm."""
+    avant = _etat_compagnons_sqlite(source)
+    uri = source.resolve().as_uri() + "?mode=ro"
+    src = None
+    dst = None
+    try:
+        src = sqlite3.connect(uri, uri=True, timeout=30)
+        dst = sqlite3.connect(str(destination))
         src.backup(dst)
         # Rendre la copie autonome : le WAL eventuel est checkpointed dans le
         # fichier principal, puis les compagnons sont retires.
@@ -879,9 +935,12 @@ def _copie_sqlite_coherente(source: Path, destination: Path) -> None:
                 f"copie SQLite invalide ({destination}) : {integrite!r}"
             )
     finally:
-        dst.close()
-        src.close()
+        if dst is not None:
+            dst.close()
+        if src is not None:
+            src.close()
         _supprimer_compagnons_sqlite(destination)
+        _nettoyer_compagnons_crees(source, avant)
 
 
 def _chemin_sqlite_conteneur(source: Source, relative: Path | None = None) -> str | None:

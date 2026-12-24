@@ -6,7 +6,7 @@ Upload images/vidéos, listing, suppression
 from flask import Blueprint, request, jsonify
 from werkzeug.utils import secure_filename
 
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 import os
 import secrets
 
@@ -75,6 +75,7 @@ def upload_video():
 
 
 @bp.route('/api/medias')
+@admin_required
 def list_medias():
     """Liste tous les fichiers uploadés (images et vidéos)."""
     medias = []

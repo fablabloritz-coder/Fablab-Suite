@@ -20,8 +20,10 @@ for _chemin in (_APP_DIR, _ROOT):
 
 os.environ['TESTING'] = '1'
 
+import annuaire_personnes  # noqa: E402
 import comptoir_admin  # noqa: E402
 import comptoir_personnes  # noqa: E402
+import correspondance_annuaire as corr  # noqa: E402
 import database  # noqa: E402
 from fabsuite_core import poste as poste_module  # noqa: E402
 
@@ -36,6 +38,20 @@ class PretComptoirTests(unittest.TestCase):
         database.DATA_DIR = cls._tmpdir
         database.DATABASE_PATH = os.path.join(cls._tmpdir, 'test.db')
         database.init_db()
+        annuaire_personnes.reinitialiser_cache()
+        cls.humains = [
+            {
+                'id': 'h-9001', 'nom': 'Dupont', 'prenom': 'Élodie',
+                'type_code': 'personnel', 'type_libelle': 'Personnel',
+                'profil_code': 'administrateur', 'classe': '',
+                'statut': 'actif',
+            },
+        ]
+        corr.ecrire_snapshot(
+            corr.chemin_snapshot(database.DATA_DIR),
+            corr.normaliser_fiches(cls.humains)[0],
+            source='test',
+        )
 
         cls.comptoir = os.path.join(cls._tmpdir, 'comptoir')
 
@@ -85,8 +101,10 @@ class PretComptoirTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session.clear()
 
+        annuaire_personnes.reinitialiser_cache()
         conn = database.get_db()
         try:
+            conn.execute('DELETE FROM poste_personnes_recentes')
             conn.execute('DELETE FROM reservations')
             conn.execute('DELETE FROM pret_materiels')
             conn.execute('DELETE FROM prets')
@@ -103,8 +121,10 @@ class PretComptoirTests(unittest.TestCase):
             query_string={'poste': self.poste['id'], 'code': self.poste['secret']},
         )
 
-    def _declarer(self, nom):
-        return self.client.post(poste_module.CHEMIN_PERSONNE, data={'nom': nom})
+    def _declarer(self, fiche_id='h-9001'):
+        return self.client.post(
+            '/comptoir/je-suis', data={'fiche_id': fiche_id, 'next': '/'}
+        )
 
     def _inserer_pret(self, jours=7):
         conn = database.get_db()
@@ -155,7 +175,7 @@ class PretComptoirTests(unittest.TestCase):
     def test_un_poste_declare_ne_modifie_pas_un_pret(self):
         """Même déclaré, un poste ne touche pas à la modification d'un prêt."""
         self._activer()
-        self._declarer('Élodie Dupont')
+        self._declarer()
         pret_id = self._inserer_pret(jours=7)
 
         reponse = self._modifier(pret_id, jours='9')
@@ -169,16 +189,43 @@ class PretComptoirTests(unittest.TestCase):
         self.assertIn('/admin/login', reponse.headers['Location'])
         self.assertEqual(self._pret(pret_id)['duree_pret_jours'], 7)
 
+    def test_creation_trace_le_poste_et_la_personne_declaree(self):
+        self._activer()
+        self._declarer()
+        reponse = self.client.post(
+            '/nouveau-pret',
+            data={
+                'personne_id': str(self.personne_id),
+                'linked_items_description[]': 'Informatique (CPT-A)',
+                'linked_items_materiel_id[]': str(self.materiel_id),
+                'duree_type': 'jours',
+                'duree_jours': '7',
+            },
+        )
+        self.assertIn(reponse.status_code, (200, 302), reponse.get_data(as_text=True))
+        conn = database.get_db()
+        try:
+            pret = conn.execute(
+                'SELECT * FROM prets ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(pret)
+        self.assertEqual(pret['modifie_par_cle'], 'fiche:h-9001')
+        self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
+        self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
+        self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
+
     def test_retour_trace_cle_nom_et_poste(self):
         self._activer()
-        self._declarer('Élodie Dupont')
+        self._declarer()
         pret_id = self._inserer_pret()
 
         reponse = self.client.post(f'/retour/{pret_id}', data={})
         self.assertEqual(reponse.status_code, 302)
         pret = self._pret(pret_id)
         self.assertEqual(pret['retour_confirme'], 1)
-        self.assertEqual(pret['modifie_par_cle'], 'elodie dupont')
+        self.assertEqual(pret['modifie_par_cle'], 'fiche:h-9001')
         self.assertEqual(pret['modifie_par_nom'], 'Élodie Dupont')
         self.assertEqual(pret['modifie_sur_poste_id'], self.poste['id'])
         self.assertEqual(pret['modifie_sur_poste_nom'], 'Comptoir prêts')
@@ -217,28 +264,27 @@ class PretComptoirTests(unittest.TestCase):
         self.assertNotIn('/admin/login', reponse.headers['Location'])
         self.assertIsNotNone(self._pret(pret_id)['date_retour_prevue'])
 
-    def test_la_cle_reste_apres_changement_de_nom_affiche(self):
+    def test_la_cle_reste_apres_nouveau_choix_de_la_meme_fiche(self):
         self._activer()
-        self._declarer('Élodie Dupont')
+        self._declarer()
         premier = self._inserer_pret(jours=7)
         self.client.post(f'/retour/{premier}', data={})
 
-        # Même personne, nom tapé autrement : même clé, nom affiché différent.
-        self._declarer('Elodie  DUPONT')
+        # Même fiche de l'Annuaire : même clé stable, nom figé identique.
+        self._declarer()
         second = self._inserer_pret(jours=5)
         self.client.post(f'/retour/{second}', data={})
 
-        self.assertEqual(self._pret(premier)['modifie_par_cle'], 'elodie dupont')
-        self.assertEqual(self._pret(second)['modifie_par_cle'], 'elodie dupont')
-        # Les traces ne sont pas réécrites : le premier nom reste figé.
+        self.assertEqual(self._pret(premier)['modifie_par_cle'], 'fiche:h-9001')
+        self.assertEqual(self._pret(second)['modifie_par_cle'], 'fiche:h-9001')
         self.assertEqual(self._pret(premier)['modifie_par_nom'], 'Élodie Dupont')
-        self.assertEqual(self._pret(second)['modifie_par_nom'], 'Elodie  DUPONT')
+        self.assertEqual(self._pret(second)['modifie_par_nom'], 'Élodie Dupont')
 
     # ── Jamais de session admin ──────────────────────────────
 
     def test_le_poste_n_ouvre_pas_de_session_admin(self):
         self._activer()
-        self._declarer('Élodie Dupont')
+        self._declarer()
         pret_id = self._inserer_pret()
 
         reponse = self._modifier(pret_id, jours='9')
@@ -249,8 +295,8 @@ class PretComptoirTests(unittest.TestCase):
         self.assertEqual(self.client.get('/admin').status_code, 302)
 
 
-class SuggestionsTests(unittest.TestCase):
-    """Les noms déjà tapés sont proposés, sans doublon de clé stable."""
+class FichierNomsLibresNeutraliseTests(unittest.TestCase):
+    """Le fichier local de noms libres reste en place, jamais lu ni modifié."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -258,25 +304,22 @@ class SuggestionsTests(unittest.TestCase):
         self._orig = database.DATA_DIR
         database.DATA_DIR = self._tmp.name
         self.addCleanup(setattr, database, 'DATA_DIR', self._orig)
+        self.fichier = os.path.join(self._tmp.name, comptoir_personnes.FICHIER)
 
-    def test_enregistrement_et_dedoublonnage(self):
-        comptoir_personnes.enregistrer('Élodie Dupont')
-        comptoir_personnes.enregistrer('Elodie  DUPONT')
-        noms = comptoir_personnes.lister()
-        self.assertEqual(len(noms), 1)
-        self.assertEqual(noms[0]['cle'], 'elodie dupont')
-        self.assertEqual(noms[0]['nom'], 'Elodie  DUPONT')
-
-    def test_nom_vide_ignore(self):
-        comptoir_personnes.enregistrer('   ')
-        self.assertEqual(comptoir_personnes.lister(), [])
-
-    def test_fichier_corrompu_ne_leve_pas(self):
-        with open(os.path.join(self._tmp.name, comptoir_personnes.FICHIER), 'w', encoding='utf-8') as f:
-            f.write('{pas du json')
+    def test_fichier_existant_non_lu_et_inchange(self):
+        contenu = '[{"cle": "elodie dupont", "nom": "Élodie Dupont"}]\n'
+        with open(self.fichier, 'w', encoding='utf-8') as fichier:
+            fichier.write(contenu)
         self.assertEqual(comptoir_personnes.lister(), [])
         comptoir_personnes.enregistrer('Alice')
-        self.assertEqual(len(comptoir_personnes.lister()), 1)
+        self.assertEqual(comptoir_personnes.lister(), [])
+        with open(self.fichier, encoding='utf-8') as fichier:
+            self.assertEqual(fichier.read(), contenu)
+
+    def test_enregistrer_ne_cree_plus_de_fichier(self):
+        comptoir_personnes.enregistrer('Alice')
+        self.assertEqual(comptoir_personnes.lister(), [])
+        self.assertFalse(os.path.exists(self.fichier))
 
 
 if __name__ == '__main__':

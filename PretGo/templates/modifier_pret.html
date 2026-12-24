@@ -23,6 +23,7 @@
     <div class="card-body p-4">
         <form method="POST" action="{{ url_for('prets.modifier_pret', pret_id=pret.id) }}" id="formModifierPret">
             <input type="hidden" id="personne_id" name="personne_id" value="{{ pret.personne_id }}">
+            <input type="hidden" id="emprunteur_fiche_id" name="emprunteur_fiche_id" value="{{ selected_fiche_id }}">
 
             <!-- Étape 1 : Sélection de la personne -->
             <div class="mb-4">
@@ -41,6 +42,19 @@
                     </div>
                     <div id="autocomplete-results" class="autocomplete-results" style="display:none"></div>
                 </div>
+                {% if annuaire_ajouter_url %}
+                <div class="form-text">
+                    La personne n'est pas dans la liste ?
+                    <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire FabHome</a>.
+                </div>
+                {% endif %}
+                {% if regle_emprunteur.texte_libre %}
+                <div class="mt-2">
+                    <label class="form-label small text-muted" for="emprunteur_libre">Saisie libre autorisée par la règle</label>
+                    <input type="text" id="emprunteur_libre" name="emprunteur_libre" class="form-control"
+                           placeholder="Nom de l'emprunteur">
+                </div>
+                {% endif %}
                 <div id="personne-selected" class="mt-2">
                     <div class="alert alert-success py-2 mb-0 d-flex align-items-center">
                         <i class="bi bi-check-circle-fill me-2"></i>
@@ -379,6 +393,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+window.REGLE_EMPRUNTEUR = {{ regle_emprunteur|tojson }};
+window.ANNUAIRE_AJOUTER_URL = {{ annuaire_ajouter_url|tojson }};
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>

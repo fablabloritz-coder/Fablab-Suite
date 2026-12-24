@@ -51,7 +51,7 @@ class SoftwareCoverageTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password="coverage-admin-password")
 
     def _add_logiciel(self, name):
         with app.app_context():
@@ -295,7 +295,9 @@ class SoftwareCoverageTests(unittest.TestCase):
         dashboard = self.client.get("/admin/").get_data(as_text=True)
         masters_page = self.client.get("/admin/masters").get_data(as_text=True)
         catalogue = self.client.get("/admin/logiciels").get_data(as_text=True)
-        portail = self.client.get("/prof/coverage-token").get_data(as_text=True)
+        self.assertEqual(
+            self.client.get("/prof/coverage-token").status_code, 404
+        )
 
         # Dashboard : 2 logiciels actifs couverts sur 2.
         self.assertIn(
@@ -307,9 +309,6 @@ class SoftwareCoverageTests(unittest.TestCase):
         # Catalogue : Office sur 2 masters, Java sur 1.
         self.assertIn("2/2", catalogue)
         self.assertIn("1/2", catalogue)
-        # Portail : memes comptes, sans le master de preparation.
-        self.assertIn("Déjà sur 2 postes", portail)
-        self.assertIn("Déjà sur 1 poste", portail)
         detail = self.client.get(
             f"/api/admin/demandes/{demande_id}/details"
         ).get_json()

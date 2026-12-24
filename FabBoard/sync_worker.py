@@ -10,7 +10,6 @@ import json
 from datetime import datetime, timedelta
 from models import get_db
 import requests
-from urllib.parse import quote
 import os
 from urllib.parse import urlparse
 
@@ -251,7 +250,7 @@ class SyncWorker:
             return None, str(e)
     
     def _fetch_fabtrack(self, url, credentials):
-        """Récupère les stats Fabtrack."""
+        """Récupère les stats FabTrack."""
         url = _normalize_base_url(url)
         candidates = [url]
 
@@ -275,7 +274,7 @@ class SyncWorker:
                     except requests.RequestException as exc:
                         last_summary_error = exc
                 if summary is None:
-                    raise last_summary_error or requests.RequestException('Résumé Fabtrack indisponible')
+                    raise last_summary_error or requests.RequestException('Résumé FabTrack indisponible')
 
                 # Consommations récentes
                 conso_resp = requests.get(f"{candidate}/api/consommations?per_page=10&page=1", timeout=4)
@@ -325,14 +324,14 @@ class SyncWorker:
                     'missions': missions,
                     'depassements': depassements,
                     # URL de la source : FabBoard résout les chemins d'images
-                    # relatifs renvoyés par Fabtrack (photos d'étape).
+                    # relatifs renvoyés par FabTrack (photos d'étape).
                     'source_url': candidate,
                     'fetched_at': datetime.now().isoformat(),
                 }, ''
             except requests.RequestException as e:
                 last_error = str(e)
 
-        return None, f"Fabtrack: {last_error}"
+        return None, f"FabTrack: {last_error}"
     
     def _fetch_printer_api(self, url, credentials, source_type):
         """Récupère l'état des imprimantes (Repetier ou PrusaLink)."""

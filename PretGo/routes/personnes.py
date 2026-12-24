@@ -1,17 +1,52 @@
 """PretGo — Blueprint : personnes"""
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
 
-from utils import get_app_db, admin_required, get_categories_personnes, get_champs_personnalises, get_valeurs_champs, sauver_valeurs_champs
+from utils import get_app_db, admin_required, get_categories_personnes, get_champs_personnalises, sauver_valeurs_champs
 import csv
 import io
+import logging
 import unicodedata
+from urllib.parse import urlencode
 
+import annuaire_personnes as annuaire
+import correspondance_annuaire as corr
+import database
 import personnes_import
 from pronote_annuaire import AnnuaireUnavailable, fetch_students
 from pronote_config import PRONOTE_SETTINGS_PATH
 from pronote_gate import pronote_html_required
 
 bp = Blueprint('personnes', __name__)
+logger = logging.getLogger(__name__)
+
+
+def _indicateurs_personnes(conn, personnes):
+    """Pastilles de rattachement Annuaire pour une liste de personnes."""
+    lignes = [dict(p) for p in personnes or [] if p is not None]
+    ids = [int(p['id']) for p in lignes]
+    if not ids:
+        return {}
+    classements = corr.recuperer_classements_fabhome()
+    calcules = corr.indicateurs_rattachement(
+        conn, database.DATA_DIR, ids, classements=classements)
+    indicateurs = {}
+    for personne in lignes:
+        personne_id = int(personne['id'])
+        actif = bool(personne.get('actif'))
+        ind = dict(calcules.get(personne_id) or corr.indicateur_rattachement({
+            'statut': 'sans_fiche', 'actif': actif,
+        }))
+        ind['actif'] = actif
+        # Toutes les pastilles mènent à l'écran de correspondance, avec la
+        # personne et le filtre d'activité pré-sélectionnés.
+        ind['url'] = '/correspondance-annuaire?' + urlencode({
+            'q': corr.nom_complet(personne.get('nom'), personne.get('prenom')),
+            'personne_id': personne_id,
+            'actifs': '1' if actif else '0',
+        })
+        indicateurs[personne_id] = ind
+    return indicateurs
+
 
 @bp.route('/personnes')
 @admin_required
@@ -23,9 +58,13 @@ def personnes():
     par_page = 50
 
     query = '''SELECT p.*,
-                      CASE WHEN lr.personne_id IS NULL THEN 0 ELSE 1 END AS liste_rouge
+                      CASE WHEN EXISTS (
+                          SELECT 1 FROM liste_rouge lr
+                          WHERE lr.personne_id = p.id
+                             OR (p.annuaire_id <> ''
+                                 AND lr.annuaire_id = p.annuaire_id)
+                      ) THEN 1 ELSE 0 END AS liste_rouge
                FROM personnes p
-               LEFT JOIN liste_rouge lr ON lr.personne_id = p.id
                WHERE p.actif = 1'''
     count_query = 'SELECT COUNT(*) FROM personnes WHERE actif = 1'
     params = []
@@ -64,6 +103,26 @@ def personnes():
     query += ' ORDER BY categorie, nom, prenom LIMIT ? OFFSET ?'
     params.extend([par_page, offset])
     personnes_list = conn.execute(query, params).fetchall()
+    noms_courants = {}
+    try:
+        noms_courants = annuaire.noms_courants()
+        annuaire.rafraichir_annuaire_nom(conn, noms_courants)
+    except Exception:
+        logger.warning("Noms Annuaire indisponibles pour la liste des personnes")
+    personnes_affichees = []
+    for row in personnes_list:
+        p = dict(row)
+        courant = noms_courants.get(str(p.get('annuaire_id') or '').strip())
+        if courant:
+            p['nom_affiche'] = courant.get('nom') or p.get('nom') or ''
+            p['prenom_affiche'] = courant.get('prenom') or ''
+        elif str(p.get('annuaire_nom') or '').strip():
+            p['nom_affiche'] = str(p.get('annuaire_nom') or '').strip()
+            p['prenom_affiche'] = ''
+        else:
+            p['nom_affiche'] = p.get('nom') or ''
+            p['prenom_affiche'] = p.get('prenom') or ''
+        personnes_affichees.append(p)
 
     # Comptages par catégorie : une seule requête groupée, quel que soit le
     # nombre de catégories configurées.
@@ -84,113 +143,43 @@ def personnes():
 
     return render_template(
         'personnes.html',
-        personnes=personnes_list,
+        personnes=personnes_affichees,
         filtre=filtre,
         recherche=recherche,
         comptages=comptages,
         cats_list=cats,
         page=page,
         total_pages=total_pages,
-        total=total
+        total=total,
+        indicateurs=_indicateurs_personnes(conn, personnes_affichees),
+        annuaire_ajouter_url=annuaire.url_ajout_fiche(),
     )
 
 
-
-@bp.route('/personnes/ajouter', methods=['GET', 'POST'])
+@bp.route('/personnes/relancer-rapprochement', methods=['POST'])
 @admin_required
-def ajouter_personne():
-    if request.method == 'POST':
-        nom = request.form.get('nom', '').strip().upper()
-        prenom = request.form.get('prenom', '').strip().title()
-        categorie = request.form.get('categorie', '')
-        classe = request.form.get('classe', '').strip()
-        email = request.form.get('email', '').strip().lower()
-
-        if not nom or not prenom or not categorie:
-            flash('Veuillez remplir tous les champs obligatoires.', 'danger')
-        else:
-            conn = get_app_db()
-            conn.execute(
-                'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
-                (nom, prenom, categorie, classe, email)
-            )
-            conn.commit()
-            personne_id_new = conn.execute('SELECT last_insert_rowid()').fetchone()[0]
-            # Sauvegarder les champs personnalisés
-            sauver_valeurs_champs(personne_id_new, 'personne', request.form)
-            flash(f'{prenom} {nom} a été ajouté(e) avec succès !', 'success')
-            return redirect(url_for('personnes.personnes'))
-
-    cats = get_categories_personnes()
-    champs_custom = get_champs_personnalises('personne')
-    return render_template('ajouter_personne.html', cats_personnes=cats, champs_custom=champs_custom)
-
-
-
-@bp.route('/personnes/modifier/<int:personne_id>', methods=['GET', 'POST'])
-@admin_required
-def modifier_personne(personne_id):
-    conn = get_app_db()
-
-    if request.method == 'POST':
-        nom = request.form.get('nom', '').strip().upper()
-        prenom = request.form.get('prenom', '').strip().title()
-        categorie = request.form.get('categorie', '')
-        classe = request.form.get('classe', '').strip()
-        email = request.form.get('email', '').strip().lower()
-
-        if not nom or not prenom or not categorie:
-            flash('Veuillez remplir tous les champs obligatoires.', 'danger')
-        else:
-            conn.execute(
-                'UPDATE personnes SET nom=?, prenom=?, categorie=?, classe=?, email=? WHERE id=?',
-                (nom, prenom, categorie, classe, email, personne_id)
-            )
-            conn.commit()
-            # Sauvegarder les champs personnalisés
-            sauver_valeurs_champs(personne_id, 'personne', request.form)
-            flash('Personne modifiée avec succès !', 'success')
-            return redirect(url_for('personnes.personnes'))
-
-    personne = conn.execute('SELECT * FROM personnes WHERE id = ?', (personne_id,)).fetchone()
-
-    if not personne:
-        flash('Personne non trouvée.', 'danger')
-        return redirect(url_for('personnes.personnes'))
-
-    champs_custom = get_champs_personnalises('personne')
-    valeurs_custom = get_valeurs_champs(personne_id, 'personne')
-    return render_template('modifier_personne.html', personne=personne,
-                           cats_personnes=get_categories_personnes(),
-                           champs_custom=champs_custom, valeurs_custom=valeurs_custom)
-
-
-
-@bp.route('/personnes/supprimer/<int:personne_id>', methods=['POST'])
-@admin_required
-def supprimer_personne(personne_id):
-    conn = get_app_db()
-
-    # Vérifier si la personne a des prêts en cours (non retournés)
-    prets_actifs = conn.execute(
-        'SELECT COUNT(*) FROM prets WHERE personne_id = ? AND retour_confirme = 0',
-        (personne_id,)
-    ).fetchone()[0]
-
-    if prets_actifs > 0:
-        personne = conn.execute(
-            'SELECT nom, prenom FROM personnes WHERE id = ?', (personne_id,)
-        ).fetchone()
+def relancer_rapprochement():
+    """Rejoue le rapprochement par lot avec le moteur existant."""
+    try:
+        resultat = annuaire.synchroniser(confirmer_surs=True)
+    except corr.CorrespondanceErreur as exc:
+        flash(f"Rapprochement impossible : {exc}", 'danger')
+    except Exception:
+        logger.exception("Rapprochement par lot impossible")
         flash(
-            f'Impossible de supprimer {personne["prenom"]} {personne["nom"]} : '
-            f'{prets_actifs} prêt(s) en cours. Effectuez d\'abord le retour du matériel.',
-            'danger'
+            "Le rapprochement a échoué. Consultez le journal pour le détail.",
+            'danger',
         )
-        return redirect(url_for('personnes.personnes'))
-
-    conn.execute('UPDATE personnes SET actif = 0 WHERE id = ?', (personne_id,))
-    conn.commit()
-    flash('Personne supprimée avec succès.', 'success')
+    else:
+        compteurs = resultat.get('compteurs') or {}
+        flash(
+            "Rapprochement relancé : "
+            f"{resultat.get('confirmes', 0)} lien(s) sûr(s) confirmé(s), "
+            f"{compteurs.get('reliees', 0)} relié(s), "
+            f"{compteurs.get('a_confirmer', 0)} à confirmer, "
+            f"{compteurs.get('sans_fiche', 0)} sans fiche.",
+            'success',
+        )
     return redirect(url_for('personnes.personnes'))
 
 
@@ -235,183 +224,175 @@ def _import_summary(result) -> str:
     return 'Import appliqué : ' + ', '.join(parts) + '.'
 
 
+def _sans_accents(texte):
+    texte = unicodedata.normalize('NFD', str(texte or ''))
+    return ''.join(c for c in texte if not unicodedata.combining(c)).strip().casefold()
+
+
+def _lire_csv_personnes(contenu):
+    """Lit un CSV de noms pour le rapprochement, sans aucune écriture."""
+    premiere = contenu.split('\n', 1)[0]
+    if ';' in premiere:
+        delimiter = ';'
+    elif '\t' in premiere:
+        delimiter = '\t'
+    else:
+        delimiter = ','
+    lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiter)
+    entetes = {
+        _sans_accents(champ): champ
+        for champ in (lecteur.fieldnames or [])
+        if str(champ or '').strip()
+    }
+
+    def lire(ligne, *noms):
+        for nom in noms:
+            original = entetes.get(_sans_accents(nom))
+            if original:
+                valeur = str(ligne.get(original) or '').strip()
+                if valeur:
+                    return valeur
+        return ''
+
+    synonymes = {
+        'eleve': 'eleve', 'etudiant': 'eleve',
+        'professeur': 'enseignant', 'prof': 'enseignant',
+        'agent technique': 'personnel', 'agent': 'personnel',
+    }
+    enregistrements = []
+    for ligne in lecteur:
+        nom = lire(ligne, 'nom')
+        prenom = lire(ligne, 'prenom')
+        if nom.startswith('#'):
+            continue
+        if not nom and not prenom:
+            continue
+        categorie = lire(ligne, 'categorie').casefold()
+        categorie = synonymes.get(_sans_accents(categorie), categorie)
+        enregistrements.append({
+            'nom': nom,
+            'prenom': prenom,
+            'categorie': categorie,
+            'classe': lire(ligne, 'classe'),
+            'email': lire(ligne, 'email', 'e-mail', 'courriel').lower(),
+            'date_naissance': lire(ligne, 'date_naissance'),
+        })
+    return enregistrements
+
+
+def _rapprocher_csv_annuaire(enregistrements):
+    """Compare les noms du CSV à l'Annuaire FabHome, sans rien écrire."""
+    fiches = annuaire.fiches_annuaire(forcer=True)
+    if fiches is None:
+        return {
+            'erreur': (
+                "L'Annuaire FabHome est indisponible : le rapprochement n'a pas "
+                "pu être effectué. Aucune personne n'a été créée ni modifiée. "
+                "Réessayez quand FabHome répond, ou ajoutez la fiche dans l'Annuaire."
+            ),
+            'lignes': [],
+            'total': len(enregistrements),
+            'trouvees': 0, 'ambigues': 0, 'absentes': 0, 'incompletes': 0,
+        }
+
+    normalisees, _ = corr.normaliser_fiches(fiches)
+    index = corr.indexer_fiches(normalisees)
+    comptes = {'trouvees': 0, 'ambigues': 0, 'absentes': 0, 'incompletes': 0}
+    lignes = []
+    for enregistrement in enregistrements:
+        resultat = corr.classifier_personne(enregistrement, index)
+        statut = resultat.get('statut')
+        candidats = resultat.get('candidats') or []
+        if statut == 'a_confirmer' and candidats:
+            etat = 'trouvee'
+        elif statut == 'ambigu':
+            etat = 'ambigu'
+        elif resultat.get('motif') == 'nom_incomplet':
+            etat = 'incomplete'
+        else:
+            etat = 'absente'
+        cle_compte = {
+            'trouvee': 'trouvees', 'ambigu': 'ambigues',
+            'absente': 'absentes', 'incomplete': 'incompletes',
+        }[etat]
+        comptes[cle_compte] += 1
+        lignes.append({
+            **enregistrement,
+            'etat': etat,
+            'motif': resultat.get('motif') or '',
+            'candidats': candidats,
+        })
+    return {
+        'erreur': None,
+        'lignes': lignes,
+        'total': len(lignes),
+        **comptes,
+    }
+
+
 @bp.route('/personnes/importer', methods=['GET', 'POST'])
 @admin_required
 def importer_personnes():
-    champs_custom = [dict(ch) for ch in get_champs_personnalises('personne')]
-    custom_by_name = {ch['nom_champ']: ch for ch in champs_custom}
-
-    if request.method == 'POST':
-        if 'fichier_csv' not in request.files:
-            flash('Aucun fichier sélectionné.', 'danger')
-            return redirect(request.url)
-
-        fichier = request.files['fichier_csv']
-        if fichier.filename == '':
-            flash('Aucun fichier sélectionné.', 'danger')
-            return redirect(request.url)
-
-        if not fichier.filename.lower().endswith('.csv'):
-            flash('Veuillez sélectionner un fichier CSV (.csv).', 'danger')
-            return redirect(request.url)
-
-        mode = request.form.get('mode', 'ajouter')  # 'ajouter' ou 'synchroniser'
-
-        try:
-            contenu = fichier.read().decode('utf-8-sig')
-
-            # Détection automatique du délimiteur
-            first_line = contenu.split('\n')[0]
-            if ';' in first_line:
-                delimiter = ';'
-            elif '\t' in first_line:
-                delimiter = '\t'
-            else:
-                delimiter = ','
-
-            lecteur = csv.DictReader(io.StringIO(contenu), delimiter=delimiter)
-
-            conn = get_app_db()
-            if mode == 'synchroniser':
-                try:
-                    records = personnes_import.parse_csv(
-                        contenu,
-                        custom_fields=champs_custom,
-                        categories=get_categories_personnes(),
-                    )
-                except personnes_import.ImportVideError as exc:
-                    flash(str(exc), 'warning')
-                    return render_template(
-                        'importer.html',
-                        champs_custom=champs_custom,
-                        journal=personnes_import.read_log(conn),
-                        config_url=PRONOTE_SETTINGS_PATH,
-                    )
-                diff = personnes_import.build_import_diff(
-                    conn, records, custom_fields=champs_custom
-                )
-                token = None
-                if diff.has_difference:
-                    token = personnes_import.save_draft(
-                        conn, fichier.filename or 'Fichier CSV', records
-                    )
-                conn.commit()
-                return _import_preview(
-                    conn,
-                    diff,
-                    source=fichier.filename or 'Fichier CSV',
-                    token=token,
-                    custom_fields=champs_custom,
-                )
-
-            ajoutes = 0
-            ignores = 0
-
-            # Pré-charger les catégories (hors boucle pour performance)
-            cats_db = get_categories_personnes()
-            cats_by_cle = {c['cle']: c['cle'] for c in cats_db}
-            cats_by_libelle = {c['libelle'].lower(): c['cle'] for c in cats_db}
-            synonymes = {
-                'élève': 'eleve', 'etudiant': 'eleve', 'étudiant': 'eleve', 'elève': 'eleve',
-                'professeur': 'enseignant', 'prof': 'enseignant',
-            }
-
-            for ligne in lecteur:
-                # Accepter différents noms de colonnes
-                nom = (ligne.get('nom') or ligne.get('Nom') or '').strip().upper()
-                prenom = (ligne.get('prenom') or ligne.get('Prenom')
-                          or ligne.get('Prénom') or ligne.get('prénom') or '').strip().title()
-                categorie = (ligne.get('categorie') or ligne.get('Categorie')
-                             or ligne.get('Catégorie') or ligne.get('catégorie') or '').strip().lower()
-                classe = (ligne.get('classe') or ligne.get('Classe') or '').strip()
-                email = (ligne.get('email') or ligne.get('Email') or ligne.get('e-mail') or ligne.get('E-mail') or ligne.get('courriel') or ligne.get('Courriel') or '').strip().lower()
-
-                # Colonnes des champs personnalisés: custom_<nom_champ>
-                custom_form_data = {}
-                for nom_champ, champ in custom_by_name.items():
-                    colonne = f'custom_{nom_champ}'
-                    valeur = (ligne.get(colonne) or '').strip()
-                    if champ.get('type_champ') == 'case_a_cocher':
-                        valeur_norm = valeur.lower()
-                        if valeur_norm in ('1', 'true', 'vrai', 'oui', 'yes', 'x'):
-                            custom_form_data[colonne] = 'oui'
-                        else:
-                            custom_form_data[colonne] = ''
-                    else:
-                        custom_form_data[colonne] = valeur
-
-                # Ignorer les lignes vides ou les séparateurs de catégorie
-                if not nom or not prenom:
-                    continue
-                if nom.startswith('#'):
-                    continue
-
-                if categorie in cats_by_cle:
-                    categorie = cats_by_cle[categorie]
-                elif categorie in cats_by_libelle:
-                    categorie = cats_by_libelle[categorie]
-                elif categorie in synonymes:
-                    categorie = synonymes[categorie]
-                elif not categorie:
-                    categorie = 'non_enseignant'
-                # Sinon : garder la valeur telle quelle (catégorie personnalisée)
-
-                # Vérifier les doublons : par email (prioritaire) ou nom+prénom+catégorie
-                existant = None
-                if email:
-                    existant = conn.execute(
-                        'SELECT id FROM personnes WHERE email = ? AND email != ?',
-                        (email, '')
-                    ).fetchone()
-                if not existant:
-                    existant = conn.execute(
-                        'SELECT id FROM personnes WHERE nom = ? AND prenom = ? AND categorie = ?',
-                        (nom, prenom, categorie)
-                    ).fetchone()
-
-                if existant:
-                    # Le mode « ajouter » ignore toujours un doublon.
-                    ignores += 1
-                else:
-                    cursor = conn.execute(
-                        'INSERT INTO personnes (nom, prenom, categorie, classe, email) VALUES (?, ?, ?, ?, ?)',
-                        (nom, prenom, categorie, classe, email)
-                    )
-                    sauver_valeurs_champs(cursor.lastrowid, 'personne', custom_form_data)
-                    ajoutes += 1
-
-            conn.commit()
-
-            # Construire le message récapitulatif
-            parts = []
-            if ajoutes > 0:
-                parts.append(f'{ajoutes} ajoutée(s)')
-            if ignores > 0:
-                parts.append(f'{ignores} doublon(s) ignoré(s)')
-
-            if parts:
-                flash(f'Import terminé : {", ".join(parts)}.', 'success')
-            else:
-                flash('Aucune donnée importée. Vérifiez le format du fichier.', 'warning')
-
-            return redirect(url_for('personnes.personnes'))
-
-        except Exception as e:
-            flash(f"Erreur lors de l'import : {str(e)}", 'danger')
-            return redirect(request.url)
-
+    """Rapproche un CSV de noms avec l'Annuaire, en lecture seule."""
     conn = get_app_db()
     rapport = None
     rapport_id = request.args.get('rapport', type=int)
     if rapport_id:
         rapport = personnes_import.read_log_entry(conn, rapport_id)
-    return render_template(
-        'importer.html',
-        champs_custom=champs_custom,
-        journal=personnes_import.read_log(conn),
-        rapport=rapport,
-        config_url=PRONOTE_SETTINGS_PATH,
-    )
+    contexte = {
+        'journal': personnes_import.read_log(conn),
+        'rapport': rapport,
+        'rapprochement': None,
+        'fichier': '',
+        'annuaire_ajouter_url': annuaire.url_ajout_fiche(),
+    }
+
+    if request.method == 'POST':
+        if request.form.get('mode') == 'ajouter':
+            flash(
+                "Le mode « Ajouter » a été supprimé : aucune personne n'est créée "
+                "dans PretGo. Le fichier sert uniquement au rapprochement avec l'Annuaire.",
+                'warning',
+            )
+        if 'fichier_csv' not in request.files or not request.files['fichier_csv'].filename:
+            flash('Aucun fichier sélectionné.', 'danger')
+            return render_template('importer.html', **contexte)
+        fichier = request.files['fichier_csv']
+        if not fichier.filename.lower().endswith('.csv'):
+            flash('Veuillez sélectionner un fichier CSV (.csv).', 'danger')
+            return render_template('importer.html', **contexte)
+        try:
+            contenu = fichier.read().decode('utf-8-sig')
+        except UnicodeDecodeError:
+            flash('Le fichier CSV doit être encodé en UTF-8.', 'danger')
+            return render_template('importer.html', **contexte)
+        try:
+            enregistrements = _lire_csv_personnes(contenu)
+        except csv.Error as exc:
+            flash(f'Fichier CSV illisible : {exc}', 'danger')
+            return render_template('importer.html', **contexte)
+        if not enregistrements:
+            flash(
+                "Aucune personne n'a été lue dans le fichier. Vérifiez que les "
+                "colonnes nom et prénom contiennent des valeurs.",
+                'warning',
+            )
+            return render_template('importer.html', **contexte)
+
+        contexte['fichier'] = fichier.filename or 'Fichier CSV'
+        contexte['rapprochement'] = _rapprocher_csv_annuaire(enregistrements)
+        resultat = contexte['rapprochement']
+        if not resultat.get('erreur'):
+            absentes = resultat['absentes'] + resultat['incompletes']
+            flash(
+                f"Rapprochement terminé : {resultat['trouvees']} trouvée(s) dans "
+                f"l'Annuaire, {resultat['ambigues']} homonyme(s), {absentes} absente(s). "
+                "Aucune personne n'a été créée ni modifiée dans PretGo.",
+                'info',
+            )
+        return render_template('importer.html', **contexte)
+
+    return render_template('importer.html', **contexte)
 
 
 @bp.route('/personnes/importer/pronote', methods=['POST'])
@@ -609,111 +590,42 @@ def telecharger_gabarit():
 @bp.route('/categories-personnes', methods=['GET', 'POST'])
 @admin_required
 def categories_personnes_admin():
-    conn = get_app_db()
+    """Écran retiré : les catégories de personnes viennent de l'Annuaire.
 
-    if request.method == 'POST':
-        libelle = request.form.get('libelle', '').strip()
-        icone = request.form.get('icone', 'bi-person').strip()
-        couleur_bg = request.form.get('couleur_bg', '#f1f3f4').strip()
-        couleur_text = request.form.get('couleur_text', '#5f6368').strip()
-
-        if not libelle:
-            flash('Le libellé est obligatoire.', 'danger')
-        else:
-            # Générer une clé à partir du libellé
-            cle = libelle.lower().strip()
-            cle = unicodedata.normalize('NFD', cle)
-            cle = cle.encode('ascii', 'ignore').decode('ascii')
-            cle = cle.replace(' ', '_').replace("'", '').replace('-', '_')
-            # Ne garder que alphanumériques et underscores
-            cle = ''.join(c for c in cle if c.isalnum() or c == '_')
-
-            # Déterminer l'ordre (après le dernier)
-            max_ordre = conn.execute('SELECT MAX(ordre) FROM categories_personnes').fetchone()[0] or 0
-
-            try:
-                conn.execute(
-                    '''INSERT INTO categories_personnes (cle, libelle, icone, couleur_bg, couleur_text, ordre)
-                       VALUES (?, ?, ?, ?, ?, ?)''',
-                    (cle, libelle, icone, couleur_bg, couleur_text, max_ordre + 1)
-                )
-                conn.commit()
-                flash(f'Catégorie « {libelle} » ajoutée !', 'success')
-            except Exception:
-                flash('Cette catégorie existe déjà.', 'warning')
-        return redirect(url_for('personnes.categories_personnes_admin'))
-
-    cats = conn.execute('SELECT * FROM categories_personnes ORDER BY ordre, libelle').fetchall()
-
-    # Compter le nombre de personnes par catégorie
-    comptages = {}
-    for cat in cats:
-        comptages[cat['cle']] = conn.execute(
-            'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-        ).fetchone()[0]
-
-    return render_template('categories_personnes.html', categories=cats, comptages=comptages)
+    La route reste déclarée pour la politique d'accès (même action) mais ne
+    modifie plus aucune donnée locale. Les catégories déjà stockées restent
+    lisibles pour les libellés historiques.
+    """
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "cet écran n'est plus utilisé.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 
 @bp.route('/categories-personnes/modifier/<int:cat_id>', methods=['POST'])
 @admin_required
 def modifier_categorie_personne(cat_id):
-    conn = get_app_db()
-    libelle = request.form.get('libelle', '').strip()
-    icone = request.form.get('icone', 'bi-person').strip()
-    couleur_bg = request.form.get('couleur_bg', '#f1f3f4').strip()
-    couleur_text = request.form.get('couleur_text', '#5f6368').strip()
-
-    if libelle:
-        conn.execute(
-            '''UPDATE categories_personnes SET libelle=?, icone=?, couleur_bg=?, couleur_text=?
-               WHERE id=?''',
-            (libelle, icone, couleur_bg, couleur_text, cat_id)
-        )
-        conn.commit()
-        flash('Catégorie modifiée.', 'success')
-    return redirect(url_for('personnes.categories_personnes_admin'))
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "aucune modification locale n'a été enregistrée.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 
 @bp.route('/categories-personnes/supprimer/<int:cat_id>', methods=['POST'])
 @admin_required
 def supprimer_categorie_personne(cat_id):
-    conn = get_app_db()
-    cat = conn.execute('SELECT cle, libelle FROM categories_personnes WHERE id = ?', (cat_id,)).fetchone()
-    if not cat:
-        flash('Catégorie introuvable.', 'danger')
-        return redirect(url_for('personnes.categories_personnes_admin'))
-
-    nb = conn.execute(
-        'SELECT COUNT(*) FROM personnes WHERE actif = 1 AND categorie = ?', (cat['cle'],)
-    ).fetchone()[0]
-
-    if nb > 0:
-        # Vérifier si une catégorie de remplacement est fournie
-        remplacement_id = request.form.get('remplacement_id', '').strip()
-        if not remplacement_id:
-            flash(f'Impossible de supprimer « {cat["libelle"]} » : {nb} personne(s) utilisent cette catégorie.', 'danger')
-            return redirect(url_for('personnes.categories_personnes_admin'))
-        # Récupérer la clé de la catégorie de remplacement
-        cat_rempl = conn.execute(
-            'SELECT cle, libelle FROM categories_personnes WHERE id = ?', (remplacement_id,)
-        ).fetchone()
-        if not cat_rempl or cat_rempl['cle'] == cat['cle']:
-            flash('Catégorie de remplacement invalide.', 'danger')
-            return redirect(url_for('personnes.categories_personnes_admin'))
-        # Réaffecter toutes les personnes
-        conn.execute(
-            'UPDATE personnes SET categorie = ? WHERE actif = 1 AND categorie = ?',
-            (cat_rempl['cle'], cat['cle'])
-        )
-        flash(f'{nb} personne(s) réaffectée(s) vers « {cat_rempl["libelle"]} ».', 'info')
-
-    conn.execute('DELETE FROM categories_personnes WHERE id = ?', (cat_id,))
-    conn.commit()
-    flash(f'Catégorie « {cat["libelle"]} » supprimée.', 'success')
-    return redirect(url_for('personnes.categories_personnes_admin'))
+    flash(
+        "Les catégories de personnes sont gérées dans l'Annuaire FabHome ; "
+        "aucune catégorie locale n'a été supprimée.",
+        'info',
+    )
+    return redirect(url_for('personnes.personnes'))
 
 
 
@@ -760,7 +672,10 @@ def historique_personne(personne_id):
         'retournes': sum(1 for p in prets if p['retour_confirme']),
     }
 
-    return render_template('historique_personne.html',
-                           personne=personne, prets_data=prets_data, stats=stats)
+    return render_template(
+        'historique_personne.html',
+        personne=personne, prets_data=prets_data, stats=stats,
+        indicateur=_indicateurs_personnes(conn, [personne]).get(int(personne_id)),
+    )
 
 

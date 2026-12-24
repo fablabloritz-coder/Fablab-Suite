@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -49,8 +50,8 @@ class ListeRougeTests(unittest.TestCase):
             conn.execute('DELETE FROM liste_rouge_tentatives')
             conn.execute('DELETE FROM personnes')
             self.personne_id = conn.execute(
-                "INSERT INTO personnes (nom, prenom, categorie, classe, actif) "
-                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1)"
+                "INSERT INTO personnes (nom, prenom, categorie, classe, actif, annuaire_id) "
+                "VALUES ('DUPONT', 'Alice', 'eleve', '6A', 1, 'h-9001')"
             ).lastrowid
             conn.commit()
         finally:
@@ -65,14 +66,20 @@ class ListeRougeTests(unittest.TestCase):
     # ── helpers ─────────────────────────────────────────────
 
     def _ajouter(self, raison='Matériel non restitué', personne_id=None):
-        return self.admin.post(
-            '/admin/liste-rouge/ajouter',
-            data={
-                'personne_id': str(personne_id or self.personne_id),
-                'raison': raison,
-            },
-            follow_redirects=True,
-        )
+        pid = personne_id or self.personne_id
+        fiche = {
+            'personne_id': pid,
+            'annuaire_id': 'h-9001',
+            'nom': 'DUPONT Alice',
+        }
+        with mock.patch(
+            'routes.liste_rouge.annuaire.fiche_liste_rouge', return_value=fiche
+        ):
+            return self.admin.post(
+                '/admin/liste-rouge/ajouter',
+                data={'personne_id': str(pid), 'raison': raison},
+                follow_redirects=True,
+            )
 
     def _entree(self):
         conn = database.get_db()
@@ -129,30 +136,17 @@ class ListeRougeTests(unittest.TestCase):
             donnees['admin_password'] = mot_de_passe
         return self.client.post('/nouveau-pret', data=donnees)
 
-    def _importer(self, contenu):
-        apercu = self.admin.post(
-            '/personnes/importer',
-            data={
-                'fichier_csv': (io.BytesIO(contenu.encode('utf-8')), 'liste.csv'),
-                'mode': 'synchroniser',
-            },
-            content_type='multipart/form-data',
-            follow_redirects=True,
-        )
-        html = apercu.get_data(as_text=True)
-        token = re.search(r'name="token" value="([^"]+)"', html)
-        if not token:
-            return apercu
-        choix = {
-            nom: 'prendre'
-            for nom in set(re.findall(r'name="(choix_[^"]+)"', html))
-        }
-        choix['token'] = token.group(1)
-        return self.admin.post(
-            '/personnes/importer/appliquer',
-            data=choix,
-            follow_redirects=True,
-        )
+    def _maj_personne(self, **champs):
+        conn = database.get_db()
+        try:
+            sets = ', '.join(f'{cle} = ?' for cle in champs)
+            conn.execute(
+                f'UPDATE personnes SET {sets} WHERE id = ?',
+                (*champs.values(), self.personne_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     # ── gestion admin ───────────────────────────────────────
 
@@ -160,6 +154,25 @@ class ListeRougeTests(unittest.TestCase):
         reponse = self.client.get('/admin/liste-rouge')
         self.assertEqual(reponse.status_code, 302)
         self.assertIn('/admin/login', reponse.headers['Location'])
+
+    def test_page_admin_ne_contient_plus_le_lien_mort(self):
+        with mock.patch.dict(
+            os.environ, {'FABHOME_URL': 'http://fabhome.exemple:3101'}
+        ):
+            page = self.admin.get('/admin/liste-rouge')
+        self.assertEqual(page.status_code, 200)
+        texte = page.get_data(as_text=True)
+        self.assertNotIn('/personnes/ajouter', texte)
+        self.assertIn('http://fabhome.exemple:3101/annuaire/ajouter', texte)
+        self.assertIn('Ajouter une fiche dans', texte)
+
+    def test_page_admin_sans_adresse_fabhome_garde_un_message_clair(self):
+        with mock.patch.dict(os.environ, {'FABHOME_URL': ''}):
+            page = self.admin.get('/admin/liste-rouge')
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('/personnes/ajouter', texte)
+        self.assertIn('Aucune fiche existante.', texte)
 
     def test_ajout_affiche_nom_et_motif(self):
         reponse = self._ajouter('Dégradation constatée')
@@ -381,23 +394,23 @@ class ListeRougeTests(unittest.TestCase):
         self._ajouter('Suivi disciplinaire')
         identifiant = self.personne_id
 
-        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;5A\n')
+        # L'import CSV ne modifie plus les personnes : la désactivation puis la
+        # réactivation se font sur la même fiche, sans perdre le signalement.
+        self._maj_personne(classe='5A')
         personne = self._personne()
         self.assertEqual(personne['id'], identifiant)
         self.assertEqual(personne['classe'], '5A')
         self.assertEqual(personne['actif'], 1)
         self.assertIsNotNone(self._entree())
 
-        # Absente de la nouvelle liste : la fiche est désactivée, pas le signalement.
-        self._importer('nom;prenom;categorie;classe\nMARTIN;Bob;eleve;5B\n')
+        self._maj_personne(actif=0)
         personne = self._personne()
         self.assertEqual(personne['actif'], 0)
         self.assertIsNotNone(self._entree())
         page = self.admin.get('/admin/liste-rouge')
         self.assertIn('Inactif', page.get_data(as_text=True))
 
-        # Retour l'année suivante : même fiche, même signalement.
-        self._importer('nom;prenom;categorie;classe\nDUPONT;Alice;eleve;4A\n')
+        self._maj_personne(actif=1, classe='4A')
         personne = self._personne()
         self.assertEqual(personne['id'], identifiant)
         self.assertEqual(personne['actif'], 1)

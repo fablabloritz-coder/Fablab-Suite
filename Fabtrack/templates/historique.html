@@ -135,8 +135,13 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Référents</label>
-                        <select id="editReferents" class="form-select" multiple size="5"></select>
-                        <div class="form-text">Maintenir Ctrl pour sélectionner plusieurs référents.</div>
+                        <div id="editReferentLookup" class="lookup-field">
+                            <input type="text" id="editReferentSearch" class="form-control form-control-sm"
+                                   placeholder="Rechercher un enseignant (nom ou classe)…" autocomplete="off">
+                            <div id="editReferentSuggestions" class="lookup-suggestions" style="display:none"></div>
+                        </div>
+                        <div id="editReferentSelected" class="d-flex flex-wrap gap-2 mt-2"></div>
+                        <div class="form-text" id="editReferentHint">Ajoutez un référent depuis l'Annuaire ; s'il est absent, ajoutez-le d'abord dans FabHome → Annuaire.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Projet</label>
@@ -221,7 +226,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-                <button type="button" class="btn btn-primary" onclick="submitEditEntry()">
+                <button type="button" class="btn btn-primary" id="editEntrySubmitBtn" onclick="submitEditEntry()">
                     <i class="bi bi-save me-1"></i>Enregistrer
                 </button>
             </div>
@@ -274,8 +279,10 @@ function onReferenceDataLoaded() {
     });
 
     const prepSel = document.getElementById('filterPrep');
-    REF_DATA.preparateurs.forEach(p => {
-        prepSel.innerHTML += `<option value="${p.id}">${p.nom}</option>`;
+    // Liste de l'Annuaire : le filtre s'appuie sur la fiche stable (h-XXXX),
+    // jamais sur l'identifiant local historique.
+    PERSONNES_CHOIX.filter(p => p.fiche_id).forEach(p => {
+        prepSel.innerHTML += `<option value="${escHtml(p.fiche_id)}">${escHtml(p.nom)}</option>`;
     });
 
     const classeSel = document.getElementById('filterClasse');
@@ -283,12 +290,22 @@ function onReferenceDataLoaded() {
         classeSel.innerHTML += `<option value="${c.id}">${c.nom}</option>`;
     });
 
-    fillSelectOptions('editPreparateur', REF_DATA.preparateurs, 'Sélectionner', row => row.nom);
+    const editPrep = document.getElementById('editPreparateur');
+    editPrep.innerHTML = '<option value="">Sélectionner</option>';
+    PERSONNES_CHOIX.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.key || (p.fiche_id ? 'fiche:' + p.fiche_id : 'preparateur:' + p.preparateur_id);
+        opt.textContent = p.nom;
+        opt.dataset.ficheId = p.fiche_id || '';
+        opt.dataset.preparateurId = p.preparateur_id || '';
+        editPrep.appendChild(opt);
+    });
+    editPrep.addEventListener('change', () => { editPreparateurChanged = true; });
     fillSelectOptions('editTypeActivite', REF_DATA.types_activite, 'Sélectionner', row => `${row.icone || ''} ${row.nom}`.trim());
     fillSelectOptions('editMachine', REF_DATA.machines, 'Aucune', row => row.nom);
     fillSelectOptions('editMateriau', REF_DATA.materiaux, 'Aucun', row => row.nom);
     fillSelectOptions('editClasse', REF_DATA.classes, 'Aucune', row => row.nom);
-    fillSelectOptions('editReferents', REF_DATA.referents, '', row => row.categorie ? `${row.nom} (${row.categorie})` : row.nom);
+    initEditReferentsPicker();
 
     loadHistorique();
 }
@@ -298,7 +315,7 @@ function getFilters() {
         date_debut: document.getElementById('filterDateDebut').value,
         date_fin: document.getElementById('filterDateFin').value,
         type_activite_id: document.getElementById('filterType').value,
-        preparateur_id: document.getElementById('filterPrep').value,
+        preparateur_fiche_id: document.getElementById('filterPrep').value,
         classe_id: document.getElementById('filterClasse').value,
     };
 }
@@ -329,7 +346,7 @@ async function loadHistorique(page) {
         tbody.innerHTML = result.data.map(row => `
             <tr>
                 <td class="fw-medium">${formatDate(row.date_saisie)}</td>
-                <td>${escHtml(row.preparateur_nom) || '<span class="text-muted">—</span>'}</td>
+                <td>${escHtml(row.preparateur_nom) || '<span class="text-muted">—</span>'}${(row.preparateurs_supplementaires_noms || []).length ? `<div class="small text-muted">+ ${escHtml(row.preparateurs_supplementaires_noms.join(', '))}</div>` : ''}</td>
                 <td>${getBadgeHTML(row.type_activite_nom, row.badge_class)}</td>
                 <td>${escHtml(row.machine_nom) || '<span class="text-muted">—</span>'}</td>
                 <td>${row.materiau_image_path ? `<img src="${row.materiau_image_path}" class="material-thumb me-2" alt="${escHtml(row.materiau_nom) || 'Matériau'}">` : ''}${escHtml(row.materiau_nom) || '<span class="text-muted">—</span>'}</td>
@@ -410,6 +427,173 @@ async function deleteEntry(id) {
     });
 }
 
+let editPreparateurOriginal = null;
+let editPreparateurChanged = false;
+let editReferentsSelection = [];
+
+function hideLookupSuggestions(suggestionsId) {
+    const box = document.getElementById(suggestionsId);
+    if (!box) return;
+    box.innerHTML = '';
+    box.style.display = 'none';
+}
+
+function normalizeEditRef(value) {
+    return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function editReferentLabel(p) {
+    const details = [];
+    if (p.classe) details.push(p.classe);
+    if (p.type_libelle) details.push(p.type_libelle);
+    return `${p.nom || ''}${details.length ? ' — ' + details.join(' · ') : ''}`;
+}
+
+function editReferentChoices() {
+    return (PERSONNES_REFERENTS || []).map(r => {
+        const key = r.key || (r.fiche_id ? 'fiche:' + r.fiche_id : (r.referent_id ? 'referent:' + r.referent_id : ''));
+        const display = editReferentLabel(r);
+        return {
+            key: key,
+            fiche_id: r.fiche_id || '',
+            referent_id: r.referent_id || '',
+            nom: r.nom || '',
+            classe: r.classe || '',
+            type_libelle: r.type_libelle || '',
+            display: display,
+            matchKeys: [...new Set([
+                normalizeEditRef(display),
+                normalizeEditRef(r.nom || ''),
+                normalizeEditRef(r.classe || ''),
+                normalizeEditRef(`${r.nom || ''} ${r.classe || ''}`),
+                normalizeEditRef(`${r.nom || ''} ${r.type_libelle || ''}`),
+            ].filter(Boolean))],
+        };
+    }).filter(choice => choice.key && choice.display);
+}
+
+function getEditReferentChoiceByKey(keyValue) {
+    return editReferentChoices().find(choice => choice.key === String(keyValue)) || null;
+}
+
+function renderEditReferentsSelected() {
+    const box = document.getElementById('editReferentSelected');
+    if (!box) return;
+    if (!editReferentsSelection.length) {
+        box.innerHTML = '<span class="text-muted small">Aucun référent sélectionné</span>';
+        return;
+    }
+    box.innerHTML = editReferentsSelection.map(ref => `
+        <span class="badge rounded-pill text-bg-secondary referent-chip d-inline-flex align-items-center gap-2 px-3 py-2" data-key="${escHtml(ref.key)}">
+            <span>${escHtml(ref.display || ref.nom || ref.key)}</span>
+            <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Retirer"
+                    onclick="removeEditReferentSelection(this.closest('.referent-chip').dataset.key)"></button>
+        </span>`).join('');
+}
+
+function addEditReferentSelection(choice) {
+    if (!choice || !choice.key) return;
+    if (REGLE_REFERENTS.choix_multiple === false) {
+        editReferentsSelection = [choice];
+    } else if (!editReferentsSelection.some(ref => ref.key === choice.key)) {
+        editReferentsSelection.push(choice);
+    }
+    const input = document.getElementById('editReferentSearch');
+    if (input) input.value = '';
+    hideLookupSuggestions('editReferentSuggestions');
+    renderEditReferentsSelected();
+}
+
+function removeEditReferentSelection(keyValue) {
+    editReferentsSelection = editReferentsSelection.filter(ref => ref.key !== String(keyValue));
+    renderEditReferentsSelected();
+}
+
+function renderEditReferentSuggestions() {
+    const input = document.getElementById('editReferentSearch');
+    const box = document.getElementById('editReferentSuggestions');
+    if (!input || !box) return;
+    const key = normalizeEditRef(input.value);
+    const matches = key ? editReferentChoices().filter(choice =>
+        choice.matchKeys.some(matchKey => matchKey.includes(key)) &&
+        !editReferentsSelection.some(ref => ref.key === choice.key)
+    ).slice(0, 12) : [];
+    const saisie = (input.value || '').trim();
+    if (!matches.length && !(saisie && REGLE_REFERENTS.texte_libre)) {
+        if (saisie) {
+            box.innerHTML = '<div class="lookup-suggestion-empty">Aucun référent trouvé</div>';
+            box.style.display = 'block';
+        } else {
+            hideLookupSuggestions('editReferentSuggestions');
+        }
+        return;
+    }
+    box.innerHTML = '';
+    matches.forEach(choice => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'lookup-suggestion-item';
+        item.textContent = choice.display;
+        item.addEventListener('mousedown', event => {
+            event.preventDefault();
+            addEditReferentSelection(choice);
+        });
+        box.appendChild(item);
+    });
+    if (saisie && REGLE_REFERENTS.texte_libre) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'lookup-suggestion-item';
+        item.textContent = `Utiliser le nom libre « ${saisie} »`;
+        item.addEventListener('mousedown', event => {
+            event.preventDefault();
+            addEditReferentSelection({
+                key: 'libre:' + saisie, nom: saisie, fiche_id: '', referent_id: '',
+                display: saisie + ' — Saisie libre', libre: true, matchKeys: [normalizeEditRef(saisie)],
+            });
+        });
+        box.appendChild(item);
+    }
+    box.style.display = 'block';
+}
+
+function initEditReferentsPicker() {
+    const input = document.getElementById('editReferentSearch');
+    if (!input || input.dataset.lookupBound) return;
+    input.dataset.lookupBound = '1';
+    input.addEventListener('input', renderEditReferentSuggestions);
+    input.addEventListener('focus', renderEditReferentSuggestions);
+    input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        const box = document.getElementById('editReferentSuggestions');
+        if (!box || box.style.display !== 'block') return;
+        const first = box.querySelector('.lookup-suggestion-item');
+        if (!first) return;
+        event.preventDefault();
+        first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    input.addEventListener('blur', () => {
+        setTimeout(() => hideLookupSuggestions('editReferentSuggestions'), 120);
+    });
+    renderEditReferentsSelected();
+}
+
+function valeurSelectPreparateur(data) {
+    const editPrep = document.getElementById('editPreparateur');
+    const ficheId = data.preparateur_fiche_id || '';
+    const prepId = data.preparateur_id || '';
+    const options = Array.from(editPrep.options);
+    const parFiche = ficheId ? options.find(o => o.dataset.ficheId === String(ficheId)) : null;
+    if (parFiche) return parFiche.value;
+    const parPrep = prepId ? options.find(o => o.dataset.preparateurId === String(prepId)) : null;
+    return parPrep ? parPrep.value : '';
+}
+
 async function openEditEntry(id) {
     try {
         const res = await fetch(`/api/consommations/${id}`);
@@ -422,7 +606,13 @@ async function openEditEntry(id) {
         const data = result.data;
         document.getElementById('editEntryId').value = data.id;
         document.getElementById('editDateSaisie').value = toDateTimeLocalValue(data.date_saisie);
-        document.getElementById('editPreparateur').value = data.preparateur_id || '';
+        editPreparateurOriginal = {
+            preparateur_id: data.preparateur_id || null,
+            preparateur_fiche_id: data.preparateur_fiche_id || '',
+            nom: data.preparateur_nom || '',
+        };
+        editPreparateurChanged = false;
+        document.getElementById('editPreparateur').value = valeurSelectPreparateur(data);
         document.getElementById('editTypeActivite').value = data.type_activite_id || '';
         document.getElementById('editMachine').value = data.machine_id || '';
         document.getElementById('editMateriau').value = data.materiau_id || '';
@@ -443,10 +633,29 @@ async function openEditEntry(id) {
         document.getElementById('editTypeFeuille').value = data.type_feuille || '';
         document.getElementById('editCommentaire').value = data.commentaire || '';
 
-        const referentIds = new Set((data.referent_ids || []).map(value => String(value)));
-        Array.from(document.getElementById('editReferents').options).forEach(option => {
-            option.selected = referentIds.has(option.value);
-        });
+        const liens = Array.isArray(data.referent_liens) ? data.referent_liens : [];
+        if (liens.length) {
+            editReferentsSelection = liens.map(lien => ({
+                key: lien.fiche_id ? 'fiche:' + lien.fiche_id : (lien.referent_id ? 'referent:' + lien.referent_id : 'libre:' + (lien.nom || '')),
+                fiche_id: lien.fiche_id || '',
+                referent_id: lien.referent_id || '',
+                nom: lien.nom || '',
+                display: lien.nom || lien.fiche_id || '',
+                matchKeys: [normalizeEditRef(lien.nom || '')],
+            }));
+        } else {
+            editReferentsSelection = (data.referent_ids || []).map(id => {
+                const choice = getEditReferentChoiceByKey('referent:' + id) || {
+                    key: 'referent:' + id, referent_id: id, nom: 'Référent #' + id,
+                    display: 'Référent #' + id, matchKeys: [],
+                };
+                return choice;
+            });
+        }
+        renderEditReferentsSelected();
+        const editRefInput = document.getElementById('editReferentSearch');
+        if (editRefInput) editRefInput.value = '';
+        hideLookupSuggestions('editReferentSuggestions');
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('editEntryModal')).show();
     } catch (err) {
@@ -467,15 +676,46 @@ function recalcEditSurface() {
 }
 
 async function submitEditEntry() {
+    const submitBtn = document.getElementById('editEntrySubmitBtn');
+    if (submitBtn && submitBtn.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+        await submitEditEntryInner();
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}
+
+async function submitEditEntryInner() {
     const id = document.getElementById('editEntryId').value;
+    const prepSel = document.getElementById('editPreparateur');
+    let prepFields;
+    if (prepSel.value) {
+        const option = prepSel.options[prepSel.selectedIndex];
+        prepFields = {
+            preparateur_id: option && option.dataset.preparateurId ? parseInt(option.dataset.preparateurId, 10) : null,
+            preparateur_fiche_id: option && option.dataset.ficheId ? option.dataset.ficheId : '',
+        };
+    } else if (!editPreparateurChanged && editPreparateurOriginal) {
+        prepFields = {
+            preparateur_id: editPreparateurOriginal.preparateur_id,
+            preparateur_fiche_id: editPreparateurOriginal.preparateur_fiche_id,
+        };
+    } else {
+        prepFields = { preparateur_id: null, preparateur_fiche_id: '' };
+    }
     const payload = {
         date_saisie: (document.getElementById('editDateSaisie').value || '').replace('T', ' '),
-        preparateur_id: parseInt(document.getElementById('editPreparateur').value, 10) || null,
+        ...prepFields,
         type_activite_id: parseInt(document.getElementById('editTypeActivite').value, 10) || null,
         machine_id: parseInt(document.getElementById('editMachine').value, 10) || null,
         materiau_id: parseInt(document.getElementById('editMateriau').value, 10) || null,
         classe_id: parseInt(document.getElementById('editClasse').value, 10) || null,
-        referent_ids: selectedMultiValues('editReferents'),
+        referent_choix: editReferentsSelection.map(ref => ref.key),
+        referent_ids: editReferentsSelection
+            .filter(ref => ref.referent_id)
+            .map(ref => parseInt(ref.referent_id, 10))
+            .filter(Number.isInteger),
         projet_nom: document.getElementById('editProjetNom').value.trim(),
         projet_personnel: document.getElementById('editProjetPersonnel').checked,
         poids_grammes: maybeNumber(document.getElementById('editPoidsGrammes').value),
@@ -508,6 +748,9 @@ async function submitEditEntry() {
 
     const modal = bootstrap.Modal.getInstance(document.getElementById('editEntryModal'));
     if (modal) modal.hide();
+    if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.clear === 'function') {
+        window.FabSuiteBrouillon.clear();
+    }
     showStockWarnings(result.avertissements_stock);
     showToast('Saisie mise à jour');
     loadHistorique(currentPage);

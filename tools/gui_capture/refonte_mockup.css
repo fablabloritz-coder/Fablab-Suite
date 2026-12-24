@@ -1,0 +1,218 @@
+/* Maquette de la refonte du parcours graphique FabHome (branche mockup).
+   Ce fichier n'est charge que par capture_refonte_gui.py : il n'est pas
+   embarque dans web/. Accent #75c4ed, encre #292d30, transitions 140 ms.
+   L'interface FabHome est claire : les textes gardent l'encre #292d30. */
+
+:root {
+  --refonte-accent: #75c4ed;
+  --refonte-accent-fort: #1f7fb0;
+  --refonte-ink: #292d30;
+  --refonte-ink-doux: #52616a;
+  --refonte-fond: #f1f9fd;
+  --refonte-bord: rgba(117, 196, 237, 0.55);
+}
+
+.refonte-view-head {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--refonte-bord);
+  border-left: 3px solid var(--refonte-accent);
+  border-radius: 8px;
+  background: var(--refonte-fond);
+}
+.refonte-view-head h2 {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+  color: var(--refonte-ink);
+}
+.refonte-view-head p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--refonte-ink-doux);
+  line-height: 1.45;
+}
+
+.refonte-block-title {
+  margin: 14px 2px 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--refonte-ink-doux);
+}
+.refonte-block-title:first-child { margin-top: 0; }
+
+/* ── Mode simple : la carte Mise en route devient le fil conducteur ── */
+.simple-shell .refonte-simple-setup {
+  text-align: left;
+  border-color: var(--refonte-bord);
+  box-shadow: 0 8px 24px rgba(41, 45, 48, 0.10);
+}
+.refonte-simple-setup .simple-setup-head { margin-bottom: 10px; }
+.refonte-simple-setup .simple-setup-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.28rem;
+  color: var(--refonte-ink);
+}
+.refonte-simple-setup .simple-setup-lead { max-width: 74ch; }
+.refonte-step-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  color: var(--refonte-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.refonte-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--refonte-accent);
+  color: var(--refonte-ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+.refonte-step-tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #23617f;
+  background: #e6f5fc;
+  border: 1px solid var(--refonte-bord);
+  text-transform: none;
+  letter-spacing: 0;
+}
+fieldset.refonte-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+fieldset.refonte-choice-grid > legend { grid-column: 1 / -1; }
+fieldset.refonte-choice-grid .simple-more { grid-column: 1 / -1; }
+fieldset.refonte-choice-grid .simple-choice { margin: 0; height: 100%; }
+fieldset.refonte-choice-grid .simple-choice-text { font-size: 0.78rem; }
+
+.refonte-sso-choice {
+  border-color: var(--refonte-accent);
+  background: #f4fafd;
+}
+.refonte-sso-choice .simple-choice-title { font-weight: 700; }
+
+.refonte-readiness {
+  margin: 10px 0 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--refonte-bord);
+  border-radius: 8px;
+  background: #f6fbfe;
+}
+.refonte-readiness-title {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--refonte-ink);
+}
+.refonte-readiness-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.refonte-readiness-list li {
+  display: grid;
+  grid-template-columns: auto minmax(160px, auto) 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.79rem;
+  color: var(--refonte-ink-doux);
+}
+.refonte-readiness-list strong { color: var(--refonte-ink); font-weight: 600; }
+.refonte-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.refonte-pill--ok {
+  color: #146c3c;
+  background: #e6f6ec;
+  border-color: #9ed9b3;
+}
+.refonte-pill--wait {
+  color: #7c4c00;
+  background: #fff4e0;
+  border-color: #f1cb8d;
+}
+.refonte-readiness-foot {
+  margin: 7px 0 0;
+  font-size: 0.75rem;
+  color: var(--refonte-ink-doux);
+}
+.refonte-run-label {
+  margin: 14px 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--refonte-ink);
+}
+.refonte-simple-setup .simple-run { margin-top: 4px; }
+.refonte-simple-setup .simple-setup-note {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #eef8fd;
+  border: 1px solid var(--refonte-bord);
+  color: #23617f;
+  font-size: 0.8rem;
+}
+
+/* ── Mode avancé : blocs et badges ── */
+.refonte-domain-card .card-body { display: flex; align-items: center; gap: 12px; }
+.refonte-domain-card p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--refonte-ink-doux);
+  flex: 1;
+}
+
+.refonte-kc-backup .card-body p { margin: 0 0 8px; }
+.refonte-kc-backup .refonte-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.refonte-journal-view .refonte-view-head { margin: 12px 20px 0; }
+.refonte-journal-view .terminal-section { margin-top: 10px; }
+
+.refonte-entretien-view .card-dark,
+.refonte-connexion-view .card-dark { margin-bottom: 12px; }
+
+.refonte-link {
+  color: var(--refonte-accent-fort);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.refonte-link:hover { color: #175d80; }
+
+@media (max-width: 900px) {
+  fieldset.refonte-choice-grid { grid-template-columns: 1fr; }
+  .refonte-readiness-list li { grid-template-columns: auto 1fr; }
+  .refonte-readiness-list li span:last-child { grid-column: 1 / -1; }
+}

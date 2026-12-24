@@ -260,7 +260,7 @@
         const matieres = Array.isArray(student.materiel) ? student.materiel.filter(Boolean) : [];
         return `
             <div class="pt-student">
-                <span class="pt-name">${esc(student.name || 'Élève')}</span>
+                <span class="pt-name">${esc(student.nom_courant || student.name || 'Élève')}</span>
                 ${student.class ? `<span class="pt-class">${esc(student.class)}</span>` : ''}
                 ${matieres.length ? `<span class="pt-materiel">• ${esc(matieres.join(', '))}</span>` : ''}
             </div>

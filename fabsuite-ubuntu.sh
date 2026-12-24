@@ -38,8 +38,17 @@ NOTIFY_SELECTION_SET=0
 NOTIFY_WEBHOOK_STDIN=0
 RESET_GENERATE=""
 RESET_PASSWORD_STDIN=""
+KEYCLOAK_URL=""
+KEYCLOAK_REALM=""
+KEYCLOAK_CLIENT_ID=""
+KEYCLOAK_VERSION_ARG=""
+KEYCLOAK_ISSUER_ARG=""
+KEYCLOAK_REDIRECT_URL_ARG=""
+KEYCLOAK_APPS_ARG=""
+KEYCLOAK_SECRET_STDIN=0
+KEYCLOAK_ADMIN_PASSWORD_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-16-agent-chemins-v43"
+HELPER_VERSION="2026-12-22-compte-secours-v51"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -117,7 +126,13 @@ Examples:
   ./fabsuite-ubuntu.sh report --target /media/sauvegardes
   ./fabsuite-ubuntu.sh reset-password --confirm
   ./fabsuite-ubuntu.sh reset-password --confirm --generate
-  ./fabsuite-ubuntu.sh reset-suite-admin --confirm
+  ./fabsuite-ubuntu.sh reset-suite-admin --confirm --username admin --password-stdin
+  ./fabsuite-ubuntu.sh suite-admin-state --json
+  ./fabsuite-ubuntu.sh keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair
+  ./fabsuite-ubuntu.sh keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password
+  ./fabsuite-ubuntu.sh keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs
+  ./fabsuite-ubuntu.sh keycloak-external --url URL --realm REALM --client-id ID --secret-stdin
+  ./fabsuite-ubuntu.sh keycloak-app-env --issuer http://<hote>:8080/realms/fabsuite [--apps fabhome,fabtrack,pretgo]
   ./fabsuite-ubuntu.sh admin-agent
   ./fabsuite-ubuntu.sh install
   ./fabsuite-ubuntu.sh status
@@ -133,14 +148,14 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == --*=* ]]; then
     option_inline="${1%%=*}"
     case "$option_inline" in
-      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix|--host|--cert-source|--key-source)
+      --env-file|--snapshot|--dest|--source|--name|--target|--max-age-days|--notify-service|--notify-code|--format|--mention|--prefix|--suffix|--host|--cert-source|--key-source|--url|--realm|--client-id|--version|--username)
         value_inline="${1#*=}"
         set -- "$option_inline" "$value_inline" "${@:2}"
         ;;
     esac
   fi
   case "$1" in
-    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|admin-agent|install|bootstrap|update|start|stop|restart|status|logs|help)
+    prepare-host|audit|cleanup-safe|repair-env|register-apps|check-data-safety|backup|restore|snapshots|volumes|verify|copy-offsite|drill|report|quarantine|stale|install-verify-timer|verify-timer-status|disable-verify-timer|install-backup-timer|backup-timer-status|disable-backup-timer|entretien-analyse|entretien-appliquer|install-maintenance-timer|maintenance-timer-status|enable-https-local|https-local-status|renew-https-local|disable-https-local|import-tls-certificate|install-tls-timer|tls-timer-status|disable-tls-timer|clear-markers|notify-failure|notify-reset|notify-status|notify-test|notify-preview|reset-password|reset-suite-admin|suite-admin-state|admin-agent|keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env|install|bootstrap|update|start|stop|restart|status|logs|help)
       ACTION="$1"
       shift
       ;;
@@ -247,6 +262,85 @@ while [[ $# -gt 0 ]]; do
       fi
       TLS_KEY_SOURCE="$2"
       shift 2
+      ;;
+    --url)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --url requires a value"
+        exit 1
+      fi
+      KEYCLOAK_URL="$2"
+      shift 2
+      ;;
+    --realm)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --realm requires a value"
+        exit 1
+      fi
+      KEYCLOAK_REALM="$2"
+      shift 2
+      ;;
+    --client-id)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --client-id requires a value"
+        exit 1
+      fi
+      KEYCLOAK_CLIENT_ID="$2"
+      shift 2
+      ;;
+    --version)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --version requires a value"
+        exit 1
+      fi
+      KEYCLOAK_VERSION_ARG="$2"
+      shift 2
+      ;;
+    --issuer)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --issuer requires a value"
+        exit 1
+      fi
+      KEYCLOAK_ISSUER_ARG="$2"
+      shift 2
+      ;;
+    --redirect-url)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --redirect-url requires a value"
+        exit 1
+      fi
+      KEYCLOAK_REDIRECT_URL_ARG="$2"
+      shift 2
+      ;;
+    --apps)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --apps requires a value"
+        exit 1
+      fi
+      KEYCLOAK_APPS_ARG="$2"
+      shift 2
+      ;;
+    --secret-stdin)
+      KEYCLOAK_SECRET_STDIN=1
+      shift
+      ;;
+    --admin-password-stdin)
+      KEYCLOAK_ADMIN_PASSWORD_STDIN=1
+      shift
+      ;;
+    --username)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --username requires a value"
+        exit 1
+      fi
+      SUITE_ADMIN_USERNAME="$2"
+      shift 2
+      ;;
+    --json)
+      if [[ "$ACTION" != "suite-admin-state" ]]; then
+        echo "ERROR: unknown argument '$1'" >&2
+        exit 1
+      fi
+      shift
       ;;
     --notify-service)
       if [[ $# -lt 2 ]]; then
@@ -1630,6 +1724,51 @@ verifier_moteur_docker() {
   return 1
 }
 
+# ─── Garde-fou au demarrage ───────────────────────────────────────────────
+#
+# Deux moteurs Docker (apt et snap) peuvent coexister. Au redemarrage, les
+# conteneurs de l'autre moteur qui portent le meme nom prennent les ports de
+# la suite avant ceux du bon moteur : le serveur sert alors de vieilles images
+# (FabBoard lent, erreurs 500).
+#
+# Avant tout demarrage, on retire les conteneurs homonymes de l'autre moteur
+# (leurs volumes et donnees restent en place), et on refuse de demarrer si un
+# port attendu est tenu par un conteneur etranger ou un autre programme.
+NOMS_CONTENEURS_SUITE="fabhome fabtrack pretgo fabboard fabinventory fabsuite-admin-agent"
+
+sockets_docker_autres() {
+  local cible hote
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+    hote="$(normaliser_socket_docker "$hote")"
+    [[ "$hote" == "$cible" ]] && continue
+    case "$hote" in
+      unix://*) [[ -S "${hote#unix://}" ]] || continue ;;
+    esac
+    printf '%s\n' "$hote"
+  done
+}
+
+conteneurs_public_port() {
+  local hote="$1" port="$2"
+  docker -H "$hote" ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null \
+    | awk -F'|' -v p="$port" '$2 ~ ("(^|[^0-9])" p "->") {print $1}' || true
+}
+
+nettoyer_homonymes_autres_moteurs() {
+  local hote nom
+  for hote in $(sockets_docker_autres); do
+    for nom in $NOMS_CONTENEURS_SUITE; do
+      if docker -H "$hote" ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$nom"; then
+        echo "[garde-fou] conteneur ${nom} present sur l'autre moteur ${hote} : suppression du doublon (volumes et donnees conserves)."
+        if ! docker -H "$hote" rm -f "$nom" >/dev/null 2>&1; then
+          echo "[garde-fou] ATTENTION: impossible de supprimer ${nom} du moteur ${hote}."
+        fi
+      fi
+    done
+  done
+}
+
 load_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     echo "ERROR: env file not found: $ENV_FILE"
@@ -2179,6 +2318,12 @@ run_suite_backup() {
     fi
     args+=(--source "${app}|${role}|${path}|${container}|${container_path}")
   done
+
+  # Keycloak : dump PostgreSQL + export du realm avant le snapshot, pour que
+  # la sauvegarde contienne la base et le realm (pas seulement les volumes).
+  run_keycloak_backup_export "$backup_module"
+  local keycloak_path="${FABSUITE_KEYCLOAK_DIR:-$(keycloak_install_dir)/keycloak}"
+  args+=(--source "FabSuite|keycloak|${keycloak_path}|keycloak|/opt/keycloak/data")
 
   echo "[backup] destination: ${backup_root}"
   local code=0
@@ -4152,8 +4297,32 @@ check_port_free() {
   fi
 
   # Check if the port is already in use by something other than this app's container.
-  local service
+  local service cible hote occupants nom
   service="$(service_name_for_app "$app")"
+  cible="$(normaliser_socket_docker "$(socket_docker_vise)")"
+
+  # Un port tenu par un conteneur d'un autre moteur n'est jamais le bon :
+  # il servirait une ancienne image (doublon apt/snap).
+  for hote in $(sockets_docker_autres); do
+    occupants="$(conteneurs_public_port "$hote" "$port")"
+    if [[ -n "$occupants" ]]; then
+      echo "[garde-fou] ERROR: [$app] le port ${port} est tenu par le conteneur $(printf '%s' "$occupants" | tr '\n' ' ') sur l'autre moteur ${hote}."
+      echo "[garde-fou] ACTION: demarrage refuse pour ne pas servir une ancienne image. Retire ce conteneur de ${hote}, puis relance install ou update."
+      return 1
+    fi
+  done
+
+  # Sur le moteur de la suite, seul le conteneur de cette application peut
+  # publier le port attendu.
+  occupants="$(conteneurs_public_port "$cible" "$port")"
+  for nom in $occupants; do
+    if [[ "$nom" != "$service" ]]; then
+      echo "[garde-fou] ERROR: [$app] le port ${port} est tenu par le conteneur ${nom} sur ${cible}, pas par ${service}."
+      echo "[garde-fou] ACTION: demarrage refuse. Arrete ou retire ce conteneur etranger, puis relance install ou update."
+      return 1
+    fi
+  done
+
   local cid
   cid="$(docker ps -q -f "name=^/${service}$" 2>/dev/null || true)"
 
@@ -4558,26 +4727,145 @@ suite_admin_proprietaire() {
   stat -c '%U:%G (uid %u, gid %g)' "$1" 2>/dev/null || echo "propriétaire inconnu"
 }
 
-run_reset_suite_admin() {
+keycloak_install_dir() {
+  printf '%s' "${INSTALL_DIR:-$SCRIPT_DIR}"
+}
+
+keycloak_script_path() {
+  # Le module envoye par le GUI dans le dossier du helper (SCRIPT_DIR) gagne :
+  # il porte le compose Keycloak autonome, meme si le depot installe n'a pas
+  # encore ete mis a jour.
+  if [[ -f "${SCRIPT_DIR}/fabsuite_keycloak.py" ]]; then
+    printf '%s' "${SCRIPT_DIR}/fabsuite_keycloak.py"
+    return 0
+  fi
+  printf '%s' "$(keycloak_install_dir)/fabsuite_keycloak.py"
+}
+
+keycloak_base_dir() {
+  printf '%s' "${FABSUITE_KEYCLOAK_DIR:-$(keycloak_install_dir)/keycloak}"
+}
+
+run_keycloak() {
   require_cmd python3
-
-  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
-    echo "[suite-admin] ERREUR: réinitialisation refusée sans confirmation explicite."
-    echo "[suite-admin] Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
-    return 1
+  local script base sous code=0
+  script="$(keycloak_script_path)"
+  base="$(keycloak_base_dir)"
+  if [[ ! -f "$script" ]]; then
+    echo "[keycloak] ERREUR: fabsuite_keycloak.py introuvable. Lance une mise a jour de la suite."
+    return 2
+  fi
+  sous="${ACTION#keycloak-}"
+  local -a args=(--base "$base")
+  if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+    args+=(--env-file "$ENV_FILE")
   fi
 
-  local admin_script="${INSTALL_DIR}/suite_admin.py"
-  if [[ ! -f "$admin_script" ]]; then
-    admin_script="${SCRIPT_DIR}/suite_admin.py"
+  if [[ "$sous" == "restore" ]]; then
+    local backup_module backup_root snapshot staging
+    backup_module="$(resolve_suite_backup_module || true)"
+    if [[ -z "$backup_module" ]]; then
+      echo "[keycloak] ERREUR: suite_backup.py introuvable. Lance une mise a jour de la suite."
+      return 2
+    fi
+    backup_root="${FABSUITE_BACKUP_DIR:-$HOME/backup-fabsuite}"
+    snapshot="${RESTORE_SNAPSHOT:-}"
+    if [[ -z "$snapshot" ]]; then
+      snapshot="$(python3 "$backup_module" list --dest "$backup_root" 2>/dev/null | awk -F'|' '$2=="valide"{p=$1} END{print p}')"
+      if [[ -z "$snapshot" ]]; then
+        echo "[keycloak] ERREUR: aucun snapshot valide dans ${backup_root}. Lance une sauvegarde puis reessaie."
+        return 2
+      fi
+    fi
+    staging="$(mktemp -d "${TMPDIR:-/tmp}/fabsuite-kc-restore.XXXXXX")"
+    if ! python3 "$backup_module" restore --snapshot "$snapshot" --dest "$staging" --source "FabSuite/keycloak" >/dev/null; then
+      rm -rf "$staging"
+      echo "[keycloak] ERREUR: la sauvegarde Keycloak n'a pas pu etre extraite de ${snapshot}."
+      return 2
+    fi
+    echo "[keycloak] restauration depuis ${snapshot} (base et realm)"
+    python3 "$script" "${args[@]}" restore --from "${staging}/FabSuite/keycloak" || code=$?
+    rm -rf "$staging"
+    return "$code"
   fi
-  if [[ ! -f "$admin_script" ]]; then
+
+  if [[ "$sous" == "external" ]]; then
+    if [[ "$KEYCLOAK_SECRET_STDIN" == "1" ]]; then
+      local secret=""
+      IFS= read -r secret || true
+      printf '%s
+' "$secret" | python3 "$script" "${args[@]}" external         --url "$KEYCLOAK_URL" --realm "$KEYCLOAK_REALM"         --client-id "$KEYCLOAK_CLIENT_ID" --secret-stdin || code=$?
+    else
+      python3 "$script" "${args[@]}" external         --url "$KEYCLOAK_URL" --realm "$KEYCLOAK_REALM"         --client-id "$KEYCLOAK_CLIENT_ID" || code=$?
+    fi
+    return "$code"
+  fi
+
+  if [[ "$sous" == "install" || "$sous" == "reinstall" ]]; then
+    if [[ "$KEYCLOAK_ADMIN_PASSWORD_STDIN" == "1" ]]; then
+      local admin_password=""
+      IFS= read -r admin_password || true
+      printf '%s\n' "$admin_password" | python3 "$script" "${args[@]}" "$sous" --admin-password-stdin || code=$?
+      return "$code"
+    fi
+  fi
+  if [[ "$sous" == "update" && -n "$KEYCLOAK_VERSION_ARG" ]]; then
+    args+=(--version "$KEYCLOAK_VERSION_ARG")
+  fi
+  if [[ "$sous" == "app-env" ]]; then
+    args+=(--issuer "$KEYCLOAK_ISSUER_ARG")
+    if [[ -n "$KEYCLOAK_REDIRECT_URL_ARG" ]]; then
+      args+=(--redirect-url "$KEYCLOAK_REDIRECT_URL_ARG")
+    fi
+    if [[ -n "$KEYCLOAK_APPS_ARG" ]]; then
+      args+=(--apps "$KEYCLOAK_APPS_ARG")
+    fi
+  fi
+  if [[ "$sous" == "logs" ]]; then
+    args+=(--lines 100)
+  fi
+  python3 "$script" "${args[@]}" "$sous" || code=$?
+  return "$code"
+}
+
+# Exporte base + realm dans keycloak/backup avant le snapshot de la suite.
+# Best effort : Keycloak absent ou arrete est un simple avertissement, la
+# sauvegarde des cinq applications continue.
+run_keycloak_backup_export() {
+  local script base
+  local -a args
+  script="$(keycloak_script_path)"
+  base="$(keycloak_base_dir)"
+  [[ -f "$script" ]] || return 0
+  [[ -f "${base}/config.json" ]] || return 0
+  if grep -q '"external"' "${base}/config.json" 2>/dev/null; then
+    return 0
+  fi
+  args=(--base "$base")
+  if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+    args+=(--env-file "$ENV_FILE")
+  fi
+  if ! python3 "$script" "${args[@]}" backup-export --dest "${base}/backup" >/tmp/fabsuite-keycloak-export.log 2>&1; then
+    echo "[backup] ATTENTION: export Keycloak incomplet (base ou realm) : $(tail -n 1 /tmp/fabsuite-keycloak-export.log 2>/dev/null || true)"
+  fi
+  rm -f /tmp/fabsuite-keycloak-export.log
+}
+
+suite_admin_prepare_dirs() {
+  # Résout les cinq dossiers de données du canal stable. Les variables
+  # globales SUITE_ADMIN_* sont ensuite partagées par l'état et le reset.
+  SUITE_ADMIN_SCRIPT="${INSTALL_DIR}/suite_admin.py"
+  if [[ ! -f "$SUITE_ADMIN_SCRIPT" ]]; then
+    SUITE_ADMIN_SCRIPT="${SCRIPT_DIR}/suite_admin.py"
+  fi
+  if [[ ! -f "$SUITE_ADMIN_SCRIPT" ]]; then
     echo "[suite-admin] ERREUR: suite_admin.py introuvable. Lancez update puis réessayez."
     return 1
   fi
 
   local entree app_name var_name raw_path valeur dossier dirs="" absents=""
-  local -a dossiers_hote=() cibles_hote=()
+  SUITE_ADMIN_DOSSIERS=()
+  SUITE_ADMIN_CIBLES=()
   for entree in \
     "FabHome|FABHOME_DATA_PATH|./data" \
     "Fabtrack|FABTRACK_DATA_PATH|./docker-data/data" \
@@ -4591,7 +4879,7 @@ run_reset_suite_admin() {
     dossier="$(resolve_bind_source_path "$app_name" "$valeur")"
     if [[ -d "$dossier" ]]; then
       dirs="${dirs}${app_name,,}=${dossier},"
-      dossiers_hote+=("$dossier")
+      SUITE_ADMIN_DOSSIERS+=("$dossier")
     else
       absents="${absents}${app_name}, "
     fi
@@ -4606,44 +4894,145 @@ run_reset_suite_admin() {
     absents="${absents}FabInventory, "
   fi
 
-  # Pre-vol : rien n'est ecrit si une app manque. Sinon les premieres apps
-  # seraient reinitialisees avec un mot de passe que personne ne verrait.
+  SUITE_ADMIN_DIRS="$dirs"
+  SUITE_ADMIN_ABSENTS="$absents"
+  SUITE_ADMIN_INV_DB="${inv_data}/fabinventory.db"
   if [[ -n "$absents" || -z "$dirs" ]]; then
     absents="${absents%, }"
     echo "[suite-admin] ERREUR: dossier de données absent pour ${absents:-aucune application}."
     echo "[suite-admin] Rien n'a été modifié. Lancez d'abord install, puis réessayez."
     return 1
   fi
-  export FABINVENTORY_DB_PATH="${inv_data}/fabinventory.db"
-
-  # Cibles exactes à tester : dossiers, fichiers de compte, base SQLite.
-  for dossier in "${dossiers_hote[@]}"; do
-    cibles_hote+=("$dossier")
+  export FABINVENTORY_DB_PATH="$SUITE_ADMIN_INV_DB"
+  for dossier in "${SUITE_ADMIN_DOSSIERS[@]}"; do
+    SUITE_ADMIN_CIBLES+=("$dossier")
     if [[ -f "${dossier}/admin_auth.json" ]]; then
-      cibles_hote+=("${dossier}/admin_auth.json")
+      SUITE_ADMIN_CIBLES+=("${dossier}/admin_auth.json")
     fi
   done
-  cibles_hote+=("$inv_data")
-  if [[ -f "$FABINVENTORY_DB_PATH" ]]; then
-    cibles_hote+=("$FABINVENTORY_DB_PATH")
+  SUITE_ADMIN_CIBLES+=("$inv_data")
+  if [[ -f "$SUITE_ADMIN_INV_DB" ]]; then
+    SUITE_ADMIN_CIBLES+=("$SUITE_ADMIN_INV_DB")
+  fi
+  return 0
+}
+
+suite_admin_hote_lisible() {
+  local cible
+  for cible in "$@"; do
+    if [[ -d "$cible" ]]; then
+      [[ -r "$cible" && -x "$cible" ]] || return 1
+    else
+      [[ -r "$cible" ]] || return 1
+    fi
+  done
+  return 0
+}
+
+suite_admin_docker_image_ou_erreur() {
+  local image=""
+  SUITE_ADMIN_IMAGE=""
+  image="$(suite_admin_image_docker || true)"
+  if [[ -z "$image" ]]; then
+    echo "[suite-admin] ERREUR: docker répond, mais aucune image de la suite n'est disponible pour lancer python3 en root (images attendues : fabhome, fabtrack, pretgo, fabboard, fabinventory)."
+    echo "[suite-admin] ACTION: lance « ./fabsuite-ubuntu.sh install » (ou update) pour construire les images, puis réessaie. Rien n'a été modifié."
+    return 1
+  fi
+  SUITE_ADMIN_IMAGE="$image"
+}
+
+suite_admin_docker_montages() {
+  local dossier
+  SUITE_ADMIN_MONTAGES=()
+  for dossier in "${SUITE_ADMIN_DOSSIERS[@]}"; do
+    SUITE_ADMIN_MONTAGES+=(-v "${dossier}:${dossier}")
+  done
+  local inv_data="${SUITE_ADMIN_INV_DB%/*}"
+  SUITE_ADMIN_MONTAGES+=(-v "${inv_data}:${inv_data}")
+  # Le module vient de l'hôte, en lecture seule : une seule version du code.
+  SUITE_ADMIN_MONTAGES+=(-v "${SUITE_ADMIN_SCRIPT}:/opt/fabsuite/suite_admin.py:ro")
+}
+
+run_suite_admin_state() {
+  require_cmd python3
+  suite_admin_prepare_dirs || return 1
+  local admin_script="$SUITE_ADMIN_SCRIPT"
+  local dirs="$SUITE_ADMIN_DIRS"
+  local sortie code=0
+  if suite_admin_hote_lisible "${SUITE_ADMIN_CIBLES[@]}"; then
+    sortie="$(python3 "$admin_script" auth state --app all \
+      --data-dirs "$dirs" --json 2>&1)" || code=$?
+  else
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "[suite-admin] ERREUR: les dossiers de données ne sont pas lisibles par le compte SSH, et docker est absent."
+      echo "[suite-admin] ACTION: un administrateur doit rendre ces dossiers lisibles à $(id -un), ou installer docker et ajouter ton compte au groupe docker."
+      return 1
+    fi
+    if ! moteur_docker_repond; then
+      echo "[suite-admin] ERREUR: le moteur Docker ne répond pas ($(socket_docker_vise 2>/dev/null || echo 'socket docker'))."
+      echo "[suite-admin] ACTION: démarre Docker sur le serveur (« sudo systemctl start docker »), puis réessaie."
+      return 1
+    fi
+    suite_admin_docker_image_ou_erreur || return 1
+    local image="$SUITE_ADMIN_IMAGE"
+    suite_admin_docker_montages
+    sortie="$(docker run --rm -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=$SUITE_ADMIN_INV_DB" \
+      "${SUITE_ADMIN_MONTAGES[@]}" \
+      --entrypoint python3 "$image" /opt/fabsuite/suite_admin.py \
+      auth state --app all --data-dirs "$dirs" --json 2>&1)" || code=$?
+  fi
+  printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
+  if [[ $code -ne 0 ]]; then
+    echo "[suite-admin] ERREUR: l'état des comptes de secours n'a pas pu être lu (code $code)."
+  fi
+  return "$code"
+}
+
+run_reset_suite_admin() {
+  require_cmd python3
+
+  if [[ -z "${CLEANUP_CONFIRM:-}" ]]; then
+    echo "[suite-admin] ERREUR: réinitialisation refusée sans confirmation explicite."
+    echo "[suite-admin] Relancez avec --confirm : ./fabsuite-ubuntu.sh reset-suite-admin --confirm"
+    return 1
+  fi
+  if [[ "${RESET_GENERATE:-}" == "1" && "${RESET_PASSWORD_STDIN:-}" == "1" ]]; then
+    echo "[suite-admin] ERREUR: choisir --generate ou --password-stdin, pas les deux."
+    return 1
+  fi
+  if [[ "${RESET_GENERATE:-}" != "1" && "${RESET_PASSWORD_STDIN:-}" != "1" ]]; then
+    echo "[suite-admin] ERREUR: indique --password-stdin (mot de passe fourni par stdin) ou --generate."
+    return 1
+  fi
+
+  suite_admin_prepare_dirs || return 1
+  local admin_script="$SUITE_ADMIN_SCRIPT"
+  local dirs="$SUITE_ADMIN_DIRS"
+  local inv_data="${SUITE_ADMIN_INV_DB%/*}"
+  local -a args=(auth reset --app all --data-dirs "$dirs" --json --yes)
+  if [[ -n "${SUITE_ADMIN_USERNAME:-}" ]]; then
+    args+=(--username "$SUITE_ADMIN_USERNAME")
+  fi
+  if [[ "${RESET_PASSWORD_STDIN:-}" == "1" ]]; then
+    args+=(--password-stdin --no-force-change --i-know)
+  else
+    args+=(--generate --show-password)
   fi
 
   local sortie code=0
-  if suite_admin_hote_inscriptible "${cibles_hote[@]}"; then
+  if suite_admin_hote_inscriptible "${SUITE_ADMIN_CIBLES[@]}"; then
     echo "[suite-admin] Compte admin partagé des cinq applications"
     echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
-    # Un seul mot de passe pour les cinq apps : il est généré une fois par
-    # suite_admin (--generate) et affiché une seule fois. `|| code=$?` est
-    # indispensable : sans lui, set -e coupe le script et le JSON deja ecrit
-    # (donc le mot de passe) ne serait jamais affiche.
-    sortie="$(python3 "$admin_script" auth reset --app all \
-      --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+    # `|| code=$?` est indispensable : sans lui, set -e coupe le script et le
+    # JSON déjà écrit ne serait jamais affiché.
+    sortie="$(python3 "$admin_script" "${args[@]}" 2>&1)" || code=$?
   else
     # Le compte SSH ne peut pas écrire : Docker, en root, avec le même module.
     if ! command -v docker >/dev/null 2>&1; then
       echo "[suite-admin] ERREUR: le compte SSH ne peut pas écrire dans les dossiers de données, et docker est absent."
       local cible
-      for cible in "${cibles_hote[@]}"; do
+      for cible in "${SUITE_ADMIN_CIBLES[@]}"; do
         echo "[suite-admin]   $cible, propriétaire $(suite_admin_proprietaire "$cible")"
       done
       echo "[suite-admin] ACTION: un administrateur doit lancer « sudo chown -R $(id -un):$(id -gn) <dossier> » sur ces dossiers, ou installer docker et ajouter ton compte au groupe docker. Rien n'a été modifié."
@@ -4664,28 +5053,17 @@ run_reset_suite_admin() {
       esac
       return 1
     fi
-    local image=""
-    image="$(suite_admin_image_docker || true)"
-    if [[ -z "$image" ]]; then
-      echo "[suite-admin] ERREUR: docker répond, mais aucune image de la suite n'est disponible pour lancer python3 en root (images attendues : fabhome, fabtrack, pretgo, fabboard, fabinventory)."
-      echo "[suite-admin] ACTION: lance « ./fabsuite-ubuntu.sh install » (ou update) pour construire les images, puis réessaie. Rien n'a été modifié."
-      return 1
-    fi
-    local -a montages=()
-    for dossier in "${dossiers_hote[@]}"; do
-      montages+=(-v "${dossier}:${dossier}")
-    done
-    montages+=(-v "${inv_data}:${inv_data}")
-    # Le module vient de l'hôte, en lecture seule : une seule version du code.
-    montages+=(-v "${admin_script}:/opt/fabsuite/suite_admin.py:ro")
+    suite_admin_docker_image_ou_erreur || return 1
+    local image="$SUITE_ADMIN_IMAGE"
+    suite_admin_docker_montages
     echo "[suite-admin] Méthode : Docker (conteneur root jetable, image ${image}), car le compte SSH ne peut pas écrire dans les dossiers de données."
     echo "[suite-admin] Compte admin partagé des cinq applications"
     echo "[suite-admin] Les applications peuvent rester démarrées ou arrêtées."
-    sortie="$(docker run --rm -u 0 --network none -w / \
-      -e "FABINVENTORY_DB_PATH=${FABINVENTORY_DB_PATH}" \
-      "${montages[@]}" \
-      --entrypoint python3 "$image" /opt/fabsuite/suite_admin.py auth reset \
-      --app all --data-dirs "$dirs" --generate --show-password --json --yes 2>&1)" || code=$?
+    sortie="$(docker run --rm -i -u 0 --network none -w / \
+      -e "FABINVENTORY_DB_PATH=$SUITE_ADMIN_INV_DB" \
+      "${SUITE_ADMIN_MONTAGES[@]}" \
+      --entrypoint python3 "$image" /opt/fabsuite/suite_admin.py \
+      "${args[@]}" 2>&1)" || code=$?
   fi
   printf '%s\n' "$sortie" | sed 's/^/[suite-admin] /'
   if [[ $code -ne 0 ]]; then
@@ -4740,6 +5118,7 @@ run_install() {
   # Un moteur injoignable ne doit pas produire cinq erreurs de ports.
   verifier_moteur_docker || exit 1
   acquire_operation_lock || exit 2
+  nettoyer_homonymes_autres_moteurs
   mkdir -p "$INSTALL_DIR"
 
   local failed=""
@@ -4864,6 +5243,8 @@ run_admin_agent() {
 
 run_start() {
   require_docker_compose
+  verifier_moteur_docker || exit 1
+  nettoyer_homonymes_autres_moteurs
   local failed=""
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -4893,6 +5274,8 @@ run_stop() {
 
 run_restart() {
   require_docker_compose
+  verifier_moteur_docker || exit 1
+  nettoyer_homonymes_autres_moteurs
   local failed=""
   read -r -a app_list <<< "$APPS"
   for app in "${app_list[@]}"; do
@@ -5000,7 +5383,9 @@ run_update_prebackup() {
 run_update() {
   require_cmd git
   require_docker_compose
+  verifier_moteur_docker || exit 1
   acquire_operation_lock || exit 2
+  nettoyer_homonymes_autres_moteurs
   mkdir -p "$INSTALL_DIR"
   ensure_comptoir_dir || echo "[update] ATTENTION: dossier comptoir non pret; la carte des postes restera vide."
 
@@ -5238,6 +5623,12 @@ case "$ACTION" in
     ;;
   reset-suite-admin)
     run_reset_suite_admin
+    ;;
+  suite-admin-state)
+    run_suite_admin_state
+    ;;
+  keycloak-status|keycloak-install|keycloak-reinstall|keycloak-start|keycloak-stop|keycloak-repair|keycloak-reset-password|keycloak-console-password|keycloak-console-reset-password|keycloak-backup|keycloak-restore|keycloak-update|keycloak-logs|keycloak-external|keycloak-app-env)
+    run_keycloak
     ;;
   admin-agent)
     run_admin_agent

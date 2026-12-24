@@ -14,7 +14,7 @@ _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
-from tests.support import reset_temp_db  # noqa: E402
+from tests.support import login_admin, reset_temp_db  # noqa: E402
 from app import _ensure_software_index_ready, app, get_db, init_db  # noqa: E402
 
 
@@ -67,11 +67,17 @@ class IntegritySeedTests(unittest.TestCase):
     def test_seed_initial_n_est_pas_rejoue(self):
         with app.app_context():
             db = get_db()
+            # Aucun compte local n'est cree d'office sur une base neuve.
             self.assertEqual(
                 db.execute("SELECT COUNT(*) AS c FROM admin_users WHERE username = 'admin'").fetchone()["c"],
-                1,
+                0,
             )
             self.assertEqual(db.execute("SELECT COUNT(*) AS c FROM logiciels").fetchone()["c"], 3)
+            db.execute(
+                "INSERT INTO admin_users (username, password_hash, role, is_active) "
+                "VALUES ('admin', 'hash', 'admin', 1)"
+            )
+            db.commit()
             db.execute("DELETE FROM admin_users WHERE username = 'admin'")
             db.execute("DELETE FROM logiciels")
             db.commit()
@@ -84,6 +90,12 @@ class IntegritySeedTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) AS c FROM logiciels").fetchone()["c"], 0)
 
     def test_healthz_repond(self):
+        anonyme = app.test_client()
+        refus = anonyme.get("/healthz")
+        self.assertEqual(refus.status_code, 302)
+        self.assertTrue(refus.headers["Location"].endswith("/admin/login"))
+
+        login_admin(self.client)
         response = self.client.get("/healthz")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")

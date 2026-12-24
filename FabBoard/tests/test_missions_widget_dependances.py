@@ -250,13 +250,101 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertEqual(titres_table(html), ['CMIL affiche urgente', 'Interne simple'])
         self.assertIn('mission-epingle--grande', html)
 
-    def test_regression_rotation_en_pause_sur_slide_fixe(self):
-        html = self._html('regression_banniere_pause_slide_fixe')
+    # ── Détails de mission affichés dans tous les filtres ─────
+    def _verifier_details(self, html, titres, description, etape, auteur):
+        """Vérifie qu'une mission garde tous ses champs dans le filtre testé."""
+        for titre in titres:
+            self.assertIn(titre, html)
+        self.assertIn(description, html)
+        self.assertIn(etape, html)
+        self.assertIn(auteur, html)
+        self.assertIn('mission-epingle', html)
+        self.assertIn('En retard', html)
+
+    def test_details_presents_filtre_toutes(self):
+        html = self._html('details_toutes')
+        self._verifier_details(
+            html,
+            ['CMIL détail épinglé', 'Interne détail épinglé', 'Interne simple détail'],
+            'Commentaire CMIL à afficher',
+            'Note CMIL à afficher',
+            'Ada Lovelace',
+        )
+        self.assertIn('Commentaire interne à afficher', html)
+        self.assertIn('Note interne à afficher', html)
+        self.assertIn('Linus Torvalds', html)
+        self.assertIn('Commentaire simple à afficher', html)
+        self.assertIn('Note simple à afficher', html)
+
+    def test_details_presents_filtre_externes_groupe_par_service(self):
+        html = self._html('details_externes')
+        self._verifier_details(
+            html,
+            ['CMIL détail épinglé', 'Rectorat détail'],
+            'Commentaire CMIL à afficher',
+            'Note CMIL à afficher',
+            'Ada Lovelace',
+        )
+        self.assertIn('data-service="CMIL"', html)
+        self.assertIn('data-service="Rectorat"', html)
+        self.assertIn('Commentaire Rectorat à afficher', html)
+        self.assertIn('Note Rectorat à afficher', html)
+        self.assertIn('Grace Hopper', html)
+        self.assertIn('mission-epingle--grande', html)
+        # La mission interne n'apparaît pas dans le filtre externe.
+        self.assertNotIn('Interne détail épinglé', html)
+        self.assertNotIn('Interne simple détail', html)
+
+    def test_details_presents_filtre_sans_externe(self):
+        html = self._html('details_sans_externe')
+        self._verifier_details(
+            html,
+            ['Interne détail épinglé', 'Interne simple détail'],
+            'Commentaire interne à afficher',
+            'Note interne à afficher',
+            'Linus Torvalds',
+        )
+        self.assertIn('Commentaire simple à afficher', html)
+        self.assertIn('Note simple à afficher', html)
+        self.assertNotIn('CMIL détail épinglé', html)
+        self.assertNotIn('Rectorat détail', html)
+
+    def test_details_presents_mission_en_retard(self):
+        html = self._html('details_retard')
+        self._verifier_details(
+            html,
+            ['CMIL détail épinglé'],
+            'Commentaire CMIL à afficher',
+            'Note CMIL à afficher',
+            'Ada Lovelace',
+        )
+        self.assertIn('En retard 3 j', html)
+        # Le reste des missions garde aussi ses champs au tableau.
+        self.assertIn('Commentaire Rectorat à afficher', html)
+        self.assertIn('Note Rectorat à afficher', html)
+        self.assertIn('Grace Hopper', html)
+
+    def test_details_presents_filtre_service_actif(self):
+        html = self._html('details_filtre_service')
+        self._verifier_details(
+            html,
+            ['CMIL détail épinglé'],
+            'Commentaire CMIL à afficher',
+            'Note CMIL à afficher',
+            'Ada Lovelace',
+        )
+        self.assertNotIn('Rectorat détail', html)
+        self.assertNotIn('Interne détail épinglé', html)
+        self.assertNotIn('Interne simple détail', html)
+        self.assertIn('aria-pressed="true"', filtres(html))
+
+    def test_regression_rotation_continue_sur_slide_fixe(self):
+        html = self._html('regression_banniere_rotation_slide_fixe')
         cmil, rectorat = bannieres(html)
-        self.assertEqual(cmil['compteur'], '1 / 2')
+        self.assertEqual(cmil['compteur'], '2 / 2')
         self.assertEqual(
             [(b['titre'], b['actif']) for b in cmil['bannieres']],
-            [('CMIL convention épinglée', True), ('CMIL affiche urgente', False)],
+            [('CMIL convention épinglée', False), ('CMIL affiche urgente', True)],
         )
         self.assertTrue(rectorat['bannieres'][0]['actif'])
 
@@ -447,6 +535,20 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         self.assertIn('title="Ajoutée par Ada Lovelace"', html)
         self.assertIn('Relancé le service', html)
 
+    def test_photo_avatar_hote_docker_remplace_par_hote_page(self):
+        html = self._html('etape_photo_hote_docker')
+        self.assertIn(
+            'src="http://192.168.1.65:5655/static/uploads/ada.png"', html
+        )
+        self.assertNotIn('host.docker.internal', html)
+
+    def test_photo_avatar_localhost_remplace_par_hote_page(self):
+        html = self._html('etape_photo_localhost')
+        self.assertIn(
+            'src="http://192.168.1.65:5555/static/uploads/ada.png"', html
+        )
+        self.assertNotIn('localhost:5555', html)
+
     def test_photo_avatar_relative_prefixee_par_fabtrack(self):
         html = self._html('etape_photo_avatar')
         self.assertIn(
@@ -627,6 +729,21 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         # Aucune couleur de fond codée en dur dans le CSS du widget Missions.
         style = self.template.split('<style>')[1].split('</style>')[0]
         self.assertNotRegex(style, r'background(?:-color)?:\s*#[0-9a-fA-F]{3,6}')
+
+    def test_aucun_champ_de_mission_n_est_masque_par_le_filtre(self):
+        # Le rendu JS passe toujours par les mêmes cartes et lignes de tableau :
+        # les filtres coupent la liste, jamais les commentaires, notes, étapes,
+        # auteurs ni l'épingle.
+        scenarios = resultat_pilote()
+        for nom in ('details_toutes', 'details_externes', 'details_sans_externe',
+                    'details_retard', 'details_filtre_service'):
+            html = scenarios[nom]
+            self.assertIn('mission-desc', html, nom)
+            self.assertIn('mission-etape', html, nom)
+            self.assertIn('mission-chaud-pied', html, nom)
+            self.assertIn('mission-chaud-auteur', html, nom)
+        for fonction in ('function carteChaude(m, index)', 'function ligneTable(m)'):
+            self.assertIn(fonction, self.template)
 
     def test_colonne_etape_accepte_le_retour_a_la_ligne(self):
         style = self.template.split('<style>')[1].split('</style>')[0]

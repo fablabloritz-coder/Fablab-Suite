@@ -1,5 +1,16 @@
 # MEMORY - FabInventory
 
+> **Mise à jour 2026-12-24 (comptes harmonisés, FI-2).** Le compte admin local
+> de FabInventory est le compte admin partagé de la suite
+> (`suite_admin_username`) : reconnu administrateur sans fiche Annuaire, il ne
+> se réinitialise ni ne se désactive plus depuis `/admin/comptes`, même via une
+> session Keycloak. `/admin/comptes/add` refuse de créer un autre compte local
+> (pas de doublon admin) ; Keycloak reste la connexion des personnes. La table
+> `admin_users` et le compte existant sont conservés ; un éventuel compte
+> historique hors compte partagé reste listé et gérable. Les composes
+> transmettent `FABHOME_URL` et `PRETGO_API_TOKEN` à FabInventory (FI-1) et
+> `FABHOME_URL` à FabBoard (FB-2).
+
 > **Mise à jour 2026-12-04 (catalogue des logiciels découverts).** Chaque
 > import alimente `software_catalog` (migration 13), une ligne par nom
 > normalisé avec la dernière version, l'éditeur, la catégorie et les dates de
@@ -41,8 +52,8 @@
 > navigateurs supportés par Bootstrap 5 et évite un second en-tête redondant.
 > Les after_request s'exécutent dans l'ordre inverse d'enregistrement : les
 > en-têtes passent après CORS et le log, avant la compression gzip. Le test
-> `tests/test_security_xss.py` couvre une réponse 200 (`/`) et une erreur 403
-> (`/prof/token-inconnu`), avec `Accept-Encoding: gzip`. Suite : 32 modules,
+> `tests/test_security_xss.py` couvre une réponse 200 (`/admin/login`) et une
+> erreur 401 (`/api/software`), avec `Accept-Encoding: gzip`. Suite : 32 modules,
 > 210 tests.
 
 > **Mise à jour 2026-11-28 (revue sauvegarde).** La génération passe par une
@@ -98,8 +109,9 @@
 > définissent le dernier scan par date de scan (ISO), avec `id` comme
 > tie-breaker. Les seeds admin/pack ne s'exécutent qu'au premier démarrage
 > (`app_meta.initial_seed`), les clés étrangères sont actives, SQLite est en
-> WAL, et `/healthz` teste la base. Toutes les écritures exigent une session
-> admin (portail professeur et comparaison exceptés) ; la clé de session est
+> WAL, et `/healthz` teste la base. Toutes les pages et écritures exigent une
+> session admin (sauf `/admin/login`, OIDC et statiques) ; le portail professeur
+> par jeton n'existe plus et `/api/compare` exige aussi une session admin. La clé de session est
 > aléatoire et persistée, et le compte admin initial est `admin` / `1234` avec
 > changement impose a la premiere connexion (modele PretGo ; `ADMIN_PASSWORD`
 > fournit un mot de passe definitif). Les suppressions de masters et de scans passent par une corbeille
@@ -391,7 +403,7 @@ l'ancien emplacement de distribution, pas la source servie.
 
 ## 15) Known limitations / future improvements
 
-- Toutes les écritures exigent une session admin (`before_request`) ; seuls le portail professeur (token dédié) et `/api/compare` (lecture seule) restent accessibles sans session.
+- Toutes les pages et écritures exigent une session admin (`before_request`), y compris `/api/compare` (401 anonyme) ; seuls `/admin/login`, OIDC et les fichiers statiques restent accessibles sans session. Le portail professeur par jeton a été supprimé.
 - Les suppressions de masters et de scans sont archivees dans `deleted_items` avant effacement ; la restauration depuis `/admin/trash` réinsère les lignes avec leurs ids d'origine (AUTOINCREMENT ne les réattribue pas). La purge est manuelle (`POST /admin/trash/purge`) : archives restaurées et archives de plus de `TRASH_RETENTION_DAYS` (90 jours) ; aucune purge automatique.
 - No automatic PowerShell script version detection.
 - Le JSON schema 3 fournit le système, les disques, le réseau et les services ; le parsing regex/HTML ne sert plus que de repli pour les anciens rapports.

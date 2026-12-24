@@ -1750,6 +1750,79 @@ html.mode-avance .app-shell { display: flex; }
   line-height: 1.45;
 }
 
+/* Choix de la version : deux cartes, puis le rappel de la cible. */
+.simple-versions-title {
+  margin: 0 0 9px;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.simple-canal-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.simple-canal-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.simple-canal-card input { margin-top: 2px; accent-color: var(--accent); }
+.simple-canal-card--chosen { background: #f4fafd; border-color: var(--accent); }
+.simple-canal-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.simple-canal-name {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  color: var(--text-primary); font-size: 0.82rem; font-weight: 700;
+}
+.simple-canal-badge {
+  padding: 1px 6px; border-radius: 999px;
+  background: #eef2f5; color: var(--text-secondary);
+  font-size: 0.66rem; font-weight: 600;
+}
+.simple-canal-badge--active { background: #e6f4ea; color: #1e6b3a; }
+.simple-canal-badge--unread { background: #f1f3f5; color: #6b7580; }
+.simple-canal-state { color: var(--text-secondary); font-size: 0.76rem; }
+.simple-canal-meta { color: var(--text-primary); font-size: 0.74rem; overflow-wrap: anywhere; }
+.simple-target-reminder {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+.simple-target-reminder--beta { border-left-color: #a35f00; background: #fff7e8; }
+.simple-switch {
+  padding: 13px 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+.simple-switch-title { margin: 0; color: var(--text-primary); font-size: 0.92rem; font-weight: 700; }
+.simple-switch-text { margin: 4px 0 9px; color: var(--text-secondary); font-size: 0.82rem; line-height: 1.45; }
+.simple-switch-button { width: 100%; }
+.simple-switch-note { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.76rem; line-height: 1.4; }
+.simple-domain {
+  margin-top: 10px;
+  padding: 11px 12px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+.simple-domain-label { display: block; margin-bottom: 4px; color: var(--text-primary); font-size: 0.8rem; font-weight: 600; }
+.simple-domain-help { margin: 4px 0 0; color: var(--text-secondary); font-size: 0.74rem; }
+.simple-domain-preview { margin-top: 7px; color: var(--text-primary); font-size: 0.76rem; line-height: 1.5; overflow-wrap: anywhere; }
+.simple-domain-line { padding: 1px 0; }
+.simple-domain-error { margin: 5px 0 0; color: #b42318; font-size: 0.76rem; }
+.simple-domain-more { margin-top: 7px; color: var(--text-secondary); font-size: 0.76rem; }
+.simple-domain-more p { margin: 4px 0 0; line-height: 1.45; }
+
 /* Ligne d'état : réponse directe à « est-ce que ça marche ? ». */
 .simple-status {
   display: flex;
@@ -2188,6 +2261,7 @@ html.mode-avance .app-shell { display: flex; }
 }
 @media (max-width: 700px) {
   .simple-https-facts { grid-template-columns: minmax(0, 1fr); }
+  .simple-canal-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Mise en route : deux choix, puis un seul bouton. Une carte par choix,
@@ -2608,24 +2682,55 @@ html.mode-avance .app-shell { display: flex; }
 .suite-admin-status--ok { color: #1e6b3a; }
 .suite-admin-status--warn { color: #8a5a00; }
 .suite-admin-status--ko { color: #a02c20; }
-.suite-admin-password {
-  margin-top: 12px;
-  padding: 12px;
-  background: #f4f7fa;
+.suite-admin-alert {
+  margin: 10px 0 6px;
+  padding: 10px 12px;
   border: 1px solid #d9dee5;
   border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
-.suite-admin-password-title { margin: 0 0 8px; color: #1e6b3a; font-weight: 600; }
-.suite-admin-password-value {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #b8c2cc;
-  border-radius: 6px;
-  background: #ffffff;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 1.05rem;
+.suite-admin-alert--warn {
+  background: #fff7e6;
+  border-color: #f0d094;
+  color: #7a4d00;
+  font-weight: 600;
 }
-.suite-admin-password-hint { margin: 8px 0 0; color: var(--text-secondary); font-size: 0.88rem; }
+.suite-admin-alert--ko {
+  background: #fff1ef;
+  border-color: #f0c2bc;
+  color: #97271d;
+}
+.suite-admin-alert--ok {
+  background: #f1faf3;
+  border-color: #c9e8d1;
+  color: #1e6b3a;
+}
+.suite-admin-apps {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.suite-admin-apps:empty { display: none; }
+.suite-admin-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 10px 0 12px;
+}
+.suite-admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+@media (max-width: 760px) {
+  .suite-admin-form { grid-template-columns: 1fr; }
+}
 .suite-admin-output { margin-top: 12px; }
 .suite-admin-output-toggle {
   margin: 0;
@@ -3031,4 +3136,233 @@ html.mode-avance .app-shell { display: flex; }
   .entretien-lines li { flex-direction: column; gap: 0.1rem; }
   .entretien-lines strong { text-align: left; }
   .entretien-settings { font-size: 0.74rem; gap: 0.5rem; }
+}
+
+/* Carte « Connexion (Keycloak) » : encre #292d30, accent #75c4ed, sobre. */
+.keycloak-card {
+  border-left: 3px solid #75c4ed;
+  color: #292d30;
+}
+.keycloak-message {
+  margin: 4px 0 6px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #292d30;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.keycloak-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.85rem;
+  color: #5e6c84;
+}
+.keycloak-meta strong { color: #292d30; }
+.keycloak-state {
+  font-size: 0.78rem;
+  border: 1px solid transparent;
+}
+.keycloak-state--arrete { background: #eceff1; color: #455a64; border-color: #cfd8dc; }
+.keycloak-state--demarrage { background: #fff4d6; color: #7a5600; border-color: #f0d48a; }
+.keycloak-state--pret { background: #e3f4ea; color: #1e6b3a; border-color: #b9dfc8; }
+.keycloak-state--erreur { background: #fbe4e1; color: #a02c20; border-color: #efc0b9; }
+.keycloak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.keycloak-update {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.keycloak-update input { width: 86px; }
+.keycloak-password,
+.keycloak-console-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f4f7fa;
+  border: 1px solid #d9dee5;
+  border-radius: 8px;
+}
+.keycloak-console-box { background: #f8fafc; }
+.keycloak-password-title { margin: 0 0 4px; color: #1e6b3a; font-weight: 600; }
+.keycloak-password-user { margin: 0 0 6px; font-size: 0.88rem; }
+.keycloak-password-value {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.02rem;
+}
+.keycloak-password-hint { margin: 6px 0 0; color: #5e6c84; font-size: 0.86rem; }
+.keycloak-clients summary,
+.keycloak-external summary { cursor: pointer; font-size: 0.86rem; color: #292d30; }
+.keycloak-log { max-height: 260px; overflow: auto; }
+
+/* Verification du canal du lanceur : visible en mode simple et en mode
+   avance, sans masquer les autres blocs. */
+.channel-check {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #ead9a8;
+  border-left: 4px solid #d68910;
+  border-radius: 8px;
+  background: #fffdf7;
+}
+.channel-check-title { margin: 0 0 4px; font-weight: 600; color: #292d30; }
+.channel-check-list { margin: 0 0 8px; padding-left: 18px; color: #292d30; }
+.channel-check-list:empty { display: none; }
+.channel-check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.channel-check-btn.d-none { display: none; }
+.channel-check-result { margin: 6px 0 0; font-size: 0.85rem; color: #1e6b3a; }
+.channel-check-result:empty { display: none; }
+
+/* ═══ REFONTE GUI v2.66 — 7 vues et mode simple en 3 étapes ═══
+   Mêmes jetons que le mode simple : encre #292d30, accent #75c4ed,
+   mouvement 120 à 160 ms. Chaque code couleur est doublé d'un symbole. */
+.gui-view-head {
+  margin: 0 0 12px;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--card-border);
+}
+.gui-view-head h2 {
+  margin: 0 0 4px;
+  color: #292d30;
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.gui-view-head p {
+  margin: 0;
+  color: #55606a;
+  font-size: 0.87rem;
+  line-height: 1.45;
+}
+.gui-block-title {
+  margin: 14px 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid #75c4ed;
+  color: #292d30;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.gui-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.gui-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.gui-quick-link {
+  padding: 5px 11px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: #292d30;
+  font-size: 0.83rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.gui-quick-link:hover,
+.gui-quick-link:focus-visible {
+  border-color: #75c4ed;
+  background: #f4fafd;
+  outline: none;
+}
+
+/* Mode simple : les quatre modes de mise en route sur deux colonnes. */
+.simple-choice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.simple-choice-cards > .simple-choice-legend {
+  grid-column: 1 / -1;
+}
+.simple-choice-cards .simple-choice { margin: 0; }
+
+/* Récapitulatif des trois étapes avant le bouton unique. */
+.simple-readiness {
+  margin: 12px 0 0;
+  padding: 11px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+.simple-readiness-title {
+  margin: 0 0 6px;
+  color: #292d30;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.simple-readiness-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.simple-readiness-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: #292d30;
+  font-size: 0.87rem;
+}
+.simple-readiness-ico {
+  flex: 0 0 18px;
+  color: #55606a;
+  font-weight: 700;
+  text-align: center;
+}
+.simple-readiness-label { flex: 1 1 auto; }
+.simple-readiness-state {
+  color: #55606a;
+  font-size: 0.82rem;
+  transition: color 140ms ease;
+}
+.simple-readiness-row--ok .simple-readiness-ico,
+.simple-readiness-row--ok .simple-readiness-state { color: #1e6b3a; }
+.simple-readiness-row--ko .simple-readiness-ico { color: #8a6d1f; }
+
+/* Mot de passe du premier compte : affiché une seule fois, jamais stocké. */
+.simple-result-account {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #b9dfc8;
+  border-left: 4px solid #1e6b3a;
+  border-radius: 8px;
+  background: #f4fbf6;
+}
+.simple-result-account-user { margin: 0 0 4px; color: #292d30; font-weight: 600; }
+.simple-result-account-warn { margin: 0 0 6px; color: #7a5600; font-size: 0.84rem; }
+.simple-result-account-value {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.96rem;
+}
+.simple-result-account-note { margin: 0; color: #33495a; font-size: 0.84rem; }
+
+@media (max-width: 700px) {
+  .simple-choice-cards { grid-template-columns: 1fr; }
+  .gui-view-head h2 { font-size: 1.02rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gui-quick-link,
+  .simple-readiness-state { transition: none; }
 }

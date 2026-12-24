@@ -7,16 +7,44 @@ import json
 import math
 import os
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 from fabsuite_core.pronote import enabled as pronote_enabled
 from planning import lire_planning
 
 PRONOTE_WIDGET_CODES = frozenset({"pretgo_tournee", "pretgo_menus"})
+# Le Menu de la semaine dépendait des menus Pronote, clos le 16/12/2026 : il
+# reste mis de côté même si l'intégration Pronote est réactivée pour d'autres
+# usages. Pour le faire revenir : FABSUITE_PRONOTE_ENABLED=1 et
+# FABSUITE_MENU_SEMAINE_ENABLED=1 (données et code conservés).
+MENU_SEMAINE_ENV = "FABSUITE_MENU_SEMAINE_ENABLED"
+_TRUTHY = frozenset({"1", "true", "yes", "on", "oui"})
+
+
+def menu_semaine_enabled():
+    """Drapeau de réactivation du widget Menu de la semaine (désactivé par défaut)."""
+    return os.environ.get(MENU_SEMAINE_ENV, "").strip().lower() in _TRUTHY
+
+
+def menu_semaine_hidden(pronote_active=None):
+    """Décision unique : le Menu de la semaine exige Pronote actif ET son drapeau.
+
+    ``pronote_active`` permet à l'API Flask de passer la valeur résolue avec
+    la configuration de l'application ; hors contexte Flask, l'environnement
+    seul est lu.
+    """
+    if pronote_active is None:
+        pronote_active = pronote_enabled()
+    return not (pronote_active and menu_semaine_enabled())
 
 
 def pretgo_widget_hidden(code):
-    """Un widget PretGo/Pronote est masqué tant que l'intégration est coupée."""
+    """Un widget PretGo/Pronote est masqué tant que l'intégration est coupée.
+
+    Le Menu de la semaine exige en plus son propre drapeau de réactivation.
+    """
+    if code == "pretgo_menus":
+        return menu_semaine_hidden()
     return code in PRONOTE_WIDGET_CODES and not pronote_enabled()
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fabboard.db')
@@ -170,7 +198,7 @@ def init_db():
 
     c.executescript('''
     -- PHASE 1.5 : FabBoard est un système d'AFFICHAGE UNIQUEMENT
-    -- Les activités sont gérées par Fabtrack, pas par FabBoard
+    -- Les activités sont gérées par FabTrack, pas par FabBoard
     -- Cette table a été supprimée pour éviter la redondance
 
     -- Table des sources de données externes
@@ -262,6 +290,7 @@ def init_db():
     CREATE TABLE IF NOT EXISTS theme (
         id INTEGER PRIMARY KEY CHECK (id = 1), -- Une seule ligne
         mode TEXT DEFAULT 'light',             -- 'dark' ou 'light'
+        style TEXT DEFAULT 'pundus',           -- 'pundus' (nouveau) ou 'classique' (stable)
         couleur_primaire TEXT DEFAULT '#ff6b35',
         couleur_secondaire TEXT DEFAULT '#004e89',
         couleur_succes TEXT DEFAULT '#28a745',
@@ -276,6 +305,15 @@ def init_db():
     CREATE INDEX IF NOT EXISTS idx_slides_actif ON slides(actif);
     CREATE INDEX IF NOT EXISTS idx_slide_widgets_slide ON slide_widgets(slide_id);
     CREATE INDEX IF NOT EXISTS idx_sources_cache_source ON sources_cache(source_id);
+
+    -- Jetons de soumission : deux envois du meme formulaire ne creent qu'une
+    -- ressource (double clic, reessai apres coupure reseau).
+    CREATE TABLE IF NOT EXISTS idempotence_soumissions (
+        cle TEXT PRIMARY KEY,
+        cible TEXT NOT NULL DEFAULT 'slide',
+        ressource_id INTEGER,
+        cree_le TEXT DEFAULT (datetime('now','localtime'))
+    );
     ''')
 
     # Insérer les paramètres par défaut si la table est vide
@@ -366,13 +404,13 @@ def init_db():
     # ========== Initialiser les widgets disponibles ==========
     if c.execute('SELECT COUNT(*) FROM widgets_disponibles').fetchone()[0] == 0:
         widgets_defaults = [
-            ('compteurs', 'Compteurs Fabtrack', 'Compteurs d\'activités depuis Fabtrack (lecture seule)', '📊', 'fabtrack'),
-            ('activites', 'Activités Fabtrack', 'Liste des activités depuis Fabtrack (lecture seule)', '📋', 'fabtrack'),
+            ('compteurs', 'Compteurs FabTrack', 'Compteurs d\'activités depuis FabTrack (lecture seule)', '📊', 'fabtrack'),
+            ('activites', 'Activités FabTrack', 'Liste des activités depuis FabTrack (lecture seule)', '📋', 'fabtrack'),
             ('horloge', 'Horloge', 'Affiche l\'heure actuelle', '🕐', 'general'),
-            ('fabtrack_stats', 'Stats Fabtrack', 'Statistiques globales Fabtrack', '📈', 'fabtrack'),
-            ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack'),
-            ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
-            ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
+            ('fabtrack_stats', 'Stats FabTrack', 'Statistiques globales FabTrack', '📈', 'fabtrack'),
+            ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack'),
+            ('fabtrack_machines', 'État machines', 'État des machines FabTrack', '🔧', 'fabtrack'),
+            ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
             ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
             ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
@@ -394,9 +432,9 @@ def init_db():
     # ========== Initialiser le thème par défaut ==========
     if c.execute('SELECT COUNT(*) FROM theme').fetchone()[0] == 0:
         c.execute('''
-            INSERT INTO theme (id, mode, couleur_primaire, couleur_secondaire, 
+            INSERT INTO theme (id, mode, style, couleur_primaire, couleur_secondaire, 
                               couleur_succes, couleur_danger, couleur_warning, couleur_info, transition_speed)
-            VALUES (1, 'light', '#ff6b35', '#004e89', '#28a745', '#dc3545', '#ffc107', '#17a2b8', 1000)
+            VALUES (1, 'light', 'pundus', '#ff6b35', '#004e89', '#28a745', '#dc3545', '#ffc107', '#17a2b8', 1000)
         ''')
 
     # ========== Créer une slide par défaut ==========
@@ -437,6 +475,26 @@ def migrate_db():
     """Migrations incrémentales pour les bases de données existantes."""
     conn = get_db()
     c = conn.cursor()
+
+    # Table d'idempotence : la creation idempotente des slides fonctionne aussi
+    # sur les bases existantes, sans toucher aux slides deja presentes.
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS idempotence_soumissions (
+            cle TEXT PRIMARY KEY,
+            cible TEXT NOT NULL DEFAULT 'slide',
+            ressource_id INTEGER,
+            cree_le TEXT DEFAULT (datetime('now','localtime'))
+        )
+    ''')
+
+    # Migration : style visuel global du tableau de bord.
+    # Les bases existantes passent au style Pundus par défaut ; le style
+    # Classique reste disponible dans les réglages.
+    colonnes_theme = [row[1] for row in c.execute("PRAGMA table_info(theme)").fetchall()]
+    if 'style' not in colonnes_theme:
+        c.execute("ALTER TABLE theme ADD COLUMN style TEXT DEFAULT 'pundus'")
+        c.execute("UPDATE theme SET style = 'pundus' WHERE style IS NULL OR style = ''")
+        print('[FabBoard] Migration : colonne style ajoutée à theme (pundus par défaut)')
 
     # Migration : ajouter le widget 'image' s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'image'").fetchone()[0] == 0:
@@ -530,13 +588,13 @@ def migrate_db():
         )
         print('[FabBoard] Migration : widget webpage ajouté')
 
-    # Migration : widget des missions Fabtrack qui dépendent d'un service externe.
-    # Le marqueur vient de `missions.service_id` (chantier Fabtrack 2.14.0).
+    # Migration : widget des missions FabTrack qui dépendent d'un service externe.
+    # Le marqueur vient de `missions.service_id` (chantier FabTrack 2.14.0).
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_dependances'").fetchone()[0] == 0:
         c.execute(
             "INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)",
             ('fabtrack_dependances', 'Dépendances externes',
-             "Missions Fabtrack en attente d'un autre service (CMIL, rectorat…)", '🔗', 'fabtrack')
+             "Missions FabTrack en attente d'un autre service (CMIL, rectorat…)", '🔗', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_dependances ajouté')
 
@@ -561,7 +619,7 @@ def migrate_db():
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_conso'").fetchone()[0] == 0:
         c.execute(
             "INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)",
-            ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack')
+            ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_conso ajouté')
 
@@ -575,10 +633,10 @@ def migrate_db():
 
     # Migration : remapper les anciens codes de widgets vers les codes canoniques.
     legacy_map = {
-        'missions': ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
-        'machines': ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
-        'fabtrack': ('fabtrack_stats', 'Stats Fabtrack', 'Statistiques globales Fabtrack', '📈', 'fabtrack'),
-        'graph_conso': ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack'),
+        'missions': ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
+        'machines': ('fabtrack_machines', 'État machines', 'État des machines FabTrack', '🔧', 'fabtrack'),
+        'fabtrack': ('fabtrack_stats', 'Stats FabTrack', 'Statistiques globales FabTrack', '📈', 'fabtrack'),
+        'graph_conso': ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack'),
     }
     for old_code, (new_code, new_nom, new_desc, new_icon, new_cat) in legacy_map.items():
         old_row = c.execute('SELECT id FROM widgets_disponibles WHERE code = ?', (old_code,)).fetchone()
@@ -640,6 +698,18 @@ def migrate_db():
     )
     c.execute('DROP TABLE IF EXISTS evenements_calendrier')
 
+    # Migration : nom visible « FabTrack » dans les widgets et sources existants.
+    c.execute(
+        "UPDATE widgets_disponibles SET "
+        "nom = REPLACE(nom, 'Fabtrack', 'FabTrack'), "
+        "description = REPLACE(description, 'Fabtrack', 'FabTrack') "
+        "WHERE nom LIKE '%Fabtrack%' OR description LIKE '%Fabtrack%'"
+    )
+    c.execute(
+        "UPDATE sources SET nom = REPLACE(nom, 'Fabtrack', 'FabTrack') "
+        "WHERE nom LIKE '%Fabtrack%'"
+    )
+
     stamp_schema_version(
         conn,
         app_name='fabboard',
@@ -650,14 +720,6 @@ def migrate_db():
 
     conn.commit()
     conn.close()
-
-
-def reset_db():
-    """Réinitialise la base de données (ATTENTION : supprime toutes les données)."""
-    if os.path.exists(DB_PATH):
-        os.remove(DB_PATH)
-    init_db()
-    print('[FabBoard] Base de données réinitialisée')
 
 
 # ========== PHASE 1.5 : FONCTIONS SLIDES ==========
@@ -801,7 +863,7 @@ def get_theme():
     return dict(theme) if theme else None
 
 
-def update_theme(mode=None, couleur_primaire=None, couleur_secondaire=None, transition_speed=None):
+def update_theme(mode=None, style=None, couleur_primaire=None, couleur_secondaire=None, transition_speed=None):
     """Met à jour le thème."""
     conn = get_db()
     
@@ -811,6 +873,9 @@ def update_theme(mode=None, couleur_primaire=None, couleur_secondaire=None, tran
     if mode:
         updates.append('mode = ?')
         params.append(mode)
+    if style:
+        updates.append('style = ?')
+        params.append(style)
     if couleur_primaire:
         updates.append('couleur_primaire = ?')
         params.append(couleur_primaire)
@@ -842,9 +907,9 @@ def generate_demo_slides():
         ('horloge', 'Horloge', 'Affiche l\'heure actuelle', '🕐', 'general'),
         ('compteurs', 'Compteurs', 'Compteurs statistiques', '📊', 'general'),
         ('activites', 'Activités récentes', 'Liste des dernières activités', '📝', 'fabtrack'),
-        ('fabtrack_stats', 'Stats Fabtrack', 'Données et graphiques Fabtrack', '⚡', 'fabtrack'),
-        ('fabtrack_machines', 'État machines', 'Statut des machines Fabtrack', '🔧', 'fabtrack'),
-        ('fabtrack_missions', 'Missions Fabtrack', 'Tableau des missions Fabtrack', '✅', 'fabtrack'),
+        ('fabtrack_stats', 'Stats FabTrack', 'Données et graphiques FabTrack', '⚡', 'fabtrack'),
+        ('fabtrack_machines', 'État machines', 'Statut des machines FabTrack', '🔧', 'fabtrack'),
+        ('fabtrack_missions', 'Missions FabTrack', 'Tableau des missions FabTrack', '✅', 'fabtrack'),
         ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie', '⚠️', 'fabtrack'),
         ('meteo', 'Météo', 'Prévisions météorologiques', '⛅', 'general'),
         ('fabtrack_conso', 'Graphique consommations', 'Évolution des consommations', '📈', 'fabtrack'),
@@ -904,15 +969,15 @@ def generate_demo_slides():
         
         ordre += 1
     
-    # Ajouter une source Fabtrack de démonstration si pas présente
+    # Ajouter une source FabTrack de démonstration si pas présente
     c.execute('SELECT COUNT(*) FROM sources WHERE type = ?', ('fabtrack',))
     if c.fetchone()[0] == 0:
         fabtrack_url = _default_fabtrack_url()
         c.execute('''INSERT OR IGNORE INTO sources 
                    (nom, type, url, credentials_json, sync_interval_sec, actif) 
                    VALUES (?,?,?,?,?,?)''',
-                  ('Fabtrack Local', 'fabtrack', fabtrack_url, '{}', 30, 1))
-        print(f'[FabBoard] Source Fabtrack ajoutée: {fabtrack_url}')
+                  ('FabTrack Local', 'fabtrack', fabtrack_url, '{}', 30, 1))
+        print(f'[FabBoard] Source FabTrack ajoutée: {fabtrack_url}')
     
     conn.commit()
     conn.close()

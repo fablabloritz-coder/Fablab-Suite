@@ -1,8 +1,9 @@
 """Routes pages HTML de Fabtrack."""
 
 from flask import Blueprint, render_template, redirect, url_for
-from models import get_historique_seuils_affiche, get_setup_status
+from models import get_db, get_historique_seuils_affiche, get_setup_status
 from fabsuite_core.auth import admin_required
+import annuaire_personnes
 
 bp = Blueprint('pages', __name__)
 
@@ -48,7 +49,20 @@ def parametres():
     redirect_response = _redirect_if_setup_needed()
     if redirect_response:
         return redirect_response
-    return render_template('parametres.html', page='parametres')
+    db = get_db()
+    try:
+        referents_sans_fiche = db.execute(
+            "SELECT COUNT(*) FROM referents "
+            "WHERE COALESCE(TRIM(annuaire_id), '') = '' AND COALESCE(actif, 1) = 1"
+        ).fetchone()[0]
+    finally:
+        db.close()
+    return render_template(
+        'parametres.html',
+        page='parametres',
+        annuaire_ajouter_url=annuaire_personnes.url_ajout_fiche(),
+        referents_sans_fiche=referents_sans_fiche,
+    )
 
 
 @bp.route('/export')
@@ -56,7 +70,11 @@ def export_page():
     redirect_response = _redirect_if_setup_needed()
     if redirect_response:
         return redirect_response
-    return render_template('export.html', page='export')
+    return render_template(
+        'export.html',
+        page='export',
+        annuaire_ajouter_url=annuaire_personnes.url_ajout_fiche(),
+    )
 
 
 @bp.route('/calculateur')

@@ -11,6 +11,9 @@ services:
       - ${FABHOME_DATA_PATH:-./data}:/app/data
       - ${FABHOME_ICONS_PATH:-./icons}:/app/static/icons
       - ${FABSUITE_ADMIN_DIR:-../suite-admin}:/suite-admin
+      # Configuration Keycloak en lecture seule (config.json 0600 cote hote) :
+      # FabHome lit la liste des comptes via l'API Admin, sans jamais ecrire.
+      - ${FABSUITE_KEYCLOAK_DIR:-../keycloak}:/keycloak:ro
     restart: unless-stopped
     stop_grace_period: 20s
     security_opt:
@@ -45,6 +48,7 @@ services:
       # sans jeton, le bandeau du lanceur est masqué.
       PRETGO_URL: ${PRETGO_URL:-http://host.docker.internal:5000}
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      FABTRACK_URL: ${FABTRACK_URL:-}
       FABHOME_PRETGO_TIMEOUT: ${FABHOME_PRETGO_TIMEOUT:-1.5}
       FABHOME_PRETGO_CACHE_TTL: ${FABHOME_PRETGO_CACHE_TTL:-60}
       # Intégration Pronote : coupée par défaut (réactiver avec 1).
@@ -54,9 +58,19 @@ services:
       FABSUITE_OIDC_ENABLED: ${FABSUITE_OIDC_ENABLED:-}
       FABSUITE_OIDC_ISSUER: ${FABSUITE_OIDC_ISSUER:-}
       FABSUITE_OIDC_CLIENT_ID: ${FABHOME_OIDC_CLIENT_ID:-}
-      FABSUITE_OIDC_CLIENT_SECRET: ${FABSUITE_OIDC_CLIENT_SECRET:-}
+      FABSUITE_OIDC_CLIENT_SECRET: ${FABHOME_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # Comptes Keycloak en lecture seule (API Admin). Mode simule pour les
+      # tests et le developpement sans vrai Keycloak.
+      # Compte admin partage de la Suite (hors Annuaire) : nom lu ici, sinon
+      # dans shared_admin.username de keycloak/config.json. Vide : aucun.
+      FABSUITE_ADMIN_PARTAGE_USERNAME: ${FABSUITE_ADMIN_PARTAGE_USERNAME:-}
+      FABSUITE_KEYCLOAK_CONFIG: /keycloak/config.json
+      FABSUITE_KEYCLOAK_COMPTES_MODE: ${FABSUITE_KEYCLOAK_COMPTES_MODE:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_JSON:-}
+      FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER: ${FABSUITE_KEYCLOAK_COMPTES_SIMULES_FICHIER:-}
+      FABSUITE_KEYCLOAK_TIMEOUT: ${FABSUITE_KEYCLOAK_TIMEOUT:-3}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

@@ -705,6 +705,21 @@
                         <div class="form-text">Les missions épinglées passent en tête du bandeau « Missions chaudes » du widget Missions sur FabBoard.</div>
                     </div>
                 </div>
+                <div class="mt-3">
+                    <label class="form-label fw-semibold"><i class="bi bi-person-check me-1"></i>Préparateur principal</label>
+                    <div id="missionPrepPrincipal" class="ft-prep-principal">Chargement…</div>
+                    <div class="ft-prep-extra">
+                        <label for="missionPrepExtraSearch">+ ajouter un préparateur
+                            <span class="ft-prep-extra-note">facultatif — seulement si quelqu'un d'autre a participé</span>
+                        </label>
+                        <div class="ft-prep-extra-wrap">
+                            <input type="text" id="missionPrepExtraSearch" class="form-control"
+                                   placeholder="Rechercher une fiche de l'Annuaire…" autocomplete="off">
+                            <div id="missionPrepExtraSuggestions" class="ft-prep-extra-suggestions" style="display:none"></div>
+                        </div>
+                        <div id="missionPrepExtraSelected" class="d-flex flex-wrap gap-2 mt-2"></div>
+                    </div>
+                </div>
                 <div class="row g-3 mt-1" id="missionCreationRow" style="display:none;">
                     <div class="col-sm-6">
                         <label class="form-label fw-semibold"><i class="bi bi-calendar-plus me-1"></i>Date de création</label>
@@ -721,7 +736,7 @@
                                       onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();addStep();}"></textarea>
                             <div class="d-flex justify-content-between align-items-center mt-2">
                                 <small class="text-muted">Ctrl+Entrée pour ajouter</small>
-                                <button type="button" class="btn btn-primary btn-sm" onclick="addStep()"><i class="bi bi-plus-lg me-1"></i>Ajouter l'étape</button>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="addStep(this)"><i class="bi bi-plus-lg me-1"></i>Ajouter l'étape</button>
                             </div>
                         </div>
                         <div id="stepsList" class="steps-list"></div>
@@ -759,7 +774,7 @@
                         <input type="color" class="form-control form-control-color w-100" id="categoryColor" value="#6b7280">
                     </div>
                     <div class="col-md-2 d-grid">
-                        <button class="btn btn-primary" onclick="saveCategory()">
+                        <button class="btn btn-primary" onclick="saveCategory(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer
                         </button>
                     </div>
@@ -804,7 +819,7 @@
                         <input type="color" class="form-control form-control-color w-100" id="serviceColor" value="#6b7280">
                     </div>
                     <div class="col-md-3 d-grid">
-                        <button class="btn btn-primary" onclick="saveService()">
+                        <button class="btn btn-primary" onclick="saveService(this)">
                             <i class="bi bi-check-lg me-1"></i>Enregistrer
                         </button>
                     </div>
@@ -821,10 +836,15 @@
 
 <script>
 const API = '/missions/api';
+// SSO configuré : la session (compte Keycloak ou poste) est l'auteur des
+// étapes. Un compte relié à une fiche impose son préparateur (ACTIVE_USER_CONTEXT) ;
+// sinon le choix manuel reste un secours provisoire.
+const SSO_ACTIF = {{ 'true' if fs_sso and not fs_sso.local else 'false' }};
 let missions = [];
 let missionCategories = [];
 let missionServices = [];     // services actifs proposés à la saisie
 let missionServicesAll = [];  // tous les services, désactivés compris (gestion)
+let missionExtraPreparateurs = [];
 let modal;
 let categoriesModal;
 let servicesModal;
@@ -839,8 +859,119 @@ document.addEventListener('DOMContentLoaded', () => {
     modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalMission'));
     categoriesModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCategories'));
     servicesModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalServices'));
+    initMissionPreparateurPicker();
+    renderMissionPreparateurPrincipal();
+    renderMissionExtraPreparateurs();
     Promise.all([loadCategories(), loadServices()]).then(() => loadMissions());
 });
+
+// ── Préparateurs : principal imposé + ajout facultatif de fiches Annuaire ──
+function missionFichesDisponibles() {
+    const vues = new Set();
+    return PERSONNES_SUPPLEMENTAIRES.filter(p => {
+        if (!p || !p.fiche_id) return false;
+        if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) return false;
+        if (vues.has(p.fiche_id)) return false;
+        vues.add(p.fiche_id);
+        return true;
+    });
+}
+
+function renderMissionPreparateurPrincipal() {
+    const box = document.getElementById('missionPrepPrincipal');
+    if (!box) return;
+    const p = CURRENT_PERSON || {};
+    if (p.fiche_id || p.preparateur_id) {
+        box.classList.remove('ft-prep-principal--vide');
+        box.innerHTML = `<span>${escapeHtml(p.nom || p.key || '')}</span>`
+            + (p.fiche_id ? `<span class="ft-utilisateur-fiche">fiche ${escapeHtml(p.fiche_id)}</span>` : '');
+    } else {
+        box.classList.add('ft-prep-principal--vide');
+        box.textContent = COMPTOIR_CONTEXT
+            ? 'Choisissez votre nom dans la barre « Je suis… » ci-dessus.'
+            : "Choisissez l'utilisateur actif en haut de la page.";
+    }
+    if (p.fiche_id && missionExtraPreparateurs.some(e => e.fiche_id === p.fiche_id)) {
+        missionExtraPreparateurs = missionExtraPreparateurs.filter(e => e.fiche_id !== p.fiche_id);
+        renderMissionExtraPreparateurs();
+    }
+}
+
+function renderMissionExtraPreparateurs() {
+    const box = document.getElementById('missionPrepExtraSelected');
+    if (!box) return;
+    box.innerHTML = missionExtraPreparateurs.map(p => `
+        <span class="ft-prep-extra-puce" data-fiche-id="${escapeHtml(p.fiche_id)}">
+            ${escapeHtml(p.nom)}
+            <button type="button" title="Retirer ${escapeAttr(p.nom)}" aria-label="Retirer ${escapeAttr(p.nom)}"
+                    onclick="missionRetirerPreparateurExtra('${escapeAttr(p.fiche_id)}')">×</button>
+        </span>`).join('');
+}
+
+function masquerMissionSuggestionsExtra() {
+    const box = document.getElementById('missionPrepExtraSuggestions');
+    if (box) box.style.display = 'none';
+}
+
+function afficherMissionSuggestionsExtra() {
+    const input = document.getElementById('missionPrepExtraSearch');
+    const box = document.getElementById('missionPrepExtraSuggestions');
+    if (!input || !box) return;
+    const requete = normaliserRecherche(input.value);
+    const fiches = missionFichesDisponibles().filter(p => {
+        if (missionExtraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return false;
+        const cle = normaliserRecherche(`${p.nom || ''} ${p.classe || ''} ${p.type_libelle || ''}`);
+        return !requete || cle.includes(requete);
+    }).slice(0, 30);
+    if (!fiches.length) {
+        box.innerHTML = '<div class="text-muted small px-2 py-1">Aucune fiche disponible.</div>';
+        ftPlacerSuggestions(box, input);
+        box.style.display = 'block';
+        return;
+    }
+    box.innerHTML = fiches.map(p => `
+        <button type="button" class="ft-prep-extra-option" onclick="missionAjouterPreparateurExtra('${escapeAttr(p.fiche_id)}')">
+            <span class="ft-je-suis-avatar" style="background: ${escapeAttr(p.couleur || '#0E7C5A')};">${escapeHtml(p.initiales || '')}</span>
+            <span>${escapeHtml(p.nom)}</span>
+            ${(p.classe || p.type_libelle) ? `<small class="text-muted ms-auto">${escapeHtml(p.classe || p.type_libelle)}</small>` : ''}
+        </button>`).join('');
+    ftPlacerSuggestions(box, input);
+    box.style.display = 'block';
+}
+
+function missionAjouterPreparateurExtra(ficheId) {
+    const p = PERSONNES_SUPPLEMENTAIRES.find(x => String(x.fiche_id || '') === String(ficheId));
+    if (!p || !p.fiche_id) return;
+    if (CURRENT_PERSON && CURRENT_PERSON.fiche_id === p.fiche_id) {
+        showToast('Cette personne est déjà le préparateur principal', 'info');
+        return;
+    }
+    if (missionExtraPreparateurs.some(e => e.fiche_id === p.fiche_id)) return;
+    missionExtraPreparateurs.push({ fiche_id: p.fiche_id, nom: p.nom });
+    renderMissionExtraPreparateurs();
+    const input = document.getElementById('missionPrepExtraSearch');
+    if (input) input.value = '';
+    masquerMissionSuggestionsExtra();
+}
+
+function missionRetirerPreparateurExtra(ficheId) {
+    missionExtraPreparateurs = missionExtraPreparateurs.filter(e => e.fiche_id !== String(ficheId));
+    renderMissionExtraPreparateurs();
+}
+
+function initMissionPreparateurPicker() {
+    const input = document.getElementById('missionPrepExtraSearch');
+    if (!input || input.dataset.prepBound === '1') return;
+    input.dataset.prepBound = '1';
+    input.addEventListener('focus', afficherMissionSuggestionsExtra);
+    input.addEventListener('input', afficherMissionSuggestionsExtra);
+    document.addEventListener('click', ev => {
+        if (!ev.target.closest('.ft-prep-extra-wrap')
+                && !ev.target.closest('.ft-prep-extra-suggestions')) {
+            masquerMissionSuggestionsExtra();
+        }
+    });
+}
 
 async function loadCategories() {
     try {
@@ -915,7 +1046,17 @@ function editCategory(id) {
     document.getElementById('categoryName').focus();
 }
 
-async function saveCategory() {
+async function saveCategory(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveCategoryInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveCategoryInner() {
     const id = document.getElementById('categoryId').value;
     const nom = document.getElementById('categoryName').value.trim();
     const couleur = document.getElementById('categoryColor').value;
@@ -1051,7 +1192,17 @@ function editService(id) {
     document.getElementById('serviceName').focus();
 }
 
-async function saveService() {
+async function saveService(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await saveServiceInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function saveServiceInner() {
     const id = document.getElementById('serviceId').value;
     const nom = document.getElementById('serviceName').value.trim();
     const couleur = document.getElementById('serviceColor').value;
@@ -1315,6 +1466,9 @@ function cardHtml(m) {
     if (m.date_echeance) footerBadges += echeanceBadge(m.date_echeance, m.statut);
     // Date de création (automatique ; absente sur les missions antérieures)
     if (m.date_creation) footerBadges += `<span class="badge-creation" title="Date de création de la mission"><i class="bi bi-calendar-plus me-1"></i>Créée le ${formatShortDate(m.date_creation)}</span>`;
+    // Préparateurs (principal puis facultatifs)
+    const prepNoms = [m.preparateur_nom, ...(m.preparateurs_supplementaires_noms || [])].filter(Boolean);
+    if (prepNoms.length) footerBadges += `<span class="badge-creation" title="Préparateur(s)"><i class="bi bi-person me-1"></i>${escapeHtml(prepNoms.join(', '))}</span>`;
 
     // Actions rapides : avancer / reculer le statut
     let actions = '<div class="mission-actions">';
@@ -1440,6 +1594,12 @@ function openCreateModal() {
     renderServiceSelect(null);
     toggleMissionService();
     renderCategorySelect(null);
+    missionExtraPreparateurs = [];
+    const extraInput = document.getElementById('missionPrepExtraSearch');
+    if (extraInput) extraInput.value = '';
+    masquerMissionSuggestionsExtra();
+    renderMissionExtraPreparateurs();
+    renderMissionPreparateurPrincipal();
     document.getElementById('modalMissionTitle').textContent = 'Nouvelle mission';
     setStepsLayout(false);
     modal.show();
@@ -1473,6 +1633,14 @@ function openEditModal(id) {
     toggleMissionService();
     document.getElementById('modalMissionTitle').textContent = 'Modifier la mission';
     setStepsLayout(true);
+    missionExtraPreparateurs = (m.preparateurs_supplementaires || [])
+        .filter(e => e && e.fiche_id)
+        .map(e => ({ fiche_id: String(e.fiche_id), nom: e.nom || String(e.fiche_id) }));
+    const extraInputEdit = document.getElementById('missionPrepExtraSearch');
+    if (extraInputEdit) extraInputEdit.value = '';
+    masquerMissionSuggestionsExtra();
+    renderMissionExtraPreparateurs();
+    renderMissionPreparateurPrincipal();
     document.getElementById('stepNewText').value = '';
     loadSteps(m.id);
     modal.show();
@@ -1539,18 +1707,41 @@ async function loadSteps(missionId) {
     }
 }
 
-async function addStep() {
+async function addStep(btn) {
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+        await addStepInner();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function addStepInner() {
     const missionId = document.getElementById('missionId').value;
     const input = document.getElementById('stepNewText');
     const texte = input.value.trim();
-    const auteurId = parseInt(CURRENT_USER, 10);
     if (!missionId || !texte) return;
-    if (!auteurId) {
-        showToast("Choisissez un utilisateur avant d'ajouter une étape", 'warning');
-        return;
+    const payload = { texte };
+    const actif = (typeof ACTIVE_USER_CONTEXT !== 'undefined') ? ACTIVE_USER_CONTEXT : {};
+    const personne = CURRENT_PERSON || {};
+    const auteurId = personne.preparateur_id ? parseInt(personne.preparateur_id, 10) : 0;
+    const auteurFicheId = personne.fiche_id || '';
+    if (!auteurId && !auteurFicheId) {
+        if (COMPTOIR_CONTEXT) {
+            showToast("Choisissez votre nom dans la barre « Je suis… » avant d'ajouter une étape", 'warning');
+            return;
+        }
+        if (!SSO_ACTIF) {
+            showToast("Choisissez un utilisateur avant d'ajouter une étape", 'warning');
+            return;
+        }
     }
+    if (auteurId) payload.auteur_id = auteurId;
+    if (auteurFicheId) payload.auteur_fiche_id = auteurFicheId;
+    // Le serveur impose de toute facon la personne connectee ou celle du poste.
     try {
-        const r = await fetch(`${API}/${missionId}/steps`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ texte, auteur_id: auteurId }) });
+        const r = await fetch(`${API}/${missionId}/steps`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
         const j = await r.json();
         if (!j.success) { showToast(j.error || 'Erreur', 'danger'); return; }
         input.value = '';
@@ -1562,10 +1753,12 @@ async function addStep() {
 }
 
 async function saveStep(stepId, btn) {
+    if (btn && btn.disabled) return;
     const row = btn.closest('[data-step-id]');
     const texte = row.querySelector('.step-text').value.trim();
     const created_at = row.querySelector('.step-date').value;
     if (!texte || !created_at) { showToast('Texte et date requis', 'warning'); return; }
+    if (btn) btn.disabled = true;
     try {
         const r = await fetch(`${API}/steps/${stepId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ texte, created_at }) });
         const j = await r.json();
@@ -1575,6 +1768,8 @@ async function saveStep(stepId, btn) {
         loadMissions();
     } catch (e) {
         showToast('Erreur réseau', 'danger');
+    } finally {
+        if (btn && document.body.contains(btn)) btn.disabled = false;
     }
 }
 
@@ -1599,6 +1794,11 @@ async function saveMission() {
     const id = document.getElementById('missionId').value;
     const titre = document.getElementById('missionTitre').value.trim();
     if (!titre) { showToast('Le titre est requis', 'warning'); return; }
+    const personne = CURRENT_PERSON || {};
+    if (COMPTOIR_CONTEXT && !personne.fiche_id && !personne.preparateur_id) {
+        showToast("Choisissez votre nom dans la barre « Je suis… » pour signer la mission.", 'warning');
+        return;
+    }
 
     const dependService = document.getElementById('missionDependService').checked;
     const serviceId = document.getElementById('missionService').value;
@@ -1621,7 +1821,12 @@ async function saveMission() {
         priorite: parseInt(document.getElementById('missionPriorite').value),
         epingle: document.getElementById('missionEpingle').checked,
         date_echeance: document.getElementById('missionEcheance').value || null,
+        preparateurs_supplementaires: missionExtraPreparateurs.map(p => p.fiche_id).filter(Boolean),
     };
+    if (personne.fiche_id || personne.preparateur_id) {
+        payload.preparateur_id = personne.preparateur_id ? parseInt(personne.preparateur_id, 10) : null;
+        payload.preparateur_fiche_id = personne.fiche_id || '';
+    }
     if (requestToken) payload.request_token = requestToken;
 
     const label = btn.innerHTML;
@@ -1635,6 +1840,9 @@ async function saveMission() {
         const j = await r.json();
         if (j.success) {
             modal.hide();
+            if (window.FabSuiteBrouillon && typeof window.FabSuiteBrouillon.clear === 'function') {
+                window.FabSuiteBrouillon.clear();
+            }
             showToast(id ? 'Mission modifiée' : 'Mission créée', 'success');
             loadMissions();
         } else {

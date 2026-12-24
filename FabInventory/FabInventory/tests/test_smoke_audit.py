@@ -18,7 +18,8 @@ _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-smoke-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_MODULE_TMP, "uploads")
 os.environ["SECRET_KEY"] = "tests"
-os.environ["ADMIN_PASSWORD"] = "smoke-admin-password"
+ADMIN_PASSWORD = "smoke-admin-password"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -77,7 +78,7 @@ class SmokeAuditTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         with app.app_context():
-            reset_temp_db(init_db)
+            reset_temp_db(init_db, seed_password=ADMIN_PASSWORD)
             _invalidate_counts_cache()
         # Les parcours critiques sont ceux d'un administrateur connecte.
         self._login()
@@ -88,7 +89,7 @@ class SmokeAuditTests(unittest.TestCase):
         client = client or self.client
         response = client.post(
             "/admin/login",
-            data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]},
+            data={"username": "admin", "password": ADMIN_PASSWORD},
         )
         self.assertEqual(response.status_code, 302)
         # Les reglages s'ouvrent avec la meme connexion que le reste.
@@ -210,7 +211,6 @@ class SmokeAuditTests(unittest.TestCase):
             "/admin/masters",
             "/admin/demandes",
             "/admin/logiciels",
-            "/admin/profs",
             "/admin/wiki",
             "/admin/export-pdf",
             "/admin/settings",
@@ -513,7 +513,7 @@ class SmokeAuditTests(unittest.TestCase):
         self.assertIn("Firefox", names)
         self.assertIn("VLC", names)
 
-    # ── Portail professeur et gestion des demandes ──────────────────────────
+    # ── Portail professeur supprime et demandes historiques ─────────────────
 
     def test_portail_prof_et_demandes(self):
         with app.app_context():
@@ -529,35 +529,37 @@ class SmokeAuditTests(unittest.TestCase):
                 "INSERT INTO logiciel_plugins (logiciel_id, nom) VALUES (?, 'Option Prof')",
                 (logiciel_id,),
             ).lastrowid
-            db.execute(
+            prof_id = db.execute(
                 "INSERT INTO prof_tokens (email, nom, token) "
                 "VALUES ('prof@example.test', 'Prof Test', 'prof-token')"
+            ).lastrowid
+            demande_id = db.execute(
+                "INSERT INTO demandes "
+                "(prof_token_id, logiciel_id, version_id, precisions) "
+                "VALUES (?, ?, ?, 'Demande historique')",
+                (prof_id, logiciel_id, version_id),
+            ).lastrowid
+            db.execute(
+                "INSERT INTO demande_plugins (demande_id, plugin_id) VALUES (?, ?)",
+                (demande_id, plugin_id),
             )
             db.commit()
 
-        catalogue = self.client.get("/prof/prof-token")
-        self.assertEqual(catalogue.status_code, 200)
-        self.assertIn("ProfApp", catalogue.get_data(as_text=True))
-        self.assertEqual(
-            self.client.get(f"/prof/prof-token/guide/{logiciel_id}").status_code,
-            200,
-        )
-        self.assertEqual(self.client.get("/prof/token-inconnu").status_code, 403)
-
-        demande = self.client.post(
-            "/api/prof/prof-token/demandes",
-            json={
-                "logiciel_id": logiciel_id,
-                "version_id": version_id,
-                "plugin_ids": [plugin_id],
-            },
-        )
-        self.assertEqual(demande.status_code, 200)
-        demande_id = demande.get_json()["demande_id"]
+        for method, path in (
+            ("get", "/prof/prof-token"),
+            ("get", f"/prof/prof-token/guide/{logiciel_id}"),
+            ("get", "/prof/token-inconnu"),
+            ("post", "/api/prof/prof-token/demandes"),
+            ("post", f"/api/prof/prof-token/demandes/{demande_id}/cancel"),
+        ):
+            with self.subTest(path=path):
+                response = getattr(self.client, method)(path, json={})
+                self.assertEqual(response.status_code, 404, path)
 
         details = self.client.get(f"/api/admin/demandes/{demande_id}/details")
         self.assertEqual(details.status_code, 200)
         self.assertEqual(details.get_json()["logiciel_nom"], "ProfApp")
+        self.assertEqual(details.get_json()["prof_nom"], "Prof Test")
 
         self.assertEqual(
             self.client.patch(
@@ -566,10 +568,11 @@ class SmokeAuditTests(unittest.TestCase):
             ).status_code,
             200,
         )
-        self.assertIn(
-            "ProfApp",
-            self.client.get("/admin/demandes").get_data(as_text=True),
-        )
+        demandes_page = self.client.get("/admin/demandes").get_data(as_text=True)
+        self.assertIn("ProfApp", demandes_page)
+        self.assertIn("Prof Test", demandes_page)
+        self.assertIn("lecture seule", demandes_page)
+        self.assertIn("Annuaire de FabHome", demandes_page)
         self.assertIn(
             "ProfApp",
             self.client.get(
@@ -577,16 +580,13 @@ class SmokeAuditTests(unittest.TestCase):
                 query_string={"statut": "Validé"},
             ).get_data(as_text=True),
         )
-
-        self.assertEqual(
-            self.client.post(f"/api/prof/prof-token/demandes/{demande_id}/cancel").status_code,
-            200,
-        )
-        self.assertEqual(self._count("demandes", "id", demande_id), 0)
+        self.assertEqual(self._count("demandes", "id", demande_id), 1)
+        self.assertEqual(self._count("prof_tokens", "id", prof_id), 1)
+        self.assertEqual(self.client.get("/admin/profs").status_code, 404)
 
     # ── CRUD admin ───────────────────────────────────────────────────────────
 
-    def test_crud_admin_logiciels_profs_et_wiki(self):
+    def test_crud_admin_logiciels_et_wiki(self):
         self.assertEqual(
             self.client.post(
                 "/admin/logiciels/add",
@@ -680,30 +680,10 @@ class SmokeAuditTests(unittest.TestCase):
                 "/admin/profs/add",
                 data={"email": "crud@example.test", "nom": "Prof CRUD"},
             ).status_code,
-            302,
+            404,
         )
-        with app.app_context():
-            db = get_db()
-            prof = db.execute(
-                "SELECT id, token FROM prof_tokens WHERE email = 'crud@example.test'"
-            ).fetchone()
-            prof_id, old_token = prof["id"], prof["token"]
-        self.assertIn(
-            "Prof CRUD",
-            self.client.get("/admin/profs").get_data(as_text=True),
-        )
-
-        self.assertEqual(self.client.post(f"/admin/profs/{prof_id}/revoke").status_code, 302)
-        self.assertEqual(self.client.post(f"/admin/profs/{prof_id}/activate").status_code, 302)
-        self.assertEqual(self.client.post(f"/admin/profs/{prof_id}/regen").status_code, 302)
-        with app.app_context():
-            db = get_db()
-            regenerated = db.execute(
-                "SELECT token, actif FROM prof_tokens WHERE id = ?",
-                (prof_id,),
-            ).fetchone()
-        self.assertNotEqual(regenerated["token"], old_token)
-        self.assertEqual(regenerated["actif"], 1)
+        self.assertEqual(self._count("prof_tokens", "email", "crud@example.test"), 0)
+        self.assertEqual(self.client.get("/admin/profs").status_code, 404)
 
         self.assertEqual(
             self.client.post(f"/admin/logiciels/{logiciel_id}/delete").status_code,

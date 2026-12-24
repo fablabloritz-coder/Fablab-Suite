@@ -43,7 +43,7 @@ from fabsuite_core.auth import (  # noqa: E402
     encode_shared_session,
     shared_session_cookie_name,
 )
-from tests.support import reset_temp_db  # noqa: E402
+from tests.support import LOCAL_PASSWORD, reset_temp_db, seed_admin  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 PAYLOAD = {
@@ -102,10 +102,16 @@ class SessionIsolationTests(unittest.TestCase):
     def _mot_de_passe_choisi(self):
         """Le compte admin n'est plus sur le mot de passe par défaut."""
         with app.app_context():
+            seed_admin(get_db())
+
+    def _compte_1234(self):
+        """Compte historique encore sur 1234 (empreinte, sans drapeau)."""
+        with app.app_context():
             db = get_db()
+            seed_admin(db, password="1234")
             db.execute(
-                "INSERT OR REPLACE INTO app_meta (key, value) "
-                "VALUES ('admin_password_is_default', '0')"
+                "UPDATE admin_users SET password_hash = ? WHERE username = 'admin'",
+                (generate_password_hash("1234"),),
             )
             db.commit()
 
@@ -134,6 +140,7 @@ class SessionIsolationTests(unittest.TestCase):
 
     def test_cookie_commun_impose_le_changement_du_mot_de_passe(self):
         """Le compte admin encore sur 1234 impose le changement, même ici."""
+        self._compte_1234()
         client = app.test_client()
         client.set_cookie(shared_session_cookie_name(), self._suite_cookie())
         response = client.get("/admin/logiciels")
@@ -141,6 +148,8 @@ class SessionIsolationTests(unittest.TestCase):
         self.assertIn("/admin/settings", response.headers["Location"])
 
     def test_changement_du_mot_de_passe_depuis_le_cookie_commun(self):
+        self._compte_1234()
+
         def ecrire_cinq(**_kwargs):
             """Agent simule : l'ecriture porte sur le compte admin local."""
             with app.app_context():
@@ -148,10 +157,6 @@ class SessionIsolationTests(unittest.TestCase):
                 db.execute(
                     "UPDATE admin_users SET password_hash=? WHERE username=?",
                     (generate_password_hash("nouveaupass"), "admin"),
-                )
-                db.execute(
-                    "UPDATE app_meta SET value='0' "
-                    "WHERE key='admin_password_is_default'"
                 )
                 db.commit()
             return {"ok": True, "results": [{"app": "fabinventory", "ok": True}]}
@@ -179,6 +184,47 @@ class SessionIsolationTests(unittest.TestCase):
         with app.app_context():
             self.assertEqual(payload["v"]["fabinventory"], _auth_epoch(get_db()))
 
+    def test_cookie_commun_1234_compte_renomme_impose_changement(self):
+        with app.app_context():
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) "
+                "VALUES ('suite_admin_username', 'chef')"
+            )
+            seed_admin(db, username="chef", password="1234")
+            db.execute(
+                "UPDATE admin_users SET password_hash = ? WHERE username = 'chef'",
+                (generate_password_hash("1234"),),
+            )
+            db.commit()
+            epoch = _auth_epoch(db)
+        cookie = encode_shared_session({
+            "u": "chef",
+            "v": {"fabinventory": epoch},
+            "iat": time.time(),
+            "l": time.time(),
+            "n": "test",
+        })
+        client = app.test_client()
+        client.set_cookie(shared_session_cookie_name(), cookie)
+        response = client.get("/admin/logiciels")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/settings", response.headers["Location"])
+
+    def test_connexion_locale_1234_avec_sso_active_impose_changement(self):
+        """Même avec l'indicateur SSO actif, un compte local sur 1234 change."""
+        self._compte_1234()
+        with mock.patch.dict(os.environ, {"FABSUITE_OIDC_ENABLED": "1"}):
+            client = app.test_client()
+            response = client.post(
+                "/admin/login",
+                data={"username": "admin", "password": "1234"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/settings", response.headers["Location"])
+        with client.session_transaction() as session:
+            self.assertTrue(session.get("force_password_change"))
+
     def test_cookie_commun_version_perimee_revoque(self):
         client = app.test_client()
         client.set_cookie(
@@ -191,9 +237,11 @@ class SessionIsolationTests(unittest.TestCase):
             self.assertNotIn("admin_logged_in", session)
 
     def test_connexion_admin_pose_le_cookie_commun(self):
+        self._mot_de_passe_choisi()
         client = app.test_client()
         response = client.post(
-            "/admin/login", data={"username": "admin", "password": "1234"}
+            "/admin/login",
+            data={"username": "admin", "password": LOCAL_PASSWORD},
         )
         self.assertEqual(response.status_code, 302)
         cookie = client.get_cookie(shared_session_cookie_name())
