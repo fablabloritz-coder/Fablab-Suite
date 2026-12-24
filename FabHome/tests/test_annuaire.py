@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import date
@@ -705,6 +706,81 @@ class AnnuaireTests(unittest.TestCase):
             '/api/annuaire/humains',
             headers={'X-FabSuite-Token': 'jeton-suite-test'})
         self.assertEqual(sans_jeton.status_code, 401)
+
+    def _token_ajout(self, client=None):
+        client = client or self.admin
+        page = client.get('/annuaire/ajouter').get_data(as_text=True)
+        match = re.search(
+            r'name="_submission_token" value="([^"]+)"', page)
+        self.assertIsNotNone(match, 'jeton de soumission absent du formulaire')
+        return match.group(1)
+
+    def _donnees_ajout(self, token, nom='Leroy', prenom='Sophie'):
+        return {
+            '_submission_token': token,
+            'nom': nom, 'prenom': prenom, 'type': 'eleve',
+            'classe': '1G2', 'acces': 'aucun', 'statut': 'actif',
+        }
+
+    def test_double_soumission_ajout_une_seule_fiche(self):
+        token = self._token_ajout()
+        premier = self.admin.post(
+            '/annuaire/ajouter', data=self._donnees_ajout(token))
+        second = self.admin.post(
+            '/annuaire/ajouter', data=self._donnees_ajout(token))
+        self.assertEqual(premier.status_code, 302)
+        self.assertEqual(second.status_code, 302)
+        self.assertIn('/annuaire/personne/h-0001', premier.headers['Location'])
+        self.assertIn('/annuaire/personne/h-0001', second.headers['Location'])
+        self.assertEqual(self._count_humains(), 1)
+        detail = self.admin.get(second.headers['Location']).get_data(as_text=True)
+        self.assertIn('déjà été créée', detail)
+
+    def test_double_soumission_concurrente_une_seule_fiche(self):
+        token = self._token_ajout()
+        clients = []
+        for _ in range(2):
+            client = self.app.test_client()
+            with client.session_transaction() as session:
+                session['admin_logged_in'] = True
+                session['admin_username'] = 'admin'
+                session['admin_role'] = 'admin'
+                session['admin_unlocked_at'] = time.time()
+            clients.append(client)
+        barriere = threading.Barrier(2)
+        resultats = []
+
+        def envoyer(client):
+            barriere.wait(timeout=5)
+            resultats.append(client.post(
+                '/annuaire/ajouter', data=self._donnees_ajout(token)).status_code)
+
+        threads = [threading.Thread(target=envoyer, args=(client,))
+                   for client in clients]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertEqual(sorted(resultats), [302, 302])
+        self.assertEqual(self._count_humains(), 1)
+
+    def test_jeton_ajout_reutilisable_apres_erreur_de_validation(self):
+        token = self._token_ajout()
+        invalide = self.admin.post('/annuaire/ajouter', data={
+            '_submission_token': token, 'nom': '', 'type': 'eleve',
+            'acces': 'aucun', 'statut': 'actif'})
+        self.assertEqual(invalide.status_code, 200)
+        self.assertIn('Le nom est obligatoire.', invalide.get_data(as_text=True))
+        self.assertEqual(self._count_humains(), 0)
+        valide = self.admin.post(
+            '/annuaire/ajouter', data=self._donnees_ajout(token))
+        self.assertEqual(valide.status_code, 302)
+        self.assertEqual(self._count_humains(), 1)
+
+    def test_formulaire_ajout_contient_le_jeton_et_la_garde_double_clic(self):
+        page = self.admin.get('/annuaire/ajouter').get_data(as_text=True)
+        self.assertIn('name="_submission_token"', page)
+        self.assertIn('data-ann-once', page)
 
     def test_parcours_admin_ajout_detail_modification(self):
         response = self.admin.post('/annuaire/ajouter', data={

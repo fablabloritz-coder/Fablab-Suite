@@ -998,6 +998,73 @@ def create_humain(data):
         conn.close()
 
 
+def create_humain_idempotent(data, token):
+    """Crée une fiche une seule fois pour un jeton de soumission donné.
+
+    Renvoie ``(id, erreurs, deja_traitee)``. Le jeton et l'insertion vivent
+    dans la même transaction ``BEGIN IMMEDIATE`` : deux requêtes simultanées
+    avec le même jeton (double clic) ne créent qu'une seule fiche.
+    """
+    token = _clean(token)
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,128}', token):
+        token = ''
+    cle = f'soumission:{token}' if token else ''
+    conn = models.get_db()
+    try:
+        if cle:
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute(
+                'SELECT value FROM annuaire_meta WHERE key=?', (cle,)
+            ).fetchone()
+            if row:
+                human_id = row['value']
+                existe = conn.execute(
+                    'SELECT 1 FROM annuaire_humains WHERE id=?', (human_id,)
+                ).fetchone()
+                if existe:
+                    conn.commit()
+                    return human_id, [], True
+                conn.execute('DELETE FROM annuaire_meta WHERE key=?', (cle,))
+        clean, errors = validate_humain(data, conn)
+        if errors:
+            if cle:
+                conn.rollback()
+            return None, errors, False
+        human_id = _allocate_human_id(conn)
+        conn.execute(
+            'INSERT INTO annuaire_humains '
+            '(id, nom, prenom, courriel, type_code, classe, acces, statut, '
+            'telephone, note, profil_code) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (human_id, clean['nom'], clean['prenom'], clean['courriel'],
+             clean['type_code'], clean['classe'], clean['acces'],
+             clean['statut'], clean['telephone'], clean['note'],
+             clean.get('profil_code', '')))
+        _record_history(conn, human_id)
+        if cle:
+            conn.execute(
+                'INSERT INTO annuaire_meta (key, value) VALUES (?, ?)',
+                (cle, human_id))
+        conn.commit()
+        return human_id, [], False
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        if cle:
+            row = conn.execute(
+                'SELECT value FROM annuaire_meta WHERE key=?', (cle,)
+            ).fetchone()
+            if row and conn.execute(
+                    'SELECT 1 FROM annuaire_humains WHERE id=?',
+                    (row['value'],)).fetchone():
+                return row['value'], [], True
+        raise
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def update_humain(human_id, data):
     """Modifie une fiche existante. L'identifiant n'est jamais modifié."""
     conn = models.get_db()

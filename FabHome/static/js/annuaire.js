@@ -20,6 +20,27 @@
         }
     }
 
+    /* Formulaire Annuaire : évite le double clic pendant l'envoi. Le serveur
+       reste la protection réelle avec le jeton de soumission. Si la fenêtre
+       de confirmation d'accès est annulée, le bouton est réactivé. */
+    document.querySelectorAll('form[data-ann-once]').forEach(function (form) {
+        var timer = null;
+        form.addEventListener('submit', function (event) {
+            if (event.defaultPrevented) { return; }
+            var btn = event.submitter || form.querySelector('[type="submit"]');
+            if (!btn || btn.disabled) { return; }
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            if (timer) { clearTimeout(timer); }
+            timer = setTimeout(function () {
+                if (btn && document.body.contains(btn)) {
+                    btn.disabled = false;
+                    btn.removeAttribute('aria-busy');
+                }
+            }, 2500);
+        });
+    });
+
     var dateStart = document.querySelector('[data-ann-date-start]');
     var dateEnd = document.querySelector('[data-ann-date-end]');
     if (dateStart && dateEnd) {
