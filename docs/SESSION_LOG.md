@@ -4,6 +4,34 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-24 — Correctifs audit naïf/chaos : sauvegarde (PR #527), FabInventory (#528), FabHome (#529), FabTrack (#530), FabBoard (#531), PretGo (#532), docs (#533)
+
+**Fait**
+- Sauvegarde (PR #527) : `suite_backup.py` supprime uniquement les sidecars `-wal`/`-shm` créés par la sauvegarde hôte (nouveaux, appartenant à l'opérateur, WAL vide), conserve les sidecars actifs et utilise `immutable=1` pour les contrôles d'intégrité. Tests ajoutés pour la sauvegarde et la restauration (aucun sidecar, écriture SQLite possible après) ; cas 30 et 31 dans `docs/ACCEPTATION_SAUVEGARDE_RESTAURATION.md` et §7 de `docs/RESTAURATION_RUNBOOK.md`.
+- FabHome (PR #529) : fiche Annuaire idempotente (rejeu sans doublon, message clair), profil en doublon refusé en 409 avec message français, erreurs JSON/SQLite propres (plus de 500), boutons désactivés pendant l'envoi.
+- FabTrack (PR #530) : validation serveur de `date_saisie` et `date_echeance` (date invalide ou future refusée avec message français), erreurs JSON/SQLite propres, « Aucun référent trouvé » dans la recherche, `completed_at`/`timeline_finished_at` cohérents, boutons verrouillés pendant l'envoi.
+- FabBoard (PR #531) : URL publique FabTrack au lieu de `host.docker.internal` pour l'avatar préparateur, jeton d'idempotence des slides (table `idempotence_soumissions`), JSON malformé → 400, nom de slide `.strip()`, message d'erreur explicite du dashboard quand l'API échoue.
+- PretGo (PR #532) : index O(n) de l'autocomplétion (latence locale 152,5 ms → 20,4 ms ; pire cas 33 977 ms → 30,0 ms ; bêta ~4,2 s → 0,08–0,28 s), lien public FabHome (plus de `host.docker.internal`), idempotence des prêts (jeton, table `soumissions_idempotence`, schéma `2026122402`), second retour et prêt inexistant refusés, dates de retour invalides refusées, erreurs JSON/SQLite propres, états « Recherche… » et « Recherche impossible (réseau ou serveur indisponible). ».
+- FabInventory (PR #528) : contrôles d'existence avant édition, suppression et ajout de version (message « Logiciel introuvable. » au lieu d'une erreur d'intégrité 500), jetons de soumission dans `app_meta`, boutons désactivés pendant l'envoi.
+- Documentation (PR #533) : constats cochés « Corrigé (PR #…) » dans `AUDIT-NAIF-CHAOS.md`, captures avant/après clair/sombre dans `docs/captures/2026-12-24-correctifs-audit/` (README par app + README global), runbook et matrice de restauration complétés.
+
+**Vérifié**
+- CI des six PR d'apps et sauvegarde verte (racine, Playwright, CodeQL, PowerShell, FabInventory, analyses) ; toutes fusionnées dans `beta` (#527 `b3cf1e7`, #529 `c1f218a`, #530 `344c9bc`, #531 `2891c0a`, #532 `b583449`, #528 `d58a466`).
+- `ruff check .` OK dans FabHome, FabTrack, FabBoard, PretGo et FabInventory.
+- Tests : racine `test_suite_backup.py` (3 nouveaux) via CI Linux ; FabHome 9 tests ciblés OK (7 échecs préexistants Windows santé/sockets/TLS) ; FabTrack 13 nouveaux + 47 ciblés OK (suite 365 tests, 1 échec préexistant Windows) ; FabBoard 523 tests OK (9 nouveaux) ; PretGo 12 nouveaux OK (suite 602 tests, 4 échecs préexistants Windows séparés) ; FabInventory 14 nouveaux OK et `tests/run_all.py` 56 modules OK.
+- Captures relues visuellement (clair et sombre selon l'écran) : états d'attente/erreur PretGo, « Aucun référent trouvé » FabTrack, doublon profil et rejeu fiche FabHome, message « Logiciel introuvable. » FabInventory.
+- Bêta redéployée (`d58a4669`, `DEPLOY_EXIT=0`) : conteneurs `*-beta` healthy ; FabHome 3101, FabTrack 5655, PretGo 5100, FabBoard 5680 → 200 ; FabInventory 5690 → 302 vers sa connexion.
+- Point 1 prouvé sur la bêta : `./fabsuite_beta.sh backup` → `suite-2026-12-24-074603`, statut ok (35 bases SQLite vérifiées), aucun `-wal`/`-shm` dans `FabHome/data` après sauvegarde ; puis `PUT /api/theme` 200 (dark puis light), valeur `light` relue en base, base toujours en 100:101.
+- Latence bêta après correctif : `GET /api/annuaire/emprunteurs?q=a` en 0,277 s à froid puis 0,078 s, `q=du` 0,133 s, `q=mar` 0,097 s (contre ~4,2 s avant).
+
+**Non vérifié**
+- Parcours admin authentifié sur la bêta réelle (pas de compte admin bêta) : les formulaires d'écriture sont couverts par les tests et captures synthétiques locales.
+- Deux vrais onglets simultanés : approché par requêtes concurrentes/séquentielles ; multi-onglets réels non piloté.
+- Restauration réelle sur la bêta : non exécutée (seule la sauvegarde l'a été) ; restauration + écriture après restaurée couvertes par les tests et le script local.
+- Hors périmètre volontairement non traité : favicon FabHome, URL inconnue 200, bornes de longueur (champs/notes/titres/réglages/slides), pages hors ligne/indicateur chargement, lien public correspondance FabTrack, message Keycloak, alertes natives des formulaires vides (PretGo/FabTrack).
+
+**Prochaine action** : tester la bêta avec un compte admin réel (formulaires d'écriture, annuaire, slides) puis planifier un essai de restauration encadré avec Steven.
+
 ## 2026-12-24 — Plus aucun lien mort : PT-1/PT-10 (PR #521), FT-10 (PR #522), fiche absente FabHome (PR #523), FB-3 (PR #524), FI-3 (PR #525)
 
 **Fait**

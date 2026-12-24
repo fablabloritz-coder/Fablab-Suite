@@ -76,6 +76,16 @@ que les bases et leurs fichiers `-wal`/`-shm` appartiennent a l'utilisateur
   la base, le snapshot est refuse avec le nom de la base, du conteneur et du
   dossier. Dans le GUI : **Status** pour verifier le conteneur, **Relancer la suite**
   s'il est arrete, puis **Sauvegarder**.
+- Une lecture `mode=ro` sur l'hote peut elle-meme creer un `-shm` et un `-wal`
+  vide appartenant a l'operateur : SQLite ne peut plus les ecrire ensuite sous
+  l'utilisateur `app`. Le module supprime uniquement les compagnons qu'il a
+  crees, qui lui appartiennent et dont le WAL est vide ; les `-wal`/`-shm`
+  actifs de l'application sont conserves. Les controles d'integrite des copies
+  autonomes (snapshot et restauration) utilisent `immutable=1` et ne creent
+  donc aucun compagnon.
+- Apres une sauvegarde, verifier qu'une ecriture applicative fonctionne encore
+  (par exemple un changement de theme FabHome) et qu'aucun `-wal`/`-shm`
+  n'appartient a l'operateur dans les dossiers de donnees.
 
 Un snapshot produit avant ce correctif peut etre valide mais ne pas contenir
 les dernieres transactions WAL : creer un snapshot frais apres la mise a jour.

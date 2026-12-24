@@ -47,6 +47,8 @@ droits reels et les chemins du serveur.
 | 27 | Drill de restauration | `drill`, puis `drill --snapshot <snapshot altere>` | code 0, `[drill] statut: ok`, staging `fabsuite-drill-*` absent ; puis code 3, `[drill] ERROR:` et aucun staging conserve |
 | 28 | Sauvegarde perimee | `FABSUITE_BACKUP_DIR=/tmp/vide ./fabsuite-ubuntu.sh stale`, puis `stale` apres un backup frais | code 4, `[stale] etat: perime`, marqueur `backup-stale` present avec la mention `aucun snapshot valide` ; apres un backup, code 0, `etat: frais`, marqueur absent |
 | 29 | CI des tests racine | ouvrir une PR puis pousser sur `main` | le workflow `Tests racine` s'execute sur les deux evenements, avec tags complets (`fetch-depth: 0`) et sans installation de dependance |
+| 30 | Sauvegarde puis ecriture applicative | lancer `backup`, verifier les sidecars SQLite des dossiers de donnees, puis changer le theme FabHome | aucun `-wal`/`-shm` cree par l'operateur dans les dossiers de donnees ; l'ecriture FabHome repond 200 (pas de `attempt to write a readonly database`) |
+| 31 | Restauration dans un staging | lancer `restore` puis chercher les `-wal`/`-shm` dans le staging | aucun sidecar cree par la verification d'integrite ; les bases restaurees restent inscriptibles |
 
 ## Apres chaque cas
 
