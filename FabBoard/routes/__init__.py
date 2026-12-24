@@ -39,22 +39,22 @@ def _widget_active_slides():
 
 
 def _get_notifications():
-    """Notifications FabBoard : sources en erreur."""
+    """Notifications publiques génériques : le détail reste côté admin."""
     from fabsuite_core.widgets import notification
 
     notifications = []
     db = get_db()
     try:
         error_sources = db.execute(
-            "SELECT id, nom, derniere_erreur FROM sources WHERE derniere_erreur != '' AND actif = 1"
+            "SELECT id FROM sources WHERE derniere_erreur != '' AND actif = 1"
         ).fetchall()
         for src in error_sources:
             notifications.append(notification(
                 id=f"source-error-{src['id']}",
                 type="warning",
-                title=f"Source '{src['nom']}' en erreur",
-                message=src['derniere_erreur'][:200],
-                link=f"/parametres"
+                title="Source en erreur",
+                message="Une source de données est en erreur. Consultez les paramètres.",
+                link="/parametres"
             ))
     except Exception as e:
         print(f'[FabSuite] Erreur notifications: {e}')

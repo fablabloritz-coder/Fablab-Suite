@@ -507,6 +507,24 @@ def sources_by_type(source_type):
         db.close()
 
 
+@bp.route('/api/notifications/details')
+@admin_required
+def notifications_details():
+    """Détail réservé aux admins des sources en erreur."""
+    db = get_db()
+    try:
+        rows = db.execute(
+            "SELECT id, nom, derniere_erreur FROM sources "
+            "WHERE derniere_erreur != '' AND actif = 1 ORDER BY nom"
+        ).fetchall()
+        return jsonify({
+            'success': True,
+            'sources': [dict(row) for row in rows],
+        })
+    finally:
+        db.close()
+
+
 @bp.route('/api/sources')
 @admin_required
 def get_sources():

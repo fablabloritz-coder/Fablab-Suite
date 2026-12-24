@@ -506,7 +506,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 | Méthode | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/parametres` | Lire tous les paramètres (admin) |
-| `PUT` | `/api/parametres` | Modifier les paramètres (admin) |
+| `PUT` | `/api/parametres/<cle>` | Modifier un paramètre (admin) |
 
 ---
 
