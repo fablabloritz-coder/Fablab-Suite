@@ -27,7 +27,7 @@
     </h1>
     <div class="d-flex gap-2">
         <a href="{{ url_for('personnes.importer_personnes') }}" class="btn btn-outline-secondary">
-            <i class="bi bi-file-earmark-arrow-up"></i> Import CSV
+            <i class="bi bi-person-check"></i> Rapprochement CSV
         </a>
         <a href="{{ url_for('personnes.personnes') }}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left"></i> Personnes
@@ -71,8 +71,8 @@
 <div class="alert alert-warning">
     <i class="bi bi-info-circle"></i>
     Aucune connexion Pronote complète n'est enregistrée. La synchro Pronote restera
-    indisponible, mais l'<a href="{{ url_for('personnes.importer_personnes') }}">import CSV</a>
-    fonctionne sans Pronote.
+    indisponible, mais le <a href="{{ url_for('personnes.importer_personnes') }}">rapprochement CSV avec l'Annuaire</a>
+    fonctionne sans Pronote (lecture seule, aucune création de personne).
     <a href="{{ config_url }}" class="alert-link">Configurer Pronote</a>
 </div>
 {% endif %}

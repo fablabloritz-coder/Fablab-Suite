@@ -153,24 +153,24 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex align-items-center">
                 <span class="badge bg-primary rounded-pill me-2">2</span>
-                <h5 class="mb-0"><i class="bi bi-file-earmark-arrow-up-fill text-success me-2"></i> Importer la nouvelle liste de personnes</h5>
+                <h5 class="mb-0"><i class="bi bi-person-check text-success me-2"></i> Rapprocher la nouvelle liste avec l'Annuaire</h5>
             </div>
             <div class="card-body">
                 <div class="alert alert-info">
                     <i class="bi bi-lightbulb-fill"></i>
                     <strong>Comment ça fonctionne ?</strong>
                     <ul class="mb-0 mt-2">
-                        <li>Préparez un fichier CSV avec les colonnes : <code>nom;prenom;categorie;classe</code></li>
-                        <li>Utilisez le mode <strong>« Synchroniser »</strong> pour mettre à jour automatiquement</li>
-                        <li>Les <strong>nouveaux élèves</strong> seront ajoutés</li>
-                        <li>Les <strong>classes</strong> des élèves existants seront mises à jour (ex : 4A → 3A)</li>
-                        <li>Les élèves <strong>absents du fichier</strong> seront désactivés (sauf s'ils ont des prêts en cours)</li>
+                        <li>L'<strong>Annuaire FabHome</strong> est la seule source des personnes : aucune fiche n'est créée ni modifiée dans PretGo.</li>
+                        <li>Préparez un fichier CSV avec les colonnes : <code>nom;prenom;classe;email</code> (email facultatif).</li>
+                        <li>Rapprochez-le avec l'Annuaire pour savoir qui existe déjà et qui manque.</li>
+                        <li>Pour une personne absente : ajoutez sa fiche dans l'Annuaire, puis relancez le rapprochement.</li>
+                        <li>Les prêts et réservations existants ne sont jamais modifiés.</li>
                     </ul>
                 </div>
 
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{{ url_for('personnes.importer_personnes') }}" class="btn btn-success">
-                        <i class="bi bi-upload"></i> Importer un fichier CSV
+                        <i class="bi bi-person-check"></i> Rapprocher un fichier CSV
                     </a>
                     <a href="{{ url_for('personnes.telecharger_gabarit') }}" class="btn btn-outline-primary">
                         <i class="bi bi-download"></i> Télécharger le gabarit CSV

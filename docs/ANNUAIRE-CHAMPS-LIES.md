@@ -102,7 +102,10 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   liens sûrs confirmés, cas 🟡 conservés) et renvoi `/annuaire/ajouter`
   calculé depuis `FABHOME_URL` ; la création, la modification et la
   suppression d'une personne ne sont plus proposées depuis PretGo, les
-  personnes existantes et leur historique restent intacts.
+  personnes existantes et leur historique restent intacts. L'import CSV
+  `/personnes/importer` ne crée plus de personne locale : il rapproche le
+  fichier de l'Annuaire en lecture seule et renvoie les absents vers
+  `/annuaire/ajouter`.
 
 - Les écrans de réglages FabTrack **Référents** et **Préparateurs**
   (`/parametres`) sont maintenant des consultations de l'existant : les
@@ -115,7 +118,10 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   une phrase renvoie vers `/annuaire/ajouter` calculé depuis `FABHOME_URL`
   (`annuaire_personnes.url_ajout_fiche`). Les données et l'historique restent
   en place ; les anciens référents sans fiche restent utilisables et marqués
-  ❌ « Sans fiche » à rattacher. Les autres réglages FabTrack (matériaux,
+  ❌ « Sans fiche » à rattacher. Les gabarits et imports CSV `classes`,
+  `referents` et `preparateurs` sont retirés (404 explicite avec renvoi vers
+  l'Annuaire) ; seuls les imports machines et matériaux restent disponibles.
+  Les autres réglages FabTrack (matériaux,
   machines, classes, types d'activité, champs personnalisés, stock) restent
   inchangés ; les habitués du poste et l'utilisateur actif viennent déjà de
   l'Annuaire.
