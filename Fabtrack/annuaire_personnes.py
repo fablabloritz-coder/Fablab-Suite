@@ -341,31 +341,6 @@ def fiche_pour_preparateur_local(preparateur_id, db=None):
         return ""
 
 
-def _choix_locaux(db=None):
-    """Repli local historique, conservé seulement pour compatibilité interne."""
-    propre = db is None
-    conn = models.get_db() if propre else db
-    try:
-        lignes = conn.execute(
-            "SELECT id, nom FROM preparateurs WHERE actif = 1 ORDER BY nom"
-        ).fetchall()
-    except Exception:
-        logger.exception("Lecture des préparateurs locaux impossible")
-        lignes = []
-    finally:
-        if propre:
-            conn.close()
-    choix = []
-    for ligne in lignes:
-        nom = ligne["nom"] if "nom" in ligne.keys() else ligne[1]
-        identifiant = ligne["id"] if "id" in ligne.keys() else ligne[0]
-        if est_generique(nom):
-            continue
-        choix.append(_choix_local(identifiant, nom))
-    choix.sort(key=lambda item: normaliser_texte(item["libelle"]))
-    return choix
-
-
 def choix_personnes(db=None, env=None, forcer=False, humains=None):
     """Liste unifiée pour les sélecteurs de personne.
 
@@ -392,73 +367,6 @@ def regle_referents(env=None, forcer=False):
     return champs_lies.regle_champ(
         "fabtrack.referents", env=env, forcer=forcer
     )
-
-
-def _type_annuaire_depuis_categorie(categorie):
-    cle = normaliser_texte(categorie)
-    if cle in ("professeur", "enseignant"):
-        return "enseignant"
-    if cle in ("agent technique", "administration", "preparateur"):
-        return "personnel"
-    return ""
-
-
-def _choix_local_referent(referent_id, nom, categorie="", annuaire_id=""):
-    nom = str(nom or "").strip()
-    return {
-        "key": f"referent:{referent_id}",
-        "fiche_id": str(annuaire_id or "").strip(),
-        "id": f"referent:{referent_id}",
-        "referent_id": int(referent_id),
-        "nom": nom,
-        "libelle": nom,
-        "nom_famille": nom,
-        "prenom": "",
-        "type_code": _type_annuaire_depuis_categorie(categorie),
-        "type_libelle": str(categorie or ""),
-        "classe": "",
-        "preparateur_id": "",
-        "preparateur_nom": "",
-        "initiales": initiales(nom),
-        "couleur": couleur_pastille(f"referent:{referent_id}"),
-        "local": True,
-    }
-
-
-def _choix_locaux_referents(db=None, regle=None):
-    """Repli : référents locaux actifs filtrés par la règle si possible."""
-    propre = db is None
-    conn = models.get_db() if propre else db
-    try:
-        lignes = conn.execute(
-            "SELECT id, nom, categorie, annuaire_id FROM referents "
-            "WHERE actif = 1 ORDER BY nom"
-        ).fetchall()
-    except Exception:
-        logger.exception("Lecture des référents locaux impossible")
-        lignes = []
-    finally:
-        if propre:
-            conn.close()
-    choix = []
-    for ligne in lignes:
-        nom = ligne["nom"] if "nom" in ligne.keys() else ligne[1]
-        if est_generique(nom):
-            continue
-        categorie = ligne["categorie"] if "categorie" in ligne.keys() else ""
-        if regle and not champs_lies.correspond(
-            regle, {"type_code": _type_annuaire_depuis_categorie(categorie)}
-        ):
-            continue
-        identifiant = ligne["id"] if "id" in ligne.keys() else ligne[0]
-        annuaire_id = (
-            ligne["annuaire_id"] if "annuaire_id" in ligne.keys() else ""
-        )
-        choix.append(_choix_local_referent(
-            identifiant, nom, categorie, annuaire_id or ""
-        ))
-    choix.sort(key=lambda item: normaliser_texte(item["libelle"]))
-    return choix
 
 
 def choix_referents(db=None, env=None, forcer=False, humains=None,

@@ -235,10 +235,11 @@ class ComposeAndWorkflowTests(unittest.TestCase):
             steps = build_workflow(
                 operation, WorkflowContext(mode=DeploymentMode.LOCAL)
             )
-            self.assertEqual(steps[0].step_id, "local-pretgo-token")
-            self.assertIn("ensure_pretgo_token.py", steps[0].command)
-            self.assertFalse(steps[0].stop_on_failure)
-            self.assertEqual(steps[1].step_id, "local-up")
+            self.assertEqual(steps[0].step_id, "local-secret-key")
+            self.assertEqual(steps[1].step_id, "local-pretgo-token")
+            self.assertIn("ensure_pretgo_token.py", steps[1].command)
+            self.assertFalse(steps[1].stop_on_failure)
+            self.assertEqual(steps[2].step_id, "local-up")
 
 
 class HelperTokenTests(unittest.TestCase):

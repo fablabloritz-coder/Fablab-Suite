@@ -75,6 +75,16 @@ chantier -> PR vers beta -> beta installe beta -> validation -> PR beta -> main
 (avance rapide). On part ainsi d'une integration propre, sans restes du
 chantier precedent.
 
+Pour ouvrir le GUI directement sur le canal bêta depuis Windows, prendre le
+script dans `beta` et ajouter `-Branch beta` :
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/beta/run_fabsuite_ssh.ps1'))) -Branch beta"
+```
+
+La commande stable reste celle de `main`, sans `-Branch` : elle n'est pas
+modifiée par un essai bêta.
+
 La beta installe la branche `beta`. `fabsuite_beta.sh prepare` fait
 `git fetch origin beta`, puis place le dossier beta sur ce commit :
 `merge --ff-only` quand le dossier est deja sur `beta`, sinon
