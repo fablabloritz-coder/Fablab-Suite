@@ -240,6 +240,8 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - **Ambiances de FabHome.** Le lanceur propose plusieurs ambiances d'affichage pour adapter son apparence à l'atelier ou à l'écran utilisé.
 - **Un lanceur et un centre de contrôle complets.** Le centre de contrôle gère le canal stable ou bêta, le domaine public, l'installation et le branchement de Keycloak, les sauvegardes vérifiées, le compte de secours local et la santé de la suite, sans ligne de commande.
 - **Une installation neuve simplifiée.** Les secrets sont créés automatiquement dans le fichier d'environnement, le démarrage direct en Python est documenté, le choix du canal est proposé dès le lanceur et la première installation se fait en suivant un guide unique.
+- **Bascule vers la stable fiabilisée.** Le retour de la bêta vers la stable vérifie correctement FabInventory et ne s'annule plus à tort. Le déroulé complet pour le serveur du lycée (sauvegardes, mise à jour, bascule, Keycloak, contrôles et retour arrière) est dans [`docs/DEPLOIEMENT-STABLE-LYCEE.md`](docs/DEPLOIEMENT-STABLE-LYCEE.md).
+- **Sauvegarde des comptes Keycloak complète.** L'export du realm écrit maintenant `realm-export.json` à côté de `base.sql` avec Keycloak 26 ; le bouton « Sauvegarder les comptes » et les snapshots protègent le realm, les clients et les comptes.
 
 ## Documentation
 
@@ -255,6 +257,7 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - [`docs/ANNUAIRE_SYNC_PRETGO.md`](docs/ANNUAIRE_SYNC_PRETGO.md) — synchronisation de l'annuaire PretGo
 - [`docs/FABINVENTORY_FONCTIONNEMENT.md`](docs/FABINVENTORY_FONCTIONNEMENT.md) — fonctionnement de l'inventaire informatique
 - [`docs/RESTAURATION_RUNBOOK.md`](docs/RESTAURATION_RUNBOOK.md) — sauvegarde, restauration et reprise
+- [`docs/DEPLOIEMENT-STABLE-LYCEE.md`](docs/DEPLOIEMENT-STABLE-LYCEE.md) — déployer la nouvelle stable au lycée avec les données de la bêta
 - [`docs/ACCES_TLS.md`](docs/ACCES_TLS.md) — accès HTTPS et certificats
 - [`docs/CANAL_BETA.md`](docs/CANAL_BETA.md) — canal bêta d'essai, ports et retour au stable
 - [`docs/STYLE-FABSUITE.md`](docs/STYLE-FABSUITE.md) — charte graphique et composants communs
