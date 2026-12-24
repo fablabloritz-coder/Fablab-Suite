@@ -128,9 +128,21 @@ Depuis la version 1.21.0 du socle, la récupération passe par le CLI local
 et incrémente `session_version` (ou `auth_epoch` pour FabInventory) : les
 sessions ouvertes avant le reset sont détruites à leur prochain appel.
 
-Supprimer `data/admin_auth.json` reste un dernier recours : cela rétablit
-`admin` / `1234` et perd l'historique du compte. Préférer le CLI, qui conserve
-une sauvegarde et journalise `auth_reset_cli` sans mot de passe.
+Depuis la décision du 24 décembre 2026, toute la suite passe par Keycloak et le
+compte local n'est plus qu'un secours : il n'est plus créé avec `1234`. Supprimer
+`data/admin_auth.json` ne rétablit donc plus `admin` / `1234` ; cela retire le
+secours local de l'application. Préférer le CLI, qui conserve une sauvegarde et
+journalise `auth_reset_cli` sans mot de passe, ou régler le compte de secours
+dans le lanceur.
+
+`1234` n'est accepté que comme **mot de passe de départ du compte partagé
+Keycloak** (`admin` du realm `fabsuite`), avec l'action exigée « Mettre à jour le
+mot de passe » à la première connexion. Si `ADMIN_PASSWORD` ou le champ du
+lanceur est renseigné, c'est ce mot de passe qui sert, sans changement imposé,
+sauf s'il vaut `1234` (temporaire et changement imposé).
+Aucune application n'ouvre de session locale sans changement quand l'empreinte
+correspond encore à `1234`. Le compte de la console Keycloak reste `kcadmin`,
+stocké dans `keycloak/config.json` (0600) et réinitialisable depuis le lanceur.
 
 ## Bonnes pratiques pour les contributeurs
 

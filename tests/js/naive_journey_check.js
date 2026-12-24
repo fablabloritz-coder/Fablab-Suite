@@ -67,7 +67,7 @@ const eel = new Proxy(
               titre: "C'est prêt",
               message:
                 "La suite est installée. Prochaine étape : ouvre FabHome, " +
-                "connecte-toi avec admin / 1234, puis choisis ton propre mot de passe.",
+                "connecte-toi avec ton compte Keycloak, ou le compte de secours local réglé dans le lanceur.",
               action: "",
             });
             return Promise.resolve({ ok: true, started: true });
@@ -284,7 +284,7 @@ async function main() {
       noeud => noeud.textContent
     ),
     resultat: texte("simpleResult"),
-    prochaineEtapeAdmin: texte("simpleResult").includes("admin / 1234"),
+    prochaineEtapeAdmin: texte("simpleResult").includes("compte Keycloak"),
     appels: appels.map(([nom]) => nom),
   };
   resultat.adresses = {

@@ -526,13 +526,21 @@ def _status_fabinventory(app, path):
         connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
         connection.row_factory = sqlite3.Row
         try:
-            flag = connection.execute(
-                "SELECT value FROM app_meta WHERE key = 'admin_password_is_default'"
+            nom = connection.execute(
+                "SELECT value FROM app_meta WHERE key = 'suite_admin_username'"
             ).fetchone()
+            username = (nom["value"] if nom else "") or "admin"
+            compte = connection.execute(
+                "SELECT password_hash FROM admin_users WHERE username = ?",
+                (username,),
+            ).fetchone()
+            legacy = False
+            if compte and compte["password_hash"]:
+                legacy = verify_hash(compte["password_hash"], "1234")
             epoch = connection.execute(
                 "SELECT value FROM app_meta WHERE key = 'auth_epoch'"
             ).fetchone()
-            entry["must_change"] = bool(flag and flag["value"] == "1")
+            entry["must_change"] = legacy
             try:
                 entry["session_version"] = max(0, int(epoch["value"])) if epoch else 0
             except (TypeError, ValueError):
@@ -810,11 +818,6 @@ def _reset_fabinventory(
         connection.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
             (SUITE_CREDENTIAL_META, credential_id or secrets.token_hex(12)),
-        )
-        connection.execute(
-            "INSERT OR REPLACE INTO app_meta (key, value) "
-            "VALUES ('admin_password_is_default', ?)",
-            ("1" if force_change else "0",),
         )
         connection.execute(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('auth_epoch', ?)",

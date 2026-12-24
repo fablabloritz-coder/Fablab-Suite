@@ -304,6 +304,22 @@ Règles appliquées aux cinq applications :
   applications. Les routes publiques des cinq applications ne changent pas, et
   aucun secret n'est journalisé ni affiché.
 
+## Connexion des cinq applications
+
+Depuis la décision du 24 décembre 2026, **toute la FabLab Suite passe par
+Keycloak, même à la première connexion**. Quand Keycloak est configuré et
+joignable (état `sso`), `/admin/login` n'affiche que le bouton « Se connecter
+avec FabDesk (Keycloak) » : le formulaire local `admin` / `1234` n'est plus
+proposé. Un lien discret « Keycloak indisponible ? » (`?secours=1`) permet de
+l'ouvrir volontairement ; un POST local sans ce lien est redirigé vers
+`/oidc/login`. Si Keycloak ne répond pas (état `secours`), le formulaire local
+revient automatiquement avec un bandeau et un badge « Mode secours ». Sans
+configuration OIDC (état `local`), la page affiche « Keycloak non configuré »
+avec une explication et le formulaire de secours si un compte local est réglé,
+sinon la marche à suivre pour le régler. Le compte local n'est plus créé avec
+`1234` ; une base existante garde son empreinte et un ancien compte encore sur
+`1234` doit changer son mot de passe à la connexion locale.
+
 ## Comptes : console d'administration et compte partagé
 
 La carte sépare clairement les deux comptes :
@@ -324,6 +340,18 @@ La carte sépare clairement les deux comptes :
   `fabsuite`. Son mot de passe n'est jamais écrit sur le disque : il est
   rendu une seule fois par « Installer » ou par « Changer le mot de passe
   partagé (admin) ». Il ne se connecte pas à la console d'administration.
+  À la création, si aucun mot de passe n'est fourni (champ « Mot de passe initial
+  du compte partagé admin » vide et `ADMIN_PASSWORD` absent), il démarre avec
+  **`1234`** et l'action exigée **« Mettre à jour le mot de passe »**
+  (`requiredActions: ["UPDATE_PASSWORD"]`, mot de passe temporaire) : la première
+  connexion impose donc d'en choisir un autre. Si `ADMIN_PASSWORD` ou le champ du
+  lanceur est renseigné, c'est ce mot de passe qui sert, **sans changement imposé**,
+  sauf s'il vaut `1234` : il reste alors temporaire avec changement imposé.
+  Réinstaller ne change pas un compte existant : seul « Changer le mot de passe
+  partagé (admin) » génère un nouveau mot de passe aléatoire, affiché une seule
+  fois, sans changement imposé. `1234` n'est jamais un mot de passe local
+  d'application : le compte de secours local se règle dans le lanceur ou avec
+  `suite_admin.py`.
 
 Aucune lecture de `config.json` au terminal n'est nécessaire : tout se fait
 par les boutons de la carte.

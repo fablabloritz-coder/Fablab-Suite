@@ -866,19 +866,40 @@ done
 Ces contrôles sont rejoués à chaque push par `.github/workflows/version-consistency.yml` (checkout
 complet, sinon les tags seraient absents).
 
-## Compte administrateur (commun aux applications)
+## Compte administrateur et connexion (Keycloak d'abord)
 
-Chaque application possède **un compte d'administration**, avec les mêmes identifiants au départ :
+Depuis la décision de Steven du 24 décembre 2026, **toute la FabLab Suite passe par
+Keycloak, même à la première connexion**. Le compte local de chaque application n'est
+plus qu'un **secours** : il n'est plus créé avec `1234` et ne s'affiche plus en premier.
 
-| Identifiant | Mot de passe |
-|---|---|
-| `admin` | `1234` |
-
-- La **première connexion impose le changement** du mot de passe (6 caractères minimum, différent de `1234`). L'identifiant reste `admin`.
+- **Écran de connexion** (`/admin/login`) :
+  - **Keycloak configuré et joignable** : seul le bouton « Se connecter avec FabDesk
+    (Keycloak) » est proposé. Le formulaire local n'est pas affiché ; un lien discret
+    « Keycloak indisponible ? » (`?secours=1`) permet de l'ouvrir volontairement, et un
+    POST local sans ce lien est redirigé vers `/oidc/login`.
+  - **Keycloak injoignable** (mode secours) : le formulaire local revient
+    automatiquement, avec un bandeau et un badge « Mode secours » qui expliquent la panne.
+  - **Keycloak non configuré** (mode local) : badge « Keycloak non configuré » et
+    explication claire ; le formulaire de secours local reste utilisable si un compte
+    de secours est réglé, sinon la page indique comment le régler (lanceur ou
+    `suite_admin.py`).
+- **Mot de passe de secours local** : il est celui réglé dans le lanceur (carte compte
+  de secours) ou avec `suite_admin.py`, jamais `1234` par défaut. Une base existante
+  n'est pas cassée : ses comptes et son historique sont gardés ; un ancien compte dont
+  l'empreinte vérifie encore `1234` doit changer son mot de passe à la connexion locale.
+  Le drapeau « mot de passe par défaut » n'est plus écrit ni utilisé.
+- **`1234` dans Keycloak uniquement** : le compte partagé `admin` du realm `fabsuite`
+  démarre avec `1234` **et l'action exigée « Mettre à jour le mot de passe »** quand
+  aucun mot de passe n'est fourni. Si `ADMIN_PASSWORD` ou le champ « Mot de passe initial
+  du compte partagé admin » du lanceur est renseigné, c'est lui qui sert, sans changement
+  imposé à la première connexion ; s'il vaut `1234`, il reste temporaire avec changement
+  imposé. Le mot de passe n'est affiché qu'une fois et le compte
+  partagé n'est jamais écrit sur le disque. La console d'administration reste le compte
+  `kcadmin`, dont le lanceur affiche et réinitialise le mot de passe.
 - L'administration sert à **configurer** l'application : paramètres, comptes, catalogue, sauvegardes. Elle **ne bloque pas l'usage courant** : les écrans de saisie, de consultation et l'affichage TV restent accessibles sans connexion.
 - Chaque application a son **propre cookie** (`fabsuite_<app>_session`) et sa **propre clé de signature**, dérivée de `FLASK_SECRET_KEY` et du nom de l'application. Un cookie PretGo copié sous le nom FabInventory est rejeté, même quand les applications partagent le même secret.
 - Les écrans d'administration vivent sous `/admin` ; la connexion est sur `/admin/login`, la déconnexion sur `/admin/logout`.
-- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes en base avec un rôle unique `admin` (migration 18 : les anciens comptes techniciens deviennent administrateurs) et applique le même contrat : `admin` / `1234` au départ, changement imposé, rôle fail-closed.
+- Le module commun est `fabsuite_core/auth.py`, copié à l'identique dans les cinq applications. FabInventory garde ses comptes en base avec un rôle unique `admin` (migration 18 : les anciens comptes techniciens deviennent administrateurs) et applique le même contrat : rôle fail-closed, pas de compte seedé avec `1234`, secours local réglé par le lanceur ou `suite_admin.py`.
 
 ### Mot de passe administrateur oublié
 
@@ -1054,7 +1075,8 @@ Réglages par application, utiles pour lancer une application seule :
 ### Tests de fumée navigateur (Playwright)
 
 Cinq scénarios, un par application : parcours anonyme, refus d'une action admin, connexion
-`admin` / `1234`, changement de mot de passe imposé et accès à l'administration. Fabtrack,
+par le secours local (sans Keycloak, badge « Keycloak non configuré »), changement volontaire
+du mot de passe et accès à l'administration. Fabtrack,
 PretGo et FabBoard enchaînent aussi un parcours métier : saisie d'une consommation, création
 d'un prêt et ajout d'une slide sur l'écran 2. Un scénario supplémentaire est dédié à la page
 Administration → Liste rouge de PretGo : ajout et remplacement de motif, alerte au prêt avec
@@ -1116,7 +1138,7 @@ local. Tableau des réglages réellement lus par le code (hors Docker) :
 | FabBoard | 5580 | `FABBOARD_PORT`, `FABTRACK_URL`, `FABBOARD_FABTRACK_CACHE_TTL`, `FLASK_DEBUG` | `PORT` est **ignoré** : sans `FABBOARD_PORT`, l'app écoute sur 5580 |
 | PretGo | 5000 | — | Port fixé dans `app.py` (aucune variable de port) |
 | FabHome | 3000 | `PORT`, `FABHOME_APP_PORT` (prioritaire), `FABHOME_DB`, `FABHOME_DATA`, `FLASK_DEBUG` | Base `data/fabhome.db` et dossier `data/` par défaut, déplaçables par `FABHOME_DB`/`FABHOME_DATA` |
-| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `ADMIN_PASSWORD`, `FLASK_DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; `ADMIN_PASSWORD` ne sert qu'au premier démarrage (sinon `admin` / `1234`, changement imposé) |
+| FabInventory | 5590 | `PORT`, `DB_PATH`, `UPLOAD_FOLDER`, `SECRET_KEY`, `FLASK_DEBUG`, `PERF_LOG` | `DB_PATH` et `UPLOAD_FOLDER` visent `/data` par défaut, chemin de conteneur ; le compte de secours local se règle avec le lanceur ou `suite_admin.py` (plus de seed `admin` / `1234`) |
 
 `FLASK_DEBUG` n'active le mode debug que s'il vaut exactement `1`, dans les cinq applications. Sans variable, ou avec `true`, `yes` ou `0`, la console Werkzeug reste coupée.
 

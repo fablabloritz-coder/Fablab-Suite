@@ -6,14 +6,16 @@ un accès shell à l'installation.
 
 ## Quand l'utiliser
 
-- Le mot de passe `admin` est perdu ou le compte est verrouillé.
+- Le mot de passe du compte de secours local est perdu ou le compte est verrouillé.
 - Une session administrateur doit être révoquée immédiatement.
-- Le drapeau « mot de passe par défaut » doit être rétabli après une
-  réinitialisation.
+- Le compte de secours local doit être créé ou réglé après une installation
+  (il n'est plus seedé avec `1234`).
 
-Le CLI ne sert pas à créer un compte partagé, à changer de rôle ni à remplacer
-une politique de mots de passe. Le compte `admin` reste unique et partagé
-(décision reportée à un chantier ultérieur).
+Pour la connexion normale, le compte est désormais celui de Keycloak (realm
+`fabsuite`) : un mot de passe oublié se règle dans Keycloak, ou avec le bouton
+« Changer le mot de passe partagé (admin) » du lanceur. Le CLI ci-dessous ne
+sert pas à créer un compte Keycloak, à changer de rôle ni à remplacer une
+politique de mots de passe. Le drapeau « mot de passe par défaut » n'existe plus.
 
 ## Fichiers concernés
 
@@ -143,7 +145,9 @@ sans schéma `admin_users` / `app_meta`.
   Les quatre applications JSON écrivent dans `data/audit.log` ; FabInventory
   écrit dans sa table `audit_log`.
 - **Changement forcé** : par défaut, la page de mot de passe est imposée à la
-  prochaine connexion. `admin / 1234` n'est jamais rétabli par le CLI.
+  prochaine connexion. `1234` n'est jamais rétabli ni accepté par le CLI comme
+  mot de passe local ; c'est seulement le mot de passe de départ temporaire du
+  compte partagé Keycloak lorsque aucun mot de passe n'est fourni.
 
 Le CLI n'écrit pas de route HTTP et ne contacte aucun service. Il doit être
 exécuté avec les droits du compte qui possède les fichiers de données.

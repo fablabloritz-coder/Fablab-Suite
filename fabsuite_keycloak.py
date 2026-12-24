@@ -77,6 +77,27 @@ COMPOSE_KEYCLOAK_FILE = modes.FICHIER_COMPOSE_KEYCLOAK
 ADMIN_CONSOLE_DEFAUT = "kcadmin"
 ADMIN_PARTAGE = "admin"
 ADMIN_EMAIL = "admin@fabsuite.local"
+# Mot de passe de depart du compte partage Keycloak uniquement : il n'ouvre
+# aucune application sans passer par Keycloak, qui impose son changement.
+MOT_DE_PASSE_PARTAGE_DEFAUT = "1234"
+
+
+def politique_mot_de_passe_partage(
+    mot_de_passe_fourni=None, env=None, temporaire=False
+):
+    """Choisit le mot de passe partage et le changement impose.
+
+    Un mot de passe fourni (argument ou ADMIN_PASSWORD) sert tel quel, sauf
+    s'il vaut 1234 : 1234 reste alors temporaire avec changement impose, comme
+    le mot de passe de depart par defaut. Sans valeur, on demarre sur 1234
+    temporaire.
+    """
+    fourni = str(mot_de_passe_fourni or "").strip()
+    if not fourni and env:
+        fourni = str(env.get("ADMIN_PASSWORD") or "").strip()
+    if fourni:
+        return fourni, bool(temporaire) or fourni == MOT_DE_PASSE_PARTAGE_DEFAUT
+    return MOT_DE_PASSE_PARTAGE_DEFAUT, True
 CHEMIN_RETOUR = modes.CHEMIN_RETOUR_OIDC
 CONFIG_FILE = "config.json"
 REALM_FILE = "realm-export.json"
@@ -567,6 +588,10 @@ class GestionnaireKeycloak:
         for candidat in (self.env_file, self.base / ".env", self.install_dir / ".env"):
             for cle, valeur in lire_env(candidat).items():
                 valeurs.setdefault(cle, valeur)
+        # ADMIN_PASSWORD exporte dans le processus courant (CLI ou helper) :
+        # il sert au compte partage sans devoir etre ecrit dans un fichier.
+        if os.environ.get("ADMIN_PASSWORD"):
+            valeurs["ADMIN_PASSWORD"] = os.environ["ADMIN_PASSWORD"]
         return valeurs
 
     def port(self) -> str:
@@ -1168,8 +1193,20 @@ class GestionnaireKeycloak:
             data,
         )
 
-    def reconcilier(self, mot_de_passe_partage: str | None = None) -> dict:
-        """Cree ou met a jour le realm, les cinq clients et le compte partage."""
+    def reconcilier(
+        self,
+        mot_de_passe_partage: str | None = None,
+        *,
+        temporaire: bool = False,
+        reinitialiser: bool = False,
+    ) -> dict:
+        """Cree ou met a jour le realm, les cinq clients et le compte partage.
+
+        À la création du compte partagé, le mot de passe est celui fourni, ou
+        ``1234`` avec changement imposé (``UPDATE_PASSWORD``). Un compte déjà
+        présent n'est pas réinitialisé, sauf demande explicite
+        (``reinitialiser=True``, bouton « Changer le mot de passe partagé »).
+        """
         config = self.charger_config()
         realm = config.get("realm") or REALM_DEFAUT
         token = self._token(config)
@@ -1292,9 +1329,13 @@ class GestionnaireKeycloak:
             raise KeycloakError(
                 f"Lecture du compte partage {username} impossible (HTTP {code})."
             )
+        compte_cree = False
         if utilisateurs:
             uuid = utilisateurs[0].get("id", "")
-            if mot_de_passe_partage:
+            if reinitialiser and mot_de_passe_partage:
+                valeur_reset, impose_reset = politique_mot_de_passe_partage(
+                    mot_de_passe_partage, self.env(), temporaire=temporaire
+                )
                 code, _ = self._admin(
                     token,
                     "PUT",
@@ -1303,8 +1344,8 @@ class GestionnaireKeycloak:
                     + "/reset-password",
                     {
                         "type": "password",
-                        "value": mot_de_passe_partage,
-                        "temporary": False,
+                        "value": valeur_reset,
+                        "temporary": impose_reset,
                     },
                 )
                 if code not in (200, 204):
@@ -1313,18 +1354,24 @@ class GestionnaireKeycloak:
                         f"(HTTP {code})."
                     )
         else:
+            valeur, changement_impose = politique_mot_de_passe_partage(
+                mot_de_passe_partage, self.env(), temporaire=temporaire
+            )
+            payload_utilisateur = {
+                "username": username,
+                "email": ADMIN_EMAIL,
+                "firstName": "Compte admin",
+                "lastName": "FabLab Suite",
+                "enabled": True,
+                "emailVerified": True,
+            }
+            if changement_impose:
+                payload_utilisateur["requiredActions"] = ["UPDATE_PASSWORD"]
             code, reponse = self._admin(
                 token,
                 "POST",
                 f"/{urllib.parse.quote(realm)}/users",
-                {
-                    "username": username,
-                    "email": ADMIN_EMAIL,
-                    "firstName": "Compte admin",
-                    "lastName": "FabLab Suite",
-                    "enabled": True,
-                    "emailVerified": True,
-                },
+                payload_utilisateur,
             )
             if code not in (200, 201, 204):
                 raise KeycloakError(
@@ -1338,29 +1385,33 @@ class GestionnaireKeycloak:
             )
             if code == 200 and isinstance(utilisateurs, list) and utilisateurs:
                 uuid = utilisateurs[0].get("id", "")
-                if mot_de_passe_partage:
-                    code, _ = self._admin(
-                        token,
-                        "PUT",
-                        f"/{urllib.parse.quote(realm)}/users/"
-                        + urllib.parse.quote(str(uuid))
-                        + "/reset-password",
-                        {
-                            "type": "password",
-                            "value": mot_de_passe_partage,
-                            "temporary": False,
-                        },
+                code, _ = self._admin(
+                    token,
+                    "PUT",
+                    f"/{urllib.parse.quote(realm)}/users/"
+                    + urllib.parse.quote(str(uuid))
+                    + "/reset-password",
+                    {
+                        "type": "password",
+                        "value": valeur,
+                        "temporary": changement_impose,
+                    },
+                )
+                if code not in (200, 204):
+                    raise KeycloakError(
+                        "Mot de passe du compte partage refuse "
+                        f"(HTTP {code})."
                     )
-                    if code not in (200, 204):
-                        raise KeycloakError(
-                            "Mot de passe du compte partage refuse "
-                            f"(HTTP {code})."
-                        )
+                compte_cree = True
             else:
                 raise KeycloakError(
                     "Compte partage cree mais introuvable pour poser le mot de passe."
                 )
-        return {"realm": realm, "clients": [a for a, _, _ in APP_PORTS]}
+        return {
+            "realm": realm,
+            "clients": [a for a, _, _ in APP_PORTS],
+            "compte_cree": compte_cree,
+        }
 
     def _attendre_pret(self, essais: int = 30, delai: float = 2.0) -> None:
         for index in range(max(1, essais)):
@@ -1375,7 +1426,9 @@ class GestionnaireKeycloak:
         )
 
     # ── Actions ──
-    def installer(self, reinstall: bool = False) -> dict:
+    def installer(
+        self, reinstall: bool = False, mot_de_passe_admin: str | None = None
+    ) -> dict:
         self._reset_note_compose()
         self._verifier_docker()
         config = self._preparer(reinstall=reinstall)
@@ -1394,26 +1447,52 @@ class GestionnaireKeycloak:
                 code=1,
             )
         self._attendre_pret()
-        mot_de_passe = generer_mot_de_passe()
-        info = self.reconcilier(mot_de_passe)
+        mot_de_passe, changement_impose = politique_mot_de_passe_partage(
+            mot_de_passe_admin, self.env()
+        )
+        info = self.reconcilier(
+            mot_de_passe, temporaire=changement_impose
+        )
         config = self.charger_config()
         config["installed_at"] = config.get("installed_at") or _horodatage()
         self.sauver_config(config)
-        return self._avec_note_compose({
-            "ok": True,
-            "password": mot_de_passe,
-            "username": ADMIN_PARTAGE,
-            "password_target": "shared",
-            "realm": info["realm"],
-            "clients": info["clients"],
-            "console_url": self._url_interne(),
-            "console_username": config["console_admin"]["username"],
-            "message": (
-                "Keycloak installe. Le mot de passe du compte partage est "
-                "affiche une seule fois."
-            ),
-            "log": _derniere_ligne(sortie),
-        })
+        if info.get("compte_cree"):
+            message = (
+                "Keycloak installe. Le compte partage admin demarre avec le "
+                "mot de passe fourni."
+                if not changement_impose
+                else "Keycloak installe. Le compte partage admin demarre avec le "
+                "mot de passe 1234 ; le changement est impose a la premiere connexion."
+            )
+            resultat = {
+                "ok": True,
+                "password": mot_de_passe,
+                "must_change_password": changement_impose,
+                "username": ADMIN_PARTAGE,
+                "password_target": "shared",
+                "realm": info["realm"],
+                "clients": info["clients"],
+                "console_url": self._url_interne(),
+                "console_username": config["console_admin"]["username"],
+                "message": message,
+                "log": _derniere_ligne(sortie),
+            }
+        else:
+            resultat = {
+                "ok": True,
+                "username": ADMIN_PARTAGE,
+                "password_target": "shared",
+                "realm": info["realm"],
+                "clients": info["clients"],
+                "console_url": self._url_interne(),
+                "console_username": config["console_admin"]["username"],
+                "message": (
+                    "Keycloak installe. Le compte partage admin existant n'a "
+                    "pas change de mot de passe."
+                ),
+                "log": _derniere_ligne(sortie),
+            }
+        return self._avec_note_compose(resultat)
 
     def demarrer(self) -> dict:
         self._reset_note_compose()
@@ -1509,7 +1588,7 @@ class GestionnaireKeycloak:
             )
         self._attendre_pret(essais=5, delai=1.0)
         mot_de_passe = generer_mot_de_passe()
-        self.reconcilier(mot_de_passe)
+        self.reconcilier(mot_de_passe, temporaire=False, reinitialiser=True)
         return {
             "ok": True,
             "password": mot_de_passe,
@@ -2229,6 +2308,7 @@ def construire_parseur() -> argparse.ArgumentParser:
     parseur.add_argument("--redirect-url", default="")
     parseur.add_argument("--apps", default="")
     parseur.add_argument("--secret-stdin", action="store_true")
+    parseur.add_argument("--admin-password-stdin", action="store_true")
     return parseur
 
 
@@ -2245,10 +2325,16 @@ def main(argv: list[str] | None = None) -> int:
             etat["ok"] = True
             etat["clients"] = etat.get("clients") or []
             return _sortie(etat)
-        if args.command == "install":
-            return _sortie(gestion.installer(reinstall=False))
-        if args.command == "reinstall":
-            return _sortie(gestion.installer(reinstall=True))
+        if args.command in ("install", "reinstall"):
+            mot_de_passe_admin = None
+            if args.admin_password_stdin:
+                mot_de_passe_admin = sys.stdin.readline().rstrip("\r\n")
+            return _sortie(
+                gestion.installer(
+                    reinstall=args.command == "reinstall",
+                    mot_de_passe_admin=mot_de_passe_admin,
+                )
+            )
         if args.command == "start":
             return _sortie(gestion.demarrer())
         if args.command == "stop":
