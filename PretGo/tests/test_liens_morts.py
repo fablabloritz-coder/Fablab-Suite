@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from werkzeug.test import EnvironBuilder
+
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
@@ -64,7 +66,9 @@ class LiensMortsTests(unittest.TestCase):
             session['must_change_password'] = False
 
     def _chemin_existe(self, chemin):
-        adapter = self.app.url_map.bind('localhost')
+        adapter = self.app.url_map.bind_to_environ(
+            EnvironBuilder().get_environ()
+        )
         for methode in ('GET', 'POST', 'PUT', 'DELETE'):
             try:
                 adapter.match(chemin, method=methode)
