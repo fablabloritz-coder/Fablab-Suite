@@ -745,6 +745,20 @@ def preparateur_local_pour_fiche(fiche):
     return None
 
 
+def _avec_fiche_locale(choix, db):
+    """Complète un choix local avec sa fiche stable quand elle est connue."""
+    if not choix:
+        return choix
+    fiche = fiche_pour_preparateur_local(choix.get("preparateur_id"), db)
+    if not fiche:
+        return choix
+    complet = dict(choix)
+    complet["fiche_id"] = fiche
+    complet["id"] = fiche
+    complet["key"] = f"fiche:{fiche}"
+    return complet
+
+
 def _local_par_id(db, preparateur_id):
     try:
         identifiant = int(preparateur_id)
@@ -767,11 +781,11 @@ def _local_par_id(db, preparateur_id):
     if not ligne:
         # Compatibilité avec les appels historiques qui envoient un ancien
         # identifiant local sans ligne de référentiel correspondante.
-        return _choix_local(identifiant, ""), None
+        return _avec_fiche_locale(_choix_local(identifiant, ""), db), None
     nom = str(ligne["nom"] or "").strip()
     if est_generique(nom):
         return None, "Compte générique non autorisé"
-    return _choix_local(identifiant, nom), None
+    return _avec_fiche_locale(_choix_local(identifiant, nom), db), None
 
 
 def resoudre_choix(db=None, fiche_id="", preparateur_id="", env=None,

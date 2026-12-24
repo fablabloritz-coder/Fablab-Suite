@@ -160,7 +160,7 @@ class AccesAdminTests(unittest.TestCase):
                 page.evaluate(
                     """() => {
                         window.__accesResultat = null;
-                        fetch('/api/classes', {
+                        fetch('/api/types_activite', {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {
@@ -187,7 +187,7 @@ class AccesAdminTests(unittest.TestCase):
                 dialogue = page.locator("dialog.fs-acces-demande[open]")
                 dialogue.wait_for(state="visible")
                 self.assertIn(
-                    "Gérer les classes, services, types d'activité, catégories",
+                    "Gérer les services, types d'activité, catégories",
                     dialogue.locator("[data-fs-acces-libelle]").inner_text(),
                 )
                 self.assertIn(

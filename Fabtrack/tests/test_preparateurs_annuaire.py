@@ -619,6 +619,14 @@ class PreparateursAnnuaireTests(unittest.TestCase):
             sum(item["count"] for item in activite["by_hour_prep"]), 3
         )
 
+        # Un appel historique avec l'id local reçoit la fiche stable connue.
+        choix, erreur = annuaire_personnes.resoudre_choix(
+            preparateur_id=self.preps["Axel BRUA"]
+        )
+        self.assertIsNone(erreur)
+        self.assertEqual(choix["fiche_id"], "h-3001")
+        self.assertEqual(choix["key"], "fiche:h-3001")
+
     def test_bandeau_mode_degrade_quand_annuaire_indisponible(self):
         client = self._client_sso()
         with mock.patch.object(
