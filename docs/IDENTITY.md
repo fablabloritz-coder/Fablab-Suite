@@ -187,7 +187,11 @@ realm ouvre la session ; pour FabHome, la fiche et le profil de l'Annuaire sont
 rattachés en lecture seule par le compte Keycloak explicitement lié (`sub`), un
 compte sans personne rattachée n'ayant ni profil ni droit ; FabInventory trace l'auteur de ses
 écritures et de son audit depuis la session (`sub` et nom affiché), et le
-compte local reste le secours quand le fournisseur ne répond pas. Les règles
+compte admin local — compte admin partagé de la suite (`suite_admin_username`) —
+reste le secours quand le fournisseur ne répond pas. Ce compte local est
+reconnu administrateur sans fiche Annuaire ; Keycloak reste la connexion des
+personnes et les deux servent seulement à entrer dans le logiciel et à accéder
+à ses fonctions (aucun doublon de compte admin local, voir README FabInventory). Les règles
 OIDC elles-mêmes vivent dans un seul module partagé,
 `fabsuite_core/oidc_routes.py`, copié à l'identique dans les cinq applications
 et contrôlé par `tests/contract_fabsuite.py`.

@@ -2,37 +2,18 @@
 {% block title %}Comptes{% endblock %}
 {% block content %}
 <h3 class="fw-bold mb-4"><i class="bi bi-person-badge me-2 text-primary"></i>Comptes</h3>
-<p class="text-muted small">
-  Créez des comptes administrateurs. Un compte désactivé ne peut plus se
-  connecter ; une session déjà ouverte reste valide jusqu'à sa déconnexion.
-  Votre propre mot de passe se change dans <a href="/admin/settings">Paramètres</a>.
-</p>
-
-<div class="card border-0 shadow-sm mb-4">
-  <div class="card-body p-4">
-    <h5 class="mb-3">Nouveau compte administrateur</h5>
-    <form method="POST" action="{{ url_for('admin_accounts_add') }}" class="row g-2 align-items-end">
-      <div class="col-md-4">
-        <label class="form-label small">Nom d'utilisateur</label>
-        <input type="text" name="username" class="form-control form-control-sm" maxlength="64" required>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small">Mot de passe</label>
-        <input type="password" name="password" class="form-control form-control-sm" minlength="{{ min_password }}" autocomplete="new-password" required>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small">Confirmation</label>
-        <input type="password" name="confirm_password" class="form-control form-control-sm" minlength="{{ min_password }}" autocomplete="new-password" required>
-      </div>
-      <div class="col-md-2">
-        <button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-person-plus me-1"></i>Créer</button>
-      </div>
-    </form>
-    <div class="form-text mt-2">
-      Au moins {{ min_password }} caractères ; le compte créé est administrateur.
-    </div>
-  </div>
+<div class="alert alert-info border-0">
+  <strong>Deux portes pour entrer dans FabInventory, rien de plus.</strong>
+  Le compte admin local est le <strong>compte admin partagé de la suite</strong>
+  (reconnu administrateur sans fiche Annuaire) ; Keycloak reste la connexion
+  des personnes. Ces comptes servent seulement à entrer dans le logiciel et à
+  accéder à ses fonctions. Aucun autre compte local n'est créé.
 </div>
+<p class="text-muted small">
+  Aucune fiche de l'Annuaire n'est demandée pour ouvrir FabInventory. Le mot de
+  passe du compte partagé se change dans <a href="/admin/settings">Paramètres</a> ;
+  il ne se réinitialise et ne se désactive pas depuis cette page.
+</p>
 
 <div class="card border-0 shadow-sm">
   <div class="table-responsive">
@@ -48,7 +29,12 @@
       <tbody>
         {% for account in accounts %}
         <tr>
-          <td class="fw-semibold">{{ account.username }}</td>
+          <td class="fw-semibold">
+            {{ account.username }}
+            {% if account.username == suite_username %}
+            <span class="badge bg-primary ms-1">Compte partagé de la suite</span>
+            {% endif %}
+          </td>
           <td><span class="badge bg-primary">Administrateur</span></td>
           <td>
             {% if account.is_active %}
@@ -58,7 +44,9 @@
             {% endif %}
           </td>
           <td>
-            {% if account.id != current_user_id %}
+            {% if account.username == suite_username %}
+            <span class="text-muted small">Compte admin partagé : mot de passe via <a href="/admin/settings">Paramètres</a>, désactivation impossible ici.</span>
+            {% elif account.id != current_user_id %}
             <div class="d-flex flex-wrap gap-2 align-items-center">
               <form method="POST" action="{{ url_for('admin_accounts_password', user_id=account.id) }}" class="d-flex gap-1 align-items-center">
                 <input type="password" name="password" class="form-control form-control-sm" style="width:9rem"

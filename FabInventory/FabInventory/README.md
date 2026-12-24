@@ -29,8 +29,8 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Exports des rapports** : licences (avec l'information manquante) et logiciels importants (master, version, catégorie, note, licence, une ligne par version installée) en CSV. La liste des importants est aussi disponible en checklist imprimable pour tout le parc (`/rapports/export/importants/checklist`) et par master, avec un PDF serveur pour chaque checklist (`/rapports/export/importants/pdf`).
 - **Sauvegarde et restauration complète** : archive ZIP autonome (base SQLite cohérente, uploads, manifeste et SHA256) téléchargeable depuis **Admin → Sauvegarde**, restauration guidée (archive acceptée jusqu'à 128 Mo) avec vérification d'intégrité et refus d'un schéma plus récent, copie `fabinventory-before-restore-*.db` avant remplacement, alerte sur `/sante` après 48 h et outil `tools/backup.py` pour une tâche planifiée. Les imports de scans HTML restent limités à 32 Mo.
 - **Journal d'audit** : chaque écriture (import, nouveau scan, suppression et restauration, flag logiciel, checklist, décision d'absence, paramètres) est journalisée avec son auteur, sa cible, son IP et un résumé. Page admin `/admin/journal` filtrable par utilisateur, action et période, export CSV et rétention configurable (365 jours par défaut, 0 = illimité).
-- **Un seul rôle administrateur, outil interne** : `admin_users.role` ne connaît plus que `admin`. FabInventory est réservé aux administrateurs de la suite : toutes les pages et API demandent une session administrateur (compte local admin, compte de la suite ou profil admin Keycloak). Seuls `/admin/login`, le parcours OIDC de connexion et les fichiers statiques restent accessibles sans session ; une page sans session renvoie vers `/admin/login` et une API répond `401`. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
-- **Gestion des comptes** : page `/admin/comptes` réservée aux administrateurs — création d'un compte administrateur, réinitialisation de son mot de passe, désactivation et réactivation. Un compte ne peut pas agir sur lui-même. Les actions sont journalisées, sans jamais recopier de mot de passe.
+- **Un seul rôle administrateur, outil interne** : `admin_users.role` ne connaît plus que `admin`. FabInventory est réservé aux administrateurs de la suite : toutes les pages et API demandent une session administrateur (compte admin local partagé de la suite ou compte Keycloak, sans fiche Annuaire requise). Seuls `/admin/login`, le parcours OIDC de connexion et les fichiers statiques restent accessibles sans session ; une page sans session renvoie vers `/admin/login` et une API répond `401`. La migration 18 convertit les anciens comptes techniciens en administrateurs, et chaque écriture reste attribuée à son auteur dans le journal d'audit.
+- **Comptes harmonisés** : page `/admin/comptes` réservée aux administrateurs — un seul compte local, le compte admin partagé de la suite (protégé contre la désactivation et la réinitialisation depuis cette page) ; Keycloak reste la connexion des personnes. Aucun autre compte local n'est créé ; un compte historique hors compte partagé reste listé et gérable. Les actions sont journalisées, sans jamais recopier de mot de passe.
 - **Historique** : chaque scan est conservé, avec provenance du script et avertissements de collecte
 - **Évolution d'un master** : comparez deux scans du même poste (logiciels, système, disques, réseau, services)
 - **Santé du parc** : repérez les scans anciens, disques bas, collectes partielles et doublons réseau
@@ -61,17 +61,32 @@ le portail `/prof/<token>` et les API `/api/prof/*` n'existent plus. Les tables
 l'historique et les exports ; les informations professeur y sont en lecture
 seule et l'Annuaire de FabHome fait foi pour les personnes.
 
-Les comptes administrateurs se gèrent dans **Admin → Comptes** (`/admin/comptes`) :
+### Choix des comptes FabInventory
 
-- **créer un compte administrateur** — c'est le seul rôle ; mot de passe de
-  6 caractères minimum ;
-- **réinitialiser son mot de passe** ;
-- **désactiver / réactiver** un compte : désactivé, il est refusé à la connexion
-  comme un mot de passe erroné, et son historique d'audit est conservé.
+L'Annuaire de FabHome fait foi pour les personnes ; FabInventory ne demande
+jamais de fiche Annuaire pour ouvrir une session.
 
-Le compte connecté n'est pas modifiable depuis cette page : son mot de passe
-passe par **Paramètres**, ce qui évite qu'un administrateur se retire lui-même
-l'accès. La désactivation bloque les connexions suivantes ; une session déjà
+- **Le compte admin local est le compte admin partagé de la suite**
+  (`suite_admin_username`, `admin` par défaut). Il est reconnu administrateur
+  sans fiche Annuaire et son mot de passe est le même que celui des quatre
+  autres applications. Il se change dans **Paramètres** ; il ne se réinitialise
+  ni ne se désactive depuis **Admin → Comptes**, y compris depuis une session
+  Keycloak.
+- **Keycloak reste la connexion** pour les personnes : tout compte du realm
+  ouvre une session administrateur, sans fiche Annuaire ni groupe requis. La
+  session OIDC ne crée pas de ligne dans `admin_users`.
+- **Les deux servent seulement à entrer dans le logiciel et à accéder à ses
+  fonctions** : ils ne portent ni profil, ni identité de personne, ni droits
+  métier. Aucun doublon de compte admin local n'est créé (`/admin/comptes/add`
+  refuse la création). La table `admin_users` est conservée et le compte
+  existant n'est pas modifié ; un éventuel compte local historique hors compte
+  partagé reste listé, avec réinitialisation et désactivation possibles, pour
+  ne rien casser.
+
+La page **Admin → Comptes** (`/admin/comptes`) explique ce choix et liste les
+comptes existants. Le compte partagé et le compte connecté ne sont pas
+modifiables depuis cette page, ce qui évite qu'un administrateur se retire
+l'accès. Une désactivation bloque les connexions suivantes ; une session déjà
 ouverte reste valide jusqu'à sa déconnexion.
 
 ## Connexion unique FabDesk (OIDC)
@@ -96,6 +111,11 @@ variables `FABSUITE_OIDC_*` du compose (repli commun
 `FABSUITE_OIDC_CLIENT_SECRET` pour les anciennes installations). Le bouton
 « Brancher les applications » du lanceur règle ces valeurs côté serveur, sans
 afficher ni journaliser le secret.
+
+Le service reçoit aussi `FABHOME_URL` et `PRETGO_API_TOKEN` (mêmes variables que
+les autres applications) pour lire l'Annuaire FabHome en lecture seule et
+afficher le nom courant des demandes historiques (FI-1). Sans ces variables ou
+si FabHome ne répond pas, le nom figé reste affiché.
 
 ## Première connexion administrateur
 

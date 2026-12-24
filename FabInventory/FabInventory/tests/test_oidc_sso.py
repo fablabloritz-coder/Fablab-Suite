@@ -228,8 +228,19 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.assertGreater(session["admin_unlocked_at"], 0)
 
         # La session SSO est une vraie session admin : la garde par époque ne
-        # la révoque pas et l'espace /admin répond.
+        # la révoque pas et l'espace /admin répond, sans fiche Annuaire ni
+        # création d'un compte local supplémentaire.
+        with app.app_context():
+            comptes_avant = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
         self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/comptes").status_code, 200)
+        with app.app_context():
+            comptes_apres = get_db().execute(
+                "SELECT COUNT(*) AS c FROM admin_users"
+            ).fetchone()["c"]
+        self.assertEqual(comptes_apres, comptes_avant)
 
         # L'audit de connexion est écrit avec l'auteur issu de la session OIDC.
         with app.app_context():

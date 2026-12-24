@@ -49,6 +49,8 @@ services:
       PRETGO_URL: ${PRETGO_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_PRETGO@@}
       # Même jeton que @@APP_DIR_PRETGO@@ ; vide = widgets @@APP_DIR_PRETGO@@ indisponibles, sans erreur bloquante.
       PRETGO_API_TOKEN: ${PRETGO_API_TOKEN:-}
+      # Annuaire : noms courants des widgets (FB-2).
+      FABHOME_URL: ${FABHOME_URL:-http://@@HOST_DOCKER_INTERNAL@@:@@APP_PORT_FABHOME@@}
       FABBOARD_PRETGO_CACHE_TTL: ${FABBOARD_PRETGO_CACHE_TTL:-60}
       FABBOARD_PRETGO_STALE_TTL: ${FABBOARD_PRETGO_STALE_TTL:-86400}
       FABBOARD_PRETGO_TIMEOUT: ${FABBOARD_PRETGO_TIMEOUT:-3}

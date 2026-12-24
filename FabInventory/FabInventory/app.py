@@ -3512,17 +3512,21 @@ def admin_password_retry():
 # administrateur ne peut pas se retirer lui-même l'accès.
 
 def _managed_account(db, user_id):
-    """Compte cible : jamais le compte actuellement connecté.
+    """Compte cible : jamais le compte partagé ni le compte connecté.
 
-    La session SSO ne porte pas toujours l'identifiant numérique du compte :
-    le nom de connexion sert alors de repli, pour ne jamais désactiver ou
-    réinitialiser sa propre session.
+    Le compte local de FabInventory est le compte admin partagé de la suite
+    (`suite_admin_username`) : il ne se réinitialise ni ne se désactive depuis
+    cette page, y compris depuis une session Keycloak. La session SSO ne porte
+    pas toujours l'identifiant numérique du compte : le nom de connexion sert
+    alors de repli.
     """
     account = db.execute(
         "SELECT id, username, is_active FROM admin_users WHERE id = ?",
         (user_id,),
     ).fetchone()
     if not account:
+        return None
+    if account["username"] == _suite_admin_username(db):
         return None
     connected = session.get("admin_user_id")
     if connected is not None and str(connected) == str(account["id"]):
@@ -3545,6 +3549,7 @@ def admin_accounts():
         "admin/accounts.html",
         accounts=accounts,
         current_user_id=session.get("admin_user_id"),
+        suite_username=_suite_admin_username(db),
         min_password=MIN_PASSWORD_LENGTH,
     )
 
@@ -3552,41 +3557,12 @@ def admin_accounts():
 @app.route("/admin/comptes/add", methods=["POST"])
 @admin_required
 def admin_accounts_add():
-    """Crée un compte administrateur ; c'est le seul rôle existant."""
-    db = get_db()
-    username = (request.form.get("username") or "").strip()
-    password = request.form.get("password") or ""
-    confirm = request.form.get("confirm_password") or ""
-    if not username or len(username) > 64:
-        flash("Nom d'utilisateur obligatoire (64 caractères maximum).", "error")
-    elif len(password) < MIN_PASSWORD_LENGTH:
-        flash(
-            f"Le mot de passe doit faire au moins {MIN_PASSWORD_LENGTH} caractères.",
-            "error",
-        )
-    elif password != confirm:
-        flash("Les mots de passe ne correspondent pas.", "error")
-    else:
-        try:
-            cur = db.execute(
-                "INSERT INTO admin_users (username, password_hash, role) "
-                "VALUES (?, ?, ?)",
-                (username, generate_password_hash(password), ROLE_ADMIN),
-            )
-        except sqlite3.IntegrityError:
-            db.rollback()
-            flash("Ce nom d'utilisateur existe déjà.", "error")
-            return redirect(url_for("admin_accounts"))
-        _audit(
-            db,
-            "account_create",
-            "utilisateur",
-            cur.lastrowid,
-            username,
-            "Compte administrateur créé",
-        )
-        db.commit()
-        flash(f"Compte administrateur « {username} » créé.", "success")
+    """Refuse la création d'un compte local : un seul compte partagé existe."""
+    flash(
+        "Un seul compte local est autorisé : le compte admin partagé de la "
+        "suite. Keycloak sert de connexion pour les autres personnes.",
+        "error",
+    )
     return redirect(url_for("admin_accounts"))
 
 
