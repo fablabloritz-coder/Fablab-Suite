@@ -3,6 +3,7 @@
 from flask import Blueprint, render_template, redirect, url_for
 from models import get_historique_seuils_affiche, get_setup_status
 from fabsuite_core.auth import admin_required
+import annuaire_personnes
 
 bp = Blueprint('pages', __name__)
 
@@ -48,7 +49,11 @@ def parametres():
     redirect_response = _redirect_if_setup_needed()
     if redirect_response:
         return redirect_response
-    return render_template('parametres.html', page='parametres')
+    return render_template(
+        'parametres.html',
+        page='parametres',
+        annuaire_ajouter_url=annuaire_personnes.url_ajout_fiche(),
+    )
 
 
 @bp.route('/export')

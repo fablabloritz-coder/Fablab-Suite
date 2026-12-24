@@ -104,6 +104,22 @@ Objet JSON échangé par l'API et manipulé par le module partagé :
   suppression d'une personne ne sont plus proposées depuis PretGo, les
   personnes existantes et leur historique restent intacts.
 
+- Les écrans de réglages FabTrack **Référents** et **Préparateurs**
+  (`/parametres`) sont maintenant des consultations de l'existant : les
+  formulaires d'ajout/modification, cases à cocher, boutons de suppression et
+  de sélection de masse ont été retirés, ainsi que les routes locales
+  `POST/PUT/DELETE /api/referents...` et `/api/preparateurs...` (et la
+  suppression de masse ou le remplacement pour ces deux entités). Chaque ligne
+  garde sa pastille ✅ Relié / 🟡 À confirmer / ❌ Sans fiche cliquable vers
+  `/correspondance-annuaire?cle=...`, y compris pour une personne reliée, et
+  une phrase renvoie vers `/annuaire/ajouter` calculé depuis `FABHOME_URL`
+  (`annuaire_personnes.url_ajout_fiche`). Les données et l'historique restent
+  en place ; les anciens référents sans fiche restent utilisables et marqués
+  ❌ « Sans fiche » à rattacher. Les autres réglages FabTrack (matériaux,
+  machines, classes, types d'activité, champs personnalisés, stock) restent
+  inchangés ; les habitués du poste et l'utilisateur actif viennent déjà de
+  l'Annuaire.
+
 ## Champs connus et valeurs par défaut
 
 Les valeurs par défaut vivent à **un seul endroit** :

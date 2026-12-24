@@ -1,4 +1,4 @@
-"""Routes API référentiels — CRUD types_activite, machines, materiaux, classes, referents, preparateurs."""
+"""Routes API référentiels — CRUD types_activite, machines, materiaux, classes ; consultation des personnes."""
 
 import sqlite3
 
@@ -19,7 +19,6 @@ def _enrichir_rattachement(referents, preparateurs):
         {'referents': referents, 'preparateurs': preparateurs},
         models.DATA_DIR,
     )
-    base_fabhome = corr_annuaire.adresse_fabhome()
     for type_local, items in (
         ('referent', referents), ('preparateur', preparateurs),
     ):
@@ -31,17 +30,9 @@ def _enrichir_rattachement(referents, preparateurs):
             url_correspondance = url_for(
                 'correspondance_annuaire.page_correspondance', cle=cle,
             )
-            if (
-                ind.get('etat') == 'relie'
-                and ind.get('annuaire_id')
-                and base_fabhome
-            ):
-                ind['url'] = (
-                    base_fabhome.rstrip('/') + '/annuaire/personne/'
-                    + str(ind['annuaire_id'])
-                )
-            else:
-                ind['url'] = url_correspondance
+            # Les pastilles des réglages ouvrent toujours la correspondance,
+            # y compris pour une personne reliée.
+            ind['url'] = url_correspondance
             ind['url_correspondance'] = url_correspondance
             personne['rattachement'] = ind
 
@@ -441,100 +432,10 @@ def api_update_classe(id):
         db.close()
 
 
-# ── Référents ──
-
-@bp.route('/api/referents', methods=['POST'])
-@admin_required
-def api_add_referent():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cat = data.get('categorie','Professeur').strip() or 'Professeur'
-        cur = db.execute('INSERT OR IGNORE INTO referents (nom,categorie,image_path) VALUES (?,?,?)',
-                         (nom, cat, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM referents WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/referents/<int:id>', methods=['PUT'])
-@admin_required
-def api_update_referent(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE referents SET nom=?,categorie=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('categorie','Professeur'), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/referents/<int:id>', methods=['DELETE'])
-@admin_required
-def api_delete_referent(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE referents SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-
-# ── Préparateurs ──
-
-@bp.route('/api/preparateurs', methods=['POST'])
-@admin_required
-def api_add_preparateur():
-    data = request.get_json(); db = get_db()
-    try:
-        nom = data['nom'].strip()
-        cur = db.execute('INSERT OR IGNORE INTO preparateurs (nom,image_path) VALUES (?,?)', (nom, data.get('image_path','')))
-        db.commit()
-        rid = cur.lastrowid
-        if not rid:
-            row = db.execute('SELECT id FROM preparateurs WHERE nom=?', (nom,)).fetchone()
-            rid = row['id'] if row else 0
-        return jsonify({'success':True,'id':rid})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/preparateurs/<int:id>', methods=['DELETE'])
-@admin_required
-def api_delete_preparateur(id):
-    db = get_db()
-    try:
-        db.execute('UPDATE preparateurs SET actif=0 WHERE id=?',(id,)); db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
-
-@bp.route('/api/preparateurs/<int:id>', methods=['PUT'])
-@admin_required
-def api_update_preparateur(id):
-    data = request.get_json(); db = get_db()
-    try:
-        db.execute('UPDATE preparateurs SET nom=?,image_path=? WHERE id=?',
-                   (data['nom'].strip(), data.get('image_path',''), id))
-        db.commit()
-        return jsonify({'success':True})
-    except Exception as e:
-        return jsonify({'success':False,'error':str(e)}), 400
-    finally:
-        db.close()
+# ── Référents et préparateurs : consultation seule ──
+# Les personnes s'ajoutent dans l'Annuaire FabHome. FabTrack n'expose plus
+# de route d'ajout, de modification ni de suppression locale ; les données
+# existantes et leur historique restent en place.
 
 
 # ── Vérification dépendances avant suppression ──
@@ -544,8 +445,6 @@ ENTITY_FK_MAP = {
     'types_activite': 'type_activite_id',
     'materiaux': 'materiau_id',
     'classes': 'classe_id',
-    'referents': 'referent_id',
-    'preparateurs': 'preparateur_id',
 }
 
 @bp.route('/api/<entity>/<int:id>/usage-count')
@@ -573,9 +472,9 @@ def api_replace_and_delete(entity, id):
     db = get_db()
     try:
         nom_col_map = {
-            'preparateur_id': 'nom_preparateur', 'type_activite_id': 'nom_type_activite',
+            'type_activite_id': 'nom_type_activite',
             'machine_id': 'nom_machine', 'classe_id': 'nom_classe',
-            'referent_id': 'nom_referent', 'materiau_id': 'nom_materiau',
+            'materiau_id': 'nom_materiau',
         }
         nom_col = nom_col_map.get(col)
         if replacement_id:
@@ -603,7 +502,7 @@ def api_replace_and_delete(entity, id):
 @admin_required
 def api_mass_delete(entity):
     """Supprime (désactive) plusieurs éléments à la fois."""
-    allowed = {'machines','materiaux','classes','referents','preparateurs','types_activite'}
+    allowed = {'machines','materiaux','classes','types_activite'}
     if entity not in allowed:
         return jsonify({'success':False,'error':'Entité inconnue'}), 400
 

@@ -103,13 +103,13 @@ class WriteAuthMatrixTests(unittest.TestCase):
     def test_ecriture_autorisee_apres_connexion_admin(self):
         login_admin(self.client)
         response = self.client.post(
-            "/api/preparateurs",
+            "/api/classes",
             json={"nom": "Admin matrice"},
             headers=access_headers(self.app, "fabtrack.ref.manage"),
         )
         self.assertIn(response.status_code, (200, 201), response.data)
         reference = self.client.get("/api/reference").get_json()
-        noms = [item["nom"] for item in reference["preparateurs"]]
+        noms = [item["nom"] for item in reference["classes"]]
         self.assertIn("Admin matrice", noms)
 
     def test_le_verrou_des_reglages_ne_bloque_pas_une_mission(self):

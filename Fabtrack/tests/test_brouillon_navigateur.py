@@ -740,7 +740,7 @@ class BrouillonNavigateurTests(unittest.TestCase):
             # Requête hors page pour ne pas déclencher le repli 401 existant
             # de l'application, qui renvoie normalement vers la connexion.
             refus = page.context.request.post(
-                self.base + "/api/preparateurs",
+                self.base + "/api/classes",
                 data="{}",
                 headers={"Content-Type": "application/json"},
             )

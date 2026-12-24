@@ -61,15 +61,15 @@ class MissionsHistoryApiTests(unittest.TestCase):
         return int(body["data"]["id"])
 
     def _create_preparateur(self, nom="Ada Export"):
-        response = self.client.post(
-            "/api/preparateurs",
-            json={"nom": nom},
-            headers=access_headers(self.app if hasattr(self, "app") else app_module.app, "fabtrack.ref.manage"),
-        )
-        self.assertEqual(response.status_code, 200, response.data)
-        body = response.get_json()
-        self.assertTrue(body.get("success"), body)
-        return int(body["id"])
+        db = models.get_db()
+        try:
+            cur = db.execute(
+                "INSERT INTO preparateurs (nom, actif) VALUES (?, 1)", (nom,)
+            )
+            db.commit()
+            return int(cur.lastrowid)
+        finally:
+            db.close()
 
     def _create_category(self, nom="Maintenance"):
         response = self.client.post(

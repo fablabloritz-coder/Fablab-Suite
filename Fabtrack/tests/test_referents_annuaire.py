@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.parse import unquote
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT = os.path.dirname(_APP_DIR)
@@ -30,7 +31,7 @@ import correspondance_annuaire as corr  # noqa: E402
 import models  # noqa: E402
 import referents_annuaire  # noqa: E402
 import utilisateur_actif  # noqa: E402
-from auth_support import login_admin  # noqa: E402
+from auth_support import access_headers, login_admin  # noqa: E402
 from fabsuite_core import annuaire_champs as champs_lies  # noqa: E402
 
 
@@ -219,6 +220,90 @@ class ReferentsAnnuaireTests(unittest.TestCase):
         self.assertEqual([c["nom"] for c in choix], ["Paul DURAND"])
         self.assertTrue(choix[0]["local"])
         self.assertTrue(choix[0]["key"].startswith("referent:"))
+
+    def test_ancien_referent_sans_fiche_reste_utilisable_et_marque(self):
+        ref_id = self._ajouter_referent("Ancien Referent Local", "Professeur")
+        with self._regle():
+            res = self._saisie(referent_choix=[f"referent:{ref_id}"])
+        self.assertEqual(res.status_code, 201, res.data)
+        conso_id = res.get_json()["id"]
+        detail = self.client.get(
+            f"/api/consommations/{conso_id}"
+        ).get_json()["data"]
+        self.assertEqual(detail["referent_ids"], [ref_id])
+        self.assertEqual(detail["referent_nom"], "Ancien Referent Local")
+
+        data = self.client.get("/api/reference").get_json()
+        ind = next(
+            r["rattachement"] for r in data["referents"] if r["id"] == ref_id
+        )
+        self.assertEqual(
+            (ind["etat"], ind["emoji"], ind["libelle"]),
+            ("sans_fiche", "❌", "Sans fiche"),
+        )
+        self.assertIn("à rattacher", ind["titre"])
+        self.assertEqual(ind["url"], ind["url_correspondance"])
+        self.assertIn(
+            f"/correspondance-annuaire?cle=referent:{ref_id}",
+            unquote(ind["url"]),
+        )
+
+    def test_parametres_consultation_et_routes_personnes_retirees(self):
+        ref_id = self._ajouter_referent("Referent Existant", "Professeur")
+        with mock.patch.dict(
+            os.environ, {"FABHOME_URL": "http://fabhome.test:3101/"}, clear=False
+        ):
+            page = self.client.get("/parametres").get_data(as_text=True)
+        self.assertEqual(
+            page.count("http://fabhome.test:3101/annuaire/ajouter"), 2
+        )
+        self.assertIn(
+            "Une nouvelle personne s'ajoute d'abord dans l'Annuaire FabHome",
+            page,
+        )
+        self.assertIn("Les référents existants et leur historique", page)
+        self.assertIn("Les préparateurs existants et leur historique", page)
+        for absent in (
+            'id="refForm"', 'id="prepForm"', 'saveReferent', 'savePreparateur',
+            'editReferent', 'editPreparateur', 'resetRefForm', 'resetPrepForm',
+            'massDeleteSelected(\'referents\')',
+            'massDeleteSelected(\'preparateurs\')',
+            'selectAllReferents', 'selectAllPreparateurs',
+        ):
+            self.assertNotIn(absent, page)
+        self.assertIn("pastilleRattachement", page)
+        self.assertIn("renderReferents", page)
+        self.assertIn("renderPreparateurs", page)
+
+        for methode, chemin in (
+            ("post", "/api/referents"),
+            ("put", f"/api/referents/{ref_id}"),
+            ("delete", f"/api/referents/{ref_id}"),
+            ("post", "/api/preparateurs"),
+            ("put", f"/api/preparateurs/{self.prep_id}"),
+            ("delete", f"/api/preparateurs/{self.prep_id}"),
+        ):
+            reponse = getattr(self.client, methode)(chemin, json={"nom": "x"})
+            self.assertEqual(reponse.status_code, 404, (methode, chemin))
+        for chemin in (
+            "/api/referents/mass-delete",
+            "/api/preparateurs/mass-delete",
+            f"/api/referents/{ref_id}/replace-and-delete",
+            f"/api/preparateurs/{self.prep_id}/replace-and-delete",
+        ):
+            reponse = self.client.post(
+                chemin,
+                json={"ids": [ref_id]},
+                headers=access_headers(self.app, "fabtrack.ref.bulk"),
+            )
+            self.assertEqual(reponse.status_code, 400, chemin)
+        self.assertEqual(
+            self.client.get(f"/api/referents/{ref_id}/usage-count").status_code,
+            400,
+        )
+        data = self.client.get("/api/reference").get_json()
+        self.assertIn(ref_id, {r["id"] for r in data["referents"]})
+        self.assertIn(self.prep_id, {p["id"] for p in data["preparateurs"]})
 
     # ── Stockage des choix ───────────────────────────────────────────────
 
