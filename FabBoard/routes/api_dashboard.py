@@ -162,7 +162,7 @@ def dashboard_data():
 
     db = get_db()
     try:
-        # ── Fabtrack : chercher dans le cache d'abord ──
+        # ── FabTrack : chercher dans le cache d'abord ──
         fabtrack_source = db.execute(
             'SELECT id, url FROM sources WHERE type = ? AND actif = 1 ORDER BY id LIMIT 1',
             ('fabtrack',)

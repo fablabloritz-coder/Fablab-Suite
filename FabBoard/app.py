@@ -340,16 +340,16 @@ def _auto_bootstrap_sources():
                 resp = http_requests.get(f"{fabtrack_url}/api/stats/summary", timeout=3)
                 if resp.status_code == 200:
                     actif = 1
-                    print(f'[Bootstrap] Fabtrack détecté à {fabtrack_url} ✓')
+                    print(f'[Bootstrap] FabTrack détecté à {fabtrack_url} ✓')
                 else:
-                    print(f'[Bootstrap] Fabtrack trouvé mais erreur HTTP {resp.status_code}')
+                    print(f'[Bootstrap] FabTrack trouvé mais erreur HTTP {resp.status_code}')
             except http_requests.RequestException:
-                print(f'[Bootstrap] Fabtrack non disponible à {fabtrack_url} — source créée inactive')
+                print(f'[Bootstrap] FabTrack non disponible à {fabtrack_url} — source créée inactive')
 
             db.execute(
                 '''INSERT INTO sources (nom, type, url, credentials_json, sync_interval_sec, actif)
                    VALUES (?, ?, ?, '{}', 30, ?)''',
-                ('Fabtrack', 'fabtrack', fabtrack_url, actif)
+                ('FabTrack', 'fabtrack', fabtrack_url, actif)
             )
             db.commit()
         elif fabtrack_url:
@@ -377,7 +377,7 @@ def _auto_bootstrap_sources():
 
             if updated:
                 db.commit()
-                print(f"[Bootstrap] {updated} source(s) Fabtrack migrée(s) vers {fabtrack_url}")
+                print(f"[Bootstrap] {updated} source(s) FabTrack migrée(s) vers {fabtrack_url}")
 
     except Exception as e:
         print(f'[Bootstrap] Erreur auto-détection: {e}')

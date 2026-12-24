@@ -27,7 +27,7 @@ DEFAULT_TOKEN = "/suite-admin/run/token"
 APP_NAMES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
 APP_LABELS = {
     "fabhome": "FabHome",
-    "fabtrack": "Fabtrack",
+    "fabtrack": "FabTrack",
     "pretgo": "PretGo",
     "fabboard": "FabBoard",
     "fabinventory": "FabInventory",

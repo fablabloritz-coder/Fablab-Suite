@@ -56,12 +56,12 @@ app.secret_key = load_secret_key(DATA_DIR)
 # ── Enregistrement des blueprints ──
 register_blueprints(app)
 
-# ── Administration : Keycloak par defaut, compte local de secours regle par le lanceur, cookie propre a Fabtrack ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par le lanceur, cookie propre a FabTrack ──
 init_admin_auth(
     app,
     data_dir=DATA_DIR,
     app_name='fabtrack',
-    brand='Fabtrack',
+    brand='FabTrack',
     login_redirect='/',
     logo_url='/static/img/combo_track.png',
     # Réglages rarement touchés : mot de passe redemandé à l'entrée, puis

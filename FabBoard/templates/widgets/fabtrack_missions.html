@@ -792,7 +792,7 @@
     let autoScrollFiltres = null;
     let minuteurBanniere = null;
     // Filtre des dépendances externes : `filtre_dependances` vaut `toutes`,
-    // `externes` (uniquement les missions rattachées à un service Fabtrack,
+    // `externes` (uniquement les missions rattachées à un service FabTrack,
     // regroupées par service) ou `sans_externe`. Sans cette clé, l'ancienne
     // option `afficher_dependances` reste lue pour les configurations déjà
     // enregistrées : décochée = masquer les missions de service.
@@ -1028,7 +1028,7 @@
     }
 
     // Résout la photo du préparateur : URL absolue gardée telle quelle, chemin
-    // relatif Fabtrack préfixé par l'URL de la source (ou de Fabtrack).
+    // relatif FabTrack préfixé par l'URL de la source (ou de FabTrack).
     function imageUrl(chemin) {
         const brut = String(chemin || '').trim();
         if (!brut) return '';
@@ -1077,7 +1077,7 @@
         return html;
     }
 
-    // Lecture tolerante des champs de service : payload Fabtrack recent
+    // Lecture tolerante des champs de service : payload FabTrack recent
     // (`service_id`, `service_nom`, `depend_service_externe`), ancien payload
     // ou service imbrique (`service: { id, nom, couleur }`).
     function serviceIdDe(m) {
@@ -1108,7 +1108,7 @@
     }
 
     // Meme marqueur que le widget « Dependances externes » : `service_id` cote
-    // Fabtrack, avec repli sur `depend_service_externe` puis `service_nom`
+    // FabTrack, avec repli sur `depend_service_externe` puis `service_nom`
     // pour les payloads anciens ou un service supprime.
     function dependDeService(mission) {
         if (!mission) return false;
@@ -1495,7 +1495,7 @@
     }
 
     function groupesServices(missions) {
-        // Ordre des services : ordre de la liste Fabtrack, premier service vu.
+        // Ordre des services : ordre de la liste FabTrack, premier service vu.
         const groupes = [];
         const index = {};
         missions.forEach(function (m) {
@@ -1608,7 +1608,7 @@
         } else if (store.data) {
             missions = store.data.missions || [];
             if (store.data.fabtrack_error && !missions.length) {
-                afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+                afficherErreur('FabTrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
                 return;
             }
         } else {

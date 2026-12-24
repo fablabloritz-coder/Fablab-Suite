@@ -112,7 +112,7 @@
     overflow-wrap: anywhere;
 }
 /* Pastille d'auteur : initiales et anneau de couleur. Pas de photo : les
-   images statiques de Fabtrack ne sont pas joignables depuis le navigateur TV. */
+   images statiques de FabTrack ne sont pas joignables depuis le navigateur TV. */
 .widget-fabtrack-dependances .dep-avatar {
     width: clamp(18px, calc(1.3 * var(--lw, 1vw) * var(--ws, 1)), 46px);
     height: clamp(18px, calc(1.3 * var(--lw, 1vw) * var(--ws, 1)), 46px);
@@ -265,7 +265,7 @@
             + '" title="Ajoutée par ' + escAttr(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
     }
 
-    // Marqueur derive de `missions.service_id` cote Fabtrack. Un payload plus
+    // Marqueur derive de `missions.service_id` cote FabTrack. Un payload plus
     // ancien, ou un service supprime, peut n'avoir que le nom du service : on
     // retombe alors sur service_id puis sur service_nom.
     function dependDeService(mission) {
@@ -276,7 +276,7 @@
         return String(mission.service_nom || '').trim() !== '';
     }
 
-    // Une echeance Fabtrack est une date civile (`YYYY-MM-DD`), pas un instant :
+    // Une echeance FabTrack est une date civile (`YYYY-MM-DD`), pas un instant :
     // `new Date('2026-11-15')` la lit a minuit UTC, soit le 14 novembre a 19 h
     // a New York, et le badge affichait la veille a l'ouest de Greenwich. On
     // construit donc la date dans le fuseau local du navigateur.
@@ -328,7 +328,7 @@
         return '<span class="dep-badge ' + classe + '">' + esc('\u{1F4C5} ' + libelle) + '</span>';
     }
 
-    // Fabtrack envoie 'termine', mais le champ peut arriver capitalise ou
+    // FabTrack envoie 'termine', mais le champ peut arriver capitalise ou
     // accentue ('Termine', 'terminé') et les payloads anterieurs au marqueur
     // n'ont pas toujours `statut` : `completed_at` sert alors de repli.
     function estTerminee(mission) {
@@ -417,7 +417,7 @@
             return appliquerListe('<div class="dep-vide"><i class="bi bi-check2-circle"></i> ' + esc(message) + '</div>');
         }
 
-        // Regroupement par service, dans l'ordre de la liste Fabtrack.
+        // Regroupement par service, dans l'ordre de la liste FabTrack.
         const groupes = new Map();
         retenues.forEach(function (mission) {
             const nom = String(mission.service_nom || '').trim() || 'Service externe';
@@ -570,7 +570,7 @@
         } else {
             donnees = store.data;
             if (donnees && donnees.fabtrack_error && !(donnees.missions || []).length) {
-                contenuChange = afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+                contenuChange = afficherErreur('FabTrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
                 if (contenuChange || minuteurDefilement === null) demarrerDefilement();
                 return;
             }

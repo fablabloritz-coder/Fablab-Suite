@@ -16,7 +16,7 @@ ACTION_SECTIONS = (
     ('general', 'Générale et Annuaire'),
     ('fabhome', 'FabHome'),
     ('pretgo', 'PretGo'),
-    ('fabtrack', 'Fabtrack'),
+    ('fabtrack', 'FabTrack'),
     ('fabboard', 'FabBoard'),
     ('fabinventory', 'FabInventory'),
 )
@@ -87,7 +87,7 @@ ACTION_CATALOG = (
     ('pretgo', 'pretgo.backup.restore', 'Restaurer une sauvegarde', 'Action sensible'),
     ('pretgo', 'pretgo.reset', 'Réinitialiser la base', 'Action sensible'),
     ('pretgo', 'pretgo.demo', 'Générer des données de démonstration', 'Action sensible'),
-    # ── Fabtrack ──────────────────────────────────────────────
+    # ── FabTrack ──────────────────────────────────────────────
     ('fabtrack', 'fabtrack.consult', 'Voir les machines et les missions',
      'Consulter, filtrer, trier, imprimer'),
     ('fabtrack', 'fabtrack.mission.create', 'Créer une mission', 'Avec ses étapes'),
@@ -226,7 +226,7 @@ DEFAULT_PROFILES = (
         'code': 'comptoir_atelier',
         'nom': 'Comptoir atelier',
         'description': "Enregistre les consommations et les étapes des "
-                       "missions Fabtrack, et tient le stock de l'atelier.",
+                       "missions FabTrack, et tient le stock de l'atelier.",
         'systeme': False,
         'droits': (
             'annuaire.consulter', 'fabhome.dashboard.use',

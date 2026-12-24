@@ -56,7 +56,7 @@ PretGo gère le prêt de matériel : création d'un prêt, retour, prolongation,
 
 ### FabBoard et ses écrans
 
-FabBoard alimente les écrans TV de l'atelier. On y compose des slides avec des widgets : horloge, missions, activités récentes, état des imprimantes, compteurs, météo, texte, image ou page web. L'affichage TV est public en lecture seule ; la préparation des slides se fait dans l'administration.
+FabBoard alimente les écrans TV de l'atelier. On y compose des slides avec des widgets : horloge, missions, activités récentes, état des imprimantes, compteurs, météo, texte, image ou page web. L'affichage TV est public en lecture seule ; la préparation des slides se fait dans l'administration. Les widgets liés à Pronote restent masqués par défaut ; ils ne s'affichent que si `FABSUITE_PRONOTE_ENABLED=1` et `FABSUITE_MENU_SEMAINE_ENABLED=1`.
 
 ![FabBoard — écran TV de l'atelier](docs/captures/version-stable/fabboard.png)
 

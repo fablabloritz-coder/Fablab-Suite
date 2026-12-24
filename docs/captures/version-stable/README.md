@@ -33,7 +33,5 @@ posée dans la base temporaire. Il exige Playwright avec Chromium.
   test local ; aucune capture ne contient de mot de passe ni de donnée réelle.
 - FabHome affiche « Bonjour Steven » et ses raccourcis par défaut : ce sont les
   valeurs de l'installation de démonstration.
-- Le libellé « Fabtrack » de la tuile FabHome est encore celui du code actuel
-  de l'interface ; il n'a pas été modifié dans cette mission de documentation.
 - Les captures ne remplacent pas une vérification sur une installation réelle
   avec un vrai Keycloak après déploiement.

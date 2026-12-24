@@ -132,7 +132,7 @@ def _get_active_source_url(source_type):
 
 
 def _resolve_fabtrack_base_url():
-    """Résout l'URL de Fabtrack via sources DB puis variable d'environnement."""
+    """Résout l'URL de FabTrack via sources DB puis variable d'environnement."""
     from_db = _get_active_source_url('fabtrack')
     fallback = _default_fabtrack_url()
 
@@ -161,7 +161,7 @@ def _request_json(base_url, path, timeout=4):
 FABTRACK_SUMMARY_PATH = '/api/stats/school-year-summary'
 FABTRACK_SUMMARY_FALLBACK_PATH = '/api/stats/summary'
 
-# Cache mémoire court des réponses Fabtrack : plusieurs widgets affichés en même
+# Cache mémoire court des réponses FabTrack : plusieurs widgets affichés en même
 # temps interrogent la même source et la même période au même rafraîchissement.
 FABTRACK_CACHE_TTL = float(os.environ.get('FABBOARD_FABTRACK_CACHE_TTL', '10'))
 _FABTRACK_CACHE_MAX_ENTRIES = 200
@@ -169,12 +169,12 @@ _FABTRACK_RESPONSE_CACHE = {}
 
 
 def clear_fabtrack_cache():
-    """Vide le cache mémoire des réponses Fabtrack."""
+    """Vide le cache mémoire des réponses FabTrack."""
     _FABTRACK_RESPONSE_CACHE.clear()
 
 
 def _cached_request_json(base_url, path, timeout=4, ttl=None):
-    """GET JSON Fabtrack avec cache court (seules les réponses valides sont gardées)."""
+    """GET JSON FabTrack avec cache court (seules les réponses valides sont gardées)."""
     ttl = FABTRACK_CACHE_TTL if ttl is None else ttl
     if ttl <= 0:
         return _request_json(base_url, path, timeout=timeout)
@@ -194,9 +194,9 @@ def _cached_request_json(base_url, path, timeout=4, ttl=None):
 
 
 def _request_fabtrack_summary(base_url):
-    """Résumé Fabtrack borné à l'année scolaire configurée.
+    """Résumé FabTrack borné à l'année scolaire configurée.
 
-    Repli sur le cumul historique si le Fabtrack interrogé est antérieur
+    Repli sur le cumul historique si le FabTrack interrogé est antérieur
     à l'endpoint dédié.
     """
     ok, data, err = _cached_request_json(base_url, FABTRACK_SUMMARY_PATH)
@@ -223,7 +223,7 @@ def _period_bounds(periode):
 
 
 def _source_base_url(source_id=''):
-    """URL de la source Fabtrack demandée, sinon source active ou URL par défaut.
+    """URL de la source FabTrack demandée, sinon source active ou URL par défaut.
 
     Un source_id explicitement fourni ne retombe jamais sur une autre source :
     s'il est inconnu ou sans URL, la chaîne vide signale « Source indisponible ».
@@ -244,7 +244,7 @@ def _source_base_url(source_id=''):
 
 
 def _extract_fabtrack_payload(base_url):
-    """Agrège les données nécessaires au dashboard depuis Fabtrack."""
+    """Agrège les données nécessaires au dashboard depuis FabTrack."""
     base_url = _normalize_base_url(base_url)
     candidates = [base_url] if base_url else []
     fallback = _default_fabtrack_url()
@@ -303,13 +303,13 @@ def _extract_fabtrack_payload(base_url):
             'source_url': candidate,
         }, ''
 
-    return None, f"Fabtrack indisponible: {last_error or 'Service non disponible'}"
+    return None, f"FabTrack indisponible: {last_error or 'Service non disponible'}"
 
 
 SUPPORTED_SOURCE_TYPES = {
     'fabtrack': {
-        'label': 'Fabtrack',
-        'description': 'Statistiques et consommations depuis Fabtrack',
+        'label': 'FabTrack',
+        'description': 'Statistiques et consommations depuis FabTrack',
         'default_url': _default_fabtrack_url(),
     },
     'repetier': {
@@ -403,7 +403,7 @@ def _coerce_source_payload(data, existing=None):
         if not (url.startswith('http://') or url.startswith('https://')):
             return None, "L'URL doit commencer par http:// ou https://"
 
-        # En Docker, localhost ne pointe pas Fabtrack mais le conteneur FabBoard.
+        # En Docker, localhost ne pointe pas FabTrack mais le conteneur FabBoard.
         if payload.get('type') == 'fabtrack' and _is_localhost_url(url):
             fallback_url = _default_fabtrack_url()
             if fallback_url and not _is_localhost_url(fallback_url):
@@ -870,7 +870,7 @@ def worker_status():
 
 @bp.route('/api/fabtrack/summary')
 def fabtrack_summary():
-    """Résumé Fabtrack pour la période configurée sur un widget."""
+    """Résumé FabTrack pour la période configurée sur un widget."""
     periode = (request.args.get('periode') or 'annee_scolaire').strip().lower()
     if periode not in FABTRACK_PERIODS:
         periode = 'annee_scolaire'
@@ -884,7 +884,7 @@ def fabtrack_summary():
         return jsonify({'success': False, 'error': 'Source indisponible'}), 502
 
     if periode == 'annee_scolaire':
-        # Fabtrack connaît les bornes exactes de l'année scolaire configurée.
+        # FabTrack connaît les bornes exactes de l'année scolaire configurée.
         ok, data, err = _request_fabtrack_summary(base_url)
         label = (data or {}).get('periode_label') or 'Année scolaire'
     else:
@@ -895,7 +895,7 @@ def fabtrack_summary():
         ok, data, err = _cached_request_json(base_url, path)
 
     if not ok or not isinstance(data, dict):
-        return jsonify({'success': False, 'error': err or 'Fabtrack indisponible'}), 502
+        return jsonify({'success': False, 'error': err or 'FabTrack indisponible'}), 502
 
     return jsonify({
         'success': True,
@@ -907,7 +907,7 @@ def fabtrack_summary():
 
 @bp.route('/api/fabtrack/consommations')
 def fabtrack_consommations():
-    """Dernières consommations Fabtrack sur la période configurée sur un widget."""
+    """Dernières consommations FabTrack sur la période configurée sur un widget."""
     periode = (request.args.get('periode') or 'annee_scolaire').strip().lower()
     if periode not in FABTRACK_PERIODS:
         periode = 'annee_scolaire'
@@ -943,7 +943,7 @@ def fabtrack_consommations():
     ok_conso, conso, err_conso = _cached_request_json(base_url, '/api/consommations?' + '&'.join(params))
 
     if not ok_conso and not ok_summary:
-        return jsonify({'success': False, 'error': err_conso or err_summary or 'Fabtrack indisponible'}), 502
+        return jsonify({'success': False, 'error': err_conso or err_summary or 'FabTrack indisponible'}), 502
 
     summary = summary if isinstance(summary, dict) else {}
     lignes = annuaire_noms.enrichir_consommations(
