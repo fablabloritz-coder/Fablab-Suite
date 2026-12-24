@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from scripts.ensure_secret_key import (  # noqa: E402
-    SECRET_ENV_VAR,
-    ensure_secret_key,
-    existing_secret_key,
+    ENV_VAR,
+    ensure_env_value,
+    existing_value,
 )
 
 
@@ -30,12 +30,12 @@ class EnsureSecretKeyTests(unittest.TestCase):
                 "PRETGO_API_TOKEN=jeton\nFLASK_SECRET_KEY=\n", encoding="utf-8"
             )
 
-            key, created = ensure_secret_key(env_file)
+            value, created = ensure_env_value(env_file)
 
             self.assertTrue(created)
-            self.assertRegex(key, r"^[0-9a-f]{64}$")
+            self.assertRegex(value, r"^[0-9a-f]{64}$")
             contenu = env_file.read_text(encoding="utf-8")
-            self.assertIn(f"{SECRET_ENV_VAR}={key}", contenu)
+            self.assertIn(f"{ENV_VAR}={value}", contenu)
             self.assertIn("PRETGO_API_TOKEN=jeton", contenu)
 
     def test_conserve_une_cle_existante(self):
@@ -44,10 +44,10 @@ class EnsureSecretKeyTests(unittest.TestCase):
             original = "FLASK_SECRET_KEY=cle-personnalisee\nAUTRE=1\n"
             env_file.write_text(original, encoding="utf-8")
 
-            key, created = ensure_secret_key(env_file)
+            value, created = ensure_env_value(env_file)
 
             self.assertFalse(created)
-            self.assertEqual(key, "cle-personnalisee")
+            self.assertEqual(value, "cle-personnalisee")
             self.assertEqual(env_file.read_text(encoding="utf-8"), original)
 
     def test_remplace_une_valeur_vide_et_garde_crlf(self):
@@ -57,12 +57,12 @@ class EnsureSecretKeyTests(unittest.TestCase):
                 b"FLASK_SECRET_KEY=\r\nPRETGO_API_TOKEN=\r\nAUTRE=1\r\n"
             )
 
-            key, created = ensure_secret_key(env_file)
+            value, created = ensure_env_value(env_file)
 
             self.assertTrue(created)
             data = env_file.read_bytes()
             self.assertNotIn(b"\r\r\n", data)
-            self.assertIn(f"FLASK_SECRET_KEY={key}".encode(), data)
+            self.assertIn(f"FLASK_SECRET_KEY={value}".encode(), data)
             self.assertTrue(data.endswith(b"\r\n"))
 
     def test_une_seule_affectation_est_ecrite(self):
@@ -72,16 +72,16 @@ class EnsureSecretKeyTests(unittest.TestCase):
                 "FLASK_SECRET_KEY=\nAUTRE=1\nFLASK_SECRET_KEY=\n", encoding="utf-8"
             )
 
-            key, created = ensure_secret_key(env_file)
+            value, created = ensure_env_value(env_file)
 
             self.assertTrue(created)
             contenu = env_file.read_text(encoding="utf-8")
             affectations = [
                 ligne
                 for ligne in contenu.splitlines()
-                if ligne.startswith(f"{SECRET_ENV_VAR}=")
+                if ligne.startswith(f"{ENV_VAR}=")
             ]
-            self.assertEqual(affectations, [f"{SECRET_ENV_VAR}={key}"])
+            self.assertEqual(affectations, [f"{ENV_VAR}={value}"])
 
     def test_cree_le_fichier_depuis_env_example_si_absent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -90,16 +90,16 @@ class EnsureSecretKeyTests(unittest.TestCase):
                 "AUTRE=1\nFLASK_SECRET_KEY=\n", encoding="utf-8"
             )
 
-            key, created = ensure_secret_key(env_file)
+            value, created = ensure_env_value(env_file)
 
             self.assertTrue(created)
             self.assertIn(
-                f"{SECRET_ENV_VAR}={key}",
+                f"{ENV_VAR}={value}",
                 env_file.read_text(encoding="utf-8"),
             )
 
     def test_preserve_une_valeur_avec_guillemets(self):
-        trouve, valeur = existing_secret_key(
+        trouve, valeur = existing_value(
             "export FLASK_SECRET_KEY=\"abc123\"\nFLASK_SECRET_KEY=autre\n"
         )
         self.assertTrue(trouve)
