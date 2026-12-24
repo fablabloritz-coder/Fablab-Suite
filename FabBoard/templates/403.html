@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Accès refusé{% endblock %}
+{% block content %}
+<div class="container py-5 text-center">
+    <div class="mb-4">
+        <i class="bi bi-shield-lock" style="font-size: 4rem; color: #caade5;"></i>
+    </div>
+    <h1 class="mb-3">Accès refusé</h1>
+    <p class="lead text-muted mb-4">
+        Les paramètres de FabBoard sont réservés aux administrateurs de la suite.
+    </p>
+    <p class="text-muted">
+        Connectez-vous avec un compte administrateur de la suite pour modifier les slides,
+        les widgets, les réglages, la rotation ou les couleurs.
+    </p>
+    <a href="/" class="btn btn-primary">
+        <i class="bi bi-tv me-1"></i> Retour à l'affichage
+    </a>
+</div>
+{% endblock %}

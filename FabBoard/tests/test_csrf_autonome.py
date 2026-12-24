@@ -114,6 +114,7 @@ class CsrfAutonomeTests(unittest.TestCase):
         with client.session_transaction() as session:
             session["admin_logged_in"] = True
             session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
             session["session_version"] = self.app.extensions[
                 "fabsuite_auth"
             ].session_version()

@@ -6,7 +6,7 @@ CRUD slides, layouts, widgets render
 from flask import Blueprint, request, jsonify, render_template
 from jinja2 import TemplateNotFound
 
-from fabsuite_core.auth import admin_required
+from admin_guard import admin_required
 from models import (
     get_db, get_all_slides, get_slide_by_id, get_all_layouts,
     get_all_widgets_disponibles, normaliser_layout_config,
@@ -130,6 +130,7 @@ def _parse_ecran(value, default=1):
 
 
 @bp.route('/api/slides', methods=['GET'])
+@admin_required
 def get_slides():
     """Liste toutes les slides."""
     try:
@@ -141,6 +142,7 @@ def get_slides():
 
 
 @bp.route('/api/slides/<int:id>', methods=['GET'])
+@admin_required
 def get_slide(id):
     """Récupère une slide par ID."""
     try:
@@ -545,6 +547,7 @@ def generate_demo_slides():
 
 
 @bp.route('/api/layouts', methods=['GET'])
+@admin_required
 def get_layouts():
     """Liste tous les layouts disponibles."""
     try:
@@ -555,6 +558,7 @@ def get_layouts():
 
 
 @bp.route('/api/widgets', methods=['GET'])
+@admin_required
 def get_widgets():
     """Liste tous les widgets disponibles."""
     try:

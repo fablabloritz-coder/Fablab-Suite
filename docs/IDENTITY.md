@@ -42,12 +42,25 @@ le fournisseur pourra changer sans toucher aux applications.
 
 ## 3. Lecture libre, écriture authentifiée
 
-- **Lire ne demande jamais de connexion**, sauf FabInventory : outil interne
-  réservé aux administrateurs de la suite, il exige une session admin pour
-  toutes ses pages et API (hors `/admin/login`, parcours OIDC de connexion et
-  fichiers statiques). Fabtrack public, l'affichage TV de FabBoard, les pages
-  consultables de PretGo, les plannings, les listes restent accessibles à un
+- **Lire ne demande jamais de connexion**, sauf les réglages réservés aux
+  administrateurs de la suite : FabInventory (outil interne, toutes ses pages
+  et API, hors `/admin/login`, parcours OIDC de connexion et fichiers
+  statiques) et les paramètres de FabBoard (pages `/slides`, `/parametres`,
+  `/medias`, `/test-api` et API de configuration : slides, widgets, layouts,
+  réglages, rotation, couleurs, médias, sources, cache, menu de la semaine).
+  **L'affichage TV de FabBoard reste public** : `/`, `/ecran/<n>`, la
+  configuration minimale d'affichage `/api/display/config`, les slides
+  publiées et les lectures des widgets restent accessibles sans compte, y
+  compris le rafraîchissement automatique. Fabtrack public, les pages
+  consultables de PretGo, les plannings et les listes restent accessibles à un
   visiteur anonyme, exactement comme aujourd'hui.
+- **Contrôle admin de la suite.** Les réglages de FabBoard passent par la
+  garde commune `admin_required` complétée par le contrôle du rôle `admin` :
+  compte local admin de la suite, session partagée d'un admin local ou compte
+  Keycloak admin. Sans session, une page renvoie vers `/admin/login` et une API
+  répond `401` en JSON ; une session authentifiée sans rôle admin reçoit `403`
+  (page française « Accès refusé » ou JSON). Une session sans rôle est refusée
+  par défaut.
 - **Modifier demande une identité authentifiée.** Pages d'administration,
   API qui écrivent, imports, suppressions : elles passent par la garde
   commune `require_authenticated`. Sans connexion, une page renvoie vers le

@@ -36,7 +36,7 @@ const FabBoardStore = {
     /** Initialise le store : charge le refresh_interval puis fetch tout. */
     async init() {
         try {
-            const resp = await fetch('/api/parametres');
+            const resp = await fetch('/api/display/config');
             const params = await resp.json();
             if (params.refresh_interval) {
                 this.refreshInterval = Math.max(10, parseInt(params.refresh_interval) || 30);
@@ -359,7 +359,7 @@ async function loadThemeSettings() {
 
     // Charger les paramètres (police, etc.)
     try {
-        const params = await fetch('/api/parametres').then(r => r.json());
+        const params = await fetch('/api/display/config').then(r => r.json());
         const police = params.police_dashboard || params.font_family || 'inter';
         const FONT_MAP = {
             inter: "'Inter', sans-serif",
@@ -400,7 +400,7 @@ async function loadThemeSettings() {
  *
  * La rotation est faite dans FabBoard (l'écran reste en paysage côté OS) et
  * s'applique au <body> : l'overlay pause et le calque des iframes suivent.
- * Les valeurs viennent de `/api/parametres` (`ecran_1_orientation`, etc.).
+ * Les valeurs viennent de `/api/display/config` (`ecran_1_orientation`, etc.).
  */
 function applyScreenOrientation(orientation) {
     document.body.classList.remove('screen-portrait', 'screen-portrait-inverse');

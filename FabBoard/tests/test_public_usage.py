@@ -60,12 +60,38 @@ class PublicDashboardTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         self.assertTrue(reponse.get_json()["success"])
 
-    def test_lecture_des_slides_et_des_medias_publique(self):
-        for path in ("/api/slides", "/api/display/slides",
-                     "/api/layouts", "/api/widgets", "/api/parametres",
-                     "/api/medias", "/api/sources", "/api/theme"):
+    def test_lectures_d_affichage_publiques(self):
+        for path in ("/api/display/config", "/api/display/slides",
+                     "/api/display/override-status",
+                     "/api/display/status-banner", "/api/theme",
+                     "/api/server-time"):
             with self.subTest(path=path):
                 reponse = self.client.get(path)
+                self.assertEqual(reponse.status_code, 200, path)
+
+    def test_lecture_des_reglages_fermee_sans_connexion(self):
+        """Les API de configuration ne sont plus lisibles par un visiteur."""
+        for path in ("/api/slides", "/api/slides/1", "/api/layouts",
+                     "/api/widgets", "/api/parametres", "/api/medias",
+                     "/api/sources", "/api/sources/by-type/fabtrack",
+                     "/api/sources/types", "/api/worker/status",
+                     "/api/cache/1", "/api/tenor/search"):
+            with self.subTest(path=path):
+                reponse = self.client.get(path)
+                self.assertEqual(reponse.status_code, 401, path)
+                self.assertIn("error", reponse.get_json())
+
+    def test_parametres_lisibles_par_admin(self):
+        admin = self.app.test_client()
+        with admin.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "admin"
+            session["admin_role"] = "admin"
+        for path in ("/api/slides", "/api/layouts", "/api/widgets",
+                     "/api/parametres", "/api/medias", "/api/sources",
+                     "/api/sources/types"):
+            with self.subTest(path=path):
+                reponse = admin.get(path)
                 self.assertEqual(reponse.status_code, 200, path)
 
     def test_ecritures_de_slides_medias_et_config_refusees(self):
@@ -134,6 +160,50 @@ class PublicDashboardTests(unittest.TestCase):
     def test_ecriture_de_configuration_refusee_sans_connexion(self):
         reponse = self.client.post("/api/slides", json={})
         self.assertEqual(reponse.status_code, 401)
+        self.assertIn("error", reponse.get_json())
+
+    def test_role_non_admin_refuse_sur_les_reglages(self):
+        """Une session authentifiée sans rôle admin ne lit ni ne modifie."""
+        staff = self.app.test_client()
+        with staff.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "staff"
+            session["admin_role"] = "staff"
+        for path in ("/slides", "/parametres", "/medias", "/test-api"):
+            with self.subTest(page=path):
+                reponse = staff.get(path)
+                self.assertEqual(reponse.status_code, 403, path)
+                self.assertIn("Accès refusé", reponse.get_data(as_text=True))
+        for method, path, payload in (
+            ("get", "/api/slides", None),
+            ("get", "/api/parametres", None),
+            ("get", "/api/sources", None),
+            ("get", "/api/medias", None),
+            ("put", "/api/parametres/titre", {"valeur": "staff"}),
+            ("put", "/api/theme", {"mode": "clair"}),
+            ("post", "/api/slides", {"nom": "staff", "layout_id": 1}),
+            ("delete", "/api/slides/all", None),
+        ):
+            with self.subTest(route=f"{method.upper()} {path}"):
+                kwargs = {"json": payload} if payload is not None else {}
+                reponse = getattr(staff, method)(path, **kwargs)
+                self.assertEqual(reponse.status_code, 403, path)
+                self.assertIn("error", reponse.get_json())
+        # L'affichage TV reste public même avec une session non admin.
+        for path in ("/", "/api/display/config", "/api/display/slides",
+                     "/api/theme"):
+            with self.subTest(public=path):
+                self.assertEqual(staff.get(path).status_code, 200, path)
+
+    def test_session_sans_role_refusee_sur_les_reglages(self):
+        """Fail-closed : une session sans rôle admin n'ouvre pas les réglages."""
+        sans_role = self.app.test_client()
+        with sans_role.session_transaction() as session:
+            session["admin_logged_in"] = True
+            session["admin_username"] = "inconnu"
+        self.assertEqual(sans_role.get("/parametres").status_code, 403)
+        self.assertEqual(sans_role.get("/api/parametres").status_code, 403)
+        self.assertEqual(sans_role.get("/").status_code, 200)
 
     def test_connexion_utilise_le_logo_combo(self):
         html = self.client.get("/admin/login").get_data(as_text=True)

@@ -135,7 +135,7 @@
 
         async function loadDisplaySettings() {
             try {
-                const response = await fetch('/api/parametres');
+                const response = await fetch('/api/display/config');
                 const params = await response.json();
                 applyFontFamilyKey((params && (params.police_dashboard || params.font_family)) || 'inter');
             } catch (error) {
