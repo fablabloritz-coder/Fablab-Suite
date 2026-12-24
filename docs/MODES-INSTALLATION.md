@@ -321,7 +321,7 @@ encore manuel.** Aujourd'hui :
   domaine ne crée ni les noms DNS, ni le certificat, ni la route du proxy ;
 - il n'existe pas de notion de « profil d'installation » dans le code. Le mot
   « profil » y désigne ailleurs le sélecteur d'identité
-  (`fabsuite_core/profile.py`) et les profils d'affichage du lanceur FabHome,
+  (`fabsuite_core/profile.py`) et les ambiances d'affichage du lanceur FabHome,
   jamais un choix d'installation ;
 - le panneau **Accès sécurisé** de FabHome (`/acces-securise`) enregistre le
   niveau choisi dans `tls_access.json`, affiche les commandes exactes et les

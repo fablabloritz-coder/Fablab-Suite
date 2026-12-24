@@ -44,7 +44,7 @@ ACTION_CATALOG = (
     # ── FabHome ───────────────────────────────────────────────
     ('fabhome', 'fabhome.dashboard.use', 'Ouvrir le tableau de bord et les applis',
      'Voir les cartes des applications'),
-    ('fabhome', 'fabhome.profile.display', "Changer de profil d'affichage", ''),
+    ('fabhome', 'fabhome.profile.display', "Changer d'ambiance", ''),
     ('fabhome', 'fabhome.theme', 'Choisir le thème', ''),
     ('fabhome', 'fabhome.shortcuts.manage',
      'Gérer les raccourcis et leurs groupes', ''),
@@ -55,7 +55,7 @@ ACTION_CATALOG = (
     ('fabhome', 'fabhome.services.manage', 'Gérer les services',
      'Adresses, test de connexion'),
     ('fabhome', 'fabhome.profiles.manage',
-     "Créer ou supprimer un profil d'affichage", ''),
+     "Créer ou supprimer une ambiance", ''),
     ('fabhome', 'fabhome.config.import_icon',
      'Importer la configuration, envoyer une icône', ''),
     ('fabhome', 'fabhome.secure_access', 'Accès sécurisé (HTTPS, certificat)', ''),

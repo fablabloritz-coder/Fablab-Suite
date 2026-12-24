@@ -83,6 +83,7 @@ class FabHomeApiTests(unittest.TestCase):
             self.assertEqual(second.status_code, 409)
             corps = second.get_json()
             self.assertIn("existe déjà", corps["error"])
+            self.assertIn("L'ambiance", corps["error"])
             self.assertNotIn("UNIQUE", second.get_data(as_text=True))
             self.assertNotIn("traceback", second.get_data(as_text=True).lower())
 
@@ -211,6 +212,25 @@ class FabHomeApiTests(unittest.TestCase):
             self.models.delete_group(groupe1)
             self.models.delete_group(groupe2)
             self.models.delete_page(page2)
+
+    def test_libelles_ambiances_dans_le_bandeau_et_la_modale(self):
+        client = self.app.test_client()
+        html = client.get("/tableau-de-bord").get_data(as_text=True)
+        self.assertIn("Nouvelle ambiance", html)
+        self.assertIn("Gérer les ambiances", html)
+        self.assertNotIn("Nouveau profil", html)
+        self.assertNotIn("Gérer les profils", html)
+        with open(
+            os.path.join(_APP_DIR, "static", "js", "app.js"),
+            "r", encoding="utf-8",
+        ) as handle:
+            js = handle.read()
+        self.assertIn("Gérer les ambiances", js)
+        self.assertIn("Nom de l'ambiance", js)
+        self.assertIn(r"Supprimer l\'ambiance", js)
+        self.assertNotIn("Gérer les profils", js)
+        self.assertNotIn("Nom du profil", js)
+        self.assertNotIn("Supprimer le profil", js)
 
     def test_manifeste_fabsuite(self):
         reponse = self.client.get("/api/fabsuite/manifest")
