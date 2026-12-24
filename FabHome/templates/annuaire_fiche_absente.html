@@ -1,0 +1,22 @@
+{% extends "annuaire_base.html" %}
+{% block title %}Fiche absente{% endblock %}
+{% block heading %}Fiche absente{% endblock %}
+{% block lede %}Cette fiche n'existe pas ou n'existe plus dans l'Annuaire.{% endblock %}
+
+{% block content %}
+<section class="lz-admin-block ann-block">
+    <div class="ann-empty" role="status">
+        <i class="bi bi-person-dash" aria-hidden="true"></i>
+        <p><strong>Fiche absente</strong> : aucune fiche ne correspond à l'identifiant <code>{{ human_id }}</code>.</p>
+        <p>Elle a peut-être été supprimée ou provient d'une autre installation. Aucune donnée n'a été modifiée.</p>
+        <div class="ann-actions mt-3">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à l'Annuaire
+            </a>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('annuaire.add') }}">
+                <i class="bi bi-person-plus" aria-hidden="true"></i> Ajouter une fiche
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}
