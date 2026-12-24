@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_DIR not in sys.path:
@@ -204,6 +205,46 @@ class EmprunteurAnnuaireTests(unittest.TestCase):
         )
         self.assertEqual(url, 'http://fabhome.exemple:3101/annuaire/ajouter')
         self.assertEqual(annuaire_personnes.url_ajout_fiche(env={}), '')
+
+    def test_emprunteur_par_fiche_retrouve_le_nom_et_refuse_une_fiche_absente(self):
+        conn = database.get_db()
+        try:
+            fiche = annuaire_personnes.emprunteur_par_fiche(
+                conn, 'h-0002', humains=self.humains, regle=self._regle()
+            )
+            self.assertEqual(fiche['fiche_id'], 'h-0002')
+            self.assertIn('Martin', fiche['nom'])
+            self.assertIn('Paul', fiche['nom'])
+            self.assertIsNone(annuaire_personnes.emprunteur_par_fiche(
+                conn, 'h-9999', humains=self.humains, regle=self._regle()
+            ))
+        finally:
+            conn.close()
+
+    def test_api_emprunteurs_retrouve_une_fiche_par_id_et_signale_absente(self):
+        with mock.patch.object(
+            annuaire_personnes, 'fiches_annuaire', return_value=self.humains
+        ):
+            trouve = self.client.get('/api/annuaire/emprunteurs?fiche_id=h-0002')
+            self.assertEqual(trouve.status_code, 200)
+            fiches = trouve.get_json()
+            self.assertEqual(len(fiches), 1)
+            self.assertEqual(fiches[0]['fiche_id'], 'h-0002')
+            self.assertIn('Martin', fiches[0]['nom'])
+
+            absent = self.client.get('/api/annuaire/emprunteurs?fiche_id=h-9999')
+            self.assertEqual(absent.status_code, 200)
+            self.assertEqual(absent.get_json(), [])
+
+    def test_brouillon_restaure_ne_plus_afficher_de_libelle_brut(self):
+        source = os.path.join(_APP_DIR, 'templates', 'nouveau_pret.html')
+        with open(source, encoding='utf-8') as handle:
+            gabarit = handle.read()
+        self.assertNotIn("'Fiche ' + fid : ('Personne #' + pid)", gabarit)
+        self.assertNotIn("Personne #", gabarit)
+        self.assertIn('Fiche absente', gabarit)
+        self.assertIn('Fiche indisponible', gabarit)
+        self.assertIn('/api/annuaire/emprunteurs?fiche_id=', gabarit)
 
     def test_creation_pret_enregistre_fiche_et_nom_fige(self):
         conn = database.get_db()

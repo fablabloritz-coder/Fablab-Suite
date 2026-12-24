@@ -342,6 +342,28 @@ class PersonnesComptoirTests(unittest.TestCase):
         self.assertIn('<strong>Marc Leroy</strong>', html)
         self.assertIn('fiche h-9105', html)
 
+        # Fiche supprimée de l'Annuaire : le cookie ne garde pas l'ancien nom.
+        import poste_personne
+        with self.app.app_context():
+            valeur = poste_personne._serialiseur(
+                poste_personne.SEL_DURABLE
+            ).dumps({
+                'p': self.poste['id'], 'f': 'h-9999',
+                'n': 'Ancien Nom Fige', 't': 1,
+            })
+        self.client.set_cookie(poste_personne.COOKIE_DURABLE, valeur)
+        reponse = self.client.get('/')
+        html = reponse.get_data(as_text=True)
+        self.assertIn('Fiche absente', html)
+        self.assertIn('h-9999', html)
+        self.assertNotIn('Ancien Nom Fige', html)
+        self.assertIn(
+            'pg_poste_personne=;', reponse.headers.get('Set-Cookie', '')
+        )
+        self.assertIsNone(poste_personne._resoudre_cle(
+            'fiche:h-9999', 'Ancien Nom Fige'
+        ))
+
         # Habitués du poste : les deux fiches, la plus récente d'abord.
         habitues = poste_personne.habitudes(self.poste['id'])
         self.assertEqual(

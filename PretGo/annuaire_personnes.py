@@ -404,6 +404,21 @@ def rechercher_emprunteurs(conn, q, env=None, forcer=False, humains=None,
     return presentations_emprunteurs(resultats)
 
 
+def emprunteur_par_fiche(conn, fiche_id, env=None, forcer=False, humains=None,
+                          regle=None):
+    """Fiche d'emprunteur autorisée par sa clé stable, pour un brouillon rouvert."""
+    fiche_id = str(fiche_id or "").strip()
+    if not fiche_id:
+        return None
+    choix = choix_emprunteurs(
+        db=conn, env=env, forcer=forcer, humains=humains, regle=regle
+    )
+    for entree in choix:
+        if str(entree.get("fiche_id") or "") == fiche_id:
+            return presentations_emprunteurs([entree])[0]
+    return None
+
+
 def contexte_emprunteur(conn, env=None, forcer=False, regle=None):
     """Règle et adresse d'ajout FabHome pour l'écran emprunteur."""
     regle = regle or regle_emprunteur(env=env, forcer=forcer)
