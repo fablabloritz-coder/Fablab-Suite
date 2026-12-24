@@ -77,8 +77,8 @@ lancent avec `python tests/e2e/run_smoke.py`.
 
 ## Pull request
 
-1. Créer une branche depuis `main` : `fix/...`, `feat/...`, `docs/...` ou
-   `ci/...`.
+1. Créer une branche depuis `beta` : `fix/...`, `feat/...`, `docs/...` ou
+   `ci/...`. Les PR de travail visent `beta`, jamais `main`.
 2. Committer avec un message court et explicite.
 3. Ouvrir une PR et remplir le modèle.
 4. Attendre les trois checks requis de `main` :
