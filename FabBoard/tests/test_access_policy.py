@@ -1,5 +1,6 @@
 """Politique d'accès admin : branchement complet de FabBoard."""
 
+import json
 import os
 import shutil
 import sys
@@ -28,6 +29,8 @@ with mock.patch("sync_worker.start_sync_worker", return_value=None), \
 
 from fabsuite_core import access_policy as politique  # noqa: E402
 
+TEST_PASSWORD = "FabBoard-Local-2026!"
+
 
 class FabBoardAccessPolicyTests(unittest.TestCase):
     @classmethod
@@ -38,6 +41,18 @@ class FabBoardAccessPolicyTests(unittest.TestCase):
             "FABSUITE_ACCESS_POLICY_FILE"
         ]
         app_module._db_initialized = True
+        store = cls.app.extensions["fabsuite_auth"]
+        store.data_dir = _TMP
+        store.path = os.path.join(_TMP, "admin_auth.json")
+        ok, message = store.reset_password(TEST_PASSWORD)
+        if not ok:
+            raise RuntimeError(message)
+        with open(store.path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["session_version"] = 0
+        data.pop("password_changed_at", None)
+        with open(store.path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
 
     @classmethod
     def tearDownClass(cls):
@@ -53,7 +68,7 @@ class FabBoardAccessPolicyTests(unittest.TestCase):
             session["admin_username"] = "admin"
             session["admin_role"] = "admin"
 
-    def _confirmer(self, action_id, password="1234"):
+    def _confirmer(self, action_id, password=TEST_PASSWORD):
         return self.client.post(
             "/acces-admin/api/confirmer",
             json={"action_id": action_id, "password": password},

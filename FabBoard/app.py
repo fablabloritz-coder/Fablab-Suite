@@ -81,7 +81,7 @@ from routes import register_blueprints
 from routes.oidc import init_oidc_sso
 register_blueprints(app)
 
-# ── Administration : compte unique admin / 1234, cookie propre a FabBoard ──
+# ── Administration : Keycloak par defaut, compte local de secours regle par le lanceur, cookie propre a FabBoard ──
 init_admin_auth(
     app,
     data_dir=DATA_DIR,
