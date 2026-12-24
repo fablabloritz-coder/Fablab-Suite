@@ -33,16 +33,22 @@ def _now_local():
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
-def _auteur_nom(fallback=''):
-    """Nom de l'auteur connecté (session admin ou personne du poste)."""
+def _auteur_identite(fallback=''):
+    """Clé stable et nom de l'auteur (session admin ou personne du poste)."""
     try:
         trace = auteur_trace() or {}
+        cle = (trace.get('cle') or '').strip()
         nom = (trace.get('nom') or '').strip()
-        if nom:
-            return nom
+        if cle or nom:
+            return cle, nom or (fallback or '').strip()
     except Exception:
         logger.exception("Lecture de l'auteur impossible")
-    return (fallback or '').strip()
+    return '', (fallback or '').strip()
+
+
+def _auteur_nom(fallback=''):
+    """Nom de l'auteur connecté (session admin ou personne du poste)."""
+    return _auteur_identite(fallback)[1]
 
 
 def _json_error(message, status=400):
@@ -772,12 +778,13 @@ def api_stock_add_article():
 
         qte_init = values['quantite_actuelle']
         if qte_init > 0:
+            auteur_cle, auteur_nom = _auteur_identite()
             db.execute('''
                 INSERT INTO stock_mouvements
                 (article_id, type, quantite, quantite_avant, quantite_apres,
-                 source, utilisateur, notes, date)
-                VALUES (?, 'entree', ?, 0, ?, 'manuel', ?, 'Stock initial', ?)
-            ''', (article_id, qte_init, qte_init, _auteur_nom(), _now_local()))
+                 source, utilisateur, auteur_cle, notes, date)
+                VALUES (?, 'entree', ?, 0, ?, 'manuel', ?, ?, 'Stock initial', ?)
+            ''', (article_id, qte_init, qte_init, auteur_nom, auteur_cle, _now_local()))
 
         db.commit()
         if request.is_json:
@@ -926,17 +933,17 @@ def api_stock_add_mouvement():
             apres = avant + quantite
         apres = round(apres, 6)
 
-        auteur = _auteur_nom(data.get('utilisateur'))
+        auteur_cle, auteur = _auteur_identite(data.get('utilisateur'))
         notes = str(data.get('notes') or '').strip()
         now = _now_local()
         db.execute('''
             INSERT INTO stock_mouvements
             (article_id, type, quantite, quantite_avant, quantite_apres,
-             source, utilisateur, notes, date)
-            VALUES (?,?,?,?,?,?,?,?,?)
+             source, utilisateur, auteur_cle, notes, date)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
         ''', (
             article_id, type_mvt, quantite, avant, apres,
-            source, auteur, notes, now,
+            source, auteur, auteur_cle, notes, now,
         ))
         db.execute(
             'UPDATE stock_articles SET quantite_actuelle=?, date_modification=? WHERE id=?',
@@ -1017,16 +1024,16 @@ def api_stock_validate_inventaire():
             pending.append((a, compte, ecart))
 
         now = _now_local()
-        auteur = _auteur_nom()
+        auteur_cle, auteur = _auteur_identite()
         for a, compte, ecart in pending:
             db.execute('''
                 INSERT INTO stock_mouvements
                 (article_id, type, quantite, quantite_avant, quantite_apres,
-                 source, utilisateur, notes, date)
-                VALUES (?, 'ajustement', ?, ?, ?, 'inventaire', ?, ?, ?)
+                 source, utilisateur, auteur_cle, notes, date)
+                VALUES (?, 'ajustement', ?, ?, ?, 'inventaire', ?, ?, ?, ?)
             ''', (
                 a['id'], abs(ecart), a['quantite_actuelle'], compte,
-                auteur,
+                auteur, auteur_cle,
                 f"Inventaire physique — écart : {'+' if ecart > 0 else ''}{ecart:.2f}",
                 now,
             ))

@@ -226,6 +226,27 @@ def _api_writes_require_admin_json():
     return jsonify(error="Authentification administrateur requise"), 401
 
 
+@app.before_request
+def _classes_lecture_seule_avant_confirmation():
+    """Refuse tôt les écritures sur les classes en lecture seule.
+
+    La politique d'accès demanderait sinon le mot de passe admin pour une
+    action qui ne peut plus aboutir : on répond directement 403 JSON.
+    """
+    if request.method not in _API_WRITE_METHODS:
+        return None
+    chemin = request.path or ''
+    if chemin != '/api/classes' and not chemin.startswith('/api/classes/'):
+        return None
+    if not session.get('admin_logged_in'):
+        return None
+    from routes.api_reference import _ERREUR_CLASSES_LECTURE_SEULE
+    return jsonify(
+        success=False,
+        error=_ERREUR_CLASSES_LECTURE_SEULE,
+    ), 403
+
+
 # Politique d'accès commune : demander le mot de passe avant les actions
 # cochées ou verrouillées, sans jamais couper la session du poste.
 init_access_policy(

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 import app as app_module
 import models
 from auth_support import access_headers, login_admin
+from auth_support import annuaire_preparateurs_disponibles
 
 
 class AuditDatesErreursTests(unittest.TestCase):
@@ -36,6 +37,7 @@ class AuditDatesErreursTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        annuaire_preparateurs_disponibles(self)
         db = models.get_db()
         try:
             db.execute("DELETE FROM consommation_referents")

@@ -291,8 +291,58 @@ def _choix_local(preparateur_id, nom):
     }
 
 
+def annuaire_disponible(env=None, forcer=False, humains=None):
+    """Vrai quand l'Annuaire FabHome répond (même sans aucune fiche active)."""
+    return fiches_annuaire(env=env, forcer=forcer, humains=humains) is not None
+
+
+def preparateurs_fiche_par_local(db=None):
+    """Associe chaque préparateur local à sa fiche stable de l'Annuaire.
+
+    Lit la table de correspondance validée/écrite par l'écran dédié. Les
+    comptes sans fiche (génériques ou non rapprochés) restent absents.
+    """
+    try:
+        table = corr.charger_table_chemin(corr.chemin_table(models.DATA_DIR))
+    except Exception:
+        return {}
+    if not isinstance(table, dict):
+        return {}
+    mapping = {}
+    for entree in table.get("entrees") or ():
+        if entree.get("type_local") != "preparateur":
+            continue
+        fiche_id = str(entree.get("annuaire_id") or "").strip()
+        if not fiche_id or entree.get("statut") != "rattache":
+            continue
+        try:
+            mapping[int(entree.get("id_local"))] = fiche_id
+        except (TypeError, ValueError):
+            continue
+    return mapping
+
+
+def preparateurs_locaux_pour_fiche(fiche_id, db=None):
+    """Identifiants locaux historiques rattachés à cette fiche stable."""
+    fiche_id = str(fiche_id or "").strip()
+    if not fiche_id:
+        return []
+    return sorted(
+        local_id for local_id, fid in preparateurs_fiche_par_local(db).items()
+        if fid == fiche_id
+    )
+
+
+def fiche_pour_preparateur_local(preparateur_id, db=None):
+    """Fiche stable d'un préparateur local, ou chaîne vide."""
+    try:
+        return preparateurs_fiche_par_local(db).get(int(preparateur_id), "")
+    except (TypeError, ValueError):
+        return ""
+
+
 def _choix_locaux(db=None):
-    """Repli : préparateurs locaux actifs non génériques."""
+    """Repli local historique, conservé seulement pour compatibilité interne."""
     propre = db is None
     conn = models.get_db() if propre else db
     try:
@@ -320,14 +370,13 @@ def choix_personnes(db=None, env=None, forcer=False, humains=None):
     """Liste unifiée pour les sélecteurs de personne.
 
     Annuaire quand il répond (fiches de rôle Préparateur non génériques
-    uniquement), sinon repli sur les préparateurs locaux actifs non
-    génériques. La barre « Je suis… » et le préparateur principal utilisent
-    cette liste.
+    uniquement). Si l'Annuaire est indisponible, la liste est vide : aucun
+    repli local silencieux ; l'interface affiche le mode dégradé.
     """
     fiches = fiches_preparateurs(env=env, forcer=forcer, humains=humains)
-    if fiches is not None:
-        return fiches
-    return _choix_locaux(db)
+    if fiches is None:
+        return []
+    return fiches
 
 
 def url_ajout_fiche(env=None):
@@ -417,14 +466,13 @@ def choix_referents(db=None, env=None, forcer=False, humains=None,
     """Liste du champ Référent(s), lue dans la règle ``fabtrack.referents``.
 
     La source vient du tableau FabHome « Champs liés aux apps » (par défaut
-    les enseignants actifs de l'Annuaire). Si FabHome ne répond pas, la règle
-    par défaut s'applique ; si l'Annuaire lui-même est indisponible, repli
-    sur les référents locaux actifs filtrés par cette règle.
+    les enseignants actifs de l'Annuaire). Si l'Annuaire est indisponible,
+    la liste est vide (mode dégradé explicite, pas de repli local silencieux).
     """
     regle = regle or regle_referents(env=env, forcer=forcer)
     fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
     if fiches is None:
-        return _choix_locaux_referents(db, regle=regle)
+        return []
     return champs_lies.filtrer_humains(regle, fiches)
 
 
@@ -583,21 +631,11 @@ def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
                             "la règle du champ référent."
                         )
                     if fiches is None:
-                        ligne = conn.execute(
-                            "SELECT id, nom FROM referents "
-                            "WHERE annuaire_id = ? AND actif = 1 ORDER BY id LIMIT 1",
-                            (fid,),
-                        ).fetchone()
-                        if ligne:
-                            liens.append({
-                                "id": int(ligne["id"]),
-                                "referent_id": int(ligne["id"]),
-                                "fiche_id": fid,
-                                "nom": str(ligne["nom"] or "").strip(),
-                            })
-                            continue
                         return None, (
-                            "Annuaire indisponible pour vérifier cette fiche."
+                            "Annuaire indisponible : la sélection d'une fiche "
+                            "est bloquée pour une nouvelle saisie. La "
+                            "consultation et l'édition de l'historique restent "
+                            "possibles."
                         )
                     return None, f"Fiche de l'Annuaire inconnue ou inactive : {fid}"
                 nom = str(fiche.get("libelle") or fiche.get("nom") or "").strip()
@@ -629,18 +667,22 @@ def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
                 if not nom:
                     continue
                 fid = str(ligne["annuaire_id"] or "").strip()
-                if not fid and rid not in existants_ids:
-                    return None, (
-                        "Ce référent n'est pas relié à une fiche de l'Annuaire. "
-                        "Choisissez une fiche ou demandez le rapprochement dans "
-                        "Correspondance."
-                    )
-                liens.append({
-                    "id": rid,
-                    "referent_id": rid,
-                    "fiche_id": fid,
-                    "nom": nom,
-                })
+                if rid in existants_ids:
+                    # Édition d'une saisie historique : le lien local existant
+                    # est conservé tel quel, sans contournement pour autant.
+                    liens.append({
+                        "id": rid,
+                        "referent_id": rid,
+                        "fiche_id": fid,
+                        "nom": nom,
+                    })
+                    continue
+                return None, (
+                    "La clé locale referent:<id> n'est plus acceptée pour une "
+                    "nouvelle sélection. Choisissez une fiche de l'Annuaire "
+                    "(fiche:h-XXXX) ; pour un ancien référent, demandez son "
+                    "rapprochement dans Correspondance."
+                )
             elif cle.startswith("libre:"):
                 if not regle.get("texte_libre"):
                     return None, (
@@ -649,6 +691,17 @@ def resoudre_referents(valeurs, db=None, env=None, forcer=False, humains=None,
                 nom = cle[len("libre:"):].strip()
                 if not nom:
                     continue
+                if fiches is None:
+                    deja_present = any(
+                        str((lien or {}).get("nom") or "").strip() == nom
+                        and not str((lien or {}).get("fiche_id") or "").strip()
+                        for lien in liens_existants or ()
+                    )
+                    if not deja_present:
+                        return None, (
+                            "Annuaire indisponible : le texte libre est bloqué "
+                            "pour une nouvelle saisie."
+                        )
                 liens.append({
                     "id": None,
                     "referent_id": None,
@@ -675,7 +728,7 @@ def choix_personnes_supplementaires(db=None, env=None, forcer=False,
     """
     fiches = fiches_annuaire(env=env, forcer=forcer, humains=humains)
     if fiches is None:
-        return _choix_locaux(db)
+        return []
     regle = champs_lies.regle_champ(
         "fabtrack.preparateur_supplementaire", env=env, forcer=forcer
     )
@@ -733,6 +786,12 @@ def resoudre_choix(db=None, fiche_id="", preparateur_id="", env=None,
             return None, "Fiche de l'Annuaire inconnue ou indisponible"
         return fiche, None
     if preparateur_id not in (None, "", 0, "0"):
+        if fiches_preparateurs(env=env, forcer=forcer, humains=humains) is None:
+            return None, (
+                "Annuaire indisponible : la saisie avec un préparateur local "
+                "est bloquée. La consultation reste possible ; réessayez quand "
+                "FabHome répond."
+            )
         return _local_par_id(db, preparateur_id)
     return None, None
 

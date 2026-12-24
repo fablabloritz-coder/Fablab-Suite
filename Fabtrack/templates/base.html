@@ -158,6 +158,16 @@
        occupe deja toute la largeur disponible. Le compte connecté impose
        l'utilisateur actif quand il est relié à une fiche de l'Annuaire. #}
     {% set ua = active_user_context or {} %}
+    {% if ua.annuaire_indisponible %}
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mx-3 mb-3" role="alert" id="modeDegradeBanner">
+        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+        <span class="flex-grow-1">
+            <strong>Mode dégradé :</strong> l'Annuaire FabHome est indisponible.
+            La consultation et l'historique restent disponibles ; les nouvelles saisies avec une personne locale
+            et la création de nouvelles personnes sont bloquées. Réessayez quand FabHome répond.
+        </span>
+    </div>
+    {% endif %}
     <div class="ft-barre-outils">
         {% if ua.etat == 'relie' %}
         <div class="ft-utilisateur-fige" id="activeUserFixe"

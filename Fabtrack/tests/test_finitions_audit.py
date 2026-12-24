@@ -149,6 +149,11 @@ class DemoEtArchiveTests(_BaseTemporaire):
 
 class ReferentsAffichageEtSaisieTests(_BaseTemporaire):
     def setUp(self):
+        patcher_preps = mock.patch.object(
+            annuaire_personnes, "fiches_preparateurs", return_value=[]
+        )
+        patcher_preps.start()
+        self.addCleanup(patcher_preps.stop)
         annuaire_personnes.reinitialiser_cache()
         utilisateur_actif.reinitialiser_cache()
         referents_annuaire.reinitialiser_cache()
@@ -248,9 +253,9 @@ class ReferentsAffichageEtSaisieTests(_BaseTemporaire):
             "referent_choix": f"referent:{ref_id}",
         })
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn("pas relié à une fiche de l'Annuaire", reponse.get_json()["error"])
+        self.assertIn("n'est plus acceptée", reponse.get_json()["error"])
 
-    def test_saisie_accepte_referent_local_relie(self):
+    def test_saisie_refuse_referent_local_meme_relie(self):
         ref_id = self._referent("Local relie", "h-4101")
         reponse = self.client.post("/api/consommations", json={
             "date_saisie": "2026-12-23 10:00",
@@ -260,15 +265,17 @@ class ReferentsAffichageEtSaisieTests(_BaseTemporaire):
             "projet_nom": "Projet audit lie",
             "referent_choix": f"referent:{ref_id}",
         })
-        self.assertEqual(reponse.status_code, 201, reponse.get_data(as_text=True))
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("n'est plus acceptée", reponse.get_json()["error"])
         db = models.get_db()
         try:
-            ligne = db.execute(
-                "SELECT referent_fiche_id FROM consommations WHERE projet_nom='Projet audit lie'"
-            ).fetchone()
+            nb = db.execute(
+                "SELECT COUNT(*) FROM consommations "
+                "WHERE projet_nom='Projet audit lie'"
+            ).fetchone()[0]
         finally:
             db.close()
-        self.assertEqual(ligne["referent_fiche_id"], "h-4101")
+        self.assertEqual(nb, 0)
 
 
 if __name__ == "__main__":

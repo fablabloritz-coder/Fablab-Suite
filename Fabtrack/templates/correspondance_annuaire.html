@@ -107,6 +107,7 @@
             <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Filtrer les lignes">
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="a_verifier">À vérifier (<span id="corrTabAVerifier">0</span>)</button>
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="non_rattaches">Non rattachées (<span id="corrTabNonRattaches">0</span>)</button>
+                <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="sans_fiche">Référents sans fiche (<span id="corrTabSansFiche">0</span>)</button>
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="rattaches">Rattachées (<span id="corrTabRattaches">0</span>)</button>
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="ignore">⏭️ Ignorés (<span id="corrTabIgnores">0</span>)</button>
                 <button type="button" class="btn btn-outline-secondary corr-filtre" data-filtre="technique">🧪 Techniques / tests (<span id="corrTabTechniques">0</span>)</button>
@@ -229,6 +230,10 @@
         }
         if (filtre === 'a_verifier') return entrees.filter(function (e) { return e.statut === 'a_verifier'; });
         if (filtre === 'non_rattaches') return entrees.filter(function (e) { return e.statut === 'non_rattache'; });
+        if (filtre === 'sans_fiche') { return entrees.filter(function (e) {
+            return e.type_local === 'referent' && e.statut !== 'ignore' && e.statut !== 'technique' &&
+                !e.annuaire_id && e.statut !== 'rattache';
+        }); }
         if (filtre === 'rattaches') return entrees.filter(function (e) { return e.statut === 'rattache'; });
         if (filtre === 'ignore') return entrees.filter(function (e) { return e.statut === 'ignore'; });
         if (filtre === 'technique') return entrees.filter(function (e) { return e.statut === 'technique'; });
@@ -326,7 +331,7 @@
             return;
         }
         if (!lignes.length) {
-            var libelles = { a_verifier: 'Aucun cas à vérifier.', non_rattaches: 'Aucune ligne non rattachée.', rattaches: 'Aucune ligne rattachée.', ignore: 'Aucun compte ignoré.', technique: 'Aucun compte technique / test.', toutes: 'Aucune ligne.' };
+            var libelles = { a_verifier: 'Aucun cas à vérifier.', non_rattaches: 'Aucune ligne non rattachée.', sans_fiche: 'Aucun référent sans fiche à rapprocher.', rattaches: 'Aucune ligne rattachée.', ignore: 'Aucun compte ignoré.', technique: 'Aucun compte technique / test.', toutes: 'Aucune ligne.' };
             corps.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">' +
                 echapper(libelles[filtre] || 'Aucune ligne.') + '</td></tr>';
             return;
@@ -372,6 +377,10 @@
         $('corrNonRattaches').textContent = total.non_rattaches || 0;
         $('corrTabAVerifier').textContent = total.a_verifier || 0;
         $('corrTabNonRattaches').textContent = total.non_rattaches || 0;
+        $('corrTabSansFiche').textContent = (etat.entrees || []).filter(function (e) {
+            return e.type_local === 'referent' && e.statut !== 'ignore' && e.statut !== 'technique' &&
+                !e.annuaire_id && e.statut !== 'rattache';
+        }).length;
         $('corrTabRattaches').textContent = total.rattaches || 0;
         $('corrTabIgnores').textContent = total.ignores || 0;
         $('corrTabTechniques').textContent = total.techniques || 0;
@@ -610,6 +619,11 @@
         if (cle) {
             selectionCle = cle;
             filtre = 'toutes';
+        } else {
+            var filtreParam = params.get('filtre') || '';
+            if (['a_verifier', 'non_rattaches', 'sans_fiche', 'rattaches', 'ignore', 'technique', 'toutes'].indexOf(filtreParam) !== -1) {
+                filtre = filtreParam;
+            }
         }
         charger();
     });

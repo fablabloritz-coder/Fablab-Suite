@@ -21,6 +21,7 @@ if _APP_DIR not in sys.path:
 import app as app_module  # noqa: E402
 import models  # noqa: E402
 from auth_support import access_headers, login_admin  # noqa: E402
+from auth_support import annuaire_preparateurs_disponibles
 
 # Donnees de reference rejouees avant chaque test :
 # (date, cle de type, surface_m2, longueur_mm, largeur_mm, poids_g, feuilles)
@@ -65,6 +66,7 @@ class SeuilsAlerteTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        annuaire_preparateurs_disponibles(self)
         """Remet la base a zero puis rejoue les donnees de reference."""
         db = models.get_db()
         try:

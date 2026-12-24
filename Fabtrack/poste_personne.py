@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 
-from flask import current_app, g, redirect, request
+from flask import after_this_request, current_app, g, redirect, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 import annuaire_personnes
@@ -141,7 +141,18 @@ def personne_active():
         if fiche_id and nom:
             fiche = annuaire_personnes.resoudre_fiche(fiche_id)
             if fiche:
-                return _depuis_fiche(fiche)
+                fraiche = _depuis_fiche(fiche)
+                if fraiche and fraiche.get("nom") and fraiche["nom"] != nom:
+                    # Le nom du cookie est un instantané : dès que la fiche
+                    # répond, on le rafraîchit sans changer de personne.
+                    try:
+                        @after_this_request
+                        def _rafraichir_nom_cookie(reponse, _p=poste, _personne=fraiche):
+                            _ecrire_cookies(reponse, _p, _personne)
+                            return reponse
+                    except RuntimeError:
+                        pass
+                return fraiche
             return _personne_publique(fiche_id, nom, donnees.get("i", ""))
     socle = personne_declaree()
     if socle:

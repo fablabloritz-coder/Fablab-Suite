@@ -2,10 +2,32 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import app as app_module
 import models
+import utilisateur_actif
 from auth_support import access_headers, login_admin
+from auth_support import annuaire_preparateurs_disponibles
+
+
+HUMAINS = [
+    {
+        "id": "h-5101", "nom": "Ref A", "prenom": "",
+        "type_code": "enseignant", "type_libelle": "Enseignant",
+        "statut": "actif",
+    },
+    {
+        "id": "h-5102", "nom": "Ref B", "prenom": "",
+        "type_code": "enseignant", "type_libelle": "Enseignant",
+        "statut": "actif",
+    },
+    {
+        "id": "h-5103", "nom": "Ref C", "prenom": "",
+        "type_code": "enseignant", "type_libelle": "Enseignant",
+        "statut": "actif",
+    },
+]
 
 
 class ConsumptionMultiReferentsTests(unittest.TestCase):
@@ -31,6 +53,12 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        annuaire_preparateurs_disponibles(self)
+        lecture = mock.patch.object(
+            utilisateur_actif, "lire_humains_fabhome", return_value=HUMAINS
+        )
+        self.addCleanup(lecture.stop)
+        lecture.start()
         db = models.get_db()
         try:
             db.execute('DELETE FROM consommation_referents')
@@ -62,7 +90,7 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
             json={
                 'date_saisie': '2026-04-30 10:00',
                 'preparateur_id': self.prep_id,
-                'referent_ids': self.ref_ids[:2],
+                'referent_choix': ['fiche:h-5101', 'fiche:h-5102'],
                 'actions': [
                     {
                         'type_activite_id': self.type_id,
@@ -105,7 +133,7 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
             json={
                 'date_saisie': '2026-04-30 10:00',
                 'preparateur_id': self.prep_id,
-                'referent_ids': self.ref_ids[:2],
+                'referent_choix': ['fiche:h-5101', 'fiche:h-5102'],
                 'actions': [
                     {
                         'type_activite_id': self.type_id,
@@ -128,7 +156,7 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
             json={
                 'date_saisie': '2026-04-30 10:00',
                 'preparateur_id': self.prep_id,
-                'referent_ids': self.ref_ids[:2],
+                'referent_choix': ['fiche:h-5101', 'fiche:h-5102'],
                 'actions': [
                     {
                         'type_activite_id': self.type_id,
@@ -154,7 +182,7 @@ class ConsumptionMultiReferentsTests(unittest.TestCase):
             json={
                 'date_saisie': '2026-04-30 10:00',
                 'preparateur_id': self.prep_id,
-                'referent_ids': self.ref_ids[:2],
+                'referent_choix': ['fiche:h-5101', 'fiche:h-5102'],
                 'actions': [
                     {
                         'type_activite_id': self.type_id,

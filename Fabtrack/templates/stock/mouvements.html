@@ -196,7 +196,7 @@
 
                         <td><span class="badge bg-light text-dark">{{ m.source }}</span></td>
 
-                        <td class="text-muted small">{{ m.utilisateur or '—' }}</td>
+                        <td class="text-muted small"{% if m.auteur_cle %} title="Clé auteur : {{ m.auteur_cle }}"{% endif %}>{{ m.utilisateur or '—' }}</td>
 
                         <td class="text-muted small">{{ m.notes or '' }}</td>
 
