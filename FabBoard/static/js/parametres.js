@@ -792,7 +792,7 @@ async function loadSourceTypes() {
         const host = window.location.hostname || 'localhost';
         const fabtrackDefaultUrl = `http://${host}:5555`;
         sourceTypes = [
-            { code: 'fabtrack', label: 'Fabtrack', description: 'Statistiques et consommations Fabtrack', default_url: fabtrackDefaultUrl },
+            { code: 'fabtrack', label: 'FabTrack', description: 'Statistiques et consommations FabTrack', default_url: fabtrackDefaultUrl },
             { code: 'repetier', label: 'Repetier Server', description: 'Etat des imprimantes 3D', default_url: 'http://localhost:3344' },
             { code: 'prusalink', label: 'PrusaLink', description: 'Imprimantes Prusa', default_url: 'http://localhost:8080' },
             { code: 'openweathermap', label: 'OpenWeatherMap', description: 'Données météo', default_url: 'https://api.openweathermap.org' },

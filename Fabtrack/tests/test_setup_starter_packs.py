@@ -42,7 +42,7 @@ class SetupStarterPackTests(unittest.TestCase):
 
         setup_page = self.client.get('/setup')
         self.assertEqual(setup_page.status_code, 200)
-        self.assertIn('Premier démarrage Fabtrack', setup_page.data.decode('utf-8'))
+        self.assertIn('Premier démarrage FabTrack', setup_page.data.decode('utf-8'))
 
     def test_apply_empty_pack_completes_setup_without_seed(self):
         response = self.client.post(

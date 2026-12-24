@@ -198,7 +198,7 @@ def init_db():
 
     c.executescript('''
     -- PHASE 1.5 : FabBoard est un système d'AFFICHAGE UNIQUEMENT
-    -- Les activités sont gérées par Fabtrack, pas par FabBoard
+    -- Les activités sont gérées par FabTrack, pas par FabBoard
     -- Cette table a été supprimée pour éviter la redondance
 
     -- Table des sources de données externes
@@ -404,13 +404,13 @@ def init_db():
     # ========== Initialiser les widgets disponibles ==========
     if c.execute('SELECT COUNT(*) FROM widgets_disponibles').fetchone()[0] == 0:
         widgets_defaults = [
-            ('compteurs', 'Compteurs Fabtrack', 'Compteurs d\'activités depuis Fabtrack (lecture seule)', '📊', 'fabtrack'),
-            ('activites', 'Activités Fabtrack', 'Liste des activités depuis Fabtrack (lecture seule)', '📋', 'fabtrack'),
+            ('compteurs', 'Compteurs FabTrack', 'Compteurs d\'activités depuis FabTrack (lecture seule)', '📊', 'fabtrack'),
+            ('activites', 'Activités FabTrack', 'Liste des activités depuis FabTrack (lecture seule)', '📋', 'fabtrack'),
             ('horloge', 'Horloge', 'Affiche l\'heure actuelle', '🕐', 'general'),
-            ('fabtrack_stats', 'Stats Fabtrack', 'Statistiques globales Fabtrack', '📈', 'fabtrack'),
-            ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack'),
-            ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
-            ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
+            ('fabtrack_stats', 'Stats FabTrack', 'Statistiques globales FabTrack', '📈', 'fabtrack'),
+            ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack'),
+            ('fabtrack_machines', 'État machines', 'État des machines FabTrack', '🔧', 'fabtrack'),
+            ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
             ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
             ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
@@ -588,13 +588,13 @@ def migrate_db():
         )
         print('[FabBoard] Migration : widget webpage ajouté')
 
-    # Migration : widget des missions Fabtrack qui dépendent d'un service externe.
-    # Le marqueur vient de `missions.service_id` (chantier Fabtrack 2.14.0).
+    # Migration : widget des missions FabTrack qui dépendent d'un service externe.
+    # Le marqueur vient de `missions.service_id` (chantier FabTrack 2.14.0).
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_dependances'").fetchone()[0] == 0:
         c.execute(
             "INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)",
             ('fabtrack_dependances', 'Dépendances externes',
-             "Missions Fabtrack en attente d'un autre service (CMIL, rectorat…)", '🔗', 'fabtrack')
+             "Missions FabTrack en attente d'un autre service (CMIL, rectorat…)", '🔗', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_dependances ajouté')
 
@@ -619,7 +619,7 @@ def migrate_db():
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'fabtrack_conso'").fetchone()[0] == 0:
         c.execute(
             "INSERT INTO widgets_disponibles (code, nom, description, icone, categorie) VALUES (?, ?, ?, ?, ?)",
-            ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack')
+            ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_conso ajouté')
 
@@ -633,10 +633,10 @@ def migrate_db():
 
     # Migration : remapper les anciens codes de widgets vers les codes canoniques.
     legacy_map = {
-        'missions': ('fabtrack_missions', 'Missions Fabtrack', 'Tableau missions depuis Fabtrack (lecture seule)', '✅', 'fabtrack'),
-        'machines': ('fabtrack_machines', 'État machines', 'État des machines Fabtrack', '🔧', 'fabtrack'),
-        'fabtrack': ('fabtrack_stats', 'Stats Fabtrack', 'Statistiques globales Fabtrack', '📈', 'fabtrack'),
-        'graph_conso': ('fabtrack_conso', 'Consommations Fabtrack', 'Dernières consommations Fabtrack', '📉', 'fabtrack'),
+        'missions': ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
+        'machines': ('fabtrack_machines', 'État machines', 'État des machines FabTrack', '🔧', 'fabtrack'),
+        'fabtrack': ('fabtrack_stats', 'Stats FabTrack', 'Statistiques globales FabTrack', '📈', 'fabtrack'),
+        'graph_conso': ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack'),
     }
     for old_code, (new_code, new_nom, new_desc, new_icon, new_cat) in legacy_map.items():
         old_row = c.execute('SELECT id FROM widgets_disponibles WHERE code = ?', (old_code,)).fetchone()
@@ -697,6 +697,18 @@ def migrate_db():
         "DELETE FROM parametres WHERE cle IN ('show_calendar', 'max_evenements_dashboard')"
     )
     c.execute('DROP TABLE IF EXISTS evenements_calendrier')
+
+    # Migration : nom visible « FabTrack » dans les widgets et sources existants.
+    c.execute(
+        "UPDATE widgets_disponibles SET "
+        "nom = REPLACE(nom, 'Fabtrack', 'FabTrack'), "
+        "description = REPLACE(description, 'Fabtrack', 'FabTrack') "
+        "WHERE nom LIKE '%Fabtrack%' OR description LIKE '%Fabtrack%'"
+    )
+    c.execute(
+        "UPDATE sources SET nom = REPLACE(nom, 'Fabtrack', 'FabTrack') "
+        "WHERE nom LIKE '%Fabtrack%'"
+    )
 
     stamp_schema_version(
         conn,
@@ -895,9 +907,9 @@ def generate_demo_slides():
         ('horloge', 'Horloge', 'Affiche l\'heure actuelle', '🕐', 'general'),
         ('compteurs', 'Compteurs', 'Compteurs statistiques', '📊', 'general'),
         ('activites', 'Activités récentes', 'Liste des dernières activités', '📝', 'fabtrack'),
-        ('fabtrack_stats', 'Stats Fabtrack', 'Données et graphiques Fabtrack', '⚡', 'fabtrack'),
-        ('fabtrack_machines', 'État machines', 'Statut des machines Fabtrack', '🔧', 'fabtrack'),
-        ('fabtrack_missions', 'Missions Fabtrack', 'Tableau des missions Fabtrack', '✅', 'fabtrack'),
+        ('fabtrack_stats', 'Stats FabTrack', 'Données et graphiques FabTrack', '⚡', 'fabtrack'),
+        ('fabtrack_machines', 'État machines', 'Statut des machines FabTrack', '🔧', 'fabtrack'),
+        ('fabtrack_missions', 'Missions FabTrack', 'Tableau des missions FabTrack', '✅', 'fabtrack'),
         ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie', '⚠️', 'fabtrack'),
         ('meteo', 'Météo', 'Prévisions météorologiques', '⛅', 'general'),
         ('fabtrack_conso', 'Graphique consommations', 'Évolution des consommations', '📈', 'fabtrack'),
@@ -957,15 +969,15 @@ def generate_demo_slides():
         
         ordre += 1
     
-    # Ajouter une source Fabtrack de démonstration si pas présente
+    # Ajouter une source FabTrack de démonstration si pas présente
     c.execute('SELECT COUNT(*) FROM sources WHERE type = ?', ('fabtrack',))
     if c.fetchone()[0] == 0:
         fabtrack_url = _default_fabtrack_url()
         c.execute('''INSERT OR IGNORE INTO sources 
                    (nom, type, url, credentials_json, sync_interval_sec, actif) 
                    VALUES (?,?,?,?,?,?)''',
-                  ('Fabtrack Local', 'fabtrack', fabtrack_url, '{}', 30, 1))
-        print(f'[FabBoard] Source Fabtrack ajoutée: {fabtrack_url}')
+                  ('FabTrack Local', 'fabtrack', fabtrack_url, '{}', 30, 1))
+        print(f'[FabBoard] Source FabTrack ajoutée: {fabtrack_url}')
     
     conn.commit()
     conn.close()

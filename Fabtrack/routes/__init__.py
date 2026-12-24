@@ -1,4 +1,4 @@
-"""Enregistrement des blueprints Fabtrack + configuration FabSuite."""
+"""Enregistrement des blueprints FabTrack + configuration FabSuite."""
 
 from datetime import datetime, timedelta
 from models import get_db
@@ -50,7 +50,7 @@ def register_blueprints(app):
     # ── FabSuite blueprint via fabsuite_core ──
     fabsuite_bp = create_fabsuite_blueprint(
         app_id='fabtrack',
-        name='Fabtrack',
+        name='FabTrack',
         version=APP_VERSION,
         description='Suivi des consommations machines et matériaux du FabLab',
         capabilities=['stats', 'machines', 'consumptions', 'stock', 'tasks'],
@@ -513,7 +513,7 @@ def _get_notifications():
                     id="missions-open-count",
                     type="info",
                     title=f"Missions ouvertes : {open_count}",
-                    message="Des missions sont encore à traiter dans le tableau Fabtrack",
+                    message="Des missions sont encore à traiter dans le tableau FabTrack",
                     link="/missions/",
                     created_at=datetime.now().isoformat(),
                 ))

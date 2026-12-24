@@ -214,11 +214,12 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn("TES OUTILS", body)
         for name, description in (
                 ('PretGo', 'Gestion des prêts de matériel pour établissements'),
-                ('Fabtrack', 'Suivi des consommations machines et matériaux du FabLab'),
+                ('FabTrack', 'Suivi des consommations machines et matériaux du FabLab'),
                 ('FabBoard', 'Dashboard TV temps réel pour le FabLab'),
                 ('FabInventory', "Gestionnaire d'inventaire de masters informatique")):
             self.assertIn(name, body)
             self.assertIn(description, body)
+        self.assertNotIn("Fabtrack", body)
         self.assertIn("MES RACCOURCIS", body)
 
     def test_accueil_affiche_la_date_du_jour(self):
@@ -1543,7 +1544,7 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('/admin/login', response.headers['Location'])
         body = self.admin.get('/outils').get_data(as_text=True)
         self.assertIn('Réglages des outils', body)
-        for name in ('PretGo', 'Fabtrack', 'FabBoard', 'FabInventory'):
+        for name in ('PretGo', 'FabTrack', 'FabBoard', 'FabInventory'):
             self.assertIn(f'>{name}</h2>', body)
         self.assertIn('data-bg-blur', body)
         self.assertIn('data-bg-vignette', body)

@@ -169,7 +169,7 @@ class WidgetsConfigThemeTest(unittest.TestCase):
                     'fabtrack_conso.html', 'fabtrack_stats.html', 'compteurs.html'):
             html = self.templates[nom]
             self.assertIn('Source indisponible', html, nom)
-            self.assertIn('Fabtrack non connecté', html, nom)
+            self.assertIn('FabTrack non connecté', html, nom)
         self.assertIn('Source indisponible', self.templates['imprimantes.html'])
         for nom in ('fabtrack_missions.html', 'fabtrack_machines.html', 'fabtrack_depassements.html',
                     'fabtrack_dependances.html', 'imprimantes.html'):

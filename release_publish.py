@@ -38,7 +38,7 @@ DEFAULT_BRANCH = "main"
 
 # slug d'application -> (nom affiche, dossier de l'application)
 APPS = {
-    "fabtrack": ("Fabtrack", "Fabtrack"),
+    "fabtrack": ("FabTrack", "Fabtrack"),
     "fabboard": ("FabBoard", "FabBoard"),
     "pretgo": ("PretGo", "PretGo"),
     "fabhome": ("FabHome", "FabHome"),

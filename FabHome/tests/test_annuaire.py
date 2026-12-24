@@ -1686,7 +1686,7 @@ class AnnuaireTests(unittest.TestCase):
                       'Administrateur', 'Coordinateur', 'Comptoir prêts',
                       'Comptoir atelier', 'Enseignant', 'Lecteur',
                       'Nouveau profil', 'Générale et Annuaire', 'FabHome',
-                      'PretGo', 'Fabtrack', 'FabBoard', 'FabInventory',
+                      'PretGo', 'FabTrack', 'FabBoard', 'FabInventory',
                       'secours', 'Rechercher une autorisation',
                       'data-ann-perm-search'):
             with self.subTest(label=label):

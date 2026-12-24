@@ -1536,13 +1536,13 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     compteurs: {
-        titre: 'Compteurs Fabtrack',
+        titre: 'Compteurs FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'afficher_en_attente', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
@@ -1551,13 +1551,13 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     activites: {
-        titre: 'Activités Fabtrack',
+        titre: 'Activités FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max d'activités", type: 'number', default: 5, min: 1, max: 20 },
             ECHELLE_FIELD
@@ -1619,26 +1619,26 @@ const WIDGET_CONFIG_DEFINITIONS = {
         ]
     },
     fabtrack_stats: {
-        titre: 'Stats Fabtrack',
+        titre: 'Stats FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
             ECHELLE_FIELD
         ]
     },
     fabtrack_conso: {
-        titre: 'Consommations Fabtrack',
+        titre: 'Consommations FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
             ECHELLE_FIELD
@@ -1651,15 +1651,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
             ECHELLE_FIELD
         ]
     },
     fabtrack_missions: {
-        titre: 'Missions Fabtrack',
+        titre: 'Missions FabTrack',
         fields: [
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
@@ -1684,7 +1684,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'services', label: 'Services à surveiller (noms séparés par des virgules, vide = tous ; saisie partielle acceptée)', type: 'text', default: '', placeholder: 'Ex: CMIL, Rectorat' },
             { key: 'nombre_max', label: 'Nombre max de missions', type: 'number', default: 12, min: 1, max: 50 },
             { key: 'inclure_terminees', label: 'Inclure les missions terminées', type: 'checkbox', default: false },
@@ -1699,7 +1699,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'max_items', label: 'Nombre max de dépassements', type: 'number', default: 8, min: 1, max: 50 },
             ECHELLE_FIELD
         ]
@@ -1821,26 +1821,26 @@ const WIDGET_CONFIG_DEFINITIONS = {
     },
     // Alias legacy conservés pour ouvrir la configuration même si un ancien code subsiste.
     fabtrack: {
-        titre: 'Stats Fabtrack',
+        titre: 'Stats FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
             ECHELLE_FIELD
         ]
     },
     graph_conso: {
-        titre: 'Consommations Fabtrack',
+        titre: 'Consommations FabTrack',
         fields: [
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
             ECHELLE_FIELD
@@ -1853,15 +1853,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }
             ], default: 'sombre' },
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
             ECHELLE_FIELD
         ]
     },
     missions: {
-        titre: 'Missions Fabtrack',
+        titre: 'Missions FabTrack',
         fields: [
-            { key: 'source_id', label: 'Source Fabtrack', type: 'source_select', source_type: 'fabtrack', default: '' },
+            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },

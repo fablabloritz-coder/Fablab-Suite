@@ -131,7 +131,7 @@
         if (!store.data) return;
         const rows = store.data.depassements || [];
         if (store.data.fabtrack_error && !rows.length) {
-            afficherErreur('Fabtrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
+            afficherErreur('FabTrack non connecté', 'Configurez l’URL dans Paramètres → Sources.');
             return;
         }
         render(rows);

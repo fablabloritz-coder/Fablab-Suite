@@ -119,7 +119,7 @@ TOOLS = (
     },
     {
         'app_id': 'fabtrack',
-        'name': 'Fabtrack',
+        'name': 'FabTrack',
         'description': 'Suivi des consommations machines et matériaux du FabLab',
         'icon': 'bi-bookmark',
         'fallback_url': 'http://localhost:5555',

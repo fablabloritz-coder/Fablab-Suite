@@ -307,7 +307,7 @@ class CinqApplications(unittest.TestCase):
         resultat = suite_password.change_admin_password(password="Phrase-Partagee-9")
         self.assertFalse(resultat["ok"])
         self.assertEqual([echec["app"] for echec in resultat["failed"]], ["fabtrack"])
-        self.assertIn("Fabtrack", resultat["error"])
+        self.assertIn("FabTrack", resultat["error"])
         # Les quatre autres applications ont bien le nouveau mot de passe.
         for app in ("fabhome", "pretgo", "fabboard", "fabinventory"):
             self.assertTrue(
