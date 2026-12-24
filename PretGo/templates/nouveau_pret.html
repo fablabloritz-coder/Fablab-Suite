@@ -19,6 +19,7 @@
         {% set selected_free_text_items = free_text_items if free_text_items else [] %}
         <form method="POST" action="{{ url_for('prets.nouveau_pret') }}" id="formNouveauPret">
             <input type="hidden" id="personne_id" name="personne_id" value="{{ selected_person_id }}" data-draft-keep>
+            <input type="hidden" id="emprunteur_fiche_id" name="emprunteur_fiche_id" value="{{ selected_fiche_id }}" data-draft-keep>
             <input type="hidden" name="reservation_id" value="{{ reservation_prefill.id if reservation_prefill else '' }}">
 
             {% if reservation_prefill %}
@@ -59,6 +60,20 @@
                     </div>
                     <div id="autocomplete-results" class="autocomplete-results" style="display:none"></div>
                 </div>
+                {% if annuaire_ajouter_url %}
+                <div class="form-text">
+                    La personne n'est pas dans la liste ?
+                    <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire FabHome</a>.
+                </div>
+                {% endif %}
+                {% if regle_emprunteur.texte_libre %}
+                <div class="mt-2">
+                    <label class="form-label small text-muted" for="emprunteur_libre">Saisie libre autorisée par la règle</label>
+                    <input type="text" id="emprunteur_libre" name="emprunteur_libre" class="form-control"
+                           value="{{ form_state.emprunteur_libre if form_state else '' }}"
+                           placeholder="Nom de l'emprunteur">
+                </div>
+                {% endif %}
                 <div id="personne-selected" class="mt-2" {% if not ns.selected_person %}style="display:none"{% endif %}>
                     {% if ns.selected_person %}
                     <div class="alert alert-success py-2 mb-0 d-flex align-items-center">
@@ -429,6 +444,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+window.REGLE_EMPRUNTEUR = {{ regle_emprunteur|tojson }};
+window.ANNUAIRE_AJOUTER_URL = {{ annuaire_ajouter_url|tojson }};
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -878,12 +897,14 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 if (label && !label.textContent.trim()) label.textContent = 'Objet lié';
             });
             const pid = (document.getElementById('personne_id')?.value || '').trim();
+            const fid = (document.getElementById('emprunteur_fiche_id')?.value || '').trim();
             const selectedDiv = document.getElementById('personne-selected');
             const searchInput = document.getElementById('personne-search');
-            if (pid && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
+            if ((pid || fid) && selectedDiv && searchInput && selectedDiv.style.display === 'none') {
                 const searchBox = searchInput.closest('.search-box');
                 if (searchBox) searchBox.style.display = 'none';
-                const label = (searchInput.value || '').trim() || ('Personne #' + pid);
+                const label = (searchInput.value || '').trim()
+                    || (fid ? 'Fiche ' + fid : ('Personne #' + pid));
                 selectedDiv.innerHTML =
                     '<div class="alert alert-info d-flex justify-content-between align-items-center mb-0">'
                     + '<div><strong>' + escapeHtml(label) + '</strong></div>'
@@ -892,11 +913,14 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                     + '<div id="prets-actifs-zone"></div>';
                 selectedDiv.style.display = 'block';
                 majAlerteListeRouge(false);
-                fetch('/api/personnes?q=' + encodeURIComponent(label))
+                fetch('/api/annuaire/emprunteurs?q=' + encodeURIComponent(label))
                     .then(r => r.ok ? r.json() : [])
                     .then(list => {
-                        const personne = (list || []).find(p => String(p.id) === pid);
-                        if (personne) majAlerteListeRouge(!!personne.liste_rouge);
+                        const fiche = (list || []).find(e =>
+                            (fid && e.fiche_id === fid)
+                            || (pid && String(e.personne_id) === pid)
+                        );
+                        if (fiche) majAlerteListeRouge(!!fiche.liste_rouge);
                     })
                     .catch(() => {});
             }
@@ -943,7 +967,9 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
 
     // ── Modal d'engagement ──
     document.getElementById('btn-valider-pret').addEventListener('click', function() {
-        const pid = document.getElementById('personne_id').value;
+        const pid = (document.getElementById('personne_id').value || '').trim();
+        const fid = (document.getElementById('emprunteur_fiche_id')?.value || '').trim();
+        const libre = (document.getElementById('emprunteur_libre')?.value || '').trim();
         let hasItem = false;
         container.querySelectorAll('.item-input').forEach(i => { if (i.value.trim()) hasItem = true; });
         if (!hasItem && freeTextContainer) {
@@ -951,7 +977,7 @@ document.addEventListener('DOMContentLoaded', toggleDuree);
                 if (i.value.trim()) hasItem = true;
             });
         }
-        if (!pid) { alert('Veuillez sélectionner une personne.'); return; }
+        if (!pid && !fid && !libre) { alert('Veuillez sélectionner un emprunteur.'); return; }
         if (!hasItem) { alert('Veuillez ajouter au moins un objet.'); return; }
         // Vérifier doublons d'inventaire
         const ids = [];

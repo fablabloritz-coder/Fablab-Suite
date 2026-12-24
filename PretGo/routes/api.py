@@ -2,6 +2,7 @@
 from flask import Blueprint, jsonify, request, url_for
 from werkzeug.utils import secure_filename
 from database import get_setting, DATA_DIR
+import annuaire_personnes as annuaire
 from utils import (get_app_db, admin_required, allowed_file, get_categories_personnes,
                    UPLOAD_FOLDER, ETATS_MATERIEL_INDISPONIBLES,
                    image_signature_matches, read_upload_head)
@@ -65,6 +66,14 @@ def api_personnes():
         d['categorie_label'] = cats.get(d['categorie'], d['categorie'].replace('_', ' ').title())
         result.append(d)
     return jsonify(result)
+
+
+@bp.route('/api/annuaire/emprunteurs')
+def api_annuaire_emprunteurs():
+    """Recherche des emprunteurs autorisés par la règle pretgo.emprunteur."""
+    conn = get_app_db()
+    q = (request.args.get('q') or '').strip()
+    return jsonify(annuaire.rechercher_emprunteurs(conn, q))
 
 
 @bp.route('/api/personnes/<int:personne_id>/prets-actifs')

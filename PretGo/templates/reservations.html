@@ -63,6 +63,7 @@
                     <i class="bi bi-person-fill text-primary"></i> 1. Qui emprunte ?
                 </label>
                 <input type="hidden" id="personne_id" name="personne_id" value="">
+                <input type="hidden" id="emprunteur_fiche_id" name="emprunteur_fiche_id" value="">
                 <div class="position-relative">
                     <div class="search-box">
                         <i class="bi bi-search"></i>
@@ -74,6 +75,19 @@
                     </div>
                     <div id="autocomplete-results" class="autocomplete-results" style="display:none"></div>
                 </div>
+                {% if annuaire_ajouter_url %}
+                <div class="form-text">
+                    La personne n'est pas dans la liste ?
+                    <a href="{{ annuaire_ajouter_url }}" target="_blank" rel="noopener">Ajouter une fiche dans l'Annuaire FabHome</a>.
+                </div>
+                {% endif %}
+                {% if regle_emprunteur.texte_libre %}
+                <div class="mt-2">
+                    <label class="form-label small text-muted" for="emprunteur_libre">Saisie libre autorisée par la règle</label>
+                    <input type="text" id="emprunteur_libre" name="emprunteur_libre" class="form-control"
+                           placeholder="Nom de l'emprunteur">
+                </div>
+                {% endif %}
                 <div id="personne-selected" class="mt-2" style="display:none"></div>
             </div>
 
@@ -368,6 +382,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+window.REGLE_EMPRUNTEUR = {{ regle_emprunteur|tojson }};
+window.ANNUAIRE_AJOUTER_URL = {{ annuaire_ajouter_url|tojson }};
+</script>
 {% if mode_scanner != 'douchette' %}
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 {% endif %}
@@ -654,7 +672,9 @@
 
     // ── Validation ──
     formRes.addEventListener('submit', function(e) {
-        const pid = document.getElementById('personne_id').value;
+        const pid = (document.getElementById('personne_id').value || '').trim();
+        const fid = (document.getElementById('emprunteur_fiche_id')?.value || '').trim();
+        const libre = (document.getElementById('emprunteur_libre')?.value || '').trim();
         let hasItem = false;
         let hasCategoryDemand = false;
         container.querySelectorAll('.res-item-input').forEach(i => { if (i.value.trim()) hasItem = true; });
@@ -668,7 +688,7 @@
                 }
             });
         }
-        if (!pid) { e.preventDefault(); alert('Veuillez sélectionner un emprunteur.'); return; }
+        if (!pid && !fid && !libre) { e.preventDefault(); alert('Veuillez sélectionner un emprunteur.'); return; }
         if (!hasItem && !hasCategoryDemand) {
             e.preventDefault();
             alert('Veuillez ajouter au moins une catégorie et/ou un objet.');

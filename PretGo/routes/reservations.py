@@ -16,6 +16,7 @@ from reservations_logic import (
     parse_form_datetime_local,
 )
 from database import get_setting
+import annuaire_personnes as annuaire
 from utils import get_app_db, admin_required, TYPE_LONGUE_DUREE
 
 bp = Blueprint('reservations', __name__)
@@ -225,7 +226,17 @@ def reservations():
     expire_old_reservations(conn, now_dt=now_dt)
 
     if request.method == 'POST':
-        personne_id = (request.form.get('personne_id') or '').strip()
+        raw_personne_id = (request.form.get('personne_id') or '').strip()
+        emprunteur = None
+        try:
+            emprunteur = annuaire.resoudre_emprunteur(request.form, conn)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+        personne_id = (
+            str(emprunteur['personne_id']) if emprunteur else raw_personne_id
+        )
+        emprunteur_fiche_id = (emprunteur or {}).get('fiche_id', '')
+        emprunteur_nom = (emprunteur or {}).get('nom', '')
         date_reservation_raw = (request.form.get('date_reservation') or '').strip()
         date_fin_raw = (request.form.get('date_fin_reservation') or '').strip()
         notes = (request.form.get('notes') or '').strip()
@@ -308,8 +319,8 @@ def reservations():
                 try:
                     conn.execute(
                         """
-                        INSERT INTO reservations (personne_id, materiel_id, date_reservation, date_fin_reservation, statut, notes, items_json, demande_categories_json)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        INSERT INTO reservations (personne_id, materiel_id, date_reservation, date_fin_reservation, statut, notes, items_json, demande_categories_json, emprunteur_fiche_id, emprunteur_nom)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             int(personne_id),
@@ -320,6 +331,8 @@ def reservations():
                             notes,
                             items_json,
                             categories_json,
+                            emprunteur_fiche_id,
+                            emprunteur_nom,
                         ),
                     )
                     conn.commit()
@@ -431,6 +444,7 @@ def reservations():
     return render_template(
         'reservations.html',
         reservations=reservations_rows,
+        **annuaire.contexte_emprunteur(conn),
         personnes=personnes,
         inventaire=inventaire,
         categories=categories,
@@ -448,7 +462,9 @@ def modifier_reservation(reservation_id):
 
     row = conn.execute(
         '''
-        SELECT r.*, pe.nom, pe.prenom, pe.categorie,
+        SELECT r.*, pe.nom, pe.prenom, pe.categorie, pe.classe,
+               pe.annuaire_id AS personne_annuaire_id,
+               pe.annuaire_nom AS personne_annuaire_nom,
                inv.numero_inventaire, inv.type_materiel, inv.marque, inv.modele
         FROM reservations r
         JOIN personnes pe ON pe.id = r.personne_id
@@ -467,7 +483,24 @@ def modifier_reservation(reservation_id):
         return redirect(url_for('reservations.reservations'))
 
     if request.method == 'POST':
-        personne_id = (request.form.get('personne_id') or '').strip()
+        raw_personne_id = (request.form.get('personne_id') or '').strip()
+        emprunteur = None
+        try:
+            emprunteur = annuaire.resoudre_emprunteur(request.form, conn)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+        personne_id = (
+            str(emprunteur['personne_id']) if emprunteur else raw_personne_id
+        )
+        if emprunteur:
+            emprunteur_fiche_id = emprunteur.get('fiche_id', '')
+            emprunteur_nom = emprunteur.get('nom', '')
+        elif str(row['personne_id']) == raw_personne_id:
+            emprunteur_fiche_id = row['emprunteur_fiche_id'] or ''
+            emprunteur_nom = row['emprunteur_nom'] or ''
+        else:
+            emprunteur_fiche_id = ''
+            emprunteur_nom = ''
         date_reservation_raw = (request.form.get('date_reservation') or '').strip()
         date_fin_raw = (request.form.get('date_fin_reservation') or '').strip()
         notes = (request.form.get('notes') or '').strip()
@@ -540,6 +573,8 @@ def modifier_reservation(reservation_id):
                     '''
                     UPDATE reservations
                     SET personne_id = ?,
+                        emprunteur_fiche_id = ?,
+                        emprunteur_nom = ?,
                         materiel_id = ?,
                         date_reservation = ?,
                         date_fin_reservation = ?,
@@ -552,6 +587,8 @@ def modifier_reservation(reservation_id):
                     ''',
                     (
                         int(personne_id),
+                        emprunteur_fiche_id,
+                        emprunteur_nom,
                         main_materiel_id,
                         format_db_datetime(reservation_dt),
                         format_db_datetime(reservation_end_dt),
@@ -581,9 +618,16 @@ def modifier_reservation(reservation_id):
         'SELECT nom FROM categories_materiel ORDER BY nom'
     ).fetchall()
 
+    selected_fiche_id = (
+        row['emprunteur_fiche_id']
+        or row['personne_annuaire_id']
+        or ''
+    )
     return render_template(
         'modifier_reservation.html',
         reservation=row,
+        selected_fiche_id=selected_fiche_id,
+        **annuaire.contexte_emprunteur(conn),
         reservation_items=_extract_reservation_items(row),
         reservation_category_demands=_extract_reservation_category_demands(row),
         personnes=personnes,
