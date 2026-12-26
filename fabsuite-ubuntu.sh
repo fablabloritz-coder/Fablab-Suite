@@ -656,6 +656,15 @@ run_audit() {
   _check_host_health() {
     local label="$1"
     local base_url="$2"
+    local sonde="${3:-}"
+    if [[ -n "$sonde" ]]; then
+      if curl -fsS --max-time 4 "${base_url%/}${sonde}" >/dev/null 2>&1; then
+        echo "[OK] Host -> ${label} health"
+      else
+        echo "[KO] Host -> ${label} health"
+      fi
+      return 0
+    fi
     if curl -fsS --max-time 4 "${base_url%/}/api/fabsuite/health" >/dev/null 2>&1 || \
        curl -fsS --max-time 4 "${base_url%/}/api/health" >/dev/null 2>&1; then
       echo "[OK] Host -> ${label} health"
@@ -722,7 +731,7 @@ run_audit() {
     _check_host_health "Fabtrack" "${audit_fabtrack_url_host%/}"
     _check_host_health "PretGo" "http://127.0.0.1:${audit_pretgo_port}"
     _check_host_health "FabBoard" "http://127.0.0.1:${audit_fabboard_port}"
-    _check_host_health "FabInventory" "http://127.0.0.1:${audit_fabinventory_port}"
+    _check_host_health "FabInventory" "http://127.0.0.1:${audit_fabinventory_port}" "/admin/login"
 
     if curl -fsS --max-time 4 "${audit_fabtrack_url_host%/}/missions/api/list" >/dev/null 2>&1; then
       echo "[OK] Host -> Fabtrack missions (${audit_fabtrack_url_host%/}/missions/api/list)"
@@ -4480,7 +4489,7 @@ autoregister_suite_apps() {
     echo "  [INFO] python3 absent: migration auto des URLs existantes (par app_id) ignorée"
   fi
 
-  local entry app rest expected_app_id url local_port local_url result j app_existing_id app_existing_url register_http register_tmp
+  local entry app rest expected_app_id url local_port local_url result j app_existing_id app_existing_url register_http register_tmp sonde
   for entry in \
     "Fabtrack|fabtrack|${FABTRACK_URL:-http://host.docker.internal:${FABTRACK_PORT:-5555}}|${FABTRACK_PORT:-5555}" \
     "PretGo|pretgo|${PRETGO_URL:-http://host.docker.internal:${PRETGO_PORT:-5000}}|${PRETGO_PORT:-5000}" \
@@ -4499,7 +4508,11 @@ autoregister_suite_apps() {
       url="${register_scheme}://${register_host}:${local_port}"
     fi
 
-    local_url="http://localhost:${local_port}/api/fabsuite/health"
+    sonde="/api/fabsuite/health"
+    if [[ "$expected_app_id" == "fabinventory" ]]; then
+      sonde="/admin/login"
+    fi
+    local_url="http://localhost:${local_port}${sonde}"
 
     if echo "$existing" | grep -qF "$url"; then
       echo "  [$app] already registered"

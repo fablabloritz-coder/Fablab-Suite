@@ -1059,9 +1059,7 @@ def _version_apps(dossier_code, app):
 # FabInventory exige une session admin sur toutes ses API : son manifeste
 # repond 401 sans session. La page de connexion, publique, sert de sonde de
 # demarrage (meme choix que smoke_test_apps.py et le healthcheck Docker).
-SONDES_PUBLIQUES = {
-    "fabinventory": "/admin/login",
-}
+SONDES_PUBLIQUES = modes.SONDES_PUBLIQUES
 
 
 def verifier_apps(dossier_code, env, attente_sec=90):

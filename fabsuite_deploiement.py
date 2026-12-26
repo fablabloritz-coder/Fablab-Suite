@@ -256,6 +256,8 @@ def _jetons_applications() -> dict[str, str]:
             f"http://localhost:{APP_CONTAINER_PORTS[app_id]}"
             f"{APP_HEALTHCHECK_PATHS[app_id]}"
         )
+        if app_id in modes.SONDES_PUBLIQUES:
+            jetons[f"APP_PROBE_PATH_{prefix}"] = modes.SONDES_PUBLIQUES[app_id]
         jetons[f"SUBNET_STABLE_APP_{prefix}"] = SUBNETS_STABLES_APPS[app_id]
         jetons[f"GATEWAY_STABLE_APP_{prefix}"] = PASSERELLES_STABLES_APPS[app_id]
         jetons[f"SUBNET_BETA_APP_{prefix}"] = SUBNETS_BETA_APPS[app_id]
