@@ -4431,6 +4431,53 @@ print_status() {
   done
 }
 
+regenerer_fiche_etat() {
+  # Fiche d'etat de l'installation : ecrite par l'installateur et chaque
+  # bascule, jamais editee a la main. Seule source des ports et conteneurs.
+  local canal="${1:-${FABSUITE_CHANNEL:-stable}}"
+  local marqueur="${HOME}/fabsuite-active-channel"
+  local fiche="${FABSUITE_FICHE_FILE:-${HOME}/fabsuite-install-state.json}"
+  local script="${SCRIPT_DIR}/fabsuite_fiche.py"
+  if [[ ! -f "$script" ]]; then
+    script="${INSTALL_DIR}/fabsuite_fiche.py"
+  fi
+  if [[ ! -f "$script" ]]; then
+    echo "[fiche] ATTENTION: fabsuite_fiche.py introuvable, fiche d'etat non ecrite."
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "[fiche] ATTENTION: python3 absent, fiche d'etat non ecrite."
+    return 0
+  fi
+  if python3 "$script" regenerer --env-file "$ENV_FILE" --channel "$canal" \
+    --install-dir "${INSTALL_DIR:-}" --marqueur "$marqueur" --fiche "$fiche" >/dev/null; then
+    echo "[fiche] Fiche d'etat de l'installation ecrite: $fiche"
+  else
+    echo "[fiche] ATTENTION: fiche d'etat non ecrite."
+  fi
+  return 0
+}
+
+fiche_valeur_app() {
+  local fiche="${FABSUITE_FICHE_FILE:-${HOME}/fabsuite-install-state.json}"
+  local app="$1" cle="$2"
+  [[ -f "$fiche" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 - "$fiche" "$app" "$cle" <<'PY'
+try:
+    import json
+    import sys
+
+    with open(sys.argv[1], encoding='utf-8', errors='replace') as flux:
+        fiche = json.load(flux)
+    valeur = (fiche.get('apps') or {}).get(sys.argv[2], {}).get(sys.argv[3], '')
+    if valeur is not None:
+        print(valeur)
+except Exception:
+    pass
+PY
+}
+
 autoregister_suite_apps() {
   # Auto-registers @@APP_DIR_FABTRACK@@, @@APP_DIR_PRETGO@@, @@APP_DIR_FABBOARD@@ and @@APP_DIR_FABINVENTORY@@ in @@APP_DIR_FABHOME@@ via its REST API.
   # Safe to call multiple times (skips already-registered URLs).
@@ -4503,7 +4550,16 @@ autoregister_suite_apps() {
     local_port="${rest##*|}"
     url="${url%/}"
 
-    if [[ -n "$register_host" ]]; then
+    local fiche_port fiche_url fiche_health
+    fiche_port="$(fiche_valeur_app "$expected_app_id" port)"
+    fiche_url="$(fiche_valeur_app "$expected_app_id" public_url)"
+    fiche_health="$(fiche_valeur_app "$expected_app_id" health_url)"
+    if [[ -n "$fiche_port" ]]; then
+      local_port="$fiche_port"
+    fi
+    if [[ -n "$fiche_url" ]]; then
+      url="${fiche_url%/}"
+    elif [[ -n "$register_host" ]]; then
       # Force a browser/network-friendly URL in @@APP_DIR_FABHOME@@ registrations.
       url="${register_scheme}://${register_host}:${local_port}"
     fi
@@ -4512,7 +4568,11 @@ autoregister_suite_apps() {
     if [[ "$expected_app_id" == "@@APP_ID_FABINVENTORY@@" ]]; then
       sonde="@@APP_PROBE_PATH_FABINVENTORY@@"
     fi
-    local_url="http://@@HOST_LOCAL_DEFAUT@@:${local_port}${sonde}"
+    if [[ -n "$fiche_health" ]]; then
+      local_url="$fiche_health"
+    else
+      local_url="http://@@HOST_LOCAL_DEFAUT@@:${local_port}${sonde}"
+    fi
 
     if echo "$existing" | grep -qF "$url"; then
       echo "  [$app] already registered"
@@ -5189,6 +5249,7 @@ run_install() {
   ensure_admin_agent
   echo
   echo "Installation terminee : ${#app_list[@]} applications saines."
+  regenerer_fiche_etat stable
   autoregister_suite_apps
 }
 
@@ -5275,6 +5336,7 @@ run_start() {
     fi
   done
   ensure_admin_agent
+  regenerer_fiche_etat
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -5312,6 +5374,7 @@ run_restart() {
   # L'agent survit a un redemarrage des applications : on le relance aussi,
   # pour qu'un conteneur arrete ou recree revienne avec la meme socket.
   ensure_admin_agent
+  regenerer_fiche_etat
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -5459,6 +5522,7 @@ run_update() {
   else
     ensure_admin_agent
   fi
+  regenerer_fiche_etat
   if [[ -n "$failed" ]]; then
     echo "WARNING: some apps had errors:$failed"
   fi
@@ -5531,6 +5595,7 @@ case "$ACTION" in
     # Redeclare les applications aupres de @@APP_DIR_FABHOME@@ : aucune reinstallation,
     # aucun redemarrage, uniquement les sources manquantes. Mode strict :
     # code non nul si @@APP_DIR_FABHOME@@ est injoignable ou si un POST echoue.
+    regenerer_fiche_etat
     autoregister_suite_apps 1
     ;;
   check-data-safety)

@@ -445,6 +445,7 @@ $requiredFiles = @(
     "fabsuite_repairs.py",
     "fabsuite_adresses.py",
     "fabsuite_modes.py",
+    "fabsuite_fiche.py",
     "fabsuite_offsite.py",
     "fabsuite_beta.py",
     "fabsuite_beta.sh",

@@ -24,6 +24,7 @@ from pathlib import Path
 
 import fabsuite_beta
 import fabsuite_adresses as adresses
+import fabsuite_fiche
 import fabsuite_modes as modes
 from urllib.parse import quote
 import fabsuite_offsite
@@ -875,7 +876,8 @@ SUITE_ADMIN_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 SUITE_ADMIN_MIN_PASSWORD = 6
 SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 # Marqueur de version de fabsuite_demarrage.py (voir le module).
-DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 2"
+DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
+FICHE_API_MARKER = "FICHE_API_VERSION = 1"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -3472,6 +3474,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("fabsuite_modes.py"),
+            self._resolve_local_installer_file("fabsuite_fiche.py"),
             self._resolve_local_installer_file("fabsuite_adresses.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
@@ -3946,6 +3949,30 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         )
         return module
 
+    def _ensure_remote_fiche_module(self, remote_dir):
+        """Envoie fabsuite_fiche.py s'il manque ou s'il est plus ancien."""
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_FICHE}"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && "
+                f"grep -q -- {shlex.quote(FICHE_API_MARKER)} "
+                f"{shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._log(
+            "Module fiche d'état absent ou plus ancien : "
+            "mise à jour automatique..."
+        )
+        self._upload_module(modes.SCRIPT_FICHE, module, "Fiche d'état")
+        return module
+
     def _ensure_remote_backup_module(self, remote_dir):
         """Envoie suite_backup.py s'il manque, ou repare une copie illisible."""
         etat = self._remote_helper_state(remote_dir)
@@ -4218,6 +4245,7 @@ fi
 
         try:
             self._ensure_remote_demarrage_module(remote_dir)
+            self._ensure_remote_fiche_module(remote_dir)
         except (ConnexionSSHPerdue, NonConnecte):
             raise
         except Exception as exc:
@@ -5805,7 +5833,11 @@ exit 0
     @staticmethod
     def _simple_channels_info(etat):
         """Etat des deux canaux pour les cartes de choix du mode simple."""
-        actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        canal_lu = str(etat.get("active_channel") or "").strip().lower()
+        if canal_lu in ("stable", "beta"):
+            actif = canal_lu
+        else:
+            actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
         canaux = {}
         for canal in ("stable", "beta"):
             canaux[canal] = {
@@ -6921,7 +6953,11 @@ exit 0
             etat = self.beta_status()
             if etat.get("error"):
                 raise RuntimeError(etat["error"])
-            active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            canal_lu = str(etat.get("active_channel") or "").strip().lower()
+            if canal_lu in ("stable", "beta"):
+                active = canal_lu
+            else:
+                active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
             if active == cible:
                 raise RuntimeError(
                     f"{self._simple_channel_label(cible)} est déjà la version active."
@@ -6943,6 +6979,7 @@ exit 0
             for local_name, label in (
                 (modes.SCRIPT_BASCULE, "Module de bascule"),
                 (modes.SCRIPT_MODES, "Module des modes"),
+                (modes.SCRIPT_FICHE, "Fiche d'état"),
             ):
                 local_module = self._resolve_local_installer_file(local_name)
                 if not local_module.exists():
@@ -6971,6 +7008,7 @@ exit 0
                 f"--env-cible {shlex.quote(envs[cible])} "
                 f"--scripts-dir {shlex.quote(remote_dir)} "
                 f"--marqueur {shlex.quote(marqueur)} "
+                f"--fiche {shlex.quote(home + '/' + modes.FICHIER_FICHE_INSTALLATION)} "
                 f"--racine-etat {shlex.quote(racine_etat)}"
             )
             sudo_pass, sudo_source = self._mot_de_passe_sudo()
@@ -7352,6 +7390,9 @@ exit 0
             'echo "beta_installed=$([ -f "$beta/'
             + modes.FICHIER_COMPOSE
             + '" ] && echo 1 || echo 0)"; '
+            'printf "active_channel=%s\\n" "$(cat "$HOME/'
+            + modes.FICHIER_MARQUEUR_CANAL
+            + '" 2>/dev/null)"; '
             'true'
         )
         try:
@@ -7405,6 +7446,7 @@ exit 0
                 valeurs.get("stable_local_seulement")
             ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
+            "active_channel": valeurs.get("active_channel", "").strip().lower(),
             "docker_ok": valeurs.get("docker_ok", "1") == "1",
             "error": "",
         }
@@ -7672,11 +7714,15 @@ exit 0
                 "Lecture du canal actif impossible : Docker ne répond pas, "
                 "impossible de savoir si la bêta est active. Rien n'a été modifié."
             )
-        canal = (
-            "beta"
-            if int(etat.get("beta_containers") or 0) > 0
-            else "stable"
-        )
+        canal_lu = str(etat.get("active_channel") or "").strip().lower()
+        if canal_lu in ("stable", "beta"):
+            canal = canal_lu
+        else:
+            canal = (
+                "beta"
+                if int(etat.get("beta_containers") or 0) > 0
+                else "stable"
+            )
         return canal, etat, ""
 
     def _suite_admin_read_sso(self, canal, etat):
@@ -12310,17 +12356,121 @@ exit 0
         return f"{str(remote_dir).rstrip('/')}/{modes.FICHIER_ENV}"
 
     @staticmethod
-    def _health_find(conteneurs, app_id):
+    def _health_home(remote_dir, remote_home=""):
+        home = str(remote_home or "").rstrip("/")
+        if home:
+            return home
+        dossier = str(remote_dir or "").rstrip("/")
+        if dossier.rsplit("/", 1)[-1] == modes.DOSSIER_DISTANT_DEFAUT.strip("~/"):
+            return dossier.rsplit("/", 1)[0]
+        return dossier
+
+    def _health_fichier(self, remote_dir, nom):
+        home = self._health_home(remote_dir, getattr(self, "remote_home", ""))
+        return f"{home}/{nom}"
+
+    def _health_canal_reel(self, marker_path, env_text):
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(marker_path)}", timeout_sec=10, log_output=False
+        )
+        if code == 0:
+            canal = str(sortie or "").strip().lower()
+            if canal in ("stable", "beta"):
+                return canal, True
+        canal_env = str(parse_env(env_text).get("FABSUITE_CHANNEL") or "").lower()
+        return ("beta" if canal_env == "beta" else "stable"), False
+
+    def _health_fiche(self, remote_dir, env_path, env_text):
+        """Lit la fiche d'état ; la régénère si elle manque ou si le canal diffère."""
+        fiche_path = self._health_fichier(
+            remote_dir, modes.FICHIER_FICHE_INSTALLATION
+        )
+        marker_path = self._health_fichier(remote_dir, modes.FICHIER_MARQUEUR_CANAL)
+        canal_reel, marqueur_present = self._health_canal_reel(
+            marker_path, env_text
+        )
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(fiche_path)}", timeout_sec=15, log_output=False
+        )
+        if code == 0:
+            fiche, _erreur = fabsuite_fiche.lire_fiche_texte(sortie)
+        else:
+            fiche = None
+        if isinstance(fiche, dict) and (
+            fiche.get("channel") == canal_reel or not marqueur_present
+        ):
+            return fiche, ""
+        motif = "en retard" if isinstance(fiche, dict) else "absente ou illisible"
+        try:
+            module = self._ensure_remote_fiche_module(remote_dir)
+            commande = (
+                f"python3 {shlex.quote(module)} regenerer "
+                f"--env-file {shlex.quote(env_path)} "
+                f"--channel {shlex.quote(canal_reel)} "
+                f"--marqueur {shlex.quote(marker_path)} "
+                f"--fiche {shlex.quote(fiche_path)}"
+            )
+            code2, sortie2 = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+            if code2 != 0:
+                raise RuntimeError((sortie2 or f"code {code2}").strip()[:160])
+            code3, sortie3 = self._exec_remote_capture(
+                f"cat {shlex.quote(fiche_path)}", timeout_sec=15, log_output=False
+            )
+            fiche2, erreur2 = (
+                fabsuite_fiche.lire_fiche_texte(sortie3)
+                if code3 == 0
+                else (None, "fichier absent")
+            )
+            if not isinstance(fiche2, dict):
+                raise RuntimeError(erreur2 or "fiche régénérée illisible")
+            return fiche2, (
+                f"La fiche d'état de l'installation était {motif} : "
+                "elle a été régénérée depuis l'état réel du serveur."
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception as exc:
+            return None, (
+                "État inconnu : la fiche d'état de l'installation est "
+                f"absente ou illisible et n'a pas pu être régénérée ({exc}). "
+                "Clique sur « Rafraîchir l'état » pour réessayer."
+            )
+
+    @staticmethod
+    def _health_find(conteneurs, app_id, fiche=None):
+        if isinstance(fiche, dict):
+            entree = (fiche.get("apps") or {}).get(app_id) or {}
+            attendu = str(entree.get("container") or "").strip().lower()
+            if attendu:
+                motif = re.compile(
+                    rf"(^|[-_]){re.escape(attendu)}(-[0-9]+)?$"
+                )
+                for conteneur in conteneurs or []:
+                    nom = str(conteneur.get("name", "")).lower().lstrip("/")
+                    if nom == attendu or motif.search(nom):
+                        return conteneur
+                return None
         motif = container_pattern(app_id)
         for conteneur in conteneurs or []:
             if motif.search(str(conteneur.get("name", "")).lower()):
                 return conteneur
         return None
 
-    def _health_containers(self):
-        """Tous les conteneurs, pour distinguer arreter, unhealthy et absent."""
+    def _health_containers(self, fiche=None):
+        """Tous les conteneurs du moteur de la fiche, pour distinguer les états."""
+        moteur = ""
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
+        if moteur:
+            commande = self._docker_distant(
+                f"docker -H {shlex.quote(moteur)} ps -a --format '{{{{json .}}}}'"
+            )
+        else:
+            commande = self._docker_distant("docker ps -a --format '{{json .}}'")
         code, sortie = self._exec_remote_capture(
-            self._docker_distant("docker ps -a --format '{{json .}}'"),
+            commande,
             timeout_sec=30,
             log_output=False,
         )
@@ -12347,12 +12497,17 @@ exit 0
             )
         return conteneurs, ""
 
-    def _health_demarrage(self, env_path):
-        """Contrôle de démarrage (ports, moteur, versions) en lecture seule.
+    def _health_demarrage(self, env_path, fiche_path="", fiche_present=True):
+        """Contrôle de démarrage (ports, moteur, versions) depuis la fiche.
 
         Le module `fabsuite_demarrage.py` est mis à jour si besoin par
         `health_report` avant ce contrôle ; ici, on lit le rapport.
         """
+        if not fiche_present or not fiche_path:
+            return None, (
+                "état inconnu : la fiche d'état de l'installation est "
+                "absente ou illisible."
+            )
         try:
             remote_dir = self._resolve_remote_dir()
         except Exception as exc:
@@ -12368,19 +12523,10 @@ exit 0
                 f"module {modes.SCRIPT_DEMARRAGE} absent ou illisible sur le "
                 "serveur. Clique sur « ↑ Upload fichiers » puis relance."
             )
-        dossier = str(env_path).replace("\\", "/").rsplit("/", 1)[0]
-        home = dossier.rsplit("/", 1)[0] if "/" in dossier else ""
-        beta_env = (
-            f"{home}/{modes.DOSSIER_BETA_NOM}/{modes.FICHIER_ENV_BETA}"
-            if home
-            else ""
-        )
         commande = (
             f"python3 {shlex.quote(module)} --json --timeout 4 "
-            f"--env-file {shlex.quote(env_path)}"
+            f"--fiche {shlex.quote(fiche_path)}"
         )
-        if beta_env:
-            commande += f" --beta-env-file {shlex.quote(beta_env)}"
         code, sortie = self._exec_remote_capture(
             commande, timeout_sec=60, log_output=False
         )
@@ -12426,15 +12572,23 @@ exit 0
             return {"error": f"Lecture des notifications impossible (code {code})."}
         return etat
 
-    def _health_apps(self, env_text=""):
-        """Liste des sources FabHome, sur le port configure (FABHOME_PORT)."""
-        cle_port = f"{modes.APPS_ENV_PREFIXES['fabhome']}_PORT"
-        port = modes.PORTS_PAR_APP["fabhome"][1]
-        configure = parse_env(env_text).get(cle_port, "").strip()
-        if configure.isdigit():
-            port = int(configure)
+    def _health_apps(self, env_text="", fiche=None):
+        """Liste des sources FabHome, a l'adresse de la fiche si elle existe."""
+        base = ""
+        if isinstance(fiche, dict):
+            entree = (fiche.get("apps") or {}).get("fabhome") or {}
+            base = str(entree.get("local_url") or "").rstrip("/")
+            if not base and entree.get("port"):
+                base = f"http://{modes.LOOPBACK}:{int(entree['port'])}"
+        if not base:
+            cle_port = f"{modes.APPS_ENV_PREFIXES['fabhome']}_PORT"
+            port = modes.PORTS_PAR_APP["fabhome"][1]
+            configure = parse_env(env_text).get(cle_port, "").strip()
+            if configure.isdigit():
+                port = int(configure)
+            base = f"http://{modes.LOOPBACK}:{port}"
         code, sortie = self._exec_remote_capture(
-            f"curl -fsS --max-time 6 http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SOURCES_APPS}",
+            f"curl -fsS --max-time 6 {base}{modes.CHEMIN_SOURCES_APPS}",
             timeout_sec=15,
             log_output=False,
         )
@@ -12452,8 +12606,8 @@ exit 0
             return None, f"Reponse {modes.APP_LABELS['fabhome']} inattendue."
         return [element for element in donnees if isinstance(element, dict)], ""
 
-    def _health_pretgo_logs(self, conteneurs):
-        conteneur = self._health_find(conteneurs, "pretgo")
+    def _health_pretgo_logs(self, conteneurs, fiche=None):
+        conteneur = self._health_find(conteneurs, "pretgo", fiche)
         if not conteneur or str(conteneur.get("state", "")).lower() != "running":
             return ""
         # Fenetre limitee : un ancien refus ne doit pas bloquer le journal
@@ -12468,8 +12622,8 @@ exit 0
         )
         return sortie if code == 0 else ""
 
-    def _health_icons(self, conteneurs):
-        conteneur = self._health_find(conteneurs, "fabhome")
+    def _health_icons(self, conteneurs, fiche=None):
+        conteneur = self._health_find(conteneurs, "fabhome", fiche)
         if not conteneur or str(conteneur.get("state", "")).lower() != "running":
             return None, ""
         code, sortie = self._exec_remote_capture(
@@ -12490,9 +12644,14 @@ exit 0
     # ─── Mode simple : verification et reparations sures ───
 
     @staticmethod
-    def _repair_app_ports(env):
+    def _repair_app_ports(env, fiche=None):
         ports = {}
         for app_id in REPAIR_APP_IDS:
+            if isinstance(fiche, dict):
+                entree = (fiche.get("apps") or {}).get(app_id) or {}
+                if entree.get("port"):
+                    ports[app_id] = int(entree["port"])
+                    continue
             cle = f"{app_id.upper()}_PORT"
             valeur = str(env.get(cle) or "").strip()
             ports[app_id] = (
@@ -12888,10 +13047,10 @@ exit 0
         return os.path.normpath(texte).rstrip("/")
 
     def _repair_port_conflicts(
-        self, env, details, all_ports, listeners, remote_dir=""
+        self, env, details, all_ports, listeners, remote_dir="", fiche=None
     ):
         """Un conflit par port configure, avec son origine et un port libre."""
-        ports = self._repair_app_ports(env)
+        ports = self._repair_app_ports(env, fiche)
         projet_courant = self._repair_current_project(details, env)
         noms_courants = self._repair_current_container_names(details, env)
         dossier_courant = self._repair_chemin_normalise(remote_dir)
@@ -13095,41 +13254,58 @@ exit 0
             )
         return conflits
 
-    def _repair_app_health(self, env, conteneurs):
+    def _repair_app_health(self, env, conteneurs, fiche=None):
         """Reponse HTTP locale de chaque application qui tourne."""
-        ports = self._repair_app_ports(env)
+        ports = self._repair_app_ports(env, fiche)
         paires = []
         for app_id in REPAIR_APP_IDS:
             conteneur = next(
                 (c for c in conteneurs if c.get("app") == app_id), None
             )
             if conteneur and str(conteneur.get("state")).lower() == "running":
-                chemin = modes.SONDES_PUBLIQUES.get(app_id, "")
-                paires.append(f"{app_id}:{ports[app_id]}:{chemin}")
+                entree = (
+                    (fiche.get("apps") or {}).get(app_id) or {}
+                    if isinstance(fiche, dict)
+                    else {}
+                )
+                if entree.get("health_url"):
+                    paires.append(f"{app_id}|{entree['health_url']}")
+                else:
+                    chemin = modes.SONDES_PUBLIQUES.get(app_id, "")
+                    paires.append(f"{app_id}:{ports[app_id]}:{chemin}")
         if not paires:
             return []
         liste = " ".join(shlex.quote(paire) for paire in paires)
-        script = (
-            f"for entree in {liste}; do "
-            'id="${entree%%:*}"; reste="${entree#*:}"; '
-            'port="${reste%%:*}"; chemin="${reste#*:}"; ok=0; '
-            'if [ -n "$chemin" ]; then '
-            'curl -fsS --max-time 4 "http://'
-            + modes.LOOPBACK
-            + ':$port$chemin" >/dev/null 2>&1 && ok=1; '
-            'else if curl -fsS --max-time 4 "http://'
-            + modes.LOOPBACK
-            + ":$port"
-            + modes.CHEMIN_SANTE_SUITE
-            + '" >/dev/null 2>&1 || curl -fsS --max-time 4 '
-            + '"http://'
-            + modes.LOOPBACK
-            + ":$port"
-            + modes.CHEMIN_SANTE_APP
-            + '" >/dev/null 2>&1; then ok=1; fi; fi; '
-            'echo "APP|$id|$ok"; '
-            "done"
-        )
+        if isinstance(fiche, dict) and all("|" in paire for paire in paires):
+            script = (
+                f"for entree in {liste}; do "
+                'id="${entree%%|*}"; url="${entree#*|}"; ok=0; '
+                'curl -fsS --max-time 4 "$url" >/dev/null 2>&1 && ok=1; '
+                'echo "APP|$id|$ok"; '
+                "done"
+            )
+        else:
+            script = (
+                f"for entree in {liste}; do "
+                'id="${entree%%:*}"; reste="${entree#*:}"; '
+                'port="${reste%%:*}"; chemin="${reste#*:}"; ok=0; '
+                'if [ -n "$chemin" ]; then '
+                'curl -fsS --max-time 4 "http://'
+                + modes.LOOPBACK
+                + ':$port$chemin" >/dev/null 2>&1 && ok=1; '
+                'else if curl -fsS --max-time 4 "http://'
+                + modes.LOOPBACK
+                + ":$port"
+                + modes.CHEMIN_SANTE_SUITE
+                + '" >/dev/null 2>&1 || curl -fsS --max-time 4 '
+                + '"http://'
+                + modes.LOOPBACK
+                + ":$port"
+                + modes.CHEMIN_SANTE_APP
+                + '" >/dev/null 2>&1; then ok=1; fi; fi; '
+                'echo "APP|$id|$ok"; '
+                "done"
+            )
         code, sortie = self._exec_remote_capture(
             script, timeout_sec=45, log_output=False
         )
@@ -13496,16 +13672,19 @@ exit 0
             f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
         )
         env = parse_env(sortie if code == 0 else "")
+        fiche, fiche_note = self._health_fiche(
+            remote_dir, env_path, sortie if code == 0 else ""
+        )
         docker = self._repair_docker_candidates(env)
         docker["install_command"] = self._repair_install_command
-        conteneurs, _ = self._health_containers()
+        conteneurs, _ = self._health_containers(fiche)
         details, _ = self._repair_container_details(conteneurs)
         all_ports = self._repair_all_container_ports()
         listeners = self._repair_listening_ports()
         port_conflicts = self._repair_port_conflicts(
-            env, details, all_ports, listeners, remote_dir=remote_dir
+            env, details, all_ports, listeners, remote_dir=remote_dir, fiche=fiche
         )
-        apps = self._repair_app_health(env, details)
+        apps = self._repair_app_health(env, details, fiche)
         domain = self._repair_domain(env)
         exposition, _ = deduce_exposition(env)
         certificate = self._repair_certificate(env, domain)
@@ -13526,6 +13705,8 @@ exit 0
         )
         return {
             "env": env,
+            "fiche": fiche,
+            "fiche_note": fiche_note,
             "docker": docker,
             "containers": details,
             "apps": apps,
@@ -13692,8 +13873,17 @@ exit 0
         commande = (
             "docker restart" if etat in ("running", "restarting") else "docker start"
         )
+        fiche = observations.get("fiche")
+        moteur = (
+            str(fiche.get("docker_host") or "").strip()
+            if isinstance(fiche, dict)
+            else ""
+        )
+        docker_cmd = f"{commande} {shlex.quote(nom)}"
+        if moteur:
+            docker_cmd = f"docker -H {shlex.quote(moteur)} " + docker_cmd[len("docker "):]
         code, _ = self._exec_remote_capture(
-            self._docker_distant(f"{commande} {shlex.quote(nom)}"),
+            self._docker_distant(docker_cmd),
             timeout_sec=120,
         )
         if code != 0:
@@ -13850,6 +14040,25 @@ exit 0
                 "Le port a été choisi, mais l'application n'a pas pu redémarrer. "
                 "Ouvre le mode avancé pour la relancer.",
             )
+        try:
+            module = self._ensure_remote_fiche_module(remote_dir)
+            marqueur = self._health_fichier(
+                remote_dir, modes.FICHIER_MARQUEUR_CANAL
+            )
+            cible_fiche = self._health_fichier(
+                remote_dir, modes.FICHIER_FICHE_INSTALLATION
+            )
+            self._exec_remote_capture(
+                f"python3 {shlex.quote(module)} regenerer "
+                f"--env-file {shlex.quote(env_path)} "
+                f"--install-dir {shlex.quote(remote_dir)} "
+                f"--marqueur {shlex.quote(marqueur)} "
+                f"--fiche {shlex.quote(cible_fiche)}",
+                timeout_sec=30,
+                log_output=False,
+            )
+        except Exception as exc:
+            self._log(f"[réparation] fiche d'état non régénérée : {exc}")
         attendre = (
             "i=0; while [ $i -lt 30 ]; do "
             f"ss -ltn 2>/dev/null | grep -qE '[:.]{nouveau_port}[[:space:]]' && exit 0; "
@@ -14382,7 +14591,17 @@ exit 0
             else:
                 env_text = sortie
 
-            conteneurs, conteneurs_erreur = self._health_containers()
+            fiche, fiche_note = self._health_fiche(remote_dir, env_path, env_text)
+            fiche_path = self._health_fichier(
+                remote_dir, modes.FICHIER_FICHE_INSTALLATION
+            )
+            if isinstance(fiche, dict):
+                conteneurs, conteneurs_erreur = self._health_containers(fiche)
+            else:
+                conteneurs, conteneurs_erreur = [], (
+                    "état inconnu : fiche d'état de l'installation absente "
+                    "ou illisible."
+                )
             try:
                 backup = self._maintenance_backup(remote_dir)
             except Exception as exc:  # lecture ponctuelle, pas une coupure
@@ -14391,16 +14610,24 @@ exit 0
             backup_timer = self._health_timer("backup-timer-status", "[backup-timer] ")
             verify_timer = self._health_timer("verify-timer-status", "[verify-timer] ")
             notify = self._health_notify()
-            apps, apps_error = self._health_apps(env_text)
-            pretgo_logs = self._health_pretgo_logs(conteneurs)
-            icons, icon_error = self._health_icons(conteneurs)
+            if isinstance(fiche, dict):
+                apps, apps_error = self._health_apps(env_text, fiche)
+            else:
+                apps, apps_error = None, (
+                    "état inconnu : fiche d'état de l'installation absente "
+                    "ou illisible."
+                )
+            pretgo_logs = self._health_pretgo_logs(conteneurs, fiche)
+            icons, icon_error = self._health_icons(conteneurs, fiche)
             try:
                 self._ensure_remote_demarrage_module(remote_dir)
             except (ConnexionSSHPerdue, NonConnecte):
                 raise
             except Exception as exc:
                 self._log(f"Contrôle de démarrage non mis à jour : {exc}")
-            demarrage, demarrage_erreur = self._health_demarrage(env_path)
+            demarrage, demarrage_erreur = self._health_demarrage(
+                env_path, fiche_path, isinstance(fiche, dict)
+            )
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}
         except NonConnecte as exc:
@@ -14414,6 +14641,8 @@ exit 0
             env_text=env_text,
             env_file=env_path,
             env_error=env_error,
+            fiche=fiche,
+            fiche_note=fiche_note,
             containers=conteneurs,
             containers_error=conteneurs_erreur,
             demarrage=demarrage,
@@ -14652,7 +14881,15 @@ exit 0
 
     def _health_restart_worker(self, nom):
         try:
-            conteneurs, erreur = self._health_containers()
+            remote_dir = self._resolve_remote_dir()
+            env_path = self._health_env_path(remote_dir)
+            code_env, env_text = self._exec_remote_capture(
+                f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+            )
+            fiche, _note = self._health_fiche(
+                remote_dir, env_path, env_text if code_env == 0 else ""
+            )
+            conteneurs, erreur = self._health_containers(fiche)
         except ConnexionSSHPerdue as exc:
             self._alerter_connexion_perdue("la relance du conteneur", "[health]")
             raise RuntimeError(f"relance interrompue: {exc}") from exc
@@ -14688,6 +14925,13 @@ exit 0
             if str(cible.get("state", "")).lower() == "running"
             else f"docker start {shlex.quote(nom)}"
         )
+        moteur = (
+            str(fiche.get("docker_host") or "").strip()
+            if isinstance(fiche, dict)
+            else ""
+        )
+        if moteur:
+            commande = f"docker -H {shlex.quote(moteur)} " + commande[len("docker "):]
         code, sortie = self._exec_remote_capture(
             self._docker_distant(commande), timeout_sec=120
         )

@@ -26,6 +26,7 @@ if "eel" not in sys.modules:
 if "paramiko" not in sys.modules:
     sys.modules["paramiko"] = types.ModuleType("paramiko")
 
+import fabsuite_fiche
 import fabsuite_ssh_gui
 from fabsuite_health import (
     APP_CONTAINERS,
@@ -52,6 +53,15 @@ def _conteneurs_sains():
         _conteneur("fabboard"),
         _conteneur("fabinventory"),
     ]
+
+
+def _fiche_saine():
+    return fabsuite_fiche.construire_fiche(
+        {"DOCKER_HOST": "unix:///run/snap.docker/docker.sock"},
+        "/opt/fabsuite",
+        "stable",
+        maintenant="2026-12-26T20:00:00+00:00",
+    )
 
 
 def _backup_sain():
@@ -514,8 +524,16 @@ class HealthBackendTest(unittest.TestCase):
 
     def _exec(self, command, timeout_sec=180, stdin_data=None, log_output=True):
         self.commandes.append(command)
+        if command.startswith("cat ") and "fabsuite-active-channel" in command:
+            return 0, "stable\n"
+        if command.startswith("cat ") and "fabsuite-install-state.json" in command:
+            return 0, json.dumps(_fiche_saine())
         if command.startswith("cat "):
             return 0, self.ENV
+        if "fabsuite_fiche.py" in command and "grep -q" in command:
+            return 0, "ok\n"
+        if "fabsuite_fiche.py" in command and "regenerer" in command:
+            return 0, json.dumps(_fiche_saine())
         if "docker ps -a" in command:
             return 0, "\n".join(json.dumps(c) for c in _conteneurs_sains())
         if "backup-timer-status" in command:
@@ -567,6 +585,95 @@ class HealthBackendTest(unittest.TestCase):
         for commande in self.commandes:
             self.assertNotIn("docker restart", commande)
             self.assertNotIn("docker start", commande)
+
+    def test_health_report_lit_la_fiche_et_utilise_ses_adresses(self):
+        fiche = _fiche_saine()
+        fiche["apps"]["fabhome"]["local_url"] = "http://127.0.0.1:3999"
+        fiche["apps"]["fabhome"]["port"] = 3999
+        def faux_conteneurs(fiche=None):
+            code, sortie = self._exec(self._cmd_docker(fiche))
+            if code != 0:
+                return [], sortie
+            return [
+                json.loads(ligne)
+                for ligne in sortie.splitlines()
+                if ligne.strip()
+            ], ""
+
+        self.backend._health_containers = faux_conteneurs
+        self.backend._health_fiche = lambda *args: (fiche, "")
+        rapport = self.backend.health_report()
+        self.assertNotIn("error", rapport)
+        self.assertEqual(rapport["channel"], "stable")
+        self.assertTrue(
+            any(
+                "http://127.0.0.1:3999/api/suite/apps" in c
+                for c in self.commandes
+            ),
+            self.commandes,
+        )
+        self.assertTrue(
+            any(
+                "--fiche /opt/fabsuite/fabsuite-install-state.json" in c
+                for c in self.commandes
+            ),
+            self.commandes,
+        )
+
+    def test_fiche_absente_dit_etat_inconnu_sans_inventer_de_panne(self):
+        self.backend._exec_remote_capture = lambda command, **kwargs: (
+            (1, "absent")
+            if "cat " in command and "fabsuite-install-state.json" in command
+            else (1, "impossible")
+            if "fabsuite_fiche.py" in command and "regenerer" in command
+            else self._exec(command, **kwargs)
+        )
+        rapport = self.backend.health_report()
+        self.assertNotIn("error", rapport)
+        fiche = _controle(rapport, "etat-installation")
+        self.assertEqual(fiche["state"], "blocked")
+        self.assertIn("État inconnu", fiche["cause"])
+        demarrage = _controle(rapport, "demarrage")
+        self.assertIn("état inconnu", demarrage["cause"].lower())
+
+    def test_fiche_regeneree_est_signalee_dans_le_gui(self):
+        etat = {"fiche": False}
+        def exec_regen(command, **kwargs):
+            self.commandes.append(command)
+            if command.startswith("cat ") and "fabsuite-install-state.json" in command:
+                if etat["fiche"]:
+                    return 0, json.dumps(_fiche_saine())
+                return 1, "absent"
+            if "fabsuite_fiche.py" in command and "regenerer" in command:
+                etat["fiche"] = True
+                return 0, json.dumps(_fiche_saine())
+            return self._exec(command, **kwargs)
+        self.backend._exec_remote_capture = exec_regen
+        rapport = self.backend.health_report()
+        fiche = _controle(rapport, "etat-installation")
+        self.assertEqual(fiche["state"], "attention")
+        self.assertIn("régénérée", fiche["cause"])
+        self.assertTrue(
+            any("--channel stable" in c for c in self.commandes), self.commandes
+        )
+
+    def test_beta_dormante_et_canal_stable_aucune_erreur_beta(self):
+        rapport = self.backend.health_report()
+        self.assertNotIn("error", rapport)
+        textes = " ".join(
+            str(c.get("cause") or "") + " " + str(c.get("detail") or "")
+            for c in rapport["checks"]
+            if c["id"] in ("etat-installation", "container-fabhome", "demarrage")
+        )
+        self.assertNotIn("beta", _normalise(textes))
+        self.assertNotIn("bêta", _normalise(textes))
+
+    @staticmethod
+    def _cmd_docker(fiche):
+        moteur = (fiche or {}).get("docker_host") or ""
+        if moteur:
+            return f"docker -H {moteur} ps -a --format '{{{{json .}}}}'"
+        return "docker ps -a --format '{{json .}}'"
 
     def test_health_report_met_a_jour_un_module_de_demarrage_ancien(self):
         evenements = []
