@@ -413,6 +413,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
 
     def _etat(self, **valeurs):
         etat = {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": True,
             "beta_containers": 0,
@@ -604,6 +605,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
     def test_compte_unique_accepte_meme_sans_keycloak(self):
         backend = self._backend()
         backend.state["host"] = "192.168.1.50"
+        backend.beta_status = lambda: self._etat()
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "sso")
@@ -626,6 +628,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
     def test_un_seul_geste_lance_le_worker(self):
         backend = self._backend()
         backend.state["host"] = "192.168.1.50"
+        backend.beta_status = lambda: self._etat()
         lance = []
         backend._run_async = lambda label, cible: lance.append(label)
         resultat = backend.simple_install_update("local", "local")
@@ -1332,6 +1335,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
             "shared_username": "admin",
         }
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": True,
             "beta_containers": 0,
@@ -1366,6 +1370,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_plan_defaut_sur_la_version_active(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         plan = backend.simple_plan()
@@ -1386,6 +1391,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_domaine_beta_applique_au_bon_env(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         lance = []
@@ -1508,6 +1514,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_bascule_lance_le_worker(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         lance = []
@@ -1516,9 +1523,54 @@ class ModeSimpleParVersionTest(unittest.TestCase):
         self.assertTrue(resultat["started"])
         self.assertEqual(lance[0].__name__, "<lambda>")
 
+    def test_bascule_ne_deduit_pas_le_canal_des_conteneurs(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["active_channel"] = "stable"
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        lance = []
+        backend._run_async = lambda label, cible: lance.append(cible)
+        resultat = backend.simple_switch("beta")
+        self.assertTrue(resultat["started"], resultat)
+        self.assertEqual(len(lance), 1)
+
+    def test_bascule_refusee_si_canal_actif_inconnu(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["active_channel"] = ""
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        resultat = backend.simple_switch("beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("inconnue", resultat["titre"].lower())
+
+    def test_mise_en_route_beta_refusee_si_seulement_des_conteneurs(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["active_channel"] = "stable"
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update("local", "local", "beta", "")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("pas la version active", resultat["message"])
+
+    def test_mise_en_route_refusee_si_canal_actif_inconnu(self):
+        backend = self._backend()
+        etat = backend.beta_status()
+        etat["active_channel"] = ""
+        etat["beta_containers"] = 5
+        backend.beta_status = lambda: etat
+        backend._run_async = lambda label, cible: None
+        resultat = backend.simple_install_update("local", "local", "beta", "")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("inconnue", resultat["titre"].lower())
+
     def test_parcours_local_beta_sans_domaine_ni_dns(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         backend.ecrits["/home/fablab/fablab-suite-beta/.env"] = (
@@ -1558,6 +1610,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_plan_local_beta_sso_sans_domaine(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         lignes = [
@@ -1581,6 +1634,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
         backend = self._backend()
         backend.state["host"] = "192.168.1.50"
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         backend._run_async = lambda label, cible: None

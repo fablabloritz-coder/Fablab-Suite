@@ -133,7 +133,26 @@ def _docker_problems(
             )
         ]
 
-    candidats = [c for c in (docker.get("candidates") or []) if c.get("reachable")]
+    bruts = docker.get("candidates") or []
+    candidats = [c for c in bruts if c.get("reachable")]
+    if not bruts and (docker.get("error") or docker.get("installed") is None):
+        # Lecture impossible (SSH, droits, reponse vide) : ne jamais annoncer
+        # que le moteur est arrete sans preuve.
+        detail = str(docker.get("error") or "aucune réponse du moteur").strip()
+        return [
+            _problem(
+                "docker-unknown",
+                "blocked",
+                100,
+                "Je ne peux pas verifier le moteur des applications.",
+                "L'état du moteur des applications n'a pas pu être lu : "
+                f"{detail}.",
+                "Les applications ne peuvent pas etre verifiees pour l'instant.",
+                "Revérifie dans un instant. Si le message persiste, ouvre le mode avancé.",
+                auto=False,
+                repair="",
+            )
+        ]
     if not candidats:
         deja = "docker-engine" in attempted
         return [
@@ -796,7 +815,7 @@ def _domain_problems(
                 "blocked",
                 90,
                 "Le routeur du domaine est arrêté.",
-                "Le routeur du domaine (NPM, port 81) ne répond pas.",
+                f"Le routeur du domaine (NPM, port {domain.get('router_port') or modes.PORT_ADMIN_NPM}) ne répond pas.",
                 "Le site ne s'ouvre pas, même si la suite tourne.",
                 (
                     "La relance a déjà été tentée. Ouvre le mode avancé pour voir le routeur."
@@ -1077,6 +1096,7 @@ def build_repair_report(
         "needs_confirmation": [p for p in problemes if p.get("confirm")],
         "repaired": list(repaired or []),
         "journal": list(journal or []),
+        "fiche_note": str(observations.get("fiche_note") or ""),
         "counts": {
             "total": len(problemes),
             "blocked": bloques,

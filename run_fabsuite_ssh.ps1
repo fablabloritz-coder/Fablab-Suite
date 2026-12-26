@@ -437,7 +437,7 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
 # Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste).
-$cacheSchemaVersion = 66
+$cacheSchemaVersion = 67
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",

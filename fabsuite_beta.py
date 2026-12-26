@@ -215,9 +215,11 @@ def beta_env(texte_env_stable, dossier_beta, branche=BRANCHE_SOURCE):
     # La beta garde ses sauvegardes et ses restaurations chez elle : aucun
     # snapshot ne doit partir dans le dossier de sauvegarde du stable.
     maison = posixpath.dirname(dossier_beta.rstrip("/"))
-    ajouts.append(f"FABSUITE_BACKUP_DIR={posixpath.join(maison, 'backup-fabsuite-beta')}")
     ajouts.append(
-        f"FABSUITE_RESTORE_DIR={posixpath.join(maison, 'restore-fabsuite-beta')}"
+        f"FABSUITE_BACKUP_DIR={posixpath.join(maison, modes.DOSSIER_BACKUP_BETA)}"
+    )
+    ajouts.append(
+        f"FABSUITE_RESTORE_DIR={posixpath.join(maison, modes.DOSSIER_RESTORE_BETA)}"
     )
     ajouts.extend(f"{cle}={ports[cle]}" for cle in STABLE_PORTS)
     chemins = beta_data_paths(dossier_beta)
@@ -363,7 +365,7 @@ def refus(faits):
             "conteneur de la suite n'est visible, donc les ports ne sont pas "
             "en cause.\n\n"
             "ACTION : nomme le moteur qui sert la suite, par exemple "
-            "FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock, puis "
+            f"FABSUITE_DOCKER_HOST={modes.SOCKETS_DOCKER[0]}, puis "
             "relance « Installer la bêta ». Le stable n'est pas touché.",
         )
     if ports not in ("ok", ""):

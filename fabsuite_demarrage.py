@@ -101,6 +101,31 @@ def resoudre_dossier_installation(env: dict[str, str], env_file: str) -> str:
     return os.path.normpath(brut)
 
 
+def _moteur_depuis_fiche(env_file: str) -> str:
+    """Moteur Docker ecrit dans la fiche d'etat, ou chaine vide."""
+    if not env_file:
+        return ""
+    home = os.path.dirname(os.path.dirname(os.path.abspath(env_file)))
+    chemin = os.path.join(home, modes.FICHIER_FICHE_INSTALLATION)
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            donnees = json.load(flux)
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(donnees, dict):
+        return ""
+    return str(donnees.get("docker_host") or "").strip()
+
+
+def _moteur_cible(env: dict[str, str], env_file: str) -> str:
+    """Moteur de l'installation : env, puis fiche d'etat, puis defaut."""
+    hote = str(env.get("DOCKER_HOST") or "").strip()
+    if hote:
+        return hote
+    hote = _moteur_depuis_fiche(env_file)
+    return hote or SOCKET_DEFAUT
+
+
 def nom_conteneur(app_id: str, canal: str) -> str:
     return (
         f"{app_id}{modes.CONTAINER_BETA_SUFFIX}" if canal == "beta" else app_id
@@ -590,20 +615,32 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
 def _canal_beta_actif(
     env_file: str, conteneurs: list[dict[str, Any]]
 ) -> bool:
-    """Vrai si la bêta est le canal actif ou si un conteneur -beta tourne."""
+    """Vrai si le canal actif est la beta (marqueur, puis fiche d'etat).
+
+    Le marqueur ecrit par la bascule gagne ; sans marqueur, la fiche d'etat
+    donne le canal. Les conteneurs ne servent jamais de source : un conteneur
+    beta oublie ne doit pas afficher un bandeau beta sur une installation
+    stable. Sans marqueur ni fiche lisible, le canal reste stable.
+    """
     home = os.path.dirname(os.path.dirname(os.path.abspath(env_file)))
-    marqueur = os.path.join(home, "fabsuite-active-channel")
+    marqueur = os.path.join(home, modes.FICHIER_MARQUEUR_CANAL)
     try:
         with open(marqueur, "r", encoding="utf-8", errors="replace") as flux:
-            if flux.read().strip().lower() == "beta":
-                return True
+            canal = flux.read().strip().lower()
+        if canal in ("stable", "beta"):
+            return canal == "beta"
     except OSError:
         pass
-    return any(
-        str(conteneur.get("name") or "").endswith(modes.CONTAINER_BETA_SUFFIX)
-        and str(conteneur.get("state") or "").lower() == "running"
-        for conteneur in conteneurs or []
-    )
+    fiche = os.path.join(home, modes.FICHIER_FICHE_INSTALLATION)
+    try:
+        with open(fiche, "r", encoding="utf-8", errors="replace") as flux:
+            donnees = json.load(flux)
+        canal_fiche = str((donnees or {}).get("channel") or "").strip().lower()
+        if canal_fiche in ("stable", "beta"):
+            return canal_fiche == "beta"
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return False
 
 
 def interroger_fiche(
@@ -762,11 +799,13 @@ def verifier_canal(
     dossier = resoudre_dossier_installation(env, env_file)
     if not canal:
         canal = "beta" if str(env.get("FABSUITE_CHANNEL") or "").lower() == "beta" else "stable"
-    moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    moteur_cible = _moteur_cible(env, env_file)
     if conteneurs is None:
         conteneurs = collecter_conteneurs(moteur_cible)
     http = interroger_apps(env, timeout)
-    rapport = analyser_canal(canal, env, conteneurs, http, dossier)
+    env_analyse = dict(env)
+    env_analyse["DOCKER_HOST"] = moteur_cible
+    rapport = analyser_canal(canal, env_analyse, conteneurs, http, dossier)
     rapport["env_file"] = env_file
     return rapport
 
@@ -775,7 +814,7 @@ def rapport_complet(
     env_file: str, beta_env_file: str = "", timeout: float = 4.0
 ) -> dict[str, Any]:
     env = lire_env(env_file)
-    moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    moteur_cible = _moteur_cible(env, env_file)
     conteneurs = collecter_conteneurs(moteur_cible)
     # Un ancien dossier bêta laissé sur le serveur ne doit pas être contrôlé
     # quand la bêta n'est pas active : sinon ses cinq conteneurs -beta

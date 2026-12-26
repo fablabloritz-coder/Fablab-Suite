@@ -50,10 +50,10 @@ SCRIPT_TLS = modes.SCRIPT_TLS
 DOSSIER_STABLE_NOM = modes.DOSSIER_STABLE_NOM
 DOSSIER_BETA_NOM = modes.DOSSIER_BETA_NOM
 DOSSIER_INSTALLATEUR = "fabsuite-installer"
-DOSSIER_BACKUP = "backup-fabsuite"
-DOSSIER_BACKUP_BETA = "backup-fabsuite-beta"
-DOSSIER_RESTORE = "restore-fabsuite"
-DOSSIER_RESTORE_BETA = "restore-fabsuite-beta"
+DOSSIER_BACKUP = modes.DOSSIER_BACKUP
+DOSSIER_BACKUP_BETA = modes.DOSSIER_BACKUP_BETA
+DOSSIER_RESTORE = modes.DOSSIER_RESTORE
+DOSSIER_RESTORE_BETA = modes.DOSSIER_RESTORE_BETA
 JOURNAL_ADMIN_AGENT = "fabsuite-admin-agent.log"
 JOURNAL_ADMIN_AGENT_BETA = "fabsuite-admin-agent-beta.log"
 JOURNAL_KEYCLOAK_EXPORT = "/tmp/fabsuite-keycloak-export.log"
@@ -62,8 +62,9 @@ TZ_DEFAUT = "Europe/Paris"
 PRONOTE_SPACE_DEFAUT = "viescolaire"
 
 # ── Conteneurs, projets et images ──────────────────────────────────────────
-PROJET_BETA = "fabsuite-beta"
-PROJET_BETA_AGENT = "fabsuite-beta-agent"
+PROJET_STABLE = modes.PROJET_STABLE
+PROJET_BETA = f"{modes.PROJET_STABLE}-beta"
+PROJET_BETA_AGENT = f"{modes.PROJET_STABLE}-beta-agent"
 CONTAINER_CADDY = "fabsuite-caddy"
 CONTAINER_KEYCLOAK = modes.CONTAINER_KEYCLOAK
 CONTAINER_KEYCLOAK_DB = modes.CONTAINER_KEYCLOAK_DB

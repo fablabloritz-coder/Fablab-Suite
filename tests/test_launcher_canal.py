@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import fabsuite_modes
 import fabsuite_ssh_gui
 
 HOME = str(Path.home())
@@ -52,7 +53,7 @@ def ecrire_cache(dossier, canal, version="2.59", contenu=None, empreinte=None):
     ):
         (base / rel).write_text("", encoding="utf-8")
     manifeste = {
-        "schema_version": 66,
+        "schema_version": fabsuite_modes.CACHE_SCHEMA_LANCEUR,
         "raw_base": (
             "https://raw.githubusercontent.com/fablabloritz-coder/"
             f"Fablab-Suite/{'beta' if canal == 'beta' else 'main'}"
@@ -324,7 +325,7 @@ class CacheEtReparationTest(unittest.TestCase):
             self.assertTrue(ancien["needs_repair"])
             self.assertEqual(ancien["reason"], "schema")
 
-            donnees["schema_version"] = 66
+            donnees["schema_version"] = fabsuite_modes.CACHE_SCHEMA_LANCEUR
             manifeste.write_text(json.dumps(donnees), encoding="utf-8")
             (Path(dossier) / "fabsuite_ssh_gui.py").unlink()
             incomplet = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")

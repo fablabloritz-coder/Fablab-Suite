@@ -511,7 +511,7 @@ def _hote_docker(config):
         if sortie is None:
             continue
         noms = set(sortie.split())
-        if "fabsuite-keycloak" in noms and not contends_keycloak:
+        if modes.CONTAINER_KEYCLOAK in noms and not contends_keycloak:
             contends_keycloak = hote
         if (noms & noms_suite) or (noms & noms_beta):
             if not contient_suite:

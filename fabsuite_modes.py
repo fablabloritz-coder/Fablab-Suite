@@ -71,7 +71,7 @@ CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
 # Version du manifeste du cache du lanceur Windows. Doit rester identique a
 # `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par les tests).
-CACHE_SCHEMA_LANCEUR = 66
+CACHE_SCHEMA_LANCEUR = 67
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"
@@ -111,11 +111,31 @@ LAUNCHER_RAW_BASE = f"https://raw.githubusercontent.com/{DEPOT_GITHUB}"
 SERVICE_BACKUP = "fabsuite-backup.service"
 SERVICE_VERIFY = "fabsuite-verify.service"
 TLS_PORT_ENV_PREFIX = "TLS_PORT_"
+# Projet Compose et marques techniques de la suite : un seul endroit pour
+# reconnaitre l'installation stable et la beta (conteneurs, images, dossiers).
+PROJET_STABLE = "fabsuite"
 CONTAINER_ADMIN_AGENT = "fabsuite-admin-agent"
 CONTAINER_ADMIN_AGENT_BETA = "fabsuite-admin-agent-beta"
 CONTAINER_KEYCLOAK = "fabsuite-keycloak"
 CONTAINER_KEYCLOAK_DB = "fabsuite-keycloak-db"
 CONTAINER_BETA_SUFFIX = "-beta"
+DOSSIER_BACKUP = "backup-fabsuite"
+DOSSIER_BACKUP_BETA = "backup-fabsuite-beta"
+DOSSIER_RESTORE = "restore-fabsuite"
+DOSSIER_RESTORE_BETA = "restore-fabsuite-beta"
+MARQUES_SUITE = tuple(
+    dict.fromkeys(
+        (
+            PROJET_STABLE,
+            DOSSIER_STABLE_NOM.lower(),
+            DOSSIER_BETA_NOM.lower(),
+        )
+    )
+)
+# Port d'administration de Nginx Proxy Manager, routeur du domaine installe
+# hors de la suite. Surchargeable par FABSUITE_NPM_ADMIN_PORT s'il a ete change.
+PORT_ADMIN_NPM = 81
+ENV_NPM_ADMIN_PORT = "FABSUITE_NPM_ADMIN_PORT"
 SOCKETS_DOCKER = (
     "unix:///run/snap.docker/docker.sock",
     "unix:///var/snap/docker/current/run/docker.sock",
@@ -123,6 +143,10 @@ SOCKETS_DOCKER = (
     "unix:///run/docker.sock",
 )
 SOCKET_DOCKER_DEFAUT = "unix:///var/run/docker.sock"
+
+# Resultat du cache d'adresse publique du mode simple : duree de validite
+# (secondes) avant de relire, et affichage associe.
+CACHE_ADRESSE_PUBLIQUE_SECONDES = 60
 
 # Identifiants techniques du poste, du serveur et du lanceur Windows : un seul
 # endroit a changer, verifie par les tests de synchronisation du GUI.

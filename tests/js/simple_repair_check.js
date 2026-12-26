@@ -535,6 +535,38 @@ scenarios.epuise = {
   boutons: lignes("simpleRepairActions"),
 };
 
+// 17. Fiche regeneree : l'information reste visible meme sans probleme.
+const noteFiche =
+  "La fiche d'état de l'installation était absente : elle a été régénérée depuis l'état réel du serveur.";
+contexte.renderSimpleRepair({
+  state: "ok",
+  problems: [],
+  main: null,
+  others: [],
+  repaired: [],
+  fiche_note: noteFiche,
+});
+scenarios.fiche = {
+  visible: !getElement("simpleRepair").classList.contains("d-none"),
+  badge: getElement("simpleRepairBadge").textContent,
+  main: texte("simpleRepairMain"),
+  fiche: texte("simpleRepairFiche"),
+  ficheVisible: !getElement("simpleRepairFiche").classList.contains("d-none"),
+};
+contexte.renderSimpleRepair({
+  state: "ok",
+  problems: [],
+  main: null,
+  others: [],
+  repaired: [],
+  fiche_note: "",
+});
+scenarios.ficheVide = {
+  visible: !getElement("simpleRepair").classList.contains("d-none"),
+  fiche: texte("simpleRepairFiche"),
+  ficheVisible: !getElement("simpleRepairFiche").classList.contains("d-none"),
+};
+
 // 15bis. Une simple information ne peint pas l'encart d'etat en rouge.
 (async () => {
   vm.runInContext('currentMode = "ssh"; sshConnected = true;', contexte);

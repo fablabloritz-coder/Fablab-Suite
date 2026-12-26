@@ -1,0 +1,185 @@
+# Audit de l'état d'installation de la suite
+
+Date : 26/12/2026 — branche `fix/audit-etat-installation`, base `main` (`9305f44`).
+
+Périmètre : scripts shell et PowerShell, modules du lanceur Python et pages du
+GUI (`web/`). But : chaque information d'installation ou de déploiement est lue
+là où elle est écrite une seule fois (fiche d'état `fabsuite-install-state.json`
+ou registre `fabsuite_modes.py`), jamais recalculée ni recopiée.
+
+Rappel : GlitchTip, Dozzle, Keycloak et les données du lycée ne sont pas touchés
+par cette vague. Aucun conteneur n'a été redémarré.
+
+## Résumé par catégorie
+
+### 1. Ports
+
+- **Corrigé** : `run_audit()` lit les cinq ports dans la fiche d'état, puis
+  dans le fichier d'environnement, et ne garde les jetons générés que comme
+  valeur par défaut d'une installation neuve. Le motif `ss`/`netstat` est
+  construit avec ces variables.
+- **Corrigé** : `suite_tests.py` dérive les ports de `fabsuite_modes.APPS` au
+  lieu de recopier 3001, 5555, 5000, 5580, 5590.
+- **Corrigé** : le message du routeur NPM dans `fabsuite_repairs.py` utilise le
+  port lu (`router_port`) ou `modes.PORT_ADMIN_NPM` (81), surchargeable par
+  `FABSUITE_NPM_ADMIN_PORT`.
+- **Laissé (normal)** : `scripts/modeles/*.in` et `fabsuite-ubuntu.sh` généré
+  contiennent des jetons remplacés par `fabsuite_deploiement.py` depuis le
+  registre. Ce sont les valeurs par défaut d'une installation neuve, pas une
+  source parallèle. `smoke_test_apps.py` utilise des ports locaux fixes pour son
+  banc de test isolé (FabBoard 5560, FabHome 3000) : ce n'est pas l'état d'une
+  installation.
+
+### 2. Noms de conteneurs et de projets Compose
+
+- **Corrigé** : `run_audit()` lit le conteneur FabBoard dans la fiche
+  (`fiche_valeur_app fabboard container`) ; `run_cleanup_safe()` lit les noms de
+  conteneurs dans la fiche avec repli sur les jetons.
+- **Corrigé** : `_repair_docker_candidates`, `_repair_container_details`,
+  `_repair_all_container_ports`, `_repair_current_project`,
+  `_repair_current_container_names`, `_repair_est_suite`,
+  `_repair_port_conflicts` et `_repair_app_du_conteneur` utilisent les noms de
+  la fiche, puis le registre (`modes.PROJET_STABLE`, `modes.MARQUES_SUITE`,
+  `modes.CONTAINER_BETA_SUFFIX`) au lieu de `fabsuite-{app}-1` ou des noms
+  recopiés.
+- **Laissé (normal)** : les noms de conteneurs internes des applications et
+  l'agent (`fabsuite-keycloak`, `fabsuite-admin-agent`) viennent déjà de
+  `fabsuite_modes` ; les Compose générés gardent leurs jetons.
+
+### 3. Moteur Docker et sockets
+
+- **Corrigé** : `_repair_docker_candidates` et le reste de la réparation lisent
+  `docker_host` dans la fiche avant l'environnement puis le socket snap ;
+  `_docker_distant(commande, moteur)` et `_repair_all_container_ports(fiche)`
+  passent le moteur retenu à chaque commande Docker.
+- **Corrigé** : `run_audit()` lit le moteur dans la fiche (`fiche_moteur_docker`)
+  avant de deviner un socket ; `regenerer_fiche_etat()` conserve le moteur lu
+  dans le fichier d'environnement ou la fiche ; `_health_fiche()` régénère la
+  fiche quand son `docker_host` diverge du `.env`, et `_repair_switch_docker()`
+  met la fiche à jour après une bascule de moteur.
+- **Corrigé** : `suite_entretien.py` lit le moteur dans `DOCKER_HOST`, puis dans
+  la fiche (`FABSUITE_FICHE_FILE` ou `~/fabsuite-install-state.json`), puis dans
+  le socket snap historique.
+- **Corrigé** : `fabsuite_demarrage.py` lit `docker_host` dans la fiche quand le
+  fichier d'environnement ne porte pas `DOCKER_HOST` ; le moteur affiché est
+  celui réellement interrogé.
+- **Corrigé** : `fabsuite_beta.py` nomme le premier socket connu depuis
+  `modes.SOCKETS_DOCKER` dans son message de panne.
+- **Laissé (justifié)** : `scripts/docker_suite_host.sh` est un bootstrap
+  autonome envoyé seul avant toute fiche : il essaie `FABSUITE_DOCKER_HOST`,
+  `DOCKER_HOST`, puis la liste historique des sockets. Le préfixe
+  `DOCKER_DISTANT` reste le dernier repli quand aucun moteur n'est fourni ni
+  dans la fiche ; toutes les lectures qui disposent de la fiche passent
+  désormais le moteur.
+
+### 4. Canal stable / bêta
+
+- **Corrigé** : `fabsuite_demarrage._canal_beta_actif` lit le marqueur
+  `fabsuite-active-channel`, puis la fiche d'état (`channel`). Les conteneurs
+  `-beta` ne sont plus une source : un conteneur bêta oublié ne change plus le
+  canal, ni dans le contrôle de démarrage, ni dans l'écran simple, ni dans
+  l'administration.
+- **Corrigé** : `beta_status` du GUI calcule le canal actif depuis le marqueur,
+  puis depuis la fiche ; sans marqueur ni fiche, le canal est inconnu (l'écran
+  simple ne marque aucun canal actif, et la mise en route, la bascule et
+  l'administration refusent d'agir).
+- **Laissé (normal)** : `FABSUITE_CHANNEL` dans le fichier d'environnement reste
+  lu par les applications pour leur bandeau bêta ; ce n'est pas la source du
+  canal actif du lanceur.
+
+### 5. Adresses et URL
+
+- **Corrigé** : `run_audit()` sonde exactement l'URL `health_url` de la fiche
+  (fonction `_check_host_health_url`) et prend la base worker/URL hôte dans
+  `local_url` de la fiche, avec repli sur le port lu dans la fiche.
+- **Corrigé** : `_repair_app_health` sonde `health_url` de la fiche ;
+  `_repair_domain` utilise le port routeur et l'URL de santé FabHome de la
+  fiche quand elle existe ; `_repair_router_container` utilise le moteur de la
+  fiche.
+- **Laissé (éditorial)** : les exemples `192.168.1.65`, `192.168.1.50`,
+  `192.168.1.74` et `mawheart.fr` dans l'aide, les placeholders et les messages
+  de documentation ne représentent pas l'installation. Les URL internes des
+  applications (`http://host.docker.internal:<port>`, `http://pretgo:5000`,
+  `http://localhost:<port>` dans le conteneur) sont des défauts internes des
+  applications, pas l'adresse d'installation du serveur.
+- **Laissé (normal)** : `FABSUITE_APPS` dans `web/js/app.js` est un miroir
+  déclaré de `fabsuite_modes.APPS`, déjà vérifié par les tests de
+  synchronisation ; les ports bêta affichés par `web/index.html` sont recalculés
+  depuis ce miroir au chargement et le test GUI vérifie la valeur par défaut.
+
+### 6. Sondes et caches
+
+- **Corrigé** : le cache d'adresse publique `_repair_public_ip` a désormais une
+  péremption (`modes.CACHE_ADRESSE_PUBLIQUE_SECONDES = 60` s) ; passé ce délai,
+  l'adresse est relue. Un échec n'est pas gardé indéfiniment.
+- **Vérifié** : les autres caches du lanceur (cache de fichiers du helper)
+  portent déjà un schéma de version `CACHE_SCHEMA_LANCEUR` (passé à 67 pour
+  cette vague) et une validation de canal ; la santé ne garde pas de résultat de
+  sonde sans le rattacher à sa lecture.
+- **Laissé (normal)** : le cache disque des fichiers du lanceur Windows est un
+  cache de code versionné, pas un état d'installation ; il est comparé au canal
+  actif et réparé par l'écran prévu.
+
+### 7. Erreurs annoncées sans preuve
+
+- **Corrigé** : `fabsuite_repairs._docker_problems` ajoute le problème
+  `docker-unknown` quand la lecture du moteur échoue : le message dit « L'état
+  du moteur des applications n'a pas pu être lu » au lieu d'annoncer un moteur
+  arrêté. Les gardes de `fabsuite_health.py` (`containers_error`, `apps_error`)
+  faisaient déjà de même.
+- **Corrigé** : `build_repair_report` renvoie `fiche_note` quand la fiche a été
+  régénérée ; l'écran de réparation simple affiche la note dans
+  `#simpleRepairFiche`, même quand il n'y a aucun problème, au lieu de la perdre.
+- **Corrigé** : le badge Keycloak affiche « État inconnu » quand la réponse ne
+  porte pas d'état, au lieu de supposer « Arrêté ».
+- **Laissé (normal)** : les messages « vérification impossible » de la santé
+  listent déjà la cause lue ; ils ne concluent pas à une panne.
+
+### 8. Chemins et fichiers d'un autre dossier
+
+- **Corrigé** : `beta_status` et `_simple_env_path` lisent l'environnement et la
+  fiche du dossier du canal actif ; la fiche bêta laissée dans l'ancien dossier
+  bêta ne change pas le canal quand le marqueur de `$HOME` désigne le stable.
+- **Corrigé** : `_repair_chemin_normalise` conserve les chemins POSIX distants
+  (`/home/...`) même quand le GUI tourne sous Windows ; les chemins de la fiche
+  ne sont plus réécrits en chemins Windows.
+- **Corrigé** : `_repair_docker_candidates`, `_repair_ports` et les noms de
+  conteneurs utilisent les chemins/noms de la fiche du canal actif.
+- **Laissé (normal)** : `fabsuite_keycloak.py` lit encore `keycloak/.env` puis
+  le `.env` d'installation pour retrouver des secrets et volumes partagés par
+  conception entre stable et bêta ; ce n'est pas un marqueur de canal.
+
+## Valeurs par défaut documentées
+
+| Valeur | Source unique | Surcharge |
+|---|---|---|
+| Projet Compose stable | `modes.PROJET_STABLE = "fabsuite"` | — |
+| Marques de conteneurs suite | `modes.MARQUES_SUITE` | — |
+| Port admin NPM | `modes.PORT_ADMIN_NPM = 81` | `FABSUITE_NPM_ADMIN_PORT` |
+| Péremption cache IP publique | `modes.CACHE_ADRESSE_PUBLIQUE_SECONDES = 60` | — |
+| Version du cache lanceur | `modes.CACHE_SCHEMA_LANCEUR = 67` / `$cacheSchemaVersion = 67` | — |
+| Ports et conteneurs des apps | `modes.APPS` / jetons de `fabsuite_deploiement.py` | fiche d'état, puis fichier d'environnement |
+
+## Tests ajoutés
+
+- `tests/test_audit_etat_installation.py` : huit tests, un par catégorie
+  (`test_01` à `test_08`), dont la lecture du moteur de la fiche par l'audit et
+  la régénération quand fiche et `.env` divergent.
+- `tests/test_simple_repairs.py` : affichage de la note de fiche régénérée.
+- `tests/js/simple_repair_check.js` : scénarios `fiche` et `ficheVide`.
+- Tests existants mis à jour pour le nouveau contrat : canal actif piloté par
+  le marqueur/la fiche (`test_demarrage.py`, `test_beta_channel.py`) et schéma
+  du cache (`test_launcher_cache_modules.py`, `test_launcher_cache_refresh.py`).
+
+## Vérifications et limites
+
+- Vérifié localement : `ruff check .`, `generer_deploiement.py --check`,
+  `bash -n` sur les deux helpers, `node --check web/js/app.js`, tests ciblés
+  Python/JS, capture Playwright de la note `simpleRepairFiche` et contrôle du
+  texte/style calculés du badge Keycloak « État inconnu » (panneau masqué,
+  donc pas de capture de ce badge).
+- Non vérifié : aucun essai réel sur `servlefchr` dans cette vague (lecture
+  seule locale, aucun conteneur redémarré). Les tests qui invoquent `bash` sous
+  Windows (WSL) échouent pour une raison d'environnement déjà connue ; la CI
+  Linux reste la validation de référence. Le parcours complet de réparation
+  réelle sur serveur n'a pas été rejoué.

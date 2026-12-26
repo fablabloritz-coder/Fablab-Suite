@@ -1986,6 +1986,16 @@ class RenduRepairJsTest(unittest.TestCase):
             )
         cls.mesures = json.loads(proc.stdout)["scenarios"]
 
+    def test_fiche_regeneree_est_affichee_meme_sans_probleme(self):
+        mesure = self.mesures["fiche"]
+        self.assertTrue(mesure["visible"])
+        self.assertTrue(mesure["ficheVisible"])
+        self.assertIn("régénérée", mesure["fiche"])
+        self.assertEqual(mesure["badge"], "Tout va bien.")
+        vide = self.mesures["ficheVide"]
+        self.assertFalse(vide["visible"])
+        self.assertFalse(vide["ficheVisible"])
+
     def test_un_probleme_repare_tout_seul_est_dit(self):
         mesure = self.mesures["repare"]
         self.assertTrue(mesure["visible"])

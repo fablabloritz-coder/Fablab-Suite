@@ -445,6 +445,7 @@ class CoherenceEtRefusTest(unittest.TestCase):
         backend._require_connection = lambda: None
         backend._registration_host_for_server = lambda: HOTE
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": False,
             "beta_containers": 0,
@@ -495,6 +496,7 @@ class CoherenceEtRefusTest(unittest.TestCase):
         backend._require_connection = lambda: None
         backend._registration_host_for_server = lambda: ""
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": False,
             "beta_containers": 0,
@@ -512,6 +514,7 @@ class CoherenceEtRefusTest(unittest.TestCase):
         backend._require_connection = lambda: None
         backend._registration_host_for_server = lambda: HOTE
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": False,
             "beta_containers": 0,
@@ -534,6 +537,7 @@ class CoherenceEtRefusTest(unittest.TestCase):
         backend._is_local_mode = lambda: False
         backend._require_connection = lambda: None
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": True,
             "beta_containers": 0,

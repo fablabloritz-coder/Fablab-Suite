@@ -543,7 +543,7 @@ socket_docker_depuis_contexte() {
 }
 
 resoudre_socket_docker_audit() {
-  local processus="${1:-}" fichier="${2:-}" hote="" source="" candidat="" chemin=""
+  local processus="${1:-}" fichier="${2:-}" hote="" source="" candidat="" chemin="" fiche_hote=""
   AUDIT_DOCKER_HOST=""
   AUDIT_DOCKER_SOURCE=""
 
@@ -561,6 +561,15 @@ resoudre_socket_docker_audit() {
   if [[ -z "$hote" && -n "$fichier" ]] && ! socket_docker_est_defaut "$fichier"; then
     hote="$(normaliser_socket_docker "$fichier")"
     source="fichier ${ENV_FILE}"
+  fi
+
+  # La fiche d'etat donne le moteur de l'installation avant tout socket devine.
+  if [[ -z "$hote" ]]; then
+    fiche_hote="$(fiche_moteur_docker)"
+    if [[ -n "$fiche_hote" ]]; then
+      hote="$(normaliser_socket_docker "$fiche_hote")"
+      source="fiche d'etat"
+    fi
   fi
 
   if [[ -z "$hote" ]]; then
@@ -614,13 +623,26 @@ afficher_reparation_docker() {
 
 run_audit() {
 
+  # Valeurs par defaut d'une installation neuve (jetons issus du registre
+  # fabsuite_modes) ; la fiche d'etat et le fichier d'environnement les
+  # remplacent des qu'ils existent.
   local audit_@@APP_ID_FABHOME@@_port=@@APP_PORT_FABHOME@@
   local audit_@@APP_ID_FABTRACK@@_port=@@APP_PORT_FABTRACK@@
   local audit_@@APP_ID_PRETGO@@_port=@@APP_PORT_PRETGO@@
   local audit_@@APP_ID_FABBOARD@@_port=@@APP_PORT_FABBOARD@@
   local audit_@@APP_ID_FABINVENTORY@@_port=@@APP_PORT_FABINVENTORY@@
+  local audit_@@APP_ID_FABHOME@@_health=""
+  local audit_@@APP_ID_FABTRACK@@_health=""
+  local audit_@@APP_ID_PRETGO@@_health=""
+  local audit_@@APP_ID_FABBOARD@@_health=""
+  local audit_@@APP_ID_FABINVENTORY@@_health=""
+  local audit_@@APP_ID_FABHOME@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABHOME@@_port}"
   local audit_@@APP_ID_FABTRACK@@_url=""
-  local audit_@@APP_ID_FABTRACK@@_url_host=""
+  local audit_@@APP_ID_FABTRACK@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABTRACK@@_port}"
+  local audit_@@APP_ID_PRETGO@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_PRETGO@@_port}"
+  local audit_@@APP_ID_FABBOARD@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABBOARD@@_port}"
+  local audit_@@APP_ID_FABINVENTORY@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABINVENTORY@@_port}"
+  local audit_@@APP_ID_FABBOARD@@_container="@@APP_ID_FABBOARD@@"
   local audit_docker_ok=0
   local audit_docker_host_processus="${DOCKER_HOST:-}"
   local audit_docker_host_fichier=""
@@ -644,14 +666,64 @@ run_audit() {
     fi
   fi
 
+  # La fiche d'etat est la source de l'installation reelle : ports, adresses
+  # de sonde et nom du conteneur. Sans fiche, les valeurs ci-dessus restent.
+  local _audit_fiche_valeur
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABHOME@@ port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_@@APP_ID_FABHOME@@_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABTRACK@@ port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_@@APP_ID_FABTRACK@@_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_PRETGO@@ port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_@@APP_ID_PRETGO@@_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABBOARD@@ port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_@@APP_ID_FABBOARD@@_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABINVENTORY@@ port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_@@APP_ID_FABINVENTORY@@_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABHOME@@ health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_FABHOME@@_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABTRACK@@ health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_FABTRACK@@_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_PRETGO@@ health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_PRETGO@@_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABBOARD@@ health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_FABBOARD@@_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABINVENTORY@@ health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_FABINVENTORY@@_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABBOARD@@ container)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_@@APP_ID_FABBOARD@@_container="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABHOME@@ local_url)"
+  audit_@@APP_ID_FABHOME@@_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_@@APP_ID_FABHOME@@_url_host" ]] || audit_@@APP_ID_FABHOME@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABHOME@@_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABTRACK@@ local_url)"
+  audit_@@APP_ID_FABTRACK@@_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_@@APP_ID_FABTRACK@@_url_host" ]] || audit_@@APP_ID_FABTRACK@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABTRACK@@_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_PRETGO@@ local_url)"
+  audit_@@APP_ID_PRETGO@@_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_@@APP_ID_PRETGO@@_url_host" ]] || audit_@@APP_ID_PRETGO@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_PRETGO@@_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABBOARD@@ local_url)"
+  audit_@@APP_ID_FABBOARD@@_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_@@APP_ID_FABBOARD@@_url_host" ]] || audit_@@APP_ID_FABBOARD@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABBOARD@@_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app @@APP_ID_FABINVENTORY@@ local_url)"
+  audit_@@APP_ID_FABINVENTORY@@_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_@@APP_ID_FABINVENTORY@@_url_host" ]] || audit_@@APP_ID_FABINVENTORY@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABINVENTORY@@_port}"
+
   local audit_host
   audit_host="$(hostname)"
   if [[ -z "$audit_@@APP_ID_FABTRACK@@_url" ]]; then
     audit_@@APP_ID_FABTRACK@@_url="http://${audit_host}:${audit_@@APP_ID_FABTRACK@@_port}"
   fi
   # IMPORTANT: depuis l'hôte, @@HOST_DOCKER_INTERNAL@@ n'est pas garanti.
-  # Pour les tests host->service, utiliser @@LOOPBACK@@:port pour éviter les faux KO.
-  audit_@@APP_ID_FABTRACK@@_url_host="http://@@LOOPBACK@@:${audit_@@APP_ID_FABTRACK@@_port}"
+  # Pour les tests host->service, @@LOOPBACK@@:port (ou l'URL de la fiche) sert de base.
+
+  _check_host_health_url() {
+    local label="$1"
+    local url="$2"
+    if curl -fsS --max-time 4 "$url" >/dev/null 2>&1; then
+      echo "[OK] Host -> ${label} health"
+    else
+      echo "[KO] Host -> ${label} health"
+    fi
+  }
 
   _check_host_health() {
     local label="$1"
@@ -713,13 +785,14 @@ run_audit() {
 
   echo
   echo "===== FabSuite ports ====="
+  local _audit_ports_motif=":(${audit_@@APP_ID_FABHOME@@_port}|${audit_@@APP_ID_FABTRACK@@_port}|${audit_@@APP_ID_PRETGO@@_port}|${audit_@@APP_ID_FABBOARD@@_port}|${audit_@@APP_ID_FABINVENTORY@@_port})"
   if command -v ss >/dev/null 2>&1; then
     # Use sudo for full process info (non-root can't see other users' PIDs).
-    run_privileged ss -ltnp 2>/dev/null | grep -E ':@@APP_PORT_FABHOME@@|:@@APP_PORT_FABTRACK@@|:@@APP_PORT_PRETGO@@|:@@APP_PORT_FABBOARD@@|:@@APP_PORT_FABINVENTORY@@' || \
-    ss -ltn 2>/dev/null | grep -E ':@@APP_PORT_FABHOME@@|:@@APP_PORT_FABTRACK@@|:@@APP_PORT_PRETGO@@|:@@APP_PORT_FABBOARD@@|:@@APP_PORT_FABINVENTORY@@' || true
+    run_privileged ss -ltnp 2>/dev/null | grep -E "$_audit_ports_motif" || \
+    ss -ltn 2>/dev/null | grep -E "$_audit_ports_motif" || true
   elif command -v netstat >/dev/null 2>&1; then
-    run_privileged netstat -lntp 2>/dev/null | grep -E ':@@APP_PORT_FABHOME@@|:@@APP_PORT_FABTRACK@@|:@@APP_PORT_PRETGO@@|:@@APP_PORT_FABBOARD@@|:@@APP_PORT_FABINVENTORY@@' || \
-    netstat -lnt 2>/dev/null | grep -E ':@@APP_PORT_FABHOME@@|:@@APP_PORT_FABTRACK@@|:@@APP_PORT_PRETGO@@|:@@APP_PORT_FABBOARD@@|:@@APP_PORT_FABINVENTORY@@' || true
+    run_privileged netstat -lntp 2>/dev/null | grep -E "$_audit_ports_motif" || \
+    netstat -lnt 2>/dev/null | grep -E "$_audit_ports_motif" || true
   else
     echo "Neither ss nor netstat is available"
   fi
@@ -727,11 +800,31 @@ run_audit() {
   echo
   echo "===== Inter-app connectivity (host) ====="
   if command -v curl >/dev/null 2>&1; then
-    _check_host_health "@@APP_DIR_FABHOME@@" "http://@@LOOPBACK@@:${audit_@@APP_ID_FABHOME@@_port}"
-    _check_host_health "@@APP_DIR_FABTRACK@@" "${audit_@@APP_ID_FABTRACK@@_url_host%/}"
-    _check_host_health "@@APP_DIR_PRETGO@@" "http://@@LOOPBACK@@:${audit_@@APP_ID_PRETGO@@_port}"
-    _check_host_health "@@APP_DIR_FABBOARD@@" "http://@@LOOPBACK@@:${audit_@@APP_ID_FABBOARD@@_port}"
-    _check_host_health "@@APP_DIR_FABINVENTORY@@" "http://@@LOOPBACK@@:${audit_@@APP_ID_FABINVENTORY@@_port}" "@@APP_PROBE_PATH_FABINVENTORY@@"
+    if [[ -n "$audit_@@APP_ID_FABHOME@@_health" ]]; then
+      _check_host_health_url "@@APP_DIR_FABHOME@@" "$audit_@@APP_ID_FABHOME@@_health"
+    else
+      _check_host_health "@@APP_DIR_FABHOME@@" "$audit_@@APP_ID_FABHOME@@_url_host"
+    fi
+    if [[ -n "$audit_@@APP_ID_FABTRACK@@_health" ]]; then
+      _check_host_health_url "@@APP_DIR_FABTRACK@@" "$audit_@@APP_ID_FABTRACK@@_health"
+    else
+      _check_host_health "@@APP_DIR_FABTRACK@@" "$audit_@@APP_ID_FABTRACK@@_url_host"
+    fi
+    if [[ -n "$audit_@@APP_ID_PRETGO@@_health" ]]; then
+      _check_host_health_url "@@APP_DIR_PRETGO@@" "$audit_@@APP_ID_PRETGO@@_health"
+    else
+      _check_host_health "@@APP_DIR_PRETGO@@" "$audit_@@APP_ID_PRETGO@@_url_host"
+    fi
+    if [[ -n "$audit_@@APP_ID_FABBOARD@@_health" ]]; then
+      _check_host_health_url "@@APP_DIR_FABBOARD@@" "$audit_@@APP_ID_FABBOARD@@_health"
+    else
+      _check_host_health "@@APP_DIR_FABBOARD@@" "$audit_@@APP_ID_FABBOARD@@_url_host"
+    fi
+    if [[ -n "$audit_@@APP_ID_FABINVENTORY@@_health" ]]; then
+      _check_host_health_url "@@APP_DIR_FABINVENTORY@@" "$audit_@@APP_ID_FABINVENTORY@@_health"
+    else
+      _check_host_health "@@APP_DIR_FABINVENTORY@@" "$audit_@@APP_ID_FABINVENTORY@@_url_host" "@@APP_PROBE_PATH_FABINVENTORY@@"
+    fi
 
     if curl -fsS --max-time 4 "${audit_@@APP_ID_FABTRACK@@_url_host%/}/missions/api/list" >/dev/null 2>&1; then
       echo "[OK] Host -> @@APP_DIR_FABTRACK@@ missions (${audit_@@APP_ID_FABTRACK@@_url_host%/}/missions/api/list)"
@@ -746,7 +839,7 @@ run_audit() {
   echo "===== @@APP_DIR_FABBOARD@@ sync diagnostics ====="
   if command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     local _worker_url _worker_tmp _worker_http _worker_time _worker_json
-    _worker_url="http://@@LOOPBACK@@:${audit_@@APP_ID_FABBOARD@@_port}/api/worker/status"
+    _worker_url="${audit_@@APP_ID_FABBOARD@@_url_host%/}/api/worker/status"
     _worker_tmp="$(mktemp)"
     read -r _worker_http _worker_time <<< "$(curl -sS --max-time 12 -o "$_worker_tmp" -w '%{http_code} %{time_total}' "$_worker_url" 2>/dev/null || echo '000 0')"
 
@@ -810,8 +903,8 @@ PY
         echo "[INFO] Réponse: $(head -c 220 "$_worker_tmp" | tr '\n' ' ')"
       fi
 
-      if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' @@APP_ID_FABBOARD@@ 2>/dev/null | grep -q true; then
-        if docker exec -i @@APP_ID_FABBOARD@@ python - <<'PY'
+      if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' "$audit_@@APP_ID_FABBOARD@@_container" 2>/dev/null | grep -q true; then
+        if docker exec -i "$audit_@@APP_ID_FABBOARD@@_container" python - <<'PY'
 import urllib.request
 import sys
 
@@ -830,7 +923,7 @@ PY
           echo "[HINT] Si cet endpoint reste lent/KO: déployer la dernière version @@APP_DIR_FABBOARD@@ (fix worker lifecycle + cache expiré)."
         fi
 
-        if docker exec -i @@APP_ID_FABBOARD@@ python - <<'PY'
+        if docker exec -i "$audit_@@APP_ID_FABBOARD@@_container" python - <<'PY'
 from pathlib import Path
 import sys
 
@@ -861,8 +954,8 @@ PY
 
   echo
   echo "===== Inter-app connectivity (@@APP_DIR_FABBOARD@@ container -> @@APP_DIR_FABTRACK@@) ====="
-  if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' @@APP_ID_FABBOARD@@ 2>/dev/null | grep -q true; then
-    if ! docker exec -i @@APP_ID_FABBOARD@@ python - <<'PY'
+  if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' "$audit_@@APP_ID_FABBOARD@@_container" 2>/dev/null | grep -q true; then
+    if ! docker exec -i "$audit_@@APP_ID_FABBOARD@@_container" python - <<'PY'
 import os
 import sys
 import urllib.request
@@ -939,7 +1032,18 @@ run_cleanup_safe() {
 
   require_docker_compose
 
-  local containers=(@@APP_ID_FABHOME@@ @@APP_ID_FABTRACK@@ @@APP_ID_PRETGO@@ @@APP_ID_FABBOARD@@ @@APP_ID_FABINVENTORY@@)
+  local c_@@APP_ID_FABHOME@@ c_@@APP_ID_FABTRACK@@ c_@@APP_ID_PRETGO@@ c_@@APP_ID_FABBOARD@@ c_@@APP_ID_FABINVENTORY@@
+  c_@@APP_ID_FABHOME@@="$(fiche_valeur_app @@APP_ID_FABHOME@@ container)"
+  c_@@APP_ID_FABHOME@@="${c_@@APP_ID_FABHOME@@:-@@APP_ID_FABHOME@@}"
+  c_@@APP_ID_FABTRACK@@="$(fiche_valeur_app @@APP_ID_FABTRACK@@ container)"
+  c_@@APP_ID_FABTRACK@@="${c_@@APP_ID_FABTRACK@@:-@@APP_ID_FABTRACK@@}"
+  c_@@APP_ID_PRETGO@@="$(fiche_valeur_app @@APP_ID_PRETGO@@ container)"
+  c_@@APP_ID_PRETGO@@="${c_@@APP_ID_PRETGO@@:-@@APP_ID_PRETGO@@}"
+  c_@@APP_ID_FABBOARD@@="$(fiche_valeur_app @@APP_ID_FABBOARD@@ container)"
+  c_@@APP_ID_FABBOARD@@="${c_@@APP_ID_FABBOARD@@:-@@APP_ID_FABBOARD@@}"
+  c_@@APP_ID_FABINVENTORY@@="$(fiche_valeur_app @@APP_ID_FABINVENTORY@@ container)"
+  c_@@APP_ID_FABINVENTORY@@="${c_@@APP_ID_FABINVENTORY@@:-@@APP_ID_FABINVENTORY@@}"
+  local containers=("$c_@@APP_ID_FABHOME@@" "$c_@@APP_ID_FABTRACK@@" "$c_@@APP_ID_PRETGO@@" "$c_@@APP_ID_FABBOARD@@" "$c_@@APP_ID_FABINVENTORY@@")
   local removed=0
   local c
 
@@ -4449,8 +4553,18 @@ regenerer_fiche_etat() {
     echo "[fiche] ATTENTION: python3 absent, fiche d'etat non ecrite."
     return 0
   fi
+  local hote_docker=""
+  hote_docker="$(valeur_env_fichier DOCKER_HOST 2>/dev/null || true)"
+  if [[ -z "$hote_docker" ]]; then
+    hote_docker="$(fiche_moteur_docker)"
+  fi
+  local args_docker=()
+  if [[ -n "$hote_docker" ]]; then
+    args_docker=(--docker-host "$hote_docker")
+  fi
   if python3 "$script" regenerer --env-file "$ENV_FILE" --channel "$canal" \
-    --install-dir "${INSTALL_DIR:-}" --marqueur "$marqueur" --fiche "$fiche" >/dev/null; then
+    --install-dir "${INSTALL_DIR:-}" --marqueur "$marqueur" --fiche "$fiche" \
+    "${args_docker[@]}" >/dev/null; then
     echo "[fiche] Fiche d'etat de l'installation ecrite: $fiche"
   else
     echo "[fiche] ATTENTION: fiche d'etat non ecrite."
@@ -4473,6 +4587,25 @@ try:
     valeur = (fiche.get('apps') or {}).get(sys.argv[2], {}).get(sys.argv[3], '')
     if valeur is not None:
         print(valeur)
+except Exception:
+    pass
+PY
+}
+
+fiche_moteur_docker() {
+  local fiche="${FABSUITE_FICHE_FILE:-${HOME}/fabsuite-install-state.json}"
+  [[ -f "$fiche" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 - "$fiche" <<'PY'
+try:
+    import json
+    import sys
+
+    with open(sys.argv[1], encoding='utf-8', errors='replace') as flux:
+        fiche = json.load(flux)
+    valeur = fiche.get('docker_host') or ''
+    if isinstance(valeur, str):
+        print(valeur.strip())
 except Exception:
     pass
 PY

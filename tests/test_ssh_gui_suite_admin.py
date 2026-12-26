@@ -183,6 +183,7 @@ class SuiteAdminBackendTest(unittest.TestCase):
             "2026-12-22-compte-secours-v51",
         )
         self.backend.beta_status = lambda: {
+            "active_channel": "stable",
             "beta_containers": 0,
             "error": "",
             "beta_dir": "",
@@ -332,6 +333,7 @@ class SuiteAdminBackendTest(unittest.TestCase):
 
     def test_le_canal_beta_utilise_le_helper_beta_et_pas_le_stable(self):
         self.backend.beta_status = lambda: {
+            "active_channel": "beta",
             "beta_containers": 2,
             "error": "",
             "beta_dir": "/home/fablab/fablab-suite-beta",
@@ -352,22 +354,22 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertNotIn("fabsuite-ubuntu.sh", commande)
         self.assertEqual(kwargs["stdin_data"], MOT_DE_PASSE + "\n")
 
-    def test_le_canal_actif_est_beta_si_des_conteneurs_beta_tournent(self):
+    def test_canal_actif_inconnu_refuse_sans_deviner_les_conteneurs(self):
         self.backend.beta_status = lambda: {
             "beta_containers": 2,
             "error": "",
         }
         canal, _etat, erreur = self.backend._suite_admin_channel_info()
-        self.assertEqual(canal, "beta")
-        self.assertEqual(erreur, "")
+        self.assertEqual(canal, "")
+        self.assertIn("canal actif", erreur.lower())
 
         self.backend.beta_status = lambda: {
             "beta_containers": 0,
             "error": "",
         }
         canal, _etat, erreur = self.backend._suite_admin_channel_info()
-        self.assertEqual(canal, "stable")
-        self.assertEqual(erreur, "")
+        self.assertEqual(canal, "")
+        self.assertIn("canal actif", erreur.lower())
 
     def test_canal_affiche_suit_le_marqueur_pas_les_conteneurs_beta(self):
         etat = {
@@ -434,6 +436,7 @@ class SuiteAdminBackendTest(unittest.TestCase):
 
     def test_etat_lit_le_canal_beta(self):
         self.backend.beta_status = lambda: {
+            "active_channel": "beta",
             "beta_containers": 1,
             "error": "",
             "beta_dir": "/home/fablab/fablab-suite-beta",

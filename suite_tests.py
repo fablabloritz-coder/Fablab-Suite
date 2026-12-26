@@ -26,6 +26,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
+import fabsuite_modes as modes
+
 WORKSPACE = os.path.dirname(os.path.abspath(__file__))
 # Par défaut : l'interpréteur qui lance la campagne (celui où les dépendances
 # des applications sont installées). Surchargeable avec --venv-python.
@@ -38,7 +40,7 @@ APPS = {
     'fabtrack': {
         'name': 'Fabtrack',
         'dir': os.path.join(WORKSPACE, 'Fabtrack'),
-        'port': 5555,
+        'port': next(a['port'] for a in modes.APPS if a['id'] == 'fabtrack'),
         'unit_tests_dir': 'tests',
         'contract_tests': 'tests/contract_fabsuite.py',
         'pages': ['/', '/historique', '/statistiques', '/etat-machines',
@@ -58,7 +60,7 @@ APPS = {
     'pretgo': {
         'name': 'PretGo',
         'dir': os.path.join(WORKSPACE, 'PretGo'),
-        'port': 5000,
+        'port': next(a['port'] for a in modes.APPS if a['id'] == 'pretgo'),
         'unit_tests_dir': 'tests',
         'contract_tests': 'tests/contract_fabsuite.py',
         'pages': ['/', '/nouveau-pret', '/historique', '/admin/login', '/reservations'],
@@ -71,7 +73,7 @@ APPS = {
     'fabboard': {
         'name': 'FabBoard',
         'dir': os.path.join(WORKSPACE, 'FabBoard'),
-        'port': 5580,
+        'port': next(a['port'] for a in modes.APPS if a['id'] == 'fabboard'),
         'unit_tests_dir': 'tests',
         'contract_tests': 'tests/test_contract_fabsuite.py',
         'pages': ['/'],
@@ -81,7 +83,7 @@ APPS = {
     'fabhome': {
         'name': 'FabHome',
         'dir': os.path.join(WORKSPACE, 'FabHome'),
-        'port': 3001,
+        'port': next(a['port'] for a in modes.APPS if a['id'] == 'fabhome'),
         'unit_tests_dir': 'tests',
         'contract_tests': 'tests/contract_fabsuite.py',
         'pages': ['/'],
@@ -91,7 +93,7 @@ APPS = {
     'fabinventory': {
         'name': 'FabInventory',
         'dir': os.path.join(WORKSPACE, 'FabInventory', 'FabInventory'),
-        'port': 5590,
+        'port': next(a['port'] for a in modes.APPS if a['id'] == 'fabinventory'),
         'unit_tests_dir': 'tests',
         # FabInventory fige sa base à l'import de app.py : son runner lance
         # chaque module dans un processus séparé (même choix que la CI).

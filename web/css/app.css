@@ -2816,6 +2816,16 @@ html.mode-avance .app-shell { display: flex; }
   font-size: 0.8rem;
   line-height: 1.4;
 }
+.simple-repair-fiche {
+  margin-top: 9px;
+  padding: 7px 9px;
+  background: #f5f8fb;
+  border: 1px solid #d7e2ec;
+  border-radius: 6px;
+  color: #31546f;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
 .simple-repair-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3167,6 +3177,7 @@ html.mode-avance .app-shell { display: flex; }
 .keycloak-state--demarrage { background: #fff4d6; color: #7a5600; border-color: #f0d48a; }
 .keycloak-state--pret { background: #e3f4ea; color: #1e6b3a; border-color: #b9dfc8; }
 .keycloak-state--erreur { background: #fbe4e1; color: #a02c20; border-color: #efc0b9; }
+.keycloak-state--inconnu { background: #eceff1; color: #455a64; border-color: #cfd8dc; }
 .keycloak-actions {
   display: flex;
   flex-wrap: wrap;

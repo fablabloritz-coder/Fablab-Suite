@@ -105,9 +105,31 @@ def executer_commande(commande: list[str]) -> tuple[int, str]:
     return resultat.returncode, sortie
 
 
+def _moteur_depuis_fiche() -> str:
+    """Moteur Docker ecrit dans la fiche d'etat de l'installation, s'il existe."""
+    chemin = os.environ.get("FABSUITE_FICHE_FILE") or os.path.expanduser(
+        "~/fabsuite-install-state.json"
+    )
+    if not os.path.isfile(chemin):
+        return ""
+    try:
+        import fabsuite_fiche
+
+        fiche, _erreur = fabsuite_fiche.lire_fiche(chemin)
+    except Exception:
+        return ""
+    if not isinstance(fiche, dict):
+        return ""
+    return str(fiche.get("docker_host") or "").strip()
+
+
 def _environnement_docker() -> dict[str, str]:
-    """Meme socket que le helper : snap Docker sur Ubuntu."""
+    """Moteur de l'installation : DOCKER_HOST, fiche d'etat, puis socket snap."""
     env = dict(os.environ)
+    if not env.get("DOCKER_HOST"):
+        moteur = _moteur_depuis_fiche()
+        if moteur:
+            env["DOCKER_HOST"] = moteur
     socket_snap = "/run/snap.docker/docker.sock"
     if not env.get("DOCKER_HOST") and os.path.exists(socket_snap):
         env["DOCKER_HOST"] = "unix://" + socket_snap
