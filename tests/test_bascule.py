@@ -7,10 +7,12 @@ synthétiques : aucune connexion SSH, aucun conteneur, aucune donnée réelle.
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -62,6 +64,102 @@ def _creer_base(chemin, lignes, schema, app):
         conn.close()
 
 
+def _executeur_conteneur_local(plan):
+    """Execute le script de copie du conteneur sur les chemins du test.
+
+    Traduit chaque chemin monte (/bascule/src/..., /bascule/dst/..., /bascule/rb)
+    vers son dossier hote, puis lance le vrai script `_SCRIPT_COPIE_CONTENEUR`.
+    """
+    montages = sorted(
+        ((m["conteneur"], m["hote"]) for m in plan["montages"]),
+        key=lambda paire: len(paire[0]),
+        reverse=True,
+    )
+
+    def traduire(chemin):
+        for conteneur, hote in montages:
+            if chemin == conteneur:
+                return hote
+            if chemin.startswith(conteneur.rstrip("/") + "/"):
+                relatif = chemin[len(conteneur.rstrip("/")) + 1 :]
+                return os.path.join(hote, relatif)
+        raise AssertionError(f"chemin non monte : {chemin}")
+
+    actions = []
+    for action in plan["actions"]:
+        copie = dict(action)
+        for cle in ("src", "dst", "path"):
+            if cle in copie:
+                copie[cle] = traduire(copie[cle])
+        actions.append(copie)
+    resultat = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            bascule._SCRIPT_COPIE_CONTENEUR,
+            json.dumps({"actions": actions}),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if resultat.returncode != 0:
+        raise RuntimeError(resultat.stderr.strip() or resultat.stdout.strip())
+
+
+class ChoixDemonBasculeTest(unittest.TestCase):
+    """La bascule vise d'abord le demon qui heberge Keycloak."""
+
+    def _choisir(self, sorties, env=None, config=None):
+        config = config or {"env_source": {}, "env_cible": {}}
+        with mock.patch.object(
+            bascule.modes, "SOCKETS_DOCKER", ("unix:///snap.sock", "unix:///apt.sock")
+        ), mock.patch.object(
+            bascule.os.path, "exists", return_value=True
+        ), mock.patch.object(
+            bascule,
+            "_executer_docker",
+            side_effect=lambda _args, hote, timeout=20: sorties.get(hote),
+        ), mock.patch.dict(os.environ, env or {}, clear=True):
+            return bascule._hote_docker(config)
+
+    def test_demon_de_keycloak_prefere_a_un_demon_qui_montre_la_suite(self):
+        suite = "\n".join(bascule.APPS) + "\n"
+        hote = self._choisir(
+            {
+                "unix:///snap.sock": "fabsuite-keycloak\n",
+                "unix:///apt.sock": suite,
+            }
+        )
+        self.assertEqual(hote, "unix:///snap.sock")
+
+    def test_sans_keycloak_le_demon_de_la_suite_est_retenu(self):
+        suite = "\n".join(bascule.APPS) + "\n"
+        hote = self._choisir(
+            {"unix:///snap.sock": "", "unix:///apt.sock": suite}
+        )
+        self.assertEqual(hote, "unix:///apt.sock")
+
+    def test_aucun_conteneur_visible_utilise_le_docker_host_du_fichier_env(self):
+        config = {
+            "env_source": {"DOCKER_HOST": "unix:///fichier.sock"},
+            "env_cible": {},
+        }
+        hote = self._choisir(
+            {"unix:///snap.sock": "", "unix:///apt.sock": ""}, config=config
+        )
+        self.assertEqual(hote, "unix:///fichier.sock")
+
+    def test_fabsuite_docker_host_de_l_operateur_est_prioritaire(self):
+        hote = self._choisir(
+            {
+                "unix:///snap.sock": "fabsuite-keycloak\n",
+                "unix:///apt.sock": "",
+            },
+            env={"FABSUITE_DOCKER_HOST": "unix:///force.sock"},
+        )
+        self.assertEqual(hote, "unix:///force.sock")
+
+
 class BasculeBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -91,6 +189,11 @@ class BasculeBase(unittest.TestCase):
             "scripts_dir": self.scripts,
             "marqueur": str(self.root / "fabsuite-active-channel"),
             "racine_etat": str(self.root / ".fabsuite-bascule"),
+            # Les tests unitaires n'ont pas de Docker : les deux versions sont
+            # considerees en marche, et la copie hote sans metadonnees sert de
+            # repli. Les tests dedies remplacent ces deux fonctions.
+            "etat_conteneurs": lambda _config, _canal: True,
+            "executeur_copie": None,
         }
 
     def tearDown(self):
@@ -181,6 +284,158 @@ class CopieTest(BasculeBase):
         finally:
             conn.close()
         self.assertEqual(urls, ["http://127.0.0.1:3101", "http://127.0.0.1:5690"])
+
+    def test_copie_hote_sans_copystat_et_ecrase_un_fichier_en_lecture_seule(self):
+        source = Path(self.stable, "FabHome/data/notes.txt")
+        source.write_text("nouveau", encoding="utf-8")
+        cible = Path(self.beta, "FabHome/data/notes.txt")
+        cible.write_text("ancien", encoding="utf-8")
+        if os.name == "posix":
+            # Sous Windows un fichier en lecture seule ne se supprime pas ;
+            # le cas reel (serveur Ubuntu) est un fichier 0600 de l'app.
+            os.chmod(cible, 0o444)
+        rollback = str(self.root / "rollback")
+        # Cas reel : copystat echouait sur les fichiers de l'utilisateur app.
+        with mock.patch.object(
+            bascule.shutil, "copystat", side_effect=OSError("Operation not permitted")
+        ):
+            bascule.copier_donnees(self.config, rollback)
+        self.assertEqual(cible.read_text(encoding="utf-8"), "nouveau")
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 3})
+        if os.name == "posix":
+            self.assertEqual(cible.stat().st_mode & 0o777, 0o644)
+
+    def test_source_intacte_et_wal_inclus_dans_la_copie(self):
+        dossier = Path(self.stable, "FabHome/data")
+        db = dossier / "fabhome.db"
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('wal')")
+            conn.commit()
+        finally:
+            conn.close()
+        avant = sorted(os.listdir(dossier))
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        # La source n'est jamais ouverte : aucun compagnon -wal/-shm cree.
+        self.assertEqual(sorted(os.listdir(dossier)), avant)
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 4})
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 4})
+
+    def test_copie_par_conteneur_montages_et_script(self):
+        source_uploads = Path(self.stable, "Fabtrack/docker-data/uploads")
+        source_uploads.mkdir(parents=True, exist_ok=True)
+        (source_uploads / "photo.png").write_bytes(b"beta")
+        cible_uploads = Path(self.beta, "Fabtrack/docker-data/uploads")
+        cible_uploads.mkdir(parents=True, exist_ok=True)
+        (cible_uploads / "ancienne.png").write_bytes(b"stable")
+        plans = []
+
+        def executeur(plan):
+            plans.append(plan)
+            _executeur_conteneur_local(plan)
+
+        self.config["executeur_copie"] = executeur
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        self.assertEqual(len(plans), 1)
+        plan = plans[0]
+        sources = [
+            m for m in plan["montages"] if m["conteneur"].startswith("/bascule/src/")
+        ]
+        self.assertTrue(sources)
+        self.assertTrue(all(m["mode"] == "ro" for m in sources))
+        rb = next(m for m in plan["montages"] if m["conteneur"] == "/bascule/rb")
+        self.assertEqual(rb["mode"], "rw")
+        parents = [
+            m for m in plan["montages"] if m["conteneur"].startswith("/bascule/dst/")
+        ]
+        self.assertTrue(parents)
+        self.assertTrue(all(m["mode"] == "rw" for m in parents))
+        operations = [action["op"] for action in plan["actions"]]
+        self.assertEqual(operations.count("copier_donnees"), len(sources))
+        self.assertIn("copier_arbre", operations)
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 3})
+        self.assertEqual((cible_uploads / "photo.png").read_bytes(), b"beta")
+        self.assertEqual((cible_uploads / "ancienne.png").read_bytes(), b"stable")
+        self.assertEqual((source_uploads / "photo.png").read_bytes(), b"beta")
+        ancienne = os.path.join(rollback, "FABHOME_DATA_PATH", "fabhome.db")
+        self.assertEqual(bascule.compteurs_tables(ancienne), {"fiches": 1})
+
+    def test_restauration_par_conteneur(self):
+        plans = []
+
+        def executeur(plan):
+            plans.append(plan)
+            _executeur_conteneur_local(plan)
+
+        self.config["executeur_copie"] = executeur
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        db = Path(self.beta, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("INSERT INTO fiches (nom) VALUES ('apres-copie')")
+            conn.commit()
+        finally:
+            conn.close()
+        bascule.restaurer_cible(self.config, rollback)
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertEqual(len(plans), 2)
+        plan = plans[1]
+        operations = [action["op"] for action in plan["actions"]]
+        self.assertIn("copier_arbre", operations)
+        rb = next(m for m in plan["montages"] if m["conteneur"] == "/bascule/rb")
+        self.assertEqual(rb["mode"], "ro")
+
+    def test_executeur_docker_construit_le_montage_et_l_image(self):
+        config = {k: v for k, v in self.config.items() if k != "executeur_copie"}
+        with mock.patch.object(
+            bascule, "_hote_docker", return_value="unix:///snap.sock"
+        ), mock.patch.object(
+            bascule,
+            "_executer_docker",
+            return_value="postgres:16-alpine\nfabhome-fabhome:latest\n",
+        ):
+            executeur = bascule._executeur_docker(config)
+            self.assertTrue(callable(executeur))
+            with mock.patch.object(bascule.subprocess, "run") as run:
+                run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+                executeur(
+                    {
+                        "actions": [
+                            {"op": "supprimer", "path": "/bascule/dst/0/data"}
+                        ],
+                        "montages": [
+                            {
+                                "hote": "/data/src",
+                                "conteneur": "/bascule/src/0",
+                                "mode": "ro",
+                            },
+                            {
+                                "hote": "/data/dst",
+                                "conteneur": "/bascule/dst/0",
+                                "mode": "rw",
+                            },
+                        ],
+                    }
+                )
+        commande = run.call_args.args[0]
+        self.assertEqual(commande[:3], ["docker", "run", "--rm"])
+        self.assertIn("0:0", commande)
+        self.assertIn("/data/src:/bascule/src/0:ro", commande)
+        self.assertIn("/data/dst:/bascule/dst/0", commande)
+        self.assertEqual(commande[-3], "fabhome-fabhome:latest")
+        self.assertEqual(run.call_args.kwargs["input"], bascule._SCRIPT_COPIE_CONTENEUR)
+
+    def test_sans_image_de_la_suite_pas_de_copie_conteneur(self):
+        with mock.patch.object(bascule, "_hote_docker", return_value=""), \
+                mock.patch.object(
+                    bascule, "_executer_docker", return_value="postgres:16-alpine\n"
+                ):
+            executeur = bascule._executeur_docker(self.config)
+        self.assertIsNone(executeur)
 
 
 class BasculerTest(BasculeBase):
@@ -364,6 +619,190 @@ class BasculerTest(BasculeBase):
         self.assertFalse(resultat["ok"])
         self.assertEqual(resultat["etape"], "sauvegarde")
         self.assertFalse(any("stop" in " ".join(c) for c in journal))
+
+    def _config_beta_vers_stable(self):
+        return dict(
+            self.config,
+            source="beta",
+            cible="stable",
+            dossier_source=self.beta,
+            dossier_cible=self.stable,
+            env_source={"FABSUITE_EXPOSITION": "local"},
+            env_cible={"FABSUITE_EXPOSITION": "local"},
+            env_source_path=self.env_beta,
+            env_cible_path=self.env_stable,
+        )
+
+    def test_stable_arretee_demarree_pour_sauvegarde_puis_bascule(self):
+        # Cas reel : la beta tourne, la stable est arretee. La sauvegarde
+        # automatique de la stable exige ses conteneurs : la bascule la demarre
+        # juste pour la sauvegarde, puis l'arrete avant la copie.
+        config = self._config_beta_vers_stable()
+        config["etat_conteneurs"] = lambda _config, canal: canal == "beta"
+        journal = []
+        resultat = bascule.basculer(
+            config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "stable")
+        textes = [" ".join(c) for c in journal]
+        demarrages = [
+            i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh start" in t
+        ]
+        arrets = [
+            i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh stop" in t
+        ]
+        sauvegarde = next(
+            i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh backup" in t
+        )
+        self.assertEqual(len(demarrages), 2)
+        self.assertLess(demarrages[0], sauvegarde)
+        self.assertLess(sauvegarde, arrets[0])
+        self.assertLess(arrets[0], demarrages[1])
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 1})
+        marqueur = Path(config["marqueur"])
+        self.assertEqual(marqueur.read_text(encoding="utf-8").strip(), "stable")
+
+    def test_beta_cible_arretee_demarree_pour_sauvegarde(self):
+        self.config["etat_conteneurs"] = lambda _config, canal: canal == "stable"
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        textes = [" ".join(c) for c in journal]
+        demarrages = [
+            i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t
+        ]
+        sauvegarde = next(
+            i for i, t in enumerate(textes) if "fabsuite_beta.sh backup" in t
+        )
+        arrets = [
+            i for i, t in enumerate(textes) if "fabsuite_beta.sh stop" in t
+        ]
+        self.assertEqual(len(demarrages), 2)
+        self.assertEqual(len(arrets), 1)
+        self.assertLess(demarrages[0], sauvegarde)
+        self.assertLess(sauvegarde, arrets[0])
+        self.assertLess(arrets[0], demarrages[1])
+
+    def test_echec_demarrage_pour_sauvegarde_abandonne_sans_rien_modifier(self):
+        self.config["etat_conteneurs"] = lambda _config, canal: canal != "stable"
+        journal = []
+
+        def runner(commande):
+            journal.append(commande)
+            if "fabsuite-ubuntu.sh start" in " ".join(commande):
+                return 1, "moteur Docker injoignable"
+            return 0, "ok"
+
+        resultat = bascule.basculer(self.config, runner=runner)
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "sauvegarde")
+        self.assertIn("n'a pas pu être faite", resultat["message"])
+        self.assertIn("Rien n'a été modifié", resultat["message"])
+        textes = [" ".join(c) for c in journal]
+        self.assertFalse(any("backup" in t for t in textes))
+        self.assertFalse(any("stop" in t for t in textes))
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+
+    def test_echec_sauvegarde_apres_demarrage_arrete_la_version_demarree(self):
+        self.config["etat_conteneurs"] = lambda _config, canal: canal != "beta"
+        journal = []
+
+        def runner(commande):
+            journal.append(commande)
+            if "fabsuite_beta.sh backup" in " ".join(commande):
+                return 1, "echec sauvegarde"
+            return 0, "ok"
+
+        resultat = bascule.basculer(self.config, runner=runner)
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "sauvegarde")
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite_beta.sh start" in t for t in textes))
+        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
+        # Rien n'a ete copie : la cible garde ses donnees d'avant.
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+
+    def test_fichiers_en_plus_dans_la_cible_signales_sans_annuler(self):
+        source_uploads = Path(self.stable, "Fabtrack/docker-data/uploads")
+        source_uploads.mkdir(parents=True, exist_ok=True)
+        (source_uploads / "photo.png").write_bytes(b"source")
+        (source_uploads / "album").mkdir(parents=True, exist_ok=True)
+        (source_uploads / "album" / "photo.png").write_bytes(b"source")
+        cible_uploads = Path(self.beta, "Fabtrack/docker-data/uploads")
+        (cible_uploads / "album").mkdir(parents=True, exist_ok=True)
+        (cible_uploads / "ancienne.png").write_bytes(b"cible")
+        (cible_uploads / "album" / "ancienne-nichee.png").write_bytes(b"cible-nichee")
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=lambda _d, _e: {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            },
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        avertissements = resultat.get("avertissements") or []
+        self.assertTrue(
+            any(
+                "FABTRACK_UPLOADS_PATH" in note and "ancienne.png" in note
+                for note in avertissements
+            ),
+            avertissements,
+        )
+        self.assertIn("Remarque", resultat["message"])
+        self.assertTrue(
+            any("ancienne-nichee.png" in note for note in avertissements),
+            avertissements,
+        )
+        self.assertEqual((cible_uploads / "photo.png").read_bytes(), b"source")
+        self.assertEqual((cible_uploads / "album" / "photo.png").read_bytes(), b"source")
+        self.assertEqual((cible_uploads / "ancienne.png").read_bytes(), b"cible")
+        self.assertEqual(
+            (cible_uploads / "album" / "ancienne-nichee.png").read_bytes(),
+            b"cible-nichee",
+        )
+
+    def test_fichier_attendu_absent_apres_copie_annule_et_restaure(self):
+        source_uploads = Path(self.stable, "Fabtrack/docker-data/uploads")
+        source_uploads.mkdir(parents=True, exist_ok=True)
+        (source_uploads / "photo.png").write_bytes(b"source")
+        cible_uploads = Path(self.beta, "Fabtrack/docker-data/uploads")
+        cible_uploads.mkdir(parents=True, exist_ok=True)
+        (cible_uploads / "ancienne.png").write_bytes(b"cible")
+
+        def verifieur(_dossier, _env):
+            # Simule une perte : le fichier copie disparait de la cible.
+            (cible_uploads / "photo.png").unlink()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        journal = []
+        resultat = bascule.basculer(
+            self.config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertTrue(
+            any("absent" in e and "photo.png" in e for e in resultat["errors"]),
+            resultat["errors"],
+        )
+        self.assertEqual((cible_uploads / "ancienne.png").read_bytes(), b"cible")
+        self.assertFalse((cible_uploads / "photo.png").exists())
+        self.assertTrue((source_uploads / "photo.png").is_file())
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertFalse(Path(self.config["marqueur"]).exists())
 
 
 class VerifierAppsTest(unittest.TestCase):
