@@ -27,7 +27,7 @@ import fabsuite_beta
 import fabsuite_adresses as adresses
 import fabsuite_fiche
 import fabsuite_modes as modes
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
 import suite_cleanup
@@ -878,7 +878,8 @@ SUITE_ADMIN_MIN_PASSWORD = 6
 SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 # Marqueur de version de fabsuite_demarrage.py (voir le module).
 DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
-FICHE_API_MARKER = "FICHE_API_VERSION = 1"
+FICHE_API_MARKER = "FICHE_API_VERSION = 2"
+OUTILS_API_MARKER = "OUTILS_API_VERSION = 1"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -1687,6 +1688,30 @@ class FabSuiteBackend:
         @eel.expose
         def health_open_url(target):
             return self.health_open_url(target)
+
+        @eel.expose
+        def outils_status():
+            return self.outils_status()
+
+        @eel.expose
+        def outils_restart(outil_id):
+            return self.outils_restart(outil_id)
+
+        @eel.expose
+        def outils_backup(outil_id):
+            return self.outils_backup(outil_id)
+
+        @eel.expose
+        def outils_reset_password(outil_id):
+            return self.outils_reset_password(outil_id)
+
+        @eel.expose
+        def outils_open_url(outil_id):
+            return self.outils_open_url(outil_id)
+
+        @eel.expose
+        def outils_open_logs(outil_id):
+            return self.outils_open_logs(outil_id)
 
         @eel.expose
         def action_scan_dirs():
@@ -3473,6 +3498,7 @@ class FabSuiteBackend:
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("fabsuite_modes.py"),
             self._resolve_local_installer_file("fabsuite_fiche.py"),
+            self._resolve_local_installer_file("fabsuite_outils.py"),
             self._resolve_local_installer_file("fabsuite_adresses.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
@@ -3969,6 +3995,30 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "mise à jour automatique..."
         )
         self._upload_module(modes.SCRIPT_FICHE, module, "Fiche d'état")
+        return module
+
+    def _ensure_remote_outils_module(self, remote_dir):
+        """Envoie fabsuite_outils.py s'il manque ou s'il est plus ancien."""
+        module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_OUTILS}"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && "
+                f"grep -q -- {shlex.quote(OUTILS_API_MARKER)} "
+                f"{shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._log(
+            "Module des outils absent ou plus ancien : "
+            "mise à jour automatique..."
+        )
+        self._upload_module(modes.SCRIPT_OUTILS, module, "Outils de diagnostic")
         return module
 
     def _ensure_remote_backup_module(self, remote_dir):
@@ -12399,8 +12449,9 @@ exit 0
         canal_env = str(parse_env(env_text).get("FABSUITE_CHANNEL") or "").lower()
         return ("beta" if canal_env == "beta" else "stable"), False
 
-    def _health_fiche(self, remote_dir, env_path, env_text):
-        """Lit la fiche d'état ; la régénère si elle manque ou si le canal diffère."""
+    def _health_fiche(self, remote_dir, env_path, env_text, force=False):
+        """Lit la fiche d'état ; la régénère si elle manque, si le canal
+        diffère, ou à la demande (`force=True`) pour relire `outils.json`."""
         fiche_path = self._health_fichier(
             remote_dir, modes.FICHIER_FICHE_INSTALLATION
         )
@@ -12422,11 +12473,12 @@ exit 0
             else ""
         )
         moteur_divergent = bool(moteur_env and moteur_fiche != moteur_env)
-        if (
+        deja_valide = (
             isinstance(fiche, dict)
             and (fiche.get("channel") == canal_reel or not marqueur_present)
             and not moteur_divergent
-        ):
+        )
+        if deja_valide and not force:
             return fiche, ""
         motif = "en retard" if isinstance(fiche, dict) else "absente ou illisible"
         try:
@@ -12453,6 +12505,8 @@ exit 0
             )
             if not isinstance(fiche2, dict):
                 raise RuntimeError(erreur2 or "fiche régénérée illisible")
+            if deja_valide:
+                return fiche2, ""
             return fiche2, (
                 f"La fiche d'état de l'installation était {motif} : "
                 "elle a été régénérée depuis l'état réel du serveur."
@@ -12460,6 +12514,11 @@ exit 0
         except (ConnexionSSHPerdue, NonConnecte):
             raise
         except Exception as exc:
+            if deja_valide:
+                return fiche, (
+                    "La fiche d'état n'a pas pu être actualisée "
+                    f"({exc}) : les informations affichées peuvent dater."
+                )
             return None, (
                 "État inconnu : la fiche d'état de l'installation est "
                 f"absente ou illisible et n'a pas pu être régénérée ({exc}). "
@@ -15404,6 +15463,307 @@ exit 0
             webbrowser.open(url)
         except Exception as exc:
             return {"error": f"Ouverture impossible : {exc}"}
+        return {"ok": True, "url": url}
+
+    # ─── Carte Outils de l'onglet Entretien ───
+
+    @staticmethod
+    def _parse_outils_rapport(sortie):
+        """Derniere ligne JSON du module des outils, sinon None."""
+        for ligne in reversed((sortie or "").splitlines()):
+            texte = ligne.strip()
+            if texte.startswith("{") and texte.endswith("}"):
+                try:
+                    element = json.loads(texte)
+                except ValueError:
+                    continue
+                if isinstance(element, dict):
+                    return element
+        return None
+
+    def _outils_fiche_seule(self):
+        remote_dir = self._resolve_remote_dir()
+        env_path = self._health_env_path(remote_dir)
+        code, sortie = self._exec_remote_capture(
+            f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+        )
+        fiche, note = self._health_fiche(
+            remote_dir, env_path, sortie if code == 0 else "", force=True
+        )
+        if not isinstance(fiche, dict):
+            return None, "", (
+                note
+                or "État inconnu : la fiche d'état de l'installation est "
+                "absente ou illisible. Clique sur « Rafraîchir » pour la régénérer."
+            )
+        return fiche, remote_dir, note or ""
+
+    def _outils_preparer_fiche(self):
+        fiche, remote_dir, note = self._outils_fiche_seule()
+        if fiche is None:
+            return None, note
+        module = self._ensure_remote_outils_module(remote_dir)
+        fiche_path = self._health_fichier(
+            remote_dir, modes.FICHIER_FICHE_INSTALLATION
+        )
+        return {
+            "fiche": fiche,
+            "remote_dir": remote_dir,
+            "module": module,
+            "fiche_path": fiche_path,
+            "note": note,
+        }, ""
+
+    @staticmethod
+    def _reponse_outils_inconnu(message, action=""):
+        return {
+            "ok": False,
+            "unknown": True,
+            "tools": [],
+            "error": message,
+            "action": action
+            or "Clique sur « Rafraîchir » pour régénérer la fiche d'état.",
+        }
+
+    def outils_status(self):
+        """Etat des outils declares dans la fiche, lus par le module serveur."""
+        if self._is_local_mode():
+            return self._reponse_outils_inconnu(
+                "Les outils de diagnostic se lisent en mode Serveur SSH.",
+                "Connecte-toi au serveur, puis rafraîchis la carte.",
+            )
+        try:
+            self._require_connection()
+            prep, erreur = self._outils_preparer_fiche()
+            if prep is None:
+                return self._reponse_outils_inconnu(erreur)
+            commande = (
+                f"python3 {shlex.quote(prep['module'])} status "
+                f"--fiche {shlex.quote(prep['fiche_path'])}"
+            )
+            _code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=60, log_output=False
+            )
+            rapport = self._parse_outils_rapport(sortie)
+            if not isinstance(rapport, dict):
+                return self._reponse_outils_inconnu(
+                    "État inconnu : le module des outils n'a pas répondu "
+                    "correctement. Aucun outil n'est déclaré en panne.",
+                    "Clique sur « Rafraîchir » pour réessayer.",
+                )
+            if prep.get("note"):
+                rapport["fiche_note"] = prep["note"]
+            return rapport
+        except NonConnecte as exc:
+            return self._reponse_outils_inconnu(
+                str(exc), "Connecte-toi au serveur, puis rafraîchis la carte."
+            )
+        except ConnexionSSHPerdue as exc:
+            return self._reponse_outils_inconnu(
+                f"Connexion perdue : {exc.detail}",
+                "Reconnecte-toi, puis rafraîchis la carte.",
+            )
+        except Exception as exc:
+            return self._reponse_outils_inconnu(
+                f"État inconnu : lecture des outils impossible ({exc}).",
+                "Clique sur « Rafraîchir » pour réessayer.",
+            )
+
+    def _outils_action(self, outil_id, action, timeout_sec=180):
+        identifiant = str(outil_id or "").strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", identifiant) or action not in (
+            "restart",
+            "backup",
+            "reset-password",
+        ):
+            return {
+                "ok": False,
+                "message": "Action ou outil inconnu.",
+                "action": "Rafraîchis la liste des outils.",
+            }
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "message": "Les outils se pilotent en mode Serveur SSH.",
+                "action": "Connecte-toi au serveur, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+            prep, erreur = self._outils_preparer_fiche()
+            if prep is None:
+                return {
+                    "ok": False,
+                    "message": erreur,
+                    "action": "Clique sur « Rafraîchir » pour régénérer la fiche d'état.",
+                }
+            outils = prep["fiche"].get("outils")
+            if not any(
+                isinstance(outil, dict)
+                and str(outil.get("id") or "") == identifiant
+                for outil in (outils if isinstance(outils, list) else [])
+            ):
+                return {
+                    "ok": False,
+                    "message": "Outil absent de la fiche d'état.",
+                    "action": "Rafraîchis la liste des outils.",
+                }
+            commande = (
+                f"python3 {shlex.quote(prep['module'])} {action} "
+                f"--fiche {shlex.quote(prep['fiche_path'])} "
+                f"--outil {shlex.quote(identifiant)}"
+            )
+            _code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=timeout_sec, log_output=False
+            )
+            rapport = self._parse_outils_rapport(sortie)
+            if not isinstance(rapport, dict):
+                return {
+                    "ok": False,
+                    "message": "L'outil n'a pas répondu.",
+                    "action": "Vérifie la connexion, puis réessaie.",
+                }
+            rapport.pop("password", None)
+            return rapport
+        except NonConnecte as exc:
+            return {"ok": False, "message": str(exc), "action": "Reconnecte-toi, puis réessaie."}
+        except ConnexionSSHPerdue as exc:
+            return {
+                "ok": False,
+                "message": f"Connexion perdue : {exc.detail}",
+                "action": "Reconnecte-toi, puis réessaie.",
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "message": f"Action impossible : {exc}",
+                "action": "Vérifie la connexion, puis réessaie.",
+            }
+
+    def outils_restart(self, outil_id):
+        return self._outils_action(outil_id, "restart", timeout_sec=180)
+
+    def outils_backup(self, outil_id):
+        return self._outils_action(outil_id, "backup", timeout_sec=300)
+
+    def outils_reset_password(self, outil_id):
+        return self._outils_action(outil_id, "reset-password", timeout_sec=180)
+
+    def _outils_outil_fiche(self, outil_id):
+        identifiant = str(outil_id or "").strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", identifiant):
+            return None, "Outil inconnu."
+        try:
+            self._require_connection()
+            fiche, _remote_dir, note = self._outils_fiche_seule()
+        except NonConnecte as exc:
+            return None, str(exc)
+        except ConnexionSSHPerdue as exc:
+            return None, f"Connexion perdue : {exc.detail}"
+        except Exception as exc:
+            return None, f"Lecture de la fiche impossible : {exc}"
+        if not isinstance(fiche, dict):
+            return None, note
+        for outil in fiche.get("outils") or []:
+            if isinstance(outil, dict) and str(outil.get("id") or "") == identifiant:
+                return {"fiche": fiche, "outil": outil}, ""
+        return None, "Outil absent de la fiche d'état."
+
+    def _outils_url_publique(self, url_locale):
+        texte = str(url_locale or "").strip()
+        hote = self._registration_host_for_server()
+        if not texte or not hote:
+            return ""
+        try:
+            morceaux = urlsplit(texte)
+            port = morceaux.port
+        except ValueError:
+            return ""
+        if morceaux.scheme not in ("http", "https") or not morceaux.hostname:
+            return ""
+        hote_url = f"[{hote}]" if ":" in hote and not hote.startswith("[") else hote
+        netloc = hote_url + (f":{port}" if port else "")
+        return urlunsplit(
+            (
+                morceaux.scheme,
+                netloc,
+                morceaux.path or "/",
+                morceaux.query,
+                morceaux.fragment,
+            )
+        )
+
+    def outils_open_url(self, outil_id):
+        """Ouvre la page de l'outil, a l'adresse lue dans la fiche."""
+        entree, erreur = self._outils_outil_fiche(outil_id)
+        if entree is None:
+            return {"ok": False, "error": erreur}
+        outil = entree["outil"]
+        url = self._outils_url_publique(outil.get("local_url"))
+        if not url:
+            if not str(outil.get("local_url") or "").strip():
+                return {"ok": False, "error": "Cet outil n'a pas de page web."}
+            return {
+                "ok": False,
+                "error": "Adresse du serveur inconnue : reconnecte-toi en SSH, puis réessaie.",
+            }
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            return {"ok": False, "error": f"Ouverture impossible : {exc}"}
+        return {"ok": True, "url": url}
+
+    def outils_open_logs(self, outil_id):
+        """Ouvre les journaux de l'outil dans le lecteur declare dans la fiche."""
+        entree, erreur = self._outils_outil_fiche(outil_id)
+        if entree is None:
+            return {"ok": False, "error": erreur}
+        fiche = entree["fiche"]
+        outil = entree["outil"]
+        journal = next(
+            (
+                element
+                for element in (fiche.get("outils") or [])
+                if isinstance(element, dict) and element.get("logs_viewer") is True
+            ),
+            None,
+        )
+        if not isinstance(journal, dict) or not str(
+            journal.get("local_url") or ""
+        ).strip():
+            return {
+                "ok": False,
+                "error": "Aucun lecteur de journaux n'est déclaré dans la fiche d'état.",
+            }
+        conteneurs = [str(nom) for nom in (outil.get("containers") or [])]
+        cible = str(outil.get("log_container") or (conteneurs[0] if conteneurs else ""))
+        if cible not in conteneurs:
+            return {
+                "ok": False,
+                "error": "Conteneur de journaux absent de la fiche pour cet outil.",
+            }
+        try:
+            base = urlsplit(str(journal.get("local_url") or "").strip())
+        except ValueError:
+            base = None
+        if base is None or base.scheme not in ("http", "https") or not base.hostname:
+            return {
+                "ok": False,
+                "error": "URL du lecteur de journaux invalide dans la fiche d'état.",
+            }
+        chemin = (base.path.rstrip("/") if base.path else "") + "/show"
+        url_locale = urlunsplit(
+            (base.scheme, base.netloc, chemin, f"name={quote(cible, safe='')}", "")
+        )
+        url = self._outils_url_publique(url_locale)
+        if not url:
+            return {
+                "ok": False,
+                "error": "Adresse du serveur inconnue : reconnecte-toi en SSH, puis réessaie.",
+            }
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            return {"ok": False, "error": f"Ouverture impossible : {exc}"}
         return {"ok": True, "url": url}
 
 

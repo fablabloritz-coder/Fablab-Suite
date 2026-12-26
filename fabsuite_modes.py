@@ -71,7 +71,7 @@ CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
 # Version du manifeste du cache du lanceur Windows. Doit rester identique a
 # `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par les tests).
-CACHE_SCHEMA_LANCEUR = 67
+CACHE_SCHEMA_LANCEUR = 68
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"
@@ -86,7 +86,9 @@ FICHIER_ENV = "fabsuite-ubuntu.env"
 FICHIER_ENV_BETA = ".env"
 FICHIER_MARQUEUR_CANAL = "fabsuite-active-channel"
 FICHIER_FICHE_INSTALLATION = "fabsuite-install-state.json"
+FICHIER_OUTILS = "outils.json"
 SCRIPT_FICHE = "fabsuite_fiche.py"
+SCRIPT_OUTILS = "fabsuite_outils.py"
 FICHIER_ENV_EXEMPLE = "fabsuite-ubuntu.env.example"
 SCRIPT_HELPER = "fabsuite-ubuntu.sh"
 SCRIPT_BETA = "fabsuite_beta.sh"

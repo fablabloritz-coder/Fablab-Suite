@@ -183,3 +183,38 @@ par cette vague. Aucun conteneur n'a été redémarré.
   Windows (WSL) échouent pour une raison d'environnement déjà connue ; la CI
   Linux reste la validation de référence. Le parcours complet de réparation
   réelle sur serveur n'a pas été rejoué.
+
+## Extension : section facultative `outils` (carte Outils)
+
+La fiche d'état accepte une section facultative `outils` (liste). Chaque entrée
+porte `id` (`glitchtip`, `dozzle`, `beszel`, `diun`, plus `healthchecks` et
+`scrutiny` prévus au schéma), `label`, `containers`, `port` (ou `null` sans
+page web), `local_url`, `health_url` / `health_kind` (sonde exacte), et
+facultativement `log_container`, `logs_viewer`, `backup` et `reinitialisation`.
+Un outil non installé est simplement absent de la liste. Une fiche sans section
+`outils` reste valide (compatibilité).
+
+- Le fichier déclaratif serveur `~/fabsuite-installer/outils.json` (ou
+  `--outils <chemin>`) est lu par `fabsuite_fiche.py regenerer` ; il est
+  optionnel et cherché à côté du fichier d'environnement, puis dans
+  `~/fabsuite-installer` (canal bêta compris). La bascule stable/bêta conserve
+  la section `outils` dans la fiche. Aucune valeur d'adresse, de port ou de
+  conteneur n'est codée dans le GUI ni dans `fabsuite_outils.py`.
+- `fabsuite_outils.py` lit le moteur Docker (`docker_host`), les conteneurs,
+  l'URL locale et la sonde dans la fiche. Il n'utilise que des noms de
+  conteneurs listés pour l'outil concerné ; la sonde HTTP est exactement
+  `health_url`. Un moteur injoignable, un conteneur introuvable ou une sonde
+  en échec donne `unknown` / « état inconnu », jamais `stopped` / « arrêté ».
+  Seul un conteneur arrêté donne `stopped`. Fiche absente ou illisible :
+  `unknown` avec proposition de régénérer. « Rafraîchir » force la
+  régénération de la fiche pour relire `outils.json`.
+- `outils_status`, `outils_restart`, `outils_backup`,
+  `outils_reset_password`, `outils_open_url` et `outils_open_logs` exposés par
+  `fabsuite_ssh_gui.py` lisent la fiche avant toute action. La réinitialisation
+  transmet le nouveau mot de passe au conteneur par l'entrée standard (jamais
+  en argument de commande), écrit le fichier déclaré en 600 et ne renvoie
+  jamais le mot de passe dans sa réponse ni dans le journal.
+- Tests : `tests/test_fiche.py`, `tests/test_outils.py`,
+  `tests/test_gui_entretien.py` et `tests/js/outils_check.js`.
+- Captures Playwright : `tools/gui_capture/capture_carte_outils.py` vers
+  `docs/captures/carte-outils/`.

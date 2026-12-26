@@ -110,6 +110,12 @@ Menu latéral cible : **Santé**, **Installation**, **Connexion**, **Sauvegardes
 
 #### Entretien (`view-nettoyage` → titre « Entretien »)
 - En-tête « 🧰 Entretien et espace ».
+- **Outils de diagnostic** : `outilsCard` (Rafraîchir, liste des outils déclarés dans la fiche d'état). Chaque ligne affiche une pastille (🟢 en marche, 🔴 arrêté, 🟡 état inconnu), le nom lisible, la version ou la mémoire quand elle est disponible, et les boutons **Ouvrir**, **Journaux**, **Redémarrer**, **Sauvegarder** et **Réinitialiser le mot de passe <outil>** selon ce que la fiche déclare. Un outil absent de la fiche n'est pas affiché ; une fiche absente ou illisible donne « État inconnu » et propose de la régénérer, sans annoncer de panne.
+  - Source unique : section facultative `outils` de `~/fabsuite-install-state.json`, alimentée par le fichier déclaratif `~/fabsuite-installer/outils.json` (même dossier que `fabsuite-ubuntu.env`, retrouvé aussi pour le canal bêta et conservé par la bascule). Aucune adresse, aucun port ni aucun nom de conteneur n'est écrit en dur dans le GUI ni dans `fabsuite_outils.py` : moteur Docker, conteneurs, URL locale, sonde exacte, sauvegarde et réinitialisation viennent de la fiche. Le bouton **Rafraîchir** force la régénération de la fiche pour relire `outils.json`.
+  - `Journaux` ouvre le lecteur déclaré (`logs_viewer: true`, Dozzle aujourd'hui) sur `/show?name=<conteneur>` du conteneur `log_container` de l'outil.
+  - `Sauvegarder` n'apparaît que si la fiche porte un bloc `backup` (pg_dump pour GlitchTip aujourd'hui).
+  - `Réinitialiser le mot de passe` n'apparaît que si la fiche porte un bloc `reinitialisation`. Le bouton demande confirmation, écrit le nouveau mot de passe dans le fichier déclaré (droits 600 sur le serveur) et n'affiche que le chemin du fichier, jamais le mot de passe.
+  - Captures : `docs/captures/carte-outils/` (normal, outil arrêté, outil non joignable, fiche inconnue), produites par `tools/gui_capture/capture_carte_outils.py`.
 - **Entretien automatique** : `entretienCard` (Analyser maintenant, Entretenir maintenant, réglages, Enregistrer).
 - **Espace et lecture seule** : `maintenanceCard` (Espace & maintenance, rafraîchir, onglets journaux).
 - **Nettoyage prudent** : `cleanupCard` renommée « 🧹 Restes d'installation » (Analyser, Supprimer la sélection).

@@ -15,15 +15,187 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import fabsuite_modes as modes
 
 SCHEMA = 1
 # Marqueur de version, vérifié par le GUI avant d'envoyer ce module.
-FICHE_API_VERSION = 1
+FICHE_API_VERSION = 2
+
+# Identifiants d'outils acceptes par le schema. Les outils non installes
+# sont simplement absents de la liste `outils` de la fiche.
+OUTILS_IDS_CONNUS = (
+    "glitchtip",
+    "dozzle",
+    "beszel",
+    "diun",
+    "healthchecks",
+    "scrutiny",
+)
+_NOM_CONTENEUR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_NOM_SQL = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+_PREFIXE_BACKUP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def _sans_controle(texte: str) -> bool:
+    return bool(texte) and not any(ord(c) < 32 or ord(c) == 127 for c in texte)
+
+
+def _url_http(texte: str):
+    """Arrondi d'URL http(s) valide, sinon None."""
+    if not _sans_controle(texte) or any(c.isspace() for c in texte):
+        return None
+    try:
+        parsed = urlsplit(texte)
+        _ = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    return parsed
+
+
+def _chemin_absolu(texte: Any) -> bool:
+    if not isinstance(texte, str):
+        return False
+    texte = texte.strip()
+    if not _sans_controle(texte):
+        return False
+    # POSIX sur le serveur ; chemin Windows accepte seulement sur un poste
+    # Windows (tests locaux), jamais sur le serveur Linux.
+    if texte.startswith("/"):
+        pass
+    elif os.name == "nt" and re.match(r"^[A-Za-z]:[\\/]", texte):
+        pass
+    else:
+        return False
+    return ".." not in re.split(r"[\\/]+", texte)
+
+
+def valider_outils(outils: Any) -> str:
+    """Message d'erreur si la section outils est invalide, sinon chaine vide."""
+    if not isinstance(outils, list):
+        return "outils n'est pas une liste"
+    vus: set[str] = set()
+    for index, outil in enumerate(outils):
+        if not isinstance(outil, dict):
+            return f"outil {index} invalide"
+        identifiant = str(outil.get("id") or "").strip().lower()
+        if identifiant not in OUTILS_IDS_CONNUS:
+            return f"outil {index} : identifiant inconnu"
+        if identifiant in vus:
+            return f"outil {identifiant} en double"
+        vus.add(identifiant)
+        if not str(outil.get("label") or "").strip():
+            return f"nom absent pour {identifiant}"
+        conteneurs = outil.get("containers")
+        if not isinstance(conteneurs, list) or not conteneurs:
+            return f"conteneurs absents pour {identifiant}"
+        for conteneur in conteneurs:
+            if not isinstance(conteneur, str) or not _NOM_CONTENEUR.match(conteneur):
+                return f"nom de conteneur invalide pour {identifiant}"
+        log_container = outil.get("log_container")
+        if log_container is not None and str(log_container) not in conteneurs:
+            return f"conteneur de journaux hors liste pour {identifiant}"
+        if "logs_viewer" in outil and not isinstance(outil.get("logs_viewer"), bool):
+            return f"indicateur de journaux invalide pour {identifiant}"
+        port = outil.get("port")
+        if port is not None:
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                return f"port invalide pour {identifiant}"
+        local_url = str(outil.get("local_url") or "").strip()
+        if port is not None:
+            if not local_url:
+                return f"URL locale absente pour {identifiant}"
+            parsed = _url_http(local_url)
+            if parsed is None or parsed.port != port:
+                return f"URL locale invalide pour {identifiant}"
+        elif local_url and _url_http(local_url) is None:
+            return f"URL locale invalide pour {identifiant}"
+        health_url = str(outil.get("health_url") or "").strip()
+        health_kind = str(
+            outil.get("health_kind") or ("" if not health_url else "http")
+        ).strip().lower()
+        if health_kind not in ("http", "page", "container"):
+            return f"sonde invalide pour {identifiant}"
+        if health_kind in ("http", "page"):
+            if _url_http(health_url) is None:
+                return f"sonde absente ou invalide pour {identifiant}"
+        elif health_url:
+            return f"sonde inattendue pour {identifiant}"
+        backup = outil.get("backup")
+        if backup is not None:
+            if not isinstance(backup, dict):
+                return f"sauvegarde invalide pour {identifiant}"
+            if str(backup.get("kind") or "pg_dump") != "pg_dump":
+                return f"type de sauvegarde inconnu pour {identifiant}"
+            if str(backup.get("container") or "") not in conteneurs:
+                return f"conteneur de sauvegarde hors liste pour {identifiant}"
+            if not _NOM_SQL.match(str(backup.get("database") or "")):
+                return f"base de sauvegarde invalide pour {identifiant}"
+            if not _NOM_SQL.match(str(backup.get("user") or "")):
+                return f"compte de sauvegarde invalide pour {identifiant}"
+            if not _chemin_absolu(backup.get("dir")):
+                return f"dossier de sauvegarde invalide pour {identifiant}"
+            prefixe = backup.get("prefix")
+            if prefixe is not None and not _PREFIXE_BACKUP.match(str(prefixe)):
+                return f"prefixe de sauvegarde invalide pour {identifiant}"
+        reset = outil.get("reinitialisation")
+        if reset is not None:
+            if not isinstance(reset, dict):
+                return f"reinitialisation invalide pour {identifiant}"
+            if str(reset.get("kind") or "django") != "django":
+                return f"type de reinitialisation inconnu pour {identifiant}"
+            if str(reset.get("container") or "") not in conteneurs:
+                return f"conteneur de reinitialisation hors liste pour {identifiant}"
+            compte = str(reset.get("account") or "").strip()
+            if not _sans_controle(compte):
+                return f"compte de reinitialisation invalide pour {identifiant}"
+            if not _chemin_absolu(reset.get("file")):
+                return f"fichier de reinitialisation invalide pour {identifiant}"
+    return ""
+
+
+def chemin_outils(env_file: str = "", outils_path: str = "") -> str:
+    """Fichier declaratif des outils : explicite, a cote de l'env, puis
+    dans le dossier d'installation `~/fabsuite-installer` (canal beta compris).
+    """
+    if outils_path:
+        return outils_path
+    dossier_env = ""
+    if env_file:
+        dossier_env = os.path.dirname(os.path.abspath(env_file))
+    local = os.path.join(dossier_env, modes.FICHIER_OUTILS) if dossier_env else ""
+    if local and os.path.isfile(local):
+        return local
+    canonique = os.path.join(
+        os.path.expanduser(modes.DOSSIER_DISTANT_DEFAUT), modes.FICHIER_OUTILS
+    )
+    if os.path.isfile(canonique):
+        return canonique
+    return local or canonique
+
+
+def lire_outils(chemin: str) -> list[dict[str, Any]] | None:
+    """Liste des outils installes, ou None si le fichier declaratif est absent."""
+    if not chemin or not os.path.exists(chemin):
+        return None
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            donnees = json.load(flux)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"outils illisibles ({exc})") from exc
+    if isinstance(donnees, dict):
+        donnees = donnees.get("outils")
+    erreur = valider_outils(donnees)
+    if erreur:
+        raise ValueError(f"outils invalides : {erreur}")
+    return donnees
 
 
 def parse_env(texte: str) -> dict[str, str]:
@@ -84,8 +256,13 @@ def construire_fiche(
     channel: str,
     docker_host: str = "",
     maintenant: str = "",
+    outils: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Construit la fiche complète à partir de l'environnement du canal actif."""
+    if outils is not None:
+        erreur_outils = valider_outils(outils)
+        if erreur_outils:
+            raise ValueError(f"Outils refusés : {erreur_outils}")
     env = dict(env or {})
     canal = "beta" if str(channel or "").strip().lower() == "beta" else "stable"
     ports = modes.ports_apps(env, version=canal)
@@ -114,7 +291,7 @@ def construire_fiche(
             "health_kind": "page" if sonde else "json",
             "manifest_url": f"{local_url}{modes.CHEMIN_MANIFESTE_SUITE}",
         }
-    return {
+    fiche: dict[str, Any] = {
         "schema": SCHEMA,
         "api_version": FICHE_API_VERSION,
         "channel": canal,
@@ -124,6 +301,9 @@ def construire_fiche(
         or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "apps": applicatifs,
     }
+    if outils is not None:
+        fiche["outils"] = outils
+    return fiche
 
 
 def valider_fiche(fiche: Any) -> str:
@@ -151,6 +331,10 @@ def valider_fiche(fiche: Any) -> str:
                 return f"champ {cle} absent pour {app['id']}"
         if not isinstance(entree.get("port"), int):
             return f"port invalide pour {app['id']}"
+    if "outils" in fiche:
+        erreur_outils = valider_outils(fiche.get("outils"))
+        if erreur_outils:
+            return erreur_outils
     return ""
 
 
@@ -222,8 +406,10 @@ def regenerer_fiche(
     marqueur: str = "",
     fiche_path: str = "",
     docker_host: str = "",
+    outils_path: str = "",
 ) -> dict[str, Any]:
     env = lire_env(env_file)
+    outils = lire_outils(chemin_outils(env_file, outils_path))
     marqueur = marqueur or os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(env_file))),
         "fabsuite-active-channel",
@@ -244,7 +430,7 @@ def regenerer_fiche(
         os.path.dirname(os.path.abspath(marqueur)),
         modes.FICHIER_FICHE_INSTALLATION,
     )
-    fiche = construire_fiche(env, dossier, canal, docker_host)
+    fiche = construire_fiche(env, dossier, canal, docker_host, outils=outils)
     ecrire_fiche(fiche, fiche_path)
     return fiche
 
@@ -259,6 +445,7 @@ def main(argv: list[str] | None = None) -> int:
     regen.add_argument("--marqueur", default="")
     regen.add_argument("--fiche", default="")
     regen.add_argument("--docker-host", default="")
+    regen.add_argument("--outils", default="")
     lire = sous.add_parser("lire", help="Valider et afficher une fiche")
     lire.add_argument("--fiche", required=True)
     args = parseur.parse_args(argv)
@@ -277,6 +464,7 @@ def main(argv: list[str] | None = None) -> int:
             marqueur=args.marqueur,
             fiche_path=args.fiche,
             docker_host=args.docker_host,
+            outils_path=args.outils,
         )
     except Exception as exc:
         print(f"[fiche] ERREUR: {exc}")

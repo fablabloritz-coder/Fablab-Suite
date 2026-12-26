@@ -3141,6 +3141,100 @@ html.mode-avance .app-shell { display: flex; }
 .entretien-status--ko {
   color: #a33a3a;
 }
+/* Carte Outils : lignes d'outils lues dans la fiche d'etat. */
+.outils-card .entretien-head {
+  flex-wrap: wrap;
+}
+.outils-list {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.outils-row {
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.outils-row--stopped {
+  border-left: 3px solid #a33a3a;
+}
+.outils-row--unknown {
+  border-left: 3px solid #b58900;
+}
+.outils-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.outils-dot {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+.outils-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+}
+.outils-name strong {
+  font-size: 0.86rem;
+}
+.outils-etat {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+.outils-etat--running { color: #1e6b3a; }
+.outils-etat--stopped { color: #a33a3a; }
+.outils-etat--unknown { color: #8a5a00; }
+.outils-meta {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.outils-detail {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.outils-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.outils-actions .btn {
+  font-size: 0.74rem;
+  padding: 0.18rem 0.5rem;
+}
+.outils-empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.outils-unknown {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--card-border);
+  border-left: 3px solid #b58900;
+  border-radius: 8px;
+}
+.outils-unknown strong {
+  display: block;
+  font-size: 0.84rem;
+  margin-bottom: 0.15rem;
+}
+.outils-action-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+@media (max-width: 575.98px) {
+  .outils-actions { flex-direction: column; }
+  .outils-actions .btn { width: 100%; }
+}
 @media (max-width: 575.98px) {
   .entretien-card { padding: 0.7rem 0.75rem; }
   .entretien-lines li { flex-direction: column; gap: 0.1rem; }

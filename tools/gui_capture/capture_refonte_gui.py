@@ -66,6 +66,12 @@ window.eel = new Proxy({}, {
       keycloak_action: () => ({ ok: true, message: "Action simulee pour la maquette." }),
       beta_status: () => window.__eelBeta || {},
       entretien_status: () => window.__eelEntretien || {},
+      outils_status: () => window.__eelOutils || { ok: true, tools: [] },
+      outils_open_url: () => ({ ok: true }),
+      outils_open_logs: () => ({ ok: true }),
+      outils_restart: () => ({ ok: true, message: "Redémarrage simulé." }),
+      outils_backup: () => ({ ok: true, message: "Sauvegarde simulée." }),
+      outils_reset_password: () => ({ ok: true, message: "Réinitialisation simulée." }),
       maintenance_status: () => window.__eelMaintenance || {},
       maintenance_logs: () => window.__eelMaintenanceLogs || { text: "Aucun log récent." },
       verify_timer_status: () => window.__eelVerifyTimer || {},
@@ -306,6 +312,38 @@ def etats_backend() -> dict:
         "journal": {"size": "248 Mo"},
         "logs": {"apps": "fabhome 17:02:11 conteneur demarre\nfabtrack 17:02:18 pret", "timers": "backup.timer actif"},
     }
+    outils = {
+        "ok": True,
+        "unknown": False,
+        "error": "",
+        "action": "",
+        "tools": [
+            {
+                "id": "glitchtip", "label": "GlitchTip", "state": "running",
+                "state_label": "en marche", "detail": "", "version": "6.2.6",
+                "memory": "84 Mo / 256 Mo", "can_open": True, "can_logs": True,
+                "can_restart": True, "can_backup": True, "can_reset_password": True,
+            },
+            {
+                "id": "dozzle", "label": "Dozzle", "state": "running",
+                "state_label": "en marche", "detail": "", "version": "11.6.7",
+                "memory": "18 Mo / 64 Mo", "can_open": True, "can_logs": True,
+                "can_restart": True, "can_backup": False, "can_reset_password": False,
+            },
+            {
+                "id": "beszel", "label": "Beszel", "state": "running",
+                "state_label": "en marche", "detail": "", "version": "0.21.2",
+                "memory": "31 Mo / 64 Mo", "can_open": True, "can_logs": True,
+                "can_restart": True, "can_backup": False, "can_reset_password": False,
+            },
+            {
+                "id": "diun", "label": "Diun", "state": "running",
+                "state_label": "en marche", "detail": "", "version": "4.34.0",
+                "memory": "22 Mo / 64 Mo", "can_open": False, "can_logs": True,
+                "can_restart": True, "can_backup": False, "can_reset_password": False,
+            },
+        ],
+    }
     return {
         "state": ETAT_BETA,
         "plan": PLAN_BETA,
@@ -315,6 +353,7 @@ def etats_backend() -> dict:
         "beta": VERSIONS_BETA,
         "postes": POSTES,
         "entretien": entretien,
+        "outils": outils,
         "maintenance": maintenance,
         "verify_timer": verify,
         "backup_timer": timer,
@@ -466,6 +505,7 @@ def main() -> int:
                 "beta": data["beta"],
                 "postes": data["postes"],
                 "entretien": data["entretien"],
+                "outils": data.get("outils", {"ok": True, "tools": []}),
                 "maintenance": data["maintenance"],
                 "maintenanceLogs": {"text": "fabhome 17:02:11 conteneur demarre\nfabtrack 17:02:18 pret\npretgo 17:02:20 pret"},
                 "verifyTimer": data["verify_timer"],
@@ -479,7 +519,7 @@ def main() -> int:
             contexte.add_init_script(
                 "window.__eelState = %s; window.__eelPlan = %s; window.__eelHealth = %s; "
                 "window.__eelKeycloak = %s; window.__eelBeta = %s; window.__eelPostes = %s; "
-                "window.__eelEntretien = %s; window.__eelMaintenance = %s; window.__eelMaintenanceLogs = %s; "
+                "window.__eelEntretien = %s; window.__eelOutils = %s; window.__eelMaintenance = %s; window.__eelMaintenanceLogs = %s; "
                 "window.__eelVerifyTimer = %s; window.__eelBackupTimer = %s; "
                 "window.__eelBackupFreshness = %s; window.__eelNotifyStatus = %s; "
                 "window.__eelOffsite = %s; window.__eelOffsiteTask = %s; window.__eelSuiteAdmin = %s; "
@@ -494,6 +534,7 @@ def main() -> int:
                         init["beta"],
                         init["postes"],
                         init["entretien"],
+                        init["outils"],
                         init["maintenance"],
                         init["maintenanceLogs"],
                         init["verifyTimer"],
@@ -651,7 +692,7 @@ def main() -> int:
         def montrer_entretien_apres(page):
             ouvrir_apres_vue(page, "nettoyage")
             page.evaluate(
-                "() => { if (typeof refreshEntretien === 'function') refreshEntretien(); if (typeof refreshMaintenance === 'function') refreshMaintenance(); }"
+                "() => { if (typeof refreshEntretien === 'function') refreshEntretien(); if (typeof refreshOutils === 'function') refreshOutils(); if (typeof refreshMaintenance === 'function') refreshMaintenance(); }"
             )
             page.wait_for_timeout(350)
             page.evaluate("() => { const el = document.querySelector('.view-container'); if (el) el.scrollTop = 0; }")
@@ -691,7 +732,7 @@ def main() -> int:
                         cardsInConnexion: ['keycloakCard', 'posteCard', 'pretgoAdminCard'].every(
                             id => !!document.querySelector('#view-connexion #' + id)
                         ) && !!document.querySelector('#view-connexion .suite-admin-card[data-suite-admin]'),
-                        cardsInEntretien: ['entretienCard', 'maintenanceCard', 'cleanupCard', 'dirsCard'].every(
+                        cardsInEntretien: ['outilsCard', 'entretienCard', 'maintenanceCard', 'cleanupCard', 'dirsCard'].every(
                             id => !!document.querySelector('#view-nettoyage #' + id)
                         ),
                     })"""

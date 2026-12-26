@@ -566,6 +566,45 @@ class BasculerTest(BasculeBase):
         demarrage = next(i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t)
         self.assertLess(arret, demarrage)
 
+    def test_bascule_conserve_les_outils_declares(self):
+        outils = [
+            {
+                "id": "glitchtip",
+                "label": "GlitchTip",
+                "containers": ["glitchtip-web"],
+                "port": 5800,
+                "local_url": "http://127.0.0.1:5800",
+                "health_url": "http://127.0.0.1:5800/_health/",
+                "health_kind": "http",
+            }
+        ]
+        Path(self.scripts, "outils.json").write_text(
+            json.dumps(outils), encoding="utf-8"
+        )
+
+        def verifieur(_dossier, _env):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel, nom)
+                conn = sqlite3.connect(chemin)
+                try:
+                    if app == "fabinventory":
+                        conn.execute("UPDATE schema_version SET version = 7")
+                    else:
+                        conn.execute("PRAGMA user_version = 7")
+                    conn.commit()
+                finally:
+                    conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        journal = []
+        resultat = bascule.basculer(
+            self.config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        fiche_path = self.root / "fabsuite-install-state.json"
+        fiche = json.loads(fiche_path.read_text(encoding="utf-8"))
+        self.assertEqual(fiche.get("outils"), outils)
+
     def test_bascule_laisse_bases_wal_ecrivables_apres_demarrage_cible(self):
         # Les applications passent leurs bases en WAL au demarrage : les
         # controles hote qui suivent ne doivent pas laisser de -wal/-shm a
