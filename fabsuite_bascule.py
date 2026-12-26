@@ -98,12 +98,76 @@ def _affinite_type(type_declare):
     return "NUMERIC"
 
 
+def _etat_compagnons_sqlite(base):
+    """Presence des compagnons SQLite avant une ouverture."""
+    base = os.fspath(base)
+    return {
+        suffixe: os.path.exists(base + suffixe)
+        for suffixe in ("-wal", "-shm", "-journal")
+    }
+
+
+def _nettoyer_compagnons_crees(base, avant):
+    """Retire les sidecars crees par notre lecture, sans toucher a l'existant.
+
+    Une ouverture `mode=ro` d'une base en mode WAL cree un `-wal` vide et un
+    `-shm` (32768 octets) dans le dossier de la base, avec l'uid de
+    l'operateur (ex. 1000:1000). Quand la base appartient a l'utilisateur
+    `app` du conteneur (100:101), l'application ne peut plus ecrire ces
+    fichiers : SQLite repond alors `attempt to write a readonly database`.
+    On ne supprime que les fichiers absents avant notre ouverture, qui nous
+    appartiennent et dont le WAL ne contient aucune page.
+    """
+    base = os.fspath(base)
+    wal = base + "-wal"
+    cree_wal = not avant.get("-wal") and os.path.exists(wal)
+    try:
+        wal_non_vide = cree_wal and os.path.getsize(wal) > 0
+    except OSError:
+        wal_non_vide = True
+    try:
+        uid = os.geteuid()
+    except AttributeError:
+        uid = None
+    for suffixe in ("-wal", "-shm", "-journal"):
+        if avant.get(suffixe):
+            continue
+        chemin = base + suffixe
+        if not os.path.exists(chemin):
+            continue
+        if suffixe in ("-wal", "-shm") and wal_non_vide:
+            continue
+        if uid is not None:
+            try:
+                if os.stat(chemin).st_uid != uid:
+                    continue
+            except OSError:
+                continue
+        try:
+            os.remove(chemin)
+        except OSError:
+            pass
+
+
+def _lire_base_sqlite(db_path, operation):
+    """Lit une base en lecture seule sans laisser de -wal/-shm a l'operateur."""
+    avant = _etat_compagnons_sqlite(db_path)
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        return operation(conn)
+    finally:
+        if conn is not None:
+            conn.close()
+        _nettoyer_compagnons_crees(db_path, avant)
+
+
 def structure_base(db_path):
     """Tables et colonnes d'une base : {table: {colonne: infos}}."""
     if not db_path or not os.path.isfile(db_path):
         return {}
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+
+    def _lire(conn):
         tables = [
             r[0]
             for r in conn.execute(
@@ -124,8 +188,8 @@ def structure_base(db_path):
                 }
             structure[table] = colonnes
         return structure
-    finally:
-        conn.close()
+
+    return _lire_base_sqlite(db_path, _lire)
 
 
 def compatibilite_structure(structure_cible, structure_source):
@@ -198,8 +262,8 @@ def schema_attendu(dossier_code, app):
 def lire_schema(db_path, app):
     if not db_path or not os.path.isfile(db_path):
         return None
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+
+    def _lire(conn):
         if app == "fabinventory":
             try:
                 ligne = conn.execute(
@@ -209,19 +273,22 @@ def lire_schema(db_path, app):
             except sqlite3.Error:
                 return 0
         return int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
-    finally:
-        conn.close()
+
+    return _lire_base_sqlite(db_path, _lire)
 
 
 def integrite(db_path):
     if not db_path or not os.path.isfile(db_path):
         return True, ""
+
+    def _lire(conn):
+        return [
+            str(r[0])
+            for r in conn.execute("PRAGMA integrity_check").fetchall()
+        ]
+
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        try:
-            lignes = [str(r[0]) for r in conn.execute("PRAGMA integrity_check").fetchall()]
-        finally:
-            conn.close()
+        lignes = _lire_base_sqlite(db_path, _lire)
     except sqlite3.Error as exc:
         return False, str(exc)
     if lignes and lignes[0].lower() == "ok":
@@ -233,8 +300,8 @@ def compteurs_tables(db_path):
     """Nombre de lignes par table métier (les tables techniques sont ignorées)."""
     if not db_path or not os.path.isfile(db_path):
         return {}
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
+
+    def _lire(conn):
         tables = [
             r[0]
             for r in conn.execute(
@@ -251,8 +318,8 @@ def compteurs_tables(db_path):
                 continue
             compteurs[table] = int(n)
         return compteurs
-    finally:
-        conn.close()
+
+    return _lire_base_sqlite(db_path, _lire)
 
 
 def _bases(dossier_donnees, app):
@@ -954,6 +1021,7 @@ def _taille_octets(dossier):
 def reecrire_urls_fabhome(db_path, ports_source, ports_cible):
     if not os.path.isfile(db_path):
         return 0
+    avant = _etat_compagnons_sqlite(db_path)
     conn = sqlite3.connect(db_path)
     modifies = 0
     try:
@@ -972,6 +1040,7 @@ def reecrire_urls_fabhome(db_path, ports_source, ports_cible):
         conn.commit()
     finally:
         conn.close()
+        _nettoyer_compagnons_crees(db_path, avant)
     return modifies
 
 
