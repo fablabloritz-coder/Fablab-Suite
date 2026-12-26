@@ -47,6 +47,10 @@ APPS = tuple(
 
 SOCKETS_CANDIDATS = modes.SOCKETS_DOCKER
 SOCKET_DEFAUT = modes.SOCKET_DOCKER_DEFAUT
+# Repli si la copie distante de fabsuite_modes.py est plus ancienne.
+SONDES_PUBLIQUES = getattr(
+    modes, "SONDES_PUBLIQUES", {"fabinventory": "/admin/login"}
+)
 # Marqueur de version du module, vérifié par le GUI avant de le juger à jour.
 DEMARRAGE_API_VERSION = 2
 VERSION_RE = re.compile(r"""^APP_VERSION\s*=\s*["']([^"']+)["']""", re.MULTILINE)
@@ -549,7 +553,7 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
             "health_ok": False,
             "error": "",
         }
-        sonde = modes.SONDES_PUBLIQUES.get(app_id)
+        sonde = SONDES_PUBLIQUES.get(app_id)
         ok, manifeste, erreur = _get_json(
             f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_MANIFESTE_SUITE}",
             timeout,
