@@ -438,7 +438,7 @@ def _copier_fichier_hote(source, cible):
         os.remove(cible)
     shutil.copyfile(source, cible)
     try:
-        os.chmod(cible, 0o644)
+        os.chmod(cible, 0o600)
     except OSError:
         pass
 
@@ -505,7 +505,7 @@ def _copier_base_sqlite(source, cible):
             src.close()
     os.replace(temporaire, cible)
     try:
-        os.chmod(cible, 0o644)
+        os.chmod(cible, 0o600)
     except OSError:
         pass
     for suffixe in ("-wal", "-shm", "-journal"):
@@ -534,7 +534,7 @@ def _copier_element(source, cible):
 # Script execute dans un conteneur Jetable monte sur les dossiers (root dans le
 # conteneur uniquement, sans sudo cote hote) : il lit les fichiers 0600 de
 # l'utilisateur app et remplace les dossiers appartenant aux conteneurs. Il ne
-# copie ni proprietaire ni metadonnees : dossiers 0755, fichiers 0644 ; les
+# copie ni proprietaire ni metadonnees : dossiers 0755, fichiers 0600 ; les
 # points d'entree des applications remettent app:app au demarrage.
 _SCRIPT_COPIE_CONTENEUR = r'''
 import json
@@ -581,7 +581,7 @@ def copier_fichier(source, cible):
     if os.path.lexists(cible) and not os.path.isdir(cible):
         os.remove(cible)
     shutil.copyfile(source, cible)
-    os.chmod(cible, 0o644)
+    os.chmod(cible, 0o600)
     chown_vers(cible)
 
 
@@ -637,7 +637,7 @@ def copier_sqlite(source, cible):
             dst.close()
             src.close()
     os.replace(temporaire, cible)
-    os.chmod(cible, 0o644)
+    os.chmod(cible, 0o600)
     chown_vers(cible)
     for suffixe in ("-wal", "-shm", "-journal"):
         compagnon = cible + suffixe
@@ -827,7 +827,7 @@ def copier_donnees(config, rollback_dir):
     Docker et une image de la suite sont disponibles : lectures des fichiers
     0600 de l'utilisateur app et remplacement des dossiers appartenant aux
     conteneurs réussissent sans changer les droits sur l'hôte. Sinon copie
-    hôte sans copystat ni copie de propriétaire (dossiers 0755, fichiers 0644).
+    hôte sans copystat ni copie de propriétaire (dossiers 0755, fichiers 0600).
     """
     source = dossiers_donnees(config["dossier_source"], config["env_source"])
     cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])

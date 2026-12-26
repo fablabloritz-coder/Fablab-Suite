@@ -293,7 +293,7 @@ class CopieTest(BasculeBase):
         if os.name == "posix":
             # Sous Windows un fichier en lecture seule ne se supprime pas ;
             # le cas reel (serveur Ubuntu) est un fichier 0600 de l'app.
-            os.chmod(cible, 0o444)
+            os.chmod(cible, 0o400)
         rollback = str(self.root / "rollback")
         # Cas reel : copystat echouait sur les fichiers de l'utilisateur app.
         with mock.patch.object(
@@ -303,7 +303,7 @@ class CopieTest(BasculeBase):
         self.assertEqual(cible.read_text(encoding="utf-8"), "nouveau")
         self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 3})
         if os.name == "posix":
-            self.assertEqual(cible.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(cible.stat().st_mode & 0o777, 0o600)
 
     def test_source_intacte_et_wal_inclus_dans_la_copie(self):
         dossier = Path(self.stable, "FabHome/data")
