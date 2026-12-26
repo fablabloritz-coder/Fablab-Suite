@@ -1639,8 +1639,10 @@ ensure_pretgo_token() {
 # Deux demons Docker peuvent coexister : celui du snap et celui d'apt. Le 11
 # decembre 2026, apt a pris /var/run/docker.sock ; la suite, servie par le snap,
 # est devenue invisible et un demarrage a echoue sur des ports occupes par ses
-# propres conteneurs. On utilise le demon qui fait deja tourner la suite ; sans
-# suite visible, on garde le demon par defaut.
+# propres conteneurs. On utilise le demon qui heberge Keycloak (partage par la
+# stable et la beta) ; il reste visible quand tous les conteneurs de la suite
+# sont arretes. A defaut, un demon qui fait deja tourner la suite ; sans rien
+# de visible, on garde le demon par defaut.
 #
 # Le GUI copie le helper seul dans ~/fabsuite-installer : le dossier scripts/
 # manque alors. Le choix se fait donc aussi sans ce script, avec la meme liste
@@ -1648,21 +1650,26 @@ ensure_pretgo_token() {
 SOQUETS_SUITE_PAR_DEFAUT="unix:///run/snap.docker/docker.sock unix:///var/snap/docker/current/run/docker.sock unix:///var/run/docker.sock unix:///run/docker.sock"
 
 demon_montre_suite() {
-  local hote="$1"
+  local hote="$1" motif="${2:-'^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'}"
   case "$hote" in
     unix://*) [[ -S "${hote#unix://}" ]] || return 1 ;;
   esac
   docker -H "$hote" ps --format '{{.Names}}' 2>/dev/null \
-    | grep -qE '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'
+    | grep -qE "$motif"
 }
 
 choisir_demon_suite_sans_script() {
-  local hote
-  for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
-    if demon_montre_suite "$hote"; then
-      printf '%s\n' "$hote"
-      return 0
-    fi
+  local hote motif
+  # Le demon de Keycloak d'abord : c'est celui que la suite doit toujours
+  # viser, y compris apres un arret complet de ses conteneurs.
+  for motif in '^fabsuite-keycloak$' \
+               '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'; do
+    for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
+      if demon_montre_suite "$hote" "$motif"; then
+        printf '%s\n' "$hote"
+        return 0
+      fi
+    done
   done
   return 1
 }

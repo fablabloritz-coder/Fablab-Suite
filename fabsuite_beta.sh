@@ -206,8 +206,10 @@ port_occupe() {
 # decembre 2026, apt a pris /var/run/docker.sock et la beta, servie par le snap,
 # est devenue invisible.
 # Le controle des ports la prenait alors pour un occupant inconnu, et le GUI
-# proposait d'arreter une beta introuvable. On utilise le demon qui fait deja
-# tourner la suite ; sans suite visible, on garde le demon par defaut.
+# proposait d'arreter une beta introuvable. On utilise le demon qui heberge
+# Keycloak (partage par la stable et la beta) ; il reste visible quand tous les
+# conteneurs de la suite sont arretes. A defaut, un demon qui fait deja tourner
+# la suite ; sans rien de visible, on garde le demon par defaut.
 #
 # Le GUI copie ce script seul dans ~/fabsuite-installer : le dossier scripts/
 # manque alors. Le choix se fait donc aussi sans lui
@@ -225,7 +227,10 @@ demon_montre() {
 
 choisir_demon_suite_sans_script() {
   local hote motif
-  for motif in '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)-beta$' \
+  # Le demon de Keycloak d'abord : c'est celui que la suite doit toujours
+  # viser, y compris apres un arret complet de ses conteneurs.
+  for motif in '^fabsuite-keycloak$' \
+               '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)-beta$' \
                '^(fabhome|fabtrack|pretgo|fabboard|fabinventory)(-beta)?$'; do
     for hote in ${FABSUITE_DOCKER_SOCKETS:-$SOQUETS_SUITE_PAR_DEFAUT}; do
       if demon_montre "$hote" "$motif"; then

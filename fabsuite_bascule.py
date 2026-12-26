@@ -24,6 +24,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import datetime
@@ -352,19 +353,168 @@ def preflight(config):
     }
 
 
+# ─── Moteur Docker : le meme demon que celui qui heberge Keycloak ───────────
+#
+# Deux demons Docker peuvent coexister (snap et apt). Quand tous les
+# conteneurs de la suite sont arretes, aucun conteneur `fabhome`... n'est
+# visible : le demon se reconnait alors a Keycloak (`fabsuite-keycloak`),
+# partage par la stable et la beta. Sans Keycloak joignable, les sockets de la
+# suite sont essayes dans l'ordre habituel.
+
+def _executer_docker(arguments, hote, timeout=20):
+    """Lance `docker` sur un demon donne. Retourne stdout, ou None si echec."""
+    env = os.environ.copy()
+    if hote:
+        env["DOCKER_HOST"] = hote
+    try:
+        processus = subprocess.run(
+            ["docker", *arguments],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if processus.returncode != 0:
+        return None
+    return processus.stdout or ""
+
+
+def _hote_docker(config):
+    """Demon Docker a viser : Keycloak d'abord, puis fichier d'env, puis le reste."""
+    for cle in ("FABSUITE_DOCKER_HOST",):
+        hote = str(os.environ.get(cle) or "").strip()
+        if hote:
+            return hote
+    noms_suite = set(APPS)
+    noms_beta = {app + "-beta" for app in APPS}
+    contends_keycloak = ""
+    contient_suite = ""
+    for hote in modes.SOCKETS_DOCKER:
+        if hote.startswith("unix://") and not os.path.exists(hote.removeprefix("unix://")):
+            continue
+        sortie = _executer_docker(["ps", "--format", "{{.Names}}"], hote, timeout=8)
+        if sortie is None:
+            continue
+        noms = set(sortie.split())
+        if "fabsuite-keycloak" in noms and not contends_keycloak:
+            contends_keycloak = hote
+        if (noms & noms_suite) or (noms & noms_beta):
+            if not contient_suite:
+                contient_suite = hote
+    if contends_keycloak:
+        return contends_keycloak
+    if contient_suite:
+        return contient_suite
+    for cle in ("env_cible", "env_source"):
+        hote = str((config.get(cle) or {}).get("DOCKER_HOST") or "").strip()
+        if hote:
+            return hote
+    for cle in ("DOCKER_HOST",):
+        hote = str(os.environ.get(cle) or "").strip()
+        if hote:
+            return hote
+    return ""
+
+
+def conteneurs_en_marche(config, canal):
+    """Vrai si les cinq conteneurs du canal tournent, Faux sinon, None si doute."""
+    suffixe = "-beta" if canal == "beta" else ""
+    attendus = {app + suffixe for app in APPS}
+    hote = _hote_docker(config)
+    sortie = _executer_docker(["ps", "--format", "{{.Names}}"], hote)
+    if sortie is None:
+        return None
+    return attendus <= set(sortie.split())
+
+
+def _copier_fichier_hote(source, cible):
+    """Copie un fichier sans copier proprietaire ni metadonnees (copystat)."""
+    dossier = os.path.dirname(cible)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    if os.path.lexists(cible) and not os.path.isdir(cible):
+        os.remove(cible)
+    shutil.copyfile(source, cible)
+    try:
+        os.chmod(cible, 0o600)
+    except OSError:
+        pass
+
+
+def _copier_arbre_hote(source, cible, fusionner=False):
+    """Copie une arborescence en ignorant les metadonnees de l'ancien fichier.
+
+    Avec fusionner=True, les fichiers deja presents dans la cible et absents de
+    la source sont conserves (uploads de l'ancienne version).
+    """
+    if fusionner:
+        if os.path.islink(cible) or (os.path.lexists(cible) and not os.path.isdir(cible)):
+            os.remove(cible)
+    elif os.path.isdir(cible) and not os.path.islink(cible):
+        shutil.rmtree(cible)
+    elif os.path.lexists(cible):
+        os.remove(cible)
+    os.makedirs(cible, exist_ok=True)
+    for racine, dossiers, fichiers in os.walk(source):
+        relatif = os.path.relpath(racine, source)
+        dossier_cible = cible if relatif == "." else os.path.join(cible, relatif)
+        os.makedirs(dossier_cible, exist_ok=True)
+        dossiers[:] = [
+            nom
+            for nom in dossiers
+            if not os.path.islink(os.path.join(racine, nom))
+        ]
+        for nom in fichiers:
+            _copier_fichier_hote(
+                os.path.join(racine, nom), os.path.join(dossier_cible, nom)
+            )
+
+
 def _copier_base_sqlite(source, cible):
+    """Copie SQLite coherente, sans toucher a la source ni copier ses droits.
+
+    La base source et ses compagnons (-wal, -shm, -journal) sont d'abord copies
+    dans un dossier temporaire : SQLite y applique le WAL. La source n'est
+    jamais ouverte directement et reste intacte (aucun -shm cree chez elle).
+    """
     os.makedirs(os.path.dirname(cible), exist_ok=True)
     temporaire = cible + ".bascule-tmp"
     if os.path.exists(temporaire):
         os.remove(temporaire)
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
-    dst = sqlite3.connect(temporaire)
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
+    with tempfile.TemporaryDirectory(prefix="fabsuite-bascule-") as tmp:
+        copie = os.path.join(tmp, "source.db")
+        shutil.copyfile(source, copie)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            compagnon = source + suffixe
+            if os.path.isfile(compagnon):
+                shutil.copyfile(compagnon, copie + suffixe)
+        src = sqlite3.connect(copie)
+        dst = sqlite3.connect(temporaire)
+        try:
+            src.backup(dst)
+            mode = dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+            if mode and str(mode[0]).lower() != "delete":
+                raise RuntimeError(f"copie SQLite non autonome ({mode[0]!r})")
+            integrite = dst.execute("PRAGMA integrity_check").fetchone()
+            if not integrite or str(integrite[0]).lower() != "ok":
+                raise RuntimeError(f"copie SQLite invalide pour {source}")
+        finally:
+            dst.close()
+            src.close()
     os.replace(temporaire, cible)
+    try:
+        os.chmod(cible, 0o600)
+    except OSError:
+        pass
+    for suffixe in ("-wal", "-shm", "-journal"):
+        compagnon = cible + suffixe
+        if os.path.exists(compagnon):
+            try:
+                os.remove(compagnon)
+            except OSError:
+                pass
 
 
 def _copier_element(source, cible):
@@ -372,36 +522,339 @@ def _copier_element(source, cible):
     if nom.endswith(("-wal", "-shm")):
         return False
     if os.path.isdir(source):
-        if os.path.isdir(cible):
-            shutil.rmtree(cible)
-        shutil.copytree(source, cible)
+        _copier_arbre_hote(source, cible, fusionner=True)
         return True
     if nom.endswith((".db", ".sqlite", ".sqlite3")):
         _copier_base_sqlite(source, cible)
         return True
-    os.makedirs(os.path.dirname(cible), exist_ok=True)
-    shutil.copy2(source, cible)
+    _copier_fichier_hote(source, cible)
     return True
 
 
-def copier_donnees(config, rollback_dir):
-    """Copie source -> cible. Sauvegarde l'ancienne cible avant de l'écraser."""
+# Script execute dans un conteneur Jetable monte sur les dossiers (root dans le
+# conteneur uniquement, sans sudo cote hote) : il lit les fichiers 0600 de
+# l'utilisateur app et remplace les dossiers appartenant aux conteneurs. Il ne
+# copie ni proprietaire ni metadonnees : dossiers 0755, fichiers 0600 ; les
+# points d'entree des applications remettent app:app au demarrage.
+_SCRIPT_COPIE_CONTENEUR = r'''
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+
+def supprimer(chemin):
+    if os.path.isdir(chemin) and not os.path.islink(chemin):
+        shutil.rmtree(chemin)
+    elif os.path.lexists(chemin):
+        os.remove(chemin)
+
+
+def chown_vers(chemin):
+    """Rend a l'utilisateur hote du montage les fichiers ecrits par root.
+
+    Root dans le conteneur ecrit sinon des fichiers root:root sur l'hote
+    (principalement dans le dossier de rollback). Sans effet hors conteneur.
+    """
+    if chemin == "/bascule/rb" or chemin.startswith("/bascule/rb/"):
+        racine = "/bascule/rb"
+    elif chemin.startswith("/bascule/dst/"):
+        parties = chemin.split("/")
+        if len(parties) < 4 or not parties[3]:
+            return
+        racine = "/".join(parties[:4])
+    else:
+        return
+    try:
+        info = os.stat(racine)
+        os.chown(chemin, info.st_uid, info.st_gid)
+    except OSError:
+        pass
+
+
+def copier_fichier(source, cible):
+    dossier = os.path.dirname(cible)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    if os.path.lexists(cible) and not os.path.isdir(cible):
+        os.remove(cible)
+    shutil.copyfile(source, cible)
+    os.chmod(cible, 0o600)
+    chown_vers(cible)
+
+
+def copier_arbre(source, cible, fusionner=False):
+    if fusionner:
+        if os.path.islink(cible) or (os.path.lexists(cible) and not os.path.isdir(cible)):
+            os.remove(cible)
+    else:
+        supprimer(cible)
+    os.makedirs(cible, exist_ok=True)
+    chown_vers(cible)
+    for racine, dossiers, fichiers in os.walk(source):
+        relatif = os.path.relpath(racine, source)
+        dossier_cible = cible if relatif == "." else os.path.join(cible, relatif)
+        os.makedirs(dossier_cible, exist_ok=True)
+        chown_vers(dossier_cible)
+        dossiers[:] = [
+            nom
+            for nom in dossiers
+            if not os.path.islink(os.path.join(racine, nom))
+        ]
+        for nom in fichiers:
+            copier_fichier(
+                os.path.join(racine, nom), os.path.join(dossier_cible, nom)
+            )
+
+
+def copier_sqlite(source, cible):
+    dossier = os.path.dirname(cible)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    temporaire = cible + ".bascule-tmp"
+    if os.path.exists(temporaire):
+        os.remove(temporaire)
+    with tempfile.TemporaryDirectory(prefix="bascule-sqlite-") as tmp:
+        copie = os.path.join(tmp, "source.db")
+        shutil.copyfile(source, copie)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            compagnon = source + suffixe
+            if os.path.isfile(compagnon):
+                shutil.copyfile(compagnon, copie + suffixe)
+        src = sqlite3.connect(copie)
+        dst = sqlite3.connect(temporaire)
+        try:
+            src.backup(dst)
+            mode = dst.execute("PRAGMA journal_mode=DELETE").fetchone()
+            if mode and str(mode[0]).lower() != "delete":
+                raise RuntimeError("copie SQLite non autonome (%r)" % (mode[0],))
+            integrite = dst.execute("PRAGMA integrity_check").fetchone()
+            if not integrite or str(integrite[0]).lower() != "ok":
+                raise RuntimeError("copie SQLite invalide (%r)" % (integrite,))
+        finally:
+            dst.close()
+            src.close()
+    os.replace(temporaire, cible)
+    os.chmod(cible, 0o600)
+    chown_vers(cible)
+    for suffixe in ("-wal", "-shm", "-journal"):
+        compagnon = cible + suffixe
+        if os.path.exists(compagnon):
+            os.remove(compagnon)
+
+
+def copier_donnees(source, cible):
+    os.makedirs(cible, exist_ok=True)
+    for nom in sorted(os.listdir(source)):
+        if nom.endswith(("-wal", "-shm")):
+            continue
+        chemin_source = os.path.join(source, nom)
+        chemin_cible = os.path.join(cible, nom)
+        if os.path.isdir(chemin_source):
+            copier_arbre(chemin_source, chemin_cible, fusionner=True)
+        elif nom.endswith((".db", ".sqlite", ".sqlite3")):
+            copier_sqlite(chemin_source, chemin_cible)
+        else:
+            copier_fichier(chemin_source, chemin_cible)
+
+
+plan = json.loads(sys.argv[1])
+actions = plan.get("actions", []) if isinstance(plan, dict) else plan
+for action in actions:
+    operation = action.get("op")
+    if operation == "copier_arbre":
+        copier_arbre(action["src"], action["dst"])
+    elif operation == "copier_donnees":
+        copier_donnees(action["src"], action["dst"])
+    elif operation == "supprimer":
+        supprimer(action["path"])
+    else:
+        raise SystemExit("operation inconnue: %r" % (operation,))
+'''
+
+
+def _executeur_docker(config):
+    """Retourne la fonction qui execute un plan de copie dans un conteneur.
+
+    None si Docker ne repond pas ou si aucune image de la suite n'est
+    disponible : la copie hote sans metadonnees sert alors de repli.
+    """
+    hote = _hote_docker(config)
+    sortie = _executer_docker(
+        ["images", "--format", "{{.Repository}}:{{.Tag}}"], hote
+    )
+    if not sortie:
+        return None
+    images = [
+        ligne.strip()
+        for ligne in sortie.splitlines()
+        if ligne.strip() and "<none>" not in ligne
+    ]
+    image = ""
+    for app in APPS:
+        for candidat in images:
+            if app in candidat:
+                image = candidat
+                break
+        if image:
+            break
+    if not image:
+        return None
+    env = os.environ.copy()
+    if hote:
+        env["DOCKER_HOST"] = hote
+
+    def executer(plan):
+        commande = [
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            "none",
+            "--user",
+            "0:0",
+            "--entrypoint",
+            "python3",
+        ]
+        for montage in plan.get("montages", []):
+            suffixe = ":ro" if montage.get("mode") == "ro" else ""
+            commande += [
+                "-v",
+                f"{montage['hote']}:{montage['conteneur']}{suffixe}",
+            ]
+        commande += [image, "-", json.dumps(plan.get("actions", []))]
+        try:
+            processus = subprocess.run(
+                commande,
+                input=_SCRIPT_COPIE_CONTENEUR,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                env=env,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"copie par conteneur impossible ({exc})") from None
+        if processus.returncode != 0:
+            detail = (processus.stderr or processus.stdout or "").strip()
+            lignes = detail.splitlines()
+            raise RuntimeError(
+                "copie par conteneur impossible"
+                + (
+                    f" ({lignes[-1][:300]})"
+                    if lignes
+                    else f" (code {processus.returncode})"
+                )
+            )
+
+    return executer
+
+
+def _executeur_copie(config):
+    if "executeur_copie" in config:
+        return config["executeur_copie"]
+    return _executeur_docker(config)
+
+
+def _controle_chemins_copie(donnees_source, donnees_cible):
+    for cle, _app, _defaut, _base in DONNEES:
+        src = donnees_source[cle]
+        dst = donnees_cible[cle]
+        if not os.path.isdir(src):
+            continue
+        if src == dst:
+            raise RuntimeError(f"Chemin de données identique source/cible : {src}")
+
+
+def _plan_copie(config, rollback_dir):
+    """Plan de copie pour le conteneur : montages et operations."""
     source = dossiers_donnees(config["dossier_source"], config["env_source"])
     cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
+    _controle_chemins_copie(source, cible)
+    os.makedirs(rollback_dir, exist_ok=True)
+    montages = [{"hote": rollback_dir, "conteneur": "/bascule/rb", "mode": "rw"}]
+    parents = {}
+    actions = []
+    absents = []
+    index_source = 0
+    for cle, _app, _defaut, _base in DONNEES:
+        src = source[cle]
+        dst = cible[cle]
+        if not os.path.isdir(src):
+            continue
+        conteneur_source = f"/bascule/src/{index_source}"
+        montages.append(
+            {"hote": src, "conteneur": conteneur_source, "mode": "ro"}
+        )
+        index_source += 1
+        parent = os.path.dirname(dst.rstrip("/")) or "/"
+        if parent not in parents:
+            os.makedirs(parent, exist_ok=True)
+            conteneur_parent = f"/bascule/dst/{len(parents)}"
+            montages.append(
+                {"hote": parent, "conteneur": conteneur_parent, "mode": "rw"}
+            )
+            parents[parent] = conteneur_parent
+        conteneur_cible = (
+            f"{parents[parent]}/{os.path.basename(dst.rstrip('/'))}"
+        )
+        if os.path.isdir(dst):
+            actions.append(
+                {
+                    "op": "copier_arbre",
+                    "src": conteneur_cible,
+                    "dst": f"/bascule/rb/{cle}",
+                }
+            )
+        else:
+            absents.append(cle)
+        actions.append(
+            {
+                "op": "copier_donnees",
+                "src": conteneur_source,
+                "dst": conteneur_cible,
+            }
+        )
+    return {"actions": actions, "montages": montages}, absents
+
+
+def copier_donnees(config, rollback_dir):
+    """Copie source -> cible. Sauvegarde l'ancienne cible avant de l'écraser.
+
+    Passage par un conteneur monté (root dans le conteneur, sans sudo) quand
+    Docker et une image de la suite sont disponibles : lectures des fichiers
+    0600 de l'utilisateur app et remplacement des dossiers appartenant aux
+    conteneurs réussissent sans changer les droits sur l'hôte. Sinon copie
+    hôte sans copystat ni copie de propriétaire (dossiers 0755, fichiers 0600).
+    """
+    source = dossiers_donnees(config["dossier_source"], config["env_source"])
+    cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
+    _controle_chemins_copie(source, cible)
+    executeur = _executeur_copie(config)
+    if executeur is not None:
+        plan, absents = _plan_copie(config, rollback_dir)
+        for cle in absents:
+            os.makedirs(rollback_dir, exist_ok=True)
+            open(os.path.join(rollback_dir, cle + ".absent"), "w").close()
+        if plan["actions"]:
+            executeur(plan)
+        return [
+            cible[cle]
+            for cle, _app, _defaut, _base in DONNEES
+            if os.path.isdir(source[cle])
+        ]
     copies = []
     for cle, _app, _defaut, _base in DONNEES:
         src = source[cle]
         dst = cible[cle]
         if not os.path.isdir(src):
             continue
-        if src == dst:
-            raise RuntimeError(f"Chemin de données identique source/cible : {src}")
         if os.path.isdir(dst):
             ancien = os.path.join(rollback_dir, cle)
-            if os.path.isdir(ancien):
-                shutil.rmtree(ancien)
             os.makedirs(os.path.dirname(ancien), exist_ok=True)
-            shutil.copytree(dst, ancien)
+            _copier_arbre_hote(dst, ancien)
         else:
             os.makedirs(rollback_dir, exist_ok=True)
             open(os.path.join(rollback_dir, cle + ".absent"), "w").close()
@@ -412,7 +865,50 @@ def copier_donnees(config, rollback_dir):
     return copies
 
 
+def _plan_restauration(config, rollback_dir):
+    cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
+    montages = [{"hote": rollback_dir, "conteneur": "/bascule/rb", "mode": "ro"}]
+    parents = {}
+    actions = []
+    for cle, _app, _defaut, _base in DONNEES:
+        dst = cible[cle]
+        absent = os.path.isfile(os.path.join(rollback_dir, cle + ".absent"))
+        ancien = os.path.join(rollback_dir, cle)
+        if not absent and not os.path.isdir(ancien):
+            continue
+        parent = os.path.dirname(dst.rstrip("/")) or "/"
+        os.makedirs(parent, exist_ok=True)
+        if parent not in parents:
+            conteneur_parent = f"/bascule/dst/{len(parents)}"
+            montages.append(
+                {"hote": parent, "conteneur": conteneur_parent, "mode": "rw"}
+            )
+            parents[parent] = conteneur_parent
+        conteneur_cible = (
+            f"{parents[parent]}/{os.path.basename(dst.rstrip('/'))}"
+        )
+        if absent:
+            actions.append({"op": "supprimer", "path": conteneur_cible})
+        else:
+            actions.append(
+                {
+                    "op": "copier_arbre",
+                    "src": f"/bascule/rb/{cle}",
+                    "dst": conteneur_cible,
+                }
+            )
+    return {"actions": actions, "montages": montages}
+
+
 def restaurer_cible(config, rollback_dir):
+    if not os.path.isdir(rollback_dir):
+        return
+    executeur = _executeur_copie(config)
+    if executeur is not None:
+        plan = _plan_restauration(config, rollback_dir)
+        if plan["actions"]:
+            executeur(plan)
+        return
     cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
     for cle, _app, _defaut, _base in DONNEES:
         ancien = os.path.join(rollback_dir, cle)
@@ -423,18 +919,21 @@ def restaurer_cible(config, rollback_dir):
             continue
         if not os.path.isdir(ancien):
             continue
-        if os.path.isdir(dst):
-            shutil.rmtree(dst)
-        shutil.copytree(ancien, dst)
+        _copier_arbre_hote(ancien, dst)
 
 
-def _compter_fichiers(dossier):
+def _liste_fichiers(dossier):
+    """Fichiers d'un dossier (chemins relatifs POSIX), sans -wal/-shm."""
     if not os.path.isdir(dossier):
-        return 0
-    total = 0
-    for _racine, _dossiers, fichiers in os.walk(dossier):
-        total += len([f for f in fichiers if not f.endswith(("-wal", "-shm"))])
-    return total
+        return set()
+    fichiers = set()
+    for racine, _dossiers, noms in os.walk(dossier):
+        for nom in noms:
+            if nom.endswith(("-wal", "-shm")):
+                continue
+            relatif = os.path.relpath(os.path.join(racine, nom), dossier)
+            fichiers.add(relatif.replace(os.sep, "/"))
+    return fichiers
 
 
 def _taille_octets(dossier):
@@ -586,20 +1085,6 @@ def basculer(config, runner=None, verifieur=None):
             "journal": journal,
         }
 
-    # 1. Sauvegardes automatiques des deux côtés avant toute écriture.
-    for nom, beta_cote in ((source, source_beta), (cible, cible_beta)):
-        commande = _commande_backup(nom, scripts_dir, source_script_beta=beta_cote)
-        code, sortie = runner(commande)
-        log(f"backup {nom}: code {code}")
-        if code != 0:
-            return {
-                "ok": False,
-                "etape": "sauvegarde",
-                "message": f"La sauvegarde {NOM_CHANNEL[nom]} a échoué ; rien n'a été modifié.",
-                "detail": "\n".join((sortie or "").splitlines()[-3:]),
-                "journal": journal,
-            }
-
     def arreter(nom, beta_cote):
         if beta_cote:
             cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_BETA), "stop"]
@@ -613,6 +1098,51 @@ def basculer(config, runner=None, verifieur=None):
         else:
             cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_HELPER), "start"]
         return runner(cmd)
+
+    # 1. Sauvegardes automatiques des deux côtés avant toute écriture.
+    # Une version arrêtée n'a pas de conteneur pour relire les fichiers 0600
+    # de l'utilisateur app : elle est démarrée le temps de sa sauvegarde. Si
+    # cette sauvegarde échoue, ce qui a été démarré est arrêté de nouveau et
+    # rien n'a été modifié.
+    etat_conteneurs = config.get("etat_conteneurs") or conteneurs_en_marche
+    auto_demarrees = []
+    for nom, beta_cote in ((source, source_beta), (cible, cible_beta)):
+        try:
+            deja_en_marche = etat_conteneurs(config, nom)
+        except Exception:  # pragma: no cover - filet si docker ne repond pas
+            deja_en_marche = None
+        if deja_en_marche is not True:
+            code_start, sortie_start = demarrer(nom, beta_cote)
+            log(f"demarrage {nom} pour sauvegarde: code {code_start}")
+            if code_start != 0:
+                for canal, canal_beta in reversed(auto_demarrees):
+                    code_stop, _ = arreter(canal, canal_beta)
+                    log(f"arret {canal} apres echec sauvegarde: code {code_stop}")
+                return {
+                    "ok": False,
+                    "etape": "sauvegarde",
+                    "message": (
+                        f"La sauvegarde automatique de {NOM_CHANNEL[nom]} n'a pas pu être faite : "
+                        f"{NOM_CHANNEL[nom]} n'a pas démarré. Rien n'a été modifié."
+                    ),
+                    "detail": "\n".join((sortie_start or "").splitlines()[-3:]),
+                    "journal": journal,
+                }
+            auto_demarrees.append((nom, beta_cote))
+        commande = _commande_backup(nom, scripts_dir, source_script_beta=beta_cote)
+        code, sortie = runner(commande)
+        log(f"backup {nom}: code {code}")
+        if code != 0:
+            for canal, canal_beta in reversed(auto_demarrees):
+                code_stop, _ = arreter(canal, canal_beta)
+                log(f"arret {canal} apres echec sauvegarde: code {code_stop}")
+            return {
+                "ok": False,
+                "etape": "sauvegarde",
+                "message": f"La sauvegarde {NOM_CHANNEL[nom]} a échoué ; rien n'a été modifié.",
+                "detail": "\n".join((sortie or "").splitlines()[-3:]),
+                "journal": journal,
+            }
 
     # 2. Arrêt de la source.
     code, sortie = arreter(source, source_beta)
@@ -658,7 +1188,7 @@ def basculer(config, runner=None, verifieur=None):
     for cle, app_dossier, _defaut, _base in DONNEES:
         app = app_dossier.lower()
         if not _base:
-            fichiers_avant[cle] = _compter_fichiers(donnees_source[cle])
+            fichiers_avant[cle] = _liste_fichiers(donnees_source[cle])
         for base in _bases(donnees_source[cle], app):
             compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(base)
 
@@ -713,6 +1243,7 @@ def basculer(config, runner=None, verifieur=None):
     except Exception as exc:
         reponses = {app: {"ok": False, "error": str(exc)} for app in APPS}
     erreurs = []
+    avertissements = []
     for app, reponse in (reponses or {}).items():
         if not reponse.get("ok"):
             erreurs.append(f"{NOMS.get(app, app)} : {reponse.get('error', 'vérification en échec')}")
@@ -720,13 +1251,25 @@ def basculer(config, runner=None, verifieur=None):
         icone_ok = etat_pre["apps"].get(app, {}).get("integrite", True)
         if not icone_ok:
             erreurs.append(f"{NOMS[app]} : base source abîmée")
-    # Fichiers uploads/icônes conservés.
-    for cle, nombre in fichiers_avant.items():
-        apres_fichiers = _compter_fichiers(donnees_cible[cle])
-        if apres_fichiers != nombre:
+    # Fichiers uploads/icônes : chaque fichier attendu (celui de la source
+    # avant copie) doit être présent dans la cible. Un fichier déjà présent
+    # dans la cible et conservé est signalé, sans annuler la bascule.
+    for cle, attendus in fichiers_avant.items():
+        presents = _liste_fichiers(donnees_cible[cle])
+        manquants = sorted(attendus - presents)
+        if manquants:
             erreurs.append(
-                f"{cle} : {apres_fichiers} fichier(s) copié(s) au lieu de {nombre}"
+                f"{cle} : {len(manquants)} fichier(s) attendu(s) absent(s) "
+                f"après copie ({', '.join(manquants[:3])})"
             )
+        en_plus = sorted(presents - attendus)
+        if en_plus:
+            note = (
+                f"{cle} : {len(en_plus)} fichier(s) en plus dans la cible, "
+                f"conservé(s) ({', '.join(en_plus[:3])})"
+            )
+            avertissements.append(note)
+            log("avertissement: " + note)
     # Schéma accepté et compteurs conservés.
     for cle, app_dossier, _defaut, _base in DONNEES:
         if not _base:
@@ -796,14 +1339,18 @@ def basculer(config, runner=None, verifieur=None):
         except OSError as exc:
             log(f"marqueur non ecrit: {exc}")
 
+    message = (
+        f"{NOM_CHANNEL[cible]} est maintenant la version active. "
+        f"Les données de {NOM_CHANNEL[source]} sont conservées intactes pour le retour."
+    )
+    if avertissements:
+        message += " Remarque : " + " ; ".join(avertissements) + "."
     return {
         "ok": True,
         "etape": "termine",
         "canal": cible,
-        "message": (
-            f"{NOM_CHANNEL[cible]} est maintenant la version active. "
-            f"Les données de {NOM_CHANNEL[source]} sont conservées intactes pour le retour."
-        ),
+        "message": message,
+        "avertissements": avertissements,
         "backups": "sauvegardes automatiques des deux versions avant bascule",
         "rollback_dir": rollback_dir,
         "journal": journal,
