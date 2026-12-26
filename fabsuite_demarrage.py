@@ -47,6 +47,8 @@ APPS = tuple(
 
 SOCKETS_CANDIDATS = modes.SOCKETS_DOCKER
 SOCKET_DEFAUT = modes.SOCKET_DOCKER_DEFAUT
+# Marqueur de version du module, vérifié par le GUI avant de le juger à jour.
+DEMARRAGE_API_VERSION = 2
 VERSION_RE = re.compile(r"""^APP_VERSION\s*=\s*["']([^"']+)["']""", re.MULTILINE)
 PORT_RE = re.compile(r"(?::|^|[,\s])(\d+)->")
 
@@ -548,16 +550,6 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
             "error": "",
         }
         sonde = modes.SONDES_PUBLIQUES.get(app_id)
-        if sonde:
-            # API protegees par session admin : la page publique sert de sonde.
-            ok, erreur = _sonde_http(
-                f"http://{modes.LOOPBACK}:{port}{sonde}", timeout
-            )
-            resultat["ok"] = ok
-            resultat["health_ok"] = ok
-            resultat["error"] = "" if ok else erreur
-            resultats[app_id] = resultat
-            continue
         ok, manifeste, erreur = _get_json(
             f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_MANIFESTE_SUITE}",
             timeout,
@@ -568,27 +560,60 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
             continue
         resultat["ok"] = True
         resultat["version"] = str(manifeste.get("version") or "").strip()
-        ok_sante, sante, _erreur_sante = _get_json(
-            f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SANTE_SUITE}", timeout
-        )
-        resultat["health_ok"] = bool(
-            ok_sante
-            and isinstance(sante, dict)
-            and str(sante.get("status") or "").lower() == "ok"
-        )
+        if sonde:
+            # Contrôle de santé sur une page publique, sans appel a l'API
+            # protegee /api/fabsuite/health (qui repond 401 sans session).
+            ok_sante, erreur_sante = _sonde_http(
+                f"http://{modes.LOOPBACK}:{port}{sonde}", timeout
+            )
+            resultat["health_ok"] = ok_sante
+            if not ok_sante:
+                resultat["error"] = erreur_sante
+        else:
+            ok_sante, sante, _erreur_sante = _get_json(
+                f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_SANTE_SUITE}", timeout
+            )
+            resultat["health_ok"] = bool(
+                ok_sante
+                and isinstance(sante, dict)
+                and str(sante.get("status") or "").lower() == "ok"
+            )
         resultats[app_id] = resultat
     return resultats
 
 
+def _canal_beta_actif(
+    env_file: str, conteneurs: list[dict[str, Any]]
+) -> bool:
+    """Vrai si la bêta est le canal actif ou si un conteneur -beta tourne."""
+    home = os.path.dirname(os.path.dirname(os.path.abspath(env_file)))
+    marqueur = os.path.join(home, "fabsuite-active-channel")
+    try:
+        with open(marqueur, "r", encoding="utf-8", errors="replace") as flux:
+            if flux.read().strip().lower() == "beta":
+                return True
+    except OSError:
+        pass
+    return any(
+        str(conteneur.get("name") or "").endswith(modes.CONTAINER_BETA_SUFFIX)
+        and str(conteneur.get("state") or "").lower() == "running"
+        for conteneur in conteneurs or []
+    )
+
+
 def verifier_canal(
-    env_file: str, canal: str | None = None, timeout: float = 4.0
+    env_file: str,
+    canal: str | None = None,
+    timeout: float = 4.0,
+    conteneurs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     env = lire_env(env_file)
     dossier = resoudre_dossier_installation(env, env_file)
     if not canal:
         canal = "beta" if str(env.get("FABSUITE_CHANNEL") or "").lower() == "beta" else "stable"
     moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
-    conteneurs = collecter_conteneurs(moteur_cible)
+    if conteneurs is None:
+        conteneurs = collecter_conteneurs(moteur_cible)
     http = interroger_apps(env, timeout)
     rapport = analyser_canal(canal, env, conteneurs, http, dossier)
     rapport["env_file"] = env_file
@@ -598,9 +623,22 @@ def verifier_canal(
 def rapport_complet(
     env_file: str, beta_env_file: str = "", timeout: float = 4.0
 ) -> dict[str, Any]:
-    canaux = [verifier_canal(env_file, None, timeout)]
-    if beta_env_file and os.path.isfile(beta_env_file):
-        canaux.append(verifier_canal(beta_env_file, "beta", timeout))
+    env = lire_env(env_file)
+    moteur_cible = str(env.get("DOCKER_HOST") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    conteneurs = collecter_conteneurs(moteur_cible)
+    # Un ancien dossier bêta laissé sur le serveur ne doit pas être contrôlé
+    # quand la bêta n'est pas active : sinon ses cinq conteneurs -beta
+    # absents bloquent le démarrage alors que le stable est sain. À l'inverse,
+    # quand la bêta est active, seul son canal est contrôlé.
+    beta_actif = bool(
+        beta_env_file
+        and os.path.isfile(beta_env_file)
+        and _canal_beta_actif(env_file, conteneurs)
+    )
+    if beta_actif:
+        canaux = [verifier_canal(beta_env_file, "beta", timeout, conteneurs)]
+    else:
+        canaux = [verifier_canal(env_file, None, timeout, conteneurs)]
     bloques = [c for c in canaux if c["state"] == "blocked"]
     attentions = [c for c in canaux if c["state"] == "attention"]
     if bloques:

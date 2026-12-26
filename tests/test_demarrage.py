@@ -93,7 +93,7 @@ class VersionAttendueTest(unittest.TestCase):
 class InterrogerAppsTest(unittest.TestCase):
     """La sonde de demarrage ne lit pas les API protegees de FabInventory."""
 
-    def test_fabinventory_sonde_admin_login_sans_manifeste(self):
+    def test_fabinventory_lit_le_manifeste_et_sonde_admin_login(self):
         appels = []
 
         class Reponse:
@@ -125,12 +125,60 @@ class InterrogerAppsTest(unittest.TestCase):
         fab = resultats["fabinventory"]
         self.assertTrue(fab["ok"])
         self.assertTrue(fab["health_ok"])
-        self.assertEqual(fab["version"], "")
+        self.assertEqual(fab["version"], "1.0.0")
+        self.assertTrue(
+            any(url.endswith(":5590/api/fabsuite/manifest") for url in appels)
+        )
         self.assertTrue(any(url.endswith(":5590/admin/login") for url in appels))
-        self.assertFalse(any(":5590/api/fabsuite" in url for url in appels))
+        self.assertFalse(
+            any(url.endswith(":5590/api/fabsuite/health") for url in appels)
+        )
         for app in ("fabhome", "fabtrack", "pretgo", "fabboard"):
             self.assertTrue(resultats[app]["ok"], app)
             self.assertTrue(resultats[app]["health_ok"], app)
+
+    def test_fabinventory_manifeste_illisible_n_est_pas_ok(self):
+        appels = []
+
+        class Reponse:
+            status = 200
+
+            def read(self):
+                return b'{"version": "1.0.0", "status": "ok"}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def faux_urlopen(demande, timeout=4):
+            url = getattr(demande, "full_url", str(demande))
+            appels.append(url)
+            if url.endswith(":5590/api/fabsuite/manifest"):
+                raise demarrage.urllib.error.HTTPError(
+                    url, 401, "UNAUTHORIZED", {}, None
+                )
+            return Reponse()
+
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        with mock.patch.object(demarrage.urllib.request, "urlopen", faux_urlopen):
+            resultats = demarrage.interroger_apps(env, timeout=1)
+
+        fab = resultats["fabinventory"]
+        self.assertFalse(fab["ok"])
+        self.assertFalse(fab["health_ok"])
+        self.assertEqual(fab["version"], "")
+        self.assertIn("401", fab["error"])
+        self.assertFalse(
+            any(url.endswith(":5590/admin/login") for url in appels)
+        )
 
 
 class AnalyseCanalTest(unittest.TestCase):
@@ -287,6 +335,67 @@ class AnalyseCanalTest(unittest.TestCase):
         texte = demarrage.texte_francais(rapport)
         self.assertIn("Démarrage", texte)
         self.assertIn("FabBoard", texte)
+
+    def _rapport_deux_canaux(self, marqueur, conteneurs=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            code_dir = root / "fablab-suite"
+            for app_id, version in VERSIONS.items():
+                self._ecrire_version(code_dir, app_id, version)
+            installer = root / "fabsuite-installer"
+            installer.mkdir()
+            env_file = installer / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                f"DOCKER_HOST={SNAP}\nINSTALL_DIR={code_dir}\n",
+                encoding="utf-8",
+            )
+            (root / "fabsuite-active-channel").write_text(
+                marqueur + "\n", encoding="utf-8"
+            )
+            beta_dir = root / "fablab-suite-beta"
+            beta_dir.mkdir()
+            beta_env = beta_dir / ".env"
+            beta_env.write_text(f"DOCKER_HOST={SNAP}\n", encoding="utf-8")
+            if conteneurs is None:
+                conteneurs = self._conteneurs_sains("stable")
+            with mock.patch.object(
+                demarrage, "collecter_conteneurs", return_value=conteneurs
+            ), mock.patch.object(
+                demarrage, "interroger_apps", return_value=self._http_sains()
+            ):
+                return demarrage.rapport_complet(str(env_file), str(beta_env))
+
+    def test_beta_dormante_ignoree_quand_le_canal_actif_est_stable(self):
+        rapport = self._rapport_deux_canaux("stable")
+        self.assertEqual(
+            [canal["name"] for canal in rapport["channels"]], ["stable"]
+        )
+        self.assertEqual(rapport["state"], "ok")
+
+    def test_beta_active_controlee_quand_le_marqueur_dit_beta(self):
+        rapport = self._rapport_deux_canaux("beta")
+        self.assertEqual(
+            [canal["name"] for canal in rapport["channels"]], ["beta"]
+        )
+
+    def test_beta_active_controlee_si_un_conteneur_beta_tourne(self):
+        conteneurs = self._conteneurs_sains("stable") + [
+            _conteneur(SNAP, "fabinventory-beta", ports="0.0.0.0:5690->5590/tcp")
+        ]
+        rapport = self._rapport_deux_canaux("stable", conteneurs)
+        self.assertEqual(
+            [canal["name"] for canal in rapport["channels"]], ["beta"]
+        )
+
+    def test_conteneur_beta_arrete_ne_rend_pas_la_beta_active(self):
+        conteneurs = self._conteneurs_sains("stable") + [
+            _conteneur(SNAP, "fabinventory-beta", etat="exited")
+        ]
+        rapport = self._rapport_deux_canaux("stable", conteneurs)
+        self.assertEqual(
+            [canal["name"] for canal in rapport["channels"]], ["stable"]
+        )
+        self.assertEqual(rapport["state"], "ok")
 
 
 class GardeFouScriptsTest(unittest.TestCase):
