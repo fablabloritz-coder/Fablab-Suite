@@ -438,6 +438,61 @@ class CopieTest(BasculeBase):
         self.assertIsNone(executeur)
 
 
+class LectureSqliteHoteTest(BasculeBase):
+    """Une lecture hote d'une base WAL ne laisse pas de -wal/-shm bloquants.
+
+    Ouverte `mode=ro` par l'operateur, une base WAL cree un `-wal` vide et un
+    `-shm` a son uid : le conteneur `app` ne peut plus y ecrire et SQLite
+    repond `attempt to write a readonly database`.
+    """
+
+    def _base_wal(self, app="fabinventory"):
+        rel, nom = DATA_DIRS[app]
+        chemin = Path(self.stable, rel, nom)
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('wal')")
+            conn.commit()
+        finally:
+            conn.close()
+        for suffixe in ("-wal", "-shm"):
+            Path(str(chemin) + suffixe).unlink(missing_ok=True)
+        return chemin
+
+    def test_lectures_hote_sans_sidecar_et_ecriture_possible_apres(self):
+        chemin = self._base_wal()
+        self.assertEqual(bascule.compteurs_tables(str(chemin)), {"fiches": 4})
+        for suffixe in ("-wal", "-shm"):
+            self.assertFalse(Path(str(chemin) + suffixe).exists())
+        self.assertIn("fiches", bascule.structure_base(str(chemin)))
+        self.assertEqual(bascule.integrite(str(chemin)), (True, ""))
+        self.assertEqual(bascule.lire_schema(str(chemin), "fabinventory"), 5)
+        for suffixe in ("-wal", "-shm"):
+            self.assertFalse(Path(str(chemin) + suffixe).exists())
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("INSERT INTO fiches (nom) VALUES ('apres')")
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_sidecars_existants_ne_sont_pas_supprimes(self):
+        chemin = self._base_wal()
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('wal-actif')")
+            conn.commit()
+            self.assertTrue(Path(str(chemin) + "-wal").exists())
+            self.assertTrue(Path(str(chemin) + "-shm").exists())
+            self.assertEqual(bascule.compteurs_tables(str(chemin)), {"fiches": 5})
+            self.assertTrue(Path(str(chemin) + "-wal").exists())
+            self.assertTrue(Path(str(chemin) + "-shm").exists())
+        finally:
+            conn.close()
+
+
 class BasculerTest(BasculeBase):
     def _runner(self, journal, code=0):
         def runner(commande):
@@ -481,6 +536,40 @@ class BasculerTest(BasculeBase):
         arret = next(i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh stop" in t)
         demarrage = next(i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t)
         self.assertLess(arret, demarrage)
+
+    def test_bascule_laisse_bases_wal_ecrivables_apres_demarrage_cible(self):
+        # Les applications passent leurs bases en WAL au demarrage : les
+        # controles hote qui suivent ne doivent pas laisser de -wal/-shm a
+        # l'operateur, sinon les ecritures des apps echouent en lecture seule.
+        def verifieur(_dossier, _env):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel, nom)
+                conn = sqlite3.connect(chemin)
+                try:
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.commit()
+                finally:
+                    conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        journal = []
+        resultat = bascule.basculer(
+            self.config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.beta, rel, nom)
+            with self.subTest(app=app):
+                self.assertFalse(Path(str(chemin) + "-wal").exists())
+                self.assertFalse(Path(str(chemin) + "-shm").exists())
+                conn = sqlite3.connect(chemin)
+                try:
+                    conn.execute(
+                        "INSERT INTO fiches (nom) VALUES (?)", (f"apres-{app}",)
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
 
     def test_schema_plus_recent_mais_lisible_bascule_reussie(self):
         # La stable est au schéma 9 avec une colonne en plus (facultative) :
