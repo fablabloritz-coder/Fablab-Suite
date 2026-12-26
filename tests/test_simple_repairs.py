@@ -410,6 +410,75 @@ class MemeInstallationPortTest(unittest.TestCase):
             "state": "running",
         }
 
+    def test_conteneurs_en_projets_separes_dans_le_meme_dossier_sont_silencieux(self):
+        env = self._env()
+        env.pop("COMPOSE_PROJECT_NAME", None)
+        apps = {
+            "fabhome": ("3001", "FabHome"),
+            "fabtrack": ("5555", "Fabtrack"),
+            "pretgo": ("5000", "PretGo"),
+            "fabboard": ("5580", "FabBoard"),
+            "fabinventory": ("5590", "FabInventory"),
+        }
+        details = [
+            {
+                "name": app,
+                "app": app,
+                "state": "running",
+                "status": "running",
+                "health": "healthy",
+                "project": app,
+                "working_dir": f"/home/steven/fablab-suite/{dossier}",
+                "ports": [port],
+            }
+            for app, (port, dossier) in apps.items()
+        ]
+        all_ports = [
+            {"port": port, "name": app, "project": app, "state": "running"}
+            for app, (port, _dossier) in apps.items()
+        ]
+        listeners = [
+            {"port": port, "process": "docker-proxy", "pid": "1"}
+            for port, _dossier in apps.values()
+        ]
+
+        conflits = self.backend._repair_port_conflicts(
+            env,
+            details,
+            all_ports,
+            listeners,
+            remote_dir="/home/steven/fablab-suite",
+        )
+
+        self.assertEqual(conflits, [])
+
+    def test_sonde_fabinventory_utilise_admin_login(self):
+        commandes = []
+        self.backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande)
+            or (
+                0,
+                "APP|fabhome|1\nAPP|fabtrack|1\nAPP|pretgo|1\n"
+                "APP|fabboard|1\nAPP|fabinventory|1\n",
+            )
+        )
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        details = [
+            {"app": app, "state": "running"}
+            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+        ]
+
+        resultat = self.backend._repair_app_health(env, details)
+
+        self.assertTrue(resultat and all(app["ok"] for app in resultat), resultat)
+        self.assertIn("fabinventory:5590:/admin/login", commandes[0])
+
     def test_meme_dossier_est_reconnu_comme_la_meme_installation(self):
         occupant = self._occupant(
             "3001", "fabhome", dossier="/home/fablab/fablab-suite/"

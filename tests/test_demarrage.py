@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -87,6 +88,49 @@ class VersionAttendueTest(unittest.TestCase):
         self.assertEqual(env["INSTALL_DIR"], "$HOME/fablab-suite")
         self.assertEqual(demarrage.port_app(env, "FABHOME_PORT", 3001), 3101)
         self.assertEqual(demarrage.port_app({}, "FABHOME_PORT", 3001), 3001)
+
+
+class InterrogerAppsTest(unittest.TestCase):
+    """La sonde de demarrage ne lit pas les API protegees de FabInventory."""
+
+    def test_fabinventory_sonde_admin_login_sans_manifeste(self):
+        appels = []
+
+        class Reponse:
+            status = 200
+
+            def read(self):
+                return b'{"version": "1.0.0", "status": "ok"}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def faux_urlopen(demande, timeout=4):
+            appels.append(getattr(demande, "full_url", str(demande)))
+            return Reponse()
+
+        env = {
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        with mock.patch.object(demarrage.urllib.request, "urlopen", faux_urlopen):
+            resultats = demarrage.interroger_apps(env, timeout=1)
+
+        fab = resultats["fabinventory"]
+        self.assertTrue(fab["ok"])
+        self.assertTrue(fab["health_ok"])
+        self.assertEqual(fab["version"], "")
+        self.assertTrue(any(url.endswith(":5590/admin/login") for url in appels))
+        self.assertFalse(any(":5590/api/fabsuite" in url for url in appels))
+        for app in ("fabhome", "fabtrack", "pretgo", "fabboard"):
+            self.assertTrue(resultats[app]["ok"], app)
+            self.assertTrue(resultats[app]["health_ok"], app)
 
 
 class AnalyseCanalTest(unittest.TestCase):
@@ -254,6 +298,7 @@ class GardeFouScriptsTest(unittest.TestCase):
             "conteneurs_public_port",
             "sockets_docker_autres",
             "une ancienne image",
+            '_check_host_health "FabInventory" "http://127.0.0.1:${audit_fabinventory_port}" "/admin/login"',
         ):
             self.assertIn(attendu, texte)
         for fonction in ("run_install", "run_update", "run_start", "run_restart"):

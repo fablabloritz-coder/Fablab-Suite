@@ -271,6 +271,11 @@ PAGES_SANTE_APP = {
 }
 CHEMIN_SANTE_SUITE = "/api/fabsuite/health"
 CHEMIN_SANTE_APP = "/api/health"
+# FabInventory exige une session admin sur toutes ses API : /api/fabsuite/health
+# et /api/fabsuite/manifest repondent 401 sans session. La page de connexion,
+# publique, sert de sonde de demarrage (meme choix que smoke_test_apps.py et le
+# healthcheck Docker).
+SONDES_PUBLIQUES = {"fabinventory": "/admin/login"}
 CHEMIN_SOURCES_APPS = "/api/suite/apps"
 CHEMIN_MANIFESTE_SUITE = "/api/fabsuite/manifest"
 APPS_POSTE = ("fabtrack", "pretgo")

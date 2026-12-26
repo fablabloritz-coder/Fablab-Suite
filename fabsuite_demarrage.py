@@ -383,10 +383,16 @@ def _analyse_app(
         )
         return resultat
 
-    resultat["detail"] = (
-        f"{label} répond en version {servie} sur le port {port} "
-        f"(conteneur {attendu}, moteur {moteur_cible})."
-    )
+    if servie:
+        resultat["detail"] = (
+            f"{label} répond en version {servie} sur le port {port} "
+            f"(conteneur {attendu}, moteur {moteur_cible})."
+        )
+    else:
+        resultat["detail"] = (
+            f"{label} répond sur le port {port} "
+            f"(conteneur {attendu}, moteur {moteur_cible})."
+        )
     return resultat
 
 
@@ -514,6 +520,22 @@ def _get_json(url: str, timeout: float) -> tuple[bool, Any, str]:
         return False, None, "réponse illisible"
 
 
+def _sonde_http(url: str, timeout: float) -> tuple[bool, str]:
+    """Sonde une page publique : vrai si le serveur repond sans erreur HTTP."""
+    demande = urllib.request.Request(url)
+    try:
+        with urllib.request.urlopen(demande, timeout=timeout) as reponse:
+            code = getattr(reponse, "status", 200)
+            reponse.read()
+    except urllib.error.HTTPError as erreur:
+        return False, f"HTTP {erreur.code}"
+    except (urllib.error.URLError, OSError, TimeoutError) as erreur:
+        return False, str(getattr(erreur, "reason", erreur))
+    if code >= 400:
+        return False, f"HTTP {code}"
+    return True, ""
+
+
 def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict[str, Any]]:
     resultats: dict[str, dict[str, Any]] = {}
     for app_id, _label, cle, defaut, _fichier in APPS:
@@ -525,6 +547,17 @@ def interroger_apps(env: dict[str, str], timeout: float = 4.0) -> dict[str, dict
             "health_ok": False,
             "error": "",
         }
+        sonde = modes.SONDES_PUBLIQUES.get(app_id)
+        if sonde:
+            # API protegees par session admin : la page publique sert de sonde.
+            ok, erreur = _sonde_http(
+                f"http://{modes.LOOPBACK}:{port}{sonde}", timeout
+            )
+            resultat["ok"] = ok
+            resultat["health_ok"] = ok
+            resultat["error"] = "" if ok else erreur
+            resultats[app_id] = resultat
+            continue
         ok, manifeste, erreur = _get_json(
             f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_MANIFESTE_SUITE}",
             timeout,

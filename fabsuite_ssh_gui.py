@@ -12853,9 +12853,16 @@ exit 0
         """
         projet = str(occupant.get("project") or "").strip()
         dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
+        if dossier and dossier_courant:
+            base = dossier_courant.rstrip("/\\")
+            if (
+                dossier == dossier_courant
+                or dossier.startswith(base + "/")
+                or dossier.startswith(base + "\\")
+            ):
+                return "same"
         if (
-            (dossier and dossier_courant and dossier == dossier_courant)
-            or (projet and projet_courant and projet == projet_courant)
+            (projet and projet_courant and projet == projet_courant)
             or (projet and projet_dossier and projet == projet_dossier)
         ):
             return "same"
@@ -13090,14 +13097,20 @@ exit 0
                 (c for c in conteneurs if c.get("app") == app_id), None
             )
             if conteneur and str(conteneur.get("state")).lower() == "running":
-                paires.append(f"{app_id}:{ports[app_id]}")
+                chemin = modes.SONDES_PUBLIQUES.get(app_id, "")
+                paires.append(f"{app_id}:{ports[app_id]}:{chemin}")
         if not paires:
             return []
         liste = " ".join(shlex.quote(paire) for paire in paires)
         script = (
-            f"for pair in {liste}; do "
-            'id="${pair%%:*}"; port="${pair##*:}"; '
-            'if curl -fsS --max-time 4 "http://'
+            f"for entree in {liste}; do "
+            'id="${entree%%:*}"; reste="${entree#*:}"; '
+            'port="${reste%%:*}"; chemin="${reste#*:}"; ok=0; '
+            'if [ -n "$chemin" ]; then '
+            'curl -fsS --max-time 4 "http://'
+            + modes.LOOPBACK
+            + ':$port$chemin" >/dev/null 2>&1 && ok=1; '
+            'else if curl -fsS --max-time 4 "http://'
             + modes.LOOPBACK
             + ":$port"
             + modes.CHEMIN_SANTE_SUITE
@@ -13106,8 +13119,8 @@ exit 0
             + modes.LOOPBACK
             + ":$port"
             + modes.CHEMIN_SANTE_APP
-            + '" >/dev/null 2>&1; then '
-            'echo "APP|$id|1"; else echo "APP|$id|0"; fi; '
+            + '" >/dev/null 2>&1; then ok=1; fi; fi; '
+            'echo "APP|$id|$ok"; '
             "done"
         )
         code, sortie = self._exec_remote_capture(
