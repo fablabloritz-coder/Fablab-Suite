@@ -874,6 +874,8 @@ PRETGO_APP_NAME = modes.APP_LABELS["pretgo"]
 SUITE_ADMIN_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 SUITE_ADMIN_MIN_PASSWORD = 6
 SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
+# Marqueur de version de fabsuite_demarrage.py (voir le module).
+DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 2"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -3919,11 +3921,13 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
         )
 
     def _ensure_remote_demarrage_module(self, remote_dir):
-        """Envoie fabsuite_demarrage.py s'il manque sur le serveur."""
+        """Envoie fabsuite_demarrage.py s'il manque ou s'il est plus ancien."""
         module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
         try:
             code, sortie = self._exec_remote_capture(
-                f"test -r {shlex.quote(module)} && echo ok",
+                f"test -r {shlex.quote(module)} && "
+                f"grep -q -- {shlex.quote(DEMARRAGE_API_MARKER)} "
+                f"{shlex.quote(module)} && echo ok",
                 timeout_sec=15,
                 log_output=False,
             )
@@ -3933,6 +3937,10 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             code, sortie = 1, ""
         if code == 0 and "ok" in (sortie or ""):
             return module
+        self._log(
+            "Module de contrôle de démarrage absent ou plus ancien : "
+            "mise à jour automatique..."
+        )
         self._upload_module(
             modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
         )
@@ -12340,11 +12348,10 @@ exit 0
         return conteneurs, ""
 
     def _health_demarrage(self, env_path):
-        """Contrôle de démarrage (ports, moteur, versions) sans écriture.
+        """Contrôle de démarrage (ports, moteur, versions) en lecture seule.
 
-        Le script `fabsuite_demarrage.py` est envoyé par `_ensure_remote_helper_ready`.
-        Ici, une simple lecture : s'il manque, le contrôle est signalé sans
-        téléverser quoi que ce soit pendant un rafraîchissement de santé.
+        Le module `fabsuite_demarrage.py` est mis à jour si besoin par
+        `health_report` avant ce contrôle ; ici, on lit le rapport.
         """
         try:
             remote_dir = self._resolve_remote_dir()
@@ -14387,6 +14394,12 @@ exit 0
             apps, apps_error = self._health_apps(env_text)
             pretgo_logs = self._health_pretgo_logs(conteneurs)
             icons, icon_error = self._health_icons(conteneurs)
+            try:
+                self._ensure_remote_demarrage_module(remote_dir)
+            except (ConnexionSSHPerdue, NonConnecte):
+                raise
+            except Exception as exc:
+                self._log(f"Contrôle de démarrage non mis à jour : {exc}")
             demarrage, demarrage_erreur = self._health_demarrage(env_path)
         except ConnexionSSHPerdue as exc:
             return {"error": f"Connexion perdue : {exc.detail}"}

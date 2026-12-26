@@ -568,6 +568,48 @@ class HealthBackendTest(unittest.TestCase):
             self.assertNotIn("docker restart", commande)
             self.assertNotIn("docker start", commande)
 
+    def test_health_report_met_a_jour_un_module_de_demarrage_ancien(self):
+        evenements = []
+
+        def exec_avec_module_ancien(command, **kwargs):
+            if "fabsuite_demarrage.py" in command and "grep -q" in command:
+                evenements.append("sonde_module")
+                return 1, ""
+            if "fabsuite_demarrage.py" in command and "--json" in command:
+                evenements.append("controle")
+                return 0, json.dumps(
+                    {
+                        "state": "ok",
+                        "summary": "Les cinq applications répondent.",
+                        "channels": [],
+                    }
+                )
+            return self._exec(command, **kwargs)
+
+        self.backend._exec_remote_capture = exec_avec_module_ancien
+        self.backend._upload_module = (
+            lambda filename, remote_path, label: evenements.append(
+                f"envoi:{filename}:{remote_path}"
+            )
+        )
+
+        rapport = self.backend.health_report()
+
+        self.assertNotIn("error", rapport)
+        self.assertIn(
+            "envoi:fabsuite_demarrage.py:/opt/fabsuite/fabsuite_demarrage.py",
+            evenements,
+        )
+        self.assertLess(
+            evenements.index("sonde_module"), evenements.index("controle")
+        )
+        self.assertLess(
+            evenements.index(
+                "envoi:fabsuite_demarrage.py:/opt/fabsuite/fabsuite_demarrage.py"
+            ),
+            evenements.index("controle"),
+        )
+
     def test_relance_refuse_un_conteneur_non_fabsuite(self):
         self.backend._show_alert = lambda titre, message: None
         with self.assertRaises(RuntimeError):

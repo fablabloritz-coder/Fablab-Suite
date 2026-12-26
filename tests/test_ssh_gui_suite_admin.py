@@ -529,6 +529,39 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertNotIn(MOT_DE_PASSE, resultat["command"])
         self.assertIn("***", resultat["output"])
 
+    def test_module_demarrage_ancien_ou_absent_est_renvoye(self):
+        self.assertIn(
+            fabsuite_ssh_gui.DEMARRAGE_API_MARKER,
+            (ROOT / "fabsuite_demarrage.py").read_text(encoding="utf-8"),
+        )
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._log = lambda message: None
+        backend._exec_remote_capture = lambda commande, **kwargs: (1, "")
+        envoyes = []
+        backend._upload_module = lambda filename, remote_path, label: (
+            envoyes.append((filename, remote_path))
+        )
+
+        module = backend._ensure_remote_demarrage_module("/opt/fabsuite")
+
+        self.assertEqual(module, "/opt/fabsuite/fabsuite_demarrage.py")
+        self.assertEqual(
+            envoyes,
+            [("fabsuite_demarrage.py", "/opt/fabsuite/fabsuite_demarrage.py")],
+        )
+
+    def test_module_demarrage_a_jour_n_est_pas_renvoye(self):
+        backend = fabsuite_ssh_gui.FabSuiteBackend()
+        backend._log = lambda message: None
+        backend._exec_remote_capture = lambda commande, **kwargs: (0, "ok\n")
+        envoyes = []
+        backend._upload_module = lambda *args: envoyes.append(args)
+
+        module = backend._ensure_remote_demarrage_module("/opt/fabsuite")
+
+        self.assertEqual(module, "/opt/fabsuite/fabsuite_demarrage.py")
+        self.assertEqual(envoyes, [])
+
     def test_un_suite_admin_a_jour_n_est_pas_renvoye(self):
         backend = fabsuite_ssh_gui.FabSuiteBackend()
         backend._remote_helper_state = lambda dossier: {
