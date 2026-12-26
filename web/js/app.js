@@ -1018,7 +1018,10 @@ function showView(name) {
   if (zone) zone.scrollTop = 0;
   closeSidebar();
   if (name === "installation" && sshConnected) refreshBetaStatus();
-  if (name === "entretien" && !cleanupInventory && sshConnected) refreshCleanupInventory();
+  if (name === "entretien") {
+    if (!cleanupInventory && sshConnected) refreshCleanupInventory();
+    if (sshConnected && typeof refreshOutils === "function") refreshOutils();
+  }
   if (name === "sauvegardes" && sshConnected) refreshBackupCardStates();
   if (name === "alertes" && sshConnected) {
     refreshNotificationState();
@@ -5381,6 +5384,7 @@ async function refreshHealthPanel() {
   lastHealthReport = rapport;
   renderHealthReport(rapport);
   if (typeof refreshEntretien === "function") refreshEntretien();
+  if (typeof refreshOutils === "function") refreshOutils();
   if (document.body.classList.contains("mode-simple")) refreshSimpleRepairs();
 }
 
@@ -8242,6 +8246,11 @@ document.addEventListener("DOMContentLoaded", () => {
   if (entretienSaveBtn) {
     entretienSaveBtn.addEventListener("click", () => entretienEnregistrer());
   }
+  // Outils de diagnostic : liste et actions lues dans la fiche d'etat.
+  const outilsRefreshBtn = document.getElementById("outilsRefresh");
+  if (outilsRefreshBtn) {
+    outilsRefreshBtn.addEventListener("click", () => refreshOutils());
+  }
 
   // Espace & maintenance : rafraichissement manuel uniquement.
   const maintenanceRefresh = document.getElementById("maintenanceRefresh");
@@ -8685,5 +8694,321 @@ async function entretienEnregistrer() {
   } catch (e) {
     entretienStatut("Le centre de contr\u00f4le n'a pas r\u00e9pondu : " + e, true);
     entretienResultatAffiche = true;
+  }
+}
+
+/* ─── Carte Outils de l'onglet Entretien ─── */
+
+let outilsBusy = false;
+
+function outilsPastille(state) {
+  if (state === "running") return "\u{1F7E2}";
+  if (state === "stopped") return "\u{1F534}";
+  return "\u{1F7E1}";
+}
+
+function outilsLibelleEtat(state) {
+  if (state === "running") return "en marche";
+  if (state === "stopped") return "arrêté";
+  return "état inconnu";
+}
+
+function outilsEtatNormalise(state) {
+  if (state === "running") return "running";
+  if (state === "stopped") return "stopped";
+  return "unknown";
+}
+
+function outilsMessage(texte, ko) {
+  const zone = document.getElementById("outilsStatus");
+  if (!zone) return;
+  zone.textContent = texte || "";
+  zone.className = "entretien-status" + (ko ? " entretien-status--ko" : "");
+}
+
+function outilsBouton(texte, classe, action) {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className = "btn btn-sm " + classe;
+  bouton.textContent = texte;
+  bouton.addEventListener("click", action);
+  return bouton;
+}
+
+function outilsRendreLigne(outil) {
+  const etat = outilsEtatNormalise(outil.state);
+  const label = String(outil.label || outil.id || "Outil");
+  const ligne = document.createElement("div");
+  ligne.className = "outils-row outils-row--" + etat;
+  ligne.dataset.outil = String(outil.id || "");
+
+  const principal = document.createElement("div");
+  principal.className = "outils-main";
+  const pastille = document.createElement("span");
+  pastille.className = "outils-dot outils-dot--" + etat;
+  pastille.textContent = outilsPastille(etat);
+  pastille.setAttribute("role", "img");
+  pastille.setAttribute("aria-label", outilsLibelleEtat(etat));
+  const nom = document.createElement("div");
+  nom.className = "outils-name";
+  const titre = document.createElement("strong");
+  titre.textContent = label;
+  const etatTexte = document.createElement("span");
+  etatTexte.className = "outils-etat outils-etat--" + etat;
+  etatTexte.textContent = outilsLibelleEtat(etat);
+  nom.appendChild(titre);
+  nom.appendChild(etatTexte);
+  const morceauxMeta = [];
+  if (outil.version) morceauxMeta.push("v" + String(outil.version));
+  if (outil.memory) morceauxMeta.push(String(outil.memory));
+  if (morceauxMeta.length) {
+    const meta = document.createElement("span");
+    meta.className = "outils-meta";
+    meta.textContent = morceauxMeta.join(" \u00b7 ");
+    nom.appendChild(meta);
+  }
+  principal.appendChild(pastille);
+  principal.appendChild(nom);
+  ligne.appendChild(principal);
+
+  if (outil.detail && etat !== "running") {
+    const detail = document.createElement("p");
+    detail.className = "outils-detail";
+    detail.textContent = String(outil.detail);
+    ligne.appendChild(detail);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "outils-actions";
+  if (outil.can_open) {
+    actions.appendChild(
+      outilsBouton("Ouvrir", "btn-outline-primary ssh-btn", () => outilsOuvrir(outil.id))
+    );
+  }
+  if (outil.can_logs) {
+    actions.appendChild(
+      outilsBouton("Journaux", "btn-outline-secondary ssh-btn", () => outilsJournaux(outil.id, label))
+    );
+  }
+  if (outil.can_restart) {
+    actions.appendChild(
+      outilsBouton("Redémarrer", "btn-outline-warning ssh-btn", () => outilsRedemarrer(outil.id, label))
+    );
+  }
+  if (outil.can_backup) {
+    actions.appendChild(
+      outilsBouton("Sauvegarder", "btn-outline-secondary ssh-btn", () => outilsSauvegarder(outil.id, label))
+    );
+  }
+  if (outil.can_reset_password) {
+    actions.appendChild(
+      outilsBouton(
+        "Réinitialiser le mot de passe " + label,
+        "btn-outline-danger ssh-btn",
+        () => outilsReinitialiserMotDePasse(outil.id, label)
+      )
+    );
+  }
+  if (actions.children.length) ligne.appendChild(actions);
+  return ligne;
+}
+
+async function refreshOutils() {
+  const liste = document.getElementById("outilsList");
+  const badge = document.getElementById("outilsBadge");
+  if (!liste || !badge) return;
+  if (currentMode === "local" || !sshConnected) {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "SSH REQUIS";
+    liste.innerHTML = "";
+    const message = document.createElement("p");
+    message.className = "outils-empty";
+    message.textContent = "Connecte-toi au serveur pour voir les outils de diagnostic.";
+    liste.appendChild(message);
+    return;
+  }
+  badge.className = "badge maintenance-badge";
+  badge.textContent = "LECTURE...";
+  let reponse;
+  try {
+    reponse = await eel.outils_status()();
+  } catch (e) {
+    reponse = { ok: false, unknown: true, tools: [], error: "État inconnu : " + e };
+  }
+  if (!reponse || reponse.error || reponse.ok === false) {
+    badge.className = "badge maintenance-warn";
+    badge.textContent = "ÉTAT INCONNU";
+    liste.innerHTML = "";
+    const bloc = document.createElement("div");
+    bloc.className = "outils-unknown";
+    const pastille = document.createElement("span");
+    pastille.className = "outils-dot outils-dot--unknown";
+    pastille.textContent = outilsPastille("unknown");
+    pastille.setAttribute("role", "img");
+    pastille.setAttribute("aria-label", "état inconnu");
+    const corps = document.createElement("div");
+    const titre = document.createElement("strong");
+    titre.textContent = "État inconnu";
+    const detail = document.createElement("p");
+    detail.className = "outils-detail";
+    detail.textContent = (reponse && reponse.error) || "Lecture des outils impossible.";
+    const action = document.createElement("p");
+    action.className = "outils-action-note";
+    action.textContent =
+      (reponse && reponse.action) ||
+      "Clique sur « Rafraîchir » pour régénérer la fiche d'état.";
+    corps.appendChild(titre);
+    corps.appendChild(detail);
+    corps.appendChild(action);
+    bloc.appendChild(pastille);
+    bloc.appendChild(corps);
+    liste.appendChild(bloc);
+    if (reponse && reponse.fiche_note) outilsMessage(reponse.fiche_note, false);
+    return;
+  }
+  const outils = Array.isArray(reponse.tools) ? reponse.tools : [];
+  liste.innerHTML = "";
+  if (!outils.length) {
+    badge.className = "badge maintenance-badge";
+    badge.textContent = "AUCUN OUTIL";
+    const vide = document.createElement("p");
+    vide.className = "outils-empty";
+    vide.textContent = "Aucun outil n'est déclaré dans la fiche d'état.";
+    liste.appendChild(vide);
+    if (reponse.fiche_note) outilsMessage(reponse.fiche_note, false);
+    return;
+  }
+  const etats = outils.map(outil => outilsEtatNormalise(outil && outil.state));
+  if (etats.includes("stopped")) {
+    badge.className = "badge maintenance-warn";
+    badge.textContent = "ATTENTION";
+  } else if (etats.includes("unknown")) {
+    badge.className = "badge maintenance-warn";
+    badge.textContent = "ÉTAT INCONNU";
+  } else {
+    badge.className = "badge maintenance-ok";
+    badge.textContent = "EN MARCHE";
+  }
+  outils.forEach(outil => {
+    if (outil && typeof outil === "object") liste.appendChild(outilsRendreLigne(outil));
+  });
+  if (reponse.fiche_note) outilsMessage(reponse.fiche_note, false);
+}
+
+async function outilsOuvrir(outilId) {
+  try {
+    const reponse = await eel.outils_open_url(outilId)();
+    if (!reponse || reponse.ok === false || reponse.error) {
+      outilsMessage((reponse && reponse.error) || "Ouverture impossible.", true);
+      return;
+    }
+    outilsMessage("Page ouverte dans le navigateur.", false);
+  } catch (e) {
+    outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
+  }
+}
+
+async function outilsJournaux(outilId, label) {
+  try {
+    const reponse = await eel.outils_open_logs(outilId)();
+    if (!reponse || reponse.ok === false || reponse.error) {
+      outilsMessage((reponse && reponse.error) || "Ouverture des journaux impossible.", true);
+      return;
+    }
+    outilsMessage("Journaux de " + label + " ouverts dans le navigateur.", false);
+  } catch (e) {
+    outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
+  }
+}
+
+async function outilsRedemarrer(outilId, label) {
+  if (outilsBusy) return;
+  const ok = await confirmDialog(
+    "Redémarrer " + label,
+    "Les conteneurs de cet outil seront redémarrés. Les autres applications, " +
+      "les données et les comptes ne sont pas touchés.\n\nContinuer ?"
+  );
+  if (!ok) return;
+  outilsBusy = true;
+  outilsMessage("Redémarrage de " + label + " en cours…", false);
+  try {
+    const reponse = await eel.outils_restart(outilId)();
+    if (!reponse || reponse.ok === false) {
+      outilsMessage(
+        ((reponse && reponse.message) || "Redémarrage impossible.") +
+          ((reponse && reponse.action) ? " " + reponse.action : ""),
+        true
+      );
+    } else {
+      outilsMessage("✅ " + (reponse.message || label + " redémarré."), false);
+    }
+  } catch (e) {
+    outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
+  } finally {
+    outilsBusy = false;
+    await refreshOutils();
+  }
+}
+
+async function outilsSauvegarder(outilId, label) {
+  if (outilsBusy) return;
+  outilsBusy = true;
+  outilsMessage("Sauvegarde de " + label + " en cours…", false);
+  try {
+    const reponse = await eel.outils_backup(outilId)();
+    if (!reponse || reponse.ok === false) {
+      outilsMessage(
+        ((reponse && reponse.message) || "Sauvegarde impossible.") +
+          ((reponse && reponse.action) ? " " + reponse.action : ""),
+        true
+      );
+    } else {
+      outilsMessage("✅ " + (reponse.message || "Sauvegarde terminée."), false);
+    }
+  } catch (e) {
+    outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
+  } finally {
+    outilsBusy = false;
+    await refreshOutils();
+  }
+}
+
+async function outilsReinitialiserMotDePasse(outilId, label) {
+  if (outilsBusy) return;
+  const ok = await confirmDialog(
+    "Réinitialiser le mot de passe " + label,
+    "Un nouveau mot de passe sera créé pour le compte administrateur de " +
+      label +
+      ".\n\nIl sera écrit dans un fichier sur le serveur, lisible seulement " +
+      "par toi (droits 600). Le mot de passe ne s'affichera jamais à l'écran." +
+      "\n\nContinuer ?"
+  );
+  if (!ok) return;
+  outilsBusy = true;
+  outilsMessage("Réinitialisation du mot de passe de " + label + " en cours…", false);
+  try {
+    const reponse = await eel.outils_reset_password(outilId)();
+    if (!reponse || reponse.ok === false) {
+      outilsMessage(
+        ((reponse && reponse.message) || "Réinitialisation impossible.") +
+          ((reponse && reponse.action) ? " " + reponse.action : ""),
+        true
+      );
+    } else {
+      const fichier = reponse.file ? " dans " + reponse.file : "";
+      outilsMessage(
+        "✅ Nouveau mot de passe de " +
+          label +
+          " enregistré" +
+          fichier +
+          " (droits 600). Ouvre ce fichier sur le serveur pour le lire ; il n'est jamais affiché ici.",
+        false
+      );
+    }
+  } catch (e) {
+    outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
+  } finally {
+    outilsBusy = false;
+    await refreshOutils();
   }
 }

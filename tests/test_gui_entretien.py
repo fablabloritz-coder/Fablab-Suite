@@ -12,11 +12,13 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RACINE = Path(__file__).resolve().parents[1]
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
+import fabsuite_fiche as fiche_mod  # noqa: E402
 import fabsuite_ssh_gui as gui  # noqa: E402
 
 
@@ -260,6 +262,220 @@ class ReglagesTest(unittest.TestCase):
         resultat = backend.entretien_save_settings({"invalid_age_days": "14"})
         self.assertTrue(resultat["ok"])
         self.assertIn(gui.MESSAGE_SUDO_COMPTE_REUSSI, resultat["message"])
+
+
+class OutilsBackendTest(unittest.TestCase):
+    def _prep(self, backend, fiche, note=""):
+        backend._outils_preparer_fiche = lambda: (
+            {
+                "fiche": fiche,
+                "remote_dir": "/home/steven/fabsuite-installer",
+                "module": "/home/steven/fabsuite-installer/fabsuite_outils.py",
+                "fiche_path": "/home/steven/fabsuite-install-state.json",
+                "note": note,
+            },
+            "",
+        )
+        return backend
+
+    def test_status_fiche_inconnue_dit_etat_inconnu_et_propose_rafraichir(self):
+        backend = _backend()
+        backend._outils_preparer_fiche = lambda: (
+            None,
+            "État inconnu : la fiche d'état de l'installation est absente ou illisible.",
+        )
+        etat = backend.outils_status()
+        self.assertFalse(etat["ok"])
+        self.assertTrue(etat["unknown"])
+        self.assertEqual(etat["tools"], [])
+        self.assertIn("État inconnu", etat["error"])
+        self.assertIn("Rafraîchir", etat["action"])
+
+    def test_status_appelle_le_module_avec_la_fiche_et_transmet_la_note(self):
+        backend = _backend()
+        fiche = {
+            "outils": [
+                {
+                    "id": "glitchtip",
+                    "label": "GlitchTip",
+                    "containers": ["glitchtip-web"],
+                    "port": 5800,
+                    "local_url": "http://127.0.0.1:5800",
+                    "health_url": "http://127.0.0.1:5800/_health/",
+                }
+            ]
+        }
+        self._prep(backend, fiche, note="Fiche régénérée.")
+        commandes = []
+        sortie = json.dumps({"ok": True, "tools": [{"id": "glitchtip"}]})
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande) or (0, sortie)
+        )
+        etat = backend.outils_status()
+        self.assertTrue(etat["ok"])
+        self.assertEqual(etat["fiche_note"], "Fiche régénérée.")
+        self.assertEqual(len(commandes), 1)
+        self.assertIn("fabsuite_outils.py status", commandes[0])
+        self.assertIn("/home/steven/fabsuite-install-state.json", commandes[0])
+
+    def test_action_refuse_un_outil_absent_et_ne_renvoie_jamais_le_mot_de_passe(self):
+        backend = _backend()
+        fiche = {
+            "outils": [{"id": "glitchtip", "label": "GlitchTip", "containers": ["glitchtip-web"]}]
+        }
+        self._prep(backend, fiche)
+        commandes = []
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append(commande)
+            or (
+                0,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "message": "fait",
+                        "password": "ne-doit-jamais-sortir",
+                    }
+                ),
+            )
+        )
+        resultat = backend.outils_restart("glitchtip")
+        self.assertTrue(resultat["ok"])
+        self.assertNotIn("password", resultat)
+        self.assertEqual(len(commandes), 1)
+        self.assertIn("--outil glitchtip", commandes[0])
+        refuse = backend.outils_restart("absent")
+        self.assertFalse(refuse["ok"])
+        self.assertEqual(len(commandes), 1)
+
+    def test_journaux_ouvre_le_lecteur_de_la_fiche_sur_le_bon_conteneur(self):
+        backend = _backend()
+        fiche = {
+            "outils": [
+                {
+                    "id": "glitchtip",
+                    "label": "GlitchTip",
+                    "containers": ["glitchtip-web", "glitchtip-worker"],
+                    "log_container": "glitchtip-web",
+                    "local_url": "http://127.0.0.1:5800",
+                },
+                {
+                    "id": "dozzle",
+                    "label": "Dozzle",
+                    "containers": ["dozzle"],
+                    "local_url": "http://127.0.0.1:5801",
+                    "logs_viewer": True,
+                },
+            ]
+        }
+        backend._outils_fiche_seule = lambda: (fiche, "/r", "")
+        backend._registration_host_for_server = lambda: "192.168.1.50"
+        with mock.patch.object(gui.webbrowser, "open") as ouvrir:
+            resultat = backend.outils_open_logs("glitchtip")
+        self.assertTrue(resultat["ok"])
+        ouvrir.assert_called_once_with("http://192.168.1.50:5801/show?name=glitchtip-web")
+
+    def test_la_carte_force_la_relecture_de_outils_json(self):
+        backend = _backend()
+        backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
+        backend._health_env_path = (
+            lambda _rd: "/home/steven/fabsuite-installer/fabsuite-ubuntu.env"
+        )
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            0, "DOCKER_HOST=unix:///run/snap.docker/docker.sock\n"
+        )
+        appels = []
+        fiche = {"outils": []}
+
+        def fausse_fiche(rd, env_path, env_text, force=False):
+            appels.append((rd, env_path, force))
+            return fiche, ""
+
+        backend._health_fiche = fausse_fiche
+        lue, _rd, note = backend._outils_fiche_seule()
+        self.assertEqual(lue, fiche)
+        self.assertEqual(note, "")
+        self.assertEqual(len(appels), 1)
+        self.assertTrue(appels[0][2])
+
+    def test_health_fiche_forcee_regenere_une_fiche_valide_et_relit_les_outils(self):
+        backend = _backend()
+        backend._health_fichier = lambda _rd, nom: f"/home/steven/{nom}"
+        backend._health_canal_reel = lambda _marqueur, _texte: ("stable", True)
+        modules = []
+        backend._ensure_remote_fiche_module = lambda _rd: (
+            modules.append("fiche") or "/home/steven/fabsuite-installer/fabsuite_fiche.py"
+        )
+        ancienne = fiche_mod.construire_fiche(
+            {"DOCKER_HOST": "unix:///run/snap.docker/docker.sock"},
+            "/home/steven/fablab-suite",
+            "stable",
+        )
+        outil = {
+            "id": "diun",
+            "label": "Diun",
+            "containers": ["diun"],
+            "port": None,
+            "local_url": "",
+            "health_url": "",
+            "health_kind": "container",
+        }
+        nouvelle = fiche_mod.construire_fiche(
+            {"DOCKER_HOST": "unix:///run/snap.docker/docker.sock"},
+            "/home/steven/fablab-suite",
+            "stable",
+            outils=[outil],
+        )
+        lectures = []
+        commandes = []
+
+        def capture(commande, **kwargs):
+            commandes.append(commande)
+            if commande.startswith("cat "):
+                lectures.append(1)
+                return 0, json.dumps(
+                    nouvelle if len(lectures) > 1 else ancienne
+                )
+            return 0, json.dumps(nouvelle)
+
+        backend._exec_remote_capture = capture
+        lue, note = backend._health_fiche(
+            "/home/steven/fabsuite-installer",
+            "/home/steven/fabsuite-installer/fabsuite-ubuntu.env",
+            "DOCKER_HOST=unix:///run/snap.docker/docker.sock\n",
+            force=True,
+        )
+        self.assertEqual(note, "")
+        self.assertEqual(modules, ["fiche"])
+        self.assertEqual(lue["outils"], [outil])
+        self.assertTrue(any("regenerer" in commande for commande in commandes))
+
+    def test_ouvrir_utilise_l_url_de_la_fiche_et_refuse_un_outil_sans_page(self):
+        backend = _backend()
+        fiche = {
+            "outils": [
+                {
+                    "id": "glitchtip",
+                    "label": "GlitchTip",
+                    "containers": ["glitchtip-web"],
+                    "local_url": "http://127.0.0.1:5800/base",
+                },
+                {
+                    "id": "diun",
+                    "label": "Diun",
+                    "containers": ["diun"],
+                    "local_url": "",
+                },
+            ]
+        }
+        backend._outils_fiche_seule = lambda: (fiche, "/r", "")
+        backend._registration_host_for_server = lambda: "192.168.1.50"
+        with mock.patch.object(gui.webbrowser, "open") as ouvrir:
+            resultat = backend.outils_open_url("glitchtip")
+            refus = backend.outils_open_url("diun")
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["url"], "http://192.168.1.50:5800/base")
+        self.assertFalse(refus["ok"])
+        ouvrir.assert_called_once_with("http://192.168.1.50:5800/base")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * Pilote le rendu et les boutons de la carte Outils (DOM et Eel simules).
+ * Verifie surtout : un outil absent de la fiche n'apparait pas, un outil non
+ * joignable affiche "etat inconnu" et pas "arrete", et aucun mot de passe
+ * n'est affiche.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { createFakeDom } = require("./fake_dom");
+
+const appPath = process.argv[2] || path.resolve(__dirname, "../../web/js/app.js");
+const source = fs.readFileSync(appPath, "utf8");
+const fauxDom = createFakeDom();
+const { document, window, getElement } = fauxDom;
+
+let statutReponse = { ok: true, tools: [] };
+let resetReponse = { ok: true, file: "/home/steven/glitchtip/identifiants-admin.txt", message: "ok" };
+const appels = [];
+
+const eel = new Proxy(
+  {},
+  {
+    get(_cible, nom) {
+      if (nom === "then") return undefined;
+      if (nom === "expose") return () => {};
+      if (nom === "outils_status") {
+        return () => () => Promise.resolve(statutReponse);
+      }
+      if (nom === "outils_open_url") {
+        return (id) => () => {
+          appels.push(["outils_open_url", id]);
+          return Promise.resolve({ ok: true, url: "http://192.168.1.65:5800" });
+        };
+      }
+      if (nom === "outils_open_logs") {
+        return (id) => () => {
+          appels.push(["outils_open_logs", id]);
+          return Promise.resolve({ ok: true, url: "http://192.168.1.65:5801/show?name=glitchtip-web" });
+        };
+      }
+      if (nom === "outils_restart") {
+        return (id) => () => {
+          appels.push(["outils_restart", id]);
+          return Promise.resolve({ ok: true, message: "redemarre" });
+        };
+      }
+      if (nom === "outils_backup") {
+        return (id) => () => {
+          appels.push(["outils_backup", id]);
+          return Promise.resolve({ ok: true, file: "/tmp/glitchtip.sql", message: "sauvegarde" });
+        };
+      }
+      if (nom === "outils_reset_password") {
+        return (id) => () => {
+          appels.push(["outils_reset_password", id]);
+          return Promise.resolve(resetReponse);
+        };
+      }
+      return () => () => Promise.resolve({});
+    },
+  }
+);
+
+const contexte = vm.createContext({
+  console,
+  document,
+  window,
+  eel,
+  bootstrap: {
+    Modal: { getOrCreateInstance: () => ({ show() {}, hide() {}, dispose() {} }) },
+    Tab: class { show() {} },
+    Collapse: class { static getInstance() { return null; } },
+  },
+  navigator: { clipboard: { writeText: () => Promise.resolve() } },
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+  Promise,
+  Date,
+  JSON,
+  Object,
+  Array,
+  String,
+  Number,
+  Math,
+  RegExp,
+});
+
+vm.runInContext(source, contexte, { filename: appPath });
+vm.runInContext('currentMode = "ssh"; sshConnected = true;', contexte);
+vm.runInContext("confirmDialog = async () => true;", contexte);
+
+function texteDe(noeud) {
+  if (!noeud) return "";
+  if (noeud.children && noeud.children.length) {
+    return noeud.children.map(texteDe).join(" ");
+  }
+  return noeud.textContent || "";
+}
+
+function parcourir(noeud, resultat) {
+  if (!noeud) return resultat;
+  resultat.push(noeud);
+  (noeud.children || []).forEach((enfant) => parcourir(enfant, resultat));
+  return resultat;
+}
+
+function boutons(noeud) {
+  return parcourir(noeud, []).filter((element) => element.type === "button");
+}
+
+function trouverBouton(noeud, libelle) {
+  return boutons(noeud).find((bouton) => bouton.textContent === libelle);
+}
+
+async function attendre() {
+  for (let i = 0; i < 15; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+function outil(id, label, etat, extra) {
+  return Object.assign(
+    {
+      id,
+      label,
+      state: etat,
+      state_label: etat === "running" ? "en marche" : etat === "stopped" ? "arrêté" : "état inconnu",
+      detail: "",
+      version: "1.2.3",
+      memory: "10 Mo / 64 Mo",
+      can_open: true,
+      can_logs: true,
+      can_restart: true,
+      can_backup: false,
+      can_reset_password: false,
+    },
+    extra || {}
+  );
+}
+
+const scenarios = {};
+
+(async () => {
+  // 1. Etat normal : 4 outils presents, aucun outil absent n'est invente.
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("glitchtip", "GlitchTip", "running", {
+        version: "6.2.6",
+        memory: "84 Mo / 256 Mo",
+        can_backup: true,
+        can_reset_password: true,
+      }),
+      outil("dozzle", "Dozzle", "running"),
+      outil("beszel", "Beszel", "running"),
+      outil("diun", "Diun", "running", { can_open: false }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const liste = getElement("outilsList");
+  const lignes = liste.children;
+  const texteNormal = texteDe(liste);
+  const ligneGlitchtip = lignes.find((ligne) => ligne.dataset.outil === "glitchtip");
+  const libellesGlitchtip = boutons(ligneGlitchtip).map((bouton) => bouton.textContent);
+  scenarios.normal = {
+    badge: getElement("outilsBadge").textContent,
+    nombre: lignes.length,
+    ids: lignes.map((ligne) => ligne.dataset.outil),
+    contientHealthchecks: /healthchecks/i.test(texteNormal),
+    contientScrutiny: /scrutiny/i.test(texteNormal),
+    pastille: parcourir(ligneGlitchtip, []).find((e) => e.className.includes("outils-dot")).textContent,
+    libellesGlitchtip,
+    versionVisible: texteNormal.includes("6.2.6") && texteNormal.includes("84 Mo / 256 Mo"),
+  };
+
+  // 2. Un outil arrete : pastille rouge et libelle "arrete".
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("dozzle", "Dozzle", "stopped", {
+        detail: "conteneur dozzle arrêté (Exited (0))",
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneArrete = getElement("outilsList").children[0];
+  const texteArrete = texteDe(ligneArrete);
+  scenarios.arrete = {
+    badge: getElement("outilsBadge").textContent,
+    pastille: parcourir(ligneArrete, []).find((e) => e.className.includes("outils-dot")).textContent,
+    texte: texteArrete,
+  };
+
+  // 3. Outil non joignable : etat inconnu, jamais "arrete".
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("glitchtip", "GlitchTip", "unknown", {
+        detail: "État inconnu : conteneurs en marche mais sonde injoignable (URLError).",
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneInconnue = getElement("outilsList").children[0];
+  const texteInconnu = texteDe(ligneInconnue);
+  scenarios.inconnu = {
+    badge: getElement("outilsBadge").textContent,
+    pastille: parcourir(ligneInconnue, []).find((e) => e.className.includes("outils-dot")).textContent,
+    contientEtatInconnu: texteInconnu.includes("état inconnu"),
+    contientArrete: texteInconnu.includes("arrêté"),
+    texte: texteInconnu,
+  };
+
+  // 4. Fiche inconnue : pas de fausse panne, proposition de regenerer.
+  statutReponse = {
+    ok: false,
+    unknown: true,
+    tools: [],
+    error: "État inconnu : la fiche d'état de l'installation est absente ou illisible.",
+    action: "Clique sur « Rafraîchir » pour régénérer la fiche d'état.",
+  };
+  await contexte.refreshOutils();
+  const texteFiche = texteDe(getElement("outilsList"));
+  scenarios.ficheInconnue = {
+    badge: getElement("outilsBadge").textContent,
+    pastille: parcourir(getElement("outilsList"), [])
+      .find((e) => e.className.includes("outils-dot")).textContent,
+    contientEtatInconnu: texteFiche.includes("État inconnu"),
+    contientRegenerer: texteFiche.includes("régénérer la fiche d'état"),
+    nombreLignes: getElement("outilsList").children.length,
+  };
+
+  // 5. Les boutons appellent Eel avec l'identifiant de la fiche, et le mot
+  //    de passe n'est jamais affiche.
+  appels.length = 0;
+  resetReponse = {
+    ok: true,
+    file: "/home/steven/glitchtip/identifiants-admin.txt",
+    message: "Nouveau mot de passe enregistré (droits 600).",
+    password: "FUITE-A-NE-JAMAIS-AFFICHER",
+  };
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("glitchtip", "GlitchTip", "running", {
+        can_backup: true,
+        can_reset_password: true,
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneActions = getElement("outilsList").children.find(
+    (ligne) => ligne.dataset.outil === "glitchtip"
+  );
+  for (const libelle of ["Ouvrir", "Journaux", "Sauvegarder", "Redémarrer"]) {
+    const bouton = trouverBouton(ligneActions, libelle);
+    if (bouton) {
+      bouton.declencher("click");
+      await attendre();
+    }
+  }
+  const boutonReset = trouverBouton(ligneActions, "Réinitialiser le mot de passe GlitchTip");
+  if (boutonReset) {
+    boutonReset.declencher("click");
+    await attendre();
+  }
+  const texteApresReset = getElement("outilsStatus").textContent;
+  scenarios.actions = {
+    appels: appels.slice(),
+    texteReset: texteApresReset,
+    motDePasseAffiche: texteApresReset.includes("FUITE-A-NE-JAMAIS-AFFICHER"),
+    fichierAffiche: texteApresReset.includes("/home/steven/glitchtip/identifiants-admin.txt"),
+  };
+
+  process.stdout.write(JSON.stringify({ scenarios }));
+})();

@@ -115,6 +115,155 @@ class FicheFichierTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fiche.ecrire_fiche(abimee, str(chemin))
 
+    def test_outils_optionnels_dans_la_fiche_et_ids_futurs(self):
+        outils = [
+            {
+                "id": "healthchecks",
+                "label": "Healthchecks",
+                "containers": ["healthchecks"],
+                "port": 5803,
+                "local_url": "http://127.0.0.1:5803",
+                "health_url": "http://127.0.0.1:5803/health/",
+                "health_kind": "http",
+            },
+            {
+                "id": "scrutiny",
+                "label": "Scrutiny",
+                "containers": ["scrutiny", "scrutiny-collector"],
+                "port": None,
+                "local_url": "",
+                "health_url": "",
+                "health_kind": "container",
+            },
+        ]
+        resultat = fiche.construire_fiche(
+            {"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable", outils=outils
+        )
+        self.assertEqual(fiche.valider_fiche(resultat), "")
+        self.assertEqual([o["id"] for o in resultat["outils"]], ["healthchecks", "scrutiny"])
+        self.assertNotIn("glitchtip", [o["id"] for o in resultat["outils"]])
+        self.assertNotIn("outils", fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt", "stable"))
+
+    def test_fiche_refuse_des_outils_invalides(self):
+        modele = {
+            "id": "glitchtip",
+            "label": "GlitchTip",
+            "containers": ["glitchtip-web"],
+            "port": 5800,
+            "local_url": "http://127.0.0.1:5800",
+            "health_url": "http://127.0.0.1:5800/_health/",
+            "health_kind": "http",
+        }
+        cas = []
+        cas.append(dict(modele, id="inconnu"))
+        cas.append(dict(modele, containers=[""]))
+        cas.append(dict(modele, health_url="ftp://127.0.0.1:5800/_health/"))
+        cas.append(dict(modele, local_url="http://127.0.0.1:5801"))
+        # Doublon
+        self.assertIn("double", fiche.valider_outils([modele, dict(modele)]))
+        for outil in cas:
+            with self.subTest(outil=outil.get("id")):
+                self.assertNotEqual(fiche.valider_outils([outil]), "")
+        hors_liste = dict(
+            modele,
+            backup={
+                "kind": "pg_dump",
+                "container": "glitchtip-postgres",
+                "database": "glitchtip",
+                "user": "glitchtip",
+                "dir": "/home/steven/glitchtip/backups",
+            },
+        )
+        self.assertIn("hors liste", fiche.valider_outils([hors_liste]))
+        reset_hors_liste = dict(
+            modele,
+            password_reset={
+                "kind": "django",
+                "container": "autre-web",
+                "account": "admin@example.org",
+                "file": "/home/steven/glitchtip/identifiants-admin.txt",
+            },
+        )
+        self.assertIn("hors liste", fiche.valider_outils([reset_hors_liste]))
+        backup_windows = dict(
+            modele,
+            backup={
+                "kind": "pg_dump",
+                "container": "glitchtip-web",
+                "database": "glitchtip",
+                "user": "glitchtip",
+                "dir": r"C:\temp\backups",
+            },
+        )
+        with mock.patch.object(fiche.os, "name", "posix"):
+            self.assertIn(
+                "dossier de sauvegarde", fiche.valider_outils([backup_windows])
+            )
+        f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt", "stable")
+        f["outils"] = [hors_liste]
+        self.assertNotEqual(fiche.valider_fiche(f), "")
+
+    def test_regenerer_lit_outils_json_a_cote_du_fichier_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            env_file = racine / "fabsuite-ubuntu.env"
+            env_file.write_text(f"DOCKER_HOST={SNAP}\n", encoding="utf-8")
+            outils = [
+                {
+                    "id": "diun",
+                    "label": "Diun",
+                    "containers": ["diun"],
+                    "port": None,
+                    "local_url": "",
+                    "health_url": "",
+                    "health_kind": "container",
+                }
+            ]
+            (racine / "outils.json").write_text(json.dumps(outils), encoding="utf-8")
+            cible = racine / "fabsuite-install-state.json"
+            fiche.regenerer_fiche(str(env_file), channel="stable", fiche_path=str(cible))
+            lue, erreur = fiche.lire_fiche(str(cible))
+            self.assertEqual(erreur, "")
+            self.assertEqual(lue["outils"], outils)
+
+    def test_regenerer_lit_outils_json_canonique_pour_un_env_beta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            dossier_beta = racine / "fablab-suite-beta"
+            dossier_beta.mkdir()
+            env_file = dossier_beta / "beta.env"
+            env_file.write_text(f"DOCKER_HOST={SNAP}\n", encoding="utf-8")
+            installeur = racine / "fabsuite-installer"
+            installeur.mkdir()
+            outils = [
+                {
+                    "id": "diun",
+                    "label": "Diun",
+                    "containers": ["diun"],
+                    "port": None,
+                    "local_url": "",
+                    "health_url": "",
+                    "health_kind": "container",
+                }
+            ]
+            (installeur / "outils.json").write_text(
+                json.dumps(outils), encoding="utf-8"
+            )
+            cible = racine / "fabsuite-install-state.json"
+            with mock.patch.object(
+                fiche.os.path,
+                "expanduser",
+                lambda chemin: (
+                    str(racine / chemin[2:]) if chemin.startswith("~/") else chemin
+                ),
+            ):
+                fiche.regenerer_fiche(
+                    str(env_file), channel="beta", fiche_path=str(cible)
+                )
+            lue, erreur = fiche.lire_fiche(str(cible))
+            self.assertEqual(erreur, "")
+            self.assertEqual(lue["outils"], outils)
+
     def test_cli_regenerer_lit_le_marqueur_et_ecrit_la_fiche(self):
         with tempfile.TemporaryDirectory() as tmp:
             racine = Path(tmp)

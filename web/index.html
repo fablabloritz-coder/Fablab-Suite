@@ -1369,6 +1369,20 @@
             <h2>🧰 Entretien et espace</h2>
             <p>Tout ce qui libère de la place et garde le serveur propre, au même endroit : entretien hebdomadaire, espace disque, restes d'installation et dossiers du serveur. Rien n'est supprimé sans ton accord.</p>
           </div>
+          <p class="gui-block-title">&#x1F6E0;&#xFE0F; Outils de diagnostic</p>
+          <!-- Outils de diagnostic : uniquement ceux declares dans la fiche d'etat. -->
+          <section class="entretien-card outils-card" id="outilsCard" aria-labelledby="outilsTitle">
+            <div class="entretien-head">
+              <h2 class="entretien-title" id="outilsTitle">&#x1F6E0;&#xFE0F; Outils</h2>
+              <span class="badge maintenance-badge" id="outilsBadge">NON LU</span>
+              <button class="btn btn-outline-secondary btn-sm ssh-btn ms-auto" type="button" id="outilsRefresh" data-help="Relit la fiche d'etat et l'etat des outils declares. Aucun redemarrage, aucune sauvegarde.">Rafra&icirc;chir</button>
+            </div>
+            <p class="entretien-lead" id="outilsLead">Outils de diagnostic d&eacute;clar&eacute;s dans la fiche d'&eacute;tat du serveur. Un outil absent de la fiche n'est pas affich&eacute;.</p>
+            <div class="outils-list" id="outilsList">
+              <p class="outils-empty">Non lu. Connecte-toi au serveur puis clique sur Rafra&icirc;chir.</p>
+            </div>
+            <p class="entretien-status" id="outilsStatus" aria-live="polite"></p>
+          </section>
           <p class="gui-block-title">&#x23F0; Entretien automatique</p>
           <!-- Entretien hebdomadaire : analyse chiffree et menage prudent. -->
           <section class="entretien-card" id="entretienCard" aria-labelledby="entretienTitle">

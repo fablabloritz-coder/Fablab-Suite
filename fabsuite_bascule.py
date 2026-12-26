@@ -1459,10 +1459,22 @@ def basculer(config, runner=None, verifieur=None):
         )
     if fiche_path:
         try:
+            outils_path = ""
+            scripts_dir = str(config.get("scripts_dir") or "").strip()
+            if scripts_dir:
+                candidat = os.path.join(scripts_dir, modes.FICHIER_OUTILS)
+                if os.path.isfile(candidat):
+                    outils_path = candidat
+            outils = fiche_mod.lire_outils(
+                fiche_mod.chemin_outils(
+                    config.get("env_cible_path") or "", outils_path
+                )
+            )
             fiche = fiche_mod.construire_fiche(
                 config.get("env_cible") or {},
                 config.get("dossier_cible") or "",
                 cible,
+                outils=outils,
             )
             fiche_mod.ecrire_fiche(fiche, fiche_path)
             log(f"fiche d'etat ecrite: {fiche_path}")

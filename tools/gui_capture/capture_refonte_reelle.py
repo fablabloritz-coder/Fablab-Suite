@@ -42,6 +42,7 @@ def init_script(data: dict, plan: dict) -> str:
         "beta": data["beta"],
         "postes": data["postes"],
         "entretien": data["entretien"],
+        "outils": data.get("outils", {"ok": True, "tools": []}),
         "maintenance": data["maintenance"],
         "maintenanceLogs": {
             "text": "fabhome 17:02:11 conteneur demarre\nfabtrack 17:02:18 pret\npretgo 17:02:20 pret"
@@ -71,6 +72,7 @@ def init_script(data: dict, plan: dict) -> str:
         "beta": "__eelBeta",
         "postes": "__eelPostes",
         "entretien": "__eelEntretien",
+        "outils": "__eelOutils",
         "maintenance": "__eelMaintenance",
         "maintenanceLogs": "__eelMaintenanceLogs",
         "verifyTimer": "__eelVerifyTimer",
@@ -331,7 +333,7 @@ def main() -> int:
                     kcRestore: !!document.querySelector('#view-sauvegardes #keycloakRestore'),
                     kcConnexion: !!document.querySelector('#view-connexion #keycloakCard'),
                     postesConnexion: !!document.querySelector('#view-connexion #posteCard'),
-                    entretien: ['entretienCard', 'maintenanceCard', 'cleanupCard', 'dirsCard']
+                    entretien: ['outilsCard', 'entretienCard', 'maintenanceCard', 'cleanupCard', 'dirsCard']
                         .every(id => !!document.querySelector('#view-entretien #' + id)),
                     journalCard: !!document.getElementById('healthJournalCard'),
                     ids: Array.from(document.querySelectorAll('[id]')).map(e => e.id),
