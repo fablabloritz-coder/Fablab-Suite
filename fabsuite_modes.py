@@ -119,6 +119,10 @@ CONTAINER_ADMIN_AGENT_BETA = "fabsuite-admin-agent-beta"
 CONTAINER_KEYCLOAK = "fabsuite-keycloak"
 CONTAINER_KEYCLOAK_DB = "fabsuite-keycloak-db"
 CONTAINER_BETA_SUFFIX = "-beta"
+DOSSIER_BACKUP = "backup-fabsuite"
+DOSSIER_BACKUP_BETA = "backup-fabsuite-beta"
+DOSSIER_RESTORE = "restore-fabsuite"
+DOSSIER_RESTORE_BETA = "restore-fabsuite-beta"
 MARQUES_SUITE = tuple(
     dict.fromkeys(
         (

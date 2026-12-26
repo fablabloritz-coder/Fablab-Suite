@@ -52,6 +52,11 @@ par cette vague. Aucun conteneur n'a été redémarré.
   `docker_host` dans la fiche avant l'environnement puis le socket snap ;
   `_docker_distant(commande, moteur)` et `_repair_all_container_ports(fiche)`
   passent le moteur retenu à chaque commande Docker.
+- **Corrigé** : `run_audit()` lit le moteur dans la fiche (`fiche_moteur_docker`)
+  avant de deviner un socket ; `regenerer_fiche_etat()` conserve le moteur lu
+  dans le fichier d'environnement ou la fiche ; `_health_fiche()` régénère la
+  fiche quand son `docker_host` diverge du `.env`, et `_repair_switch_docker()`
+  met la fiche à jour après une bascule de moteur.
 - **Corrigé** : `suite_entretien.py` lit le moteur dans `DOCKER_HOST`, puis dans
   la fiche (`FABSUITE_FICHE_FILE` ou `~/fabsuite-install-state.json`), puis dans
   le socket snap historique.
@@ -69,12 +74,14 @@ par cette vague. Aucun conteneur n'a été redémarré.
 
 ### 4. Canal stable / bêta
 
-- **Corrigé** : `fabsuite_demarrage._canal_beta_actif` lit d'abord le marqueur
-  `fabsuite-active-channel`, puis la fiche d'état (`channel`), et ne garde les
-  conteneurs `-beta` que comme ancien repli quand ni marqueur ni fiche ne sont
-  lisibles. Un conteneur bêta oublié ne prime plus sur un marqueur stable.
+- **Corrigé** : `fabsuite_demarrage._canal_beta_actif` lit le marqueur
+  `fabsuite-active-channel`, puis la fiche d'état (`channel`). Les conteneurs
+  `-beta` ne sont plus une source : un conteneur bêta oublié ne change plus le
+  canal, ni dans le contrôle de démarrage, ni dans l'écran simple, ni dans
+  l'administration.
 - **Corrigé** : `beta_status` du GUI calcule le canal actif depuis le marqueur,
-  puis depuis la fiche, et ne présente les conteneurs bêta qu'en dernier repli.
+  puis depuis la fiche ; sans marqueur ni fiche, le canal est inconnu (l'écran
+  simple ne marque aucun canal actif et l'administration refuse d'agir).
 - **Laissé (normal)** : `FABSUITE_CHANNEL` dans le fichier d'environnement reste
   lu par les applications pour leur bandeau bêta ; ce n'est pas la source du
   canal actif du lanceur.
@@ -155,7 +162,8 @@ par cette vague. Aucun conteneur n'a été redémarré.
 ## Tests ajoutés
 
 - `tests/test_audit_etat_installation.py` : huit tests, un par catégorie
-  (`test_01` à `test_08`).
+  (`test_01` à `test_08`), dont la lecture du moteur de la fiche par l'audit et
+  la régénération quand fiche et `.env` divergent.
 - `tests/test_simple_repairs.py` : affichage de la note de fiche régénérée.
 - `tests/js/simple_repair_check.js` : scénarios `fiche` et `ficheVide`.
 - Tests existants mis à jour pour le nouveau contrat : canal actif piloté par

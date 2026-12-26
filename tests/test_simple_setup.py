@@ -1332,6 +1332,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
             "shared_username": "admin",
         }
         backend.beta_status = lambda: {
+            "active_channel": "stable",
             "stable_installed": True,
             "beta_installed": True,
             "beta_containers": 0,
@@ -1366,6 +1367,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_plan_defaut_sur_la_version_active(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         plan = backend.simple_plan()
@@ -1508,6 +1510,7 @@ class ModeSimpleParVersionTest(unittest.TestCase):
     def test_bascule_lance_le_worker(self):
         backend = self._backend()
         etat = backend.beta_status()
+        etat["active_channel"] = "beta"
         etat["beta_containers"] = 5
         backend.beta_status = lambda: etat
         lance = []

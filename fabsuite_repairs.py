@@ -133,10 +133,12 @@ def _docker_problems(
             )
         ]
 
-    candidats = [c for c in (docker.get("candidates") or []) if c.get("reachable")]
-    if not candidats and docker.get("error"):
-        # Lecture impossible (SSH, droits, commande en echec) : ne jamais
-        # annoncer que le moteur est arrete sans preuve.
+    bruts = docker.get("candidates") or []
+    candidats = [c for c in bruts if c.get("reachable")]
+    if not bruts and (docker.get("error") or docker.get("installed") is None):
+        # Lecture impossible (SSH, droits, reponse vide) : ne jamais annoncer
+        # que le moteur est arrete sans preuve.
+        detail = str(docker.get("error") or "aucune réponse du moteur").strip()
         return [
             _problem(
                 "docker-unknown",
@@ -144,7 +146,7 @@ def _docker_problems(
                 100,
                 "Je ne peux pas verifier le moteur des applications.",
                 "L'état du moteur des applications n'a pas pu être lu : "
-                f"{docker.get('error')}.",
+                f"{detail}.",
                 "Les applications ne peuvent pas etre verifiees pour l'instant.",
                 "Revérifie dans un instant. Si le message persiste, ouvre le mode avancé.",
                 auto=False,

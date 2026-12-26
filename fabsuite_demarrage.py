@@ -618,9 +618,9 @@ def _canal_beta_actif(
     """Vrai si le canal actif est la beta (marqueur, puis fiche d'etat).
 
     Le marqueur ecrit par la bascule gagne ; sans marqueur, la fiche d'etat
-    donne le canal. Les conteneurs -beta ne servent que d'ancien repli quand
-    ni le marqueur ni la fiche ne sont lisibles : un conteneur beta oublie ne
-    doit jamais afficher un bandeau beta sur une installation stable.
+    donne le canal. Les conteneurs ne servent jamais de source : un conteneur
+    beta oublie ne doit pas afficher un bandeau beta sur une installation
+    stable. Sans marqueur ni fiche lisible, le canal reste stable.
     """
     home = os.path.dirname(os.path.dirname(os.path.abspath(env_file)))
     marqueur = os.path.join(home, modes.FICHIER_MARQUEUR_CANAL)
@@ -640,11 +640,7 @@ def _canal_beta_actif(
             return canal_fiche == "beta"
     except (OSError, ValueError, TypeError, AttributeError):
         pass
-    return any(
-        str(conteneur.get("name") or "").endswith(modes.CONTAINER_BETA_SUFFIX)
-        and str(conteneur.get("state") or "").lower() == "running"
-        for conteneur in conteneurs or []
-    )
+    return False
 
 
 def interroger_fiche(

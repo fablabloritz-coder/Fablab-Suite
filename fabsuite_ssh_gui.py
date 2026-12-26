@@ -5832,10 +5832,7 @@ exit 0
     def _simple_channels_info(etat):
         """Etat des deux canaux pour les cartes de choix du mode simple."""
         canal_lu = str(etat.get("active_channel") or "").strip().lower()
-        if canal_lu in ("stable", "beta"):
-            actif = canal_lu
-        else:
-            actif = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        actif = canal_lu if canal_lu in ("stable", "beta") else ""
         canaux = {}
         for canal in ("stable", "beta"):
             canaux[canal] = {
@@ -5865,7 +5862,7 @@ exit 0
         explicite = self._simple_canal_demande(canal)
         if explicite:
             canal_cible = explicite
-        elif channels[active]["installed"]:
+        elif active in channels and channels[active]["installed"]:
             canal_cible = active
         elif channels["stable"]["installed"]:
             canal_cible = "stable"
@@ -6948,10 +6945,12 @@ exit 0
             if etat.get("error"):
                 raise RuntimeError(etat["error"])
             canal_lu = str(etat.get("active_channel") or "").strip().lower()
-            if canal_lu in ("stable", "beta"):
-                active = canal_lu
-            else:
-                active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+            if canal_lu not in ("stable", "beta"):
+                raise RuntimeError(
+                    "Le canal actif n'a pas pu être lu (marqueur et fiche "
+                    "d'état absents ou illisibles). Rien n'a été modifié."
+                )
+            active = canal_lu
             if active == cible:
                 raise RuntimeError(
                     f"{self._simple_channel_label(cible)} est déjà la version active."
@@ -7707,7 +7706,7 @@ exit 0
         return ""
 
     def _suite_admin_channel_info(self):
-        """Canal actif sur le serveur : beta si des conteneurs -beta tournent."""
+        """Canal actif lu dans le marqueur ou la fiche, jamais devine."""
         try:
             etat = self.beta_status()
         except Exception as exc:
@@ -7720,15 +7719,12 @@ exit 0
                 "impossible de savoir si la bêta est active. Rien n'a été modifié."
             )
         canal_lu = str(etat.get("active_channel") or "").strip().lower()
-        if canal_lu in ("stable", "beta"):
-            canal = canal_lu
-        else:
-            canal = (
-                "beta"
-                if int(etat.get("beta_containers") or 0) > 0
-                else "stable"
+        if canal_lu not in ("stable", "beta"):
+            return "", etat, (
+                "Lecture du canal actif impossible : marqueur et fiche d'état "
+                "absents ou illisibles. Rien n'a été modifié."
             )
-        return canal, etat, ""
+        return canal_lu, etat, ""
 
     def _suite_admin_read_sso(self, canal, etat):
         """Lit FABSUITE_OIDC_ENABLED dans le .env du canal, jamais l'autre."""
@@ -12399,8 +12395,17 @@ exit 0
             fiche, _erreur = fabsuite_fiche.lire_fiche_texte(sortie)
         else:
             fiche = None
-        if isinstance(fiche, dict) and (
-            fiche.get("channel") == canal_reel or not marqueur_present
+        moteur_env = str(parse_env(env_text).get("DOCKER_HOST") or "").strip()
+        moteur_fiche = (
+            str(fiche.get("docker_host") or "").strip()
+            if isinstance(fiche, dict)
+            else ""
+        )
+        moteur_divergent = bool(moteur_env and moteur_fiche != moteur_env)
+        if (
+            isinstance(fiche, dict)
+            and (fiche.get("channel") == canal_reel or not marqueur_present)
+            and not moteur_divergent
         ):
             return fiche, ""
         motif = "en retard" if isinstance(fiche, dict) else "absente ou illisible"
@@ -13947,6 +13952,12 @@ exit 0
             except Exception:
                 pass
             return False, "L'autre adresse ne répond plus. Le changement n'a pas été gardé."
+        try:
+            self._health_fiche(remote_dir, env_path, "\n".join(lignes) + "\n")
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            pass
         return True, "Les applications utilisent maintenant le bon moteur."
 
     def _repair_fix_restart_policy(self, observations):

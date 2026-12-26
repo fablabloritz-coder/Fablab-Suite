@@ -543,7 +543,7 @@ socket_docker_depuis_contexte() {
 }
 
 resoudre_socket_docker_audit() {
-  local processus="${1:-}" fichier="${2:-}" hote="" source="" candidat="" chemin=""
+  local processus="${1:-}" fichier="${2:-}" hote="" source="" candidat="" chemin="" fiche_hote=""
   AUDIT_DOCKER_HOST=""
   AUDIT_DOCKER_SOURCE=""
 
@@ -561,6 +561,15 @@ resoudre_socket_docker_audit() {
   if [[ -z "$hote" && -n "$fichier" ]] && ! socket_docker_est_defaut "$fichier"; then
     hote="$(normaliser_socket_docker "$fichier")"
     source="fichier ${ENV_FILE}"
+  fi
+
+  # La fiche d'etat donne le moteur de l'installation avant tout socket devine.
+  if [[ -z "$hote" ]]; then
+    fiche_hote="$(fiche_moteur_docker)"
+    if [[ -n "$fiche_hote" ]]; then
+      hote="$(normaliser_socket_docker "$fiche_hote")"
+      source="fiche d'etat"
+    fi
   fi
 
   if [[ -z "$hote" ]]; then
@@ -4544,8 +4553,18 @@ regenerer_fiche_etat() {
     echo "[fiche] ATTENTION: python3 absent, fiche d'etat non ecrite."
     return 0
   fi
+  local hote_docker=""
+  hote_docker="$(valeur_env_fichier DOCKER_HOST 2>/dev/null || true)"
+  if [[ -z "$hote_docker" ]]; then
+    hote_docker="$(fiche_moteur_docker)"
+  fi
+  local args_docker=()
+  if [[ -n "$hote_docker" ]]; then
+    args_docker=(--docker-host "$hote_docker")
+  fi
   if python3 "$script" regenerer --env-file "$ENV_FILE" --channel "$canal" \
-    --install-dir "${INSTALL_DIR:-}" --marqueur "$marqueur" --fiche "$fiche" >/dev/null; then
+    --install-dir "${INSTALL_DIR:-}" --marqueur "$marqueur" --fiche "$fiche" \
+    "${args_docker[@]}" >/dev/null; then
     echo "[fiche] Fiche d'etat de l'installation ecrite: $fiche"
   else
     echo "[fiche] ATTENTION: fiche d'etat non ecrite."
@@ -4568,6 +4587,25 @@ try:
     valeur = (fiche.get('apps') or {}).get(sys.argv[2], {}).get(sys.argv[3], '')
     if valeur is not None:
         print(valeur)
+except Exception:
+    pass
+PY
+}
+
+fiche_moteur_docker() {
+  local fiche="${FABSUITE_FICHE_FILE:-${HOME}/fabsuite-install-state.json}"
+  [[ -f "$fiche" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 - "$fiche" <<'PY'
+try:
+    import json
+    import sys
+
+    with open(sys.argv[1], encoding='utf-8', errors='replace') as flux:
+        fiche = json.load(flux)
+    valeur = fiche.get('docker_host') or ''
+    if isinstance(valeur, str):
+        print(valeur.strip())
 except Exception:
     pass
 PY

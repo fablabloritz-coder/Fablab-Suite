@@ -195,6 +195,11 @@ class CategoriesAuditTest(unittest.TestCase):
             ),
             commandes,
         )
+        template = (
+            ROOT / "scripts/modeles/fabsuite-ubuntu.sh.in"
+        ).read_text(encoding="utf-8")
+        self.assertIn("fiche_moteur_docker", template)
+        self.assertIn('source="fiche d\'etat"', template)
         with tempfile.TemporaryDirectory() as dossier:
             home = Path(dossier)
             chemin = home / "fabsuite-install-state.json"
@@ -228,6 +233,40 @@ class CategoriesAuditTest(unittest.TestCase):
                 rapport = fabsuite_demarrage.verifier_canal(str(env_file))
             self.assertEqual(vus, ["unix:///run/autre.sock"])
             self.assertEqual(rapport["engine"], "unix:///run/autre.sock")
+        # Fiche et .env divergent apres une bascule de moteur : la sante
+        # regenere la fiche au lieu de garder l'ancien moteur.
+        backend = _backend()
+        backend.remote_home = "/home/fablab"
+        backend._ensure_remote_fiche_module = (
+            lambda remote_dir: "/opt/fabsuite/fabsuite_fiche.py"
+        )
+        commandes = []
+        ancienne = _fiche(docker_host="unix:///run/snap.docker/docker.sock")
+        nouvelle = _fiche(docker_host="unix:///run/docker.sock")
+        regenere = {"ok": False}
+
+        def exec_capture(commande, **kwargs):
+            commandes.append(commande)
+            if commande.startswith("cat ") and "fabsuite-active-channel" in commande:
+                return 0, "stable\n"
+            if commande.startswith("cat ") and "fabsuite-install-state.json" in commande:
+                return 0, json.dumps(nouvelle if regenere["ok"] else ancienne)
+            if "regenerer" in commande:
+                regenere["ok"] = True
+                return 0, json.dumps(nouvelle)
+            return 0, ""
+
+        backend._exec_remote_capture = exec_capture
+        fiche_lue, note = backend._health_fiche(
+            "/home/fablab/fabsuite-installer",
+            "/home/fablab/fabsuite-installer/fabsuite-ubuntu.env",
+            "DOCKER_HOST=unix:///run/docker.sock\n",
+        )
+        self.assertEqual(fiche_lue["docker_host"], "unix:///run/docker.sock")
+        self.assertIn("régénérée", note)
+        self.assertTrue(
+            any("regenerer" in c for c in commandes), commandes
+        )
 
     def test_04_canal_actif_marqueur_puis_fiche(self):
         with tempfile.TemporaryDirectory() as dossier:
@@ -257,6 +296,13 @@ class CategoriesAuditTest(unittest.TestCase):
             self.assertFalse(
                 fabsuite_demarrage._canal_beta_actif(str(env_file), beta_running)
             )
+            fiche.unlink()
+            self.assertFalse(
+                fabsuite_demarrage._canal_beta_actif(str(env_file), beta_running)
+            )
+            fiche.write_text(
+                json.dumps(_fiche(channel="stable")), encoding="utf-8"
+            )
             # Fichier d'environnement de la beta : le marqueur de $HOME reste
             # celui de l'installation active, jamais le dossier beta.
             beta_dir = home / modes.DOSSIER_BETA_NOM
@@ -270,6 +316,12 @@ class CategoriesAuditTest(unittest.TestCase):
             commande_beta = self._commande_beta_status()
             self.assertIn(modes.FICHIER_FICHE_INSTALLATION, commande_beta)
             self.assertIn("fiche_canal", commande_beta)
+            actif, canaux = _backend()._simple_channels_info(
+                {"beta_containers": 5, "stable_installed": True}
+            )
+            self.assertEqual(actif, "")
+            self.assertFalse(canaux["beta"]["active"])
+            self.assertFalse(canaux["stable"]["active"])
 
     def _commande_beta_status(self):
         backend = _backend()
@@ -371,6 +423,29 @@ class CategoriesAuditTest(unittest.TestCase):
         self.assertIn("n'a pas pu être lu", rapport["main"]["cause"])
         self.assertNotIn("est arrêté", rapport["main"]["title"])
         self.assertEqual(rapport["fiche_note"], "La fiche a été régénérée.")
+        illisible = fabsuite_repairs.build_repair_report(
+            {
+                "env": {},
+                "containers": [],
+                "apps": [],
+                "docker": {
+                    "installed": None,
+                    "candidates": [],
+                    "current": "",
+                    "error": "",
+                },
+                "disk": {},
+                "domain": {"configured": False},
+                "certificate": {"configured": False},
+                "time": {},
+                "pronote": {},
+                "backup": {},
+                "port_conflicts": [],
+                "fiche_note": "",
+            }
+        )
+        self.assertEqual(illisible["main"]["id"], "docker-unknown")
+        self.assertNotIn("est arrêté", illisible["main"]["title"])
         health = fabsuite_health_report(containers_error="permission denied")
         controle = next(
             c for c in health["checks"] if c["id"] == "containers"
