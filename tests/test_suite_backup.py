@@ -5596,5 +5596,35 @@ class CopieRestaurationTest(unittest.TestCase):
         self.assertNotIn("backup_owner_error", resultat)
 
 
+class SidecarsOperateurTest(unittest.TestCase):
+    """Un -wal vide / -shm de l'operateur sur une base du conteneur est retire."""
+
+    def test_sidecars_operateur_bloquants(self):
+        self.assertEqual(
+            suite_backup._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            {"-wal", "-shm"},
+        )
+        self.assertEqual(
+            suite_backup._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 4096), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        self.assertEqual(
+            suite_backup._sidecars_operateur_bloquants(
+                1000, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        self.assertEqual(
+            suite_backup._sidecars_operateur_bloquants(
+                100, 1000, {"-shm": (1000, 32768)}
+            ),
+            {"-shm"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

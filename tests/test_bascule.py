@@ -477,6 +477,35 @@ class LectureSqliteHoteTest(BasculeBase):
         finally:
             conn.close()
 
+    def test_sidecars_operateur_vides_sont_reparables(self):
+        self.assertEqual(
+            bascule._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            {"-wal", "-shm"},
+        )
+        # Un WAL non vide garde ses pages : jamais supprime.
+        self.assertEqual(
+            bascule._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 4096), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        # Base et sidecars du meme utilisateur : etat normal, rien a faire.
+        self.assertEqual(
+            bascule._sidecars_operateur_bloquants(
+                1000, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        # SHM orphelin de l'operateur sans WAL.
+        self.assertEqual(
+            bascule._sidecars_operateur_bloquants(
+                100, 1000, {"-shm": (1000, 32768)}
+            ),
+            {"-shm"},
+        )
+
     def test_sidecars_existants_ne_sont_pas_supprimes(self):
         chemin = self._base_wal()
         conn = sqlite3.connect(chemin)
