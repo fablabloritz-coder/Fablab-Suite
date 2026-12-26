@@ -79,7 +79,7 @@ class BackupStatesJsTest(unittest.TestCase):
                 f"{nom} : etat inattendu pour {identifiant}",
             )
 
-    def assertLuDepuisLeServeur(self, nom, appels=12):
+    def assertLuDepuisLeServeur(self, nom, appels=13):
         """Les trois lignes, la fraicheur, la sante, le disque, la beta, la mise en route.
 
         La carte Sauvegarde relit ses quatre etats ; la connexion declenche en
@@ -88,9 +88,10 @@ class BackupStatesJsTest(unittest.TestCase):
         (canal beta), `simple_plan` (mise en route du mode simple),
         `desktop_shortcut_status` (raccourci du bureau), `launcher_channel_status`
         (verification du canal du lanceur), `suite_admin_state` (compte admin,
-        qui depend du mode SSO) et `entretien_status` (carte Entretien). Le
-        retour sur l'onglet SSH ne relit ni la mise en route, ni le raccourci,
-        ni la verification du canal : 8 appels.
+        qui depend du mode SSO), `entretien_status` (carte Entretien) et
+        `outils_status` (carte Outils). Le retour sur l'onglet SSH ne relit ni
+        la mise en route, ni le raccourci, ni la verification du canal :
+        9 appels.
         """
         mesures = self.mesures_de(nom)
         self.assertEqual(
@@ -161,7 +162,7 @@ class BackupStatesJsTest(unittest.TestCase):
         self.assertInconnu("python_tardif_en_local", INCONNU_LOCAL)
 
     def test_retour_onglet_ssh_connecte_relit(self):
-        self.assertLuDepuisLeServeur("retour_onglet_ssh", appels=8)
+        self.assertLuDepuisLeServeur("retour_onglet_ssh", appels=9)
 
     def test_fraicheur_remise_a_inconnu_en_local(self):
         mesure = self.mesures_de("bascule_local")["freshness"]

@@ -501,29 +501,19 @@ def _script_django(compte: str, mot_de_passe: str) -> str:
     )
 
 
-def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]:
-    fiche, outil, refus = _refus(fiche_path, outil_id)
-    if refus:
-        return refus
-    reset = outil.get("password_reset")
-    if not isinstance(reset, dict):
-        return {
-            "ok": False,
-            "message": "Réinitialisation non configurée pour cet outil.",
-            "action": "Aucune réinitialisation n'est déclarée dans la fiche d'état.",
-        }
-    conteneurs = [str(nom) for nom in (outil.get("containers") or [])]
-    conteneur = str(reset.get("container") or "")
-    if conteneur not in conteneurs:
-        return {
-            "ok": False,
-            "message": "Conteneur de réinitialisation refusé : absent de la fiche pour cet outil.",
-            "action": "Corrige la fiche d'état avant de réessayer.",
-        }
-    moteur = str(fiche.get("docker_host") or "").strip()
-    compte = str(reset.get("account") or "").strip()
-    fichier = str(reset.get("file") or "").strip()
-    label = str(outil.get("label") or outil.get("id") or "Outil")
+def _appliquer_mot_de_passe(
+    moteur: str,
+    conteneur: str,
+    compte: str,
+    fichier: str,
+    url: str,
+    label: str,
+) -> str:
+    """Génère le mot de passe, met à jour Django et écrit le fichier 600.
+
+    Retourne seulement un code d'étape : le secret ne sort jamais de cette
+    fonction, ni par retour, ni par la sortie JSON du module.
+    """
     mot_de_passe = _mot_de_passe()
     dossier = os.path.dirname(fichier)
     temporaire = ""
@@ -531,7 +521,7 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
         os.makedirs(dossier, mode=0o700, exist_ok=True)
         contenu = (
             f"Outil : {label}\n"
-            f"URL : {outil.get('local_url') or ''}\n"
+            f"URL : {url}\n"
             f"Compte : {compte}\n"
             f"Mot de passe : {mot_de_passe}\n"
             f"Réinitialisé le : {datetime.now(timezone.utc).isoformat(timespec='seconds')}\n"
@@ -545,11 +535,7 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
             flux.flush()
             os.fsync(flux.fileno())
     except OSError:
-        return {
-            "ok": False,
-            "message": f"Fichier d'identifiants inaccessible : {fichier}.",
-            "action": "Vérifie les droits du dossier sur le serveur.",
-        }
+        return "dossier"
     script = _script_django(compte, mot_de_passe)
     try:
         resultat = subprocess.run(
@@ -575,24 +561,13 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
             os.unlink(temporaire)
         except OSError:
             pass
-        return {
-            "ok": False,
-            "message": f"Réinitialisation du mot de passe de {label} impossible : le conteneur n'a pas répondu.",
-            "action": "Vérifie que l'outil tourne puis réessaie.",
-        }
+        return "conteneur"
     if resultat.returncode != 0 or "RESET_OK" not in (resultat.stdout or ""):
         try:
             os.unlink(temporaire)
         except OSError:
             pass
-        return {
-            "ok": False,
-            "message": (
-                f"Réinitialisation du mot de passe de {label} impossible : "
-                "le compte n'a pas pu être mis à jour."
-            ),
-            "action": "Vérifie que l'outil tourne et que le compte existe dans la fiche.",
-        }
+        return "compte"
     try:
         os.replace(temporaire, fichier)
         temporaire = ""
@@ -603,6 +578,63 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
                 os.unlink(temporaire)
             except OSError:
                 pass
+        return "ecriture"
+    return "ok"
+
+
+def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]:
+    fiche, outil, refus = _refus(fiche_path, outil_id)
+    if refus:
+        return refus
+    reset = outil.get("password_reset")
+    if not isinstance(reset, dict):
+        return {
+            "ok": False,
+            "message": "Réinitialisation non configurée pour cet outil.",
+            "action": "Aucune réinitialisation n'est déclarée dans la fiche d'état.",
+        }
+    conteneurs = [str(nom) for nom in (outil.get("containers") or [])]
+    conteneur = str(reset.get("container") or "")
+    if conteneur not in conteneurs:
+        return {
+            "ok": False,
+            "message": "Conteneur de réinitialisation refusé : absent de la fiche pour cet outil.",
+            "action": "Corrige la fiche d'état avant de réessayer.",
+        }
+    moteur = str(fiche.get("docker_host") or "").strip()
+    compte = str(reset.get("account") or "").strip()
+    fichier = str(reset.get("file") or "").strip()
+    label = str(outil.get("label") or outil.get("id") or "Outil")
+    etape = _appliquer_mot_de_passe(
+        moteur,
+        conteneur,
+        compte,
+        fichier,
+        str(outil.get("local_url") or ""),
+        label,
+    )
+    if etape == "dossier":
+        return {
+            "ok": False,
+            "message": f"Fichier d'identifiants inaccessible : {fichier}.",
+            "action": "Vérifie les droits du dossier sur le serveur.",
+        }
+    if etape == "conteneur":
+        return {
+            "ok": False,
+            "message": f"Réinitialisation du mot de passe de {label} impossible : le conteneur n'a pas répondu.",
+            "action": "Vérifie que l'outil tourne puis réessaie.",
+        }
+    if etape == "compte":
+        return {
+            "ok": False,
+            "message": (
+                f"Réinitialisation du mot de passe de {label} impossible : "
+                "le compte n'a pas pu être mis à jour."
+            ),
+            "action": "Vérifie que l'outil tourne et que le compte existe dans la fiche.",
+        }
+    if etape == "ecriture":
         return {
             "ok": False,
             "message": (

@@ -336,6 +336,9 @@ class ActionsOutilsTest(unittest.TestCase):
             with mock.patch.object(outils.subprocess, "run", faux_run):
                 rapport = outils.reinitialiser_mot_de_passe(chemin, "glitchtip")
             contenu = cible.read_text(encoding="utf-8")
+            mode_fichier = (
+                stat.S_IMODE(os.stat(cible).st_mode) if os.name != "nt" else 0o600
+            )
         self.assertTrue(rapport["ok"], rapport)
         self.assertEqual(rapport["file"], str(cible))
         self.assertEqual(rapport["mode"], "600")
@@ -348,8 +351,7 @@ class ActionsOutilsTest(unittest.TestCase):
         self.assertTrue(all(mot_de_passe not in argument for argument in vus["commande"]))
         self.assertIn("glitchtip-web", vus["commande"])
         self.assertIn(json.dumps("admin@example.org"), vus["input"])
-        if os.name != "nt":
-            self.assertEqual(stat.S_IMODE(os.stat(cible).st_mode), 0o600)
+        self.assertEqual(mode_fichier, 0o600)
 
     def test_reinitialisation_refusee_hors_fiche_et_sans_fichier(self):
         with tempfile.TemporaryDirectory() as tmp:
