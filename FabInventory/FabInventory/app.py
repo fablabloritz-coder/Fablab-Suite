@@ -39,7 +39,7 @@ from pdf_export import (
 from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.25.0"
+APP_VERSION = "2.25.1"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1793,13 +1793,15 @@ def _audit_filter_args(args):
 # ─── ACCÈS ADMINISTRATEUR UNIQUE ─────────────────────────────────────────────
 # FabInventory est un outil interne : toutes les pages et API exigent une
 # session administrateur (compte local, compte de la suite ou profil admin
-# Keycloak). Seuls la page de connexion, le parcours OIDC de connexion et
-# les fichiers statiques restent accessibles sans session.
+# Keycloak). Seuls la page de connexion, le parcours OIDC de connexion, le
+# manifeste FabSuite (version et nom, sans donnee d'inventaire) et les
+# fichiers statiques restent accessibles sans session.
 _ADMIN_ONLY_EXEMPT_ENDPOINTS = {
     "static",
     "admin_login",
     "oidc_sso.login",
     "oidc_sso.callback",
+    "fabsuite_manifest",
 }
 
 
@@ -3732,9 +3734,9 @@ def admin_audit_export():
 
 @app.route("/api/fabsuite/manifest")
 def fabsuite_manifest():
-    db = get_db()
-    masters, snapshots = _suite_counts(db)
-    return jsonify({
+    # Manifeste public pour la decouverte FabHome (nom, version, icone) :
+    # sa lecture anonyme ne doit exposer aucun compteur d'inventaire.
+    payload = {
         "app": "fabinventory",
         "name": "FabInventory",
         "version": APP_VERSION,
@@ -3768,11 +3770,11 @@ def fabsuite_manifest():
                 "refresh_interval": 180,
             },
         ],
-        "meta": {
-            "masters": masters,
-            "snapshots": snapshots,
-        },
-    })
+    }
+    if session.get("admin_logged_in") and _current_role() == ROLE_ADMIN:
+        masters, snapshots = _suite_counts(get_db())
+        payload["meta"] = {"masters": masters, "snapshots": snapshots}
+    return jsonify(payload)
 
 
 @app.route("/api/fabsuite/health")

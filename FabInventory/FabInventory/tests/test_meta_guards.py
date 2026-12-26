@@ -117,16 +117,22 @@ class MetaGuardTests(unittest.TestCase):
             )
 
     def test_manifeste_expose_la_version(self):
+        # FabHome lit le manifeste sans session pour afficher FabInventory en
+        # ligne et comparer sa version ; les compteurs restent admin seulement.
         anonyme = app.test_client()
-        self.assertEqual(
-            anonyme.get("/api/fabsuite/manifest").status_code, 401
-        )
+        public = anonyme.get("/api/fabsuite/manifest")
+        self.assertEqual(public.status_code, 200)
+        donnees_publiques = public.get_json()
+        self.assertEqual(donnees_publiques.get("version"), APP_VERSION)
+        self.assertEqual(donnees_publiques.get("app"), "fabinventory")
+        self.assertNotIn("meta", donnees_publiques)
         login_admin(self.client)
         response = self.client.get("/api/fabsuite/manifest")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertEqual(data.get("version"), APP_VERSION)
         self.assertEqual(data.get("app"), "fabinventory")
+        self.assertIn("masters", data.get("meta", {}))
 
     def test_nom_de_fichier_export_sans_caractere_d_en_tete(self):
         with app.app_context():

@@ -479,7 +479,6 @@ class AdminRoleTests(unittest.TestCase):
             "/api/fabsuite/health",
             "/api/fabsuite/status",
             "/api/fabsuite/notifications",
-            "/api/fabsuite/manifest",
         ):
             with self.subTest(path=path):
                 response = self.client.get(path)
@@ -488,6 +487,9 @@ class AdminRoleTests(unittest.TestCase):
                     response.get_json()["error"],
                     "Authentification admin requise",
                 )
+        manifest = self.client.get("/api/fabsuite/manifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertNotIn("meta", manifest.get_json())
         for method, path in (
             ("post", "/api/compare"),
             ("post", "/api/flag"),
@@ -509,6 +511,7 @@ class AdminRoleTests(unittest.TestCase):
             "admin_login",
             "oidc_sso.login",
             "oidc_sso.callback",
+            "fabsuite_manifest",
         }
         for rule in app.url_map.iter_rules():
             if "GET" not in rule.methods:
