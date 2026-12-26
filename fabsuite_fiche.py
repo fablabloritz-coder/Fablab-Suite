@@ -145,7 +145,7 @@ def valider_outils(outils: Any) -> str:
             prefixe = backup.get("prefix")
             if prefixe is not None and not _PREFIXE_BACKUP.match(str(prefixe)):
                 return f"prefixe de sauvegarde invalide pour {identifiant}"
-        reset = outil.get("password_reset")
+        reset = outil.get("reinitialisation")
         if reset is not None:
             if not isinstance(reset, dict):
                 return f"reinitialisation invalide pour {identifiant}"

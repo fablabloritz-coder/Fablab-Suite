@@ -177,7 +177,7 @@ class FicheFichierTest(unittest.TestCase):
         self.assertIn("hors liste", fiche.valider_outils([hors_liste]))
         reset_hors_liste = dict(
             modele,
-            password_reset={
+            reinitialisation={
                 "kind": "django",
                 "container": "autre-web",
                 "account": "admin@example.org",

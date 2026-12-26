@@ -53,7 +53,7 @@ def _fiche(outils=None, dossier="/opt/fablab-suite"):
                     "user": "glitchtip",
                     "dir": "/home/steven/glitchtip/backups",
                 },
-                password_reset={
+                reinitialisation={
                     "kind": "django",
                     "container": "glitchtip-web",
                     "account": "admin@example.org",
@@ -310,7 +310,7 @@ class ActionsOutilsTest(unittest.TestCase):
                         "GlitchTip",
                         ["glitchtip-web"],
                         5800,
-                        password_reset={
+                        reinitialisation={
                             "kind": "django",
                             "container": "glitchtip-web",
                             "account": "admin@example.org",
@@ -363,7 +363,7 @@ class ActionsOutilsTest(unittest.TestCase):
                         "GlitchTip",
                         ["glitchtip-web"],
                         5800,
-                        password_reset={
+                        reinitialisation={
                             "kind": "django",
                             "container": "glitchtip-web",
                             "account": "admin@example.org",

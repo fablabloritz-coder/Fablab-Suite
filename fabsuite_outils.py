@@ -227,7 +227,7 @@ def _etat_outil(
         ),
         "can_restart": bool(noms),
         "can_backup": isinstance(outil.get("backup"), dict),
-        "can_reset_password": isinstance(outil.get("password_reset"), dict),
+        "can_reset_password": isinstance(outil.get("reinitialisation"), dict),
     }
     if erreur_docker:
         resultat["detail"] = f"État inconnu : {erreur_docker}."
@@ -586,7 +586,7 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
     fiche, outil, refus = _refus(fiche_path, outil_id)
     if refus:
         return refus
-    reset = outil.get("password_reset")
+    reset = outil.get("reinitialisation")
     if not isinstance(reset, dict):
         return {
             "ok": False,

@@ -190,7 +190,7 @@ La fiche d'état accepte une section facultative `outils` (liste). Chaque entré
 porte `id` (`glitchtip`, `dozzle`, `beszel`, `diun`, plus `healthchecks` et
 `scrutiny` prévus au schéma), `label`, `containers`, `port` (ou `null` sans
 page web), `local_url`, `health_url` / `health_kind` (sonde exacte), et
-facultativement `log_container`, `logs_viewer`, `backup` et `password_reset`.
+facultativement `log_container`, `logs_viewer`, `backup` et `reinitialisation`.
 Un outil non installé est simplement absent de la liste. Une fiche sans section
 `outils` reste valide (compatibilité).
 
