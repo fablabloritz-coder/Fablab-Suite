@@ -107,6 +107,33 @@ def _etat_compagnons_sqlite(base):
     }
 
 
+def _sidecars_operateur_bloquants(base_uid, euid, etats):
+    """Suffixes a retirer quand l'operateur bloque une base du conteneur.
+
+    `etats` associe `-wal`/`-shm` a `(uid, taille)` ou `None` s'ils manquent.
+    Un `-wal` vide et son `-shm` possedes par l'operateur, alors que la base
+    appartient a un autre utilisateur (`app` du conteneur), empechent
+    l'application d'ecrire : SQLite repond `attempt to write a readonly
+    database`. Ces fichiers sont retires pour reparer l'etat.
+    """
+    if base_uid is None or euid is None or base_uid == euid:
+        return set()
+    wal = etats.get("-wal")
+    shm = etats.get("-shm")
+    if wal is not None:
+        uid_wal, taille_wal = wal
+        if uid_wal != euid or taille_wal != 0:
+            # Ne jamais effacer des pages ecrites par un autre processus.
+            return set()
+        retires = {"-wal"}
+        if shm is not None and shm[0] == euid:
+            retires.add("-shm")
+        return retires
+    if shm is not None and shm[0] == euid:
+        return {"-shm"}
+    return set()
+
+
 def _nettoyer_compagnons_crees(base, avant):
     """Retire les sidecars crees par notre lecture, sans toucher a l'existant.
 
@@ -115,8 +142,8 @@ def _nettoyer_compagnons_crees(base, avant):
     l'operateur (ex. 1000:1000). Quand la base appartient a l'utilisateur
     `app` du conteneur (100:101), l'application ne peut plus ecrire ces
     fichiers : SQLite repond alors `attempt to write a readonly database`.
-    On ne supprime que les fichiers absents avant notre ouverture, qui nous
-    appartiennent et dont le WAL ne contient aucune page.
+    On retire aussi un `-wal` vide et un `-shm` deja laisses par l'operateur
+    sur une base qui ne lui appartient pas, pour reparer l'etat.
     """
     base = os.fspath(base)
     wal = base + "-wal"
@@ -145,6 +172,24 @@ def _nettoyer_compagnons_crees(base, avant):
                 continue
         try:
             os.remove(chemin)
+        except OSError:
+            pass
+    if uid is None:
+        return
+    try:
+        base_uid = os.stat(base).st_uid
+    except OSError:
+        return
+    etats = {}
+    for suffixe in ("-wal", "-shm"):
+        try:
+            info = os.stat(base + suffixe)
+        except OSError:
+            continue
+        etats[suffixe] = (info.st_uid, info.st_size)
+    for suffixe in _sidecars_operateur_bloquants(base_uid, uid, etats):
+        try:
+            os.remove(base + suffixe)
         except OSError:
             pass
 

@@ -129,9 +129,84 @@ def _digest_colonne(valeurs):
     return empreinte.hexdigest()
 
 
+def _sidecars_operateur_bloquants(base_uid, euid, etats):
+    """Suffixes a retirer quand l'operateur bloque une base du conteneur."""
+    if base_uid is None or euid is None or base_uid == euid:
+        return set()
+    wal = etats.get("-wal")
+    shm = etats.get("-shm")
+    if wal is not None:
+        uid_wal, taille_wal = wal
+        if uid_wal != euid or taille_wal != 0:
+            # Ne jamais effacer des pages ecrites par un autre processus.
+            return set()
+        retires = {"-wal"}
+        if shm is not None and shm[0] == euid:
+            retires.add("-shm")
+        return retires
+    if shm is not None and shm[0] == euid:
+        return {"-shm"}
+    return set()
+
+
+def _nettoyer_compagnons_sqlite(base, avant):
+    """Retire les `-wal`/`-shm` crees par la lecture et repare un blocage."""
+    base = Path(base)
+    try:
+        uid = os.geteuid()
+    except AttributeError:
+        uid = None
+    wal = Path(str(base) + "-wal")
+    cree_wal = not avant.get("-wal") and wal.exists()
+    try:
+        wal_non_vide = cree_wal and wal.stat().st_size > 0
+    except OSError:
+        wal_non_vide = True
+    for suffixe in ("-wal", "-shm", "-journal"):
+        if avant.get(suffixe):
+            continue
+        chemin = Path(str(base) + suffixe)
+        if not chemin.exists():
+            continue
+        if suffixe in ("-wal", "-shm") and wal_non_vide:
+            continue
+        if uid is not None:
+            try:
+                if chemin.stat().st_uid != uid:
+                    continue
+            except OSError:
+                continue
+        try:
+            chemin.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if uid is None:
+        return
+    try:
+        base_uid = base.stat().st_uid
+    except OSError:
+        return
+    etats = {}
+    for suffixe in ("-wal", "-shm"):
+        try:
+            info = Path(str(base) + suffixe).stat()
+        except OSError:
+            continue
+        etats[suffixe] = (info.st_uid, info.st_size)
+    for suffixe in _sidecars_operateur_bloquants(base_uid, uid, etats):
+        try:
+            Path(str(base) + suffixe).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def empreinte_base(chemin, app):
     """Details d'une base SQLite : schema, integrite, tables et colonnes."""
     chemin_posix = Path(chemin).as_posix()
+    avant = {
+        suffixe: Path(str(chemin_posix) + suffixe).exists()
+        for suffixe in ("-wal", "-shm", "-journal")
+    }
     conn = sqlite3.connect(f"file:{chemin_posix}?mode=ro", uri=True)
     try:
         if app == "fabinventory":
@@ -176,6 +251,7 @@ def empreinte_base(chemin, app):
             }
     finally:
         conn.close()
+        _nettoyer_compagnons_sqlite(chemin_posix, avant)
     return {
         "fichier": Path(chemin).name,
         "chemin": str(chemin),

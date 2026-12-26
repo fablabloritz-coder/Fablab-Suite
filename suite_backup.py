@@ -874,19 +874,49 @@ def _etat_compagnons_sqlite(base: Path) -> dict[str, bool]:
     }
 
 
+def _sidecars_operateur_bloquants(base_uid, euid, etats):
+    """Suffixes a retirer quand l'operateur bloque une base du conteneur.
+
+    `etats` associe `-wal`/`-shm` a `(uid, taille)` ou `None` s'ils manquent.
+    Un `-wal` vide et son `-shm` possedes par l'operateur, alors que la base
+    appartient a un autre utilisateur (`app` du conteneur), empechent
+    l'application d'ecrire : SQLite repond `attempt to write a readonly
+    database`. Ces fichiers sont retires pour reparer l'etat.
+    """
+    if base_uid is None or euid is None or base_uid == euid:
+        return set()
+    wal = etats.get("-wal")
+    shm = etats.get("-shm")
+    if wal is not None:
+        uid_wal, taille_wal = wal
+        if uid_wal != euid or taille_wal != 0:
+            # Ne jamais effacer des pages ecrites par un autre processus.
+            return set()
+        retires = {"-wal"}
+        if shm is not None and shm[0] == euid:
+            retires.add("-shm")
+        return retires
+    if shm is not None and shm[0] == euid:
+        return {"-shm"}
+    return set()
+
+
 def _nettoyer_compagnons_crees(base: Path, avant: dict[str, bool]) -> None:
     """Retire les sidecars crees par notre lecture, sans toucher a l'existant.
 
     Une ouverture `mode=ro` d'une base en mode WAL cree un `-shm` (32768 o)
     et un `-wal` vide si le dossier est inscriptible. Cote hote, ces fichiers
     appartiennent a l'operateur (1000:1000) et bloquent ensuite toutes les
-    ecritures du conteneur `app` (100:101). On ne supprime que les fichiers
-    qui n'existaient pas avant notre ouverture, et seulement s'ils nous
-    appartiennent et que le WAL ne contient aucune page.
+    ecritures du conteneur `app` (100:101). On retire aussi un `-wal` vide et
+    un `-shm` deja laisses par l'operateur sur une base qui ne lui appartient
+    pas, pour reparer l'etat.
     """
     wal = base.with_name(base.name + "-wal")
     cree_wal = not avant.get("-wal") and wal.exists()
-    wal_non_vide = cree_wal and wal.stat().st_size > 0
+    try:
+        wal_non_vide = cree_wal and wal.stat().st_size > 0
+    except OSError:
+        wal_non_vide = True
     try:
         uid = os.geteuid()
     except AttributeError:
@@ -897,10 +927,7 @@ def _nettoyer_compagnons_crees(base: Path, avant: dict[str, bool]) -> None:
         chemin = base.with_name(base.name + suffixe)
         if not chemin.exists():
             continue
-        if suffixe == "-wal" and wal_non_vide:
-            # Ne jamais effacer des pages ecrites par un autre processus.
-            continue
-        if suffixe == "-shm" and wal_non_vide:
+        if suffixe in ("-wal", "-shm") and wal_non_vide:
             continue
         if uid is not None:
             try:
@@ -910,6 +937,25 @@ def _nettoyer_compagnons_crees(base: Path, avant: dict[str, bool]) -> None:
                 continue
         try:
             chemin.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if uid is None:
+        return
+    try:
+        base_uid = base.stat().st_uid
+    except OSError:
+        return
+    etats = {}
+    for suffixe in ("-wal", "-shm"):
+        chemin = base.with_name(base.name + suffixe)
+        try:
+            info = chemin.stat()
+        except OSError:
+            continue
+        etats[suffixe] = (info.st_uid, info.st_size)
+    for suffixe in _sidecars_operateur_bloquants(base_uid, uid, etats):
+        try:
+            base.with_name(base.name + suffixe).unlink(missing_ok=True)
         except OSError:
             pass
 

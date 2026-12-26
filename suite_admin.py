@@ -33,6 +33,7 @@ import stat
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -503,6 +504,116 @@ def _status_entry(root, app, data_dir=None):
     return entry
 
 
+def _etat_compagnons_sqlite(base: Path) -> dict[str, bool]:
+    """Presence des compagnons SQLite avant une lecture."""
+    return {
+        suffixe: base.with_name(base.name + suffixe).exists()
+        for suffixe in ("-wal", "-shm", "-journal")
+    }
+
+
+def _sidecars_operateur_bloquants(base_uid, euid, etats):
+    """Suffixes a retirer quand l'operateur bloque une base du conteneur.
+
+    `etats` associe `-wal`/`-shm` a `(uid, taille)` ou `None` s'ils manquent.
+    Un `-wal` vide et son `-shm` possedes par l'operateur, alors que la base
+    appartient a un autre utilisateur (`app` du conteneur), empechent
+    l'application d'ecrire : SQLite repond `attempt to write a readonly
+    database`. Ces fichiers sont retires pour reparer l'etat.
+    """
+    if base_uid is None or euid is None or base_uid == euid:
+        return set()
+    wal = etats.get("-wal")
+    shm = etats.get("-shm")
+    if wal is not None:
+        uid_wal, taille_wal = wal
+        if uid_wal != euid or taille_wal != 0:
+            # Ne jamais effacer des pages ecrites par un autre processus.
+            return set()
+        retires = {"-wal"}
+        if shm is not None and shm[0] == euid:
+            retires.add("-shm")
+        return retires
+    if shm is not None and shm[0] == euid:
+        return {"-shm"}
+    return set()
+
+
+def _nettoyer_compagnons_sqlite(base: Path, avant: dict[str, bool]) -> None:
+    """Retire les sidecars crees par notre lecture et repare un blocage.
+
+    Une ouverture `mode=ro` d'une base en mode WAL cree un `-shm` (32768 o)
+    et un `-wal` vide si le dossier est inscriptible. Cote hote, ces fichiers
+    appartiennent a l'operateur (1000:1000) et bloquent ensuite les ecritures
+    du conteneur `app` (100:101). On retire aussi un `-wal` vide et un `-shm`
+    deja laisses par l'operateur sur une base qui ne lui appartient pas.
+    """
+    try:
+        uid = os.geteuid()
+    except AttributeError:
+        uid = None
+    wal = base.with_name(base.name + "-wal")
+    cree_wal = not avant.get("-wal") and wal.exists()
+    try:
+        wal_non_vide = cree_wal and wal.stat().st_size > 0
+    except OSError:
+        wal_non_vide = True
+    for suffixe in ("-wal", "-shm", "-journal"):
+        if avant.get(suffixe):
+            continue
+        chemin = base.with_name(base.name + suffixe)
+        if not chemin.exists():
+            continue
+        if suffixe in ("-wal", "-shm") and wal_non_vide:
+            continue
+        if uid is not None:
+            try:
+                if chemin.stat().st_uid != uid:
+                    continue
+            except OSError:
+                continue
+        try:
+            chemin.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if uid is None:
+        return
+    try:
+        base_uid = base.stat().st_uid
+    except OSError:
+        return
+    etats = {}
+    for suffixe in ("-wal", "-shm"):
+        chemin = base.with_name(base.name + suffixe)
+        try:
+            info = chemin.stat()
+        except OSError:
+            continue
+        etats[suffixe] = (info.st_uid, info.st_size)
+    for suffixe in _sidecars_operateur_bloquants(base_uid, uid, etats):
+        try:
+            base.with_name(base.name + suffixe).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+@contextmanager
+def _base_fabinventory_ro(path: Path, timeout: float = 5):
+    """Lecture seule sans laisser de `-wal`/`-shm` a l'operateur."""
+    avant = _etat_compagnons_sqlite(path)
+    connexion = None
+    try:
+        connexion = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, timeout=timeout
+        )
+        connexion.row_factory = sqlite3.Row
+        yield connexion
+    finally:
+        if connexion is not None:
+            connexion.close()
+        _nettoyer_compagnons_sqlite(path, avant)
+
+
 def _status_fabinventory(app, path):
     entry = {
         "app": app,
@@ -523,9 +634,7 @@ def _status_fabinventory(app, path):
             timespec="seconds"
         )
         entry["mode"] = oct(stat.S_IMODE(info.st_mode))
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
-        connection.row_factory = sqlite3.Row
-        try:
+        with _base_fabinventory_ro(path, timeout=5) as connection:
             nom = connection.execute(
                 "SELECT value FROM app_meta WHERE key = 'suite_admin_username'"
             ).fetchone()
@@ -545,8 +654,6 @@ def _status_fabinventory(app, path):
                 entry["session_version"] = max(0, int(epoch["value"])) if epoch else 0
             except (TypeError, ValueError):
                 entry["session_version"] = 0
-        finally:
-            connection.close()
     except (OSError, sqlite3.Error) as exc:
         entry["error"] = f"{path} : {exc}"
     return entry
@@ -919,11 +1026,7 @@ def _state_fabinventory(path):
     if not entry["exists"]:
         return entry
     try:
-        connection = sqlite3.connect(
-            f"file:{path}?mode=ro", uri=True, timeout=5
-        )
-        connection.row_factory = sqlite3.Row
-        try:
+        with _base_fabinventory_ro(path, timeout=5) as connection:
             meta = {
                 ligne["key"]: ligne["value"]
                 for ligne in connection.execute(
@@ -941,8 +1044,6 @@ def _state_fabinventory(path):
             entry["credential_id"] = str(
                 meta.get(SUITE_CREDENTIAL_META) or ""
             )
-        finally:
-            connection.close()
     except (OSError, sqlite3.Error) as exc:
         entry["error"] = f"{path} : {exc}"
     return entry
@@ -1033,12 +1134,14 @@ def _verify_json(path, password, username=None):
 def _verify_fabinventory(path, password, wait, username=None):
     if not path.is_file():
         raise AdminCliError(f"{path} : base FabInventory introuvable.")
+    avant = _etat_compagnons_sqlite(path)
     try:
         connection = sqlite3.connect(
             f"file:{path}?mode=ro", uri=True, timeout=max(0.5, float(wait or 5))
         )
         connection.row_factory = sqlite3.Row
     except sqlite3.Error as exc:
+        _nettoyer_compagnons_sqlite(path, avant)
         raise AdminCliError(
             f"base FabInventory non accessible : {path}. "
             + _permission_message(path.parent, exc)
@@ -1069,6 +1172,7 @@ def _verify_fabinventory(path, password, wait, username=None):
         ) from None
     finally:
         connection.close()
+        _nettoyer_compagnons_sqlite(path, avant)
 
 
 def _run_verify(args):

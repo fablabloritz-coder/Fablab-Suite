@@ -977,5 +977,118 @@ class FabInventoryResetTest(unittest.TestCase):
         self.assertNotIn("password_hash", sortie.getvalue())
 
 
+class SidecarsLectureHoteTest(unittest.TestCase):
+    """Une lecture hote de FabInventory ne laisse pas de -wal/-shm bloquants.
+
+    `suite_admin.py auth state` tourne sur l'hote sous l'operateur : SQLite
+    cree un `-wal` vide et un `-shm` a son uid sur une base WAL du conteneur
+    `app`, qui ne peut plus ecrire ensuite (`attempt to write a readonly
+    database`).
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        dossier = self.root / "FabInventory" / "docker-data" / "data"
+        dossier.mkdir(parents=True)
+        self.db_path = dossier / "fabinventory.db"
+        connexion = sqlite3.connect(self.db_path)
+        try:
+            connexion.execute("PRAGMA journal_mode=WAL")
+            connexion.executescript(
+                """
+                CREATE TABLE admin_users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    is_active INTEGER DEFAULT 1
+                );
+                CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+                INSERT INTO admin_users (username, password_hash)
+                    VALUES ('admin', 'hash');
+                INSERT INTO app_meta (key, value)
+                    VALUES ('auth_epoch', '2');
+                """
+            )
+            connexion.commit()
+        finally:
+            connexion.close()
+        self._sans_sidecars()
+
+    def _sans_sidecars(self):
+        for suffixe in ("-wal", "-shm"):
+            Path(str(self.db_path) + suffixe).unlink(missing_ok=True)
+
+    def _sidecars(self):
+        return [
+            suffixe
+            for suffixe in ("-wal", "-shm")
+            if Path(str(self.db_path) + suffixe).exists()
+        ]
+
+    def test_lectures_hote_sans_sidecar(self):
+        self.assertEqual(self._sidecars(), [])
+        with mock.patch.dict(
+            os.environ, {"FABINVENTORY_DB_PATH": str(self.db_path)}, clear=False
+        ):
+            entree = suite_admin._state_fabinventory(self.db_path)
+            self.assertEqual(self._sidecars(), [])
+            self.assertEqual(entree["username"], "admin")
+            self.assertEqual(entree["error"], "")
+            statut = suite_admin._status_fabinventory("fabinventory", self.db_path)
+            self.assertEqual(self._sidecars(), [])
+            self.assertEqual(statut["session_version"], 2)
+            self.assertFalse(
+                suite_admin._verify_fabinventory(self.db_path, "mauvais", 5)
+            )
+            self.assertEqual(self._sidecars(), [])
+
+    def test_cli_auth_state_ne_laisse_pas_de_sidecar(self):
+        sortie = io.StringIO()
+        with mock.patch.dict(
+            os.environ, {"FABINVENTORY_DB_PATH": str(self.db_path)}, clear=False
+        ), redirect_stdout(sortie):
+            code = suite_admin.main(
+                [
+                    "auth",
+                    "state",
+                    "--app",
+                    "fabinventory",
+                    "--root",
+                    str(self.root),
+                    "--json",
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(self._sidecars(), [])
+
+    def test_sidecars_operateur_bloquants(self):
+        self.assertEqual(
+            suite_admin._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            {"-wal", "-shm"},
+        )
+        self.assertEqual(
+            suite_admin._sidecars_operateur_bloquants(
+                100, 1000, {"-wal": (1000, 4096), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        self.assertEqual(
+            suite_admin._sidecars_operateur_bloquants(
+                1000, 1000, {"-wal": (1000, 0), "-shm": (1000, 32768)}
+            ),
+            set(),
+        )
+        self.assertEqual(
+            suite_admin._sidecars_operateur_bloquants(
+                100, 1000, {"-shm": (1000, 32768)}
+            ),
+            {"-shm"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
