@@ -4183,6 +4183,9 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.backend._ensure_remote_demarrage_module = (
             lambda dossier: f"{dossier}/fabsuite_demarrage.py"
         )
+        self.backend._ensure_remote_fiche_module = (
+            lambda dossier: f"{dossier}/fabsuite_fiche.py"
+        )
         self.backend._log = lambda message: None
 
     def tearDown(self):

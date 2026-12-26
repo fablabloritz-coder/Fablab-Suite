@@ -3474,6 +3474,7 @@ class FabSuiteBackend:
         return [
             self._resolve_local_installer_file("fabsuite-ubuntu.sh"),
             self._resolve_local_installer_file("fabsuite_modes.py"),
+            self._resolve_local_installer_file("fabsuite_fiche.py"),
             self._resolve_local_installer_file("fabsuite_adresses.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),

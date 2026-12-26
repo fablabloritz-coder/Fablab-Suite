@@ -189,7 +189,7 @@ def ecrire_fiche(fiche: dict[str, Any], chemin: str) -> str:
         ) as flux:
             temporaire = flux.name
             flux.write(contenu)
-        os.chmod(temporaire, 0o644)
+        os.chmod(temporaire, 0o600)
         os.replace(temporaire, chemin)
     except Exception:
         if temporaire:
