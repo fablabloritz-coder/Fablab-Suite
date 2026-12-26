@@ -6137,7 +6137,17 @@ exit 0
                 "action": "Écris le nom de domaine (par exemple mawheart.fr ou beta.mawheart.fr), puis réessaie.",
             }
 
-        active = "beta" if int((etat or {}).get("beta_containers") or 0) > 0 else "stable"
+        active = str((etat or {}).get("active_channel") or "").strip().lower()
+        if active not in ("stable", "beta"):
+            return {
+                "ok": False,
+                "titre": "Version active inconnue",
+                "message": (
+                    "Le canal actif n'a pas pu être lu : marqueur et fiche "
+                    "d'état absents ou illisibles."
+                ),
+                "action": "Rafraîchis l'état, puis réessaie.",
+            }
         if (
             canal_cible != active
             and (etat or {}).get(f"{canal_cible}_installed")
@@ -6282,7 +6292,17 @@ exit 0
                 "message": f"{self._simple_channel_label(cible)} n'est pas installée sur ce serveur.",
                 "action": "Installe-la d'abord avec le bouton de mise en route.",
             }
-        active = "beta" if int(etat.get("beta_containers") or 0) > 0 else "stable"
+        active = str(etat.get("active_channel") or "").strip().lower()
+        if active not in ("stable", "beta"):
+            return {
+                "ok": False,
+                "titre": "Version active inconnue",
+                "message": (
+                    "Le canal actif n'a pas pu être lu : marqueur et fiche "
+                    "d'état absents ou illisibles."
+                ),
+                "action": "Rafraîchis l'état, puis réessaie.",
+            }
         if active == cible:
             return {
                 "ok": False,
@@ -7383,8 +7403,8 @@ exit 0
             'echo "beta_installed=$([ -f "$beta/'
             + modes.FICHIER_COMPOSE
             + '" ] && echo 1 || echo 0)"; '
-            # Canal actif : marqueur d'abord, fiche d'etat ensuite. Les
-            # conteneurs ne servent qu'aux serveurs sans marqueur ni fiche.
+            # Canal actif : marqueur d'abord, fiche d'etat ensuite. Sans
+            # marqueur ni fiche, le canal reste vide (inconnu).
             'marqueur=$(cat "$HOME/'
             + modes.FICHIER_MARQUEUR_CANAL
             + '" 2>/dev/null | tr -d "\\r\\n"); '

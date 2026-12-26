@@ -81,7 +81,8 @@ par cette vague. Aucun conteneur n'a été redémarré.
   l'administration.
 - **Corrigé** : `beta_status` du GUI calcule le canal actif depuis le marqueur,
   puis depuis la fiche ; sans marqueur ni fiche, le canal est inconnu (l'écran
-  simple ne marque aucun canal actif et l'administration refuse d'agir).
+  simple ne marque aucun canal actif, et la mise en route, la bascule et
+  l'administration refusent d'agir).
 - **Laissé (normal)** : `FABSUITE_CHANNEL` dans le fichier d'environnement reste
   lu par les applications pour leur bandeau bêta ; ce n'est pas la source du
   canal actif du lanceur.
