@@ -1047,6 +1047,7 @@ const KEYCLOAK_STATE_LABELS = {
   demarrage: "En démarrage",
   pret: "Prêt",
   erreur: "Erreur",
+  inconnu: "État inconnu",
 };
 
 function keycloakAfficherEtat(etat) {
@@ -1103,7 +1104,7 @@ async function refreshKeycloak(force = false) {
     if (message) message.textContent = (reponse && reponse.error) || "État Keycloak illisible.";
     return;
   }
-  keycloakAfficherEtat(reponse.etat || "arrete");
+  keycloakAfficherEtat(reponse.etat || "inconnu");
   if (message) message.textContent = reponse.message || "";
   keycloakModeCourant = reponse.mode === "externe" ? "externe" : "local";
   const mode = document.getElementById("keycloakMode");
@@ -2738,6 +2739,7 @@ function renderSimpleRepair(rapport) {
   const actions = document.getElementById("simpleRepairActions");
   const badge = document.getElementById("simpleRepairBadge");
   const count = document.getElementById("simpleRepairCount");
+  const fiche = document.getElementById("simpleRepairFiche");
   if (!main || !others || !repaired || !actions || !badge || !count) return;
 
   main.innerHTML = "";
@@ -2746,6 +2748,12 @@ function renderSimpleRepair(rapport) {
   actions.innerHTML = "";
   others.classList.add("d-none");
   repaired.classList.add("d-none");
+  const ficheNote =
+    rapport && !rapport.loading ? String(rapport.fiche_note || "").trim() : "";
+  if (fiche) {
+    fiche.textContent = ficheNote;
+    fiche.classList.toggle("d-none", !ficheNote);
+  }
 
   zone.classList.remove("simple-repair--ok", "simple-repair--info");
 
@@ -2788,6 +2796,17 @@ function renderSimpleRepair(rapport) {
   }
 
   if (!problemes.length) {
+    if (ficheNote) {
+      // Fiche regeneree : l'information reste visible meme sans probleme.
+      zone.classList.remove("d-none");
+      zone.classList.add("simple-repair--ok");
+      if (alerte) alerte.classList.add("d-none");
+      badge.className = "simple-repair-badge simple-repair-badge--ok";
+      badge.textContent = "Tout va bien.";
+      count.textContent = "";
+      main.textContent = "";
+      return;
+    }
     zone.classList.add("d-none");
     if (alerte && alerte.children.length) alerte.classList.remove("d-none");
     return;
@@ -3294,7 +3313,10 @@ async function refreshSimpleRepairs(refreshAlerts = true) {
   if (refreshAlerts) refreshSimpleBackupAlerts();
   // Une reponse vide (ancien cache, test sans backend) ne doit pas effacer
   // l'ancien bandeau : seul un vrai rapport prend la main.
-  if (!rapport || (!rapport.problems && !rapport.error && !rapport.repaired)) {
+  if (
+    !rapport ||
+    (!rapport.problems && !rapport.error && !rapport.repaired && !rapport.fiche_note)
+  ) {
     return;
   }
   lastRepairReport = rapport;

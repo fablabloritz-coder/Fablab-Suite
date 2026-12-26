@@ -378,13 +378,13 @@ class AnalyseCanalTest(unittest.TestCase):
             [canal["name"] for canal in rapport["channels"]], ["beta"]
         )
 
-    def test_beta_active_controlee_si_un_conteneur_beta_tourne(self):
+    def test_conteneur_beta_ne_prime_pas_sur_le_marqueur_stable(self):
         conteneurs = self._conteneurs_sains("stable") + [
             _conteneur(SNAP, "fabinventory-beta", ports="0.0.0.0:5690->5590/tcp")
         ]
         rapport = self._rapport_deux_canaux("stable", conteneurs)
         self.assertEqual(
-            [canal["name"] for canal in rapport["channels"]], ["beta"]
+            [canal["name"] for canal in rapport["channels"]], ["stable"]
         )
 
     def test_conteneur_beta_arrete_ne_rend_pas_la_beta_active(self):
@@ -407,7 +407,8 @@ class GardeFouScriptsTest(unittest.TestCase):
             "conteneurs_public_port",
             "sockets_docker_autres",
             "une ancienne image",
-            '_check_host_health "FabInventory" "http://127.0.0.1:${audit_fabinventory_port}" "/admin/login"',
+            '_check_host_health_url "FabInventory" "$audit_fabinventory_health"',
+            '_check_host_health "FabInventory" "$audit_fabinventory_url_host" "/admin/login"',
         ):
             self.assertIn(attendu, texte)
         for fonction in ("run_install", "run_update", "run_start", "run_restart"):

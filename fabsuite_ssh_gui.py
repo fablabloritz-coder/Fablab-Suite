@@ -7,6 +7,7 @@ import json
 import importlib
 import os
 import platform
+import posixpath
 import re
 import shutil
 import socket
@@ -3035,20 +3036,17 @@ class FabSuiteBackend:
 
     # ─── Deployment helpers ───
 
-    def _docker_distant(self, commande):
-        """Commande Docker distante, prefixee par le choix du moteur de la suite.
+    def _docker_distant(self, commande, moteur=""):
+        """Commande Docker distante, prefixee par le moteur de l'installation.
 
-        Le helper ecrit DOCKER_HOST dans le fichier d'environnement ; le prefixe
-        couvre les lectures faites hors helper, avant toute autre commande. Une
-        reparation deja faite dans la session garde son moteur, sans relire le
-        fichier a chaque commande.
+        `moteur` vient de la fiche d'etat quand elle est lue : aucun socket
+        n'est suppose. Sans fiche, le choix explicite de la session puis le
+        prefixe de secours (socket present) restent inchanges.
         """
         prefixe = DOCKER_DISTANT
-        if self._docker_host_override:
-            prefixe = (
-                f"export DOCKER_HOST={shlex.quote(self._docker_host_override)}; "
-                + prefixe
-            )
+        cible = str(moteur or self._docker_host_override or "").strip()
+        if cible:
+            prefixe = f"export DOCKER_HOST={shlex.quote(cible)}; " + prefixe
         return prefixe + commande
 
     def _mot_de_passe_sudo(self):
@@ -6636,11 +6634,7 @@ exit 0
                     f"{libelle}."
                 )
         mode_externe = str(kc.get("mode") or "") == "externe"
-        apps = (
-            ["fabhome"]
-            if mode_externe
-            else ["fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"]
-        )
+        apps = ["fabhome"] if mode_externe else list(modes.APP_IDS)
         # L'émetteur résolu par le backend suit le domaine public réglé ;
         # l'émetteur local n'est qu'un repli quand aucun émetteur n'est réglé.
         issuer_choisi = (
@@ -7390,9 +7384,22 @@ exit 0
             'echo "beta_installed=$([ -f "$beta/'
             + modes.FICHIER_COMPOSE
             + '" ] && echo 1 || echo 0)"; '
-            'printf "active_channel=%s\\n" "$(cat "$HOME/'
+            # Canal actif : marqueur d'abord, fiche d'etat ensuite. Les
+            # conteneurs ne servent qu'aux serveurs sans marqueur ni fiche.
+            'marqueur=$(cat "$HOME/'
             + modes.FICHIER_MARQUEUR_CANAL
-            + '" 2>/dev/null)"; '
+            + '" 2>/dev/null | tr -d "\\r\\n"); '
+            'fiche_canal=$(python3 -c "import json,sys; '
+            'print(str(json.load(open(sys.argv[1])).get(\'channel\',\'\'))) " '
+            '"$HOME/'
+            + modes.FICHIER_FICHE_INSTALLATION
+            + '" 2>/dev/null || true); '
+            'if [ "$marqueur" = "stable" ] || [ "$marqueur" = "beta" ]; then '
+            'actif="$marqueur"; '
+            'elif [ "$fiche_canal" = "stable" ] || [ "$fiche_canal" = "beta" ]; then '
+            'actif="$fiche_canal"; '
+            'else actif=""; fi; '
+            'printf "active_channel=%s\\n" "$actif"; '
             'true'
         )
         try:
@@ -7418,12 +7425,10 @@ exit 0
             "beta" if valeurs.get("beta_installed") == "1" else "stable"
         )
         stable_apps = {
-            app: valeurs.get(f"stable_app_{app}", "")
-            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+            app: valeurs.get(f"stable_app_{app}", "") for app in modes.APP_IDS
         }
         beta_apps = {
-            app: valeurs.get(f"beta_app_{app}", "")
-            for app in ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+            app: valeurs.get(f"beta_app_{app}", "") for app in modes.APP_IDS
         }
         return {
             "stable_versions": stable_apps,
@@ -8391,9 +8396,7 @@ exit 0
                             "ok": False,
                             "error": "Applications à brancher invalides.",
                         }
-                    apps_valides = (
-                        "fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory"
-                    )
+                    apps_valides = tuple(modes.APP_IDS)
                     apps = []
                     for valeur in apps_param:
                         app_id = str(valeur or "").strip().lower()
@@ -12660,20 +12663,37 @@ exit 0
         return ports
 
     @staticmethod
-    def _repair_hosts(env):
-        """Adresses du moteur a essayer, la valeur du fichier d'abord."""
+    def _repair_hosts(env, fiche=None):
+        """Adresses du moteur a essayer : fiche d'etat, fichier, puis candidats."""
         hosts = []
-        courant = str(env.get("DOCKER_HOST") or "").strip()
-        if courant:
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
+            if moteur:
+                hosts.append(moteur)
+        courant = str((env or {}).get("DOCKER_HOST") or "").strip()
+        if courant and courant not in hosts:
             hosts.append(courant)
         for hote in modes.SOCKETS_DOCKER:
             if hote not in hosts:
                 hosts.append(hote)
         return hosts
 
-    def _repair_docker_candidates(self, env):
+    @staticmethod
+    def _repair_containers_fiche(fiche):
+        """Noms de conteneurs attendus par la fiche d'etat (minuscules)."""
+        if not isinstance(fiche, dict):
+            return set()
+        return {
+            str((entree or {}).get("container") or "").strip().lower()
+            for entree in (fiche.get("apps") or {}).values()
+            if str((entree or {}).get("container") or "").strip()
+        }
+
+    def _repair_docker_candidates(self, env, fiche=None):
         """Quels moteurs repondent, et lequel voit les conteneurs de la suite."""
-        hosts = self._repair_hosts(env)
+        env = env or {}
+        hosts = self._repair_hosts(env, fiche)
+        noms_fiche = self._repair_containers_fiche(fiche)
         liste = " ".join(shlex.quote(hote) for hote in hosts)
         script = (
             "if ! command -v docker >/dev/null 2>&1; then echo 'DOCKER|0'; exit 0; fi; "
@@ -12704,7 +12724,8 @@ exit 0
             suite = sum(
                 1
                 for nom in noms
-                if any(
+                if nom.lower() in noms_fiche
+                or any(
                     container_pattern(app_id).search(nom.lower())
                     for app_id in REPAIR_APP_IDS
                 )
@@ -12718,7 +12739,11 @@ exit 0
                     "names": noms,
                 }
             )
-        courant = str(env.get("DOCKER_HOST") or "").strip()
+        courant = ""
+        if isinstance(fiche, dict):
+            courant = str(fiche.get("docker_host") or "").strip()
+        if not courant:
+            courant = str(env.get("DOCKER_HOST") or "").strip()
         if not courant:
             snap = next(
                 (
@@ -12749,21 +12774,45 @@ exit 0
             "error": "" if code == 0 else (sortie or "lecture impossible").strip()[:200],
         }
 
-    def _repair_container_details(self, conteneurs):
+    def _repair_app_du_conteneur(self, nom, fiche=None):
+        """Identifiant d'application d'un conteneur : fiche d'etat, puis motif."""
+        bas = str(nom or "").strip().lower()
+        if isinstance(fiche, dict):
+            for app_id, entree in (fiche.get("apps") or {}).items():
+                if str((entree or {}).get("container") or "").strip().lower() == bas:
+                    return app_id if app_id in REPAIR_APP_IDS else ""
+        return next(
+            (
+                app
+                for app in REPAIR_APP_IDS
+                if container_pattern(app).search(bas)
+            ),
+            "",
+        )
+
+    def _repair_container_details(self, conteneurs, fiche=None):
         """Etat, sante, politique de redemarrage et ports des conteneurs de la suite."""
+        noms_fiche = self._repair_containers_fiche(fiche)
         noms = []
         for conteneur in conteneurs:
             nom = str(conteneur.get("name") or "")
-            if nom and any(
-                container_pattern(app_id).search(nom.lower())
-                for app_id in REPAIR_APP_IDS
+            if nom and (
+                nom.lower() in noms_fiche
+                or any(
+                    container_pattern(app_id).search(nom.lower())
+                    for app_id in REPAIR_APP_IDS
+                )
             ):
                 noms.append(nom)
         if not noms:
             return [], []
+        moteur = ""
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
         commande = self._docker_distant(
             "docker inspect --format '{{json .}}' "
-            + " ".join(shlex.quote(nom) for nom in noms)
+            + " ".join(shlex.quote(nom) for nom in noms),
+            moteur=moteur,
         )
         code, sortie = self._exec_remote_capture(
             commande, timeout_sec=45, log_output=False
@@ -12785,14 +12834,7 @@ exit 0
             nom = str(donnees.get("Name") or "").lstrip("/")
             if not nom:
                 continue
-            app_id = next(
-                (
-                    app
-                    for app in REPAIR_APP_IDS
-                    if container_pattern(app).search(nom.lower())
-                ),
-                "",
-            )
+            app_id = self._repair_app_du_conteneur(nom, fiche)
             etat = donnees.get("State") or {}
             sante = (etat.get("Health") or {}).get("Status") or ""
             politique = (donnees.get("HostConfig") or {}).get("RestartPolicy") or {}
@@ -12840,10 +12882,15 @@ exit 0
         ]
         return details, ports
 
-    def _repair_all_container_ports(self):
+    def _repair_all_container_ports(self, fiche=None):
         """Ports publies par tous les conteneurs, meme hors de la suite."""
+        moteur = ""
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
         code, sortie = self._exec_remote_capture(
-            self._docker_distant("docker ps -a --format '{{json .}}'"),
+            self._docker_distant(
+                "docker ps -a --format '{{json .}}'", moteur=moteur
+            ),
             timeout_sec=30,
             log_output=False,
         )
@@ -12932,12 +12979,14 @@ exit 0
             )
         return ports
 
-    def _repair_current_project(self, details, env=None):
+    def _repair_current_project(self, details, env=None, fiche=None):
         """Projet de la suite active, jamais celui d'une ancienne installation."""
         explicite = str((env or {}).get("COMPOSE_PROJECT_NAME") or "").strip()
+        if not explicite and isinstance(fiche, dict):
+            explicite = str(fiche.get("project") or "").strip()
         if explicite:
             return explicite
-        ports = self._repair_app_ports(env or {})
+        ports = self._repair_app_ports(env or {}, fiche)
         scores = {}
         for conteneur in details:
             projet = str(conteneur.get("project") or "")
@@ -12955,20 +13004,34 @@ exit 0
             return ""
         return max(scores, key=scores.get)
 
-    def _repair_current_container_names(self, details, env=None):
-        projet = self._repair_current_project(details, env)
+    def _repair_current_container_names(self, details, env=None, fiche=None):
+        noms_fiche = self._repair_containers_fiche(fiche)
+        if noms_fiche:
+            trouves = {
+                str(c.get("name") or "")
+                for c in details
+                if str(c.get("name") or "").lower() in noms_fiche
+            }
+            if trouves:
+                return trouves
+        projet = self._repair_current_project(details, env, fiche)
         if projet:
             return {
                 str(c.get("name") or "")
                 for c in details
                 if str(c.get("project") or "") == projet
             }
-        attendus = {f"fabsuite-{app}-1" for app in REPAIR_APP_IDS}
+        attendus = {f"{modes.PROJET_STABLE}-{app}-1" for app in REPAIR_APP_IDS}
         attendus.update(REPAIR_APP_IDS)
+        attendus.update(
+            f"{app}{modes.CONTAINER_BETA_SUFFIX}" for app in REPAIR_APP_IDS
+        )
         return {
             str(c.get("name") or "")
             for c in details
-            if str(c.get("name") or "") in attendus
+            if str(c.get("name") or "").lower() in {
+                nom.lower() for nom in attendus
+            }
         }
 
     @staticmethod
@@ -12985,23 +13048,26 @@ exit 0
         return 0
 
     @classmethod
-    def _repair_est_suite(cls, occupant):
+    def _repair_est_suite(cls, occupant, fiche=None):
         """Vrai si l'occupant est une application FabLab Suite.
 
         Un conteneur de la suite reste la suite meme quand il vit dans un
-        autre dossier : la version stable (~/fablab-suite) et la beta
-        (~/fablab-suite-beta) sont deux installations de FabLab Suite. On
-        reconnait le nom du conteneur, l'image ou le projet compose
-        `fabsuite*`. Sans cette preuve, on ne parle jamais de la suite.
+        autre dossier : ses noms viennent de la fiche d'etat quand elle est
+        lue, sinon du registre des modes. L'image, le projet Compose et le
+        dossier sont compares aux marques derivees du registre.
         """
         nom = str(occupant.get("name") or "").lower()
+        if isinstance(fiche, dict):
+            attendus = cls._repair_containers_fiche(fiche)
+            if nom in attendus:
+                return True
         if any(container_pattern(app).search(nom) for app in REPAIR_APP_IDS):
             return True
         image = str(occupant.get("image") or "").lower()
         projet = str(occupant.get("project") or "").strip().lower()
         dossier = cls._repair_chemin_normalise(occupant.get("working_dir"))
         base = os.path.basename(dossier).lower() if dossier else ""
-        marques = ("fabsuite", "fablab-suite", "fablab_suite")
+        marques = modes.MARQUES_SUITE
         if any(marque in image for marque in marques):
             return True
         if any(marque in projet for marque in marques):
@@ -13040,10 +13106,16 @@ exit 0
 
     @staticmethod
     def _repair_chemin_normalise(chemin):
-        """Chemin comparable : sans slash final, vide si inconnu."""
+        """Chemin comparable : sans slash final, vide si inconnu.
+
+        Les chemins du serveur sont POSIX meme quand le GUI tourne sous
+        Windows : ne jamais les transformer en chemins avec antislashs.
+        """
         texte = str(chemin or "").strip()
         if not texte:
             return ""
+        if texte.startswith("/"):
+            return posixpath.normpath(texte).rstrip("/")
         return os.path.normpath(texte).rstrip("/")
 
     def _repair_port_conflicts(
@@ -13051,8 +13123,9 @@ exit 0
     ):
         """Un conflit par port configure, avec son origine et un port libre."""
         ports = self._repair_app_ports(env, fiche)
-        projet_courant = self._repair_current_project(details, env)
-        noms_courants = self._repair_current_container_names(details, env)
+        projet_courant = self._repair_current_project(details, env, fiche)
+        noms_courants = self._repair_current_container_names(details, env, fiche)
+        noms_fiche = self._repair_containers_fiche(fiche)
         dossier_courant = self._repair_chemin_normalise(remote_dir)
         projet_dossier = os.path.basename(dossier_courant) if dossier_courant else ""
 
@@ -13187,7 +13260,8 @@ exit 0
             anciens = [
                 p
                 for p in hits
-                if any(
+                if str(p.get("name") or "").lower() in noms_fiche
+                or any(
                     container_pattern(app).search(
                         str(p.get("name") or "").lower()
                     )
@@ -13198,7 +13272,7 @@ exit 0
             nom = str(hit.get("name") or "")
             projet = str(hit.get("project") or "")
             dossier = self._repair_chemin_normalise(hit.get("working_dir"))
-            if anciens or self._repair_est_suite(hit):
+            if anciens or self._repair_est_suite(hit, fiche):
                 # C'est FabLab Suite elle-meme, meme si le dossier differe du
                 # dossier inspecte (stable contre beta, par exemple). Une
                 # suite qui tourne n'est jamais arretee : on propose la mise a
@@ -13358,10 +13432,23 @@ exit 0
                     return morceau
         return ""
 
-    def _repair_router_container(self):
+    @staticmethod
+    def _repair_npm_port(env=None):
+        """Port d'administration du routeur NPM : env, sinon registre."""
+        brut = str((env or {}).get(modes.ENV_NPM_ADMIN_PORT) or "").strip()
+        if brut.isdigit() and 0 < int(brut) < 65536:
+            return int(brut)
+        return int(modes.PORT_ADMIN_NPM)
+
+    def _repair_router_container(self, fiche=None):
         """Nom du conteneur du routeur du domaine, s'il existe."""
+        moteur = ""
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
         code, sortie = self._exec_remote_capture(
-            self._docker_distant("docker ps -a --format '{{.Names}}'"),
+            self._docker_distant(
+                "docker ps -a --format '{{.Names}}'", moteur=moteur
+            ),
             timeout_sec=20,
             log_output=False,
         )
@@ -13386,7 +13473,10 @@ exit 0
         """
         maintenant = time.monotonic()
         cache = getattr(self, "_public_ip_cache", None)
-        if cache and maintenant - cache[0] < 60:
+        if (
+            cache
+            and maintenant - cache[0] < modes.CACHE_ADRESSE_PUBLIQUE_SECONDES
+        ):
             return cache[1]
         commande = (
             "curl -s --max-time 5 https://api.ipify.org 2>/dev/null || "
@@ -13444,7 +13534,7 @@ exit 0
                 resultat.setdefault(courant, []).append(ligne)
         return resultat
 
-    def _repair_domain(self, env):
+    def _repair_domain(self, env, fiche=None):
         """Domaine, resolution, routeur NPM et suite derriere le routeur."""
         domaine = str(env.get(modes.ENV_DOMAINE) or "").strip()
         if not domaine:
@@ -13458,21 +13548,42 @@ exit 0
         resolves_local = bool(serveur and serveur in resolved)
         resolves_public = bool(public and public in resolved)
         sous_rejoint = bool(public and sous_resolu and public in sous_resolu)
-        router_container = self._repair_router_container()
+        router_container = (
+            self._repair_router_container(fiche)
+            if fiche is not None
+            else self._repair_router_container()
+        )
+        router_port = self._repair_npm_port(env)
         code_http, http = self._exec_remote_capture(
             "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "
-            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true",
+            f"http://{modes.LOOPBACK}:{router_port}/ 2>/dev/null || true",
             timeout_sec=10,
             log_output=False,
         )
         http_code = http.strip()
         router_running = code_http == 0 and http_code not in ("", "000")
-        port = self._repair_app_ports(env)["fabhome"]
+        port = (
+            self._repair_app_ports(env, fiche)["fabhome"]
+            if fiche is not None
+            else self._repair_app_ports(env)["fabhome"]
+        )
+        entree = (
+            ((fiche or {}).get("apps") or {}).get("fabhome") or {}
+            if isinstance(fiche, dict)
+            else {}
+        )
+        sonde_fiche = str(entree.get("health_url") or "").strip()
+        if sonde_fiche:
+            commande_suite = f"curl -fsS --max-time 5 {shlex.quote(sonde_fiche)} >/dev/null 2>&1"
+        else:
+            commande_suite = (
+                f"curl -fsS --max-time 5 http://{modes.LOOPBACK}:{port}"
+                f"{modes.CHEMIN_SANTE_SUITE} >/dev/null 2>&1 || curl -fsS "
+                f"--max-time 5 http://{modes.LOOPBACK}:{port}"
+                f"{modes.CHEMIN_SANTE_APP} >/dev/null 2>&1"
+            )
         code_suite, _ = self._exec_remote_capture(
-            f"curl -fsS --max-time 5 http://{modes.LOOPBACK}:{port}"
-            f"{modes.CHEMIN_SANTE_SUITE} >/dev/null 2>&1 || curl -fsS "
-            f"--max-time 5 http://{modes.LOOPBACK}:{port}"
-            f"{modes.CHEMIN_SANTE_APP} >/dev/null 2>&1",
+            commande_suite,
             timeout_sec=15,
             log_output=False,
         )
@@ -13499,6 +13610,7 @@ exit 0
             "router_running": router_running,
             "router_http": http_code,
             "router_container": router_container,
+            "router_port": router_port,
             "suite_ok": code_suite == 0,
             "suite_port": port,
         }
@@ -13675,17 +13787,17 @@ exit 0
         fiche, fiche_note = self._health_fiche(
             remote_dir, env_path, sortie if code == 0 else ""
         )
-        docker = self._repair_docker_candidates(env)
+        docker = self._repair_docker_candidates(env, fiche)
         docker["install_command"] = self._repair_install_command
         conteneurs, _ = self._health_containers(fiche)
-        details, _ = self._repair_container_details(conteneurs)
-        all_ports = self._repair_all_container_ports()
+        details, _ = self._repair_container_details(conteneurs, fiche)
+        all_ports = self._repair_all_container_ports(fiche)
         listeners = self._repair_listening_ports()
         port_conflicts = self._repair_port_conflicts(
             env, details, all_ports, listeners, remote_dir=remote_dir, fiche=fiche
         )
         apps = self._repair_app_health(env, details, fiche)
-        domain = self._repair_domain(env)
+        domain = self._repair_domain(env, fiche)
         exposition, _ = deduce_exposition(env)
         certificate = self._repair_certificate(env, domain)
         temps = self._repair_time_offset()
@@ -14081,18 +14193,24 @@ exit 0
         )
 
     def _repair_restart_router(self, observations):
-        """Relance le routeur du domaine, puis attend le port 81."""
+        """Relance le routeur du domaine, puis attend son port d'administration."""
         domaine = observations.get("domain") or {}
+        fiche = observations.get("fiche") if isinstance(observations, dict) else None
+        moteur = ""
+        if isinstance(fiche, dict):
+            moteur = str(fiche.get("docker_host") or "").strip()
         conteneur = str(domaine.get("router_container") or "").strip()
         if not conteneur:
-            conteneur = self._repair_router_container()
+            conteneur = self._repair_router_container(fiche)
         if not conteneur:
             return (
                 False,
                 "Le routeur du domaine n'a pas été trouvé. Ouvre le mode avancé.",
             )
         code, _ = self._exec_remote_capture(
-            self._docker_distant(f"docker restart {shlex.quote(conteneur)}"),
+            self._docker_distant(
+                f"docker restart {shlex.quote(conteneur)}", moteur=moteur
+            ),
             timeout_sec=120,
             log_output=False,
         )
@@ -14101,10 +14219,13 @@ exit 0
                 False,
                 "Le routeur n'a pas pu être relancé. Ouvre le mode avancé.",
             )
+        router_port = self._repair_npm_port(
+            observations.get("env") if isinstance(observations, dict) else None
+        )
         attendre = (
             "i=0; while [ $i -lt 30 ]; do "
             "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "
-            "http://" + modes.LOOPBACK + ":81/ 2>/dev/null || true); "
+            f"http://{modes.LOOPBACK}:{router_port}/ 2>/dev/null || true); "
             '[ -n "$code" ] && [ "$code" != "000" ] && exit 0; '
             "sleep 2; i=$((i+1)); done; exit 1"
         )

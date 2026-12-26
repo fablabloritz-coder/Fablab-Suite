@@ -62,8 +62,9 @@ TZ_DEFAUT = "Europe/Paris"
 PRONOTE_SPACE_DEFAUT = "viescolaire"
 
 # ── Conteneurs, projets et images ──────────────────────────────────────────
-PROJET_BETA = "fabsuite-beta"
-PROJET_BETA_AGENT = "fabsuite-beta-agent"
+PROJET_STABLE = modes.PROJET_STABLE
+PROJET_BETA = f"{modes.PROJET_STABLE}-beta"
+PROJET_BETA_AGENT = f"{modes.PROJET_STABLE}-beta-agent"
 CONTAINER_CADDY = "fabsuite-caddy"
 CONTAINER_KEYCLOAK = modes.CONTAINER_KEYCLOAK
 CONTAINER_KEYCLOAK_DB = modes.CONTAINER_KEYCLOAK_DB

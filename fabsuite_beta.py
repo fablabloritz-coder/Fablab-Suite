@@ -363,7 +363,7 @@ def refus(faits):
             "conteneur de la suite n'est visible, donc les ports ne sont pas "
             "en cause.\n\n"
             "ACTION : nomme le moteur qui sert la suite, par exemple "
-            "FABSUITE_DOCKER_HOST=unix:///run/snap.docker/docker.sock, puis "
+            f"FABSUITE_DOCKER_HOST={modes.SOCKETS_DOCKER[0]}, puis "
             "relance « Installer la bêta ». Le stable n'est pas touché.",
         )
     if ports not in ("ok", ""):

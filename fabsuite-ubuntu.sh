@@ -614,13 +614,26 @@ afficher_reparation_docker() {
 
 run_audit() {
 
+  # Valeurs par defaut d'une installation neuve (jetons issus du registre
+  # fabsuite_modes) ; la fiche d'etat et le fichier d'environnement les
+  # remplacent des qu'ils existent.
   local audit_fabhome_port=3001
   local audit_fabtrack_port=5555
   local audit_pretgo_port=5000
   local audit_fabboard_port=5580
   local audit_fabinventory_port=5590
+  local audit_fabhome_health=""
+  local audit_fabtrack_health=""
+  local audit_pretgo_health=""
+  local audit_fabboard_health=""
+  local audit_fabinventory_health=""
+  local audit_fabhome_url_host="http://127.0.0.1:${audit_fabhome_port}"
   local audit_fabtrack_url=""
-  local audit_fabtrack_url_host=""
+  local audit_fabtrack_url_host="http://127.0.0.1:${audit_fabtrack_port}"
+  local audit_pretgo_url_host="http://127.0.0.1:${audit_pretgo_port}"
+  local audit_fabboard_url_host="http://127.0.0.1:${audit_fabboard_port}"
+  local audit_fabinventory_url_host="http://127.0.0.1:${audit_fabinventory_port}"
+  local audit_fabboard_container="fabboard"
   local audit_docker_ok=0
   local audit_docker_host_processus="${DOCKER_HOST:-}"
   local audit_docker_host_fichier=""
@@ -644,14 +657,64 @@ run_audit() {
     fi
   fi
 
+  # La fiche d'etat est la source de l'installation reelle : ports, adresses
+  # de sonde et nom du conteneur. Sans fiche, les valeurs ci-dessus restent.
+  local _audit_fiche_valeur
+  _audit_fiche_valeur="$(fiche_valeur_app fabhome port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_fabhome_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabtrack port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_fabtrack_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app pretgo port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_pretgo_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabboard port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_fabboard_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabinventory port)"
+  [[ "$_audit_fiche_valeur" =~ ^[0-9]+$ ]] && audit_fabinventory_port="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabhome health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_fabhome_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabtrack health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_fabtrack_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app pretgo health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_pretgo_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabboard health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_fabboard_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabinventory health_url)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_fabinventory_health="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabboard container)"
+  [[ -n "$_audit_fiche_valeur" ]] && audit_fabboard_container="$_audit_fiche_valeur"
+  _audit_fiche_valeur="$(fiche_valeur_app fabhome local_url)"
+  audit_fabhome_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_fabhome_url_host" ]] || audit_fabhome_url_host="http://127.0.0.1:${audit_fabhome_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app fabtrack local_url)"
+  audit_fabtrack_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_fabtrack_url_host" ]] || audit_fabtrack_url_host="http://127.0.0.1:${audit_fabtrack_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app pretgo local_url)"
+  audit_pretgo_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_pretgo_url_host" ]] || audit_pretgo_url_host="http://127.0.0.1:${audit_pretgo_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app fabboard local_url)"
+  audit_fabboard_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_fabboard_url_host" ]] || audit_fabboard_url_host="http://127.0.0.1:${audit_fabboard_port}"
+  _audit_fiche_valeur="$(fiche_valeur_app fabinventory local_url)"
+  audit_fabinventory_url_host="${_audit_fiche_valeur%/}"
+  [[ -n "$audit_fabinventory_url_host" ]] || audit_fabinventory_url_host="http://127.0.0.1:${audit_fabinventory_port}"
+
   local audit_host
   audit_host="$(hostname)"
   if [[ -z "$audit_fabtrack_url" ]]; then
     audit_fabtrack_url="http://${audit_host}:${audit_fabtrack_port}"
   fi
   # IMPORTANT: depuis l'hôte, host.docker.internal n'est pas garanti.
-  # Pour les tests host->service, utiliser 127.0.0.1:port pour éviter les faux KO.
-  audit_fabtrack_url_host="http://127.0.0.1:${audit_fabtrack_port}"
+  # Pour les tests host->service, 127.0.0.1:port (ou l'URL de la fiche) sert de base.
+
+  _check_host_health_url() {
+    local label="$1"
+    local url="$2"
+    if curl -fsS --max-time 4 "$url" >/dev/null 2>&1; then
+      echo "[OK] Host -> ${label} health"
+    else
+      echo "[KO] Host -> ${label} health"
+    fi
+  }
 
   _check_host_health() {
     local label="$1"
@@ -713,13 +776,14 @@ run_audit() {
 
   echo
   echo "===== FabSuite ports ====="
+  local _audit_ports_motif=":(${audit_fabhome_port}|${audit_fabtrack_port}|${audit_pretgo_port}|${audit_fabboard_port}|${audit_fabinventory_port})"
   if command -v ss >/dev/null 2>&1; then
     # Use sudo for full process info (non-root can't see other users' PIDs).
-    run_privileged ss -ltnp 2>/dev/null | grep -E ':3001|:5555|:5000|:5580|:5590' || \
-    ss -ltn 2>/dev/null | grep -E ':3001|:5555|:5000|:5580|:5590' || true
+    run_privileged ss -ltnp 2>/dev/null | grep -E "$_audit_ports_motif" || \
+    ss -ltn 2>/dev/null | grep -E "$_audit_ports_motif" || true
   elif command -v netstat >/dev/null 2>&1; then
-    run_privileged netstat -lntp 2>/dev/null | grep -E ':3001|:5555|:5000|:5580|:5590' || \
-    netstat -lnt 2>/dev/null | grep -E ':3001|:5555|:5000|:5580|:5590' || true
+    run_privileged netstat -lntp 2>/dev/null | grep -E "$_audit_ports_motif" || \
+    netstat -lnt 2>/dev/null | grep -E "$_audit_ports_motif" || true
   else
     echo "Neither ss nor netstat is available"
   fi
@@ -727,11 +791,31 @@ run_audit() {
   echo
   echo "===== Inter-app connectivity (host) ====="
   if command -v curl >/dev/null 2>&1; then
-    _check_host_health "FabHome" "http://127.0.0.1:${audit_fabhome_port}"
-    _check_host_health "Fabtrack" "${audit_fabtrack_url_host%/}"
-    _check_host_health "PretGo" "http://127.0.0.1:${audit_pretgo_port}"
-    _check_host_health "FabBoard" "http://127.0.0.1:${audit_fabboard_port}"
-    _check_host_health "FabInventory" "http://127.0.0.1:${audit_fabinventory_port}" "/admin/login"
+    if [[ -n "$audit_fabhome_health" ]]; then
+      _check_host_health_url "FabHome" "$audit_fabhome_health"
+    else
+      _check_host_health "FabHome" "$audit_fabhome_url_host"
+    fi
+    if [[ -n "$audit_fabtrack_health" ]]; then
+      _check_host_health_url "Fabtrack" "$audit_fabtrack_health"
+    else
+      _check_host_health "Fabtrack" "$audit_fabtrack_url_host"
+    fi
+    if [[ -n "$audit_pretgo_health" ]]; then
+      _check_host_health_url "PretGo" "$audit_pretgo_health"
+    else
+      _check_host_health "PretGo" "$audit_pretgo_url_host"
+    fi
+    if [[ -n "$audit_fabboard_health" ]]; then
+      _check_host_health_url "FabBoard" "$audit_fabboard_health"
+    else
+      _check_host_health "FabBoard" "$audit_fabboard_url_host"
+    fi
+    if [[ -n "$audit_fabinventory_health" ]]; then
+      _check_host_health_url "FabInventory" "$audit_fabinventory_health"
+    else
+      _check_host_health "FabInventory" "$audit_fabinventory_url_host" "/admin/login"
+    fi
 
     if curl -fsS --max-time 4 "${audit_fabtrack_url_host%/}/missions/api/list" >/dev/null 2>&1; then
       echo "[OK] Host -> Fabtrack missions (${audit_fabtrack_url_host%/}/missions/api/list)"
@@ -746,7 +830,7 @@ run_audit() {
   echo "===== FabBoard sync diagnostics ====="
   if command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     local _worker_url _worker_tmp _worker_http _worker_time _worker_json
-    _worker_url="http://127.0.0.1:${audit_fabboard_port}/api/worker/status"
+    _worker_url="${audit_fabboard_url_host%/}/api/worker/status"
     _worker_tmp="$(mktemp)"
     read -r _worker_http _worker_time <<< "$(curl -sS --max-time 12 -o "$_worker_tmp" -w '%{http_code} %{time_total}' "$_worker_url" 2>/dev/null || echo '000 0')"
 
@@ -810,8 +894,8 @@ PY
         echo "[INFO] Réponse: $(head -c 220 "$_worker_tmp" | tr '\n' ' ')"
       fi
 
-      if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
-        if docker exec -i fabboard python - <<'PY'
+      if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' "$audit_fabboard_container" 2>/dev/null | grep -q true; then
+        if docker exec -i "$audit_fabboard_container" python - <<'PY'
 import urllib.request
 import sys
 
@@ -830,7 +914,7 @@ PY
           echo "[HINT] Si cet endpoint reste lent/KO: déployer la dernière version FabBoard (fix worker lifecycle + cache expiré)."
         fi
 
-        if docker exec -i fabboard python - <<'PY'
+        if docker exec -i "$audit_fabboard_container" python - <<'PY'
 from pathlib import Path
 import sys
 
@@ -861,8 +945,8 @@ PY
 
   echo
   echo "===== Inter-app connectivity (FabBoard container -> Fabtrack) ====="
-  if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' fabboard 2>/dev/null | grep -q true; then
-    if ! docker exec -i fabboard python - <<'PY'
+  if [[ "$audit_docker_ok" -eq 1 ]] && docker inspect -f '{{.State.Running}}' "$audit_fabboard_container" 2>/dev/null | grep -q true; then
+    if ! docker exec -i "$audit_fabboard_container" python - <<'PY'
 import os
 import sys
 import urllib.request
@@ -939,7 +1023,18 @@ run_cleanup_safe() {
 
   require_docker_compose
 
-  local containers=(fabhome fabtrack pretgo fabboard fabinventory)
+  local c_fabhome c_fabtrack c_pretgo c_fabboard c_fabinventory
+  c_fabhome="$(fiche_valeur_app fabhome container)"
+  c_fabhome="${c_fabhome:-fabhome}"
+  c_fabtrack="$(fiche_valeur_app fabtrack container)"
+  c_fabtrack="${c_fabtrack:-fabtrack}"
+  c_pretgo="$(fiche_valeur_app pretgo container)"
+  c_pretgo="${c_pretgo:-pretgo}"
+  c_fabboard="$(fiche_valeur_app fabboard container)"
+  c_fabboard="${c_fabboard:-fabboard}"
+  c_fabinventory="$(fiche_valeur_app fabinventory container)"
+  c_fabinventory="${c_fabinventory:-fabinventory}"
+  local containers=("$c_fabhome" "$c_fabtrack" "$c_pretgo" "$c_fabboard" "$c_fabinventory")
   local removed=0
   local c
 
