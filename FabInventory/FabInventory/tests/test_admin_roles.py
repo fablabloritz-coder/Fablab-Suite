@@ -1,7 +1,8 @@
 """Tests du rôle unique administrateur : matrice des permissions.
 
 FabInventory est un outil interne reserve aux administrateurs de la suite :
-sans session, toute page renvoie vers la connexion et toute API repond 401.
+sans session, toute page renvoie vers la connexion et toute API repond 401,
+seul le manifeste FabSuite reste public pour la decouverte FabHome.
 Un compte au role inconnu ou technicien est refuse (403) ; un compte admin
 ouvre tout l'espace /admin, les pages et les API d'inventaire.
 """
@@ -479,7 +480,6 @@ class AdminRoleTests(unittest.TestCase):
             "/api/fabsuite/health",
             "/api/fabsuite/status",
             "/api/fabsuite/notifications",
-            "/api/fabsuite/manifest",
         ):
             with self.subTest(path=path):
                 response = self.client.get(path)
@@ -488,6 +488,9 @@ class AdminRoleTests(unittest.TestCase):
                     response.get_json()["error"],
                     "Authentification admin requise",
                 )
+        manifest = self.client.get("/api/fabsuite/manifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertNotIn("meta", manifest.get_json())
         for method, path in (
             ("post", "/api/compare"),
             ("post", "/api/flag"),
@@ -509,6 +512,7 @@ class AdminRoleTests(unittest.TestCase):
             "admin_login",
             "oidc_sso.login",
             "oidc_sso.callback",
+            "fabsuite_manifest",
         }
         for rule in app.url_map.iter_rules():
             if "GET" not in rule.methods:

@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.25.1",
+      "date": "2026-12-26",
+      "title": "Manifeste FabSuite lisible par FabHome",
+      "notes": [
+        "Le manifeste /api/fabsuite/manifest est désormais lisible sans session administrateur pour la découverte FabHome (nom, version, icône, statut) : la carte FabInventory reste En ligne et compare sa version aux releases. Les compteurs d'inventaire (meta) restent réservés à la session administrateur ; les autres API restent protégées (401 sans session)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.25.1"
+    },
+    {
       "version": "2.25.0",
       "date": "2026-12-20",
       "title": "Déconnexion Keycloak : retour automatique dans l'application",
