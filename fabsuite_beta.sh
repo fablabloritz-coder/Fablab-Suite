@@ -1364,6 +1364,9 @@ ecrire_fiche_beta() {
     log "ATTENTION: python3 absent, fiche d'etat non ecrite"
     return 0
   fi
+  if ! printf '%s\n' beta > "$HOME_DIR/fabsuite-active-channel" 2>/dev/null; then
+    log "ATTENTION: marqueur de canal non ecrit"
+  fi
   local fiche="${FABSUITE_FICHE_FILE:-$HOME_DIR/fabsuite-install-state.json}"
   if python3 "$script" regenerer --env-file "$BETA_ENV" --channel beta \
     --install-dir "$BETA_DIR" --marqueur "$HOME_DIR/fabsuite-active-channel" \

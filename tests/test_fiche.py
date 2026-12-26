@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 import fabsuite_demarrage as demarrage  # noqa: E402
 import fabsuite_fiche as fiche  # noqa: E402
 import fabsuite_modes as modes  # noqa: E402
+from fabsuite_health import _find_container  # noqa: E402
 
 SNAP = "unix:///run/snap.docker/docker.sock"
 VERSIONS = {
@@ -153,6 +154,46 @@ class FicheFichierTest(unittest.TestCase):
         )
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         self.assertIn("regenerer", resultat.stdout)
+
+
+class FicheValidationTest(unittest.TestCase):
+    def test_cli_refuse_une_fiche_incomplete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = Path(tmp) / "fabsuite-install-state.json"
+            chemin.write_text('{"schema": 1, "channel": "stable"}', encoding="utf-8")
+            resultat = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "fabsuite_demarrage.py"),
+                    "--json",
+                    "--fiche",
+                    str(chemin),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(resultat.returncode, 1)
+            self.assertIn(
+                "Fiche d'état illisible", json.loads(resultat.stdout)["summary"]
+            )
+            self.assertEqual(
+                demarrage.valider_fiche_chargee({"schema": 1}),
+                "canal absent ou invalide",
+            )
+
+    def test_conteneur_compose_prefixe_reconnu_sans_confondre_beta(self):
+        f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable")
+        self.assertIsNotNone(
+            _find_container([{"name": "fabsuite-fabhome-1"}], "fabhome", f)
+        )
+        self.assertIsNone(
+            _find_container([{"name": "fabhome-beta"}], "fabhome", f)
+        )
+        fb = fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt/fablab-suite-beta", "beta")
+        self.assertIsNotNone(
+            _find_container([{"name": "fabsuite-fabhome-beta-1"}], "fabhome", fb)
+        )
 
 
 class FicheSourceUniqueTest(unittest.TestCase):

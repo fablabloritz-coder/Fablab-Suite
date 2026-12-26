@@ -12375,9 +12375,9 @@ exit 0
         if code == 0:
             canal = str(sortie or "").strip().lower()
             if canal in ("stable", "beta"):
-                return canal
+                return canal, True
         canal_env = str(parse_env(env_text).get("FABSUITE_CHANNEL") or "").lower()
-        return "beta" if canal_env == "beta" else "stable"
+        return ("beta" if canal_env == "beta" else "stable"), False
 
     def _health_fiche(self, remote_dir, env_path, env_text):
         """Lit la fiche d'état ; la régénère si elle manque ou si le canal diffère."""
@@ -12385,7 +12385,9 @@ exit 0
             remote_dir, modes.FICHIER_FICHE_INSTALLATION
         )
         marker_path = self._health_fichier(remote_dir, modes.FICHIER_MARQUEUR_CANAL)
-        canal_reel = self._health_canal_reel(marker_path, env_text)
+        canal_reel, marqueur_present = self._health_canal_reel(
+            marker_path, env_text
+        )
         code, sortie = self._exec_remote_capture(
             f"cat {shlex.quote(fiche_path)}", timeout_sec=15, log_output=False
         )
@@ -12393,7 +12395,9 @@ exit 0
             fiche, _erreur = fabsuite_fiche.lire_fiche_texte(sortie)
         else:
             fiche = None
-        if isinstance(fiche, dict) and fiche.get("channel") == canal_reel:
+        if isinstance(fiche, dict) and (
+            fiche.get("channel") == canal_reel or not marqueur_present
+        ):
             return fiche, ""
         motif = "en retard" if isinstance(fiche, dict) else "absente ou illisible"
         try:
@@ -12439,9 +12443,12 @@ exit 0
             entree = (fiche.get("apps") or {}).get(app_id) or {}
             attendu = str(entree.get("container") or "").strip().lower()
             if attendu:
+                motif = re.compile(
+                    rf"(^|[-_]){re.escape(attendu)}(-[0-9]+)?$"
+                )
                 for conteneur in conteneurs or []:
                     nom = str(conteneur.get("name", "")).lower().lstrip("/")
-                    if nom == attendu or nom.endswith("/" + attendu):
+                    if nom == attendu or motif.search(nom):
                         return conteneur
                 return None
         motif = container_pattern(app_id)
@@ -12598,8 +12605,8 @@ exit 0
             return None, f"Reponse {modes.APP_LABELS['fabhome']} inattendue."
         return [element for element in donnees if isinstance(element, dict)], ""
 
-    def _health_pretgo_logs(self, conteneurs):
-        conteneur = self._health_find(conteneurs, "pretgo")
+    def _health_pretgo_logs(self, conteneurs, fiche=None):
+        conteneur = self._health_find(conteneurs, "pretgo", fiche)
         if not conteneur or str(conteneur.get("state", "")).lower() != "running":
             return ""
         # Fenetre limitee : un ancien refus ne doit pas bloquer le journal
@@ -12614,8 +12621,8 @@ exit 0
         )
         return sortie if code == 0 else ""
 
-    def _health_icons(self, conteneurs):
-        conteneur = self._health_find(conteneurs, "fabhome")
+    def _health_icons(self, conteneurs, fiche=None):
+        conteneur = self._health_find(conteneurs, "fabhome", fiche)
         if not conteneur or str(conteneur.get("state", "")).lower() != "running":
             return None, ""
         code, sortie = self._exec_remote_capture(
@@ -13865,8 +13872,17 @@ exit 0
         commande = (
             "docker restart" if etat in ("running", "restarting") else "docker start"
         )
+        fiche = observations.get("fiche")
+        moteur = (
+            str(fiche.get("docker_host") or "").strip()
+            if isinstance(fiche, dict)
+            else ""
+        )
+        docker_cmd = f"{commande} {shlex.quote(nom)}"
+        if moteur:
+            docker_cmd = f"docker -H {shlex.quote(moteur)} " + docker_cmd[len("docker "):]
         code, _ = self._exec_remote_capture(
-            self._docker_distant(f"{commande} {shlex.quote(nom)}"),
+            self._docker_distant(docker_cmd),
             timeout_sec=120,
         )
         if code != 0:
@@ -14023,6 +14039,25 @@ exit 0
                 "Le port a été choisi, mais l'application n'a pas pu redémarrer. "
                 "Ouvre le mode avancé pour la relancer.",
             )
+        try:
+            module = self._ensure_remote_fiche_module(remote_dir)
+            marqueur = self._health_fichier(
+                remote_dir, modes.FICHIER_MARQUEUR_CANAL
+            )
+            cible_fiche = self._health_fichier(
+                remote_dir, modes.FICHIER_FICHE_INSTALLATION
+            )
+            self._exec_remote_capture(
+                f"python3 {shlex.quote(module)} regenerer "
+                f"--env-file {shlex.quote(env_path)} "
+                f"--install-dir {shlex.quote(remote_dir)} "
+                f"--marqueur {shlex.quote(marqueur)} "
+                f"--fiche {shlex.quote(cible_fiche)}",
+                timeout_sec=30,
+                log_output=False,
+            )
+        except Exception as exc:
+            self._log(f"[réparation] fiche d'état non régénérée : {exc}")
         attendre = (
             "i=0; while [ $i -lt 30 ]; do "
             f"ss -ltn 2>/dev/null | grep -qE '[:.]{nouveau_port}[[:space:]]' && exit 0; "
@@ -14559,7 +14594,13 @@ exit 0
             fiche_path = self._health_fichier(
                 remote_dir, modes.FICHIER_FICHE_INSTALLATION
             )
-            conteneurs, conteneurs_erreur = self._health_containers(fiche)
+            if isinstance(fiche, dict):
+                conteneurs, conteneurs_erreur = self._health_containers(fiche)
+            else:
+                conteneurs, conteneurs_erreur = [], (
+                    "état inconnu : fiche d'état de l'installation absente "
+                    "ou illisible."
+                )
             try:
                 backup = self._maintenance_backup(remote_dir)
             except Exception as exc:  # lecture ponctuelle, pas une coupure
@@ -14568,9 +14609,15 @@ exit 0
             backup_timer = self._health_timer("backup-timer-status", "[backup-timer] ")
             verify_timer = self._health_timer("verify-timer-status", "[verify-timer] ")
             notify = self._health_notify()
-            apps, apps_error = self._health_apps(env_text, fiche)
-            pretgo_logs = self._health_pretgo_logs(conteneurs)
-            icons, icon_error = self._health_icons(conteneurs)
+            if isinstance(fiche, dict):
+                apps, apps_error = self._health_apps(env_text, fiche)
+            else:
+                apps, apps_error = None, (
+                    "état inconnu : fiche d'état de l'installation absente "
+                    "ou illisible."
+                )
+            pretgo_logs = self._health_pretgo_logs(conteneurs, fiche)
+            icons, icon_error = self._health_icons(conteneurs, fiche)
             try:
                 self._ensure_remote_demarrage_module(remote_dir)
             except (ConnexionSSHPerdue, NonConnecte):
@@ -14833,7 +14880,15 @@ exit 0
 
     def _health_restart_worker(self, nom):
         try:
-            conteneurs, erreur = self._health_containers()
+            remote_dir = self._resolve_remote_dir()
+            env_path = self._health_env_path(remote_dir)
+            code_env, env_text = self._exec_remote_capture(
+                f"cat {shlex.quote(env_path)}", timeout_sec=15, log_output=False
+            )
+            fiche, _note = self._health_fiche(
+                remote_dir, env_path, env_text if code_env == 0 else ""
+            )
+            conteneurs, erreur = self._health_containers(fiche)
         except ConnexionSSHPerdue as exc:
             self._alerter_connexion_perdue("la relance du conteneur", "[health]")
             raise RuntimeError(f"relance interrompue: {exc}") from exc
@@ -14869,6 +14924,13 @@ exit 0
             if str(cible.get("state", "")).lower() == "running"
             else f"docker start {shlex.quote(nom)}"
         )
+        moteur = (
+            str(fiche.get("docker_host") or "").strip()
+            if isinstance(fiche, dict)
+            else ""
+        )
+        if moteur:
+            commande = f"docker -H {shlex.quote(moteur)} " + commande[len("docker "):]
         code, sortie = self._exec_remote_capture(
             self._docker_distant(commande), timeout_sec=120
         )

@@ -326,9 +326,10 @@ def _find_container(
         entree = (fiche.get("apps") or {}).get(app_id) or {}
         attendu = str(entree.get("container") or "").strip().lower()
         if attendu:
+            motif = re.compile(rf"(^|[-_]){re.escape(attendu)}(-[0-9]+)?$")
             for conteneur in containers or []:
                 nom = str(conteneur.get("name", "")).lower().lstrip("/")
-                if nom == attendu or nom.endswith("/" + attendu):
+                if nom == attendu or motif.search(nom):
                     return conteneur
             return None
     motif = container_pattern(app_id)
@@ -1345,7 +1346,9 @@ def _check_sources(
     attendues = dict(EXPECTED_SOURCES)
     if isinstance(fiche, dict):
         attendues = {
-            app_id: str(entree.get("label") or nom)
+            app_id: str(
+                entree.get("label") or EXPECTED_SOURCES.get(app_id) or app_id
+            )
             for app_id, entree in (fiche.get("apps") or {}).items()
             if app_id != "fabhome" and isinstance(entree, dict)
         }

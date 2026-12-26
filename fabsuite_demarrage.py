@@ -711,6 +711,35 @@ def analyser_fiche(
     }
 
 
+def valider_fiche_chargee(fiche: Any) -> str:
+    """Message si la fiche JSON est inutilisable, sinon chaîne vide."""
+    if not isinstance(fiche, dict):
+        return "la fiche n'est pas un objet JSON"
+    if fiche.get("schema") != 1:
+        return "version de fiche inconnue"
+    if str(fiche.get("channel") or "").strip().lower() not in ("stable", "beta"):
+        return "canal absent ou invalide"
+    if not str(fiche.get("docker_host") or "").strip():
+        return "moteur Docker absent"
+    if not str(fiche.get("install_dir") or "").strip():
+        return "dossier d'installation absent"
+    apps = fiche.get("apps")
+    if not isinstance(apps, dict):
+        return "applications absentes"
+    for app in modes.APPS:
+        entree = apps.get(app["id"])
+        if not isinstance(entree, dict):
+            return f"application {app['id']} absente"
+        if not str(entree.get("container") or "").strip():
+            return f"conteneur absent pour {app['id']}"
+        if not isinstance(entree.get("port"), int) or entree.get("port") <= 0:
+            return f"port invalide pour {app['id']}"
+        for cle in ("local_url", "health_url", "manifest_url"):
+            if not str(entree.get(cle) or "").strip():
+                return f"champ {cle} absent pour {app['id']}"
+    return ""
+
+
 def verifier_fiche(
     fiche: dict[str, Any], timeout: float = 4.0
 ) -> dict[str, Any]:
@@ -838,6 +867,14 @@ def main(argv: list[str] | None = None) -> int:
                 fiche = json.load(flux)
         except (OSError, ValueError) as exc:
             message = f"Fiche d'état illisible : {exc}"
+            if args.json:
+                print(json.dumps({"state": "blocked", "summary": message, "channels": []}))
+            else:
+                print(f"ERREUR: {message}")
+            return 1
+        erreur_fiche = valider_fiche_chargee(fiche)
+        if erreur_fiche:
+            message = f"Fiche d'état illisible : {erreur_fiche}"
             if args.json:
                 print(json.dumps({"state": "blocked", "summary": message, "channels": []}))
             else:
