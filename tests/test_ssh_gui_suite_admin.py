@@ -369,6 +369,39 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertEqual(canal, "stable")
         self.assertEqual(erreur, "")
 
+    def test_canal_affiche_suit_le_marqueur_pas_les_conteneurs_beta(self):
+        etat = {
+            "active_channel": "stable",
+            "beta_containers": 2,
+            "stable_installed": True,
+            "beta_installed": True,
+            "error": "",
+        }
+        actif, canaux = self.backend._simple_channels_info(etat)
+        self.assertEqual(actif, "stable")
+        self.assertTrue(canaux["stable"]["active"])
+        self.assertFalse(canaux["beta"]["active"])
+        self.backend.beta_status = lambda: etat
+        canal, _etat, erreur = self.backend._suite_admin_channel_info()
+        self.assertEqual(canal, "stable")
+        self.assertEqual(erreur, "")
+
+        etat_beta = {
+            "active_channel": "beta",
+            "beta_containers": 0,
+            "stable_installed": True,
+            "beta_installed": True,
+            "error": "",
+        }
+        actif, canaux = self.backend._simple_channels_info(etat_beta)
+        self.assertEqual(actif, "beta")
+        self.assertTrue(canaux["beta"]["active"])
+        self.assertFalse(canaux["stable"]["active"])
+        self.backend.beta_status = lambda: etat_beta
+        canal, _etat, erreur = self.backend._suite_admin_channel_info()
+        self.assertEqual(canal, "beta")
+        self.assertEqual(erreur, "")
+
     def test_canal_refuse_si_docker_ne_repond_pas(self):
         self.backend.beta_status = lambda: {
             "beta_containers": 0,

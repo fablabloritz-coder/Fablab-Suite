@@ -52,7 +52,7 @@ SONDES_PUBLIQUES = getattr(
     modes, "SONDES_PUBLIQUES", {"fabinventory": "/admin/login"}
 )
 # Marqueur de version du module, vérifié par le GUI avant de le juger à jour.
-DEMARRAGE_API_VERSION = 2
+DEMARRAGE_API_VERSION = 3
 VERSION_RE = re.compile(r"""^APP_VERSION\s*=\s*["']([^"']+)["']""", re.MULTILINE)
 PORT_RE = re.compile(r"(?::|^|[,\s])(\d+)->")
 
@@ -149,8 +149,9 @@ def _analyse_app(
     conteneurs: list[dict[str, Any]],
     http: dict[str, Any] | None,
     attendue: str,
+    conteneur_attendu: str = "",
 ) -> dict[str, Any]:
-    attendu = nom_conteneur(app_id, canal)
+    attendu = conteneur_attendu or nom_conteneur(app_id, canal)
     autres_moteurs = [
         c
         for c in conteneurs
@@ -605,6 +606,123 @@ def _canal_beta_actif(
     )
 
 
+def interroger_fiche(
+    fiche: dict[str, Any], timeout: float = 4.0
+) -> dict[str, dict[str, Any]]:
+    """Interroge chaque app aux adresses exactes de la fiche (version + sonde)."""
+    resultats: dict[str, dict[str, Any]] = {}
+    for app in modes.APPS:
+        app_id = app["id"]
+        entree = (fiche.get("apps") or {}).get(app_id) or {}
+        resultat: dict[str, Any] = {
+            "ok": False,
+            "version": "",
+            "hote": str(entree.get("local_url") or ""),
+            "health_ok": False,
+            "error": "",
+        }
+        manifest_url = str(entree.get("manifest_url") or "")
+        health_url = str(entree.get("health_url") or "")
+        if not manifest_url or not health_url:
+            resultat["error"] = "adresse absente de la fiche"
+            resultats[app_id] = resultat
+            continue
+        ok, manifeste, erreur = _get_json(manifest_url, timeout)
+        if not ok or not isinstance(manifeste, dict):
+            resultat["error"] = erreur or "manifeste illisible"
+            resultats[app_id] = resultat
+            continue
+        resultat["ok"] = True
+        resultat["version"] = str(manifeste.get("version") or "").strip()
+        if str(entree.get("health_kind") or "json") == "page":
+            ok_sante, erreur_sante = _sonde_http(health_url, timeout)
+            resultat["health_ok"] = ok_sante
+            if not ok_sante:
+                resultat["error"] = erreur_sante
+        else:
+            ok_sante, sante, erreur_sante = _get_json(health_url, timeout)
+            resultat["health_ok"] = bool(
+                ok_sante
+                and isinstance(sante, dict)
+                and str(sante.get("status") or "").lower() == "ok"
+            )
+            if not resultat["health_ok"]:
+                resultat["error"] = erreur_sante or "santé non OK"
+        resultats[app_id] = resultat
+    return resultats
+
+
+def analyser_fiche(
+    fiche: dict[str, Any],
+    conteneurs: list[dict[str, Any]],
+    http: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Analyse le canal décrit par la fiche, sans recalculer ports ni noms."""
+    canal = str(fiche.get("channel") or "stable")
+    moteur_cible = str(fiche.get("docker_host") or SOCKET_DEFAUT)
+    dossier = str(fiche.get("install_dir") or "")
+    apps: list[dict[str, Any]] = []
+    for app in modes.APPS:
+        app_id = app["id"]
+        entree = (fiche.get("apps") or {}).get(app_id) or {}
+        try:
+            port = int(entree.get("port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        attendue = version_attendue(dossier, modes.APP_VERSION_FILES[app_id])
+        apps.append(
+            _analyse_app(
+                app_id,
+                str(entree.get("label") or app["label"]),
+                port,
+                canal,
+                moteur_cible,
+                conteneurs,
+                http.get(app_id),
+                attendue,
+                conteneur_attendu=str(entree.get("container") or ""),
+            )
+        )
+    bloques = [a for a in apps if a["state"] == "blocked"]
+    attentions = [a for a in apps if a["state"] == "attention"]
+    if bloques:
+        etat = "blocked"
+        resume = " ".join(f"{a['cause']}" for a in bloques[:2])
+        if len(bloques) > 2:
+            resume += f" ({len(bloques) - 2} autre(s) application(s) bloquée(s).)"
+    elif attentions:
+        etat = "attention"
+        resume = " ".join(a["cause"] for a in attentions[:2])
+    else:
+        etat = "ok"
+        nom = "bêta" if canal == "beta" else "stable"
+        resume = (
+            f"Les cinq applications {nom} répondent avec la bonne version "
+            "sur le bon moteur Docker."
+        )
+    return {
+        "name": canal,
+        "install_dir": dossier,
+        "engine": moteur_cible,
+        "state": etat,
+        "summary": resume,
+        "apps": apps,
+        "from_fiche": True,
+    }
+
+
+def verifier_fiche(
+    fiche: dict[str, Any], timeout: float = 4.0
+) -> dict[str, Any]:
+    """Contrôle de démarrage à partir de la seule fiche d'état."""
+    moteur = str(fiche.get("docker_host") or SOCKET_DEFAUT).strip() or SOCKET_DEFAUT
+    conteneurs = _lire_conteneurs(moteur, timeout) or []
+    http = interroger_fiche(fiche, timeout)
+    rapport = analyser_fiche(fiche, conteneurs, http)
+    rapport["fiche"] = True
+    return rapport
+
+
 def verifier_canal(
     env_file: str,
     canal: str | None = None,
@@ -693,8 +811,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parseur.add_argument(
         "--env-file",
-        required=True,
+        default="",
         help="Fichier d'environnement du canal principal (stable ou bêta).",
+    )
+    parseur.add_argument(
+        "--fiche",
+        default="",
+        help="Fiche d'état de l'installation, seule source des ports et conteneurs.",
     )
     parseur.add_argument(
         "--beta-env-file",
@@ -709,14 +832,33 @@ def main(argv: list[str] | None = None) -> int:
         help="Délai HTTP et Docker par appel (secondes).",
     )
     args = parseur.parse_args(argv)
-    if not os.path.isfile(args.env_file):
+    if args.fiche:
+        try:
+            with open(args.fiche, "r", encoding="utf-8", errors="replace") as flux:
+                fiche = json.load(flux)
+        except (OSError, ValueError) as exc:
+            message = f"Fiche d'état illisible : {exc}"
+            if args.json:
+                print(json.dumps({"state": "blocked", "summary": message, "channels": []}))
+            else:
+                print(f"ERREUR: {message}")
+            return 1
+        canal = verifier_fiche(fiche, args.timeout)
+        rapport = {
+            "state": canal["state"],
+            "summary": canal["summary"],
+            "channels": [canal],
+            "fiche": True,
+        }
+    elif args.env_file and os.path.isfile(args.env_file):
+        rapport = rapport_complet(args.env_file, args.beta_env_file, args.timeout)
+    else:
         message = f"Fichier d'environnement introuvable : {args.env_file}"
         if args.json:
             print(json.dumps({"state": "blocked", "summary": message, "channels": []}))
         else:
             print(f"ERREUR: {message}")
         return 1
-    rapport = rapport_complet(args.env_file, args.beta_env_file, args.timeout)
     if args.json:
         print(json.dumps(rapport, ensure_ascii=False))
     else:

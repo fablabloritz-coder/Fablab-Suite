@@ -29,6 +29,7 @@ import time
 import urllib.request
 from datetime import datetime
 
+import fabsuite_fiche as fiche_mod
 import fabsuite_modes as modes
 
 APPS = modes.APP_IDS
@@ -1451,6 +1452,23 @@ def basculer(config, runner=None, verifieur=None):
         except OSError as exc:
             log(f"marqueur non ecrit: {exc}")
 
+    fiche_path = str(config.get("fiche") or "").strip()
+    if not fiche_path and marqueur:
+        fiche_path = os.path.join(
+            os.path.dirname(marqueur), modes.FICHIER_FICHE_INSTALLATION
+        )
+    if fiche_path:
+        try:
+            fiche = fiche_mod.construire_fiche(
+                config.get("env_cible") or {},
+                config.get("dossier_cible") or "",
+                cible,
+            )
+            fiche_mod.ecrire_fiche(fiche, fiche_path)
+            log(f"fiche d'etat ecrite: {fiche_path}")
+        except Exception as exc:
+            log(f"fiche d'etat non ecrite: {exc}")
+
     message = (
         f"{NOM_CHANNEL[cible]} est maintenant la version active. "
         f"Les données de {NOM_CHANNEL[source]} sont conservées intactes pour le retour."
@@ -1488,6 +1506,7 @@ def main(argv=None):
     parseur.add_argument("--env-cible", required=True)
     parseur.add_argument("--scripts-dir", required=True)
     parseur.add_argument("--marqueur", default="")
+    parseur.add_argument("--fiche", default="")
     parseur.add_argument("--racine-etat", default="")
     parseur.add_argument("--sans-http", action="store_true")
     args = parseur.parse_args(argv)
@@ -1510,6 +1529,7 @@ def main(argv=None):
         "env_cible_path": args.env_cible,
         "scripts_dir": args.scripts_dir,
         "marqueur": args.marqueur,
+        "fiche": args.fiche,
         "racine_etat": args.racine_etat,
     }
     if args.action == "preflight":

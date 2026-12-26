@@ -4869,6 +4869,9 @@ class HelperAutoUpdateTest(unittest.TestCase):
         self.backend._ensure_remote_demarrage_module = (
             lambda dossier: f"{dossier}/fabsuite_demarrage.py"
         )
+        self.backend._ensure_remote_fiche_module = (
+            lambda dossier: f"{dossier}/fabsuite_fiche.py"
+        )
         self.etat = {
             "helper_exists": True,
             "helper_exec": True,
@@ -4983,6 +4986,24 @@ class GuiBetaStatusTest(unittest.TestCase):
         self.assertEqual(etat["beta_local_seulement"], 3)
         self.assertEqual(etat["stable_local_seulement"], 0)
         self.assertEqual(etat["error"], "")
+
+    def test_lit_le_canal_actif_depuis_le_marqueur(self):
+        commandes = []
+
+        def exec_capture(commande, **options):
+            commandes.append(commande)
+            return 0, (
+                "beta_dir=/home/steven/fablab-suite-beta\n"
+                "beta_containers=2\n"
+                "active_channel=stable\n"
+            )
+
+        self.backend._exec_remote_capture = exec_capture
+
+        etat = self.backend.beta_status()
+
+        self.assertEqual(etat["active_channel"], "stable")
+        self.assertIn("fabsuite-active-channel", commandes[0])
 
     def test_champs_absents_ne_sont_pas_inventes(self):
         """Sans date ni installation lue, la reponse reste vide, jamais devinee."""

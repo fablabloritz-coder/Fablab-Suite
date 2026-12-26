@@ -1,0 +1,266 @@
+"""Tests de la fiche d'état de l'installation (source unique)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import fabsuite_demarrage as demarrage  # noqa: E402
+import fabsuite_fiche as fiche  # noqa: E402
+import fabsuite_modes as modes  # noqa: E402
+
+SNAP = "unix:///run/snap.docker/docker.sock"
+VERSIONS = {
+    "fabhome": "1.56.2",
+    "fabtrack": "2.33.0",
+    "pretgo": "1.40.0",
+    "fabboard": "3.43.0",
+    "fabinventory": "2.25.1",
+}
+
+
+def _conteneur(nom, port, socket=SNAP):
+    return {
+        "socket": socket,
+        "name": nom,
+        "state": "running",
+        "status": "Up 2 hours (healthy)",
+        "ports": f"0.0.0.0:{port}->{port}/tcp",
+        "image": f"{nom}:latest",
+    }
+
+
+def _http_sains():
+    return {
+        app_id: {
+            "ok": True,
+            "version": version,
+            "health_ok": True,
+            "error": "",
+            "hote": "127.0.0.1",
+        }
+        for app_id, version in VERSIONS.items()
+    }
+
+
+class FicheContenuTest(unittest.TestCase):
+    def test_fiche_stable_contient_tout_ce_qu_il_faut(self):
+        env = {
+            "DOCKER_HOST": SNAP,
+            "FABHOME_PORT": "3001",
+            "FABTRACK_PORT": "5555",
+            "PRETGO_PORT": "5000",
+            "FABBOARD_PORT": "5580",
+            "FABINVENTORY_PORT": "5590",
+        }
+        resultat = fiche.construire_fiche(env, "/home/steven/fablab-suite/", "stable")
+        self.assertEqual(resultat["schema"], 1)
+        self.assertEqual(resultat["channel"], "stable")
+        self.assertEqual(resultat["docker_host"], SNAP)
+        self.assertEqual(resultat["install_dir"], "/home/steven/fablab-suite")
+        self.assertEqual(fiche.valider_fiche(resultat), "")
+        for app_id, port in (
+            ("fabhome", 3001),
+            ("fabtrack", 5555),
+            ("pretgo", 5000),
+            ("fabboard", 5580),
+            ("fabinventory", 5590),
+        ):
+            entree = resultat["apps"][app_id]
+            self.assertEqual(entree["container"], app_id)
+            self.assertEqual(entree["port"], port)
+            self.assertEqual(entree["local_url"], f"http://127.0.0.1:{port}")
+            self.assertTrue(entree["public_url"].startswith("http://"))
+            self.assertTrue(entree["health_url"].startswith(f"http://127.0.0.1:{port}"))
+            self.assertTrue(entree["manifest_url"].endswith("/api/fabsuite/manifest"))
+        inv = resultat["apps"]["fabinventory"]
+        self.assertEqual(inv["health_url"], "http://127.0.0.1:5590/admin/login")
+        self.assertEqual(inv["health_kind"], "page")
+        self.assertEqual(resultat["apps"]["fabhome"]["health_kind"], "json")
+
+    def test_fiche_beta_utilise_noms_et_ports_beta(self):
+        env = {"DOCKER_HOST": SNAP}
+        resultat = fiche.construire_fiche(env, "/home/steven/fablab-suite-beta", "beta")
+        self.assertEqual(resultat["channel"], "beta")
+        for entree in resultat["apps"].values():
+            self.assertTrue(entree["container"].endswith("-beta"))
+            self.assertGreaterEqual(entree["port"], 3101)
+        self.assertEqual(resultat["apps"]["fabinventory"]["health_url"].split(":")[-1],
+                         "5690/admin/login")
+
+
+class FicheFichierTest(unittest.TestCase):
+    def test_aller_retour_atomique_et_refus_d_une_fiche_abimee(self):
+        f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable")
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = Path(tmp) / "sous" / "fabsuite-install-state.json"
+            fiche.ecrire_fiche(f, str(chemin))
+            lue, erreur = fiche.lire_fiche(str(chemin))
+            self.assertEqual(erreur, "")
+            self.assertEqual(lue["apps"]["fabhome"]["port"], 3001)
+            self.assertTrue(chemin.read_text(encoding="utf-8").endswith("\n"))
+            abimee = json.loads(chemin.read_text(encoding="utf-8"))
+            abimee["channel"] = "inconnu"
+            chemin.write_text(json.dumps(abimee), encoding="utf-8")
+            self.assertIsNone(fiche.lire_fiche(str(chemin))[0])
+            with self.assertRaises(ValueError):
+                fiche.ecrire_fiche(abimee, str(chemin))
+
+    def test_cli_regenerer_lit_le_marqueur_et_ecrit_la_fiche(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            racine = Path(tmp)
+            env_file = racine / "fabsuite-ubuntu.env"
+            env_file.write_text(
+                f"DOCKER_HOST={SNAP}\nINSTALL_DIR=$HOME/fablab-suite\n",
+                encoding="utf-8",
+            )
+            marqueur = racine / "fabsuite-active-channel"
+            marqueur.write_text("stable\n", encoding="utf-8")
+            cible = racine / "fabsuite-install-state.json"
+            code = fiche.main(
+                [
+                    "regenerer",
+                    "--env-file",
+                    str(env_file),
+                    "--marqueur",
+                    str(marqueur),
+                    "--fiche",
+                    str(cible),
+                ]
+            )
+            self.assertEqual(code, 0)
+            lue, erreur = fiche.lire_fiche(str(cible))
+            self.assertEqual(erreur, "")
+            self.assertEqual(lue["channel"], "stable")
+            self.assertEqual(lue["docker_host"], SNAP)
+            code = fiche.main(["lire", "--fiche", str(cible)])
+            self.assertEqual(code, 0)
+
+    def test_script_python_executable_et_syntaxe_valide(self):
+        resultat = subprocess.run(
+            [sys.executable, str(ROOT / "fabsuite_fiche.py"), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("regenerer", resultat.stdout)
+
+
+class FicheSourceUniqueTest(unittest.TestCase):
+    def _ecrire_versions(self, dossier):
+        for app_id, version in VERSIONS.items():
+            chemin = Path(dossier) / modes.APP_VERSION_FILES[app_id]
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            chemin.write_text(f'APP_VERSION = "{version}"\n', encoding="utf-8")
+
+    def test_interroger_fiche_tape_aux_adresses_exactes_de_la_fiche(self):
+        f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable")
+        f["apps"]["fabhome"]["health_url"] = "http://127.0.0.1:3999/sonde/perso"
+        f["apps"]["fabinventory"]["health_url"] = "http://127.0.0.1:5999/admin/login"
+        appels_json = []
+        appels_page = []
+
+        def faux_json(url, timeout=4):
+            appels_json.append(url)
+            if url.endswith("/api/fabsuite/manifest"):
+                return True, {"version": "1.0.0"}, ""
+            if url.endswith("/sonde/perso"):
+                return True, {"status": "ok"}, ""
+            return True, {"status": "ok"}, ""
+
+        def faux_sonde(url, timeout=4):
+            appels_page.append(url)
+            return True, ""
+
+        with mock.patch.object(demarrage, "_get_json", faux_json), mock.patch.object(
+            demarrage, "_sonde_http", faux_sonde
+        ):
+            resultat = demarrage.interroger_fiche(f)
+
+        self.assertIn("http://127.0.0.1:3999/sonde/perso", appels_json)
+        self.assertIn("http://127.0.0.1:5999/admin/login", appels_page)
+        self.assertNotIn("http://127.0.0.1:5999/api/fabsuite/health", appels_json)
+        self.assertTrue(all(r["ok"] and r["health_ok"] for r in resultat.values()))
+
+    def test_analyser_fiche_impose_conteneur_et_port_de_la_fiche(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._ecrire_versions(tmp)
+            f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, tmp, "stable")
+            f["apps"]["fabhome"]["container"] = "fabhome-perso"
+            f["apps"]["fabhome"]["port"] = 3999
+            conteneurs = [_conteneur("fabhome-perso", 3999)]
+            conteneurs += [
+                _conteneur(app_id, f["apps"][app_id]["port"])
+                for app_id in ("fabtrack", "pretgo", "fabboard", "fabinventory")
+            ]
+            rapport = demarrage.analyser_fiche(f, conteneurs, _http_sains())
+            self.assertEqual(rapport["state"], "ok")
+            fabhome = next(a for a in rapport["apps"] if a["app"] == "fabhome")
+            self.assertEqual(fabhome["port"], 3999)
+            self.assertEqual(fabhome["state"], "ok")
+            # L'ancien nom recalcule par le code n'est pas utilise.
+            autres = [
+                c for c in conteneurs if c["name"] != "fabhome-perso"
+            ] + [_conteneur("fabhome", 3001)]
+            rapport2 = demarrage.analyser_fiche(f, autres, _http_sains())
+            fabhome2 = next(a for a in rapport2["apps"] if a["app"] == "fabhome")
+            self.assertEqual(fabhome2["state"], "blocked")
+            self.assertIn("absent", fabhome2["cause"])
+
+    def test_verifier_fiche_utilise_le_moteur_de_la_fiche(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._ecrire_versions(tmp)
+            f = fiche.construire_fiche(
+                {"DOCKER_HOST": SNAP}, tmp, "stable", docker_host="unix:///moteur/fiche.sock"
+            )
+            conteneurs = [
+                _conteneur(
+                    app_id,
+                    f["apps"][app_id]["port"],
+                    socket="unix:///moteur/fiche.sock",
+                )
+                for app_id in VERSIONS
+            ]
+            with mock.patch.object(
+                demarrage, "_lire_conteneurs", return_value=conteneurs
+            ) as lire, mock.patch.object(
+                demarrage, "interroger_fiche", return_value=_http_sains()
+            ) as interroger:
+                rapport = demarrage.verifier_fiche(f, timeout=2)
+        lire.assert_called_once()
+        self.assertEqual(lire.call_args[0][0], "unix:///moteur/fiche.sock")
+        interroger.assert_called_once_with(f, 2)
+        self.assertEqual(rapport["engine"], "unix:///moteur/fiche.sock")
+        self.assertEqual(rapport["state"], "ok")
+        self.assertTrue(rapport["from_fiche"])
+
+    def test_regression_beta_dormante_et_fiche_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._ecrire_versions(tmp)
+            f = fiche.construire_fiche({"DOCKER_HOST": SNAP}, tmp, "stable")
+            conteneurs = [
+                _conteneur(app_id, f["apps"][app_id]["port"])
+                for app_id in VERSIONS
+            ]
+            # Conteneur beta arrete laisse sur le serveur : pas une erreur beta.
+            beta = _conteneur("fabinventory-beta", 5690)
+            beta["state"] = "exited"
+            beta["status"] = "Exited (0)"
+            conteneurs.append(beta)
+            rapport = demarrage.analyser_fiche(f, conteneurs, _http_sains())
+            self.assertEqual(rapport["state"], "ok")
+            self.assertNotIn("bêta", rapport["summary"])
+            self.assertNotIn("beta", rapport["summary"])
+
+
+if __name__ == "__main__":
+    unittest.main()

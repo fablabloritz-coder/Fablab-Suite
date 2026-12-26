@@ -317,7 +317,20 @@ def container_pattern(app_id: str) -> re.Pattern[str]:
     return re.compile(rf"(^|[-_]){re.escape(app_id.lower())}([-_]|$)")
 
 
-def _find_container(containers: list[dict[str, Any]], app_id: str) -> dict[str, Any] | None:
+def _find_container(
+    containers: list[dict[str, Any]],
+    app_id: str,
+    fiche: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    if isinstance(fiche, dict):
+        entree = (fiche.get("apps") or {}).get(app_id) or {}
+        attendu = str(entree.get("container") or "").strip().lower()
+        if attendu:
+            for conteneur in containers or []:
+                nom = str(conteneur.get("name", "")).lower().lstrip("/")
+                if nom == attendu or nom.endswith("/" + attendu):
+                    return conteneur
+            return None
     motif = container_pattern(app_id)
     for conteneur in containers or []:
         if motif.search(str(conteneur.get("name", "")).lower()):
@@ -1015,7 +1028,9 @@ def _restart_check(ident, label, nom, *, cause, action):
 
 
 def _check_containers(
-    containers: list[dict[str, Any]], containers_error: str = ""
+    containers: list[dict[str, Any]],
+    containers_error: str = "",
+    fiche: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Un conteneur tué (code 137) ou qui redémarre en boucle est expliqué."""
     if containers_error:
@@ -1038,7 +1053,10 @@ def _check_containers(
 
     checks: list[dict[str, Any]] = []
     for app_id, label in APP_CONTAINERS:
-        conteneur = _find_container(containers, app_id)
+        if isinstance(fiche, dict):
+            entree = (fiche.get("apps") or {}).get(app_id) or {}
+            label = str(entree.get("label") or label)
+        conteneur = _find_container(containers, app_id, fiche)
         ident = f"container-{app_id}"
         if not conteneur:
             checks.append(
@@ -1295,7 +1313,11 @@ def _check_oidc(env: dict[str, str], env_file: str, env_error: str = "") -> dict
     )
 
 
-def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[str, Any]:
+def _check_sources(
+    apps: list[dict[str, Any]] | None,
+    apps_error: str,
+    fiche: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     if apps_error:
         return _check(
             "sources",
@@ -1320,8 +1342,15 @@ def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[s
         for app in apps
         if isinstance(app, dict)
     }
+    attendues = dict(EXPECTED_SOURCES)
+    if isinstance(fiche, dict):
+        attendues = {
+            app_id: str(entree.get("label") or nom)
+            for app_id, entree in (fiche.get("apps") or {}).items()
+            if app_id != "fabhome" and isinstance(entree, dict)
+        }
     manquantes = [
-        nom for app_id, nom in EXPECTED_SOURCES.items() if app_id not in presents
+        nom for app_id, nom in attendues.items() if app_id not in presents
     ]
     if manquantes:
         return _check(
@@ -1346,6 +1375,10 @@ def _check_sources(apps: list[dict[str, Any]] | None, apps_error: str) -> dict[s
 
     injoignables = []
     noms_affiches = dict(APP_CONTAINERS)
+    if isinstance(fiche, dict):
+        for app_id, entree in (fiche.get("apps") or {}).items():
+            if isinstance(entree, dict) and entree.get("label"):
+                noms_affiches[app_id] = str(entree["label"])
     for app in apps:
         app_id = str(app.get("app_id") or "").strip().lower()
         nom = noms_affiches.get(app_id) or str(
@@ -1566,11 +1599,55 @@ def _check_resources(icons_count: int | None, icon_error: str) -> dict[str, Any]
     )
 
 
+def _check_fiche(
+    fiche: dict[str, Any] | None, fiche_note: str = ""
+) -> dict[str, Any] | None:
+    """Signale clairement une fiche absente, régénérée ou illisible."""
+    note = str(fiche_note or "").strip()
+    if not isinstance(fiche, dict) and not note:
+        return None
+    if isinstance(fiche, dict) and not note:
+        return _check(
+            "etat-installation",
+            "Fiche d'état de l'installation",
+            "ok",
+            detail=(
+                f"Canal actif : {fiche.get('channel') or 'stable'} ; "
+                f"moteur : {fiche.get('docker_host') or 'inconnu'}."
+            ),
+        )
+    if isinstance(fiche, dict):
+        return _check(
+            "etat-installation",
+            "Fiche d'état de l'installation",
+            "attention",
+            cause=note,
+            detail=f"Canal actif : {fiche.get('channel') or 'stable'}.",
+            action="Clique sur « Rafraîchir l'état » : la fiche suit l'état réel du serveur.",
+        )
+    return _check(
+        "etat-installation",
+        "Fiche d'état de l'installation",
+        "blocked",
+        cause=(
+            note
+            or "État inconnu : la fiche d'état de l'installation est absente ou illisible."
+        ),
+        action=(
+            "Clique sur « Rafraîchir l'état » pour régénérer la fiche depuis "
+            "l'état réel du serveur."
+        ),
+        buttons=[_button("refresh", "Rafraîchir l'état")],
+    )
+
+
 def build_health_report(
     *,
     env_text: str = "",
     env_file: str = modes.FICHIER_ENV,
     env_error: str = "",
+    fiche: dict[str, Any] | None = None,
+    fiche_note: str = "",
     containers: list[dict[str, Any]] | None = None,
     containers_error: str = "",
     demarrage: dict[str, Any] | None = None,
@@ -1598,6 +1675,9 @@ def build_health_report(
     exposition, exposition_explicite = deduce_exposition(env)
 
     checks: list[dict[str, Any]] = [_check_backup(backup)]
+    controle_fiche = _check_fiche(fiche, fiche_note)
+    if controle_fiche is not None:
+        checks.append(controle_fiche)
     # `offsite=None` : appelant ancien (tests, usages sans poste Windows). Le
     # controle n'est ajoute que lorsque l'etat local est effectivement lu.
     if offsite is not None:
@@ -1623,7 +1703,7 @@ def build_health_report(
         )
     )
     checks.append(_check_notify(notify, env_file))
-    checks.extend(_check_containers(containers, containers_error))
+    checks.extend(_check_containers(containers, containers_error, fiche))
     controle_demarrage = _check_demarrage(demarrage, demarrage_error)
     if controle_demarrage is not None:
         checks.append(controle_demarrage)
@@ -1639,7 +1719,7 @@ def build_health_report(
     controle_proxies = _check_trusted_proxies(env, env_file)
     if controle_proxies is not None:
         checks.append(controle_proxies)
-    checks.append(_check_sources(apps, apps_error))
+    checks.append(_check_sources(apps, apps_error, fiche))
     if pronote_enabled(env):
         checks.append(_check_rights(pretgo_logs, pretgo_running))
     checks.append(_check_resources(icons_count, icon_error))
@@ -1679,4 +1759,5 @@ def build_health_report(
         "exposition_explicite": exposition_explicite,
         "oidc_enabled": _env_enabled(env.get("FABSUITE_OIDC_ENABLED", "")),
         "env_error": env_error,
+        "channel": str((fiche or {}).get("channel") or ""),
     }

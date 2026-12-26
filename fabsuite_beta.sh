@@ -1350,6 +1350,31 @@ cmd_repair_env() {
   log "environnement beta : TRUSTED_PROXIES et profil Docker snap controles ; le reste n'est pas verifie"
 }
 
+ecrire_fiche_beta() {
+  # Fiche d'etat commune, ecrite apres chaque installation ou demarrage beta.
+  local script="$SCRIPT_DIR/fabsuite_fiche.py"
+  if [[ ! -f "$script" ]]; then
+    script="$BETA_DIR/fabsuite_fiche.py"
+  fi
+  if [[ ! -f "$script" ]]; then
+    log "ATTENTION: fabsuite_fiche.py introuvable, fiche d'etat non ecrite"
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    log "ATTENTION: python3 absent, fiche d'etat non ecrite"
+    return 0
+  fi
+  local fiche="${FABSUITE_FICHE_FILE:-$HOME_DIR/fabsuite-install-state.json}"
+  if python3 "$script" regenerer --env-file "$BETA_ENV" --channel beta \
+    --install-dir "$BETA_DIR" --marqueur "$HOME_DIR/fabsuite-active-channel" \
+    --fiche "$fiche" >/dev/null; then
+    log "fiche d'etat ecrite: $fiche"
+  else
+    log "ATTENTION: fiche d'etat non ecrite"
+  fi
+  return 0
+}
+
 cmd_install() {
   local app bloque="" sauvegarde repo
   charger_stable
@@ -1401,6 +1426,7 @@ cmd_install() {
 
   attendre_ports || return 4
   demarrer_agent_beta
+  ecrire_fiche_beta
   log "etat: actif"
   for app in "${APPS[@]}"; do
     log "url: $app http://127.0.0.1:$(port_beta "$app")"
@@ -1433,6 +1459,7 @@ cmd_start() {
   done
   attendre_ports || return 4
   demarrer_agent_beta
+  ecrire_fiche_beta
   log "etat: actif"
 }
 
