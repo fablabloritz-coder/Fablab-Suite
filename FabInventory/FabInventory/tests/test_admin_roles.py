@@ -1,7 +1,8 @@
 """Tests du rôle unique administrateur : matrice des permissions.
 
 FabInventory est un outil interne reserve aux administrateurs de la suite :
-sans session, toute page renvoie vers la connexion et toute API repond 401.
+sans session, toute page renvoie vers la connexion et toute API repond 401,
+seul le manifeste FabSuite reste public pour la decouverte FabHome.
 Un compte au role inconnu ou technicien est refuse (403) ; un compte admin
 ouvre tout l'espace /admin, les pages et les API d'inventaire.
 """

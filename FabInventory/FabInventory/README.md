@@ -285,7 +285,7 @@ lieu d'être ignorée.
 - Backend : Flask + SQLite
 - Frontend : Bootstrap 5 + JavaScript vanilla
 - Déploiement : Docker / Docker Compose
-- Compatible : Fablab-Suite (`/api/fabsuite/manifest`, `/api/fabsuite/health`, `/api/fabsuite/status`, avec session administrateur)
+- Compatible : Fablab-Suite (`/api/fabsuite/manifest` public pour la découverte FabHome ; `/api/fabsuite/health`, `/api/fabsuite/status` et les autres API avec session administrateur)
 
 ## Variables d'environnement
 
