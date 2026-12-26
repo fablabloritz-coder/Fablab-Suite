@@ -6972,6 +6972,10 @@ exit 0
                     + ("FABSUITE_SUDO_SOURCE=compte " if sudo_source == "compte" else "")
                     + commande
                 )
+            # Meme prefixe que les autres commandes Docker du lanceur : les
+            # scripts de la bascule visent le demon snap (Keycloak) quand
+            # DOCKER_HOST n'est pas deja fixe par la session.
+            commande = self._docker_distant(commande)
             self._simple_progress(
                 25,
                 f"On prépare le passage sur {self._simple_channel_label(cible)} (sauvegardes et contrôles)…",

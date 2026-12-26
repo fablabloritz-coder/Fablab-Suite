@@ -490,11 +490,17 @@ class DemonDockerTest(unittest.TestCase):
         faux = self.bin / "docker"
         # Seuls les sockets du test montrent la suite : la CI a un vrai
         # /var/run/docker.sock, qui ne doit pas produire de faux positif.
+        # FAUX_SANS_SUITE=1 coupe les conteneurs de la suite (arret complet) ;
+        # FAUX_KEYCLOAK=snap|apt ajoute Keycloak sur le demon indique.
         faux.write_text(
             "#!/bin/sh\n"
             'case "$DOCKER_HOST" in\n'
-            '  "unix://$FAUX_SNAP") echo fabhome-beta ;;\n'
-            '  "unix://$FAUX_APT") echo fabhome ;;\n'
+            '  "unix://$FAUX_SNAP")\n'
+            '    if [ "${FAUX_KEYCLOAK:-}" = "snap" ]; then echo fabsuite-keycloak; fi\n'
+            '    if [ "${FAUX_SANS_SUITE:-0}" != "1" ]; then echo fabhome-beta; fi ;;\n'
+            '  "unix://$FAUX_APT")\n'
+            '    if [ "${FAUX_KEYCLOAK:-}" = "apt" ]; then echo fabsuite-keycloak; fi\n'
+            '    if [ "${FAUX_SANS_SUITE:-0}" != "1" ]; then echo fabhome; fi ;;\n'
             "  *) exit 0 ;;\n"
             "esac\n",
             encoding="utf-8",
@@ -558,6 +564,30 @@ class DemonDockerTest(unittest.TestCase):
         )
         self.assertNotEqual(resultat.returncode, 0)
         self.assertEqual(resultat.stdout.strip(), "")
+
+    def test_arret_complet_garde_le_demon_de_keycloak(self):
+        # Aucun conteneur de la suite (fabhome...), seul Keycloak tourne sur
+        # le snap : le selecteur doit rendre le socket du snap, pas echouer.
+        snap = f"unix://{self.socket_snap}"
+        apt = f"unix://{self.socket_apt}"
+        resultat = self._lancer(
+            FAUX_SANS_SUITE="1", FAUX_KEYCLOAK="snap",
+            FABSUITE_DOCKER_SOCKETS=f"{snap} {apt}",
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), snap)
+
+    def test_demon_de_keycloak_prefere_a_un_demon_qui_montre_la_suite(self):
+        # apt montre la suite, mais Keycloak est sur le snap : c'est le snap
+        # qui est retenu, comme pour un demarrage depuis l'arret complet.
+        snap = f"unix://{self.socket_snap}"
+        resultat = self._lancer(
+            FABSUITE_DOCKER_HOST=f"unix://{self.socket_apt}",
+            FABSUITE_DOCKER_SOCKETS=snap,
+            FAUX_KEYCLOAK="snap",
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(resultat.stdout.strip(), snap)
 
     def test_les_deux_scripts_choisissent_le_demon(self):
         for nom in ("fabsuite_beta.sh", "fabsuite-ubuntu.sh"):
@@ -1438,6 +1468,68 @@ class MessageMoteurDockerTest(unittest.TestCase):
             texte = self._texte(nom)
             self.assertIn("choisir_demon_suite_sans_script", texte)
             self.assertIn("FABSUITE_DOCKER_SOCKETS", texte)
+
+    def test_arret_complet_sans_scripts_choisit_le_demon_de_keycloak(self):
+        """Tous les conteneurs arretes, seul Keycloak tourne : le demon snap
+        est retenu par le helper et par le script beta, sans dossier scripts/."""
+        import socket as module_socket
+
+        if not hasattr(module_socket, "AF_UNIX"):
+            self.skipTest("socket UNIX indisponible sous Windows")
+        chemin = self.dossier / "snap.docker.sock"
+        prise = module_socket.socket(module_socket.AF_UNIX, module_socket.SOCK_STREAM)
+        prise.bind(str(chemin))
+        prise.close()
+        self.faux.write_text(
+            "#!/bin/sh\n"
+            'case "$2" in\n'
+            '  "unix://$FAUX_SNAP") echo fabsuite-keycloak ;;\n'
+            "  *) exit 1 ;;\n"
+            "esac\n",
+            encoding="utf-8",
+        )
+        self.faux.chmod(0o755)
+        hote = f"unix://{chemin}"
+        absent = self.dossier / "sans-scripts"
+        cas = (
+            (
+                "fabsuite-ubuntu.sh",
+                ["demon_montre_suite", "choisir_demon_suite_sans_script", "choisir_demon_suite"],
+                "",
+            ),
+            (
+                "fabsuite_beta.sh",
+                ["demon_montre", "choisir_demon_suite_sans_script", "choisir_demon_suite"],
+                "log() { :; }; ",
+            ),
+        )
+        for script, fonctions, prefixe in cas:
+            corps = "".join(self._fonction(nom, script) for nom in fonctions)
+            script_test = self.dossier / "choix.sh"
+            script_test.write_text(
+                "#!/bin/sh\n"
+                + corps
+                + prefixe
+                + f"SCRIPT_DIR={absent.as_posix()}\n"
+                + "choisir_demon_suite\n"
+                + "printf '%s\\n' \"${DOCKER_HOST:-}\"\n",
+                encoding="utf-8",
+            )
+            environ = dict(os.environ)
+            environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
+            environ.pop("FABSUITE_DOCKER_HOST", None)
+            environ.pop("DOCKER_HOST", None)
+            environ["FAUX_SNAP"] = str(chemin)
+            environ["FABSUITE_DOCKER_SOCKETS"] = hote
+            resultat = subprocess.run(
+                [self.bash, str(script_test)],
+                capture_output=True,
+                text=True,
+                env=environ,
+                timeout=30,
+            )
+            self.assertEqual(resultat.returncode, 0, resultat.stderr)
+            self.assertEqual(resultat.stdout.strip().splitlines()[-1], hote)
 
     def test_le_profil_snap_est_detecte_sans_le_dossier_scripts(self):
         texte = self._texte()
