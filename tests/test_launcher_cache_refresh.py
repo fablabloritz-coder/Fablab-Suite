@@ -260,7 +260,7 @@ class RafraichissementCacheTest(unittest.TestCase):
             chemin.read_text(encoding="utf-8"),
             "beta:keycloak/docker-compose.keycloak.yml\n",
         )
-        self.assertEqual(self.manifeste()["schema_version"], 68)
+        self.assertEqual(self.manifeste()["schema_version"], 69)
         self.assertEqual(self.manifeste()["file_count"], len(self.fichiers))
 
     def test_raccourci_scriptblock_accepte_le_lanceur_sans_bom(self):
@@ -297,7 +297,7 @@ class RafraichissementCacheTest(unittest.TestCase):
         self.assertTrue(
             (self.cache / "keycloak" / "docker-compose.keycloak.yml").is_file()
         )
-        self.assertEqual(self.manifeste()["schema_version"], 68)
+        self.assertEqual(self.manifeste()["schema_version"], 69)
 
     @unittest.skipIf(os.name == "nt", "script python factice POSIX")
     def test_code_retour_python_non_nul_affiche_erreur_sans_pause(self):
