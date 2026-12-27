@@ -4,6 +4,30 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Comptes préconfigurés des outils d'entretien (GlitchTip, Dozzle, Beszel, Healthchecks)
+
+**Fait**
+- `fabsuite_modes.py` : constante `FICHIER_COMPTES_OUTILS = "outils-entretien.json"`.
+- `fabsuite_fiche.py` : un outil peut déclarer `comptes: {"fichier": "/chemin/absolu"}` (chemin absolu validé).
+- `fabsuite_outils.py` (API 2) : registre unique `~/fabsuite-installer/outils-entretien.json` (écriture atomique 600, schéma 1) ; `sync-credentials` importe les fichiers texte déclarés ; `credentials` rend un compte à la demande ; `status` expose seulement `has_credentials`, `identifiant`, `credentials_created_at` ; `reset-password` met à jour le fichier texte ET le registre, sans jamais renvoyer le mot de passe dans le journal ou dans la réponse de statut. CLI : `--comptes` sur `status`, `reset-password`, `credentials`, `sync-credentials`.
+- `fabsuite_ssh_gui.py` : marqueur `OUTILS_API_VERSION = 2`, `comptes_path` transmis dans `outils_status` et `reset-password`, nouvelle méthode exposée `outils_credentials(outil_id)` qui lit le registre côté serveur avec `log_output=False` et renvoie l'URL publique, l'identifiant, le mot de passe et la date.
+- GUI (`web/js/app.js`, `web/css/app.css`) : bouton **Identifiants** à côté d'**Ouvrir** pour chaque outil avec compte ; panneau avec adresse, identifiant (+ Copier), mot de passe masqué (+ Afficher/Masquer, Copier), date et note ; fermeture du panneau qui efface le champ.
+- `servlefchr` : `outils.json` sauvegardé puis complété (`comptes.fichier` pour GlitchTip, Dozzle, Beszel, Healthchecks) ; `outils.json` et `fabsuite-install-state.json` régénérés. Compte GlitchTip dédié `admin@fabsuite.local` créé (superuser, role owner dans l'organisation `Admin`, 5 projets) et enregistré dans `~/glitchtip/identifiants-admin.txt` (600) ; le compte personnel `s.lefrancois54@gmail.com` reste actif et intact. Registre `~/fabsuite-installer/outils-entretien.json` (600) créé avec les 4 comptes (Diun : aucun compte).
+- Décision GlitchTip : compte admin dédié plutôt que le compte personnel de Steven, car son mot de passe n'était enregistré nulle part et le bouton de réinitialisation aurait changé son mot de passe personnel. La console Keycloak `kcadmin` reste dans la vue Connexion (pas de doublon dans le registre).
+- Tests : `tests/test_outils.py` (registre 600, schéma, import, statut sans mot de passe, reset qui met à jour le registre, CLI), `tests/test_fiche.py` (`comptes.fichier`), `tests/test_gui_entretien.py` (`outils_credentials`, `--comptes`, mode local), `tests/js/outils_check.js` (bouton, panneau, mot de passe masqué, copie, fermeture). Captures Playwright : `tools/gui_capture/capture_comptes_outils.py` vers `docs/captures/2026-12-27-comptes-outils/`.
+- Documentation : `docs/AUDIT-ETAT-INSTALLATION.md`, `docs/VALIDATION-MAISON.md`, `docs/REFONTE_GUI_SSO.md`.
+
+**Vérifié**
+- `python -m unittest tests.test_outils tests.test_fiche tests.test_gui_entretien` : 64 OK ; `test_launcher_cache_modules`, `test_launcher_canal`, `test_refonte_gui_sso`, `test_audit_valeurs_en_dur` : 68 OK (1 ignoré) ; `ruff check` OK ; `py_compile` et `node --check web/js/app.js` OK.
+- Captures avant/après relues : bouton Identifiants absent avant, présent après pour GlitchTip, Dozzle, Beszel et Healthchecks ; panneau avec identifiant et URL, mot de passe masqué puis affiché au clic ; fermeture qui retire le panneau.
+- `servlefchr` : registre `outils-entretien.json` en 600 ; `sync-credentials` importe les 4 outils ; `status` ne contient aucun `mot_de_passe` et marque `has_credentials=True` pour les 4 outils (Diun `False`). `credentials` rend un compte pour les 4 ; GlitchTip : mot de passe du registre = fichier texte et `check_password` vrai, compte superuser/staff/actif, role owner dans l'organisation 3, 5 projets, compte de Steven intact ; Healthchecks : `check_password` vrai, superuser ; Beszel : `auth-with-password` HTTP 200 ; Dozzle, Beszel, Healthchecks redirigent ou exigent une connexion. `reset-password` réel sur GlitchTip : nouveau mot de passe écrit dans le fichier et dans le registre (même valeur, `check_password` vrai), `cree_le` conservé, modes 600. Aucun conteneur redémarré, aucune donnée du lycée touchée.
+
+**Non vérifié**
+- Fenêtre du lanceur ouverte et connectée en SSH à `servlefchr` pour cliquer « Identifiants » : le backend et le module serveur sont testés (tests + commandes réelles identiques côté serveur) et le rendu est vérifié par captures Playwright avec données simulées ; la connexion dans chaque page web des outils depuis le panneau reste à faire par Steven.
+
+**Prochaine action**
+- Steven : ouvrir le lanceur, aller dans Entretien > Outils, cliquer sur « Identifiants » pour GlitchTip (compte `admin@fabsuite.local`), Dozzle, Beszel et Healthchecks, puis confirmer que chaque page web s'ouvre et se connecte.
+
 ## 2026-12-27 — Retour 13:31 : ancien raccourci épinglé de la barre des tâches réparé (interface v2.70)
 
 **Fait**

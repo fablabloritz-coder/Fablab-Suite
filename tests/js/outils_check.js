@@ -20,7 +20,18 @@ const { document, window, getElement } = fauxDom;
 
 let statutReponse = { ok: true, tools: [] };
 let resetReponse = { ok: true, file: "/home/steven/glitchtip/identifiants-admin.txt", message: "ok" };
+let credentialsReponse = {
+  ok: true,
+  outil: "glitchtip",
+  label: "GlitchTip",
+  url: "http://192.168.1.65:5800",
+  identifiant: "admin@fabsuite.local",
+  mot_de_passe: "SECRET-OUTIL-A-NE-PAS-AFFICHER",
+  cree_le: "2026-12-27T14:50:00+00:00",
+  note: "Compte admin dedie FabLab Suite.",
+};
 const appels = [];
+const copies = [];
 
 const eel = new Proxy(
   {},
@@ -61,6 +72,12 @@ const eel = new Proxy(
           return Promise.resolve(resetReponse);
         };
       }
+      if (nom === "outils_credentials") {
+        return (id) => () => {
+          appels.push(["outils_credentials", id]);
+          return Promise.resolve(credentialsReponse);
+        };
+      }
       return () => () => Promise.resolve({});
     },
   }
@@ -76,7 +93,14 @@ const contexte = vm.createContext({
     Tab: class { show() {} },
     Collapse: class { static getInstance() { return null; } },
   },
-  navigator: { clipboard: { writeText: () => Promise.resolve() } },
+  navigator: {
+    clipboard: {
+      writeText: (valeur) => {
+        copies.push(String(valeur));
+        return Promise.resolve();
+      },
+    },
+  },
   setTimeout: () => 0,
   clearTimeout: () => {},
   setInterval: () => 0,
@@ -349,6 +373,88 @@ const scenarios = {};
     texteReset: texteApresReset,
     motDePasseAffiche: texteApresReset.includes("FUITE-A-NE-JAMAIS-AFFICHER"),
     fichierAffiche: texteApresReset.includes("/home/steven/glitchtip/identifiants-admin.txt"),
+  };
+
+  // 6. Identifiants : bouton a cote d'Ouvrir, mot de passe masque par defaut,
+  //    copie sans affichage, fermeture qui retire le panneau.
+  appels.length = 0;
+  copies.length = 0;
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("glitchtip", "GlitchTip", "running", {
+        can_backup: true,
+        can_reset_password: true,
+        has_credentials: true,
+        identifiant: "admin@fabsuite.local",
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneCred = getElement("outilsList").children.find(
+    (ligne) => ligne.dataset.outil === "glitchtip"
+  );
+  const boutonsCred = boutons(ligneCred).map((bouton) => bouton.textContent);
+  const boutonIdentifiants = trouverBouton(ligneCred, "Identifiants");
+  if (boutonIdentifiants) {
+    boutonIdentifiants.declencher("click");
+    await attendre();
+  }
+  const panneau = (ligneCred.children || []).find((enfant) =>
+    String(enfant.className || "").includes("outils-credentials")
+  );
+  const textePanneau = texteDe(panneau);
+  const champMdp = parcourir(panneau, []).find((element) =>
+    String(element.className || "")
+      .split(/\s+/)
+      .includes("outils-cred-password")
+  );
+  const etatInitial = {
+    champPresent: Boolean(champMdp),
+    champMasque: Boolean(champMdp && champMdp.classList.contains("d-none")),
+    valeurChamp: champMdp ? champMdp.value : "",
+  };
+  const boutonAfficher = trouverBouton(panneau, "Afficher le mot de passe");
+  if (boutonAfficher) {
+    boutonAfficher.declencher("click");
+    await attendre();
+  }
+  const etatAffiche = {
+    champMasque: Boolean(champMdp && champMdp.classList.contains("d-none")),
+    valeurChamp: champMdp ? champMdp.value : "",
+    bouton: boutonAfficher ? boutonAfficher.textContent : "",
+  };
+  const boutonCopier = trouverBouton(panneau, "Copier le mot de passe");
+  if (boutonCopier) {
+    boutonCopier.declencher("click");
+    await attendre();
+  }
+  const boutonCopierLogin = trouverBouton(panneau, "Copier l'identifiant");
+  if (boutonCopierLogin) {
+    boutonCopierLogin.declencher("click");
+    await attendre();
+  }
+  const texteStatutCopie = getElement("outilsStatus").textContent;
+  if (boutonIdentifiants) {
+    boutonIdentifiants.declencher("click");
+    await attendre();
+  }
+  const panneauApresFermeture = (ligneCred.children || []).find((enfant) =>
+    String(enfant.className || "").includes("outils-credentials")
+  );
+  scenarios.identifiants = {
+    boutons: boutonsCred,
+    textePanneau: textePanneau,
+    motDePasseDansTexte: textePanneau.includes("SECRET-OUTIL-A-NE-PAS-AFFICHER"),
+    urlPresente: textePanneau.includes("http://192.168.1.65:5800"),
+    identifiantPresent: textePanneau.includes("admin@fabsuite.local"),
+    etatInitial: etatInitial,
+    etatAffiche: etatAffiche,
+    copies: copies.slice(),
+    texteStatutCopie: texteStatutCopie,
+    secretDansStatut: texteStatutCopie.includes("SECRET-OUTIL-A-NE-PAS-AFFICHER"),
+    panneauFerme: !panneauApresFermeture,
+    appels: appels.slice(),
   };
 
   process.stdout.write(JSON.stringify({ scenarios }));

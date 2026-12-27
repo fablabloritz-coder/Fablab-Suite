@@ -554,6 +554,204 @@ class ActionsOutilsTest(unittest.TestCase):
             self.assertFalse(cible.exists())
 
 
+class ComptesOutilsTest(unittest.TestCase):
+    def _registre(self, dossier):
+        chemin = Path(dossier) / "outils-entretien.json"
+        outils.ecrire_comptes(
+            str(chemin),
+            {
+                "outils": {
+                    "glitchtip": {
+                        "url": "http://127.0.0.1:5800",
+                        "identifiant": "admin@fabsuite.local",
+                        "mot_de_passe": "secret-registre-1234567890",
+                        "cree_le": "2026-12-27T14:50:00+00:00",
+                        "note": "Compte admin dedie FabLab Suite.",
+                    }
+                }
+            },
+        )
+        return chemin
+
+    def test_statut_dit_si_un_compte_existe_sans_jamais_donner_le_mot_de_passe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin_fiche = _ecrire(_fiche(), tmp)
+            registre = self._registre(tmp)
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(
+                    _conteneurs(
+                        ["glitchtip-web", "dozzle", "diun", "glitchtip-worker", "glitchtip-postgres", "glitchtip-redis"]
+                    ),
+                    "",
+                ),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(True, "HTTP 200")
+            ):
+                rapport = outils.statut(chemin_fiche, str(registre))
+        par_id = {o["id"]: o for o in rapport["tools"]}
+        self.assertTrue(par_id["glitchtip"]["has_credentials"])
+        self.assertEqual(par_id["glitchtip"]["identifiant"], "admin@fabsuite.local")
+        self.assertEqual(
+            par_id["glitchtip"]["credentials_created_at"],
+            "2026-12-27T14:50:00+00:00",
+        )
+        self.assertFalse(par_id["dozzle"]["has_credentials"])
+        self.assertEqual(par_id["dozzle"]["identifiant"], "")
+        self.assertNotIn("secret-registre-1234567890", json.dumps(rapport))
+
+    def test_credentials_rend_le_compte_et_refuse_un_outil_inconnu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registre = self._registre(tmp)
+            compte = outils.credentials(str(registre), "glitchtip")
+            absent = outils.credentials(str(registre), "dozzle")
+            invalide = outils.credentials(str(registre), "../glitchtip")
+            sans_fichier = outils.credentials(str(Path(tmp) / "absent.json"), "glitchtip")
+        self.assertTrue(compte["ok"])
+        self.assertEqual(compte["identifiant"], "admin@fabsuite.local")
+        self.assertEqual(compte["mot_de_passe"], "secret-registre-1234567890")
+        self.assertEqual(compte["url"], "http://127.0.0.1:5800")
+        self.assertIn("Compte admin", compte["note"])
+        self.assertFalse(absent["ok"])
+        self.assertIn("Aucun identifiant", absent["message"])
+        self.assertFalse(invalide["ok"])
+        self.assertFalse(sans_fichier["ok"])
+
+    def test_registre_ecrit_en_600_et_refuse_un_schema_inconnu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registre = self._registre(tmp)
+            texte = registre.read_text(encoding="utf-8")
+            donnees = json.loads(texte)
+            if os.name != "nt":
+                mode = stat.S_IMODE(os.stat(registre).st_mode)
+            else:
+                mode = 0o600
+            invalide = Path(tmp) / "invalide.json"
+            invalide.write_text(json.dumps({"schema": 99, "outils": {}}), encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(invalide))
+        self.assertEqual(donnees["schema"], 1)
+        self.assertEqual(donnees["outils"]["glitchtip"]["identifiant"], "admin@fabsuite.local")
+        self.assertEqual(mode, 0o600)
+        self.assertIsNone(lu)
+        self.assertIn("schéma", erreur)
+
+    def test_sync_importe_les_fichiers_texte_declares_par_la_fiche(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dozzle_txt = Path(tmp) / "dozzle.txt"
+            dozzle_txt.write_text(
+                "Dozzle - http://127.0.0.1:5801\nUtilisateur : Steven\nMot de passe : mdp-dozzle-123\n",
+                encoding="utf-8",
+            )
+            hc_txt = Path(tmp) / "healthchecks.txt"
+            hc_txt.write_text(
+                "Healthchecks - http://127.0.0.1:5803\nCompte : contact@example.org\nMot de passe : mdp-hc-456\nNotifications ntfy (sans compte) : sujet\n",
+                encoding="utf-8",
+            )
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "dozzle",
+                        "Dozzle",
+                        ["dozzle"],
+                        5801,
+                        comptes={"fichier": str(dozzle_txt)},
+                    ),
+                    _outil(
+                        "healthchecks",
+                        "Healthchecks",
+                        ["healthchecks"],
+                        5803,
+                        comptes={"fichier": str(hc_txt)},
+                    ),
+                    _outil("diun", "Diun", ["diun"], None),
+                ]
+            )
+            chemin_fiche = _ecrire(une_fiche, tmp)
+            registre = Path(tmp) / "outils-entretien.json"
+            rapport = outils.sync_comptes(str(chemin_fiche), str(registre))
+            lu, erreur = outils.lire_comptes(str(registre))
+        self.assertTrue(rapport["ok"])
+        self.assertEqual(sorted(rapport["imported"]), ["dozzle", "healthchecks"])
+        self.assertEqual(rapport["ignored"], [])
+        self.assertNotIn("mdp-dozzle-123", json.dumps(rapport))
+        self.assertNotIn("mdp-hc-456", json.dumps(rapport))
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["dozzle"]["identifiant"], "Steven")
+        self.assertEqual(lu["outils"]["dozzle"]["mot_de_passe"], "mdp-dozzle-123")
+        self.assertEqual(
+            lu["outils"]["dozzle"]["url"], "http://127.0.0.1:5801"
+        )
+        self.assertEqual(
+            lu["outils"]["healthchecks"]["identifiant"], "contact@example.org"
+        )
+        self.assertEqual(lu["outils"]["healthchecks"]["mot_de_passe"], "mdp-hc-456")
+        self.assertTrue(lu["outils"]["dozzle"]["cree_le"])
+        self.assertNotIn("diun", lu["outils"])
+
+    def test_reinitialisation_met_a_jour_le_registre_unique_sans_exposer_le_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants-admin.txt"
+            registre = Path(tmp) / "outils-entretien.json"
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "glitchtip",
+                        "GlitchTip",
+                        ["glitchtip-web"],
+                        5800,
+                        reinitialisation={
+                            "kind": "django",
+                            "container": "glitchtip-web",
+                            "account": "admin@fabsuite.local",
+                            "file": str(cible),
+                        },
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+
+            class Resultat:
+                returncode = 0
+                stdout = "RESET_OK\n"
+                stderr = ""
+
+            with mock.patch.object(outils.subprocess, "run", return_value=Resultat()):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "glitchtip", str(registre)
+                )
+            contenu = cible.read_text(encoding="utf-8")
+            mot_de_passe = contenu.split("Mot de passe : ", 1)[1].splitlines()[0]
+            lu, erreur = outils.lire_comptes(str(registre))
+            mode = stat.S_IMODE(os.stat(registre).st_mode) if os.name != "nt" else 0o600
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertTrue(rapport["comptes_updated"])
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["glitchtip"]["identifiant"], "admin@fabsuite.local")
+        self.assertEqual(lu["outils"]["glitchtip"]["mot_de_passe"], mot_de_passe)
+        self.assertEqual(lu["outils"]["glitchtip"]["url"], "http://127.0.0.1:5800")
+        self.assertEqual(mode, 0o600)
+        self.assertNotIn(mot_de_passe, json.dumps(rapport, ensure_ascii=False))
+
+    def test_cli_credentials_et_status_acceptent_le_registre(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registre = self._registre(tmp)
+            with mock.patch.object(
+                outils, "statut", return_value={"ok": True, "tools": []}
+            ) as statut_mock, mock.patch("sys.stdout"):
+                code = outils.main(
+                    [
+                        "status",
+                        "--fiche",
+                        str(Path(tmp) / "fiche.json"),
+                        "--comptes",
+                        str(registre),
+                    ]
+                )
+            self.assertEqual(code, 0)
+            self.assertEqual(statut_mock.call_args[0][1], str(registre))
+
+
 class CarteOutilsFrontTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node introuvable")
     def test_rendu_et_boutons_de_la_carte_outils(self):
@@ -644,6 +842,31 @@ class CarteOutilsFrontTest(unittest.TestCase):
         )
         self.assertFalse(actions["motDePasseAffiche"])
         self.assertTrue(actions["fichierAffiche"])
+        identifiants = scenarios["identifiants"]
+        self.assertIn("Ouvrir", identifiants["boutons"])
+        self.assertIn("Identifiants", identifiants["boutons"])
+        self.assertIn(["outils_credentials", "glitchtip"], identifiants["appels"])
+        self.assertIn("http://192.168.1.65:5800", identifiants["textePanneau"])
+        self.assertIn("admin@fabsuite.local", identifiants["textePanneau"])
+        self.assertFalse(identifiants["motDePasseDansTexte"])
+        self.assertTrue(identifiants["urlPresente"])
+        self.assertTrue(identifiants["identifiantPresent"])
+        self.assertEqual(
+            identifiants["etatInitial"],
+            {"champPresent": True, "champMasque": True, "valeurChamp": ""},
+        )
+        self.assertEqual(
+            identifiants["etatAffiche"],
+            {
+                "champMasque": False,
+                "valeurChamp": "SECRET-OUTIL-A-NE-PAS-AFFICHER",
+                "bouton": "Masquer le mot de passe",
+            },
+        )
+        self.assertIn("SECRET-OUTIL-A-NE-PAS-AFFICHER", identifiants["copies"])
+        self.assertIn("admin@fabsuite.local", identifiants["copies"])
+        self.assertFalse(identifiants["secretDansStatut"])
+        self.assertTrue(identifiants["panneauFerme"])
 
     def test_aucune_valeur_d_outil_en_dur_dans_la_carte_et_le_module(self):
         interdits = (

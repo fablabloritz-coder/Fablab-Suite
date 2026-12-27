@@ -66,13 +66,26 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 - **Si ce n'est pas le cas** : clique sur « Rafraîchir ». Si un outil est
   arrêté, ouvre la vue « Entretien » et utilise le bouton « Redémarrer » de
   cet outil. Une description vide ou bizarre doit être signalée.
+- Pour chaque outil avec un compte (GlitchTip, Dozzle, Beszel, Healthchecks),
+  clique sur le bouton **Identifiants** à côté d'**Ouvrir**.
+- **Ce qui doit être vu** : le panneau affiche l'adresse, l'identifiant, le
+  bouton « Copier l'identifiant », le mot de passe masqué avec « Afficher le
+  mot de passe » et « Copier le mot de passe », et la date de création. Le mot
+  de passe n'apparaît qu'après le clic sur « Afficher le mot de passe ». Diun
+  n'a pas de bouton Identifiants (pas de page web ni de compte).
+- **Si ce n'est pas le cas** : clique sur « Rafraîchir ». Si le panneau dit
+  qu'aucun identifiant n'est enregistré, le fichier
+  `~/fabsuite-installer/outils-entretien.json` est absent ou illisible :
+  signale-le sans recopier aucun mot de passe.
 
 ## 4. Vérifier que GlitchTip reçoit une erreur
 
 - Dans la carte « 🛠️ Outils », clique sur « Ouvrir » pour GlitchTip.
-- Connecte-toi avec ton compte GlitchTip, puis ouvre le projet `fabhome`
-  (les cinq projets sont `fabhome`, `fabtrack`, `pretgo`, `fabboard` et
-  `fabinventory`).
+- Si besoin, clique sur **Identifiants** et connecte-toi avec le compte dédié
+  `admin@fabsuite.local` (le mot de passe s'affiche ou se copie depuis ce
+  panneau). Ton compte personnel reste actif à côté. Ouvre ensuite le projet
+  `fabhome` (les cinq projets sont `fabhome`, `fabtrack`, `pretgo`, `fabboard`
+  et `fabinventory`).
 - Il n'y a pas de bouton dans le lanceur pour déclencher une nouvelle erreur :
   ce contrôle vérifie la réception déjà prouvée côté serveur.
 - **Ce qui doit être vu** : le projet `fabhome` montre au moins un événement
@@ -165,9 +178,14 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
   « Reboot hebdo » le 27/12 à 02:02 UTC (2 pings enregistrés), mais il faut le
   confirmer à l'écran dans Healthchecks. L'alerte en cas de ping absent n'a
   pas encore été testée en vrai.
-- **Connexion réelle du compte GlitchTip de Steven** : la réception d'une
-  erreur est prouvée côté serveur, mais la connexion avec ton compte
-  personnel n'a pas encore été vérifiée.
+- **Connexion réelle du compte GlitchTip dédié** : la présence du compte
+  `admin@fabsuite.local` (superuser, role owner, 5 projets) et son mot de passe
+  sont vérifiés côté serveur ; la connexion dans la page web GlitchTip depuis
+  ton navigateur reste à faire.
+- **Connexion réelle depuis les boutons Identifiants** : les comptes Dozzle,
+  Beszel et Healthchecks sont relus depuis leurs fichiers 600 et Beszel a été
+  vérifié par son API ; la connexion dans chaque page web depuis le panneau
+  Identifiants reste à confirmer.
 - **Alertes et bascule en vrai** : le test d'alerte et la bascule stable/bêta
   n'ont pas été rejoués pendant ce nettoyage (aucun conteneur redémarré).
 - **Laissé de côté volontairement** : `~/fablab-suite-beta` (bêta installée,

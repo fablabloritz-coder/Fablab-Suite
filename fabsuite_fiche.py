@@ -166,6 +166,12 @@ def valider_outils(outils: Any) -> str:
                 return f"compte de reinitialisation invalide pour {identifiant}"
             if not _chemin_absolu(reset.get("file")):
                 return f"fichier de reinitialisation invalide pour {identifiant}"
+        comptes = outil.get("comptes")
+        if comptes is not None:
+            if not isinstance(comptes, dict):
+                return f"comptes invalides pour {identifiant}"
+            if not _chemin_absolu(comptes.get("fichier")):
+                return f"fichier de comptes invalide pour {identifiant}"
     return ""
 
 

@@ -72,6 +72,17 @@ window.eel = new Proxy({}, {
       outils_restart: () => ({ ok: true, message: "Redémarrage simulé." }),
       outils_backup: () => ({ ok: true, message: "Sauvegarde simulée." }),
       outils_reset_password: () => ({ ok: true, message: "Réinitialisation simulée." }),
+      outils_credentials: () =>
+        window.__eelOutilsCredentials || {
+          ok: true,
+          outil: "glitchtip",
+          label: "GlitchTip",
+          url: "http://192.168.1.65:5800",
+          identifiant: "admin@fabsuite.local",
+          mot_de_passe: "EXEMPLE-MOT-DE-PASSE-NON-REEL",
+          cree_le: "2026-12-27T14:50:00+00:00",
+          note: "Compte admin dédié FabLab Suite.",
+        },
       maintenance_status: () => window.__eelMaintenance || {},
       maintenance_logs: () => window.__eelMaintenanceLogs || { text: "Aucun log récent." },
       verify_timer_status: () => window.__eelVerifyTimer || {},
@@ -324,6 +335,7 @@ def etats_backend() -> dict:
                 "description": "Remonte les erreurs des apps pour comprendre ce qui plante.",
                 "memory": "84 Mo / 256 Mo", "can_open": True, "can_logs": True,
                 "can_restart": True, "can_backup": True, "can_reset_password": True,
+                "has_credentials": True, "identifiant": "admin@fabsuite.local",
             },
             {
                 "id": "dozzle", "label": "Dozzle", "state": "running",
@@ -331,6 +343,7 @@ def etats_backend() -> dict:
                 "description": "Affiche les journaux des conteneurs, sans terminal.",
                 "memory": "18 Mo / 64 Mo", "can_open": True, "can_logs": True,
                 "can_restart": True, "can_backup": False, "can_reset_password": False,
+                "has_credentials": True, "identifiant": "Steven",
             },
             {
                 "id": "beszel", "label": "Beszel", "state": "running",
@@ -338,6 +351,7 @@ def etats_backend() -> dict:
                 "description": "Montre la mémoire, le processeur et le disque en direct.",
                 "memory": "31 Mo / 64 Mo", "can_open": True, "can_logs": True,
                 "can_restart": True, "can_backup": False, "can_reset_password": False,
+                "has_credentials": True, "identifiant": "contact@example.org",
             },
             {
                 "id": "diun", "label": "Diun", "state": "running",
@@ -352,6 +366,7 @@ def etats_backend() -> dict:
                 "description": "Surveille les tâches prévues : sauvegardes et reboot.",
                 "memory": "244 Mo / 384 Mo", "can_open": True, "can_logs": True,
                 "can_restart": True, "can_backup": False, "can_reset_password": False,
+                "has_credentials": True, "identifiant": "contact@example.org",
             },
         ],
     }

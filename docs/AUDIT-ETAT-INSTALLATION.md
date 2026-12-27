@@ -283,6 +283,56 @@ Une fiche sans section `outils` reste valide (compatibilité).
   le topic ; la carte a été contrôlée par capture Playwright et statut backend
   réel, pas ouverte dans la fenêtre GUI.
 
+### Comptes préconfigurés des outils (27/12/2026)
+
+- **Fichier unique** : `~/fabsuite-installer/outils-entretien.json` (droits 600),
+  au format `{"schema": 1, "mis_a_jour": "...", "outils": {"<id>": {"url",
+  "identifiant", "mot_de_passe", "cree_le", "note"}}}`. Il est écrit de façon
+  atomique par `fabsuite_outils.py` (`sync-credentials` et `reset-password`) et
+  n'est jamais journalisé. Chaque outil d'`outils.json` peut déclarer
+  `comptes.fichier` : `sync-credentials` lit ce fichier texte (labels
+  `Utilisateur`, `Compte`, `Email`, `Mot de passe`, première ligne `Outil - URL`)
+  et l'importe dans le registre unique.
+- **État réel sur `servlefchr` (27/12/2026)** :
+
+  | Outil | Accès | Compte enregistré | Source |
+  | --- | --- | --- | --- |
+  | GlitchTip | connexion obligatoire | `admin@fabsuite.local` (superuser, membre owner de l'organisation `Admin`) | `~/glitchtip/identifiants-admin.txt` (600) |
+  | Dozzle | connexion obligatoire (`DOZZLE_AUTH_PROVIDER: simple`, redirection `/login`) | `dozzle_efae43` | `~/dozzle/identifiants.txt` (600), hachage dans `data/users.yml` (600) |
+  | Beszel | connexion obligatoire pour l'administration | `admin@servlefchr.local` | `~/beszel/identifiants.txt` (600) |
+  | Healthchecks | connexion obligatoire (redirection `/accounts/login/`) | `s.lefrancois54@gmail.com` (superuser) | `~/healthchecks/identifiants-admin.txt` (600) |
+  | Diun | pas de page web | aucun compte | — |
+
+- **GlitchTip : compte dédié plutôt que le compte personnel de Steven.**
+  Avant, seul `s.lefrancois54@gmail.com` existait (non superuser) et son mot de
+  passe n'était enregistré nulle part ; le bouton « Réinitialiser le mot de
+  passe » aurait changé le mot de passe personnel de Steven. Le compte
+  `admin@fabsuite.local` a donc été créé le 27/12/2026 (superuser, role owner
+  dans l'organisation `Admin`, 5 projets). Le compte personnel de Steven reste
+  actif et intact. Le bouton de réinitialisation cible désormais le compte
+  dédié et met à jour à la fois `~/glitchtip/identifiants-admin.txt` et
+  `~/fabsuite-installer/outils-entretien.json`.
+- **Console Keycloak (`kcadmin`)** : déjà affichée et copiable dans la vue
+  « Connexion » (vue Connexion, carte Keycloak), elle reste dans
+  `keycloak/config.json` (600) et n'est pas dupliquée dans le registre des
+  outils.
+- **GUI** : `outils_status` renvoie seulement `has_credentials`, `identifiant`
+  et `credentials_created_at` (jamais le mot de passe). Un bouton
+  **Identifiants** apparaît à côté d'**Ouvrir** pour chaque outil qui a un
+  compte ; au clic, `outils_credentials` lit le registre côté serveur avec
+  `log_output=False` et renvoie adresse, identifiant, mot de passe et date.
+  Le mot de passe reste masqué jusqu'au clic sur « Afficher le mot de passe »
+  (ou « Copier le mot de passe ») ; la fermeture du panneau efface le champ.
+- Sauvegardes serveur : `outils.json.bak-20261227-145743-comptes` et
+  `fabsuite-install-state.json.bak-20261227-145743-comptes` (600). Aucun
+  conteneur redémarré, aucune donnée du lycée touchée.
+- Tests : `tests/test_outils.py` (registre 600, schéma, import, statut sans
+  mot de passe, réinitialisation qui met à jour le registre, CLI),
+  `tests/test_fiche.py` (`comptes.fichier` valide/invalide),
+  `tests/test_gui_entretien.py` (`outils_credentials`, `--comptes`, mode local),
+  `tests/js/outils_check.js` (bouton, panneau, mot de passe masqué, copie,
+  fermeture) et `tools/gui_capture/capture_comptes_outils.py`.
+
 ## GlitchTip : erreurs des cinq apps
 
 Les cinq applications envoient leurs erreurs non gérées à GlitchTip, projet par
