@@ -307,7 +307,6 @@ PRETGO_ACCESS_EXPORT_ROUTES = {
     'export.export_reservations': 'suite.screen_export',
     'admin.export_statistiques': 'suite.screen_export',
     'admin.api_rappels_export': 'suite.screen_export',
-    'tournee.etablissement_export': 'suite.screen_export',
 }
 
 # Actions qui ouvrent l'espace d'administration PretGo (menu Admin).

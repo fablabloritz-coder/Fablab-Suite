@@ -30,7 +30,7 @@ import comptoir_admin  # noqa: E402
 import correspondance_annuaire as corr  # noqa: E402
 import models  # noqa: E402
 import utilisateur_actif  # noqa: E402
-from auth_support import access_headers  # noqa: E402
+from auth_support import access_headers, droits_sso_test  # noqa: E402
 
 
 HUMAINS = [
@@ -148,6 +148,7 @@ class PreparateursAnnuaireTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        self.addCleanup(droits_sso_test(self.app))
         annuaire_personnes.reinitialiser_cache()
         utilisateur_actif.reinitialiser_cache()
         lecture = mock.patch.object(
