@@ -93,6 +93,14 @@ def valider_outils(outils: Any) -> str:
         vus.add(identifiant)
         if not str(outil.get("label") or "").strip():
             return f"nom absent pour {identifiant}"
+        description = outil.get("description")
+        if description is not None:
+            if not isinstance(description, str):
+                return f"description invalide pour {identifiant}"
+            if len(description) > 200:
+                return f"description trop longue pour {identifiant}"
+            if any(ord(c) < 32 or ord(c) == 127 for c in description):
+                return f"description invalide pour {identifiant}"
         conteneurs = outil.get("containers")
         if not isinstance(conteneurs, list) or not conteneurs:
             return f"conteneurs absents pour {identifiant}"

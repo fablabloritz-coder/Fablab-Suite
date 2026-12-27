@@ -8767,6 +8767,13 @@ function outilsRendreLigne(outil) {
     meta.textContent = morceauxMeta.join(" \u00b7 ");
     nom.appendChild(meta);
   }
+  const description = String(outil.description || "").trim();
+  if (description) {
+    const texteDescription = document.createElement("span");
+    texteDescription.className = "outils-description";
+    texteDescription.textContent = description;
+    nom.appendChild(texteDescription);
+  }
   principal.appendChild(pastille);
   principal.appendChild(nom);
   ligne.appendChild(principal);

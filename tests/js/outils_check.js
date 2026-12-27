@@ -119,6 +119,16 @@ function trouverBouton(noeud, libelle) {
   return boutons(noeud).find((bouton) => bouton.textContent === libelle);
 }
 
+function descriptionDe(noeud) {
+  const elements = parcourir(noeud, []).filter((element) =>
+    String(element.className || "").includes("outils-description")
+  );
+  return {
+    count: elements.length,
+    texte: elements.map((element) => element.textContent).join(" "),
+  };
+}
+
 async function attendre() {
   for (let i = 0; i < 15; i += 1) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -157,11 +167,23 @@ const scenarios = {};
         memory: "84 Mo / 256 Mo",
         can_backup: true,
         can_reset_password: true,
+        description: "Remonte les erreurs des apps pour comprendre ce qui plante.",
       }),
-      outil("dozzle", "Dozzle", "running"),
-      outil("beszel", "Beszel", "running"),
-      outil("diun", "Diun", "running", { can_open: false }),
-      outil("healthchecks", "Healthchecks", "running", { version: "5.0.3", memory: "244 Mo / 384 Mo" }),
+      outil("dozzle", "Dozzle", "running", {
+        description: "Affiche les journaux des conteneurs, sans terminal.",
+      }),
+      outil("beszel", "Beszel", "running", {
+        description: "Montre la mémoire, le processeur et le disque en direct.",
+      }),
+      outil("diun", "Diun", "running", {
+        can_open: false,
+        description: "Prévient quand une image a une nouvelle version disponible.",
+      }),
+      outil("healthchecks", "Healthchecks", "running", {
+        version: "5.0.3",
+        memory: "244 Mo / 384 Mo",
+        description: "Surveille les tâches prévues : sauvegardes et reboot.",
+      }),
     ],
   };
   await contexte.refreshOutils();
@@ -182,6 +204,10 @@ const scenarios = {};
     pastille: parcourir(ligneGlitchtip, []).find((e) => e.className.includes("outils-dot")).textContent,
     libellesGlitchtip,
     versionVisible: texteNormal.includes("6.2.6") && texteNormal.includes("84 Mo / 256 Mo"),
+    descriptions: lignes.map((ligne) => {
+      const description = descriptionDe(ligne);
+      return { id: ligne.dataset.outil, count: description.count, texte: description.texte };
+    }),
   };
 
   // 2. Un outil arrete : pastille rouge et libelle "arrete".
@@ -220,6 +246,48 @@ const scenarios = {};
     contientEtatInconnu: texteInconnu.includes("état inconnu"),
     contientArrete: texteInconnu.includes("arrêté"),
     texte: texteInconnu,
+  };
+
+  // 3b. Description vide ou absente : rien de plus, la ligne reste lisible.
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("dozzle", "Dozzle", "running", { description: "" }),
+      outil("beszel", "Beszel", "running"),
+    ],
+  };
+  await contexte.refreshOutils();
+  const lignesVide = getElement("outilsList").children;
+  scenarios.descriptionVide = {
+    badge: getElement("outilsBadge").textContent,
+    ids: lignesVide.map((ligne) => ligne.dataset.outil),
+    descriptions: lignesVide.map((ligne) => descriptionDe(ligne)),
+    textes: lignesVide.map((ligne) => texteDe(ligne)),
+    boutons: lignesVide.map((ligne) => boutons(ligne).map((bouton) => bouton.textContent)),
+  };
+
+  // 3c. Outil inconnu du GUI mais decrit dans la fiche : rendu generique.
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("outil-maison", "Outil maison", "running", {
+        description: "Surveille un service maison.",
+        can_open: false,
+        can_logs: false,
+        can_backup: false,
+        can_reset_password: false,
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneMaison = getElement("outilsList").children[0];
+  const descriptionMaison = descriptionDe(ligneMaison);
+  scenarios.outilInconnu = {
+    badge: getElement("outilsBadge").textContent,
+    ids: [ligneMaison.dataset.outil],
+    description: descriptionMaison.texte,
+    nombreDescriptions: descriptionMaison.count,
+    texte: texteDe(ligneMaison),
   };
 
   // 4. Fiche inconnue : pas de fausse panne, proposition de regenerer.
