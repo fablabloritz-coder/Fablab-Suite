@@ -6,8 +6,9 @@ vient de la section facultative `outils` de `fabsuite-install-state.json`
 (moteur Docker, conteneurs, URL, sonde, sauvegarde, reinitialisation).
 
 Le module est execute sur le serveur par le centre de controle. Il n'emploie
-que des arguments de liste pour Docker (jamais de shell) et ne renvoie jamais
-un mot de passe dans sa sortie JSON.
+que des arguments de liste pour Docker (jamais de shell). Les actions et le
+statut ne renvoient jamais un mot de passe ; seule la commande explicite
+`credentials` le rend au GUI, qui ne journalise pas sa sortie.
 
 Aucune dependance hors bibliotheque standard.
 """
@@ -24,16 +25,19 @@ import string
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
 import fabsuite_fiche as fiche_mod
+import fabsuite_modes as modes
 
 # Marqueur de version, verifie par le GUI avant d'envoyer ce module.
-OUTILS_API_VERSION = 1
+OUTILS_API_VERSION = 2
 _RETENTION_SAUVEGARDES_DEFAUT = 7
+COMPTES_SCHEMA = 1
 
 _ETATS_ARRETES = {"exited", "dead", "created", "paused", "restarting", "removing"}
 _ALPHABET_MOT_DE_PASSE = (
@@ -286,7 +290,268 @@ def _etat_outil(
     return resultat
 
 
-def statut(fiche_path: str) -> dict[str, Any]:
+def _chemin_comptes_defaut() -> str:
+    dossier = getattr(modes, "DOSSIER_DISTANT_DEFAUT", "~/fabsuite-installer")
+    nom = getattr(modes, "FICHIER_COMPTES_OUTILS", "outils-entretien.json")
+    return os.path.join(os.path.expanduser(dossier), nom)
+
+
+def _date_fichier_iso(chemin: str) -> str:
+    try:
+        horodatage = os.path.getmtime(chemin)
+    except OSError:
+        horodatage = time.time()
+    return datetime.fromtimestamp(horodatage, tz=timezone.utc).isoformat(
+        timespec="seconds"
+    )
+
+
+def lire_comptes(chemin: str) -> tuple[dict[str, Any] | None, str]:
+    """Registre unique des identifiants des outils, ou None si absent/illisible."""
+    if not chemin or not os.path.isfile(chemin):
+        return None, "absent"
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            donnees = json.load(flux)
+    except (OSError, ValueError) as exc:
+        return None, f"illisible ({exc})"
+    if not isinstance(donnees, dict) or donnees.get("schema") != COMPTES_SCHEMA:
+        return None, "schéma inconnu"
+    outils = donnees.get("outils")
+    if not isinstance(outils, dict):
+        return None, "liste absente"
+    propres: dict[str, dict[str, str]] = {}
+    for outil_id, entree in outils.items():
+        identifiant = str(outil_id or "").strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", identifiant) or not isinstance(
+            entree, dict
+        ):
+            continue
+        login = str(entree.get("identifiant") or "").strip()
+        mot_de_passe = str(entree.get("mot_de_passe") or "")
+        if not login or not mot_de_passe:
+            continue
+        propres[identifiant] = {
+            "url": str(entree.get("url") or "").strip(),
+            "identifiant": login,
+            "mot_de_passe": mot_de_passe,
+            "cree_le": str(entree.get("cree_le") or "").strip(),
+            "note": str(entree.get("note") or "").strip(),
+        }
+    if outils and not propres:
+        return None, "entrées invalides"
+    return {
+        "schema": COMPTES_SCHEMA,
+        "mis_a_jour": str(donnees.get("mis_a_jour") or ""),
+        "outils": propres,
+    }, ""
+
+
+def ecrire_comptes(chemin: str, registre: dict[str, Any]) -> None:
+    """Écrit le registre des identifiants de façon atomique, en 600."""
+    if not chemin:
+        raise ValueError("chemin du registre des comptes absent")
+    donnees = {
+        "schema": COMPTES_SCHEMA,
+        "mis_a_jour": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "outils": registre.get("outils") or {},
+    }
+    dossier = os.path.dirname(os.path.abspath(chemin)) or "."
+    os.makedirs(dossier, mode=0o700, exist_ok=True)
+    temporaire = ""
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=dossier, prefix=".comptes-", delete=False
+        ) as flux:
+            temporaire = flux.name
+            os.chmod(temporaire, 0o600)
+            flux.write(
+                json.dumps(donnees, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+            )
+            flux.flush()
+            os.fsync(flux.fileno())
+        os.replace(temporaire, chemin)
+        temporaire = ""
+        os.chmod(chemin, 0o600)
+    finally:
+        if temporaire:
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+
+
+def _enregistrer_compte(
+    chemin: str,
+    outil_id: str,
+    identifiant: str,
+    mot_de_passe: str,
+    *,
+    url: str = "",
+    cree_le: str = "",
+    note: str = "",
+) -> None:
+    """Ajoute ou remplace un compte dans le registre unique (jamais journalisé)."""
+    registre, _erreur = lire_comptes(chemin)
+    outils_map = dict((registre or {}).get("outils") or {})
+    ancien = outils_map.get(outil_id) or {}
+    outils_map[outil_id] = {
+        "url": ancien.get("url") or url,
+        "identifiant": str(identifiant or "").strip(),
+        "mot_de_passe": str(mot_de_passe or ""),
+        "cree_le": ancien.get("cree_le")
+        or cree_le
+        or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "note": note or ancien.get("note", ""),
+    }
+    ecrire_comptes(chemin, {"outils": outils_map})
+
+
+def _lire_identifiants_texte(chemin: str) -> dict[str, str]:
+    """Lit un fichier d'identifiants texte (labels français), sans journaliser."""
+    resultat: dict[str, str] = {}
+    try:
+        with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+            lignes = flux.read().splitlines()
+    except OSError:
+        return resultat
+    for indent, brute in enumerate(lignes):
+        ligne = brute.strip()
+        if not ligne:
+            continue
+        if indent == 0 and " - " in ligne:
+            url = ligne.split(" - ", 1)[1].strip()
+            if url.startswith(("http://", "https://")):
+                resultat["url"] = url
+                continue
+        if ":" not in ligne:
+            continue
+        etiquette, _, valeur = ligne.partition(":")
+        etiquette = etiquette.strip().lower()
+        valeur = valeur.strip()
+        if not valeur:
+            continue
+        if etiquette in (
+            "utilisateur",
+            "compte",
+            "email",
+            "e-mail",
+            "identifiant",
+            "login",
+        ):
+            resultat.setdefault("identifiant", valeur)
+        elif etiquette in ("mot de passe", "password"):
+            resultat.setdefault("mot_de_passe", valeur)
+        elif etiquette == "url" and valeur.startswith(("http://", "https://")):
+            resultat["url"] = valeur
+    return resultat
+
+
+def _sync_comptes_fiche(fiche: dict[str, Any], chemin: str) -> dict[str, Any]:
+    importes: list[str] = []
+    ignores: list[str] = []
+    for outil in fiche.get("outils") or []:
+        if not isinstance(outil, dict):
+            continue
+        outil_id = str(outil.get("id") or "").strip().lower()
+        declaration = outil.get("comptes")
+        fichier = (
+            str(declaration.get("fichier") or "").strip()
+            if isinstance(declaration, dict)
+            else ""
+        )
+        if not outil_id or not fichier:
+            continue
+        if not os.path.isfile(fichier):
+            ignores.append(outil_id)
+            continue
+        source = _lire_identifiants_texte(fichier)
+        if not source.get("identifiant") or not source.get("mot_de_passe"):
+            ignores.append(outil_id)
+            continue
+        _enregistrer_compte(
+            chemin,
+            outil_id,
+            source["identifiant"],
+            source["mot_de_passe"],
+            url=source.get("url") or str(outil.get("local_url") or ""),
+            cree_le=_date_fichier_iso(fichier),
+        )
+        importes.append(outil_id)
+    return {"ok": True, "file": chemin, "imported": importes, "ignored": ignores}
+
+
+def _synchroniser_si_necessaire(fiche: dict[str, Any], chemin: str) -> None:
+    """Importe les sources déclarées si le registre manque ou est plus ancien."""
+    sources: list[str] = []
+    for outil in fiche.get("outils") or []:
+        if not isinstance(outil, dict):
+            continue
+        declaration = outil.get("comptes")
+        fichier = (
+            str(declaration.get("fichier") or "").strip()
+            if isinstance(declaration, dict)
+            else ""
+        )
+        if fichier and os.path.isfile(fichier):
+            sources.append(fichier)
+    if not sources:
+        return
+    try:
+        horodatage_registre = (
+            os.path.getmtime(chemin) if os.path.isfile(chemin) else -1.0
+        )
+        plus_recent = max(os.path.getmtime(fichier) for fichier in sources)
+        if not os.path.isfile(chemin) or plus_recent > horodatage_registre:
+            _sync_comptes_fiche(fiche, chemin)
+    except (OSError, ValueError):
+        return
+
+
+def sync_comptes(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
+    """Importe les identifiants déclarés par la fiche dans le registre unique."""
+    fiche, erreur = fiche_mod.lire_fiche(fiche_path)
+    if not isinstance(fiche, dict):
+        return {
+            "ok": False,
+            "message": f"État inconnu : la fiche d'état est absente ou illisible ({erreur}).",
+        }
+    chemin = comptes_path or _chemin_comptes_defaut()
+    return _sync_comptes_fiche(fiche, chemin)
+
+
+def credentials(comptes_path: str, outil_id: str) -> dict[str, Any]:
+    """Identifiants d'un outil, rendus à la demande au GUI (jamais journalisés)."""
+    identifiant = str(outil_id or "").strip().lower()
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", identifiant):
+        return {
+            "ok": False,
+            "message": "Outil inconnu.",
+            "action": "Rafraîchis la liste des outils.",
+        }
+    registre, erreur = lire_comptes(comptes_path or _chemin_comptes_defaut())
+    if registre is None:
+        return {
+            "ok": False,
+            "message": "Aucun identifiant enregistré pour cet outil.",
+            "action": (
+                "Le fichier des identifiants des outils est absent ou illisible ; "
+                "demande à l'installeur de le régénérer."
+                if erreur != "absent"
+                else "Clique sur « Rafraîchir », puis vérifie que les comptes des outils sont enregistrés sur le serveur."
+            ),
+        }
+    entree = (registre.get("outils") or {}).get(identifiant)
+    if not entree:
+        return {
+            "ok": False,
+            "message": "Aucun identifiant enregistré pour cet outil.",
+            "action": "Ouvre l'outil et utilise son compte, ou réinitialise son mot de passe s'il est proposé.",
+        }
+    return {"ok": True, "outil": identifiant, **entree}
+
+
+def statut(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
     fiche, erreur = fiche_mod.lire_fiche(fiche_path)
     if not isinstance(fiche, dict):
         return {
@@ -311,6 +576,15 @@ def statut(fiche_path: str) -> dict[str, Any]:
         for outil in outils
         if isinstance(outil, dict)
     ]
+    chemin_comptes = comptes_path or _chemin_comptes_defaut()
+    _synchroniser_si_necessaire(fiche, chemin_comptes)
+    registre, _erreur_comptes = lire_comptes(chemin_comptes)
+    comptes = (registre or {}).get("outils") or {}
+    for resultat in resultats:
+        compte = comptes.get(resultat.get("id")) or {}
+        resultat["has_credentials"] = bool(compte)
+        resultat["identifiant"] = compte.get("identifiant", "")
+        resultat["credentials_created_at"] = compte.get("cree_le", "")
     return {
         "ok": True,
         "unknown": False,
@@ -552,16 +826,16 @@ def _appliquer_mot_de_passe(
     moteur: str,
     conteneur: str,
     compte: str,
+    mot_de_passe: str,
     fichier: str,
     url: str,
     label: str,
 ) -> str:
-    """Génère le mot de passe, met à jour Django et écrit le fichier 600.
+    """Met à jour Django et écrit le fichier 600 avec le mot de passe fourni.
 
     Retourne seulement un code d'étape : le secret ne sort jamais de cette
     fonction, ni par retour, ni par la sortie JSON du module.
     """
-    mot_de_passe = _mot_de_passe()
     dossier = os.path.dirname(fichier)
     temporaire = ""
     try:
@@ -629,7 +903,9 @@ def _appliquer_mot_de_passe(
     return "ok"
 
 
-def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]:
+def reinitialiser_mot_de_passe(
+    fiche_path: str, outil_id: str, comptes_path: str = ""
+) -> dict[str, Any]:
     fiche, outil, refus = _refus(fiche_path, outil_id)
     if refus:
         return refus
@@ -652,10 +928,12 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
     compte = str(reset.get("account") or "").strip()
     fichier = str(reset.get("file") or "").strip()
     label = str(outil.get("label") or outil.get("id") or "Outil")
+    mot_de_passe = _mot_de_passe()
     etape = _appliquer_mot_de_passe(
         moteur,
         conteneur,
         compte,
+        mot_de_passe,
         fichier,
         str(outil.get("local_url") or ""),
         label,
@@ -690,15 +968,34 @@ def reinitialiser_mot_de_passe(fiche_path: str, outil_id: str) -> dict[str, Any]
             ),
             "action": "Vérifie les droits du dossier sur le serveur avant de réessayer.",
         }
+    comptes_ok = False
+    chemin_comptes = comptes_path or _chemin_comptes_defaut()
+    try:
+        _enregistrer_compte(
+            chemin_comptes,
+            str(outil.get("id") or ""),
+            compte,
+            mot_de_passe,
+            url=str(outil.get("local_url") or ""),
+        )
+        comptes_ok = True
+    except (OSError, ValueError):
+        comptes_ok = False
+    message = (
+        f"Nouveau mot de passe de {label} enregistré dans {fichier} "
+        "(droits 600). Affiche-le avec le bouton « Identifiants » ; "
+        "il n'est jamais affiché dans le journal."
+    )
+    if not comptes_ok:
+        message += (
+            " Le fichier des identifiants des outils n'a pas pu être mis à jour."
+        )
     return {
         "ok": True,
         "file": fichier,
         "mode": "600",
-        "message": (
-            f"Nouveau mot de passe de {label} enregistré dans {fichier} "
-            "(droits 600). Ouvre ce fichier sur le serveur pour le lire ; "
-            "il n'est jamais affiché ici."
-        ),
+        "comptes_updated": comptes_ok,
+        "message": message,
     }
 
 
@@ -707,22 +1004,43 @@ def main(argv: list[str] | None = None) -> int:
     sous = parseur.add_subparsers(dest="action", required=True)
     statut_p = sous.add_parser("status", help="Etat des outils lus dans la fiche")
     statut_p.add_argument("--fiche", required=True)
+    statut_p.add_argument("--comptes", default="")
     for nom in ("restart", "backup", "reset-password"):
         action_p = sous.add_parser(nom, help=f"Action {nom} sur un outil de la fiche")
         action_p.add_argument("--fiche", required=True)
         action_p.add_argument("--outil", required=True)
+        if nom == "reset-password":
+            action_p.add_argument("--comptes", default="")
+    comptes_p = sous.add_parser(
+        "credentials", help="Identifiants d'un outil lus dans le registre unique"
+    )
+    comptes_p.add_argument("--outil", required=True)
+    comptes_p.add_argument("--comptes", default="")
+    sync_p = sous.add_parser(
+        "sync-credentials", help="Enregistrer les identifiants dans le registre unique"
+    )
+    sync_p.add_argument("--fiche", required=True)
+    sync_p.add_argument("--comptes", default="")
     args = parseur.parse_args(argv)
     try:
         if args.action == "status":
-            rapport = statut(args.fiche)
+            rapport = statut(args.fiche, getattr(args, "comptes", ""))
             print(json.dumps(rapport, ensure_ascii=False))
             return 0
-        if args.action == "restart":
+        if args.action == "credentials":
+            rapport = credentials(args.comptes, args.outil)
+            print(json.dumps(rapport, ensure_ascii=False))
+            return 0 if rapport.get("ok") else 1
+        if args.action == "sync-credentials":
+            rapport = sync_comptes(args.fiche, args.comptes)
+        elif args.action == "restart":
             rapport = redemarrer(args.fiche, args.outil)
         elif args.action == "backup":
             rapport = sauvegarder(args.fiche, args.outil)
         else:
-            rapport = reinitialiser_mot_de_passe(args.fiche, args.outil)
+            rapport = reinitialiser_mot_de_passe(
+                args.fiche, args.outil, getattr(args, "comptes", "")
+            )
     except Exception as exc:
         rapport = {
             "ok": False,

@@ -272,6 +272,7 @@ class OutilsBackendTest(unittest.TestCase):
                 "remote_dir": "/home/steven/fabsuite-installer",
                 "module": "/home/steven/fabsuite-installer/fabsuite_outils.py",
                 "fiche_path": "/home/steven/fabsuite-install-state.json",
+                "comptes_path": "/home/steven/fabsuite-installer/outils-entretien.json",
                 "note": note,
             },
             "",
@@ -317,6 +318,7 @@ class OutilsBackendTest(unittest.TestCase):
         self.assertEqual(len(commandes), 1)
         self.assertIn("fabsuite_outils.py status", commandes[0])
         self.assertIn("/home/steven/fabsuite-install-state.json", commandes[0])
+        self.assertIn("--comptes /home/steven/fabsuite-installer/outils-entretien.json", commandes[0])
 
     def test_action_refuse_un_outil_absent_et_ne_renvoie_jamais_le_mot_de_passe(self):
         backend = _backend()
@@ -346,6 +348,79 @@ class OutilsBackendTest(unittest.TestCase):
         refuse = backend.outils_restart("absent")
         self.assertFalse(refuse["ok"])
         self.assertEqual(len(commandes), 1)
+
+    def test_reinitialisation_transmet_le_registre_unique(self):
+        backend = _backend()
+        fiche = {
+            "outils": [{"id": "glitchtip", "label": "GlitchTip", "containers": ["glitchtip-web"]}]
+        }
+        self._prep(backend, fiche)
+        commandes = []
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append((commande, kwargs))
+            or (0, json.dumps({"ok": True, "message": "fait"}))
+        )
+        resultat = backend.outils_reset_password("glitchtip")
+        self.assertTrue(resultat["ok"])
+        self.assertIn("reset-password", commandes[0][0])
+        self.assertIn("--comptes /home/steven/fabsuite-installer/outils-entretien.json", commandes[0][0])
+        self.assertFalse(commandes[0][1].get("log_output", True))
+
+    def test_identifiants_lus_a_la_demande_sans_journaliser_ni_donner_le_mot_de_passe_au_statut(self):
+        backend = _backend()
+        fiche = {
+            "outils": [
+                {
+                    "id": "glitchtip",
+                    "label": "GlitchTip",
+                    "containers": ["glitchtip-web"],
+                    "port": 5800,
+                    "local_url": "http://127.0.0.1:5800",
+                }
+            ]
+        }
+        self._prep(backend, fiche)
+        backend._registration_host_for_server = lambda: "192.168.1.50"
+        commandes = []
+        backend._exec_remote_capture = lambda commande, **kwargs: (
+            commandes.append((commande, kwargs))
+            or (
+                0,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "outil": "glitchtip",
+                        "identifiant": "admin@fabsuite.local",
+                        "mot_de_passe": "secret-outil-123456",
+                        "cree_le": "2026-12-27T14:50:00+00:00",
+                        "note": "Compte admin dedie.",
+                    }
+                ),
+            )
+        )
+        resultat = backend.outils_credentials("glitchtip")
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(resultat["url"], "http://192.168.1.50:5800/")
+        self.assertEqual(resultat["identifiant"], "admin@fabsuite.local")
+        self.assertEqual(resultat["mot_de_passe"], "secret-outil-123456")
+        commande, kwargs = commandes[0]
+        self.assertIn("credentials", commande)
+        self.assertIn("--comptes /home/steven/fabsuite-installer/outils-entretien.json", commande)
+        self.assertIn("--outil glitchtip", commande)
+        self.assertNotIn("secret-outil-123456", commande)
+        self.assertFalse(kwargs.get("log_output", True))
+
+    def test_identifiants_refusent_un_outil_inconnu_ou_le_mode_local(self):
+        backend = _backend()
+        self._prep(backend, {"outils": [{"id": "glitchtip", "label": "GlitchTip", "containers": ["glitchtip-web"]}]})
+        backend._exec_remote_capture = lambda *a, **k: (0, "{}")
+        invalide = backend.outils_credentials("../glitchtip")
+        absent = backend.outils_credentials("dozzle")
+        backend._is_local_mode = lambda: True
+        local = backend.outils_credentials("glitchtip")
+        self.assertFalse(invalide["ok"])
+        self.assertFalse(absent["ok"])
+        self.assertFalse(local["ok"])
 
     def test_journaux_ouvre_le_lecteur_de_la_fiche_sur_le_bon_conteneur(self):
         backend = _backend()

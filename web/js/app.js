@@ -8783,6 +8783,13 @@ function outilsRendreLigne(outil) {
       outilsBouton("Ouvrir", "btn-outline-primary ssh-btn", () => outilsOuvrir(outil.id))
     );
   }
+  if (outil.has_credentials) {
+    actions.appendChild(
+      outilsBouton("Identifiants", "btn-outline-secondary ssh-btn", () =>
+        outilsAfficherIdentifiants(outil.id, label, ligne)
+      )
+    );
+  }
   if (outil.can_logs) {
     actions.appendChild(
       outilsBouton("Journaux", "btn-outline-secondary ssh-btn", () => outilsJournaux(outil.id, label))
@@ -8893,6 +8900,182 @@ async function refreshOutils() {
   if (reponse.fiche_note) outilsMessage(reponse.fiche_note, false);
 }
 
+function outilsCopierTexte(texte) {
+  return new Promise((resolve) => {
+    const valeur = String(texte || "");
+    if (!valeur || !navigator.clipboard || !navigator.clipboard.writeText) {
+      resolve(false);
+      return;
+    }
+    try {
+      navigator.clipboard.writeText(valeur).then(
+        () => resolve(true),
+        () => resolve(false)
+      );
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+function outilsDateCourte(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  try {
+    return date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  } catch (e) {
+    return date.toLocaleString("fr-FR");
+  }
+}
+
+async function outilsAfficherIdentifiants(outilId, label, ligne) {
+  if (ligne.__outilsCred) {
+    const bloc = ligne.__outilsCred.bloc;
+    if (typeof ligne.removeChild === "function") {
+      ligne.removeChild(bloc);
+    } else if (Array.isArray(ligne.children)) {
+      ligne.children = ligne.children.filter((enfant) => enfant !== bloc);
+    }
+    ligne.__outilsCred = null;
+    return;
+  }
+  const bloc = document.createElement("div");
+  bloc.className = "outils-credentials";
+  const attente = document.createElement("p");
+  attente.className = "outils-cred-message";
+  attente.textContent = "Lecture des identifiants de " + label + "…";
+  bloc.appendChild(attente);
+  ligne.appendChild(bloc);
+  ligne.__outilsCred = { bloc: bloc };
+  let reponse;
+  try {
+    reponse = await eel.outils_credentials(outilId)();
+  } catch (e) {
+    reponse = {
+      ok: false,
+      message: "Le centre de contrôle n'a pas répondu : " + e,
+    };
+  }
+  if (!reponse || reponse.ok === false) {
+    attente.textContent =
+      (reponse && reponse.message) || "Identifiants indisponibles pour " + label + ".";
+    return;
+  }
+  bloc.innerHTML = "";
+  const titre = document.createElement("p");
+  titre.className = "outils-cred-title";
+  titre.textContent = "Identifiants de " + (reponse.label || label);
+  bloc.appendChild(titre);
+  const url = String(reponse.url || "");
+  if (url) {
+    const ligneUrl = document.createElement("p");
+    ligneUrl.className = "outils-cred-line";
+    const etiquetteUrl = document.createElement("span");
+    etiquetteUrl.className = "outils-cred-label";
+    etiquetteUrl.textContent = "Adresse : ";
+    const valeurUrl = document.createElement("code");
+    valeurUrl.className = "outils-cred-value";
+    valeurUrl.textContent = url;
+    ligneUrl.appendChild(etiquetteUrl);
+    ligneUrl.appendChild(valeurUrl);
+    bloc.appendChild(ligneUrl);
+  }
+  const login = String(reponse.identifiant || "");
+  if (login) {
+    const ligneLogin = document.createElement("p");
+    ligneLogin.className = "outils-cred-line";
+    const etiquetteLogin = document.createElement("span");
+    etiquetteLogin.className = "outils-cred-label";
+    etiquetteLogin.textContent = "Identifiant : ";
+    const valeurLogin = document.createElement("code");
+    valeurLogin.className = "outils-cred-value outils-cred-login";
+    valeurLogin.textContent = login;
+    ligneLogin.appendChild(etiquetteLogin);
+    ligneLogin.appendChild(valeurLogin);
+    bloc.appendChild(ligneLogin);
+    const actionsLogin = document.createElement("div");
+    actionsLogin.className = "outils-cred-actions";
+    actionsLogin.appendChild(
+      outilsBouton("Copier l'identifiant", "btn-outline-secondary ssh-btn", async () => {
+        const ok = await outilsCopierTexte(login);
+        outilsMessage(
+          ok
+            ? "Identifiant de " + label + " copié."
+            : "Copie impossible : sélectionne l'identifiant, puis fais Ctrl+C.",
+          !ok
+        );
+      })
+    );
+    bloc.appendChild(actionsLogin);
+  }
+  const motDePasse = String(reponse.mot_de_passe || "");
+  if (motDePasse) {
+    const zoneMdp = document.createElement("div");
+    zoneMdp.className = "outils-cred-password-zone";
+    const ligneMdp = document.createElement("p");
+    ligneMdp.className = "outils-cred-line";
+    ligneMdp.textContent = "Mot de passe : masqué";
+    zoneMdp.appendChild(ligneMdp);
+    const champ = document.createElement("textarea");
+    champ.className = "outils-cred-password d-none";
+    champ.readOnly = true;
+    champ.rows = 1;
+    champ.spellcheck = false;
+    zoneMdp.appendChild(champ);
+    const actionsMdp = document.createElement("div");
+    actionsMdp.className = "outils-cred-actions";
+    const boutonAfficher = outilsBouton(
+      "Afficher le mot de passe",
+      "btn-outline-primary ssh-btn",
+      () => {
+        if (champ.classList.contains("d-none")) {
+          champ.value = motDePasse;
+          champ.classList.remove("d-none");
+          ligneMdp.textContent = "Mot de passe : visible";
+          boutonAfficher.textContent = "Masquer le mot de passe";
+        } else {
+          champ.value = "";
+          champ.classList.add("d-none");
+          ligneMdp.textContent = "Mot de passe : masqué";
+          boutonAfficher.textContent = "Afficher le mot de passe";
+        }
+      }
+    );
+    const boutonCopier = outilsBouton(
+      "Copier le mot de passe",
+      "btn-outline-secondary ssh-btn",
+      async () => {
+        const ok = await outilsCopierTexte(motDePasse);
+        outilsMessage(
+          ok
+            ? "Mot de passe de " + label + " copié."
+            : "Copie impossible : affiche le mot de passe, puis fais Ctrl+C.",
+          !ok
+        );
+      }
+    );
+    actionsMdp.appendChild(boutonAfficher);
+    actionsMdp.appendChild(boutonCopier);
+    zoneMdp.appendChild(actionsMdp);
+    bloc.appendChild(zoneMdp);
+  }
+  const date = outilsDateCourte(reponse.cree_le);
+  if (date) {
+    const ligneDate = document.createElement("p");
+    ligneDate.className = "outils-cred-date";
+    ligneDate.textContent = "Compte créé le " + date + ".";
+    bloc.appendChild(ligneDate);
+  }
+  const note = String(reponse.note || "").trim();
+  if (note) {
+    const ligneNote = document.createElement("p");
+    ligneNote.className = "outils-cred-note";
+    ligneNote.textContent = note;
+    bloc.appendChild(ligneNote);
+  }
+}
+
 async function outilsOuvrir(outilId) {
   try {
     const reponse = await eel.outils_open_url(outilId)();
@@ -8977,8 +9160,9 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
     "Réinitialiser le mot de passe " + label,
     "Un nouveau mot de passe sera créé pour le compte administrateur de " +
       label +
-      ".\n\nIl sera écrit dans un fichier sur le serveur, lisible seulement " +
-      "par toi (droits 600). Le mot de passe ne s'affichera jamais à l'écran." +
+      ".\n\nIl sera enregistré sur le serveur (droits 600) et dans les " +
+      "identifiants des outils. Utilise ensuite le bouton « Identifiants » " +
+      "pour l'afficher ou le copier. Il n'est jamais écrit dans le journal." +
       "\n\nContinuer ?"
   );
   if (!ok) return;
@@ -8994,13 +9178,26 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
       );
     } else {
       const fichier = reponse.file ? " dans " + reponse.file : "";
-      outilsMessage(
-        "✅ Nouveau mot de passe de " +
+      const base =
+        reponse.message ||
+        "Nouveau mot de passe de " +
           label +
           " enregistré" +
           fichier +
-          " (droits 600). Ouvre ce fichier sur le serveur pour le lire ; il n'est jamais affiché ici.",
-        false
+          " (droits 600).";
+      const registreKo = reponse.comptes_updated === false;
+      const detailFichier =
+        reponse.file && !base.includes(reponse.file)
+          ? " Fichier : " + reponse.file + "."
+          : "";
+      outilsMessage(
+        (registreKo ? "⚠️ " : "✅ ") +
+          base +
+          detailFichier +
+          (registreKo
+            ? " Le fichier des identifiants des outils n'a pas pu être mis à jour : signale-le avant de te fier au bouton Identifiants."
+            : ""),
+        registreKo
       );
     }
   } catch (e) {

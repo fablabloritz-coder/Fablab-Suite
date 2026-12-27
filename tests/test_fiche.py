@@ -216,6 +216,14 @@ class FicheFichierTest(unittest.TestCase):
             },
         )
         self.assertIn("hors liste", fiche.valider_outils([reset_hors_liste]))
+        comptes_valides = dict(
+            modele,
+            comptes={"fichier": "/home/steven/dozzle/identifiants.txt"},
+        )
+        self.assertEqual(fiche.valider_outils([comptes_valides]), "")
+        comptes_invalides = dict(modele, comptes={"fichier": "identifiants.txt"})
+        self.assertIn("fichier de comptes", fiche.valider_outils([comptes_invalides]))
+        self.assertIn("comptes invalides", fiche.valider_outils([dict(modele, comptes="x")]))
         backup_windows = dict(
             modele,
             backup={

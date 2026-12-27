@@ -764,7 +764,7 @@ SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 # Marqueur de version de fabsuite_demarrage.py (voir le module).
 DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
 FICHE_API_MARKER = "FICHE_API_VERSION = 2"
-OUTILS_API_MARKER = "OUTILS_API_VERSION = 1"
+OUTILS_API_MARKER = "OUTILS_API_VERSION = 2"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -1584,6 +1584,10 @@ class FabSuiteBackend:
         @eel.expose
         def outils_reset_password(outil_id):
             return self.outils_reset_password(outil_id)
+
+        @eel.expose
+        def outils_credentials(outil_id):
+            return self.outils_credentials(outil_id)
 
         @eel.expose
         def outils_open_url(outil_id):
@@ -15456,11 +15460,15 @@ exit 0
         fiche_path = self._health_fichier(
             remote_dir, modes.FICHIER_FICHE_INSTALLATION
         )
+        comptes_path = (
+            f"{str(remote_dir).rstrip('/')}/{modes.FICHIER_COMPTES_OUTILS}"
+        )
         return {
             "fiche": fiche,
             "remote_dir": remote_dir,
             "module": module,
             "fiche_path": fiche_path,
+            "comptes_path": comptes_path,
             "note": note,
         }, ""
 
@@ -15489,7 +15497,8 @@ exit 0
                 return self._reponse_outils_inconnu(erreur)
             commande = (
                 f"python3 {shlex.quote(prep['module'])} status "
-                f"--fiche {shlex.quote(prep['fiche_path'])}"
+                f"--fiche {shlex.quote(prep['fiche_path'])} "
+                f"--comptes {shlex.quote(prep['comptes_path'])}"
             )
             _code, sortie = self._exec_remote_capture(
                 commande, timeout_sec=60, log_output=False
@@ -15562,6 +15571,8 @@ exit 0
                 f"--fiche {shlex.quote(prep['fiche_path'])} "
                 f"--outil {shlex.quote(identifiant)}"
             )
+            if action == "reset-password":
+                commande += f" --comptes {shlex.quote(prep['comptes_path'])}"
             _code, sortie = self._exec_remote_capture(
                 commande, timeout_sec=timeout_sec, log_output=False
             )
@@ -15597,6 +15608,66 @@ exit 0
 
     def outils_reset_password(self, outil_id):
         return self._outils_action(outil_id, "reset-password", timeout_sec=180)
+
+    def outils_credentials(self, outil_id):
+        """Compte et mot de passe d'un outil, lus a la demande (jamais journalises)."""
+        identifiant = str(outil_id or "").strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", identifiant):
+            return {"ok": False, "message": "Outil inconnu."}
+        if self._is_local_mode():
+            return {
+                "ok": False,
+                "message": "Les outils de diagnostic se lisent en mode Serveur SSH.",
+            }
+        try:
+            self._require_connection()
+            prep, erreur = self._outils_preparer_fiche()
+            if prep is None:
+                return {"ok": False, "message": erreur}
+            outils_fiche = prep["fiche"].get("outils")
+            outil = next(
+                (
+                    element
+                    for element in (outils_fiche if isinstance(outils_fiche, list) else [])
+                    if isinstance(element, dict)
+                    and str(element.get("id") or "") == identifiant
+                ),
+                None,
+            )
+            if outil is None:
+                return {"ok": False, "message": "Outil absent de la fiche d'état."}
+            commande = (
+                f"python3 {shlex.quote(prep['module'])} credentials "
+                f"--comptes {shlex.quote(prep['comptes_path'])} "
+                f"--outil {shlex.quote(identifiant)}"
+            )
+            _code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=30, log_output=False
+            )
+            rapport = self._parse_outils_rapport(sortie)
+            if not isinstance(rapport, dict):
+                return {"ok": False, "message": "L'outil n'a pas répondu."}
+            if not rapport.get("ok"):
+                return rapport
+            url = self._outils_url_publique(
+                outil.get("local_url")
+            ) or str(outil.get("local_url") or "")
+            return {
+                "ok": True,
+                "outil": identifiant,
+                "label": outil.get("label") or identifiant,
+                "url": url,
+                "identifiant": rapport.get("identifiant") or "",
+                "mot_de_passe": rapport.get("mot_de_passe") or "",
+                "cree_le": rapport.get("cree_le") or "",
+                "note": rapport.get("note") or "",
+            }
+        except NonConnecte as exc:
+            return {"ok": False, "message": str(exc)}
+        except ConnexionSSHPerdue as exc:
+            return {"ok": False, "message": f"Connexion perdue : {exc.detail}"}
+        except Exception as exc:
+            return {"ok": False, "message": f"Lecture des identifiants impossible : {exc}"}
 
     def _outils_outil_fiche(self, outil_id):
         identifiant = str(outil_id or "").strip().lower()
