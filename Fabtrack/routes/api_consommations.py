@@ -1276,9 +1276,6 @@ def api_create_consommation():
         if erreur_date:
             return jsonify({'success': False, 'error': erreur_date}), 400
         payload['date_saisie'] = date_valide
-        validation_saisie = _valider_saisie_consommation(db, payload)
-        if validation_saisie:
-            return jsonify({'success': False, 'error': validation_saisie}), 400
         principal, erreur_principal = _resoudre_principal(db, payload)
         if erreur_principal:
             return jsonify({'success': False, 'error': erreur_principal}), 400
@@ -1287,6 +1284,9 @@ def api_create_consommation():
             return jsonify({'success': False, 'error': erreur_extras}), 400
         payload['preparateur_id'] = principal.get('preparateur_id')
         payload['preparateur_fiche_id'] = principal.get('fiche_id') or ''
+        validation_saisie = _valider_saisie_consommation(db, payload)
+        if validation_saisie:
+            return jsonify({'success': False, 'error': validation_saisie}), 400
         payload['materiau_id'] = _resolve_effective_material_id(db, payload)
         payload = _apply_occurrence_multiplier(db, payload)
 
