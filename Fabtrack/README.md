@@ -720,6 +720,14 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.0 — 2026-12-27
+
+#### Erreurs des applications envoyées à GlitchTip
+
+- Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application.
+
+---
+
 ### v2.33.0 — 2026-12-20
 
 #### Déconnexion Keycloak : retour automatique dans l'application

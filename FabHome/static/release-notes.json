@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.57.0",
+      "date": "2026-12-27",
+      "title": "Erreurs des applications envoyées à GlitchTip",
+      "notes": [
+        "Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.57.0"
+    },
+    {
       "version": "1.56.2",
       "date": "2026-12-23",
       "title": "Compte admin partagé : même contrôle partout, sans bandeau à rattacher",

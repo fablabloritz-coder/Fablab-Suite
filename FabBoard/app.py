@@ -12,6 +12,7 @@ from fabsuite_core.auth import init_admin_auth
 from admin_guard import ROLE_ADMIN, is_admin_session, is_public_endpoint
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
+from fabsuite_core.observabilite import init_glitchtip
 from sync_worker import start_sync_worker, stop_sync_worker
 import os
 import gzip
@@ -27,6 +28,7 @@ import atexit
 
 app = Flask(__name__)
 mimetypes.add_type('application/manifest+json', '.webmanifest')
+init_glitchtip(app, 'fabboard')
 
 
 @app.route('/static/manifest.json')

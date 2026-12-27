@@ -13,6 +13,7 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
+from fabsuite_core.observabilite import init_glitchtip
 from routes import register_blueprints
 from routes.oidc import init_oidc_sso
 import models
@@ -23,6 +24,7 @@ import models
 
 app = Flask(__name__)
 mimetypes.add_type('application/manifest+json', '.webmanifest')
+init_glitchtip(app, 'fabhome')
 app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600

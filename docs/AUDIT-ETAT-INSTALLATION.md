@@ -274,3 +274,115 @@ Une fiche sans section `outils` reste valide (compatibilité).
   DOWN/UP manuel sur « Espace disque », qui laisse deux messages de test dans
   le topic ; la carte a été contrôlée par capture Playwright et statut backend
   réel, pas ouverte dans la fenêtre GUI.
+
+## GlitchTip : erreurs des cinq apps
+
+Les cinq applications envoient leurs erreurs non gérées à GlitchTip, projet par
+projet dans l'organisation `Admin` : `fabhome`, `fabtrack`, `pretgo`, `fabboard`,
+`fabinventory` (plateforme Python). Chaque application possède sa clé d'envoi
+(DSN).
+
+### Où est la DSN
+
+- Source serveur : `/home/steven/glitchtip/dsn.json` (droits 600), objet JSON
+  `{"fabhome": "http://...", ...}`.
+- Fichier lu par le lanceur : `/home/steven/fabsuite-installer/fabsuite-ubuntu.env`
+  (droits 600), variables `GLITCHTIP_DSN_FABHOME`, `GLITCHTIP_DSN_FABTRACK`,
+  `GLITCHTIP_DSN_PRETGO`, `GLITCHTIP_DSN_FABBOARD`,
+  `GLITCHTIP_DSN_FABINVENTORY`. Les fichiers Compose des cinq applications et le
+  Compose racine transmettent uniquement la variable de l'application à son
+  conteneur (`GLITCHTIP_DSN_FABHOME` pour le service `fabhome`, etc.). Aucune
+  DSN n'est écrite dans le code.
+- Sans variable, ou avec une valeur vide ou invalide, l'application démarre et
+  fonctionne normalement : aucun envoi, aucune erreur et aucun bruit dans ses
+  journaux.
+
+### Changer une DSN
+
+1. Dans GlitchTip (`http://192.168.1.65:5800`), organisation `Admin`, ouvrir le
+   projet de l'application et copier sa DSN (format
+   `http://<cle>@192.168.1.65:5800/<id_projet>`).
+2. Reporter la valeur dans `/home/steven/glitchtip/dsn.json` (600) et dans la
+   ligne `GLITCHTIP_DSN_<APP>=...` de
+   `/home/steven/fabsuite-installer/fabsuite-ubuntu.env` (600), après sauvegarde
+   de ce fichier. Ne jamais coller une DSN dans un ticket, un journal ou le
+   dépôt.
+3. Recréer uniquement l'application concernée (pas de reconstruction d'image si
+   seul le secret change) :
+
+   ```bash
+   cd /home/steven/fablab-suite/FabHome   # ou Fabtrack, PretGo, FabBoard, FabInventory
+   docker compose --env-file /home/steven/fabsuite-installer/fabsuite-ubuntu.env \
+     up -d --no-deps fabhome
+   ```
+
+   Remplacer `FabHome` et `fabhome` par l'application ciblée (service
+   `fabinventory` pour `FabInventory`). Vérifier ensuite que le conteneur est
+   sain et que l'URL de l'application répond. Ne redémarrer ni Keycloak ni les
+   outils de diagnostic.
+
+### Lire une erreur
+
+- Interface : ouvrir `http://192.168.1.65:5800`, organisation `Admin`, projet de
+  l'application (`fabhome`, `fabtrack`, etc.). La liste montre le type d'erreur,
+  le nombre d'événements et la dernière date ; le détail affiche la pile
+  d'appels (fichier, fonction, ligne), la méthode et le chemin de la requête,
+  ainsi que l'horodatage.
+- Ce qui est envoyé : le type et le message filtré de l'exception, la pile
+  d'appels, la méthode et le chemin de la requête (sans paramètres) et le nom de
+  l'application. Ne sont jamais envoyés : corps et contenus de formulaires,
+  paramètres de requête, en-têtes, cookies, jetons, mots de passe, variables
+  locales, ni adresse IP. Les clés sensibles (`password`, `token`, `cookie`,
+  `session`, `authorization`, `api_key`, `eleve`, `nom`, `prenom`,
+  `formulaire`, etc.) sont remplacées par `[filtré]` ; les adresses de courriel,
+  les affectations sensibles, les contenus entre guillemets et la fin du message après un mot-clé d'identité (élève, étudiant, nom, prénom, etc.) sont
+  aussi filtrés.
+- Fonctionnement : le module partagé `fabsuite_core/observabilite.py` écoute le
+  signal Flask `got_request_exception` sans modifier les gestionnaires d'erreurs
+  existants, puis envoie l'événement par HTTP direct à l'API store de GlitchTip
+  avec la bibliothèque standard. Un thread daemon consomme une file bornée
+  (32 événements), avec un délai de 2,5 s, une seule tentative et sans suivre de
+  redirection. Si GlitchTip est lent ou arrêté, la requête de l'application
+  n'attend pas ; les événements en excès sont abandonnés. Aucune boucle et
+  aucune erreur ne remontent dans l'application.
+- Tests : `tests/test_glitchtip.py` (DSN absente, DSN invalide, filtrage des
+  champs sensibles, envoi HTTP direct, panne ou ralentissement sans blocage ni
+  boucle) et parité des cinq copies de `fabsuite_core` par
+  `tests/contract_fabsuite.py`.
+
+### Validation sur servlefchr (27 décembre 2026)
+
+- Cinq projets créés dans l'organisation `Admin` : `fabhome` (id 1), `fabtrack`
+  (id 2), `pretgo` (id 3), `fabboard` (id 4), `fabinventory` (id 5), chacun avec
+  une clé active. Les DSN sont dans `/home/steven/glitchtip/dsn.json` (600) et
+  dans `fabsuite-ubuntu.env` (600, sauvegarde
+  `fabsuite-ubuntu.env.bak-20261227-glitchtip-dsn`). Aucune DSN n'est affichée
+  dans la documentation ni dans les journaux.
+- Redémarrages successifs, une seule fois par application : `fabhome` (01:46:56),
+  `fabtrack` (01:47:28), `pretgo` (01:48:00), `fabboard` (01:48:31),
+  `fabinventory` (01:49:01), heure de Paris. Chaque conteneur recréé est
+  `running/healthy`, l'URL locale répond `HTTP 200`, le manifeste expose la
+  nouvelle version (`1.57.0`, `2.34.0`, `1.41.0`, `3.44.0`, `2.26.0`) et la
+  variable DSN du conteneur est présente et valide (clé non affichée). Les
+  journaux des cinq applications ne montrent aucune erreur au démarrage.
+  Keycloak, son conteneur de base, l'agent d'administration et les outils de
+  diagnostic (Dozzle, Beszel, Diun, Healthchecks, GlitchTip) n'ont pas été
+  redémarrés.
+- **Erreur réelle reçue dans GlitchTip** : une exception `RuntimeError`
+  contrôlée a été levée dans FabHome le 27/12/2026 à 01:50:57 heure de Paris
+  (route de vérification créée uniquement dans un processus de test en mémoire,
+  aucun ajout au code déployé). L'événement a été reçu dans le projet `fabhome`,
+  problème `short_id 1`, `event_id 86e58452-6074-4cbd-aa72-ffbdc5187dc7` :
+  - `timestamp` de l'événement : `2026-12-27T00:50:57.010252+00:00` ;
+  - reçu par GlitchTip : `2026-12-27T00:50:57.033000+00:00` ;
+  - `first_event` du projet : `2026-12-27T00:51:00.334750+00:00` ;
+  - message filtré : `Verification technique GlitchTip fabhome 2026-12-27
+    password=[filtré] eleve=[filtré]` ;
+  - requête enregistrée : `GET http://localhost/__verification_glitchtip_fabhome`
+    (sans paramètres) ; aucun cookie, en-tête, contenu de formulaire, jeton ou
+    valeur de test (`form-secret`, `NePasTransmettre`, `query-secret`,
+    `cookie-secret`, `bearer-secret`) ne figure dans l'événement.
+- Non vérifié sur le serveur : l'envoi réel d'une erreur non gérée depuis les
+  quatre autres applications (le même module partagé et le même contrôle de DSN
+  valide y sont déployés ; les tests unitaires couvrent le cas commun). Aucune
+  capture d'interface n'est nécessaire, aucune interface n'a changé.

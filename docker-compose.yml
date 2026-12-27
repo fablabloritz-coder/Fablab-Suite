@@ -117,6 +117,8 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${FABHOME_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABHOME_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # DSN GlitchTip propre a l'application (vide : aucun envoi d'erreurs).
+      GLITCHTIP_DSN_FABHOME: ${GLITCHTIP_DSN_FABHOME:-}
       # Comptes Keycloak en lecture seule (API Admin). Mode simule pour les
       # tests et le developpement sans vrai Keycloak.
       # Compte admin partage de la Suite (hors Annuaire) : nom lu ici, sinon
@@ -215,6 +217,8 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${FABTRACK_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABTRACK_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # DSN GlitchTip propre a l'application (vide : aucun envoi d'erreurs).
+      GLITCHTIP_DSN_FABTRACK: ${GLITCHTIP_DSN_FABTRACK:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5555/api/reference', timeout=5)"]
       interval: 30s
@@ -315,6 +319,8 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${PRETGO_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${PRETGO_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # DSN GlitchTip propre a l'application (vide : aucun envoi d'erreurs).
+      GLITCHTIP_DSN_PRETGO: ${GLITCHTIP_DSN_PRETGO:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5000/', timeout=5)"]
       interval: 30s
@@ -411,6 +417,8 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${FABBOARD_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABBOARD_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # DSN GlitchTip propre a l'application (vide : aucun envoi d'erreurs).
+      GLITCHTIP_DSN_FABBOARD: ${GLITCHTIP_DSN_FABBOARD:-}
     depends_on:
       - fabtrack
       - pretgo
@@ -502,6 +510,8 @@ services:
       FABSUITE_OIDC_CLIENT_SECRET: ${FABINVENTORY_OIDC_CLIENT_SECRET:-${FABSUITE_OIDC_CLIENT_SECRET:-}}
       FABSUITE_OIDC_REDIRECT_URL: ${FABINVENTORY_OIDC_REDIRECT_URL:-}
       FABSUITE_OIDC_ADMIN_GROUP: ${FABSUITE_OIDC_ADMIN_GROUP:-}
+      # DSN GlitchTip propre a l'application (vide : aucun envoi d'erreurs).
+      GLITCHTIP_DSN_FABINVENTORY: ${GLITCHTIP_DSN_FABINVENTORY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
