@@ -97,6 +97,7 @@ class GlitchtipInitTest(unittest.TestCase):
             "ftp://0123456789abcdef0123456789abcdef@192.168.1.65:5800/42",
             "http://cle-trop-courte@192.168.1.65:5800/42",
             f"http://{CLE_TEST}@192.168.1.65:5800/projet",
+            f"http://{CLE_TEST}@192.168.1.65:5800/\u0664\u0662",
             f"http://{CLE_TEST}:motdepasse@192.168.1.65:5800/42",
             f"http://{CLE_TEST}@192.168.1.65:99999/42",
             f"http://{CLE_TEST}@192.168.1.65:5800/42?token=x",
@@ -239,6 +240,24 @@ class GlitchtipEnvoiTest(unittest.TestCase):
         self.assertNotIn("form", evenement["request"])
         self.assertNotIn("headers", evenement["request"])
         self.assertNotIn("cookies", evenement["request"])
+
+    def test_filtre_nom_libre_et_espaces_sans_ralentissement(self):
+        debut = time.monotonic()
+        texte = OBS._nettoyer_texte(" " * 20000)
+        self.assertLess(time.monotonic() - debut, 0.5)
+        self.assertLessEqual(len(texte), 2001)
+
+        evenement = OBS.construire_evenement(
+            RuntimeError("Eleve Jean Dupont absent, password=secret123"), "fabhome"
+        )
+        valeur = evenement["exception"]["values"][0]["value"]
+        self.assertIn("[filtré]", valeur)
+        for interdit in ("Jean", "Dupont", "secret123"):
+            with self.subTest(interdit=interdit):
+                self.assertNotIn(interdit, valeur)
+
+        valeur_longue = OBS._nettoyer_texte('"' + "a" * 5000 + '"')
+        self.assertEqual(valeur_longue, "[filtré]")
 
     def test_filtrer_donnees_retire_les_champs_sensibles(self):
         donnees = {

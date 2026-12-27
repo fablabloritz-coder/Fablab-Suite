@@ -58,10 +58,9 @@ _AFFECTATION_SENSIBLE = re.compile(
 )
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_ENTRE_GUILLEMETS = re.compile(r"(\"[^\"\n]{1,200}\"|'[^'\n]{1,200}')")
-_IDENTITE_APRES_MOT = re.compile(
-    r"(?i)\b(élève|eleve|étudiant|etudiant|personne|utilisateur|nom|prénom|prenom)"
-    r"(\s*[:=]?\s+)([^\s,;]+)"
+_ENTRE_GUILLEMETS = re.compile(r'"[^"\n]*(?:"|$)|\'[^\'\n]*(?:\'|$)')
+_IDENTITE = re.compile(
+    r"(?i)\b(?:élève|eleve|étudiant|etudiant|personne|utilisateur|nom|prénom|prenom)\b"
 )
 
 
@@ -84,7 +83,7 @@ class DsnGlitchtip:
 def _nettoyer_texte(texte: Any, limite: int = _TAILLE_MESSAGE_MAX) -> str:
     """Retire les motifs sensibles d'un texte technique avant envoi."""
     try:
-        valeur = str(texte)
+        valeur = str(texte)[: limite * 2]
     except Exception:
         return _FILTRE
     valeur = _BEARER.sub(lambda m: f"{m.group(1)} {_FILTRE}", valeur)
@@ -93,9 +92,9 @@ def _nettoyer_texte(texte: Any, limite: int = _TAILLE_MESSAGE_MAX) -> str:
     )
     valeur = _EMAIL.sub(_FILTRE, valeur)
     valeur = _ENTRE_GUILLEMETS.sub(_FILTRE, valeur)
-    valeur = _IDENTITE_APRES_MOT.sub(
-        lambda m: f"{m.group(1)}{m.group(2)}{_FILTRE}", valeur
-    )
+    identite = _IDENTITE.search(valeur)
+    if identite is not None:
+        valeur = valeur[: identite.end()] + " " + _FILTRE
     if len(valeur) > limite:
         valeur = valeur[:limite] + "…"
     return valeur
@@ -154,7 +153,7 @@ def analyser_dsn(dsn: Any) -> DsnGlitchtip | None:
         if not segments:
             return None
         identifiant = segments[-1]
-        if not identifiant.isdigit() or identifiant == "0":
+        if not re.fullmatch(r"[0-9]+", identifiant) or identifiant == "0":
             return None
         prefixe = "/" + "/".join(segments[:-1]) if len(segments) > 1 else ""
         endpoint = f"{morceaux.scheme}://{hote}{prefixe}/api/{identifiant}/store/"

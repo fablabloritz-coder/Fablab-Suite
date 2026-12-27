@@ -335,7 +335,7 @@ projet dans l'organisation `Admin` : `fabhome`, `fabtrack`, `pretgo`, `fabboard`
   locales, ni adresse IP. Les clés sensibles (`password`, `token`, `cookie`,
   `session`, `authorization`, `api_key`, `eleve`, `nom`, `prenom`,
   `formulaire`, etc.) sont remplacées par `[filtré]` ; les adresses de courriel,
-  les affectations sensibles et les contenus entre guillemets du message sont
+  les affectations sensibles, les contenus entre guillemets et la fin du message après un mot-clé d'identité (élève, étudiant, nom, prénom, etc.) sont
   aussi filtrés.
 - Fonctionnement : le module partagé `fabsuite_core/observabilite.py` écoute le
   signal Flask `got_request_exception` sans modifier les gestionnaires d'erreurs
