@@ -4,6 +4,21 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Raccourci Bureau « Validation FabLab Suite » vers le dossier docs
+
+**Fait**
+- PC Windows : raccourci `C:\Users\natah\Desktop\Validation FabLab Suite.lnk` créé (cible `explorer.exe`, argument `E:\Fablab-suite\repo\docs`, icône Explorateur). Le raccourci existant `FabLab Suite.lnk` (lanceur stable) n'a pas été modifié.
+- `docs/VALIDATION-MAISON.md` : nouvelle étape « 0. Retrouver cette fiche » (raccourci Bureau, dossier attendu, chemin de secours).
+
+**Vérifié**
+- Lancement réel du raccourci via `Start-Process` : une fenêtre Explorateur s'ouvre sur `file:///E:/Fablab-suite/repo/docs`, dossier nommé `docs`, contient `VALIDATION-MAISON.md` (32 éléments). Fenêtre refermée après contrôle. `FabLab Suite.lnk` toujours cible du lanceur (`/main/run_fabsuite_ssh.ps1`).
+
+**Non vérifié**
+- Double-clic physique de Steven sur l'icône (lancement effectué par `Start-Process` sur le vrai `.lnk`).
+
+**Prochaine action**
+- Steven : double-cliquer sur le raccourci « Validation FabLab Suite » du Bureau pour ouvrir le dossier `docs` et le fichier `VALIDATION-MAISON.md`.
+
 ## 2026-12-27 — Comptes préconfigurés des outils d'entretien (GlitchTip, Dozzle, Beszel, Healthchecks)
 
 **Fait**
