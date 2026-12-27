@@ -17,13 +17,16 @@ action imperative.
 - Documentation : `docs/VALIDATION-MAISON.md`, `README.md`, audits des valeurs en dur et état d'installation, `docs/captures/2026-12-27-lanceur-sans-cache/README.md`.
 
 **Vérifié**
-- À compléter après CI, test réel du raccourci et nettoyage du PC (capture réelle avant/après, sauvegarde des résidus, absence de `ssh-gui`/`workspace`).
+- CI de la PR #586 verte : `Script PowerShell (pwsh)`, `unittest (racine)`, `unittest FabInventory`, `Cinq scénarios Playwright`, `Analyse python`, `Analyse javascript-typescript`, `Dependances vulnerables`, `CodeQL`. Fusionnée dans `main` (`7fa884a`).
+- PowerShell 5.1 réel (`powershell.exe`) contre serveur HTTP local : 16 scénarios OK (téléchargement systématique, temp supprimé, absence de `ssh-gui`, secours créé/remplacé, hors ligne, mauvais canal/sans canal/ancien schéma/incomplet refusés, fichier distant absent, canal bêta, raccourci sans BOM).
+- PC Windows : sauvegarde `E:\Fablab-suite\artifacts\sauvegarde-pc-lanceur-20261227` (archive `FabSuite-localappdata.zip`, 2 550 fichiers, CRC vérifié, raccourcis et icône copiés) ; nettoyage `ssh-gui`, `workspace`, ancien backup et deux vieux raccourcis. Raccourci Bureau réécrit, puis lancé en vrai : fenêtre « FabSuite Installer » avec « interface v2.70 · stable » et « Interface 2.70 utilisée · stable (téléchargée à chaque lancement). » ; `secours-hors-ligne` créé (schéma 70, version 2.70, SHA-256), temporaire supprimé à la fermeture, aucun `ssh-gui` ni `workspace` recréé. Repli réel : `secours-hors-ligne/run_fabsuite_ssh.ps1 -Offline -RefreshOnly` → « Pas de reseau : interface locale v2.70 utilisee (canal stable, non verifiee). » (code 0).
+- Captures réelles avant/après : `docs/captures/2026-12-27-lanceur-sans-cache/` (`avant-vraie-fenetre.png` avec l'ancien cache, `apres-vraie-fenetre.png` avec v2.70 téléchargée).
 
 **Non vérifié**
-- À compléter (coupure réseau totale du PC non simulée pour ne pas couper la session ; repli testé par `-Offline` et serveur injoignable).
+- Coupure réseau totale du PC non simulée pour ne pas couper la session : le repli est vérifié par `-Offline`, serveur injoignable et le script PowerShell local. Session Keycloak réelle non rejouée. Tests bash/git sous Windows locaux non concluants pour raison d'environnement (validés en CI Linux).
 
 **Prochaine action**
-- Fusionner la PR, nettoyer le PC de Steven après sauvegarde, puis rouvrir le raccourci du Bureau et vérifier l'en-tête v2.70.
+- Relancer le raccourci du Bureau et vérifier l'en-tête « interface v2.70 · stable » ; en cas de coupure Internet, vérifier le message « Pas de réseau : interface locale … utilisée (non vérifiée) » puis relancer une fois le réseau revenu. Aucun conteneur `servlefchr` redémarré.
 
 ## 2026-12-27 — Lanceur stable : canal actif, sonde FabInventory, icône et SSO FabInventory (interface v2.69)
 
