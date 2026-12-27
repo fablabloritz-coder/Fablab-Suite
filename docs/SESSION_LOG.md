@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Réinitialisation du mot de passe des quatre outils d'entretien (API 3)
+
+**Fait**
+- `fabsuite_fiche.py` (API 3) : bloc `reinitialisation` étendu à trois types génériques — `django` (avec `workdir`), `bcrypt_yaml` (`users_file`, `login_path`) et `pocketbase` — avec validation des chemins, comptes et URL locale.
+- `fabsuite_outils.py` (API 3) : `reinitialiser_mot_de_passe` applique réellement le changement dans l'outil, d'abord en écrivant le fichier d'identifiants et le registre `~/fabsuite-installer/outils-entretien.json` (600, atomique), puis dans l'outil ; restauration locale à l'identique si l'outil refuse. `django` : `set_password` + `check_password` par `manage.py shell` dans le conteneur. `bcrypt_yaml` (Dozzle) : réécriture du hash bcrypt dans `users.yml`, vérification HTTP formulaire, rechargement à chaud puis redémarrage du seul conteneur si nécessaire, ancien fichier restauré en cas d'échec. `pocketbase` (Beszel) : mise à jour API des collections `users` et `_superusers`, vérification des deux reconnexions, retour arrière en cas d'échec. Le fichier d'identifiants conserve les autres lignes (ntfy de Healthchecks, labels, URL). Statut : `can_reset_password`, `reset_password_reason`, aucun mot de passe. Aucun nom d'outil en dur dans ce module.
+- `fabsuite_ssh_gui.py` : marqueurs `FICHE_API_MARKER` et `OUTILS_API_MARKER` en version 3.
+- GUI (`web/js/app.js`, `web/css/app.css`) : bouton « Réinitialiser le mot de passe <outil> » pour les quatre outils avec compte ; bouton désactivé avec raison visible et en infobulle si la méthode manque ; confirmation ; après succès, bloc « Nouveau mot de passe de <outil> » affiché une seule fois avec identifiant, mot de passe, « Copier le mot de passe » et « Fermer » (champ vidé) ; le mot de passe n'apparaît jamais dans le statut. Libellés homogènes entre les quatre outils.
+- `servlefchr` : sauvegarde `outils.json` et `fabsuite-install-state.json` (`.bak-20261227-155541-reset`, 600), ajout de `reinitialisation` pour Dozzle, Beszel et Healthchecks et `workdir` pour GlitchTip (`/code`) et Healthchecks (`/opt/healthchecks`), régénération de la fiche en API 3, copie des modules API 3.
+- Tests : `tests/test_outils.py` (`ReinitialisationOutilsTest` : Django/Healthchecks avec conservation ntfy, bcrypt_yaml succès/rechargement/redémarrage/échec/autre compte, PocketBase succès/4 échecs, rollback local, statut avec raison ; `CarteOutilsFrontTest` : boutons, désactivation, mot de passe affiché une fois, copie, fermeture, aucune fuite dans le statut), `tests/test_fiche.py` (validation des trois types et rejets), `tests/test_gui_entretien.py` (les quatre outils transmettent `--comptes` et `log_output=False`), `tests/js/outils_check.js`.
+- Captures Playwright : `tools/gui_capture/capture_reset_mots_de_passe_outils.py` vers `docs/captures/2026-12-27-reset-mots-de-passe-outils/` (avant, après, bouton désactivé avec raison, confirmation, nouveau mot de passe). Documentation : `docs/AUDIT-ETAT-INSTALLATION.md`, `docs/REFONTE_GUI_SSO.md`, `docs/VALIDATION-MAISON.md`, README des captures.
+
+**Vérifié**
+- `python -m unittest tests.test_outils tests.test_fiche tests.test_gui_entretien` : 78 OK ; `python -m ruff check .` OK ; `node --check web/js/app.js` OK.
+- Essai réel sur `servlefchr`, une réinitialisation par outil : GlitchTip, Dozzle, Beszel, Healthchecks — ancien mot de passe refusé et nouveau accepté (GlitchTip : connexion HTTP allauth avec CSRF 200 authentifié ; Dozzle : `POST /api/token` formulaire 200 avec cookie ; Beszel : `users` et `_superusers` 200 ; Healthchecks : `POST /accounts/login/` puis redirection `/projects/`). Fichier d'identifiants = registre = bouton `credentials` pour les quatre, modes 600 (dont `users.yml`). Statut : 4 outils `has_credentials` et `can_reset_password` vrais, Diun faux avec raison, aucun `mot_de_passe`. **Aucun conteneur redémarré** (Dozzle a rechargé le hash à chaud), conteneurs du lycée inchangés, aucune donnée du lycée touchée.
+- Captures relues : bouton présent seulement pour GlitchTip avant, les quatre après ; bouton Dozzle grisé avec raison ; modale de confirmation ; bloc nouveau mot de passe affiché une fois et absent du statut ; fermeture OK.
+
+**Non vérifié**
+- Fenêtre du lanceur ouverte et clic réel sur « Réinitialiser le mot de passe » dans l'interface Windows : le backend, les modules serveur, les tests et les captures Playwright avec données simulées sont validés ; le clic depuis la fenêtre réelle reste à faire par Steven. Le redémarrage de Dozzle n'a pas été nécessaire lors de l'essai (le rechargement à chaud a suffi) ; le chemin avec redémarrage automatique est couvert par les tests unitaires.
+
+**Prochaine action**
+- Steven : ouvrir le lanceur, aller dans Entretien > Outils, cliquer sur « Réinitialiser le mot de passe <outil> » pour un outil, confirmer, copier le nouveau mot de passe affiché une fois, puis vérifier la connexion à la page de l'outil avec ce nouveau mot de passe ; le retrouver ensuite avec « Identifiants ».
+
 ## 2026-12-27 — Raccourci Bureau « Validation FabLab Suite » vers le dossier docs
 
 **Fait**

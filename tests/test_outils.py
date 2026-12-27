@@ -522,7 +522,10 @@ class ActionsOutilsTest(unittest.TestCase):
         self.assertIn(mot_de_passe, vus["input"])
         self.assertTrue(all(mot_de_passe not in argument for argument in vus["commande"]))
         self.assertIn("glitchtip-web", vus["commande"])
+        self.assertIn("-w", vus["commande"])
+        self.assertIn("/code", vus["commande"])
         self.assertIn(json.dumps("admin@example.org"), vus["input"])
+        self.assertIn("check_password(mdp)", vus["input"])
         self.assertEqual(mode_fichier, 0o600)
 
     def test_reinitialisation_refusee_hors_fiche_et_sans_fichier(self):
@@ -557,6 +560,673 @@ class ActionsOutilsTest(unittest.TestCase):
             self.assertFalse(absent["ok"])
             self.assertEqual(appels, [])
             self.assertFalse(cible.exists())
+
+
+class ReinitialisationOutilsTest(unittest.TestCase):
+    HASH_ANCIEN = "$2a$11$" + "a" * 53
+    HASH_NOUVEAU = "$2a$11$" + "b" * 53
+
+    def _registre_avec(
+        self,
+        dossier,
+        outil_id,
+        identifiant,
+        mot_de_passe,
+        url,
+        note="",
+    ):
+        registre = Path(dossier) / "outils-entretien.json"
+        outils.ecrire_comptes(
+            str(registre),
+            {
+                "outils": {
+                    outil_id: {
+                        "url": url,
+                        "identifiant": identifiant,
+                        "mot_de_passe": mot_de_passe,
+                        "cree_le": "2026-12-27T12:00:00+00:00",
+                        "note": note,
+                    }
+                }
+            },
+        )
+        return registre
+
+    @staticmethod
+    def _mode(chemin):
+        return stat.S_IMODE(os.stat(chemin).st_mode) if os.name != "nt" else 0o600
+
+    def test_django_healthchecks_conserve_les_autres_lignes_et_son_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants-admin.txt"
+            cible.write_text(
+                "Healthchecks - http://192.168.1.65:5803\n"
+                "Compte : s.lefrancois54@gmail.com\n"
+                "Mot de passe  : ancien-mdp-healthchecks\n"
+                "Notifications ntfy (sans compte) : https://ntfy.sh/exemple\n",
+                encoding="utf-8",
+            )
+            registre = self._registre_avec(
+                tmp,
+                "healthchecks",
+                "s.lefrancois54@gmail.com",
+                "ancien-mdp-healthchecks",
+                "http://192.168.1.65:5803",
+                note="Compte admin",
+            )
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "healthchecks",
+                        "Healthchecks",
+                        ["healthchecks"],
+                        5803,
+                        health_url="http://127.0.0.1:5803/health",
+                        log_container="healthchecks",
+                        reinitialisation={
+                            "kind": "django",
+                            "container": "healthchecks",
+                            "account": "s.lefrancois54@gmail.com",
+                            "file": str(cible),
+                            "workdir": "/opt/healthchecks",
+                        },
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+            vus = {}
+
+            def faux_run(commande, **kwargs):
+                vus["commande"] = list(commande)
+                vus["input"] = kwargs.get("input") or ""
+
+                class Resultat:
+                    returncode = 0
+                    stdout = "RESET_OK\n"
+                    stderr = ""
+
+                return Resultat()
+
+            with mock.patch.object(outils.subprocess, "run", faux_run):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "healthchecks", str(registre)
+                )
+            contenu = cible.read_text(encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(registre))
+            mode = self._mode(cible)
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertNotIn("ancien-mdp-healthchecks", contenu)
+        self.assertIn(
+            "Notifications ntfy (sans compte) : https://ntfy.sh/exemple", contenu
+        )
+        self.assertIn("Compte : s.lefrancois54@gmail.com", contenu)
+        self.assertIn("Mot de passe  : ", contenu)
+        mdp = contenu.split("Mot de passe  : ", 1)[1].splitlines()[0]
+        self.assertGreaterEqual(len(mdp), 20)
+        self.assertNotIn(mdp, json.dumps(rapport, ensure_ascii=False))
+        self.assertTrue(all(mdp not in argument for argument in vus["commande"]))
+        self.assertIn(mdp, vus["input"])
+        self.assertIn("check_password(mdp)", vus["input"])
+        self.assertIn("-w", vus["commande"])
+        self.assertIn("/opt/healthchecks", vus["commande"])
+        self.assertEqual(vus["commande"][vus["commande"].index("python") + 1], "manage.py")
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["healthchecks"]["mot_de_passe"], mdp)
+        self.assertEqual(
+            lu["outils"]["healthchecks"]["url"], "http://192.168.1.65:5803"
+        )
+        self.assertEqual(
+            lu["outils"]["healthchecks"]["cree_le"],
+            "2026-12-27T12:00:00+00:00",
+        )
+        self.assertEqual(lu["outils"]["healthchecks"]["note"], "Compte admin")
+        self.assertEqual(mode, 0o600)
+
+    def test_echec_outil_restaure_fichier_et_registre(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants-admin.txt"
+            ancien_contenu = (
+                "Healthchecks - http://192.168.1.65:5803\n"
+                "Compte : s.lefrancois54@gmail.com\n"
+                "Mot de passe  : ancien-mdp-healthchecks\n"
+            )
+            cible.write_text(ancien_contenu, encoding="utf-8")
+            registre = self._registre_avec(
+                tmp,
+                "healthchecks",
+                "s.lefrancois54@gmail.com",
+                "ancien-mdp-healthchecks",
+                "http://192.168.1.65:5803",
+            )
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "healthchecks",
+                        "Healthchecks",
+                        ["healthchecks"],
+                        5803,
+                        health_url="http://127.0.0.1:5803/health",
+                        reinitialisation={
+                            "kind": "django",
+                            "container": "healthchecks",
+                            "account": "s.lefrancois54@gmail.com",
+                            "file": str(cible),
+                            "workdir": "/opt/healthchecks",
+                        },
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+
+            class Echec:
+                returncode = 1
+                stdout = ""
+                stderr = ""
+
+            with mock.patch.object(outils.subprocess, "run", return_value=Echec()):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "healthchecks", str(registre)
+                )
+            contenu_apres = cible.read_text(encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(registre))
+        self.assertFalse(rapport["ok"])
+        self.assertTrue(rapport["action"])
+        self.assertEqual(contenu_apres, ancien_contenu)
+        self.assertEqual(erreur, "")
+        self.assertEqual(
+            lu["outils"]["healthchecks"]["mot_de_passe"],
+            "ancien-mdp-healthchecks",
+        )
+
+    def _fiche_bcrypt(self, tmp, cible, users_file, compte="dozzle_efae43"):
+        une_fiche = _fiche(
+            outils=[
+                _outil(
+                    "dozzle",
+                    "Dozzle",
+                    ["dozzle"],
+                    5801,
+                    health_url="http://127.0.0.1:5801/healthcheck",
+                    reinitialisation={
+                        "kind": "bcrypt_yaml",
+                        "container": "dozzle",
+                        "account": compte,
+                        "file": str(cible),
+                        "users_file": str(users_file),
+                        "login_path": "/api/token",
+                    },
+                )
+            ]
+        )
+        return _ecrire(une_fiche, tmp)
+
+    @staticmethod
+    def _yaml_comptes(hash_mdp):
+        return (
+            "users:\n"
+            "    dozzle_efae43:\n"
+            '        email: ""\n'
+            "        name: Steven\n"
+            f'        password: "{hash_mdp}"\n'
+            '        github: ""\n'
+            '        filter: ""\n'
+            "        roles: none\n"
+        )
+
+    def test_bcrypt_yaml_change_le_hash_sans_redemarrer_si_la_connexion_marche(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            users = Path(tmp) / "users.yml"
+            users.write_text(self._yaml_comptes(self.HASH_ANCIEN), encoding="utf-8")
+            cible = Path(tmp) / "identifiants.txt"
+            cible.write_text(
+                "Dozzle - http://192.168.1.65:5801\n"
+                "Utilisateur : dozzle_efae43\n"
+                "Mot de passe  : ancien-mdp-dozzle\n",
+                encoding="utf-8",
+            )
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "ancien-mdp-dozzle",
+                "http://192.168.1.65:5801",
+            )
+            chemin = self._fiche_bcrypt(tmp, cible, users)
+            verifications = []
+            docker_appels = []
+
+            def faux_verif(url, compte, mdp):
+                verifications.append((url, compte, mdp))
+                return True
+
+            def faux_docker(moteur, arguments, **kwargs):
+                docker_appels.append(list(arguments))
+
+                class Resultat:
+                    returncode = 0
+                    stdout = ""
+                    stderr = ""
+
+                return Resultat()
+
+            with mock.patch.object(
+                outils, "_hash_bcrypt", return_value=self.HASH_NOUVEAU
+            ), mock.patch.object(
+                outils, "_verifier_connexion_formulaire", faux_verif
+            ), mock.patch.object(outils, "_commande_docker", faux_docker):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "dozzle", str(registre)
+                )
+            users_apres = users.read_text(encoding="utf-8")
+            cible_apres = cible.read_text(encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(registre))
+            mode_users = self._mode(users)
+            mode_cible = self._mode(cible)
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertEqual(docker_appels, [])
+        self.assertEqual(rapport["restarted"], [])
+        self.assertNotIn("redémarré", rapport["message"])
+        self.assertIn(self.HASH_NOUVEAU, users_apres)
+        self.assertNotIn(self.HASH_ANCIEN, users_apres)
+        self.assertIn("name: Steven", users_apres)
+        self.assertIn("roles: none", users_apres)
+        self.assertIn("Utilisateur : dozzle_efae43", cible_apres)
+        self.assertIn("Mot de passe  : ", cible_apres)
+        mdp = cible_apres.split("Mot de passe  : ", 1)[1].splitlines()[0]
+        self.assertNotIn(mdp, json.dumps(rapport, ensure_ascii=False))
+        self.assertEqual(verifications[0][0], "http://127.0.0.1:5801/api/token")
+        self.assertEqual(verifications[0][1], "dozzle_efae43")
+        self.assertEqual(verifications[0][2], mdp)
+        self.assertTrue(all(mdp not in argument for argument in docker_appels))
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["dozzle"]["mot_de_passe"], mdp)
+        self.assertEqual(
+            lu["outils"]["dozzle"]["url"], "http://192.168.1.65:5801"
+        )
+        self.assertEqual(
+            lu["outils"]["dozzle"]["cree_le"],
+            "2026-12-27T12:00:00+00:00",
+        )
+        self.assertEqual(mode_users, 0o600)
+        self.assertEqual(mode_cible, 0o600)
+
+    def test_bcrypt_yaml_redemarre_uniquement_son_conteneur_si_necessaire(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            users = Path(tmp) / "users.yml"
+            users.write_text(self._yaml_comptes(self.HASH_ANCIEN), encoding="utf-8")
+            cible = Path(tmp) / "identifiants.txt"
+            cible.write_text(
+                "Dozzle - http://192.168.1.65:5801\n"
+                "Utilisateur : dozzle_efae43\n"
+                "Mot de passe  : ancien-mdp-dozzle\n",
+                encoding="utf-8",
+            )
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "ancien-mdp-dozzle",
+                "http://192.168.1.65:5801",
+            )
+            chemin = self._fiche_bcrypt(tmp, cible, users)
+            etat = {"redemarre": False, "docker": []}
+
+            def faux_verif(url, compte, mdp):
+                return etat["redemarre"]
+
+            def faux_docker(moteur, arguments, **kwargs):
+                etat["docker"].append(list(arguments))
+                if arguments[:1] == ["restart"]:
+                    etat["redemarre"] = True
+
+                class Resultat:
+                    returncode = 0
+                    stdout = ""
+                    stderr = ""
+
+                return Resultat()
+
+            with mock.patch.object(
+                outils, "_hash_bcrypt", return_value=self.HASH_NOUVEAU
+            ), mock.patch.object(
+                outils, "_verifier_connexion_formulaire", faux_verif
+            ), mock.patch.object(
+                outils, "_commande_docker", faux_docker
+            ), mock.patch.object(outils.time, "sleep"):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "dozzle", str(registre)
+                )
+            users_apres = users.read_text(encoding="utf-8")
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertEqual(rapport["restarted"], ["dozzle"])
+        self.assertEqual(etat["docker"], [["restart", "dozzle"]])
+        self.assertIn("a été redémarré", rapport["message"])
+        self.assertIn(self.HASH_NOUVEAU, users_apres)
+
+    def test_bcrypt_yaml_echec_restaure_le_fichier_et_les_identifiants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            users = Path(tmp) / "users.yml"
+            ancien_yaml = self._yaml_comptes(self.HASH_ANCIEN)
+            users.write_text(ancien_yaml, encoding="utf-8")
+            cible = Path(tmp) / "identifiants.txt"
+            ancien_cible = (
+                "Dozzle - http://192.168.1.65:5801\n"
+                "Utilisateur : dozzle_efae43\n"
+                "Mot de passe  : ancien-mdp-dozzle\n"
+            )
+            cible.write_text(ancien_cible, encoding="utf-8")
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "ancien-mdp-dozzle",
+                "http://192.168.1.65:5801",
+            )
+            chemin = self._fiche_bcrypt(tmp, cible, users)
+            docker_appels = []
+
+            class Resultat:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+
+            def faux_docker(moteur, arguments, **kwargs):
+                docker_appels.append(list(arguments))
+                return Resultat()
+
+            with mock.patch.object(
+                outils, "_hash_bcrypt", return_value=self.HASH_NOUVEAU
+            ), mock.patch.object(
+                outils, "_verifier_connexion_formulaire", return_value=False
+            ), mock.patch.object(
+                outils, "_commande_docker", faux_docker
+            ), mock.patch.object(outils.time, "sleep"):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "dozzle", str(registre)
+                )
+            lu, erreur = outils.lire_comptes(str(registre))
+            users_apres = users.read_text(encoding="utf-8")
+            cible_apres = cible.read_text(encoding="utf-8")
+        self.assertFalse(rapport["ok"])
+        self.assertIn("ancien mot de passe a été remis", rapport["message"])
+        self.assertEqual(users_apres, ancien_yaml)
+        self.assertEqual(cible_apres, ancien_cible)
+        self.assertEqual(erreur, "")
+        self.assertEqual(
+            lu["outils"]["dozzle"]["mot_de_passe"], "ancien-mdp-dozzle"
+        )
+        self.assertTrue(docker_appels)
+        self.assertTrue(all(appel[:2] == ["restart", "dozzle"] for appel in docker_appels))
+
+    def test_bcrypt_yaml_refuse_un_compte_different_dans_le_fichier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            users = Path(tmp) / "users.yml"
+            ancien_yaml = self._yaml_comptes(self.HASH_ANCIEN)
+            users.write_text(ancien_yaml, encoding="utf-8")
+            cible = Path(tmp) / "identifiants.txt"
+            ancien_cible = (
+                "Dozzle - http://192.168.1.65:5801\n"
+                "Utilisateur : autre_compte\n"
+                "Mot de passe  : ancien-mdp-dozzle\n"
+            )
+            cible.write_text(ancien_cible, encoding="utf-8")
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "ancien-mdp-dozzle",
+                "http://192.168.1.65:5801",
+            )
+            chemin = self._fiche_bcrypt(tmp, cible, users)
+            with mock.patch.object(outils, "_hash_bcrypt") as hash_mock:
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "dozzle", str(registre)
+                )
+            users_apres = users.read_text(encoding="utf-8")
+            cible_apres = cible.read_text(encoding="utf-8")
+        self.assertFalse(rapport["ok"])
+        self.assertIn("autre compte", rapport["message"])
+        hash_mock.assert_not_called()
+        self.assertEqual(users_apres, ancien_yaml)
+        self.assertEqual(cible_apres, ancien_cible)
+
+    @staticmethod
+    def _serveur_pocketbase(
+        etat, exiger_old=False, echec_users=False, echec_super=False, auth_users_ko=False
+    ):
+        def faux(methode, url, payload=None, token="", timeout=8):
+            etat.setdefault("appels", []).append((methode, url))
+            if url.endswith("/_superusers/auth-with-password"):
+                if (payload or {}).get("password") == etat["super"]:
+                    return 200, {
+                        "token": "tok-" + str(etat["super"]),
+                        "record": {"id": "s1"},
+                    }
+                return 400, {}
+            if url.endswith("/users/auth-with-password"):
+                if auth_users_ko:
+                    return 400, {}
+                if (payload or {}).get("password") == etat["users"]:
+                    return 200, {"token": "u-tok"}
+                return 400, {}
+            if methode == "GET" and "/api/collections/users/records" in url:
+                if not str(token).startswith("tok-"):
+                    return 403, {}
+                return 200, {"items": [{"id": "u1", "email": etat["email"]}]}
+            if methode == "PATCH" and url.endswith("/users/records/u1"):
+                if echec_users:
+                    return 400, {}
+                if not str(token).startswith("tok-"):
+                    return 403, {}
+                if exiger_old and (payload or {}).get("oldPassword") != etat["users"]:
+                    return 400, {}
+                etat["users"] = str((payload or {}).get("password") or "")
+                return 200, {}
+            if methode == "PATCH" and url.endswith("/_superusers/records/s1"):
+                if echec_super:
+                    return 400, {}
+                if not str(token).startswith(("tok-", "u-tok")):
+                    return 403, {}
+                if exiger_old and (payload or {}).get("oldPassword") != etat["super"]:
+                    return 400, {}
+                etat["super"] = str((payload or {}).get("password") or "")
+                return 200, {}
+            return 0, {}
+
+        return faux
+
+    def _fiche_pocketbase(self, tmp, cible):
+        une_fiche = _fiche(
+            outils=[
+                _outil(
+                    "beszel",
+                    "Beszel",
+                    ["beszel", "beszel-agent"],
+                    5802,
+                    health_url="http://127.0.0.1:5802/api/health",
+                    reinitialisation={
+                        "kind": "pocketbase",
+                        "container": "beszel",
+                        "account": "admin@servlefchr.local",
+                        "file": str(cible),
+                    },
+                )
+            ]
+        )
+        return _ecrire(une_fiche, tmp)
+
+    def test_pocketbase_change_les_deux_comptes_et_met_a_jour_le_registre(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants.txt"
+            cible.write_text(
+                "Beszel - http://192.168.1.65:5802\n"
+                "Email : admin@servlefchr.local\n"
+                "Mot de passe  : ancien-mdp-beszel\n",
+                encoding="utf-8",
+            )
+            registre = self._registre_avec(
+                tmp,
+                "beszel",
+                "admin@servlefchr.local",
+                "ancien-mdp-beszel",
+                "http://192.168.1.65:5802",
+            )
+            chemin = self._fiche_pocketbase(tmp, cible)
+            etat = {
+                "email": "admin@servlefchr.local",
+                "users": "ancien-mdp-beszel",
+                "super": "ancien-mdp-beszel",
+                "appels": [],
+            }
+            docker_appels = []
+            with mock.patch.object(
+                outils, "_http_json", self._serveur_pocketbase(etat)
+            ), mock.patch.object(
+                outils, "_commande_docker", lambda *a, **k: docker_appels.append(a)
+            ):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "beszel", str(registre)
+                )
+            cible_apres = cible.read_text(encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(registre))
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertEqual(docker_appels, [])
+        self.assertEqual(rapport["restarted"], [])
+        self.assertEqual(etat["users"], etat["super"])
+        self.assertNotEqual(etat["users"], "ancien-mdp-beszel")
+        self.assertIn("Email : admin@servlefchr.local", cible_apres)
+        self.assertNotIn("ancien-mdp-beszel", cible_apres)
+        mdp = etat["users"]
+        self.assertNotIn(mdp, json.dumps(rapport, ensure_ascii=False))
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["beszel"]["mot_de_passe"], mdp)
+        self.assertEqual(
+            lu["outils"]["beszel"]["url"], "http://192.168.1.65:5802"
+        )
+        self.assertTrue(
+            any(
+                methode == "POST" and url.endswith("/users/auth-with-password")
+                for methode, url in etat["appels"]
+            )
+        )
+
+    def test_pocketbase_reessaie_avec_ancien_mot_de_passe_si_requis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants.txt"
+            cible.write_text(
+                "Beszel - http://192.168.1.65:5802\n"
+                "Email : admin@servlefchr.local\n"
+                "Mot de passe  : ancien-mdp-beszel\n",
+                encoding="utf-8",
+            )
+            registre = self._registre_avec(
+                tmp,
+                "beszel",
+                "admin@servlefchr.local",
+                "ancien-mdp-beszel",
+                "http://192.168.1.65:5802",
+            )
+            chemin = self._fiche_pocketbase(tmp, cible)
+            etat = {
+                "email": "admin@servlefchr.local",
+                "users": "ancien-mdp-beszel",
+                "super": "ancien-mdp-beszel",
+                "appels": [],
+            }
+            with mock.patch.object(
+                outils, "_http_json", self._serveur_pocketbase(etat, exiger_old=True)
+            ):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "beszel", str(registre)
+                )
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertEqual(etat["users"], etat["super"])
+        self.assertNotEqual(etat["users"], "ancien-mdp-beszel")
+
+    def test_pocketbase_echec_restaure_les_comptes_et_les_fichiers(self):
+        for cas in ("auth", "users", "super", "verification"):
+            with self.subTest(cas=cas), tempfile.TemporaryDirectory() as tmp:
+                cible = Path(tmp) / "identifiants.txt"
+                ancien_contenu = (
+                    "Beszel - http://192.168.1.65:5802\n"
+                    "Email : admin@servlefchr.local\n"
+                    "Mot de passe  : ancien-mdp-beszel\n"
+                )
+                cible.write_text(ancien_contenu, encoding="utf-8")
+                registre = self._registre_avec(
+                    tmp,
+                    "beszel",
+                    "admin@servlefchr.local",
+                    "ancien-mdp-beszel",
+                    "http://192.168.1.65:5802",
+                )
+                chemin = self._fiche_pocketbase(tmp, cible)
+                etat = {
+                    "email": "admin@servlefchr.local",
+                    "users": "ancien-mdp-beszel",
+                    "super": "ancien-mdp-beszel",
+                    "appels": [],
+                }
+                serveur = self._serveur_pocketbase(
+                    etat,
+                    echec_users=(cas == "users"),
+                    echec_super=(cas == "super"),
+                    auth_users_ko=(cas == "verification"),
+                )
+                if cas == "auth":
+                    etat["super"] = "autre-mdp"
+                with mock.patch.object(outils, "_http_json", serveur):
+                    rapport = outils.reinitialiser_mot_de_passe(
+                        chemin, "beszel", str(registre)
+                    )
+                cible_apres = cible.read_text(encoding="utf-8")
+                lu, erreur = outils.lire_comptes(str(registre))
+                self.assertFalse(rapport["ok"])
+                self.assertEqual(etat["users"], "ancien-mdp-beszel")
+                self.assertEqual(
+                    etat["super"],
+                    "autre-mdp" if cas == "auth" else "ancien-mdp-beszel",
+                )
+                self.assertEqual(cible_apres, ancien_contenu)
+                self.assertEqual(erreur, "")
+                self.assertEqual(
+                    lu["outils"]["beszel"]["mot_de_passe"],
+                    "ancien-mdp-beszel",
+                )
+                self.assertNotIn("ancien-mdp-beszel", json.dumps(rapport))
+
+    def test_statut_donne_la_raison_quand_le_changement_est_indisponible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "dozzle",
+                        "Dozzle",
+                        ["dozzle"],
+                        5801,
+                        health_url="http://127.0.0.1:5801/healthcheck",
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "mdp-secret-statut",
+                "http://192.168.1.65:5801",
+            )
+            with mock.patch.object(
+                outils, "_lire_conteneurs", return_value=(_conteneurs(["dozzle"]), "")
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(True, "HTTP 200")
+            ):
+                rapport = outils.statut(chemin, str(registre))
+        outil = rapport["tools"][0]
+        self.assertFalse(outil["can_reset_password"])
+        self.assertIn("indisponible", outil["reset_password_reason"])
+        self.assertTrue(outil["has_credentials"])
+        self.assertNotIn("mdp-secret-statut", json.dumps(rapport))
 
 
 class ComptesOutilsTest(unittest.TestCase):
@@ -872,7 +1542,16 @@ class CarteOutilsFrontTest(unittest.TestCase):
         self.assertIn("Journaux", normal["libellesHealthchecks"])
         self.assertIn("Redémarrer", normal["libellesHealthchecks"])
         self.assertNotIn("Sauvegarder", normal["libellesHealthchecks"])
-        self.assertNotIn("Réinitialiser le mot de passe Healthchecks", normal["libellesHealthchecks"])
+        self.assertIn(
+            "Réinitialiser le mot de passe Healthchecks",
+            normal["libellesHealthchecks"],
+        )
+        self.assertIn(
+            "Réinitialiser le mot de passe Dozzle", normal["libellesDozzle"]
+        )
+        self.assertIn(
+            "Réinitialiser le mot de passe Beszel", normal["libellesBeszel"]
+        )
         self.assertEqual(normal["pastille"], "\U0001F7E2")
         self.assertIn("Ouvrir", normal["libellesGlitchtip"])
         self.assertIn("Journaux", normal["libellesGlitchtip"])
@@ -920,6 +1599,12 @@ class CarteOutilsFrontTest(unittest.TestCase):
         self.assertTrue(fiche["contientEtatInconnu"])
         self.assertTrue(fiche["contientRegenerer"])
         self.assertEqual(fiche["nombreLignes"], 1)
+        indisponible = scenarios["resetIndisponible"]
+        self.assertTrue(indisponible["present"])
+        self.assertTrue(indisponible["disabled"])
+        self.assertIn("indisponible", indisponible["title"])
+        self.assertIn("méthode absente", indisponible["raisonVisible"])
+        self.assertEqual(indisponible["appels"], [])
         actions = scenarios["actions"]
         self.assertEqual(
             actions["appels"],
@@ -929,10 +1614,19 @@ class CarteOutilsFrontTest(unittest.TestCase):
                 ["outils_backup", "glitchtip"],
                 ["outils_restart", "glitchtip"],
                 ["outils_reset_password", "glitchtip"],
+                ["outils_credentials", "glitchtip"],
             ],
         )
         self.assertFalse(actions["motDePasseAffiche"])
         self.assertTrue(actions["fichierAffiche"])
+        self.assertTrue(actions["blocPresent"])
+        self.assertEqual(
+            actions["motDePasseUneFois"], actions["secretUneFoisAttendu"]
+        )
+        self.assertFalse(actions["secretDansStatut"])
+        self.assertTrue(actions["copieSecret"])
+        self.assertTrue(actions["blocFerme"])
+        self.assertTrue(actions["champVideApresFermeture"])
         identifiants = scenarios["identifiants"]
         self.assertIn("Ouvrir", identifiants["boutons"])
         self.assertIn("Identifiants", identifiants["boutons"])
