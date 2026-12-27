@@ -1,6 +1,9 @@
 # Audit des valeurs en dur du GUI du lanceur (2ᵉ passe)
 
 Date : 22/12/2026 — branche `audit/gui-valeurs-en-dur-beta`, base `beta`.
+Mise à jour 27/12/2026 (interface v2.70) : le cache local du lanceur
+(`ssh-gui`, `cache-manifest.json`) est supprimé. Les chemins et le schéma ne
+concernent plus que le secours hors ligne `secours-hors-ligne` / `secours.json`.
 
 Périmètre : GUI du lanceur (`fabsuite_ssh_gui.py`, `web/js/app.js`,
 `web/index.html`) et script PowerShell appelé par le GUI
@@ -37,8 +40,8 @@ de la page/du JS, et le nom des actions internes du helper (contrat imposé).
 | 4 | `fabsuite_ssh_gui.py` `SUITE_ADMIN_API_MARKER`, 2 sondes shell | `compte-secours-v2` recopié 3 fois | `modes.SUITE_ADMIN_CAPACITES` ; `suite_admin.py` reste autonome et un test vérifie qu'il porte le même marqueur | Oui |
 | 5 | `fabsuite_ssh_gui.py` `_cle_locale_existante`, `_retirer_cle_serveur`, `_cle_locale` | `fabsuite_ed25519` et `fabsuite_ed25519.pub` (4 endroits) | `modes.CLE_SSH_NOM` (+ `.pub` dérivé) | Oui |
 | 6 | `fabsuite_ssh_gui.py` `CONFIG_PATH` | `.fabsuite_ssh_gui.json` | `modes.FICHIER_CONFIG_GUI` | Oui |
-| 7 | `fabsuite_ssh_gui.py` `CACHE_CORE_FILES`, `analyser_cache_lanceur` | `web/index.html`, `web/js/app.js`, `cache-manifest.json` | `modes.FICHIER_INDEX_WEB`, `modes.FICHIER_APP_JS`, `modes.MANIFESTE_CACHE_LANCEUR` | Oui |
-| 8 | `fabsuite_ssh_gui.py` cache, workspace, icône | `FabSuite`, `ssh-gui`, `FabLabSuite`, `fabsuite.ico` | `modes.DOSSIER_CACHE_LANCEUR`, `SOUS_DOSSIER_CACHE_GUI`, `DOSSIER_ICONE_LOCAL`, `ICONE_FABSUITE_NOM` | Oui |
+| 7 | `fabsuite_ssh_gui.py` `CACHE_CORE_FILES`, `analyser_cache_lanceur` | `web/index.html`, `web/js/app.js`, `cache-manifest.json` | Supprimés en v2.70 avec le cache local ; les chemins viennent de `modes.FICHIER_INDEX_WEB` / `FICHIER_APP_JS` | Oui (retiré) |
+| 8 | `fabsuite_ssh_gui.py` cache, workspace, icône | `FabSuite`, `ssh-gui`, `FabLabSuite`, `fabsuite.ico` | Cache et workspace supprimés en v2.70 ; `modes.DOSSIER_CACHE_LANCEUR`, `SOUS_DOSSIER_SECOURS_LANCEUR`, `DOSSIER_ICONE_LOCAL`, `ICONE_FABSUITE_NOM` | Oui |
 | 9 | `fabsuite_ssh_gui.py` raccourci et commandes PowerShell | `FabLab Suite.lnk`, cible `powershell.exe`/`pwsh.exe`, icône `powershell.exe,0`, commande `powershell` (6 endroits) | `modes.RACCOURCI_BUREAU_NOM` et constantes locales `SHELL_WINDOWS`, `SHELLS_WINDOWS`, `SHELL_COMMANDE` | Oui |
 | 10 | `fabsuite_ssh_gui.py` `GUI_INSTANCE_MUTEX_NAME` | `Local\FabLabSuiteGui` | `modes.GUI_MUTEX_NAME` (le PowerShell garde son littéral de bootstrap, vérifié par test) | Oui |
 | 11 | `fabsuite_ssh_gui.py` workspace local | `FABSUITE_LOCAL_WORKSPACE` (variable et message) | `modes.ENV_LOCAL_WORKSPACE` | Oui |
@@ -56,7 +59,7 @@ de la page/du JS, et le nom des actions internes du helper (contrat imposé).
 | 23 | `web/index.html` + `web/js/app.js` ports bêta | `3101, 5655, 5100, 5680 et 5690` écrits en dur dans l'aide | Générés depuis `FABSUITE_APPS` + `FABSUITE_PORT_OFFSET_BETA` ; même texte en repli HTML | Oui |
 | 24 | `web/index.html` + `web/js/app.js` dossier bêta | `$HOME/fablab-suite-beta` dans la carte bêta | Rempli depuis `FABSUITE_BETA_DIR` ; même texte en repli HTML | Oui |
 | 25 | `run_fabsuite_ssh.ps1` bootstrap | `$RepoOwner`/`$RepoName`, `$requiredFiles`/`$optionalFiles`, `docker-compose.yml`, liste des 5 dossiers | Bootstrap lu avant Python ; variables locales et tests de cache existants (déjà laissé dans l'audit précédent) | Non |
-| 26 | `run_fabsuite_ssh.ps1` chemins/verrou/schéma | `Local\FabLabSuiteGui`, `FabSuite\ssh-gui`, `cache-manifest.json`, `$cacheSchemaVersion = 66`, `FABSUITE_LOCAL_WORKSPACE`, `FABSUITE_LAUNCH_*` | Littéraux de bootstrap sans import Python ; alignés sur `modes` et vérifiés par les tests de synchronisation | Non |
+| 26 | `run_fabsuite_ssh.ps1` chemins/verrou/schéma | `Local\FabLabSuiteGui`, `FabSuite\secours-hors-ligne`, `secours.json`, `$cacheSchemaVersion = 70`, `FABSUITE_LOCAL_WORKSPACE`, `FABSUITE_LAUNCH_*` | Littéraux de bootstrap sans import Python ; alignés sur `modes` et vérifiés par les tests de synchronisation | Non |
 | 27 | `fabsuite_ssh_gui.py` `_installer_local_files` | liste littérale des 9 fichiers du paquet | Lue littéralement par `test_launcher_cache_modules.py` et le script PowerShell (déjà laissé dans l'audit précédent) | Non |
 | 28 | `web/index.html` valeurs statiques | `value="~/fabsuite-installer"`, `value="12:30"`, placeholder Keycloak `26.0`, `kcadmin`/`master`/`fabsuite`/`admin`, titre `FabSuite Installer`, exemples IP/clé | Repli ou texte statique ; écrasés par l'état backend ou purement rédactionnels ; titre et replis principaux verrouillés par test de synchronisation | Non |
 | 29 | `web/js/app.js` exemples | `192.168.1.65`, port `8080`, `mawheart.fr`, `https://exemple.invalid/hook/fabsuite`, `https://discord.com/api/webhooks/...` | Exemples pédagogiques volontairement fixes (déjà laissé dans l'audit précédent) | Non |

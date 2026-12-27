@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Lanceur sans cache local : interface retéléchargée à chaque lancement (interface v2.70)
+
+**Fait**
+- `run_fabsuite_ssh.ps1` : suppression du cache persistant `%LOCALAPPDATA%\FabSuite\ssh-gui` et du clone `FabSuite\workspace`. En ligne, l'interface complète du canal installé (`main` ou `beta`) est TOUJOURS téléchargée dans un dossier temporaire unique `%TEMP%\FabSuite-lancement-<guid>`, version et SHA-256 de `web/index.html` vérifiés, puis le dossier est supprimé en `finally`. Le fichier `run_fabsuite_ssh.ps1` fait partie des fichiers obligatoires téléchargés.
+- Un seul repli persistant : `%LOCALAPPDATA%\FabSuite\secours-hors-ligne` avec `secours.json` (schéma 70), remplacé après chaque téléchargement vérifié et jamais lu quand GitHub répond. Hors ligne (panne réseau ou `-Offline`) : message « Pas de reseau : interface locale vX utilisee (canal ..., non verifiee). », lancement du secours s'il est complet et du bon canal ; sinon erreur claire et code non nul.
+- Raccourci Bureau : la commande tente `Invoke-RestMethod` (20 s) et, en cas d'échec réseau, lance explicitement `secours-hors-ligne\run_fabsuite_ssh.ps1 -Offline` (avec `-Branch beta` sur le canal bêta).
+- `fabsuite_ssh_gui.py` : retrait de `analyser_cache_lanceur`, `repair_launcher_cache`, `_cache_gui_dossier`, `CACHE_CORE_FILES` et du candidat `FabSuite\workspace` ; le helper attendu est d'abord celui de l'interface courante (téléchargée ou secours) ; la tâche planifiée `--pull-backup` vise le secours persistant (repli sur le script courant). `launcher_channel_status` ne renvoie plus d'état `cache`.
+- `fabsuite_modes.py` : `CACHE_SCHEMA_LANCEUR = 70`, `SOUS_DOSSIER_SECOURS_LANCEUR = "secours-hors-ligne"`, `MANIFESTE_SECOURS_LANCEUR = "secours.json"` (remplace les constantes du cache).
+- `web/index.html` v2.70 : retrait des boutons « Réparer le cache » (`simpleCacheRepair`, `channelCheckRepairCache`). `web/js/app.js` : plus de bloc cache dans la vérification du canal ; en-tête « Interface X utilisée · stable (téléchargée à chaque lancement) » ou, hors ligne, « Pas de réseau : interface locale X utilisée · stable (non vérifiée) ».
+- Tests : `test_launcher_cache_refresh` et `test_launcher_gui_version` réécrits pour le téléchargement systématique, le temporaire supprimé, le secours hors ligne, le refus d'un mauvais canal/un ancien schéma et le raccourci avec repli ; tests canal, modules, audit, Python, simple setup, persistance, bêta et offsite adaptés.
+- Documentation : `docs/VALIDATION-MAISON.md`, `README.md`, audits des valeurs en dur et état d'installation, `docs/captures/2026-12-27-lanceur-sans-cache/README.md`.
+
+**Vérifié**
+- À compléter après CI, test réel du raccourci et nettoyage du PC (capture réelle avant/après, sauvegarde des résidus, absence de `ssh-gui`/`workspace`).
+
+**Non vérifié**
+- À compléter (coupure réseau totale du PC non simulée pour ne pas couper la session ; repli testé par `-Offline` et serveur injoignable).
+
+**Prochaine action**
+- Fusionner la PR, nettoyer le PC de Steven après sauvegarde, puis rouvrir le raccourci du Bureau et vérifier l'en-tête v2.70.
+
 ## 2026-12-27 — Lanceur stable : canal actif, sonde FabInventory, icône et SSO FabInventory (interface v2.69)
 
 **Fait**

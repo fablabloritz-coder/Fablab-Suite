@@ -1,15 +1,14 @@
-"""Tests : le cache du lanceur PowerShell contient tous les modules racine du GUI.
+"""Tests : le lanceur PowerShell telecharge tous les modules racine du GUI.
 
-`run_fabsuite_ssh.ps1` telecharge `fabsuite_ssh_gui.py` et ses modules dans
-`%LOCALAPPDATA%\\FabSuite\\ssh-gui`, puis lance ce fichier avec `python`. Un module
-racine importe par le GUI mais absent de `$requiredFiles` / `$optionalFiles`
-fait donc echouer le lanceur sur `ModuleNotFoundError` avant l'ouverture de la
-fenetre : c'est exactement ce qui s'est produit avec `fabsuite_health.py`.
+`run_fabsuite_ssh.ps1` telecharge a chaque lancement `fabsuite_ssh_gui.py` et
+ses modules dans un dossier temporaire, verifie l'interface, puis supprime ce
+dossier. Un module racine importe par le GUI mais absent de `$requiredFiles` /
+`$optionalFiles` fait echouer le lanceur sur `ModuleNotFoundError` avant
+l'ouverture de la fenetre : c'est ce qui s'est produit avec
+`fabsuite_health.py`.
 
 Ces tests lisent les listes telles qu'elles sont ecrites dans le script (pas une
 copie) et les comparent aux imports de premier niveau de `fabsuite_ssh_gui.py`.
-Ils ne remplacent pas le test PowerShell reel : voir
-`docs/SESSION_LOG.md` pour les executions manuelles avec `pwsh`.
 """
 
 import ast
@@ -56,15 +55,6 @@ def fichiers_installateur(source_gui):
     return re.findall(r'_resolve_local_installer_file\(\s*"([^"]+)"', bloc.group(1))
 
 
-def besoin_de_rafraichir(manifeste, base, attendu, schema):
-    """Reproduit la comparaison du manifeste de cache du script."""
-    return (
-        manifeste.get("raw_base") != base
-        or manifeste.get("file_count") != attendu
-        or int(manifeste.get("schema_version", 0)) != schema
-    )
-
-
 class CacheModulesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -92,7 +82,7 @@ class CacheModulesTest(unittest.TestCase):
         self.assertNotIn("eel", self.modules_racine)
         self.assertNotIn("paramiko", self.modules_racine)
 
-    def test_chaque_module_racine_est_dans_le_cache(self):
+    def test_chaque_module_racine_est_dans_le_telechargement(self):
         fichiers = self.obligatoires + self.optionnels
         oublies = [
             module
@@ -125,9 +115,9 @@ class CacheModulesTest(unittest.TestCase):
 
         schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", self.script)
         self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-        self.assertEqual(int(schema.group(1)), 69)
-        self.assertEqual(fabsuite_modes.CACHE_SCHEMA_LANCEUR, 69)
-        self.assertEqual(fabsuite_ssh_gui.CACHE_SCHEMA_LANCEUR, 69)
+        self.assertEqual(int(schema.group(1)), 70)
+        self.assertEqual(fabsuite_modes.CACHE_SCHEMA_LANCEUR, 70)
+        self.assertEqual(fabsuite_ssh_gui.CACHE_SCHEMA_LANCEUR, 70)
 
     def test_chaque_fichier_installateur_est_dans_le_cache(self):
         # Le mode simple envoie ces fichiers au serveur : un fichier absent du
@@ -161,85 +151,33 @@ class CacheModulesTest(unittest.TestCase):
         self.assertIn("suite_backup.py", self.obligatoires)
         self.assertNotIn("suite_backup.py", self.optionnels)
 
-    def test_ancien_manifeste_force_le_rafraichissement(self):
-        attendu = len(self.obligatoires) + len(self.optionnels)
-        self.assertIn(
-            "$expectedCount = $requiredFiles.Count + $optionalFiles.Count", self.script
-        )
-        self.assertIn("$manifest.file_count -ne $expectedCount", self.script)
-        self.assertIn(
-            "file_count = ($requiredFiles.Count + $optionalFiles.Count)", self.script
-        )
-        base = "https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main"
-        # Cache installe en schema 3 : il ne contient pas suite_backup.py,
-        # donc son compte de fichiers est inferieur d'au moins un.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 3, "raw_base": base, "file_count": attendu - 1},
-                base,
-                attendu,
-                9,
-            )
-        )
-        # Un cache 6 complet doit aussi etre rafraichi : le module de nettoyage
-        # et l'onglet Nettoyage ne sont pas dans l'ancien cache.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 6, "raw_base": base, "file_count": attendu},
-                base,
-                attendu,
-                9,
-            )
-        )
-        # Un cache 7 ne contient pas la mise a jour automatique du helper
-        # distant : le schema a change.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 7, "raw_base": base, "file_count": attendu},
-                base,
-                attendu,
-                9,
-            )
-        )
-        # Un cache 8 ne contient pas le helper tolerant `--flag=valeur`.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 8, "raw_base": base, "file_count": attendu},
-                base,
-                attendu,
-                9,
-            )
-        )
-        # Meme au bon schema, un compte de fichiers incomplet force encore.
-        self.assertTrue(
-            besoin_de_rafraichir(
-                {"schema_version": 9, "raw_base": base, "file_count": attendu - 1},
-                base,
-                attendu,
-                9,
-            )
-        )
-        self.assertFalse(
-            besoin_de_rafraichir(
-                {"schema_version": 9, "raw_base": base, "file_count": attendu},
-                base,
-                attendu,
-                9,
-            )
-        )
+    def test_plus_de_cache_persistant_dans_le_lanceur(self):
+        self.assertNotIn("cache-manifest.json", self.script)
+        self.assertNotIn("$missingFiles", self.script)
+        self.assertNotIn("Le GUI necessite", self.script)
+        self.assertNotIn("absent(s) du cache", self.script)
+        self.assertIn('$legacyCacheRoot = Join-Path $appRoot "ssh-gui"', self.script)
+        self.assertIn('$fallbackRoot = Join-Path $appRoot "secours-hors-ligne"', self.script)
+        self.assertIn("$fallbackManifest = Join-Path $fallbackRoot \"secours.json\"", self.script)
+        self.assertIn('"FabSuite-lancement-"', self.script)
+        self.assertIn("$tempToClean = $runRoot", self.script)
+        self.assertIn("Remove-Item -Recurse -Force -Path $tempToClean", self.script)
+        self.assertIn("if ($RefreshOnly)", self.script)
+        self.assertIn("$launchSource = \"telecharge\"", self.script)
+        self.assertIn("$launchSource = \"offline\"", self.script)
+        self.assertNotIn("FABSUITE_LAUNCH_LOCAL_IGNORED", self.script)
+        self.assertIn("Move-Item -Path $staging -Destination $Root", self.script)
+        self.assertIn("Get-SecoursState -Root $fallbackRoot -Manifest $fallbackManifest -CanalAttendu $launchChannel -Files $allFiles", self.script)
 
-    def test_garde_fou_lisible_avant_lancement(self):
-        # Un seul garde-fou, etendu : l'ancien controle limite a deploy_core a
-        # ete remplace par une verification des fichiers du cache.
-        self.assertNotIn("$requiresCore", self.script)
-        self.assertIn("$missingFiles", self.script)
-        self.assertIn("Le GUI necessite", self.script)
-        self.assertIn("absent(s) du cache", self.script)
-        self.assertLess(
-            self.script.index("$missingFiles"),
-            self.script.index('Write-Info "Lancement de fabsuite_ssh_gui.py"'),
-            "Le garde-fou doit s'executer avant le lancement du GUI",
-        )
+    def test_script_telecharge_tous_les_fichiers_a_chaque_lancement(self):
+        debut = self.script.index("$remote = Get-RemoteInterface -Base $rawBase")
+        fin = self.script.index("Interface v$onlineVersion telechargee et verifiee", debut)
+        bloc = self.script[debut:fin]
+        self.assertIn("foreach ($rel in $requiredFiles)", bloc)
+        self.assertIn("foreach ($rel in $optionalFiles)", bloc)
+        self.assertIn("Invoke-Download -Url $url -OutFile $out", bloc)
+        self.assertIn("Get-InterfaceVersion $indexPath", bloc)
+        self.assertIn("Update-SecoursLocal", bloc)
 
 
 @unittest.skipUnless(shutil.which("pwsh"), "pwsh absent : parse PowerShell ignore")

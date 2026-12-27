@@ -147,7 +147,7 @@ SHELL_WINDOWS_PWSH = "pwsh.exe"
 SHELLS_WINDOWS = (SHELL_WINDOWS, SHELL_WINDOWS_PWSH)
 SHELL_COMMANDE = "powershell"
 # Icone du raccourci Bureau (`fabsuite.ico`, 16 a 256 px) encodee en base64 :
-# le lanceur est distribue seul dans le cache, sans le depot a cote.
+# l'interface du lanceur est telechargee sans le depot a cote.
 ICONE_FABSUITE_B64 = (
     "AAABAAcAEBAAAAAAIADUAgAAdgAAABgYAAAAACAAewQAAEoDAAAgIAAAAAAgAAoGAADFBwAAMDAAAAAAIABvCAAAzw0AAEBAAAAA"
     "ACAAggoAAD4WAACAgAAAAAAgABwVAADAIAAAAAAAAAAAIADSKwAA3DUAAIlQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/"
@@ -586,14 +586,6 @@ def liberer_instance_unique():
             api.CloseHandle(handle)
         except Exception:
             pass
-CACHE_CORE_FILES = (
-    modes.SCRIPT_GUI,
-    modes.SCRIPT_HELPER,
-    modes.FICHIER_INDEX_WEB,
-    modes.FICHIER_APP_JS,
-)
-
-
 def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
     """Analyse pure des propriétés d'un `.lnk` (testable sans Windows).
 
@@ -685,115 +677,6 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
         "message": message_raccourci(raisons, canal, attendu),
     }
 
-
-def analyser_cache_lanceur(dossier, canal_attendu):
-    """Lit le manifeste du cache du lanceur et le compare au canal installé."""
-    attendu = canal_lanceur_normalise(canal_attendu)
-    base = Path(dossier) if dossier else None
-    manifeste = (base / modes.MANIFESTE_CACHE_LANCEUR) if base else None
-    etat = {
-        "path": str(base) if base else "",
-        "exists": bool(manifeste and manifeste.is_file()),
-        "channel": "",
-        "version": "",
-        "expected_channel": attendu,
-        "channel_label": nom_canal_lanceur(attendu),
-        "matches_channel": False,
-        "needs_repair": False,
-        "reason": "",
-        "message": "",
-        "repair_label": "Réparer le cache",
-    }
-    if not etat["exists"]:
-        etat["needs_repair"] = True
-        etat["reason"] = "absent"
-        etat["message"] = "Le cache du lanceur est absent."
-        return etat
-    try:
-        donnees = json.loads(manifeste.read_text(encoding="utf-8-sig"))
-    except Exception:
-        donnees = None
-    if not isinstance(donnees, dict):
-        etat["needs_repair"] = True
-        etat["reason"] = "illisible"
-        etat["message"] = "Le cache du lanceur est illisible."
-        return etat
-
-    try:
-        schema = int(donnees.get("schema_version") or 0)
-    except (TypeError, ValueError):
-        schema = 0
-    manquants = [rel for rel in CACHE_CORE_FILES if not (base / rel).is_file()]
-    if schema < CACHE_SCHEMA_LANCEUR:
-        etat.update(
-            needs_repair=True,
-            reason="schema",
-            message=(
-                "Le cache du lanceur date d'un ancien schéma : il faut le "
-                "recharger depuis le canal installé."
-            ),
-        )
-        return etat
-    if manquants:
-        etat.update(
-            needs_repair=True,
-            reason="incomplet",
-            message=(
-                "Le cache du lanceur est incomplet : il manque "
-                + ", ".join(manquants)
-                + "."
-            ),
-        )
-        return etat
-
-    brut = str(donnees.get("raw_base") or "")
-    canal = str(donnees.get("channel") or "").strip().lower()
-    if canal not in ("beta", "stable"):
-        if brut.rstrip("/").endswith("/beta"):
-            canal = "beta"
-        elif brut.rstrip("/").endswith("/main"):
-            canal = "stable"
-        else:
-            canal = ""
-    version = str(donnees.get("version") or "").strip()
-    index = base / modes.FICHIER_INDEX_WEB
-    if index.is_file():
-        try:
-            texte = index.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            texte = ""
-        trouve = re.search(r"interface\s+v(\d+\.\d+)", texte)
-        if trouve and not version:
-            version = trouve.group(1)
-        empreinte = str(donnees.get("interface_sha256") or "").strip().lower()
-        if empreinte:
-            try:
-                reelle = hashlib.sha256(index.read_bytes()).hexdigest()
-            except OSError:
-                reelle = ""
-            if reelle and reelle != empreinte:
-                etat.update(
-                    channel=canal,
-                    version=version,
-                    matches_channel=canal == attendu,
-                    needs_repair=True,
-                    reason="empreinte",
-                    message="Le cache du lanceur ne correspond plus à son empreinte.",
-                )
-                return etat
-
-    etat.update(channel=canal, version=version, matches_channel=canal == attendu)
-    if canal != attendu:
-        source = nom_canal_lanceur(canal) if canal in ("beta", "stable") else "inconnu"
-        etat.update(
-            needs_repair=True,
-            reason="canal",
-            message=(
-                f"Le cache du lanceur vient du canal {source} au lieu du canal "
-                f"{nom_canal_lanceur(attendu)}."
-            ),
-        )
-    return etat
 # Delais des actions du helper (secondes) : backup/install/update sont longs.
 HELPER_TIMEOUTS = {
     "prepare-host": 900,
@@ -1319,12 +1202,11 @@ class FabSuiteBackend:
         def get_state():
             etat = dict(self.state)
             # Le lanceur Windows dit quelle interface il execute vraiment :
-            # cache telecharge ou copie locale, et quelle version. Ces valeurs
-            # ne sont pas enregistrees dans les preferences du poste.
+            # telechargee depuis le canal ou secours hors ligne, et sa version.
+            # Ces valeurs ne sont pas enregistrees dans les preferences du poste.
             etat["launch_channel"] = os.environ.get(modes.ENV_LAUNCH_CHANNEL, "").strip()
             etat["launch_source"] = os.environ.get(modes.ENV_LAUNCH_SOURCE, "").strip()
             etat["launch_version"] = os.environ.get(modes.ENV_LAUNCH_VERSION, "").strip()
-            etat["launch_local_ignored"] = os.environ.get(modes.ENV_LAUNCH_LOCAL_IGNORED, "").strip()
             return etat
 
         @eel.expose
@@ -1442,10 +1324,6 @@ class FabSuiteBackend:
         @eel.expose
         def launcher_channel_status():
             return self.launcher_channel_status()
-
-        @eel.expose
-        def repair_launcher_cache():
-            return self.repair_launcher_cache()
 
         @eel.expose
         def repair_launcher_helper():
@@ -3193,12 +3071,6 @@ class FabSuiteBackend:
         candidates.append(script_dir)
         candidates.append(script_dir.parent)
 
-        local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
-        if local_appdata:
-            candidates.append(
-                Path(local_appdata) / modes.DOSSIER_CACHE_LANCEUR / "workspace"
-            )
-
         home = Path.home()
         candidates.extend([
             home / modes.DOSSIER_STABLE_NOM,
@@ -3446,7 +3318,7 @@ class FabSuiteBackend:
     # ─── File upload (local → remote) ───
 
     def _resolve_local_installer_file(self, filename):
-        """Prefer workspace files over cached GUI files when available."""
+        """Prefer workspace files over interface files when available."""
         candidates = []
 
         ws = os.environ.get(LOCAL_WORKSPACE_ENV, "").strip()
@@ -3491,7 +3363,7 @@ class FabSuiteBackend:
             pass
 
     def _installer_local_files(self):
-        # Liste explicite du paquet envoye au serveur : le test de cache
+        # Liste explicite du paquet envoye au serveur : le test des modules
         # (test_launcher_cache_modules) et run_fabsuite_ssh.ps1 la lisent
         # comme manifeste ; les noms doivent y rester litteraux.
         return [
@@ -3511,8 +3383,8 @@ class FabSuiteBackend:
     def _local_file_manquant_message(self, fichier):
         return (
             f"Fichier local manquant: {fichier}. "
-            f"Le paquet du GUI est incomplet : relance {modes.SCRIPT_LANCEUR} -Update "
-            "pour recharger les fichiers installateur, puis réessaie depuis le GUI."
+            "L'interface locale est incomplete : relance le raccourci du Bureau "
+            "pour recharger l'interface, puis réessaie depuis le GUI."
         )
 
     @staticmethod
@@ -3563,9 +3435,9 @@ class FabSuiteBackend:
             if not f.exists():
                 raise RuntimeError(self._local_file_manquant_message(f))
 
-        # Un cache Windows non rafraichi peut contenir un helper plus ancien
-        # que celui du serveur. Ne jamais le retrograder : le serveur garde
-        # sa version recente, les autres fichiers sont envoyes normalement.
+        # Une interface locale peut contenir un helper plus ancien que celui
+        # du serveur. Ne jamais le retrograder : le serveur garde sa version
+        # recente, les autres fichiers sont envoyes normalement.
         version_locale = self._local_helper_version()
         version_distante = ""
         try:
@@ -4158,8 +4030,20 @@ fi
         trouve = re.search(r'^HELPER_VERSION="([^"]+)"', texte, re.MULTILINE)
         return trouve.group(1) if trouve else ""
 
+    @staticmethod
+    def _interface_courante_dossier():
+        """Dossier de l'interface en cours d'execution (temporaire ou secours)."""
+        return Path(__file__).resolve().parent
+
     def _local_helper_version(self):
         """Version du helper livre avec cette version du GUI."""
+        try:
+            chemin_courant = self._interface_courante_dossier() / modes.SCRIPT_HELPER
+            version_courante = self._version_helper_fichier(chemin_courant)
+            if version_courante:
+                return version_courante
+        except Exception:
+            pass
         try:
             chemin = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
         except Exception:
@@ -4169,18 +4053,26 @@ fi
     def _helper_attendu_pour_canal(self, canal):
         """Version du helper du canal installe et fichier local a envoyer.
 
-        1. Copie saine du cache local pour ce canal (ecrite par le lanceur).
+        1. Helper livre avec l'interface courante : telechargee a chaque
+           lancement depuis le canal, ou secours hors ligne du meme canal.
         2. Copie du depot du canal sur le serveur (`fablab-suite-beta` ou
            `fablab-suite`) : c'est le helper livre avec l'installation.
         3. Repli : helper livre avec le GUI courant.
         """
-        dossier_cache = self._cache_gui_dossier()
-        etat_cache = analyser_cache_lanceur(dossier_cache, canal)
-        if etat_cache.get("matches_channel") and not etat_cache.get("needs_repair"):
-            chemin_cache = dossier_cache / modes.SCRIPT_HELPER
-            version_cache = self._version_helper_fichier(chemin_cache)
-            if version_cache:
-                return version_cache, chemin_cache
+        try:
+            chemin_courant = self._interface_courante_dossier() / modes.SCRIPT_HELPER
+            version_courante = self._version_helper_fichier(chemin_courant)
+            if version_courante:
+                return version_courante, chemin_courant
+        except Exception:
+            pass
+        try:
+            chemin_courant = self._resolve_local_installer_file(modes.SCRIPT_HELPER)
+            version_courante = self._version_helper_fichier(chemin_courant)
+            if version_courante:
+                return version_courante, chemin_courant
+        except Exception:
+            pass
         try:
             if not self._is_local_mode():
                 self._require_connection()
@@ -5356,10 +5248,28 @@ exit 0
             return "beta"
         return "stable"
 
-    def _cache_gui_dossier(self):
+    def _secours_gui_dossier(self):
+        """Dossier du secours hors ligne, utilise seulement sans reseau."""
         local_appdata = os.environ.get("LOCALAPPDATA", "").strip()
         base = Path(local_appdata) if local_appdata else Path.home() / "AppData" / "Local"
-        return base / modes.DOSSIER_CACHE_LANCEUR / modes.SOUS_DOSSIER_CACHE_GUI
+        return base / modes.DOSSIER_CACHE_LANCEUR / modes.SOUS_DOSSIER_SECOURS_LANCEUR
+
+    def _offsite_script_path(self):
+        """Script persistant vise par la tache planifiee Windows.
+
+        Le GUI tourne dans un dossier temporaire supprime a la sortie : la
+        tache quotidienne doit viser le secours hors ligne, mis a jour a
+        chaque lancement, ou le script courant si ce secours n'existe pas.
+        """
+        secours = self._secours_gui_dossier() / modes.SCRIPT_GUI
+        if secours.is_file():
+            return secours
+        courant = Path(__file__).resolve()
+        if courant.parent.name.startswith("FabSuite-lancement-"):
+            # Le temporaire disparait a la fermeture : viser le secours, qui
+            # sera rempli au prochain lancement en ligne.
+            return secours
+        return courant
 
     @staticmethod
     def _lire_raccourci_windows(chemin):
@@ -5492,11 +5402,28 @@ exit 0
         branche = branche_pour_canal(canal)
         url = url_script_lanceur(canal)
         option_branche = " -Branch beta" if branche == "beta" else ""
+        secours_relatif = (
+            modes.DOSSIER_CACHE_LANCEUR
+            + "\\"
+            + modes.SOUS_DOSSIER_SECOURS_LANCEUR
+            + "\\"
+            + modes.SCRIPT_LANCEUR
+        )
         arguments = (
-            '-NoProfile -ExecutionPolicy Bypass -Command "& '
-            "([scriptblock]::Create((Invoke-RestMethod '"
+            '-NoProfile -ExecutionPolicy Bypass -Command "'
+            "try { $src = Invoke-RestMethod '"
             + url
-            + "')))"
+            + "' -TimeoutSec 20 } catch { "
+            "Write-Host '[RESEAU] Pas de reseau : lancement de l''interface locale de secours...' -ForegroundColor Yellow; "
+            "$f = Join-Path $env:LOCALAPPDATA '"
+            + secours_relatif
+            + "'; "
+            "if (Test-Path $f) { & $f"
+            + option_branche
+            + " -Offline; exit $LASTEXITCODE } else { "
+            "Write-Host '[ERREUR] Pas de reseau et aucune interface locale de secours. Connecte le PC a Internet puis relance.' -ForegroundColor Red; exit 1 }; "
+            "}; "
+            "& ([scriptblock]::Create($src))"
             + option_branche
             + ' -Update"'
         )
@@ -5562,10 +5489,11 @@ exit 0
         return {"ok": True, "path": str(chemin), "channel": canal}
 
     def launcher_channel_status(self):
-        """Verification au demarrage : raccourci, cache et helper du canal.
+        """Verification au demarrage : raccourci et helper du canal.
 
-        Sans serveur ni connexion, seul le local est lu et la reponse reste
-        valide : le GUI ne bloque jamais son demarrage.
+        L'interface n'a plus de cache local : elle est toujours telechargee
+        depuis le canal installe. Sans serveur ni connexion, le raccourci reste
+        lu et la reponse reste valide : le GUI ne bloque jamais son demarrage.
         """
         if not getattr(self, "_raccourci_canal_serveur", ""):
             # Le canal attendu suit l'installation beta du serveur : on le lit
@@ -5589,21 +5517,6 @@ exit 0
                 "reason": "",
                 "message": "",
                 "check_error": str(exc)[:160],
-            }
-        try:
-            cache = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
-        except Exception as exc:
-            cache = {
-                "exists": False,
-                "channel": "",
-                "version": "",
-                "expected_channel": canal,
-                "matches_channel": False,
-                "needs_repair": False,
-                "reason": "",
-                "message": "",
-                "path": "",
-                "error": str(exc)[:160],
             }
         local_version = ""
         try:
@@ -5645,8 +5558,6 @@ exit 0
         problemes = []
         if raccourci.get("needs_repair"):
             problemes.append("shortcut")
-        if cache.get("needs_repair"):
-            problemes.append("cache")
         if helper.get("needs_repair"):
             problemes.append("helper")
         return {
@@ -5654,69 +5565,9 @@ exit 0
             "expected_channel": canal,
             "channel_label": nom_canal_lanceur(canal),
             "shortcut": raccourci,
-            "cache": cache,
             "helper": helper,
             "needs_repair": bool(problemes),
             "problems": problemes,
-        }
-
-    def repair_launcher_cache(self):
-        """Recharge le cache du lanceur depuis le canal installé, sans terminal."""
-        canal = self._canal_raccourci()
-        if platform.system() != "Windows":
-            return {
-                "ok": False,
-                "error": "La réparation du cache n'est disponible que sur Windows.",
-            }
-        branche = branche_pour_canal(canal)
-        url = url_script_lanceur(canal)
-        script = (
-            "$ErrorActionPreference = 'Stop'; "
-            f"& ([scriptblock]::Create((Invoke-RestMethod '{url}'))) "
-            f"-Branch {branche} -Update -RefreshOnly"
-        )
-        try:
-            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-            proc = subprocess.run(
-                [
-                    SHELL_COMMANDE,
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-EncodedCommand",
-                    encode,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=240,
-            )
-        except Exception as exc:
-            return {
-                "ok": False,
-                "error": f"Le cache n'a pas pu être réparé : {exc}",
-            }
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or "").strip()[-240:]
-            return {
-                "ok": False,
-                "error": "Le cache n'a pas pu être réparé."
-                + (f" {detail}" if detail else ""),
-            }
-        etat = analyser_cache_lanceur(self._cache_gui_dossier(), canal)
-        if etat.get("needs_repair"):
-            return {
-                "ok": False,
-                "error": etat.get("message")
-                or "Le cache ne correspond toujours pas au canal installé.",
-                "cache": etat,
-            }
-        return {
-            "ok": True,
-            "channel": canal,
-            "message": (
-                f"Cache du lanceur remis à jour depuis le canal {nom_canal_lanceur(canal)}."
-            ),
-            "cache": etat,
         }
 
     def repair_launcher_helper(self):
@@ -5747,25 +5598,12 @@ exit 0
                     "error": "Le dossier du helper n'est pas modifiable sur le serveur.",
                 }
             if not chemin or self._version_helper_fichier(chemin) != attendue:
-                # Le helper du canal n'est pas encore dans le cache local :
-                # on recharge d'abord le cache du canal, puis on renvoie.
-                reparation = self.repair_launcher_cache()
-                if not reparation.get("ok"):
-                    return {
-                        "ok": False,
-                        "error": (
-                            "Le cache du canal installé n'a pas pu être rechargé "
-                            "avant la mise à jour du helper. "
-                            + str(reparation.get("error") or "")
-                        ).strip(),
-                    }
-                attendue, chemin = self._helper_attendu_pour_canal(canal)
-            if not chemin or self._version_helper_fichier(chemin) != attendue:
                 return {
                     "ok": False,
                     "error": (
-                        "Le helper du canal installé est introuvable localement "
-                        "après le rechargement du cache."
+                        "Le helper du canal installé est introuvable dans "
+                        "l'interface locale. Relance le lanceur depuis le "
+                        "raccourci du Bureau."
                     ),
                 }
             self._upload_helper_script_only(remote_dir, helper_path=chemin)
@@ -12216,7 +12054,7 @@ exit 0
         pythonw = executable.with_name("pythonw.exe")
         if pythonw.is_file():
             executable = pythonw
-        script = Path(__file__).resolve()
+        script = self._offsite_script_path()
         xml = _offsite_xml_tache(
             str(executable), str(script), heure, datetime.now().strftime("%Y-%m-%d")
         )

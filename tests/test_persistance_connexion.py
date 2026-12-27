@@ -459,12 +459,23 @@ class EcranConnexionJsTest(unittest.TestCase):
     def test_le_canal_du_lanceur_reste_visible_apres_deconnexion(self):
         mesure = self.mesures["lanceur"]
         self.assertEqual(mesure["canal"], "Canal bêta (lanceur)")
-        self.assertIn("Interface 2.45 utilisée", mesure["note"])
-        self.assertIn("copie locale 2.37 ignorée", mesure["note"])
+        self.assertIn("Interface 2.70 utilisée", mesure["note"])
+        self.assertIn("bêta", mesure["note"])
+        self.assertIn("téléchargée à chaque lancement", mesure["note"])
+        self.assertNotIn("cache", mesure["note"])
+        self.assertNotIn("copie locale", mesure["note"])
         # Une deconnexion ne remet pas « Canal non lu » a la place.
         mesure = self.mesures["lanceur_deconnecte"]
         self.assertEqual(mesure["canal"], "Canal bêta (lanceur)")
-        self.assertIn("Interface 2.45 utilisée", mesure["note"])
+        self.assertIn("Interface 2.70 utilisée", mesure["note"])
+
+    def test_hors_ligne_le_message_dit_interface_locale_non_verifiee(self):
+        mesure = self.mesures["lanceur_hors_ligne"]
+        self.assertEqual(mesure["canal"], "Canal bêta (lanceur)")
+        self.assertIn("Pas de réseau", mesure["note"])
+        self.assertIn("interface locale 2.45 utilisée", mesure["note"])
+        self.assertIn("non vérifiée", mesure["note"])
+        self.assertTrue(mesure["alerte"])
 
     def test_connexion_reussie_met_la_carte_a_jour(self):
         mesure = self.mesures["connexion_reussie_carte"]

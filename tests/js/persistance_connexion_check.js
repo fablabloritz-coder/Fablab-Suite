@@ -289,14 +289,14 @@ async function principal() {
     motDePasse: getElement("firstRunPassword").value,
   };
 
-  // 8. Le lanceur dit quelle interface il execute : le canal et la version
-  // restent visibles avant la connexion, et apres une deconnexion.
+  // 8. Le lanceur dit quelle interface il execute : telechargee a chaque
+  // lancement depuis le canal, le canal et la version restent visibles avant
+  // la connexion, et apres une deconnexion.
   reinitialiser();
   const etatLanceur = Object.assign({}, etatRelance, {
     launch_channel: "beta",
-    launch_source: "cache",
-    launch_version: "2.45",
-    launch_local_ignored: "2.37",
+    launch_source: "telecharge",
+    launch_version: "2.70",
   });
   reponses = {
     get_state: etatLanceur,
@@ -312,6 +312,25 @@ async function principal() {
   scenarios.lanceur_deconnecte = {
     canal: texte("simpleChannel"),
     note: texte("simpleLaunchNote"),
+  };
+
+  // 8b. Hors ligne : le message le dit clairement et signale que l'interface
+  // locale n'est pas verifiee.
+  reinitialiser();
+  const etatHorsLigne = Object.assign({}, etatRelance, {
+    launch_channel: "beta",
+    launch_source: "offline",
+    launch_version: "2.45",
+  });
+  reponses = {
+    get_state: etatHorsLigne,
+    connexion_au_demarrage: { ok: false, raison: "injoignable" },
+  };
+  await contexte.restaurerPreferencesDuPoste(etatHorsLigne);
+  scenarios.lanceur_hors_ligne = {
+    canal: texte("simpleChannel"),
+    note: texte("simpleLaunchNote"),
+    alerte: getElement("simpleLaunchNote").classList.contains("text-warning"),
   };
 
   // 9. Premier ecran -> connexion reussie : la carte ne garde pas

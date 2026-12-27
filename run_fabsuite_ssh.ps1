@@ -4,6 +4,7 @@ param(
     [string]$Branch = "main",
     [switch]$Update,
     [switch]$RefreshOnly,
+    [switch]$Offline,
     [string]$RawBase = ""
 )
 
@@ -65,8 +66,9 @@ function Invoke-Download {
     }
 
     $invokeParams = @{
-        Uri     = $Url
-        OutFile = $OutFile
+        Uri        = $Url
+        OutFile    = $OutFile
+        TimeoutSec = 25
     }
 
     if ($PSVersionTable.PSVersion.Major -lt 6) {
@@ -74,20 +76,6 @@ function Invoke-Download {
     }
 
     Invoke-WebRequest @invokeParams
-}
-
-function Get-MissingCacheFiles {
-    param([string[]]$Files)
-
-    # Verite du disque : un telechargement en echec peut laisser la copie
-    # precedente en place, et un fichier peut avoir ete supprime ou bloque.
-    $missing = @()
-    foreach ($rel in $Files) {
-        if (-not (Test-Path -Path (Join-Path $cacheRoot $rel) -PathType Leaf)) {
-            $missing += $rel
-        }
-    }
-    return $missing
 }
 
 function Resolve-PythonCommand {
@@ -150,68 +138,6 @@ function Get-FileSha256 {
     }
 }
 
-# Empreinte du cache : noms et empreintes de chaque fichier attendu. Elle
-# change des qu'un fichier du GUI change, meme sans changer de numero.
-function Get-CacheFingerprint {
-    param([string]$Root, [string[]]$Files)
-
-    $lignes = @()
-    foreach ($rel in $Files) {
-        $chemin = Join-Path $Root $rel
-        if (-not (Test-Path -Path $chemin -PathType Leaf)) {
-            return ""
-        }
-        $lignes += ($rel + "=" + (Get-FileSha256 $chemin))
-    }
-    $texte = ($lignes -join "`n")
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $octets = [System.Text.Encoding]::UTF8.GetBytes($texte)
-        return ([System.BitConverter]::ToString($sha.ComputeHash($octets)) -replace "-", "").ToLowerInvariant()
-    }
-    finally {
-        $sha.Dispose()
-    }
-}
-
-# Canal d'un dossier de travail local : branche git lue dans `.git/HEAD`.
-function Get-WorkspaceChannel {
-    param([string]$Path)
-
-    if ([string]::IsNullOrWhiteSpace($Path)) {
-        return ""
-    }
-    $git = Join-Path $Path ".git"
-    $head = ""
-    try {
-        if (Test-Path -Path $git -PathType Leaf) {
-            $contenu = Get-Content -Raw -Path $git
-            if ($contenu -match "gitdir:\s*(.+)") {
-                $gitdir = $Matches[1].Trim()
-                if (-not [System.IO.Path]::IsPathRooted($gitdir)) {
-                    $gitdir = Join-Path $Path $gitdir
-                }
-                $fichierHead = Join-Path $gitdir "HEAD"
-                if (Test-Path -Path $fichierHead -PathType Leaf) {
-                    $head = Get-Content -Raw -Path $fichierHead
-                }
-            }
-        }
-        elseif (Test-Path -Path $git -PathType Container) {
-            $fichierHead = Join-Path $git "HEAD"
-            if (Test-Path -Path $fichierHead -PathType Leaf) {
-                $head = Get-Content -Raw -Path $fichierHead
-            }
-        }
-    }
-    catch {
-        return ""
-    }
-    if ($head -match "refs/heads/beta") { return "beta" }
-    if ($head -match "refs/heads/main") { return "stable" }
-    return ""
-}
-
 # Version et empreinte de l'interface sur le canal distant (lecture seule).
 function Get-RemoteInterface {
     param([string]$Base)
@@ -219,7 +145,15 @@ function Get-RemoteInterface {
     $tmp = [System.IO.Path]::GetTempFileName()
     try {
         $url = "$Base/web/index.html"
-        Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing -TimeoutSec 20
+        $invokeParams = @{
+            Uri        = $url
+            OutFile    = $tmp
+            TimeoutSec = 20
+        }
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            $invokeParams["UseBasicParsing"] = $true
+        }
+        Invoke-WebRequest @invokeParams
         $hash = Get-FileSha256 $tmp
         $version = $null
         try {
@@ -248,160 +182,158 @@ function Get-RemoteInterface {
     }
 }
 
-# Lecture de l'etat du cache : manifeste, canal, version et empreinte.
-function Get-CacheState {
-    param([string]$Root, [string]$Manifest, [string[]]$Files)
-
-    $etat = @{
-        Manifest    = $null
-        Schema      = 0
-        RawBase     = ""
-        Channel     = ""
-        Version     = ""
-        InterfaceSha = ""
-        Fingerprint = ""
-        FileCount   = -1
-        HasStamp    = $false
-        ActualFingerprint = ""
-    }
-    if (Test-Path -Path $Manifest -PathType Leaf) {
-        try {
-            $etat.Manifest = Get-Content -Raw -Path $Manifest | ConvertFrom-Json
-        }
-        catch {
-            $etat.Manifest = $null
-        }
-    }
-    $m = $etat.Manifest
-    if ($null -ne $m) {
-        $noms = $m.PSObject.Properties.Name
-        if ($noms -contains "schema_version") { $etat.Schema = [int]$m.schema_version }
-        if ($noms -contains "raw_base") { $etat.RawBase = [string]$m.raw_base }
-        if ($noms -contains "file_count") { $etat.FileCount = [int]$m.file_count }
-        if ($noms -contains "channel") { $etat.Channel = [string]$m.channel }
-        if ($noms -contains "version") { $etat.Version = [string]$m.version }
-        if ($noms -contains "interface_sha256") { $etat.InterfaceSha = [string]$m.interface_sha256 }
-        if ($noms -contains "fingerprint") { $etat.Fingerprint = [string]$m.fingerprint }
-    }
-    if (-not $etat.Channel -and $etat.RawBase) {
-        $base = $etat.RawBase.TrimEnd("/")
-        if ($base -match "/beta$") { $etat.Channel = "beta" }
-        elseif ($base -match "/main$") { $etat.Channel = "stable" }
-    }
-    $etat.HasStamp = [bool]$etat.Version -and [bool]$etat.InterfaceSha -and [bool]$etat.Fingerprint
-    if (@(Get-MissingCacheFiles -Files $Files).Count -eq 0) {
-        $etat.ActualFingerprint = Get-CacheFingerprint -Root $Root -Files $Files
-    }
-    return $etat
-}
-
-function Compare-InterfaceVersion {
-    param($Left, $Right)
-
-    if ($null -eq $Left) { return -1 }
-    if ($null -eq $Right) { return 1 }
-    if ($Left.Major -ne $Right.Major) {
-        if ($Left.Major -gt $Right.Major) { return 1 }
-        return -1
-    }
-    if ($Left.Minor -ne $Right.Minor) {
-        if ($Left.Minor -gt $Right.Minor) { return 1 }
-        return -1
-    }
-    return 0
-}
-
 function Test-FabSuiteWorkspace {
     param([string]$Path)
 
     if ([string]::IsNullOrWhiteSpace($Path)) {
         return $false
     }
-
     if (-not (Test-Path -Path $Path -PathType Container)) {
         return $false
     }
-
     if (-not (Test-Path -Path (Join-Path $Path "docker-compose.yml") -PathType Leaf)) {
         return $false
     }
-
     foreach ($d in @("FabHome", "Fabtrack", "PretGo", "FabBoard", "FabInventory")) {
         if (-not (Test-Path -Path (Join-Path $Path $d) -PathType Container)) {
             return $false
         }
     }
-
     return $true
 }
 
-function Ensure-LocalWorkspace {
+# Etat du secours hors ligne : manifeste, canal, version et empreinte.
+# Le secours n'est jamais lu quand GitHub repond : il sert seulement quand
+# le reseau est absent, et le message affiche le dit clairement.
+function Get-SecoursState {
     param(
-        [Parameter(Mandatory = $true)][string]$AppRoot,
-        [Parameter(Mandatory = $true)][string]$RepoOwner,
-        [Parameter(Mandatory = $true)][string]$RepoName,
-        [Parameter(Mandatory = $true)][string]$Branch,
-        [Parameter(Mandatory = $false)][bool]$ForceRefresh = $false
+        [string]$Root,
+        [string]$Manifest,
+        [string]$CanalAttendu,
+        [string[]]$Files
     )
 
-    $cwdPath = (Get-Location).Path
-    if (Test-FabSuiteWorkspace -Path $cwdPath) {
-        Write-Info "Workspace local detecte depuis le dossier courant: $cwdPath"
-        return $cwdPath
+    $etat = @{
+        Ready   = $false
+        Version = ""
+        Channel = ""
+        Reason  = ""
+    }
+    if (-not (Test-Path -Path $Root -PathType Container)) {
+        $etat.Reason = "absent"
+        return $etat
+    }
+    if (-not (Test-Path -Path $Manifest -PathType Leaf)) {
+        $etat.Reason = "manifeste absent"
+        return $etat
+    }
+    try {
+        $manifeste = Get-Content -Raw -Path $Manifest | ConvertFrom-Json
+    }
+    catch {
+        $etat.Reason = "manifeste illisible"
+        return $etat
+    }
+    if ($null -eq $manifeste) {
+        $etat.Reason = "manifeste illisible"
+        return $etat
+    }
+    $noms = $manifeste.PSObject.Properties.Name
+    $canal = ""
+    if ($noms -contains "channel") { $canal = [string]$manifeste.channel }
+    $etat.Channel = $canal
+    $schema = 0
+    if ($noms -contains "schema_version") {
+        try { $schema = [int]$manifeste.schema_version } catch { $schema = 0 }
+    }
+    $shaAttendu = ""
+    if ($noms -contains "interface_sha256") {
+        $shaAttendu = ([string]$manifeste.interface_sha256).Trim().ToLowerInvariant()
     }
 
-    $workspaceRoot = Join-Path $AppRoot "workspace"
-    $hasGit = $null -ne (Get-Command git -ErrorAction SilentlyContinue)
-
-    if (Test-FabSuiteWorkspace -Path $workspaceRoot) {
-        if ($ForceRefresh -and $hasGit -and (Test-Path -Path (Join-Path $workspaceRoot ".git") -PathType Container)) {
-            Write-Info "Mise a jour du workspace local: $workspaceRoot"
-            & git -C $workspaceRoot fetch origin $Branch --quiet *> $null
-            if ($LASTEXITCODE -eq 0) {
-                & git -C $workspaceRoot reset --hard --quiet ("origin/" + $Branch) *> $null
-            }
-            if ($LASTEXITCODE -ne 0) {
-                Write-WarnMsg "Impossible de mettre a jour le workspace local (git). Utilisation de la version existante."
-            }
+    if ((-not $canal) -or ($canal -ne $CanalAttendu)) {
+        $etat.Reason = "canal"
+        return $etat
+    }
+    if ($schema -lt $cacheSchemaVersion) {
+        $etat.Reason = "schema"
+        return $etat
+    }
+    foreach ($rel in $Files) {
+        if (-not (Test-Path -Path (Join-Path $Root $rel) -PathType Leaf)) {
+            $etat.Reason = "incomplet"
+            return $etat
         }
-        return $workspaceRoot
     }
-
-    if (-not $hasGit) {
-        Write-WarnMsg "Git introuvable: mode local indisponible sans workspace monorepo preexistant."
-        return ""
+    $index = Join-Path $Root "web\index.html"
+    $version = Get-InterfaceVersion $index
+    if ($null -eq $version) {
+        $etat.Reason = "version"
+        return $etat
     }
+    $shaReel = Get-FileSha256 $index
+    if ($shaAttendu -and ($shaReel -ne $shaAttendu)) {
+        $etat.Reason = "empreinte"
+        return $etat
+    }
+    $etat.Ready = $true
+    $etat.Version = $version.Text
+    return $etat
+}
 
-    $repoUrl = "https://github.com/$RepoOwner/$RepoName.git"
-    Write-Info "Initialisation du workspace local pour le mode local: $workspaceRoot"
+# Remplace le secours hors ligne par la copie qui vient d'etre verifiee en
+# ligne. Aucun ancien fichier du secours n'est conserve.
+function Update-SecoursLocal {
+    param(
+        [string]$SourceRoot,
+        [string]$Root,
+        [string]$Manifest,
+        [string]$Canal,
+        [string]$Version,
+        [string]$InterfaceSha
+    )
 
-    if (Test-Path -Path $workspaceRoot -PathType Container) {
-        $children = @(Get-ChildItem -Force -Path $workspaceRoot -ErrorAction SilentlyContinue)
-        if ($children.Count -gt 0) {
-            Write-WarnMsg "Workspace local existant non reconnu: $workspaceRoot"
-            Write-WarnMsg "Conserve ce dossier et configure FABSUITE_LOCAL_WORKSPACE manuellement si besoin."
-            return ""
+    $parent = Split-Path -Parent $Root
+    if (-not (Test-Path -Path $parent)) {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    }
+    $suffixe = [guid]::NewGuid().ToString("N")
+    $staging = Join-Path $parent ("secours-staging-" + $suffixe)
+    $ancien = Join-Path $parent ("secours-ancien-" + $suffixe)
+    New-Item -ItemType Directory -Force -Path $staging | Out-Null
+    $manifeste = @{
+        schema_version   = $cacheSchemaVersion
+        channel          = $Canal
+        version          = $Version
+        interface_sha256 = $InterfaceSha
+        updated_at       = (Get-Date).ToString("o")
+    }
+    try {
+        Copy-Item -Path (Join-Path $SourceRoot "*") -Destination $staging -Recurse -Force
+        $stagingManifest = Join-Path $staging (Split-Path -Leaf $Manifest)
+        $manifeste | ConvertTo-Json | Set-Content -Path $stagingManifest -Encoding UTF8
+        if (Test-Path -Path $Root) {
+            Move-Item -Path $Root -Destination $ancien
         }
-        Remove-Item -Force -Path $workspaceRoot
+        try {
+            Move-Item -Path $staging -Destination $Root
+        }
+        catch {
+            if ((Test-Path -Path $ancien) -and -not (Test-Path -Path $Root)) {
+                Move-Item -Path $ancien -Destination $Root
+            }
+            throw
+        }
     }
-
-    $workspaceParent = Split-Path -Parent $workspaceRoot
-    if (-not (Test-Path $workspaceParent)) {
-        New-Item -ItemType Directory -Force -Path $workspaceParent | Out-Null
+    catch {
+        if (Test-Path -Path $staging) {
+            Remove-Item -Recurse -Force -Path $staging -ErrorAction SilentlyContinue
+        }
+        throw
     }
-
-    & git clone --branch $Branch --quiet $repoUrl $workspaceRoot *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Write-WarnMsg "Clone du workspace local echoue. Le mode local sera indisponible."
-        return ""
+    if (Test-Path -Path $ancien) {
+        Remove-Item -Recurse -Force -Path $ancien -ErrorAction SilentlyContinue
     }
-
-    if (Test-FabSuiteWorkspace -Path $workspaceRoot) {
-        return $workspaceRoot
-    }
-
-    Write-WarnMsg "Workspace clone mais structure locale non valide pour docker compose racine."
-    return ""
 }
 
 trap {
@@ -422,10 +354,11 @@ try {
 } catch {
 }
 
-$cacheRoot = Join-Path $env:LOCALAPPDATA "FabSuite\ssh-gui"
 $appRoot = Join-Path $env:LOCALAPPDATA "FabSuite"
-$manifestPath = Join-Path $cacheRoot "cache-manifest.json"
-$guiPath = Join-Path $cacheRoot "fabsuite_ssh_gui.py"
+$fallbackRoot = Join-Path $appRoot "secours-hors-ligne"
+$fallbackManifest = Join-Path $fallbackRoot "secours.json"
+$legacyCacheRoot = Join-Path $appRoot "ssh-gui"
+$legacyWorkspaceRoot = Join-Path $appRoot "workspace"
 if ([string]::IsNullOrWhiteSpace($RawBase)) {
     $rawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$Branch"
 }
@@ -436,8 +369,9 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 # Libelle "beta" accentue construit par code : le script reste ASCII pur,
 # lisible par Windows PowerShell 5.1 sans BOM.
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
-# Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste).
-$cacheSchemaVersion = 69
+# Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste). Ce schema
+# couvre le manifeste du secours hors ligne.
+$cacheSchemaVersion = 70
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
@@ -462,6 +396,7 @@ $requiredFiles = @(
     "suite_cleanup.py",
     "fabsuite-ubuntu.env.example",
     "INSTALL_UBUNTU.md",
+    "run_fabsuite_ssh.ps1",
     "web/index.html",
     "web/css/app.css",
     "web/js/app.js",
@@ -480,306 +415,194 @@ $optionalFiles = @(
     "deploy_core/adapters/ssh.py"
 )
 
-if (-not (Test-Path $cacheRoot)) {
-    New-Item -ItemType Directory -Force -Path $cacheRoot | Out-Null
-}
-
-$expectedCount = $requiredFiles.Count + $optionalFiles.Count
 $allFiles = $requiredFiles + $optionalFiles
-$missingCache = @(Get-MissingCacheFiles -Files $allFiles)
-$cacheState = Get-CacheState -Root $cacheRoot -Manifest $manifestPath -Files $allFiles
-$manifest = $cacheState.Manifest
+$launchMode = "online"
+$runRoot = ""
+$tempToClean = ""
+$remoteError = ""
+$onlineVersion = ""
+$onlineSha = ""
+$offlineReason = ""
+$fetchStage = "reseau"
 
-$needRefresh = $false
-$refreshReason = ""
-if (-not (Test-Path $guiPath)) {
-    $needRefresh = $true
-    $refreshReason = "GUI absent"
-}
-# Un fichier efface ou bloque par l'antivirus doit etre retente meme si
-# le manifeste est a jour : le GUI importe ces modules au demarrage.
-if ($missingCache.Count -gt 0) {
-    $needRefresh = $true
-    if (-not $refreshReason) { $refreshReason = "fichiers manquants" }
-}
-if (-not (Test-Path $manifestPath)) {
-    $needRefresh = $true
-    if (-not $refreshReason) { $refreshReason = "manifeste absent" }
-}
-elseif ($null -eq $manifest) {
-    $needRefresh = $true
-    if (-not $refreshReason) { $refreshReason = "manifeste illisible" }
+if ($Offline) {
+    $launchMode = "offline"
+    $offlineReason = "demande"
 }
 else {
-    if (($cacheState.RawBase -ne $rawBase) -or ($manifest.file_count -ne $expectedCount) -or ($cacheState.Schema -ne $cacheSchemaVersion)) {
-        $needRefresh = $true
-        if (-not $refreshReason) { $refreshReason = "canal, schema ou liste de fichiers differents" }
-    }
-    if ($cacheState.Channel -and ($cacheState.Channel -ne $launchChannel)) {
-        $needRefresh = $true
-        if (-not $refreshReason) { $refreshReason = "cache du canal $($cacheState.Channel) au lieu de $launchChannel" }
-    }
-    if ($cacheState.HasStamp -and $cacheState.ActualFingerprint -and ($cacheState.Fingerprint -ne $cacheState.ActualFingerprint)) {
-        $needRefresh = $true
-        if (-not $refreshReason) { $refreshReason = "empreinte du cache differente" }
-    }
-}
+    # En ligne, l'interface est TOUJOURS telechargee dans un dossier neuf :
+    # aucune copie locale ni aucun cache ne peut imposer une ancienne version.
+    try {
+        $remote = Get-RemoteInterface -Base $rawBase
+        if (-not $remote.Ok) {
+            throw $remote.Error
+        }
+        if (-not $remote.Version) {
+            throw "version d'interface introuvable sur le canal $channelLabel"
+        }
+        $fetchStage = "fichiers"
+        $runRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("FabSuite-lancement-" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
 
-# A chaque lancement, on verifie une seule fois la version et l'empreinte de
-# l'interface sur le bon canal. Aucun chemin ne demarre sans cette
-# verification. Meme numero sur deux canaux : l'empreinte ou le canal
-# different force le rafraichissement. Le raccourci Bureau garde -Update pour
-# le workspace local, mais le cache ne se fie plus a -Update ni au manifeste.
-$versionIndex = Get-InterfaceVersion (Join-Path $cacheRoot "web\index.html")
-$versionCache = if ($null -ne $versionIndex) { $versionIndex.Text } else { $cacheState.Version }
-$versionAffichee = if ($versionCache) { $versionCache } else { "inconnue" }
-
-$remote = Get-RemoteInterface -Base $rawBase
-if ($remote.Ok) {
-    $versionDiff = [bool]$remote.Version -and ($remote.Version -ne $cacheState.Version)
-    $shaDiff = [bool]$remote.Sha256 -and ($remote.Sha256 -ne $cacheState.InterfaceSha)
-    if ($versionDiff -or $shaDiff) {
-        $needRefresh = $true
-        if (-not $refreshReason) { $refreshReason = "version ou empreinte distante differente" }
-    }
-}
-else {
-    # Repli honnete : GitHub injoignable, on demarre sur le cache local
-    # seulement s'il est complet et du bon canal, et on dit clairement quelle
-    # version est utilisee sans connaitre la derniere.
-    $cacheLancable = ($missingCache.Count -eq 0) -and (Test-Path $guiPath) -and ($cacheState.Channel -eq $launchChannel)
-    if ($cacheLancable) {
-        $needRefresh = $false
-        $refreshReason = ""
-        Write-WarnMsg "Verification distante impossible ($($remote.Error)). Derniere version non reconnue : lancement sur le cache local (canal $channelLabel, interface v$versionAffichee)."
-    }
-    else {
-        if ($cacheState.Channel -and ($cacheState.Channel -ne $launchChannel)) {
-            $raisonCache = "cache du canal $($cacheState.Channel) au lieu de $launchChannel"
-        }
-        elseif ($missingCache.Count -gt 0) {
-            $raisonCache = "fichiers manquants"
-        }
-        else {
-            $raisonCache = "cache absent ou incomplet"
-        }
-        throw "Verification distante impossible ($($remote.Error)). Aucun cache local utilisable pour le canal $channelLabel ($raisonCache)."
-    }
-}
-
-if ($needRefresh) {
-    Write-Info "Mise a jour du cache GUI depuis GitHub ($rawBase)..."
-    if ($refreshReason) {
-        Write-Info "Raison: $refreshReason"
-    }
-    foreach ($rel in $requiredFiles) {
-        $url = "$rawBase/$rel"
-        $out = Join-Path $cacheRoot $rel
-        Write-Info "Telechargement: $rel"
-        try {
-            Invoke-Download -Url $url -OutFile $out
-        }
-        catch {
-            throw "Le GUI necessite $rel, absent du cache : telechargement impossible depuis $url. Verifie la connexion puis relance ce script."
-        }
-    }
-
-    foreach ($rel in $optionalFiles) {
-        $url = "$rawBase/$rel"
-        $out = Join-Path $cacheRoot $rel
-        try {
+        Write-Info "Telechargement de l'interface depuis le canal $channelLabel (v$($remote.Version))..."
+        foreach ($rel in $requiredFiles) {
+            $url = "$rawBase/$rel"
+            $out = Join-Path $runRoot $rel
             Write-Info "Telechargement: $rel"
-            Invoke-Download -Url $url -OutFile $out
+            try {
+                Invoke-Download -Url $url -OutFile $out
+            }
+            catch {
+                throw "Le lanceur necessite $rel : telechargement impossible depuis $url. Verifie la connexion puis relance."
+            }
+        }
+        foreach ($rel in $optionalFiles) {
+            $url = "$rawBase/$rel"
+            $out = Join-Path $runRoot $rel
+            try {
+                Write-Info "Telechargement: $rel"
+                Invoke-Download -Url $url -OutFile $out
+            }
+            catch {
+                Write-WarnMsg "Fichier optionnel indisponible: $rel"
+            }
+        }
+
+        $indexPath = Join-Path $runRoot "web\index.html"
+        $downloadedSha = Get-FileSha256 $indexPath
+        if ($remote.Sha256 -and ($downloadedSha -ne $remote.Sha256)) {
+            Write-WarnMsg "L'interface distante a change pendant le telechargement : rechargement de web/index.html."
+            Invoke-Download -Url "$rawBase/web/index.html" -OutFile $indexPath
+            $downloadedSha = Get-FileSha256 $indexPath
+        }
+        $versionRun = Get-InterfaceVersion $indexPath
+        if ($null -eq $versionRun) {
+            throw "version d'interface illisible dans web/index.html"
+        }
+        $onlineVersion = $versionRun.Text
+        $onlineSha = $downloadedSha
+
+        try {
+            Update-SecoursLocal -SourceRoot $runRoot -Root $fallbackRoot -Manifest $fallbackManifest -Canal $launchChannel -Version $onlineVersion -InterfaceSha $onlineSha
         }
         catch {
-            Write-WarnMsg "Fichier optionnel indisponible: $rel"
+            Write-WarnMsg "Secours hors ligne non mis a jour: $($_.Exception.Message)"
         }
+        foreach ($legacy in @($legacyCacheRoot, $legacyWorkspaceRoot)) {
+            if (Test-Path -Path $legacy) {
+                try {
+                    Remove-Item -Recurse -Force -Path $legacy -ErrorAction SilentlyContinue
+                }
+                catch {
+                }
+            }
+        }
+        $tempToClean = $runRoot
+        Write-Info "Interface v$onlineVersion telechargee et verifiee (canal $channelLabel)."
     }
-
-    $indexPath = Join-Path $cacheRoot "web\index.html"
-    $versionObj = Get-InterfaceVersion $indexPath
-    $manifestObj = @{
-        schema_version  = $cacheSchemaVersion
-        raw_base        = $rawBase
-        channel         = $launchChannel
-        version         = if ($null -ne $versionObj) { $versionObj.Text } else { "" }
-        interface_sha256 = Get-FileSha256 $indexPath
-        fingerprint     = Get-CacheFingerprint -Root $cacheRoot -Files $allFiles
-        file_count = ($requiredFiles.Count + $optionalFiles.Count)
-        updated_at      = (Get-Date).ToString("o")
-    }
-    $manifestObj | ConvertTo-Json | Set-Content -Path $manifestPath -Encoding UTF8
-    Write-Info "Cache pret: $cacheRoot"
-}
-else {
-    if ($remote.Ok) {
-        Write-Info "Cache deja pret: $cacheRoot (canal $channelLabel, interface v$versionAffichee, verifie sur GitHub)"
-    }
-    else {
-        Write-Info "Cache local utilise: $cacheRoot (canal $channelLabel, interface v$versionAffichee)"
-    }
-}
-
-if ($RefreshOnly) {
-    $versionFinale = Get-InterfaceVersion (Join-Path $cacheRoot "web\index.html")
-    $texteVersion = if ($null -ne $versionFinale) { $versionFinale.Text } else { "inconnue" }
-    Write-Info "Cache du lanceur a jour (canal $channelLabel, interface v$texteVersion)."
-    exit 0
-}
-
-# Garde-fou : le GUI importe des modules racine du depot (deploy_core,
-# fabsuite_health). S'il en manque un dans le cache, Python s'arrete sur un
-# `ModuleNotFoundError` avant d'ouvrir la fenetre. On verifie donc, a chaque
-# lancement, que les fichiers listes ci-dessus sont bien la, avec un message
-# actionnable. `tests/test_launcher_cache_modules.py` verifie qu'aucun import
-# racine du GUI n'est oublie dans `$requiredFiles` / `$optionalFiles`.
-$guiText = ""
-try {
-    $guiText = Get-Content -Raw -Path $guiPath
-}
-catch {
-    $guiText = ""
-}
-
-$guiNeedsCore = $guiText -match '(?m)^(from|import)\s+deploy_core'
-$guardedFiles = $requiredFiles
-if ($guiNeedsCore) {
-    $guardedFiles += $optionalFiles
-}
-$missingFiles = @(Get-MissingCacheFiles -Files $guardedFiles)
-
-if ($missingFiles.Count -gt 0) {
-    throw "Le GUI necessite $($missingFiles -join ', '), absent(s) du cache ($cacheRoot). Verifie la connexion puis relance ce script avec -Update."
-}
-
-$localWorkspace = Ensure-LocalWorkspace -AppRoot $appRoot -RepoOwner $RepoOwner -RepoName $RepoName -Branch $Branch -ForceRefresh:$Update.IsPresent
-if (-not [string]::IsNullOrWhiteSpace($localWorkspace)) {
-    $env:FABSUITE_LOCAL_WORKSPACE = $localWorkspace
-    Write-Info "FABSUITE_LOCAL_WORKSPACE=$localWorkspace"
-}
-else {
-    Write-WarnMsg "Aucun workspace local valide detecte. Le mode local GUI restera indisponible."
-}
-
-try {
-    $pythonCmd = Resolve-PythonCommand
-}
-catch {
-    Show-ErreurLanceur $_.Exception.Message
-    exit 1
-}
-
-$scriptRoot = $null
-if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
-    $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-}
-elseif (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
-    $scriptRoot = $PSScriptRoot
-}
-elseif (-not [string]::IsNullOrWhiteSpace($localWorkspace)) {
-    $scriptRoot = $localWorkspace
-}
-else {
-    $scriptRoot = $cacheRoot
-}
-
-$localGuiPath = Join-Path $scriptRoot "fabsuite_ssh_gui.py"
-$localHelperPath = Join-Path $scriptRoot "fabsuite-ubuntu.sh"
-$localWebPath = Join-Path $scriptRoot "web\index.html"
-$cacheWebPath = Join-Path $cacheRoot "web\index.html"
-
-# Une copie locale plus ancienne que le cache ne doit jamais gagner : elle
-# afficherait une ancienne interface et ferait croire que rien n'est arrive.
-# Le canal passe avant le numero : une version stable ne masque jamais une
-# version beta, meme quand les deux portent le meme numero.
-$cacheVersion = Get-InterfaceVersion $cacheWebPath
-$localVersion = Get-InterfaceVersion $localWebPath
-$localComplete = (Test-Path $localGuiPath -PathType Leaf) -and (Test-Path $localHelperPath -PathType Leaf) -and (Test-Path $localWebPath -PathType Leaf)
-$cacheChannel = $cacheState.Channel
-$localChannel = Get-WorkspaceChannel $scriptRoot
-if (-not $localChannel) {
-    $localChannel = $launchChannel
-}
-
-$guiToRun = $guiPath
-$guiSource = "cache"
-$guiVersion = if ($null -ne $cacheVersion) { $cacheVersion.Text } else { "" }
-$localIgnored = ""
-
-if ($localComplete) {
-    $localAutreCanal = [bool]$localChannel -and ($localChannel -ne $launchChannel)
-    $cacheAutreCanal = [bool]$cacheChannel -and ($cacheChannel -ne $launchChannel)
-    if ($localAutreCanal -and -not $cacheAutreCanal) {
-        $localIgnored = if ($null -ne $localVersion) { "$($localVersion.Text) ($localChannel)" } else { "sans version lisible ($localChannel)" }
-        Write-WarnMsg "Copie locale du canal $localChannel ignoree pour le canal $launchChannel : cache utilise."
-    }
-    elseif ($cacheAutreCanal -and -not $localAutreCanal) {
-        $guiToRun = $localGuiPath
-        $guiSource = "local"
-        $guiVersion = if ($null -ne $localVersion) { $localVersion.Text } else { "" }
-        Write-Info "Cache du canal $cacheChannel ignore : copie locale du canal $launchChannel utilisee."
-    }
-    elseif ($null -eq $cacheVersion) {
-        # Le cache vient d'etre telecharge : il reste la reference. On nomme
-        # quand meme la copie locale ecartee, pour que le journal soit clair.
-        if ($null -ne $localVersion) {
-            $localIgnored = $localVersion.Text
-            Write-WarnMsg "Version du cache illisible : copie locale en $($localVersion.Text) ignoree, interface du cache utilisee."
+    catch {
+        $remoteError = $_.Exception.Message
+        if ($runRoot -and (Test-Path -Path $runRoot)) {
+            Remove-Item -Recurse -Force -Path $runRoot -ErrorAction SilentlyContinue
+        }
+        $runRoot = ""
+        $launchMode = "offline"
+        if ($fetchStage -eq "fichiers") {
+            $offlineReason = "distante"
         }
         else {
-            Write-WarnMsg "Versions illisibles (cache et copie locale) : interface du cache utilisee."
-        }
-    }
-    elseif ($null -eq $localVersion) {
-        $localIgnored = "sans version lisible"
-        Write-WarnMsg "Copie locale sans version lisible ignoree, interface $($cacheVersion.Text) du cache utilisee."
-    }
-    else {
-        $comparaison = Compare-InterfaceVersion $localVersion $cacheVersion
-        if ($comparaison -gt 0) {
-            $guiToRun = $localGuiPath
-            $guiSource = "local"
-            $guiVersion = $localVersion.Text
-            Write-Info "GUI locale detectee: $guiToRun (interface v$($localVersion.Text), plus recente que le cache v$($cacheVersion.Text), canal $channelLabel)"
-        }
-        elseif ($comparaison -lt 0) {
-            $localIgnored = $localVersion.Text
-            Write-WarnMsg "Copie locale en $($localVersion.Text) ignoree, interface $($cacheVersion.Text) du cache utilisee."
-        }
-        else {
-            Write-Info "Copie locale en $($localVersion.Text) identique au cache : cache utilise."
+            $offlineReason = "reseau"
         }
     }
 }
 
-if ($guiSource -eq "cache") {
-    if ($guiVersion) {
-        Write-Info "GUI en cache utilisee: $guiToRun (interface v$guiVersion, canal $channelLabel)"
+if ($launchMode -eq "online") {
+    $guiToRun = Join-Path $runRoot "fabsuite_ssh_gui.py"
+    $guiVersion = $onlineVersion
+    $launchSource = "telecharge"
+}
+else {
+    $secours = Get-SecoursState -Root $fallbackRoot -Manifest $fallbackManifest -CanalAttendu $launchChannel -Files $allFiles
+    if (-not $secours.Ready) {
+        $raison = $secours.Reason
+        if ($raison -eq "canal" -and $secours.Channel) {
+            $raison = "secours local du canal $($secours.Channel) au lieu du canal $launchChannel"
+        }
+        if ($offlineReason -eq "reseau") {
+            throw "Pas de reseau ($remoteError) et aucun secours local utilisable pour le canal $channelLabel ($raison). Connecte le PC a Internet puis relance le lanceur."
+        }
+        if ($offlineReason -eq "distante") {
+            throw "Interface distante indisponible ($remoteError) et aucun secours local utilisable pour le canal $channelLabel ($raison). Connecte le PC a Internet puis relance le lanceur."
+        }
+        throw "Pas de reseau et aucun secours local utilisable pour le canal $channelLabel ($raison). Connecte le PC a Internet puis relance le lanceur."
+    }
+    $guiToRun = Join-Path $fallbackRoot "fabsuite_ssh_gui.py"
+    $guiVersion = $secours.Version
+    $launchSource = "offline"
+    if ($offlineReason -eq "distante") {
+        Write-WarnMsg "Interface distante indisponible ($remoteError) : repli sur l'interface locale v$guiVersion utilisee (canal $channelLabel, non verifiee)."
     }
     else {
-        Write-Info "GUI en cache utilisee: $guiToRun (version illisible)"
+        Write-WarnMsg "Pas de reseau : interface locale v$guiVersion utilisee (canal $channelLabel, non verifiee)."
     }
 }
 
-# La fenetre affiche la source, la version et le canal reels, meme sans
-# connexion : le numero seul ne distingue pas stable et beta.
+$pythonCmd = ""
+if (-not $RefreshOnly) {
+    try {
+        $pythonCmd = Resolve-PythonCommand
+    }
+    catch {
+        if ($tempToClean -and (Test-Path -Path $tempToClean)) {
+            Remove-Item -Recurse -Force -Path $tempToClean -ErrorAction SilentlyContinue
+        }
+        Show-ErreurLanceur $_.Exception.Message
+        exit 1
+    }
+}
+
+# Mode local eventuel : seulement si le dossier courant est deja le monorepo.
+# Aucun clone local n'est cree automatiquement.
+if (Test-FabSuiteWorkspace -Path (Get-Location).Path) {
+    $env:FABSUITE_LOCAL_WORKSPACE = (Get-Location).Path
+    Write-Info "FABSUITE_LOCAL_WORKSPACE=$($env:FABSUITE_LOCAL_WORKSPACE)"
+}
+
 $env:FABSUITE_LAUNCH_CHANNEL = $launchChannel
 $env:FABSUITE_LAUNCH_CHANNEL_LABEL = $channelLabel
-$env:FABSUITE_LAUNCH_SOURCE = $guiSource
+$env:FABSUITE_LAUNCH_SOURCE = $launchSource
 $env:FABSUITE_LAUNCH_VERSION = $guiVersion
-$env:FABSUITE_LAUNCH_LOCAL_IGNORED = $localIgnored
 
-Write-Info "Lancement de fabsuite_ssh_gui.py"
 $pythonArgs = @()
 if ($pythonCmd -eq "py") {
     $pythonArgs = @("-3")
 }
-& $pythonCmd @pythonArgs $guiToRun
+
+$guiCode = 0
+try {
+    if ($RefreshOnly) {
+        if ($launchMode -eq "online") {
+            Write-Info "Interface du lanceur telechargee (canal $channelLabel, v$guiVersion)."
+        }
+        else {
+            Write-Info "Interface locale du lanceur utilisee (canal $channelLabel, v$guiVersion, hors ligne)."
+        }
+    }
+    else {
+        Write-Info "Lancement de fabsuite_ssh_gui.py"
+        & $pythonCmd @pythonArgs $guiToRun
+        $guiCode = $LASTEXITCODE
+    }
+}
+finally {
+    if ($tempToClean -and (Test-Path -Path $tempToClean)) {
+        Remove-Item -Recurse -Force -Path $tempToClean -ErrorAction SilentlyContinue
+    }
+}
 
 # Fermeture automatique du terminal quand le GUI se ferme, plante ou est tue.
 # Aucune pause ici : la console ne doit jamais rester ouverte apres le GUI.
-$guiCode = $LASTEXITCODE
-if ($guiCode -ne 0) {
+if (-not $RefreshOnly -and ($guiCode -ne 0)) {
     Write-Host "[ERREUR] Le GUI s'est arrete avec le code $guiCode. Lis le message ci-dessus puis relance le raccourci." -ForegroundColor Red
 }
 exit $guiCode

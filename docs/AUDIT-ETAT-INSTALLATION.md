@@ -112,13 +112,19 @@ par cette vague. Aucun conteneur n'a été redémarré.
 - **Corrigé** : le cache d'adresse publique `_repair_public_ip` a désormais une
   péremption (`modes.CACHE_ADRESSE_PUBLIQUE_SECONDES = 60` s) ; passé ce délai,
   l'adresse est relue. Un échec n'est pas gardé indéfiniment.
-- **Vérifié** : les autres caches du lanceur (cache de fichiers du helper)
-  portent déjà un schéma de version `CACHE_SCHEMA_LANCEUR` (passé à 67 pour
-  cette vague) et une validation de canal ; la santé ne garde pas de résultat de
-  sonde sans le rattacher à sa lecture.
-- **Laissé (normal)** : le cache disque des fichiers du lanceur Windows est un
-  cache de code versionné, pas un état d'installation ; il est comparé au canal
-  actif et réparé par l'écran prévu.
+- **Corrigé (27/12/2026, interface v2.70)** : le cache disque du lanceur Windows
+  (`FabSuite\ssh-gui`) et le clone `FabSuite\workspace` ont été supprimés. En
+  ligne, `run_fabsuite_ssh.ps1` télécharge à chaque lancement l'interface du
+  canal installé dans un dossier temporaire unique, vérifie version et
+  empreinte, puis supprime ce dossier en `finally`. Aucune copie locale
+  persistante ne peut imposer une ancienne interface.
+- **Vérifié** : la santé ne garde pas de résultat de sonde sans le rattacher à
+  sa lecture.
+- **Laissé (normal)** : le secours hors ligne `FabSuite\secours-hors-ligne`
+  (`secours.json`, schéma `CACHE_SCHEMA_LANCEUR = 70`) reste sur le disque comme
+  filet en cas de panne réseau. Il est remplacé après chaque téléchargement en
+  ligne vérifié, n'est jamais lu quand GitHub répond, et son utilisation est
+  affichée en clair comme « non vérifiée ».
 
 ### 7. Erreurs annoncées sans preuve
 
@@ -157,7 +163,7 @@ par cette vague. Aucun conteneur n'a été redémarré.
 | Marques de conteneurs suite | `modes.MARQUES_SUITE` | — |
 | Port admin NPM | `modes.PORT_ADMIN_NPM = 81` | `FABSUITE_NPM_ADMIN_PORT` |
 | Péremption cache IP publique | `modes.CACHE_ADRESSE_PUBLIQUE_SECONDES = 60` | — |
-| Version du cache lanceur | `modes.CACHE_SCHEMA_LANCEUR = 67` / `$cacheSchemaVersion = 67` | — |
+| Version du secours hors ligne | `modes.CACHE_SCHEMA_LANCEUR = 70` / `$cacheSchemaVersion = 70` | — |
 | Ports et conteneurs des apps | `modes.APPS` / jetons de `fabsuite_deploiement.py` | fiche d'état, puis fichier d'environnement |
 
 ## Tests ajoutés
@@ -168,8 +174,10 @@ par cette vague. Aucun conteneur n'a été redémarré.
 - `tests/test_simple_repairs.py` : affichage de la note de fiche régénérée.
 - `tests/js/simple_repair_check.js` : scénarios `fiche` et `ficheVide`.
 - Tests existants mis à jour pour le nouveau contrat : canal actif piloté par
-  le marqueur/la fiche (`test_demarrage.py`, `test_beta_channel.py`) et schéma
-  du cache (`test_launcher_cache_modules.py`, `test_launcher_cache_refresh.py`).
+  le marqueur/la fiche (`test_demarrage.py`, `test_beta_channel.py`) et
+  téléchargement sans cache / secours hors ligne
+  (`test_launcher_cache_modules.py`, `test_launcher_cache_refresh.py`,
+  `test_launcher_gui_version.py`).
 
 ## Vérifications et limites
 

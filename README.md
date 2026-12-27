@@ -81,6 +81,8 @@ Le lanceur est l'application graphique qui accompagne la suite sur Windows (`run
 
 Le centre de contrôle s'appuie sur `fabsuite-ubuntu.sh` pour les actions serveur et sur `suite_admin.py` pour le compte de secours local.
 
+**L'interface du lanceur n'est plus gardée en cache local.** À chaque lancement, `run_fabsuite_ssh.ps1` télécharge l'interface et ses modules du canal installé (`main` stable ou `beta`) depuis GitHub, vérifie sa version et l'empreinte de `web/index.html`, puis la lance depuis un dossier temporaire unique supprimé à la fermeture. Aucune ancienne copie ne peut donc s'afficher à la place de la dernière version du canal ; les anciens dossiers `FabSuite\ssh-gui` et `FabSuite\workspace` sont supprimés au premier lancement réussi. Sans réseau, le lanceur utilise uniquement le **secours hors ligne** `%LOCALAPPDATA%\FabSuite\secours-hors-ligne` (remplacé à chaque lancement en ligne vérifié) et affiche clairement « Pas de réseau : interface locale X utilisée (non vérifiée) » ; ce secours n'est jamais lu quand GitHub répond. `-Update` reste accepté, mais n'est plus nécessaire pour avoir la dernière interface.
+
 ## Connexion : Keycloak d'abord, secours local
 
 Toute la suite passe par **Keycloak**, le service de connexion installé et entretenu par le lanceur (realm `fabsuite`, un client par application). Chaque personne a son compte ; le premier écran de connexion propose « Se connecter avec FabDesk (Keycloak) », même à la première connexion.
@@ -114,13 +116,13 @@ Le guide pas à pas pour une installation neuve est dans **[INSTALLATION-NEUVE.m
 
 ### Méthode recommandée : serveur Ubuntu et centre de contrôle
 
-Sur le poste Windows, ouvrez PowerShell et collez cette commande unique. Elle télécharge le lanceur stable, prépare son espace de travail et ouvre la fenêtre du centre de contrôle.
+Sur le poste Windows, ouvrez PowerShell et collez cette commande unique. Elle télécharge le lanceur stable, qui récupère l'interface du canal installé dans un dossier temporaire et ouvre la fenêtre du centre de contrôle.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/main/run_fabsuite_ssh.ps1')))"
 ```
 
-Pour forcer le téléchargement de la dernière version du lanceur, ajoutez `-Update` à la fin de la commande (après les guillemets fermants). Suivez ensuite les écrans : le centre de contrôle installe la suite, crée les secrets, démarre les cinq applications, installe Keycloak si vous choisissez la connexion par Keycloak et propose le raccourci sur le bureau.
+L'interface est retéléchargée à chaque lancement : `-Update` reste accepté pour compatibilité mais n'est plus nécessaire. Suivez ensuite les écrans : le centre de contrôle installe la suite, crée les secrets, démarre les cinq applications, installe Keycloak si vous choisissez la connexion par Keycloak et propose le raccourci sur le bureau.
 
 Pour une installation manuelle sur le serveur :
 
@@ -203,7 +205,7 @@ Par défaut, la commande installe le **canal stable** (`main`), recommandé pour
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/fablabloritz-coder/Fablab-Suite/beta/run_fabsuite_ssh.ps1'))) -Branch beta"
 ```
 
-Ajoutez `-Update` pour forcer le téléchargement du lanceur. En manuel sur le serveur, la stable s'installe avec `./fabsuite-ubuntu.sh install` et se met à jour avec `./fabsuite-ubuntu.sh update` ; la bêta se prépare puis s'installe avec `./fabsuite_beta.sh prepare` et `./fabsuite_beta.sh install`. Les deux canaux cohabitent dans deux dossiers et deux plages de ports séparés. Détail : [`docs/CANAL_BETA.md`](docs/CANAL_BETA.md).
+Le canal bêta télécharge l'interface de la branche `beta` à chaque lancement, sans cache local ; le secours hors ligne suit lui aussi le canal installé (`main` ou `beta`). En manuel sur le serveur, la stable s'installe avec `./fabsuite-ubuntu.sh install` et se met à jour avec `./fabsuite-ubuntu.sh update` ; la bêta se prépare puis s'installe avec `./fabsuite_beta.sh prepare` et `./fabsuite_beta.sh install`. Les deux canaux cohabitent dans deux dossiers et deux plages de ports séparés. Détail : [`docs/CANAL_BETA.md`](docs/CANAL_BETA.md).
 
 ## Ports par défaut
 

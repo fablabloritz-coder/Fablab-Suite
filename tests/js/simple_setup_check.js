@@ -35,14 +35,9 @@ let canalActuel = {
   expected_channel: "beta",
   channel_label: "bêta",
   shortcut: { needs_repair: false, message: "" },
-  cache: { needs_repair: false, message: "" },
   helper: { needs_repair: false, message: "" },
   needs_repair: false,
   problems: [],
-};
-let reparationCache = {
-  ok: true,
-  message: "Cache du lanceur remis à jour depuis le canal bêta.",
 };
 
 const eel = new Proxy(
@@ -62,9 +57,6 @@ const eel = new Proxy(
         }
         if (nom === "launcher_channel_status") {
           return () => Promise.resolve(canalActuel);
-        }
-        if (nom === "repair_launcher_cache") {
-          return () => Promise.resolve(reparationCache);
         }
         if (nom === "repair_launcher_helper") {
           return () => Promise.resolve({ ok: true, message: "Helper du serveur mis à jour." });
@@ -245,7 +237,8 @@ async function main() {
     bouton: getElement("simpleShortcutCreate").textContent,
   };
 
-  // Verification du canal : raccourci et cache a reparer, helper a jour.
+  // Verification du canal : raccourci a reparer, helper a jour. Plus de
+  // bouton ni de ligne pour un cache du lanceur (supprime en v2.70).
   canalActuel = {
     ok: true,
     expected_channel: "beta",
@@ -255,13 +248,9 @@ async function main() {
       message:
         "Le raccourci du Bureau ne suit pas le canal installé : il ouvre le canal stable au lieu du canal bêta.",
     },
-    cache: {
-      needs_repair: true,
-      message: "Le cache du lanceur vient du canal stable au lieu du canal bêta.",
-    },
     helper: { needs_repair: false, message: "" },
     needs_repair: true,
-    problems: ["shortcut", "cache"],
+    problems: ["shortcut"],
   };
   await contexte.refreshChannelCheck();
   resultat.canalVerifie = {
@@ -269,22 +258,20 @@ async function main() {
     titre: getElement("simpleChannelCheckTitle").textContent,
     lignes: texteDe(getElement("simpleChannelCheckList")),
     boutonRaccourci: !getElement("simpleShortcutRepair").classList.contains("d-none"),
-    boutonCache: !getElement("simpleCacheRepair").classList.contains("d-none"),
     boutonHelperCache: getElement("simpleHelperRepair").classList.contains("d-none"),
   };
 
-  // Reparation du cache en un clic : le resultat s'affiche et l'ecart disparait.
+  // Reparation du raccourci en un clic : le resultat s'affiche et l'ecart disparait.
   canalActuel = {
     ok: true,
     expected_channel: "beta",
     channel_label: "bêta",
     shortcut: { needs_repair: false, message: "" },
-    cache: { needs_repair: false, message: "" },
     helper: { needs_repair: false, message: "" },
     needs_repair: false,
     problems: [],
   };
-  await contexte.reparerCanalLanceur("cache");
+  await contexte.reparerCanalLanceur("shortcut");
   resultat.canalRepare = {
     titre: getElement("simpleChannelCheckTitle").textContent,
     resultat: getElement("simpleChannelCheckResult").textContent,

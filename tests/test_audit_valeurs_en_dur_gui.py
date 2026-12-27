@@ -37,15 +37,10 @@ ROOT = Path(__file__).resolve().parent.parent
 class GuiPythonTests(unittest.TestCase):
     def test_constantes_partagees_avec_les_modules(self):
         self.assertEqual(gui.CONFIG_PATH.name, modes.FICHIER_CONFIG_GUI)
-        self.assertEqual(
-            gui.CACHE_CORE_FILES,
-            (
-                modes.SCRIPT_GUI,
-                modes.SCRIPT_HELPER,
-                modes.FICHIER_INDEX_WEB,
-                modes.FICHIER_APP_JS,
-            ),
-        )
+        self.assertEqual(modes.SOUS_DOSSIER_SECOURS_LANCEUR, "secours-hors-ligne")
+        self.assertEqual(modes.MANIFESTE_SECOURS_LANCEUR, "secours.json")
+        self.assertEqual(gui.CACHE_SCHEMA_LANCEUR, modes.CACHE_SCHEMA_LANCEUR)
+        self.assertFalse(hasattr(gui, "CACHE_CORE_FILES"))
         self.assertEqual(gui.GUI_INSTANCE_MUTEX_NAME, modes.GUI_MUTEX_NAME)
         self.assertEqual(gui.SUITE_ADMIN_API_MARKER, modes.SUITE_ADMIN_CAPACITES)
         self.assertEqual(
@@ -233,38 +228,49 @@ class PowerShellSyncTests(unittest.TestCase):
 
     def test_bootstrap_alignes_sur_modes(self):
         self.assertIn(f'$guiMutexName = "{modes.GUI_MUTEX_NAME}"', self.script)
-        attendu_cache = (
-            'Join-Path $env:LOCALAPPDATA "'
-            + modes.DOSSIER_CACHE_LANCEUR
-            + chr(92)
-            + modes.SOUS_DOSSIER_CACHE_GUI
-            + '"'
-        )
-        self.assertIn(attendu_cache, self.script)
         self.assertIn(
             f'Join-Path $env:LOCALAPPDATA "{modes.DOSSIER_CACHE_LANCEUR}"',
             self.script,
         )
         self.assertIn(
-            f'Join-Path $cacheRoot "{modes.MANIFESTE_CACHE_LANCEUR}"',
+            f'Join-Path $appRoot "{modes.SOUS_DOSSIER_SECOURS_LANCEUR}"',
+            self.script,
+        )
+        self.assertIn(
+            f'Join-Path $fallbackRoot "{modes.MANIFESTE_SECOURS_LANCEUR}"',
             self.script,
         )
         self.assertIn(
             f"$cacheSchemaVersion = {modes.CACHE_SCHEMA_LANCEUR}", self.script
         )
+
         for cle in (
             modes.ENV_LOCAL_WORKSPACE,
             modes.ENV_LAUNCH_CHANNEL,
             modes.ENV_LAUNCH_SOURCE,
             modes.ENV_LAUNCH_VERSION,
-            modes.ENV_LAUNCH_LOCAL_IGNORED,
         ):
             self.assertIn(cle, self.script)
+        self.assertNotIn("FABSUITE_LAUNCH_LOCAL_IGNORED", self.script)
+        self.assertFalse(hasattr(modes, "ENV_LAUNCH_LOCAL_IGNORED"))
 
     def test_script_reste_ascii_sans_bom(self):
         octets = (ROOT / "run_fabsuite_ssh.ps1").read_bytes()
         self.assertFalse(octets.startswith(b"\xef\xbb\xbf"))
         octets.decode("ascii")
+
+    def test_plus_de_cache_du_lanceur_dans_le_gui(self):
+        gui = (ROOT / "fabsuite_ssh_gui.py").read_text(encoding="utf-8")
+        for retire in (
+            "analyser_cache_lanceur",
+            "repair_launcher_cache",
+            "_cache_gui_dossier",
+            "CACHE_CORE_FILES",
+            "cache-manifest.json",
+            "launch_local_ignored",
+            "ENV_LAUNCH_LOCAL_IGNORED",
+        ):
+            self.assertNotIn(retire, gui)
 
 
 class RapportAuditGuiTests(unittest.TestCase):
