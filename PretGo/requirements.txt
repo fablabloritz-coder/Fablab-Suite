@@ -1,7 +1,7 @@
 -c ../constraints.txt
 flask
 waitress
-apscheduler==3.11.3
+apscheduler==3.11.4
 pronotepy>=2.15.7,<3
 requests>=2.31,<3
 pycryptodome>=3.19,<4
