@@ -258,7 +258,7 @@ def refus(faits):
         )
         env = (
             faits.get("beta_stable_env")
-            or f"$HOME/fabsuite-installer/{modes.FICHIER_ENV}"
+            or f"$HOME/{modes.DOSSIER_INSTALLATEUR}/{modes.FICHIER_ENV}"
         )
         code_ok = faits.get("beta_stable_code", "absent") == "ok"
         env_ok = faits.get("beta_stable_env_fichier", "absent") == "ok"

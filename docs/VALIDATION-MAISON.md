@@ -7,8 +7,9 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 ## 1. Lancer le lanceur et vérifier la version
 
 - Ouvre le lanceur sur ton PC et connecte-le au serveur si demandé.
-- Regarde l'écran d'accueil : la carte de version, ou l'onglet « Installation »
-  puis la section de mise à jour.
+- En mode simple, regarde le bloc « Version active en ce moment » et les
+  cartes « STABLE » et « BÊTA ». En mode avancé, regarde le badge de version
+  dans la barre latérale et l'onglet « Installation ».
 - **Ce qui doit être vu** : le lanceur s'ouvre, le canal actif est « stable »,
   la version du serveur est lue, et elle correspond à la version publiée (ou la
   mise à jour est proposée clairement). La carte « Santé » est verte.
@@ -28,7 +29,8 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
   applications et Keycloak sont verts. Si une application affiche une erreur,
   ouvre la vue « Entretien » puis la carte « Outils », clique sur « Journaux »
   pour voir le journal de l'application. Si Keycloak refuse la connexion,
-  vérifie la vue « Connexion et comptes ».
+  vérifie la vue « Connexion » (ou le raccourci « Connexion et comptes » de
+  l'écran « Santé »).
 
 ## 3. Vérifier la carte Outils et ses descriptions
 
@@ -52,6 +54,8 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 - Connecte-toi avec ton compte GlitchTip, puis ouvre le projet `fabhome`
   (les cinq projets sont `fabhome`, `fabtrack`, `pretgo`, `fabboard` et
   `fabinventory`).
+- Il n'y a pas de bouton dans le lanceur pour déclencher une nouvelle erreur :
+  ce contrôle vérifie la réception déjà prouvée côté serveur.
 - **Ce qui doit être vu** : le projet `fabhome` montre au moins un événement
   de test récent, avec le titre qui commence par « RuntimeError:
   Verification filtre durci GlitchTip fabhome ». Un événement « Verification
@@ -79,8 +83,9 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 - **Ce qui doit être vu** : les contrôles « Espace disque », « Sauvegarde »
   et « Reboot hebdo » sont verts et affichent une date récente. « Reboot
   hebdo » montre le dernier ping du dimanche matin.
-- Pour l'alerte : reviens dans le lanceur, vue « Santé », carte « Alertes et
-  acquittement », puis clique sur « Tester l'alerte ».
+- Pour l'alerte : reviens dans le lanceur, ouvre la vue « Alertes » dans la
+  barre latérale, carte « Alertes et acquittement », puis clique sur
+  « Tester l'alerte ».
 - **Ce qui doit être vu** : une confirmation s'affiche et un message de test
   arrive réellement sur le canal enregistré (webhook ou e-mail). Le message
   ne modifie ni les données ni les sauvegardes.
@@ -102,26 +107,28 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 
 ## 8. Vérifier la sauvegarde et son bouton
 
-- En mode simple : utilise le bouton « ⇧ Sauvegarder ».
+- En mode simple : utilise le bouton « ↧ Sauvegarder ».
   En mode avancé : va dans « Sauvegardes », clique sur « État sauvegarde »,
   puis sur « 💾 Sauvegarder ».
 - Lis le message de confirmation et attends la fin (cela peut prendre
   plusieurs minutes). Ne clique pas deux fois.
-- **Ce qui doit être vu** : « Sauvegarde planifiée » indique que le timer est
-  actif avec une prochaine date ; après le bouton, un nouveau snapshot daté
-  apparaît, avec un état de succès et sans erreur. Le bouton « 💾 Sauvegarder
-  les comptes » (Keycloak) peut être lancé de la même façon : il doit finir
-  sans erreur.
+- **Ce qui doit être vu** : « Sauvegarde planifiée » indique que la
+  planification est active avec une prochaine date ; après le bouton, une
+  nouvelle sauvegarde datée (snapshot) apparaît, avec un état de succès et
+  sans erreur. Le bouton « 💾 Sauvegarder les comptes » (Keycloak) peut être
+  lancé de la même façon : il doit finir sans erreur.
 - **Si ce n'est pas le cas** : ouvre la vue « Journal » et regarde la
   dernière ligne de sauvegarde. Relance le bouton une seule fois si l'échec
-  est ancien. Si l'erreur revient, ne supprime aucun snapshot et signale le
-  message affiché.
+  est ancien. Si l'erreur revient, ne supprime aucune sauvegarde et signale
+  le message affiché.
 
 ## 9. Vérifier la bascule stable / bêta
 
 - Fais ce test après une sauvegarde réussie.
-- En mode simple : dans la section des canaux, clique sur « Basculer sur la
-  bêta » et confirme. En mode avancé : onglet « 🧪 Bêta », même bouton.
+- En mode simple : dans la section « Changer de version active », clique sur
+  « Basculer sur la bêta » et confirme.
+- En mode avancé : ouvre l'onglet « 🧪 Bêta », clique sur « Changer de version
+  dans le mode simple », puis utilise le bouton « Basculer sur la bêta ».
 - Attends la fin sans fermer le lanceur : la stable est sauvegardée, arrêtée
   et conservée, les données sont copiées vers la bêta, puis la bêta démarre.
 - **Ce qui doit être vu** : le canal affiché devient « bêta », les cinq

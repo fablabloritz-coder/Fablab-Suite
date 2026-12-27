@@ -165,7 +165,7 @@ charger_stable() {
     fi
   fi
   if [[ -z "$trouve" ]]; then
-    STABLE_ENV="$STABLE_DIR/@@ENV_FILE@@"
+    STABLE_ENV="$HOME_DIR/@@DIR_INSTALLER@@/@@ENV_FILE@@"
   fi
 }
 

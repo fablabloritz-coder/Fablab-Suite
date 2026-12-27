@@ -165,7 +165,7 @@ charger_stable() {
     fi
   fi
   if [[ -z "$trouve" ]]; then
-    STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
+    STABLE_ENV="$HOME_DIR/fabsuite-installer/fabsuite-ubuntu.env"
   fi
 }
 
