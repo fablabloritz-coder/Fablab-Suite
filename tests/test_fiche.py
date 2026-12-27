@@ -125,6 +125,7 @@ class FicheFichierTest(unittest.TestCase):
                 "local_url": "http://127.0.0.1:5803",
                 "health_url": "http://127.0.0.1:5803/health/",
                 "health_kind": "http",
+                "description": "Surveille les tâches prévues : sauvegardes et reboot.",
             },
             {
                 "id": "scrutiny",
@@ -134,6 +135,7 @@ class FicheFichierTest(unittest.TestCase):
                 "local_url": "",
                 "health_url": "",
                 "health_kind": "container",
+                "description": "Surveille la santé du disque.",
             },
         ]
         resultat = fiche.construire_fiche(
@@ -141,8 +143,36 @@ class FicheFichierTest(unittest.TestCase):
         )
         self.assertEqual(fiche.valider_fiche(resultat), "")
         self.assertEqual([o["id"] for o in resultat["outils"]], ["healthchecks", "scrutiny"])
+        self.assertEqual(resultat["outils"][0]["description"], "Surveille les tâches prévues : sauvegardes et reboot.")
         self.assertNotIn("glitchtip", [o["id"] for o in resultat["outils"]])
         self.assertNotIn("outils", fiche.construire_fiche({"DOCKER_HOST": SNAP}, "/opt", "stable"))
+
+    def test_description_outil_optionnelle_validee_et_preservee(self):
+        modele = {
+            "id": "dozzle",
+            "label": "Dozzle",
+            "containers": ["dozzle"],
+            "port": 5801,
+            "local_url": "http://127.0.0.1:5801",
+            "health_url": "http://127.0.0.1:5801/healthcheck",
+            "health_kind": "http",
+            "description": "Affiche les journaux des conteneurs, sans terminal.",
+        }
+        self.assertEqual(fiche.valider_outils([modele]), "")
+        self.assertEqual(fiche.valider_outils([dict(modele, description="")]), "")
+        sans_description = {k: v for k, v in modele.items() if k != "description"}
+        self.assertEqual(fiche.valider_outils([sans_description]), "")
+        resultat = fiche.construire_fiche(
+            {"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable", outils=[modele]
+        )
+        self.assertEqual(resultat["outils"][0]["description"], modele["description"])
+        for invalide in (123, "x" * 201, "ligne\nsuivante"):
+            with self.subTest(description=invalide):
+                self.assertNotEqual(
+                    fiche.valider_outils([dict(modele, description=invalide)]), ""
+                )
+        inconnu = dict(modele, id="outil_inconnu")
+        self.assertIn("inconnu", fiche.valider_outils([inconnu]))
 
     def test_fiche_refuse_des_outils_invalides(self):
         modele = {

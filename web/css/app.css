@@ -3178,6 +3178,8 @@ html.mode-avance .app-shell { display: flex; }
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.35rem 0.6rem;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .outils-name strong {
   font-size: 0.86rem;
@@ -3192,6 +3194,13 @@ html.mode-avance .app-shell { display: flex; }
 .outils-meta {
   font-size: 0.72rem;
   color: var(--text-secondary);
+}
+.outils-description {
+  flex-basis: 100%;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 .outils-detail {
   margin: 0;

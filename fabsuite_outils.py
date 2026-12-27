@@ -212,6 +212,7 @@ def _etat_outil(
     resultat: dict[str, Any] = {
         "id": identifiant,
         "label": str(outil.get("label") or identifiant),
+        "description": str(outil.get("description") or "").strip(),
         "state": "unknown",
         "state_label": "état inconnu",
         "detail": "",

@@ -196,6 +196,55 @@ class StatutOutilsTest(unittest.TestCase):
         self.assertEqual(rapport["tools"][0]["state_label"], "état inconnu")
         self.assertIn("sonde injoignable", rapport["tools"][0]["detail"])
 
+    def test_description_presente_absente_et_outil_inconnu(self):
+        descriptions = {
+            "dozzle": "Affiche les journaux des conteneurs, sans terminal.",
+            "healthchecks": "Surveille les taches prevues : sauvegardes et reboot.",
+        }
+        une_fiche = _fiche(
+            outils=[
+                _outil(
+                    "dozzle", "Dozzle", ["dozzle"], 5801,
+                    logs_viewer=True, description=descriptions["dozzle"],
+                ),
+                _outil(
+                    "healthchecks", "Healthchecks", ["healthchecks"], 5803,
+                    description="  " + descriptions["healthchecks"] + "  ",
+                ),
+                _outil("beszel", "Beszel", ["beszel"], 5802),
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = _ecrire(une_fiche, tmp)
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(_conteneurs(["dozzle", "healthchecks", "beszel"]), ""),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(True, "HTTP 200")
+            ):
+                rapport = outils.statut(chemin)
+        par_id = {o["id"]: o for o in rapport["tools"]}
+        self.assertEqual(par_id["dozzle"]["description"], descriptions["dozzle"])
+        self.assertEqual(par_id["healthchecks"]["description"], descriptions["healthchecks"])
+        self.assertEqual(par_id["beszel"]["description"], "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = Path(tmp) / "inconnue.json"
+            brute = _fiche()
+            brute["outils"] = [
+                _outil(
+                    "outil_inconnu", "Outil inconnu", ["outil_inconnu"], 5804,
+                    description="Surveille un service maison.",
+                )
+            ]
+            chemin.write_text(json.dumps(brute), encoding="utf-8")
+            rapport = outils.statut(str(chemin))
+        self.assertFalse(rapport["ok"])
+        self.assertTrue(rapport["unknown"])
+        self.assertIn("État inconnu", rapport["error"])
+        self.assertIn("inconnu", rapport["error"])
+
     def test_scrutiny_absent_et_injoignable_dans_le_schema(self):
         scrutiny = _outil(
             "scrutiny",
@@ -493,6 +542,31 @@ class CarteOutilsFrontTest(unittest.TestCase):
         self.assertIn("Sauvegarder", normal["libellesGlitchtip"])
         self.assertIn("Réinitialiser le mot de passe GlitchTip", normal["libellesGlitchtip"])
         self.assertTrue(normal["versionVisible"])
+        descriptions = {d["id"]: d for d in normal["descriptions"]}
+        self.assertEqual(
+            descriptions["glitchtip"]["texte"],
+            "Remonte les erreurs des apps pour comprendre ce qui plante.",
+        )
+        self.assertEqual(
+            descriptions["healthchecks"]["texte"],
+            "Surveille les tâches prévues : sauvegardes et reboot.",
+        )
+        for identifiant in normal["ids"]:
+            self.assertEqual(descriptions[identifiant]["count"], 1)
+        vide = scenarios["descriptionVide"]
+        self.assertEqual(vide["badge"], "EN MARCHE")
+        self.assertEqual(vide["ids"], ["dozzle", "beszel"])
+        for description in vide["descriptions"]:
+            self.assertEqual(description["count"], 0)
+            self.assertEqual(description["texte"], "")
+        self.assertIn("Dozzle", vide["textes"][0])
+        self.assertIn("Beszel", vide["textes"][1])
+        self.assertIn("Ouvrir", vide["boutons"][0])
+        maison = scenarios["outilInconnu"]
+        self.assertEqual(maison["ids"], ["outil-maison"])
+        self.assertEqual(maison["description"], "Surveille un service maison.")
+        self.assertEqual(maison["nombreDescriptions"], 1)
+        self.assertIn("Outil maison", maison["texte"])
         arrete = scenarios["arrete"]
         self.assertEqual(arrete["badge"], "ATTENTION")
         self.assertEqual(arrete["pastille"], "\U0001F534")
@@ -536,6 +610,24 @@ class CarteOutilsFrontTest(unittest.TestCase):
             "glitchtip-web",
             "docker.sock",
         )
+        interdits_descriptions = (
+            "remonte les erreurs des apps",
+            "affiche les journaux des conteneurs",
+            "montre la mémoire, le processeur",
+            "prévient quand une image a une nouvelle version",
+            "surveille les tâches prévues",
+            "surveille la santé du disque",
+        )
+        for rel in (
+            "web/js/app.js",
+            "web/index.html",
+            "fabsuite_outils.py",
+            "fabsuite_ssh_gui.py",
+        ):
+            texte = (RACINE / rel).read_text(encoding="utf-8").lower()
+            for interdit in interdits_descriptions:
+                with self.subTest(fichier=rel, description=interdit):
+                    self.assertNotIn(interdit, texte)
         for rel in ("web/js/app.js", "web/index.html", "fabsuite_outils.py"):
             texte = (RACINE / rel).read_text(encoding="utf-8").lower()
             for interdit in interdits:

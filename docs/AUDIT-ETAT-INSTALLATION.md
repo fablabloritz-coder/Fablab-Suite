@@ -190,9 +190,10 @@ La fiche d'état accepte une section facultative `outils` (liste). Chaque entré
 porte `id` (`glitchtip`, `dozzle`, `beszel`, `diun`, `healthchecks` installé,
 plus `scrutiny` accepté par le schéma mais non installé), `label`, `containers`,
 `port` (ou `null` sans page web), `local_url`, `health_url` / `health_kind`
-(sonde exacte), et facultativement `log_container`, `logs_viewer`, `backup` et
-`reinitialisation`. Un outil non installé est simplement absent de la liste. Une
-fiche sans section `outils` reste valide (compatibilité).
+(sonde exacte), et facultativement `description` (texte court, 200 caractères
+maximum, sans caractère de contrôle), `log_container`, `logs_viewer`, `backup`
+et `reinitialisation`. Un outil non installé est simplement absent de la liste.
+Une fiche sans section `outils` reste valide (compatibilité).
 
 - Le fichier déclaratif serveur `~/fabsuite-installer/outils.json` (ou
   `--outils <chemin>`) est lu par `fabsuite_fiche.py regenerer` ; il est
@@ -201,10 +202,14 @@ fiche sans section `outils` reste valide (compatibilité).
   la section `outils` dans la fiche. Aucune valeur d'adresse, de port ou de
   conteneur n'est codée dans le GUI ni dans `fabsuite_outils.py`.
 - `fabsuite_outils.py` lit le moteur Docker (`docker_host`), les conteneurs,
-  l'URL locale et la sonde dans la fiche. Il n'utilise que des noms de
-  conteneurs listés pour l'outil concerné ; la sonde HTTP est exactement
-  `health_url`. Un moteur injoignable, un conteneur introuvable ou une sonde
-  en échec donne `unknown` / « état inconnu », jamais `stopped` / « arrêté ».
+  l'URL locale, la sonde et la `description` dans la fiche. Il n'utilise que
+  des noms de conteneurs listés pour l'outil concerné ; la sonde HTTP est
+  exactement `health_url`. Un moteur injoignable, un conteneur introuvable ou
+  une sonde en échec donne `unknown` / « état inconnu », jamais `stopped` /
+  « arrêté ». La carte affiche `description` sous le nom de l'outil ; une
+  description absente ou vide n'ajoute aucun texte et la ligne reste lisible.
+  La description des nouveaux outils (`scrutiny` pour plus tard) est fournie
+  par la fiche, jamais par le GUI.
   Seul un conteneur arrêté donne `stopped`. Fiche absente ou illisible :
   `unknown` avec proposition de régénérer. « Rafraîchir » force la
   régénération de la fiche pour relire `outils.json`.
@@ -214,8 +219,11 @@ fiche sans section `outils` reste valide (compatibilité).
   transmet le nouveau mot de passe au conteneur par l'entrée standard (jamais
   en argument de commande), écrit le fichier déclaré en 600 et ne renvoie
   jamais le mot de passe dans sa réponse ni dans le journal.
-- Tests : `tests/test_fiche.py`, `tests/test_outils.py`,
-  `tests/test_gui_entretien.py` et `tests/js/outils_check.js`.
+- Tests : `tests/test_fiche.py` (description présente, absente, vide, invalide,
+  outil inconnu refusé), `tests/test_outils.py` (description transmise ou
+  absente, outil inconnu refusé), `tests/test_gui_entretien.py` et
+  `tests/js/outils_check.js` (description affichée, vide/absente sans texte,
+  outil inconnu du GUI rendu génériquement).
 - Captures Playwright : `tools/gui_capture/capture_carte_outils.py` vers
   `docs/captures/carte-outils/`.
 
