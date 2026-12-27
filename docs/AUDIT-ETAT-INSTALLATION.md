@@ -402,6 +402,9 @@ parallèle. Aucune interface n'a changé : aucune capture n'est attendue.
   3 × 20 Mo). Les quatre conteneurs sont recréés un par un.
 - `dozzle` : bloc ajouté dans `/home/steven/dozzle/compose.yml` (json-file,
   3 × 10 Mo). Conteneur recréé.
+- Ces deux Compose (`glitchtip` et `dozzle`) vivent uniquement sur le serveur
+  et ne font pas partie du dépôt ; une réinstallation depuis le dépôt ne
+  rejoue donc pas ces deux plafonds.
 - `fabinventory` : le bloc existait déjà dans le Compose racine ; il manquait
   dans le Compose d'application. Ajouté dans
   `scripts/modeles/FabInventory/docker-compose.yml.in`, régénéré dans
@@ -430,23 +433,27 @@ parallèle. Aucune interface n'a changé : aucune capture n'est attendue.
   `/home/steven/backups-journaux` (dossier 700, fichiers 600, 2,7 Mo), avec les
   sauvegardes des trois Compose modifiés et les relevés `avant-*` / `apres-*`.
   Aucun fichier de journal Docker en cours n'a été supprimé ni tronqué.
-- Chaque recréation utilise `docker compose up -d --force-recreate --no-deps`
-  pour un seul service à la fois ; les cinq applications ajoutent `--build`
-  pour charger dans l'image le module `observabilite.py` durci déjà présent
-  dans la source serveur. Les volumes nommés et les données n'ont pas été
-  touchés (`glitchtip_pg_data`, `glitchtip_uploads`, bases SQLite des apps,
-  `hc.sqlite` de Healthchecks).
+- Chaque recréation vise un seul service à la fois : `docker compose up -d
+  --force-recreate --no-deps SERVICE` pour Dozzle et les quatre conteneurs
+  GlitchTip, et `docker compose up -d --no-deps --build SERVICE` pour les cinq
+  applications (le changement d'image déclenche la recréation et charge le
+  module `observabilite.py` durci déjà présent dans la source serveur). Les
+  volumes nommés ont été conservés (`glitchtip_pg_data`, `glitchtip_uploads`,
+  bases SQLite des apps, `hc.sqlite` de Healthchecks) ; aucune donnée n'a été
+  supprimée ni remplacée. Le seul ajout est le problème de test GlitchTip
+  `short_id 2`.
 - Après chaque recréation : état `healthy` attendu, contrôle `LogConfig` par
   `docker inspect`, test HTTP local. Après la passe : les cinq applications
   répondent `HTTP 200` avec leurs versions (`1.57.0`, `2.34.0`, `1.41.0`,
   `3.44.0`, `2.26.0`), la DSN de chaque conteneur est présente et valide (clé
-  non affichée), et `_nettoyer_texte("Eleve Jean Dupont absent, password=secret123")`
-  renvoie `Eleve [filtré]` dans les cinq conteneurs.
+  non affichée), et la fonction `_nettoyer_texte` appelée avec
+  `Eleve Jean Dupont absent, password=secret123` renvoie `Eleve [filtré]` dans
+  les cinq conteneurs.
 - Les cinq projets GlitchTip, leurs problèmes et l'événement du 27/12 à 01:50
-  sont toujours présents dans PostgreSQL après recréation ; Keycloak répond
-  `HTTP 200` sur son domaine public et Healthchecks reste `healthy` avec
-  `hc.sqlite` intact (332 Ko). Les journaux récents des cinq apps ne montrent
-  aucune erreur.
+  sont toujours présents dans PostgreSQL après recréation ; l'endpoint OIDC
+  local de Keycloak (`/realms/master/.well-known/openid-configuration`) répond
+  `HTTP 200` et Healthchecks reste `healthy` avec `hc.sqlite` intact (332 Ko).
+  Les journaux récents des cinq apps ne montrent aucune erreur.
 - **Nouvelle erreur réelle reçue dans GlitchTip** : le 27/12/2026 à 02:22:54
   heure de Paris, depuis FabHome, avec une route éphémère en mémoire (aucune
   route ajoutée au code, `grep` vide). Projet `fabhome`, problème `short_id 2`,
