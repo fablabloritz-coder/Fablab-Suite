@@ -39,7 +39,7 @@ from pdf_export import (
 from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.25.1"
+APP_VERSION = "2.26.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -219,8 +219,10 @@ from fabsuite_core.auth import (  # noqa: E402
     sso_enabled,
 )
 from fabsuite_core import suite_password  # noqa: E402
+from fabsuite_core.observabilite import init_glitchtip  # noqa: E402
 
 init_proxy_support(app)
+init_glitchtip(app, "fabinventory")
 
 # Limitation des tentatives de connexion : regle unique de `fabsuite_core.auth`
 # (5 echecs par IP sur 15 minutes). Le verrou dure la meme fenetre.

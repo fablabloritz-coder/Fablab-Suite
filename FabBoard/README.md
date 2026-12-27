@@ -697,6 +697,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.44.0 — 2026-12-27
+
+#### Erreurs des applications envoyées à GlitchTip
+
+- Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application.
+
+---
+
 ### v3.43.0 — 2026-12-20
 
 #### Déconnexion Keycloak : retour automatique dans l'application

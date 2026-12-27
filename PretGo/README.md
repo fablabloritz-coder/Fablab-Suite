@@ -1033,6 +1033,14 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.41.0 — 2026-12-27
+
+#### Erreurs des applications envoyées à GlitchTip
+
+- Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application.
+
+---
+
 ### v1.40.0 — 2026-12-20
 
 #### Déconnexion Keycloak : retour automatique dans l'application

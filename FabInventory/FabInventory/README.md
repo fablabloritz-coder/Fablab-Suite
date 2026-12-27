@@ -325,6 +325,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.26.0 — 2026-12-27
+
+#### Erreurs des applications envoyées à GlitchTip
+
+- Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application.
+
+---
+
 ### v2.25.1 — 2026-12-26
 
 #### Manifeste FabSuite lisible par FabHome

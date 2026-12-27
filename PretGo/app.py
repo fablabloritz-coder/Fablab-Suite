@@ -20,6 +20,7 @@ from fabsuite_core.auth import init_admin_auth
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from fabsuite_core.poste import declarer_personnes, init_poste
+from fabsuite_core.observabilite import init_glitchtip
 from routes import APP_VERSION, register_blueprints
 from routes.oidc import init_oidc_sso
 from scheduler import email_scheduler
@@ -34,6 +35,7 @@ import mimetypes
 
 app = Flask(__name__)
 mimetypes.add_type('application/manifest+json', '.webmanifest')
+init_glitchtip(app, 'pretgo')
 
 # Cache navigateur des fichiers statiques : evite une revalidation a chaque page.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 3600

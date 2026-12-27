@@ -399,6 +399,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.0 — 2026-12-27
+
+#### Erreurs des applications envoyées à GlitchTip
+
+- Les cinq applications envoient leurs erreurs non gérées à GlitchTip avec leur DSN propre, lue dans GLITCHTIP_DSN_<APP> : DSN absente ou invalide sans envoi ni bruit, formulaires, cookies, jetons et mots de passe jamais transmis, envoi asynchrone qui ne bloque pas l'application.
+
+---
+
 ### v1.56.2 — 2026-12-23
 
 #### Compte admin partagé : même contrôle partout, sans bandeau à rattacher
