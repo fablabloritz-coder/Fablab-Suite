@@ -28,14 +28,26 @@
         form.addEventListener('submit', function (event) {
             if (event.defaultPrevented) { return; }
             var btn = event.submitter || form.querySelector('[type="submit"]');
-            if (!btn || btn.disabled) { return; }
-            btn.disabled = true;
+            if (!btn) { return; }
+            if (btn.dataset.annSubmitting === '1') {
+                event.preventDefault();
+                return;
+            }
+            btn.dataset.annSubmitting = '1';
             btn.setAttribute('aria-busy', 'true');
+            /* Désactiver le bouton dans la même tâche annule l'envoi du
+               formulaire dans Chromium : on le fait au tour suivant. */
+            setTimeout(function () {
+                if (btn && document.body.contains(btn)) {
+                    btn.disabled = true;
+                }
+            }, 0);
             if (timer) { clearTimeout(timer); }
             timer = setTimeout(function () {
                 if (btn && document.body.contains(btn)) {
                     btn.disabled = false;
                     btn.removeAttribute('aria-busy');
+                    delete btn.dataset.annSubmitting;
                 }
             }, 2500);
         });

@@ -351,6 +351,12 @@ async function apiCall(url, methodOrOptions = {}, data = null) {
         return result;
     } catch (error) {
         console.error('API Error:', error);
+        const message = (error && error.message) ? String(error.message) : '';
+        const reseau = (error instanceof TypeError)
+            || /failed to fetch|networkerror|load failed/i.test(message);
+        if (reseau) {
+            throw new Error('Impossible de joindre le serveur. Vérifiez la connexion puis réessayez.');
+        }
         throw error;
     }
 }

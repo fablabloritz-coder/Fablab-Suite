@@ -154,8 +154,8 @@ def _request_json(base_url, path, timeout=4):
         return False, None, 'Service non disponible'
     except http_requests.Timeout:
         return False, None, 'Délai de réponse dépassé'
-    except http_requests.RequestException as e:
-        return False, None, str(e)
+    except http_requests.RequestException:
+        return False, None, 'Service non disponible'
 
 
 FABTRACK_SUMMARY_PATH = '/api/stats/school-year-summary'
@@ -772,13 +772,13 @@ def test_source(id):
                     'type': source['type'],
                 },
             })
-        except http_requests.RequestException as e:
-            err = str(e)
+        except http_requests.RequestException:
+            err = "Impossible de joindre la source : vérifiez l'adresse et la connexion."
             _mark_test_result(False, err)
             return jsonify({'success': False, 'error': err, 'url': base_url}), 400
 
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Erreur lors du test de la source'}), 500
     finally:
         db.close()
 

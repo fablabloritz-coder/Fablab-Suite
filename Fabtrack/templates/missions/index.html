@@ -1604,7 +1604,7 @@ function openCreateModal() {
     masquerMissionSuggestionsExtra();
     renderMissionExtraPreparateurs();
     renderMissionPreparateurPrincipal();
-    document.getElementById('modalMissionTitle').textContent = {{ "'Nouvelle mission'" if a_droit('fabtrack.mission.create') else "'Mission'" }};
+    document.getElementById('modalMissionTitle').textContent = {{ ('Nouvelle mission' if a_droit('fabtrack.mission.create') else 'Mission')|tojson }};
     setStepsLayout(false);
     modal.show();
     setTimeout(() => document.getElementById('missionTitre').focus(), 300);

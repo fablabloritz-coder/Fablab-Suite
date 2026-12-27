@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.27.3",
+      "date": "2026-12-27",
+      "title": "Corrections après la campagne de tests réels",
+      "notes": [
+        "Les doublons de logiciels sans tenir compte de la casse, les curseurs de recherche abîmés, les fichiers de plus de 32 Mo et une coupure pendant la comparaison sont traités proprement."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.27.3"
+    },
+    {
       "version": "2.27.2",
       "date": "2026-12-27",
       "title": "Adresse FabHome déduite du domaine",
