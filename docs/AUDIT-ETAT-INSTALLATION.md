@@ -386,3 +386,92 @@ projet dans l'organisation `Admin` : `fabhome`, `fabtrack`, `pretgo`, `fabboard`
   quatre autres applications (le même module partagé et le même contrôle de DSN
   valide y sont déployés ; les tests unitaires couvrent le cas commun). Aucune
   capture d'interface n'est nécessaire, aucune interface n'a changé.
+
+## Rotation des journaux Docker (27 décembre 2026)
+
+Passe de redémarrages planifiés du 27/12/2026 entre 02:15 et 02:23 heure de
+Paris, sur `servlefchr` uniquement : plafonner les journaux des conteneurs qui
+restaient sans limite et recharger le filtre durci de GlitchTip dans les cinq
+applications. Chaque conteneur a été recréé une seule fois, jamais deux en
+parallèle. Aucune interface n'a changé : aucune capture n'est attendue.
+
+### Plafonds ajoutés ou vérifiés
+
+- `glitchtip-web`, `glitchtip-worker`, `glitchtip-postgres`, `glitchtip-redis` :
+  bloc `logging` ajouté dans `/home/steven/glitchtip/compose.yml` (json-file,
+  3 × 20 Mo). Les quatre conteneurs sont recréés un par un.
+- `dozzle` : bloc ajouté dans `/home/steven/dozzle/compose.yml` (json-file,
+  3 × 10 Mo). Conteneur recréé.
+- `fabinventory` : le bloc existait déjà dans le Compose racine ; il manquait
+  dans le Compose d'application. Ajouté dans
+  `scripts/modeles/FabInventory/docker-compose.yml.in`, régénéré dans
+  `FabInventory/docker-compose.yml` et reporté dans le Compose serveur
+  (json-file, 3 × 50 Mo). Conteneur recréé avec reconstruction de l'image.
+- `healthchecks` : déjà plafonné (json-file, 3 × 10 Mo) et vérifié par
+  `docker inspect` ; non recréé.
+- `fabsuite-keycloak` et `fabsuite-keycloak-db` : déjà plafonnés (2 × 20 Mo).
+  Aucune recréation nécessaire ; leurs `StartedAt` restent au 21/12/2026.
+- Les autres conteneurs (`beszel`, `beszel-agent`, `diun`, les quatre applications
+  déjà plafonnées, `fabsuite-admin-agent`) étaient conformes et n'ont pas été
+  touchés. Total après la passe : 17 conteneurs sur 17 plafonnés, tous vérifiés
+  dans `HostConfig.LogConfig`.
+
+### Conteneurs recréés (heure de Paris)
+
+`dozzle` 02:17:13 ; `glitchtip-postgres` 02:17:31 ; `glitchtip-redis`
+02:17:42 ; `glitchtip-web` 02:18:01 ; `glitchtip-worker` 02:18:24 ;
+`fabinventory` 02:19:40 ; `fabhome` 02:20:21 ; `fabtrack` 02:20:58 ;
+`pretgo` 02:21:38 ; `fabboard` 02:22:16.
+
+### Méthode sans perte et contrôles
+
+- Avant toute recréation, les journaux courants des dix conteneurs concernés
+  ont été exportés avec `docker logs --timestamps` dans
+  `/home/steven/backups-journaux` (dossier 700, fichiers 600, 2,7 Mo), avec les
+  sauvegardes des trois Compose modifiés et les relevés `avant-*` / `apres-*`.
+  Aucun fichier de journal Docker en cours n'a été supprimé ni tronqué.
+- Chaque recréation utilise `docker compose up -d --force-recreate --no-deps`
+  pour un seul service à la fois ; les cinq applications ajoutent `--build`
+  pour charger dans l'image le module `observabilite.py` durci déjà présent
+  dans la source serveur. Les volumes nommés et les données n'ont pas été
+  touchés (`glitchtip_pg_data`, `glitchtip_uploads`, bases SQLite des apps,
+  `hc.sqlite` de Healthchecks).
+- Après chaque recréation : état `healthy` attendu, contrôle `LogConfig` par
+  `docker inspect`, test HTTP local. Après la passe : les cinq applications
+  répondent `HTTP 200` avec leurs versions (`1.57.0`, `2.34.0`, `1.41.0`,
+  `3.44.0`, `2.26.0`), la DSN de chaque conteneur est présente et valide (clé
+  non affichée), et `_nettoyer_texte("Eleve Jean Dupont absent, password=secret123")`
+  renvoie `Eleve [filtré]` dans les cinq conteneurs.
+- Les cinq projets GlitchTip, leurs problèmes et l'événement du 27/12 à 01:50
+  sont toujours présents dans PostgreSQL après recréation ; Keycloak répond
+  `HTTP 200` sur son domaine public et Healthchecks reste `healthy` avec
+  `hc.sqlite` intact (332 Ko). Les journaux récents des cinq apps ne montrent
+  aucune erreur.
+- **Nouvelle erreur réelle reçue dans GlitchTip** : le 27/12/2026 à 02:22:54
+  heure de Paris, depuis FabHome, avec une route éphémère en mémoire (aucune
+  route ajoutée au code, `grep` vide). Projet `fabhome`, problème `short_id 2`,
+  `event_id f89e677c-18fc-40f3-bf11-fb1bf308df0d`, timestamp
+  `2026-12-27T01:22:54.638654+00:00`, `first_seen`
+  `2026-12-27T01:22:54.670014+00:00`. Titre filtré : `RuntimeError:
+  Verification filtre durci GlitchTip fabhome 2026-12-27 Eleve [filtré]`.
+  Requête enregistrée : `GET http://localhost/__verification_glitchtip_fabhome`
+  (sans paramètres, corps ni cookie) ; `Jean`, `Dupont` et `secret123` sont
+  absents de l'événement. Cela confirme que le filtre durci est actif sur le
+  serveur.
+
+### Mesures et restes
+
+- Mémoire hôte (`free -m`) : 2 622 Mio utilisés avant, 2 583 Mio après ;
+  disponible 3 251 → 3 291 Mio. `docker stats` : les cinq apps passent de
+  327,1 à 280,3 Mio au total ; les quatre conteneurs GlitchTip de 343,8 à
+  328,4 Mio ; Dozzle de 11,1 à 10,8 Mio.
+- Disque `/` : 48 G utilisés sur 98 G (51 %), 46 G disponibles avant et après
+  (arrondi). `docker system df` : images 267 → 272 (19,63 → 19,81 Go), cache
+  de construction 1 116 → 1 136 entrées (17,43 → 17,60 Go), volumes 153,6 →
+  154 Mo, sauvegardes de journaux 2,7 Mo. Aucun nettoyage de volumes n'a été
+  fait.
+- Reste à plafonner sur `servlefchr` : aucun conteneur (17/17). Tout nouveau
+  conteneur doit recevoir le bloc `logging` json-file avec `max-size` et
+  `max-file` dans son Compose avant création. La méthode pour refaire une
+  passe et l'état détaillé sont dans `/home/steven/rotation-journaux.md` sur le
+  serveur.
