@@ -227,6 +227,7 @@ class EtatRaccourciTest(unittest.TestCase):
     def _backend(self, chemin, canal):
         backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
         backend._raccourci_path = lambda: chemin
+        backend._raccourcis_epingles_paths = lambda: []
         backend._raccourci_canal_serveur = canal
         backend.state = {"run_mode": "ssh"}
         return backend
@@ -284,6 +285,7 @@ class EtatRaccourciTest(unittest.TestCase):
             chemin = Path(dossier) / "FabLab Suite.lnk"
             backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
             backend._raccourci_path = lambda: chemin
+            backend._raccourcis_epingles_paths = lambda: []
             backend._raccourci_canal_serveur = "beta"
             backend._ecrire_icone_fabsuite = lambda: None
             backend.state = {"run_mode": "ssh"}
@@ -306,6 +308,107 @@ class EtatRaccourciTest(unittest.TestCase):
         self.assertIn("-Branch beta -Update", script)
         self.assertIn("secours-hors-ligne", script)
         self.assertIn("-Branch beta -Offline", script)
+
+    def test_raccourci_epingle_ancien_est_detecte(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            appdata = Path(dossier) / "AppData" / "Roaming"
+            epingle = (
+                appdata
+                / "Microsoft"
+                / "Internet Explorer"
+                / "Quick Launch"
+                / "User Pinned"
+                / "TaskBar"
+                / "FabLab Suite.lnk"
+            )
+            epingle.parent.mkdir(parents=True)
+            epingle.write_bytes(b"contenu")
+            bureau = Path(dossier) / "Desktop" / "FabLab Suite.lnk"
+            bureau.parent.mkdir(parents=True)
+            bureau.write_bytes(b"contenu")
+            backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+            backend._raccourci_path = lambda: bureau
+            backend._raccourci_canal_serveur = "stable"
+            backend.state = {"run_mode": "ssh"}
+
+            def lire(chemin):
+                if Path(chemin) == epingle:
+                    return props_lanceur(
+                        "https://raw.githubusercontent.com/fablabloritz-coder/"
+                        "Fablab-Suite/beta/run_fabsuite_ssh.ps1",
+                        branche="beta",
+                    )
+                return props_lanceur_nouveau(
+                    "https://raw.githubusercontent.com/fablabloritz-coder/"
+                    "Fablab-Suite/main/run_fabsuite_ssh.ps1"
+                )
+
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Windows"
+            ), mock.patch.dict(
+                fabsuite_ssh_gui.os.environ, {"APPDATA": str(appdata)}
+            ), mock.patch.object(
+                fabsuite_ssh_gui.FabSuiteBackend,
+                "_lire_raccourci_windows",
+                staticmethod(lire),
+            ):
+                etat = backend.desktop_shortcut_status()
+        self.assertTrue(etat["needs_repair"])
+        self.assertEqual(etat["pinned_shortcut"]["path"], str(epingle))
+        self.assertEqual(len(etat["pinned"]), 1)
+        self.assertIn("raccourci épinglé (barre des tâches)", etat["message"])
+        self.assertIn("canal bêta", etat["message"])
+        self.assertIn("canal stable", etat["message"])
+
+    def test_creation_met_a_jour_le_raccourci_epingle(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            appdata = Path(dossier) / "AppData" / "Roaming"
+            epingle = (
+                appdata
+                / "Microsoft"
+                / "Internet Explorer"
+                / "Quick Launch"
+                / "User Pinned"
+                / "TaskBar"
+                / "FabLab Suite.lnk"
+            )
+            epingle.parent.mkdir(parents=True)
+            epingle.write_bytes(b"ancien")
+            bureau = Path(dossier) / "Desktop" / "FabLab Suite.lnk"
+            backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+            backend._raccourci_path = lambda: bureau
+            backend._raccourci_canal_serveur = "stable"
+            backend._ecrire_icone_fabsuite = lambda: None
+            backend.state = {"run_mode": "ssh"}
+            with mock.patch.object(
+                fabsuite_ssh_gui.platform, "system", return_value="Windows"
+            ), mock.patch.dict(
+                fabsuite_ssh_gui.os.environ, {"APPDATA": str(appdata)}
+            ), mock.patch.object(
+                fabsuite_ssh_gui.subprocess, "run"
+            ) as lance:
+                lance.return_value = types.SimpleNamespace(
+                    returncode=0, stdout="", stderr=""
+                )
+                resultat = backend.create_desktop_shortcut()
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(lance.call_count, 2)
+        self.assertEqual(resultat["paths"], [str(bureau), str(epingle)])
+        scripts = []
+        for appel in lance.call_args_list:
+            commande = appel[0][0]
+            scripts.append(
+                base64.b64decode(
+                    commande[commande.index("-EncodedCommand") + 1]
+                ).decode("utf-16-le")
+            )
+        self.assertIn(str(bureau), scripts[0])
+        self.assertIn(str(epingle), scripts[1])
+        for script in scripts:
+            self.assertIn(
+                "Fablab-Suite/main/run_fabsuite_ssh.ps1", script
+            )
+            self.assertNotIn("Fablab-Suite/beta/run_fabsuite_ssh.ps1", script)
 
 
 class CanalLanceurSansCacheTest(unittest.TestCase):

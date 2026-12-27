@@ -6,7 +6,10 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 
 ## 1. Lancer le lanceur et vérifier la version
 
-- Ouvre le lanceur sur ton PC et connecte-le au serveur si demandé.
+- Ferme toutes les fenêtres du lanceur déjà ouvertes (fenêtre « FabSuite
+  Installer » et console « FabLab Suite »), puis ouvre le lanceur par le
+  raccourci du Bureau (ou l'icône épinglée de la barre des tâches, réparée en
+  même temps) et connecte-le au serveur si demandé.
 - En mode simple, regarde le bloc « Version active en ce moment » et les
   cartes « STABLE » et « BÊTA ». En mode avancé, regarde le badge de version
   dans la barre latérale et l'onglet « Installation ».
@@ -17,9 +20,12 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
   « Interface 2.70 utilisée · stable (téléchargée à chaque lancement) ».
   Il n'y a plus de cache local : chaque lancement retélécharge l'interface du
   canal installé. La carte « Santé » est verte.
-- **Si l'en-tête indique bêta** : clique sur « Réparer le raccourci », ferme le
-  lanceur et rouvre-le par le raccourci du Bureau. Il n'y a plus de bouton
-  « Réparer le cache » : le lanceur télécharge toujours la bonne interface.
+- **Si l'en-tête indique bêta ou une ancienne version** : vérifie d'abord que
+  tu as fermé toutes les fenêtres du lanceur, puis clique sur « Réparer le
+  raccourci » (il répare aussi le raccourci épinglé de la barre des tâches et
+  du menu Démarrer s'il existe), ferme le lanceur et rouvre-le. Il n'y a plus
+  de bouton « Réparer le cache » : le lanceur télécharge toujours la bonne
+  interface.
 - **S'il n'y a pas de réseau** : le lanceur affiche « Pas de réseau : interface
   locale X utilisée · stable (non vérifiée) » et s'ouvre quand même avec le
   secours hors ligne. Reconnecte le PC à Internet puis relance le raccourci

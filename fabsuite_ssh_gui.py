@@ -510,7 +510,7 @@ def url_script_lanceur(canal):
     return f"{LAUNCHER_RAW_BASE}/{branche_pour_canal(canal)}/{modes.SCRIPT_LANCEUR}"
 
 
-def message_raccourci(raisons, canal, attendu):
+def message_raccourci(raisons, canal, attendu, libelle="Le raccourci du Bureau"):
     """Phrase claire qui explique pourquoi le raccourci ne suit pas le canal."""
     if not raisons:
         return ""
@@ -528,7 +528,7 @@ def message_raccourci(raisons, canal, attendu):
         morceaux.append("le script du lanceur est introuvable dans ses arguments")
     if "mise_a_jour" in raisons:
         morceaux.append("il ne demande pas la mise à jour du lanceur")
-    return "Le raccourci du Bureau ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
+    return f"{libelle} ne suit pas le canal installé : " + " ; ".join(morceaux) + "."
 
 
 CACHE_SCHEMA_LANCEUR = modes.CACHE_SCHEMA_LANCEUR
@@ -586,7 +586,9 @@ def liberer_instance_unique():
             api.CloseHandle(handle)
         except Exception:
             pass
-def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
+def analyser_raccourci_lanceur(
+    proprietes, canal_attendu, dossier_attendu="", libelle="Le raccourci du Bureau"
+):
     """Analyse pure des propriétés d'un `.lnk` (testable sans Windows).
 
     Rend le canal réel, le script visé et les écarts avec le raccourci attendu
@@ -674,7 +676,7 @@ def analyser_raccourci_lanceur(proprietes, canal_attendu, dossier_attendu=""):
         "needs_repair": bool(raisons),
         "reason": raisons[0] if raisons else "",
         "repair_label": "Réparer le raccourci",
-        "message": message_raccourci(raisons, canal, attendu),
+        "message": message_raccourci(raisons, canal, attendu, libelle),
     }
 
 # Delais des actions du helper (secondes) : backup/install/update sont longs.
@@ -5232,6 +5234,43 @@ exit 0
     def _raccourci_path(self):
         return self._dossier_bureau() / modes.RACCOURCI_BUREAU_NOM
 
+    @staticmethod
+    def _dossiers_raccourcis_epingles():
+        """Dossiers Windows des raccourcis épinglés du lanceur."""
+        appdata = os.environ.get("APPDATA", "").strip()
+        if not appdata:
+            return []
+        base = Path(appdata)
+
+        def dossier(relatif):
+            morceaux = relatif.replace("/", "\\").split("\\")
+            return base.joinpath(*morceaux)
+
+        return [
+            (
+                dossier(modes.RACCOURCI_BARRE_TACHES_DOSSIER),
+                "Le raccourci épinglé (barre des tâches)",
+            ),
+            (
+                dossier(modes.RACCOURCI_MENU_DEMARRER_DOSSIER),
+                "Le raccourci épinglé (menu Démarrer)",
+            ),
+        ]
+
+    def _raccourcis_epingles_paths(self):
+        """Raccourcis épinglés existants du lanceur, avec leur libellé.
+
+        Un ancien raccourci épinglé dans la barre des tâches ou le menu
+        Démarrer peut viser un vieux script ou l'ancien canal bêta : il doit
+        être réparé en même temps que le raccourci du Bureau.
+        """
+        chemins = []
+        for dossier, libelle in self._dossiers_raccourcis_epingles():
+            chemin = dossier / modes.RACCOURCI_BUREAU_NOM
+            if chemin.is_file():
+                chemins.append((chemin, libelle))
+        return chemins
+
     def _canal_raccourci(self):
         """Canal que le raccourci du Bureau doit lancer.
 
@@ -5348,6 +5387,51 @@ exit 0
                 return etat
             analyse = analyser_raccourci_lanceur(proprietes, canal, str(Path.home()))
             etat.update(analyse)
+        if etat["available"]:
+            epingles = []
+            for chemin_epingle, libelle in self._raccourcis_epingles_paths():
+                try:
+                    proprietes_epingle = self._lire_raccourci_windows(chemin_epingle)
+                except Exception:
+                    proprietes_epingle = None
+                if proprietes_epingle is None:
+                    epingles.append({"path": str(chemin_epingle), "readable": False})
+                    continue
+                analyse_epingle = analyser_raccourci_lanceur(
+                    proprietes_epingle, canal, str(Path.home()), libelle
+                )
+                analyse_epingle["path"] = str(chemin_epingle)
+                epingles.append(analyse_epingle)
+            etat["pinned"] = epingles
+            premier_probleme = next(
+                (e for e in epingles if e.get("needs_repair")), None
+            )
+            if premier_probleme:
+                etat["needs_repair"] = True
+                etat["pinned_shortcut"] = premier_probleme
+                if not etat.get("reasons"):
+                    for cle in (
+                        "channel",
+                        "channel_label",
+                        "channel_ok",
+                        "expected_channel",
+                        "script",
+                        "expected_script",
+                        "folder_ok",
+                        "working_directory",
+                        "update_flag",
+                        "reasons",
+                        "reason",
+                        "message",
+                    ):
+                        if cle in premier_probleme:
+                            etat[cle] = premier_probleme[cle]
+                else:
+                    etat["message"] = (
+                        str(etat.get("message") or "").strip()
+                        + " "
+                        + str(premier_probleme.get("message") or "").strip()
+                    ).strip()
         return etat
 
     @staticmethod
@@ -5457,36 +5541,43 @@ exit 0
         chemin = self._raccourci_path()
         icone = self._ecrire_icone_fabsuite()
         canal = self._canal_raccourci()
+        chemins = [chemin] + [c for c, _ in self._raccourcis_epingles_paths()]
         try:
             chemin.parent.mkdir(parents=True, exist_ok=True)
-            script = self._script_raccourci(chemin, icone, canal)
-            encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-            proc = subprocess.run(
-                [
-                    SHELL_COMMANDE,
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-EncodedCommand",
-                    encode,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
+            for cible in chemins:
+                script = self._script_raccourci(cible, icone, canal)
+                encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+                proc = subprocess.run(
+                    [
+                        SHELL_COMMANDE,
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-EncodedCommand",
+                        encode,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if proc.returncode != 0:
+                    detail = (proc.stderr or proc.stdout or "").strip()[:200]
+                    return {
+                        "ok": False,
+                        "error": "Windows n'a pas pu créer le raccourci."
+                        + (f" {detail}" if detail else ""),
+                    }
         except Exception as exc:
             return {
                 "ok": False,
                 "error": f"Le raccourci n'a pas pu être posé : {exc}",
             }
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or "").strip()[:200]
-            return {
-                "ok": False,
-                "error": "Windows n'a pas pu créer le raccourci."
-                + (f" {detail}" if detail else ""),
-            }
-        return {"ok": True, "path": str(chemin), "channel": canal}
+        return {
+            "ok": True,
+            "path": str(chemin),
+            "paths": [str(c) for c in chemins],
+            "channel": canal,
+        }
 
     def launcher_channel_status(self):
         """Verification au demarrage : raccourci et helper du canal.
