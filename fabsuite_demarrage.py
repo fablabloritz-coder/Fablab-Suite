@@ -560,6 +560,9 @@ def _sonde_http(url: str, timeout: float) -> tuple[bool, str]:
             code = getattr(reponse, "status", 200)
             reponse.read()
     except urllib.error.HTTPError as erreur:
+        # Une route protegee qui repond 401 prouve que l'application tourne.
+        if erreur.code == 401:
+            return True, ""
         return False, f"HTTP {erreur.code}"
     except (urllib.error.URLError, OSError, TimeoutError) as erreur:
         return False, str(getattr(erreur, "reason", erreur))

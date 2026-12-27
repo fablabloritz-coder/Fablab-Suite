@@ -76,7 +76,7 @@ des points à trancher :
 | 24 | `web/js/app.js` textes apps | listes « FabHome, FabTrack… », confirmation `PretGo`, libellés de branchement | (a) dérivés du registre | Oui |
 | 25 | `web/js/app.js` textes fichiers | `fabsuite-ubuntu.env`, `fabsuite-ubuntu.sh`, `$HOME/fablab-suite-beta` | (a) constantes JS | Oui |
 | 26 | `web/index.html` listes apps | 5 `<option>` recopiées et valeurs par défaut `Fabtrack` | (a) générées par `peuplerListesApplications()` depuis le registre JS | Oui |
-| 27 | `web/index.html` version interface | `interface v2.68 · 21/12/2026` répétée 3 fois et `v2.68` sidebar | (c) HTML statique lu par la regex du lanceur avant JS et attendu par les tests existants ; une génération demanderait de changer ce contrat | Non |
+| 27 | `web/index.html` version interface | `interface v2.69 · 27/12/2026` répétée 3 fois et `v2.69` sidebar | (c) HTML statique lu par la regex du lanceur avant JS et attendu par les tests existants ; une génération demanderait de changer ce contrat | Non |
 | 28 | `scripts/tls_ports_check.py` | `DEFAULT_PORTS = (80, 443, 3443..3447)` | (a) dérivé de `modes.APPS` (le script reste dans le dépôt, à côté du module) | Oui |
 | 29 | `fabsuite_modes.py` constantes métier | `/oidc/callback`, chemins `/api/...`, fichiers de version/schéma, clés de données | (b) regroupées dans un module unique | Oui |
 | 30 | `keycloak/docker-compose.keycloak.yml` et template Compose du dépôt | versions images `26.0`, `postgres:16-alpine`, port `8080` | (c) modèle de déploiement, risque de casser le Compose ; le runtime Python est corrigé | Non |

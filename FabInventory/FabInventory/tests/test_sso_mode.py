@@ -79,6 +79,7 @@ class SsoModeTests(unittest.TestCase):
         self.assertIn("Keycloak non configuré", html)
         self.assertIn("mode secours local", html)
         self.assertIn('data-fs-keycloak-missing="1"', html)
+        self.assertIn('rel="icon" href="/favicon.ico"', html)
         self.assertNotIn("Se connecter avec FabDesk", html)
         self.assertNotIn("fs-sso-secours", html)
         login = self.client.post(
@@ -263,6 +264,31 @@ class SsoModeTests(unittest.TestCase):
         login_admin(sante)
         html = sante.get("/sante").get_data(as_text=True)
         self.assertIn("mode secours", html.lower())
+
+    def test_page_anonyme_part_directement_vers_keycloak_en_mode_sso(self):
+        self.assertEqual(self._mode(), sso_mode.STATE_SSO)
+        reponse = self.client.get("/")
+        self.assertEqual(reponse.status_code, 302)
+        location = reponse.headers["Location"]
+        self.assertTrue(location.startswith("/oidc/login"), location)
+        self.assertIn("next=/", location)
+
+    def test_page_anonyme_garde_la_connexion_locale_en_mode_secours(self):
+        self.assertEqual(self._mode(False), sso_mode.STATE_SECOURS)
+        reponse = self.client.get("/")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertTrue(
+            reponse.headers["Location"].endswith("/admin/login"),
+            reponse.headers["Location"],
+        )
+
+    def test_favicon_public_sert_l_icone_d_identite(self):
+        for path in ("/favicon.ico", "/apple-touch-icon.png"):
+            with self.subTest(path=path):
+                reponse = self.client.get(path)
+                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(reponse.mimetype, "image/png")
+                self.assertTrue(reponse.data.startswith(b"\x89PNG"))
 
 
 if __name__ == "__main__":
