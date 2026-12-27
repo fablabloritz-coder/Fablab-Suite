@@ -109,8 +109,11 @@ class BackupOutilsIntegrationTest(unittest.TestCase):
             "  exit 1\n"
             "fi\n"
             'if [[ "$1" == "exec" ]]; then\n'
-            "  printf '%s\\n' '-- PostgreSQL database dump' 'CREATE TABLE projects_project(id integer);'\n"
-            "  exit 0\n"
+            '  if [[ " $* " == *" pg_dump "* ]]; then\n'
+            "    printf '%s\\n' '-- PostgreSQL database dump' 'CREATE TABLE projects_project(id integer);'\n"
+            "    exit 0\n"
+            "  fi\n"
+            "  exit 1\n"
             "fi\n"
             'if [[ "$1" == "cp" ]]; then\n'
             '  if [[ "${FAKE_CP_ECHEC:-0}" == "1" ]]; then exit 1; fi\n'
