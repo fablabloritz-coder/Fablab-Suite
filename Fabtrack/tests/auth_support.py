@@ -26,6 +26,41 @@ def annuaire_preparateurs_disponibles(testcase):
     testcase.addCleanup(patcher.stop)
 
 
+def droits_sso_test(app, actions=None):
+    """Simule un profil Annuaire complet pour les sessions SSO de test.
+
+    Depuis le socle des droits par profil, une session avec ``oidc_sub``
+    interroge le résolveur FabHome ; les tests métier sans serveur FabHome
+    installent donc un résolveur de test, sans toucher à la règle de refus
+    par défaut des applications.
+    """
+    from fabsuite_core.access_policy import catalogue
+
+    droits = list(actions) if actions is not None else [
+        item["id"] for item in catalogue()
+    ]
+    config = app.extensions.setdefault("fabsuite_droits", {})
+    original = config.get("resolver")
+
+    def _resoudre(sub, username, session=None):
+        return {
+            "droits": droits,
+            "profil_code": "administrateur",
+            "profil_nom": "Administrateur",
+            "source": "annuaire",
+        }
+
+    config["resolver"] = _resoudre
+
+    def _restaurer():
+        if original is None:
+            config.pop("resolver", None)
+        else:
+            config["resolver"] = original
+
+    return _restaurer
+
+
 def access_headers(app, action_id):
     """Jeton court de confirmation pour une action protégée (tests métier).
 

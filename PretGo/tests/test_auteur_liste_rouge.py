@@ -33,12 +33,26 @@ class AuteurListeRougeTests(unittest.TestCase):
 
         import app as app_module
         from access_support import enable_auto_access
+        from fabsuite_core.access_policy import catalogue
         enable_auto_access(app_module.app)
         app_module.app.config.update(TESTING=True, SECRET_KEY='test-p59')
         cls.app = app_module.app
+        config = cls.app.extensions.setdefault('fabsuite_droits', {})
+        cls._orig_resolver = config.get('resolver')
+        config['resolver'] = lambda sub, username, session=None: {
+            'droits': [item['id'] for item in catalogue()],
+            'profil_code': 'administrateur',
+            'profil_nom': 'Administrateur',
+            'source': 'annuaire',
+        }
 
     @classmethod
     def tearDownClass(cls):
+        config = cls.app.extensions.get('fabsuite_droits', {})
+        if cls._orig_resolver is None:
+            config.pop('resolver', None)
+        else:
+            config['resolver'] = cls._orig_resolver
         database.DATA_DIR = cls._orig_data
         database.DATABASE_PATH = cls._orig_db
         shutil.rmtree(cls._tmpdir, ignore_errors=True)

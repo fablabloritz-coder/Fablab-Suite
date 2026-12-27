@@ -23,7 +23,7 @@ import app as app_module  # noqa: E402
 import correspondance_annuaire as corr  # noqa: E402
 import models  # noqa: E402
 import utilisateur_actif  # noqa: E402
-from auth_support import login_admin  # noqa: E402
+from auth_support import droits_sso_test, login_admin  # noqa: E402
 
 ENV_OIDC = {
     "FABSUITE_OIDC_ENABLED": "1",
@@ -82,6 +82,7 @@ class UtilisateurActifTests(unittest.TestCase):
         shutil.rmtree(cls._tmpdir, ignore_errors=True)
 
     def setUp(self):
+        self.addCleanup(droits_sso_test(self.app))
         utilisateur_actif.reinitialiser_cache()
         lecture = mock.patch.object(
             utilisateur_actif, "lire_humains_fabhome", return_value=HUMAINS
