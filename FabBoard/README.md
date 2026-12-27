@@ -697,6 +697,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.44.3 — 2026-12-27
+
+#### Corrections après la campagne de tests réels
+
+- Le test d'une source injoignable, un fichier vide et une coupure réseau affichent désormais un message clair.
+
+---
+
 ### v3.44.2 — 2026-12-27
 
 #### Adresse FabHome déduite du domaine

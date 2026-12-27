@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.44.3",
+      "date": "2026-12-27",
+      "title": "Corrections après la campagne de tests réels",
+      "notes": [
+        "Le test d'une source injoignable, un fichier vide et une coupure réseau affichent désormais un message clair."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.44.3"
+    },
+    {
       "version": "3.44.2",
       "date": "2026-12-27",
       "title": "Adresse FabHome déduite du domaine",

@@ -399,6 +399,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.4 — 2026-12-27
+
+#### Corrections après la campagne de tests réels
+
+- L'enregistrement d'une fiche Annuaire par le bouton du formulaire fonctionne de nouveau, sans double envoi.
+
+---
+
 ### v1.57.3 — 2026-12-27
 
 #### Adresse FabHome déduite du domaine

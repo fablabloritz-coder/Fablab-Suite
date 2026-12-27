@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.57.4",
+      "date": "2026-12-27",
+      "title": "Corrections après la campagne de tests réels",
+      "notes": [
+        "L'enregistrement d'une fiche Annuaire par le bouton du formulaire fonctionne de nouveau, sans double envoi."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.57.4"
+    },
+    {
       "version": "1.57.3",
       "date": "2026-12-27",
       "title": "Adresse FabHome déduite du domaine",

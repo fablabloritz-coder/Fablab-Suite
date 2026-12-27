@@ -720,6 +720,14 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.3 — 2026-12-27
+
+#### Corrections après la campagne de tests réels
+
+- Le bouton Nouvelle mission ouvre de nouveau le formulaire ; les saisies vides ou négatives, les paramètres invalides et les imports CSV non UTF-8 sont refusés avec un message clair.
+
+---
+
 ### v2.34.2 — 2026-12-27
 
 #### Adresse FabHome déduite du domaine

@@ -325,6 +325,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.27.3 — 2026-12-27
+
+#### Corrections après la campagne de tests réels
+
+- Les doublons de logiciels sans tenir compte de la casse, les curseurs de recherche abîmés, les fichiers de plus de 32 Mo et une coupure pendant la comparaison sont traités proprement.
+
+---
+
 ### v2.27.2 — 2026-12-27
 
 #### Adresse FabHome déduite du domaine
