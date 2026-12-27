@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.34.4",
+      "date": "2026-12-27",
+      "title": "Correctifs après la nouvelle campagne de tests réels",
+      "notes": [
+        "Une fiche préparateur inconnue est de nouveau signalée clairement avant le contrôle du type d'activité."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.34.4"
+    },
+    {
       "version": "2.34.3",
       "date": "2026-12-27",
       "title": "Corrections après la campagne de tests réels",

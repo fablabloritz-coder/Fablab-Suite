@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.57.5",
+      "date": "2026-12-27",
+      "title": "Correctifs après la nouvelle campagne de tests réels",
+      "notes": [
+        "Le bouton Créer la fiche envoie de nouveau le formulaire malgré le garde anti double clic, y compris après le contrôle d'accès."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.57.5"
+    },
+    {
       "version": "1.57.4",
       "date": "2026-12-27",
       "title": "Corrections après la campagne de tests réels",
