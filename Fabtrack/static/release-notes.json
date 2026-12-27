@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "2.34.2",
+      "date": "2026-12-27",
+      "title": "Adresse FabHome déduite du domaine",
+      "notes": [
+        "L'adresse de FabHome utilisée pour vérifier les droits est désormais déduite du domaine du canal (FABSUITE_DOMAINE) si elle n'est pas renseignée. FabTrack ne s'appelle plus lui-même par erreur et un message clair est journalisé si l'adresse reste introuvable."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.34.2"
+    },
+    {
       "version": "2.34.1",
       "date": "2026-12-27",
       "title": "Droits d'administration pilotés par l'Annuaire",
@@ -307,183 +316,6 @@
         "Client PretGo partagé : lit le mode instantané et la durée, et affiche le bandeau pause des tournées ; aucun changement d'usage."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.21.1"
-    },
-    {
-      "version": "2.21.0",
-      "date": "2026-12-07",
-      "title": "Retrait de la surveillance Raise3D",
-      "notes": [
-        "La surveillance réseau des imprimantes Raise3D, sa route API, son widget et ses notifications « Authentification échouée » sont retirés.",
-        "Les machines Raise3D restent dans l'inventaire ; les alertes légitimes (missions, stock, seuils) sont conservées."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.21.0"
-    },
-    {
-      "version": "2.20.2",
-      "date": "2026-12-07",
-      "title": "Nettoyage : scripts et styles obsolètes",
-      "notes": [
-        "Retrait de huit scripts de test manuels à la racine de l'application, remplacés par le dossier tests/ et non exécutés par la CI.",
-        "Retrait de deux fonds de cartes d'action jamais utilisés ; la page Export garde ses trois cartes."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.20.2"
-    },
-    {
-      "version": "2.20.1",
-      "date": "2026-12-07",
-      "title": "Sécurité : uploads vérifiés",
-      "notes": [
-        "Les images envoyées (icônes, bibliothèque) sont vérifiées par leur signature réelle, pas seulement par leur extension.",
-        "Un fichier texte renommé en image est refusé et rien n'est écrit sur le disque.",
-        "Les erreurs d'enregistrement ne renvoient plus le message SQLite au navigateur."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.20.1"
-    },
-    {
-      "version": "2.20.0",
-      "date": "2026-12-06",
-      "title": "Connexion FabDesk (OIDC) optionnelle",
-      "notes": [
-        "Fabtrack peut ouvrir la session d'administration depuis le Keycloak FabDesk : bouton « Se connecter avec FabDesk », PKCE S256, state et nonce en session, vérification RS256 du jeton et contrôle du groupe admin.",
-        "Le SSO reste inactif par défaut ; sans FABSUITE_OIDC_*, la connexion locale, la page et la déconnexion sont inchangées. La déconnexion SSO ferme aussi la session du fournisseur."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.20.0"
-    },
-    {
-      "version": "2.19.1",
-      "date": "2026-12-06",
-      "title": "Socle OIDC partagé (inactif)",
-      "notes": [
-        "Le socle partagé embarque un module OIDC inerte par défaut : configuration, PKCE S256, échange de code et vérification RS256 des ID tokens.",
-        "Aucune route, session ni page de connexion ne change ; OIDC reste désactivé sans FABSUITE_OIDC_ENABLED."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.19.1"
-    },
-    {
-      "version": "2.19.0",
-      "date": "2026-12-05",
-      "title": "Récupération admin et révocation des sessions",
-      "notes": [
-        "Le CLI local suite_admin.py réinitialise le compte admin de Fabtrack avec sauvegarde, écriture atomique et audit auth_reset_cli, sans route HTTP.",
-        "session_version révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
-        "Le mot de passe est accepté par génération ou entrée standard, jamais en argument."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.19.0"
-    },
-    {
-      "version": "2.18.1",
-      "date": "2026-12-05",
-      "title": "Sauvegardes et export avec le WAL",
-      "notes": [
-        "Les sauvegardes manuelles et l'export de la base Fabtrack incluent désormais les transactions encore dans le journal WAL.",
-        "L'export courant travaille sur une copie SQLite cohérente temporaire, contrôlée par PRAGMA integrity_check."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.1"
-    },
-    {
-      "version": "2.18.0",
-      "date": "2026-12-05",
-      "title": "Écritures réservées à l'administrateur",
-      "notes": [
-        "Toutes les écritures Fabtrack (consommations, référentiels, missions, stock, configuration et sauvegardes) demandent désormais une session administrateur ; les lectures et la page de saisie restent publiques.",
-        "Les écritures anonymes reçoivent une réponse 401 en JSON, y compris sous /missions/api et /stock/api ; les pages protégées redirigent vers la connexion.",
-        "La page /setup est protégée : après une installation neuve, se connecter avec le compte admin puis changer le mot de passe avant de choisir le pack de démarrage."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.18.0"
-    },
-    {
-      "version": "2.17.0",
-      "date": "2026-12-02",
-      "title": "Auteur des étapes dans les exports",
-      "notes": [
-        "Exports CSV, HTML et PDF de l'historique des missions : chaque étape affiche désormais l'auteur qui l'a ajoutée, avec le nom courant du préparateur ou l'instantané enregistré.",
-        "Le format des colonnes ne change pas : l'auteur est ajouté dans le texte de l'étape, et les étapes antérieures sans auteur gardent leur rendu actuel."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.17.0"
-    },
-    {
-      "version": "2.16.1",
-      "date": "2026-12-02",
-      "title": "Correction du chargement des photos d'auteur",
-      "notes": [
-        "Les photos de profil des auteurs d'étapes se chargent à nouveau : l'image n'est plus différée tant qu'elle est masquée par la pastille, ce qui bloquait son affichage et laissait seulement les initiales.",
-        "Les noms d'auteur contenant des guillemets sont correctement échappés dans les attributs de la timeline et des cartes."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.16.1"
-    },
-    {
-      "version": "2.16.0",
-      "date": "2026-12-02",
-      "title": "Auteur des étapes de mission",
-      "notes": [
-        "Chaque étape de mission enregistre l'utilisateur actif qui l'a ajoutée : pastille avec initiales ou photo de profil, anneau de couleur et nom complet dans la timeline et sur la carte du kanban.",
-        "Un préparateur renommé reste à jour ; les étapes antérieures, sans auteur, gardent leur affichage actuel sans valeur inventée.",
-        "Ajouter une étape demande de choisir un utilisateur actif ; l'API refuse un auteur inconnu sans enregistrer l'étape."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.16.0"
-    },
-    {
-      "version": "2.15.0",
-      "date": "2026-11-30",
-      "title": "Authentification unifiée et suite e2e",
-      "notes": [
-        "Authentification unifiée : les applications de la suite partagent la même implémentation de session et les mêmes écrans de connexion, l'ancien système de connexion PretGo étant retiré.",
-        "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.15.0"
-    },
-    {
-      "version": "2.14.0",
-      "date": "2026-11-25",
-      "title": "Services externes et marqueur de dependance",
-      "notes": [
-        "Catalogue de services externes dans Missions (CMIL, rectorat…) : nom, couleur, desactivation et reactivation, liste proposee a la saisie.",
-        "Marqueur « depend d'un autre service » sur chaque mission, derive de service_id et expose en lecture (depend_service_externe, service_nom, service_couleur) pour les widgets FabBoard.",
-        "Desactiver un service conserve le marqueur et le nom sur les missions existantes, sans bloquer leur modification."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.14.0"
-    },
-    {
-      "version": "2.13.1",
-      "date": "2026-11-17",
-      "title": "Lisibilite des depassements de seuil",
-      "notes": [
-        "Infobulle de la timeline : periode en clair (nov. 2026, semaine du 16/11/2026) et nombre de depassements",
-        "La legende garde la couleur de la categorie : le rouge ne signale que les periodes en alerte",
-        "Carte des depassements : dates au format francais et accords au pluriel corrects"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.13.1"
-    },
-    {
-      "version": "2.13.0",
-      "date": "2026-11-17",
-      "title": "Depassements de seuil sur la timeline et export",
-      "notes": [
-        "Semaines ISO : la timeline regroupe par lundi et affiche « Semaine du JJ/MM », y compris autour du 1er janvier",
-        "Les periodes contenant une saisie au-dessus du seuil sont encadrees en rouge ; les seuils en vigueur et la liste des depassements (valeur, seuil, ecart, referent, classe) sont affiches et exportables en CSV",
-        "Une periode sans donnee affiche un message explicite au lieu de cartes a zero ; un test DOM verifie le clic sur une periode"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.13.0"
-    },
-    {
-      "version": "2.12.0",
-      "date": "2026-11-17",
-      "title": "Pas de regroupement adapte a la periode",
-      "notes": [
-        "Depuis l'historique des seuils, le pas de la timeline suit la duree de la periode : jour jusqu'a 31 jours, semaine jusqu'a 120 jours, mois au-dela",
-        "Les periodes ouvertes (premier seuil ou periode en cours) restent au mois ; le choix manuel du pas reste possible ensuite"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.12.0"
-    },
-    {
-      "version": "2.11.1",
-      "date": "2026-11-17",
-      "title": "Filtre d'annee scolaire synchronise",
-      "notes": [
-        "Apres un clic sur une periode de l'historique des seuils, le selecteur d'annee scolaire passe sur « Periode personnalisee » et le texte d'aide decrit les dates appliquees",
-        "Le raccourci de periode actif est retire pour ne plus afficher une annee scolaire qui ne correspond pas aux dates"
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabtrack-v2.11.1"
     }
   ],
   "_source": "manuel"

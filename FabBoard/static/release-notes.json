@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.44.2",
+      "date": "2026-12-27",
+      "title": "Adresse FabHome déduite du domaine",
+      "notes": [
+        "L'adresse de FabHome utilisée pour vérifier les droits est désormais déduite du domaine du canal (FABSUITE_DOMAINE) si elle n'est pas renseignée. FabTrack ne s'appelle plus lui-même par erreur et un message clair est journalisé si l'adresse reste introuvable."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.44.2"
+    },
+    {
       "version": "3.44.1",
       "date": "2026-12-27",
       "title": "Droits d'administration pilotés par l'Annuaire",
@@ -319,161 +328,6 @@
         "Une écriture pleine page réussie efface le brouillon de sa page d'origine sans bloquer le brouillon d'une autre page."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.23.1"
-    },
-    {
-      "version": "3.23.0",
-      "date": "2026-12-14",
-      "title": "En-tête collant et filet d'accent en bas",
-      "notes": [
-        "Le filet plein de 5 px prend l'accent FabBoard des jetons partagés #caade5 ; il reste en bas de l'en-tête et défile avec lui.",
-        "L'en-tête est déclaré collant dans le CSS de l'application : la barre reste en haut de la fenêtre, au-dessus du contenu, et ses menus restent au-dessus des cartes."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.23.0"
-    },
-    {
-      "version": "3.22.0",
-      "date": "2026-12-13",
-      "title": "Une seule connexion pour les cinq applications",
-      "notes": [
-        "Se connecter à l'administration de FabBoard ouvre aussi FabHome, Fabtrack, PretGo et FabInventory, sans ressaisir le mot de passe.",
-        "La déconnexion ferme les cinq applications ; une réinitialisation du compte admin révoque les sessions partout.",
-        "Sans FABSUITE_SESSION_SECRET, chaque application garde son cookie comme avant."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.22.0"
-    },
-    {
-      "version": "3.21.0",
-      "date": "2026-12-13",
-      "title": "Écritures réservées à l'administrateur",
-      "notes": [
-        "Créer, modifier, réordonner ou supprimer une slide, envoyer un média, changer un réglage ou une source demande désormais une connexion administrateur.",
-        "L'écran TV, la lecture des slides, la liste des médias et le rendu des widgets restent publics : un visiteur n'écrit plus rien."
-      ]
-    },
-    {
-      "version": "3.20.7",
-      "date": "2026-12-13",
-      "title": "Postes de comptoir : module partage",
-      "notes": [
-        "La copie partagee `fabsuite_core/poste.py` suit Fabtrack et PretGo : postes de comptoir, cookies signes et traces. Aucun ecran, aucune route et aucune donnee ne changent dans cette application."
-      ]
-    },
-    {
-      "version": "3.20.6",
-      "date": "2026-12-12",
-      "title": "Données indisponibles avec retour sur place",
-      "notes": [
-        "Quand une réponse de l'application est illisible ou absente, un message global « Données indisponibles » s'affiche en français.",
-        "Le bouton « Réessayer » relance le chargement sans recharger la page ; le message disparaît dès que les données reviennent."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.6"
-    },
-    {
-      "version": "3.20.5",
-      "date": "2026-12-12",
-      "title": "Page 500 avec message",
-      "notes": [
-        "La page 500 affiche un message au lieu d'une coquille vide"
-      ]
-    },
-    {
-      "version": "3.20.4",
-      "date": "2026-12-12",
-      "title": "Numérotation des slides sans trou",
-      "notes": [
-        "La liste des slides numérote de 1 à N sans trou après une suppression ; le numéro vient de la position affichée, plus du champ ordre stocké.",
-        "La suppression recale le champ ordre de 1 à N : l'API des slides et l'écran TV ne renvoient plus de suite 1, 3, 4."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.4"
-    },
-    {
-      "version": "3.20.3",
-      "date": "2026-12-11",
-      "title": "Résolution d'adresses partagée",
-      "notes": [
-        "La résolution d'adresses suit `FABSUITE_DOMAINE` : `https://<nom>.<domaine>` quand le domaine est renseigné, adresse locale sinon. Le module `fabsuite_core/adresses.py` est le même dans les cinq applications.",
-        "Aucun écran, aucune couleur et aucune fonctionnalité ne changent."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.3"
-    },
-    {
-      "version": "3.20.2",
-      "date": "2026-12-10",
-      "title": "Médias et Slides vérifiés sur une base vide",
-      "notes": [
-        "Les pages Médias et Slides sont maintenant testées sur une base vide : elles s'affichent sans erreur et leurs boutons répondent.",
-        "Le pied de l'aperçu des slides ne garde plus le nom et la durée de la slide supprimée.",
-        "La page Médias et la page Slides restent protégées par la connexion administrateur."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.2"
-    },
-    {
-      "version": "3.20.1",
-      "date": "2026-12-10",
-      "title": "Mode debug coupé et limite de connexion unique",
-      "notes": [
-        "Le mode debug Flask reste coupé sans `FLASK_DEBUG=1` : l'application démarre sans la console Werkzeug, même hors Docker.",
-        "La limitation de connexion passe à 5 échecs par IP sur 15 minutes, comme FabInventory, au lieu d'une minute.",
-        "Les fenêtres de formulaire s'ouvrent de nouveau au-dessus de leur voile : l'animation de page ne bloque plus leurs boutons."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.1"
-    },
-    {
-      "version": "3.20.0",
-      "date": "2026-12-08",
-      "title": "P57 — mode SSO, mode local et mode secours",
-      "notes": [
-        "Trois états de connexion — `local`, `sso`, `secours` — exposés par `fabsuite_core/sso_mode.py`, module identique dans les cinq applications. Sans configuration OIDC, rien ne change : formulaire local, comme aujourd'hui.",
-        "En mode `sso` (fournisseur joignable), `/admin/login` en GET comme en POST redirige vers `/oidc/login` : plus aucun formulaire local, même en tapant l'adresse à la main. Aucune autre page d'administration ne change.",
-        "Fournisseur injoignable : retour automatique au formulaire local avec le bandeau « mode secours » en haut du gabarit commun ; il disparaît seul au retour du fournisseur. Sonde de 2 s lancée en arrière-plan, résultat gardé 30 s, jamais d'erreur 500.",
-        "Mode `sso` avec mot de passe admin encore celui d'usine : avertissement dans le journal et dans `/api/fabsuite/health`, sans blocage ni changement de mot de passe — la porte de secours doit rester utilisable.",
-        "Tests : trois états, redirection GET et POST, bandeau présent puis absent, sonde en erreur, cache sans attente réelle, contrat des cinq copies. `docs/IDENTITY.md` décrit les états et le retour en local (retirer la configuration OIDC)."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.20.0"
-    },
-    {
-      "version": "3.19.0",
-      "date": "2026-12-08",
-      "title": "Le sélecteur de profil sur FabBoard",
-      "notes": [
-        "Sur un écran TV sans compte ouvert, rien ne change : aucune plaque de connexion n'apparaît sur l'affichage public.",
-        "Dès qu'un compte local est ouvert, une pastille discrète se pose en haut à gauche de la TV ; sur les pages Slides, Paramètres et Médias, elle prend place à gauche de la barre.",
-        "Le menu montre les initiales, le nom, « Changer de profil » et « Se déconnecter » ; un avatar déposé à la main dans static/avatars/ remplace les initiales.",
-        "Les slides, les widgets et les réglages ne changent pas : le sélecteur flotte au-dessus sans déplacer la mise en page."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.19.0"
-    },
-    {
-      "version": "3.18.2",
-      "date": "2026-12-08",
-      "title": "Retrait de l'icône maison et du bouton flottant",
-      "notes": [
-        "L'icône maison ajoutée par erreur dans la barre de navigation est retirée, avec son script, son style et le réglage du port FabHome.",
-        "Le bouton flottant du tableau de bord TV est retiré : l'écran garde ses widgets et ses couleurs."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.2"
-    },
-    {
-      "version": "3.18.1",
-      "date": "2026-12-08",
-      "title": "Retour discret au lanceur FabHome",
-      "notes": [
-        "Une icône maison discrète, juste après le nom de l'application, ramène au lanceur FabHome sans quitter la page en cours.",
-        "Quand FabHome a ouvert l'application dans une fenêtre liée, le bouton ramène à cette fenêtre ; sinon FabHome s'ouvre dans une nouvelle fenêtre, sans perdre un formulaire non enregistré.",
-        "Sur le dashboard TV, qui n'a pas de barre de navigation, le retour est un petit bouton flottant en bas à gauche, sous l'overlay prioritaire."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.1"
-    },
-    {
-      "version": "3.18.0",
-      "date": "2026-12-07",
-      "title": "Mode application : manifeste PWA",
-      "notes": [
-        "Mode application : manifeste PWA standalone avec nom, nom court, start_url, scope et couleurs de la charte.",
-        "Icônes 192×192 et 512×512 dérivées du logo existant, liées dans le <head> avec theme-color.",
-        "Le widget TV et le kiosque plein écran ne changent pas ; seules les icônes et le manifeste sont ajoutés."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.18.0"
     }
   ],
   "_source": "manuel"

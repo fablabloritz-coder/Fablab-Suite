@@ -720,6 +720,14 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.2 — 2026-12-27
+
+#### Adresse FabHome déduite du domaine
+
+- L'adresse de FabHome utilisée pour vérifier les droits est désormais déduite du domaine du canal (FABSUITE_DOMAINE) si elle n'est pas renseignée. FabTrack ne s'appelle plus lui-même par erreur et un message clair est journalisé si l'adresse reste introuvable.
+
+---
+
 ### v2.34.1 — 2026-12-27
 
 #### Droits d'administration pilotés par l'Annuaire
