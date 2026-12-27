@@ -28,6 +28,14 @@ def _allowed_video_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_VIDEO_EXTENSIONS
 
 
+def _file_size(file):
+    """Taille du fichier envoyé, sans le charger en mémoire."""
+    file.stream.seek(0, os.SEEK_END)
+    taille = file.stream.tell()
+    file.stream.seek(0)
+    return taille
+
+
 @bp.route('/api/upload', methods=['POST'])
 @admin_required
 def upload():
@@ -41,6 +49,9 @@ def upload():
 
     if not _allowed_file(file.filename):
         return jsonify({'error': 'Type de fichier non autorisé. Extensions acceptées : ' + ', '.join(ALLOWED_EXTENSIONS)}), 400
+
+    if _file_size(file) == 0:
+        return jsonify({'error': 'Fichier vide : envoyez une image non vide'}), 400
 
     ext = secure_filename(file.filename).rsplit('.', 1)[1].lower()
     unique_name = f"{secrets.token_hex(8)}.{ext}"
@@ -64,6 +75,9 @@ def upload_video():
 
     if not _allowed_video_file(file.filename):
         return jsonify({'error': 'Type de fichier non autorisé. Extensions acceptées : ' + ', '.join(ALLOWED_VIDEO_EXTENSIONS)}), 400
+
+    if _file_size(file) == 0:
+        return jsonify({'error': 'Fichier vide : envoyez une vidéo non vide'}), 400
 
     ext = secure_filename(file.filename).rsplit('.', 1)[1].lower()
     unique_name = f"{secrets.token_hex(8)}.{ext}"

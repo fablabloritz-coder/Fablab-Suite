@@ -1712,6 +1712,13 @@ def not_found(error):
     return render_template("404.html"), 404
 
 
+@app.errorhandler(413)
+def payload_too_large(error):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Fichier trop volumineux (maximum 32 Mo)."}), 413
+    return render_template("413.html"), 413
+
+
 @app.errorhandler(500)
 def internal_error(error):
     app.logger.exception("Erreur interne non geree")
@@ -2783,6 +2790,19 @@ def admin_logiciels():
     )
 
 
+def _logiciel_nom_deja_utilise(db, nom, exclure_id=None):
+    """Vrai si un logiciel porte deja ce nom (casse, accents et espaces ignores)."""
+    cle = _normalize_software_name(nom)
+    cle_brute = str(nom or "").strip().casefold()
+    for row in db.execute("SELECT id, nom FROM logiciels").fetchall():
+        if exclure_id is not None and int(row["id"]) == int(exclure_id):
+            continue
+        autre = str(row["nom"] or "")
+        if autre.strip().casefold() == cle_brute or _normalize_software_name(autre) == cle:
+            return True
+    return False
+
+
 @app.route("/admin/logiciels/add", methods=["POST"])
 @admin_required
 def admin_logiciels_add():
@@ -2801,6 +2821,9 @@ def admin_logiciels_add():
     db = get_db()
     if not _consommer_jeton_soumission(db):
         flash("Ce formulaire a déjà été envoyé.", "error")
+        return redirect(url_for('admin_logiciels'))
+    if _logiciel_nom_deja_utilise(db, nom):
+        flash("Ce nom de logiciel existe déjà.", "error")
         return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
@@ -2841,6 +2864,9 @@ def admin_logiciels_edit(logiciel_id):
     ).fetchone()
     if not log:
         flash("Logiciel introuvable.", "error")
+        return redirect(url_for('admin_logiciels'))
+    if _logiciel_nom_deja_utilise(db, nom, exclure_id=logiciel_id):
+        flash("Ce nom de logiciel existe déjà.", "error")
         return redirect(url_for('admin_logiciels'))
     try:
         db.execute(
@@ -9528,12 +9554,18 @@ def search_multi_master():
     if paging_mode == "keyset" and cursor_token:
         try:
             candidate = json.loads(base64.urlsafe_b64decode(cursor_token.encode("ascii")).decode("utf-8"))
-            if isinstance(candidate, dict) and candidate.get("value") is not None:
+            valeur = candidate.get("value") if isinstance(candidate, dict) else None
+            if (
+                isinstance(candidate, dict)
+                and valeur is not None
+                and not isinstance(valeur, bool)
+                and isinstance(valeur, (str, int, float))
+            ):
                 decoded_cursor = {
-                    "value": candidate["value"],
+                    "value": valeur,
                     "row_id": int(candidate.get("row_id") or 0),
                 }
-        except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError, OverflowError):
             # Un curseur abime ne doit jamais produire une erreur 500.
             decoded_cursor = None
 

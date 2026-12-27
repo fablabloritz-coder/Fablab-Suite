@@ -52,6 +52,8 @@
 
 </div>
 
+<div id="compareError" class="alert alert-danger d-none" role="alert"></div>
+
 <!-- ===== Résultats ===== -->
 <div id="result" class="d-none">
 
@@ -266,55 +268,78 @@ function checkReady() {
 
 // ===== Comparaison =====
 async function doCompare() {
+  const errorBox = document.getElementById('compareError');
+  if (errorBox) {
+    errorBox.classList.add('d-none');
+    errorBox.textContent = '';
+  }
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:1.1rem;height:1.1rem"></span>';
 
-  const res  = await fetch('/api/compare', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({a: selA.value, b: selB.value})
-  });
-  const data = await res.json();
+  try {
+    const res  = await fetch('/api/compare', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({a: selA.value, b: selB.value})
+    });
+    let data;
+    try {
+      data = await res.json();
+    } catch (e) {
+      throw new Error('Réponse serveur illisible');
+    }
 
-  btn.innerHTML = '<i class="bi bi-arrow-left-right"></i>';
-  btn.disabled  = false;
+    if (data.error) {
+      if (errorBox) {
+        errorBox.textContent = data.error;
+        errorBox.classList.remove('d-none');
+      }
+      return;
+    }
 
-  if (data.error) return;
+    cmpData = data.results || [];
+    const s  = data.stats  || {};
+    nameA    = s.name_a || 'Master A';
+    nameB    = s.name_b || 'Master B';
 
-  cmpData = data.results || [];
-  const s  = data.stats  || {};
-  nameA    = s.name_a || 'Master A';
-  nameB    = s.name_b || 'Master B';
+    // ---- Calculer les catégories ----
+    const versionDiff = cmpData.filter(r => r.status === 'common' && r.vA !== r.vB && r.vA !== '-' && r.vB !== '-');
+    const onlyA       = cmpData.filter(r => r.status === 'only_a');
+    const onlyB       = cmpData.filter(r => r.status === 'only_b');
+    const commonSame  = cmpData.filter(r => r.status === 'common' && (r.vA === r.vB || r.vA === '-' || r.vB === '-') && r.status !== 'only_a' && r.status !== 'only_b');
 
-  // ---- Calculer les catégories ----
-  const versionDiff = cmpData.filter(r => r.status === 'common' && r.vA !== r.vB && r.vA !== '-' && r.vB !== '-');
-  const onlyA       = cmpData.filter(r => r.status === 'only_a');
-  const onlyB       = cmpData.filter(r => r.status === 'only_b');
-  const commonSame  = cmpData.filter(r => r.status === 'common' && (r.vA === r.vB || r.vA === '-' || r.vB === '-') && r.status !== 'only_a' && r.status !== 'only_b');
+    // ---- Stat cards ----
+    document.getElementById('colA').textContent = nameA;
+    document.getElementById('colB').textContent = nameB;
 
-  // ---- Stat cards ----
-  document.getElementById('colA').textContent = nameA;
-  document.getElementById('colB').textContent = nameB;
+    document.getElementById('statsRow').innerHTML =
+      statCard('Identiques',     commonSame.length,  '#0891b2', '#ecfeff', 'bi-check2-all') +
+      statCard('Versions diff.', versionDiff.length, '#d97706', '#fffbeb', 'bi-arrow-repeat') +
+      statCard('Seul dans ' + nameA, onlyA.length,   '#059669', '#f0fdf4', 'bi-plus-circle') +
+      statCard('Seul dans ' + nameB, onlyB.length,   '#dc2626', '#fef2f2', 'bi-dash-circle');
 
-  document.getElementById('statsRow').innerHTML =
-    statCard('Identiques',     commonSame.length,  '#0891b2', '#ecfeff', 'bi-check2-all') +
-    statCard('Versions diff.', versionDiff.length, '#d97706', '#fffbeb', 'bi-arrow-repeat') +
-    statCard('Seul dans ' + nameA, onlyA.length,   '#059669', '#f0fdf4', 'bi-plus-circle') +
-    statCard('Seul dans ' + nameB, onlyB.length,   '#dc2626', '#fef2f2', 'bi-dash-circle');
+    // ---- Compteurs filtres ----
+    document.getElementById('cnt-all').textContent     = cmpData.length;
+    document.getElementById('cnt-diff').textContent    = versionDiff.length + onlyA.length + onlyB.length;
+    document.getElementById('cnt-version').textContent = versionDiff.length;
+    document.getElementById('cnt-a').textContent       = onlyA.length;
+    document.getElementById('cnt-b').textContent       = onlyB.length;
+    document.getElementById('cnt-same').textContent    = commonSame.length;
 
-  // ---- Compteurs filtres ----
-  document.getElementById('cnt-all').textContent     = cmpData.length;
-  document.getElementById('cnt-diff').textContent    = versionDiff.length + onlyA.length + onlyB.length;
-  document.getElementById('cnt-version').textContent = versionDiff.length;
-  document.getElementById('cnt-a').textContent       = onlyA.length;
-  document.getElementById('cnt-b').textContent       = onlyB.length;
-  document.getElementById('cnt-same').textContent    = commonSame.length;
+    activeFilter = 'all';
+    document.querySelectorAll('.cmp-filter').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
 
-  activeFilter = 'all';
-  document.querySelectorAll('.cmp-filter').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
-
-  renderCmp();
-  document.getElementById('result').classList.remove('d-none');
+    renderCmp();
+    document.getElementById('result').classList.remove('d-none');
+  } catch (error) {
+    if (errorBox) {
+      errorBox.textContent = 'Impossible de comparer pour le moment. Vérifiez la connexion puis réessayez.';
+      errorBox.classList.remove('d-none');
+    }
+  } finally {
+    btn.innerHTML = '<i class="bi bi-arrow-left-right"></i>';
+    btn.disabled = !(selA.value && selB.value && selA.value !== selB.value);
+  }
 }
 
 // ===== Render =====

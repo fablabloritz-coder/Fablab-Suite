@@ -391,6 +391,32 @@ def _get_type_row(db, type_activite_id):
     ).fetchone()
 
 
+def _valider_saisie_consommation(db, payload, prefixe=''):
+    """Refuse une saisie vide, un type inconnu ou une valeur negative."""
+    if not _get_type_row(db, payload.get('type_activite_id')):
+        return f"{prefixe}Le type d'activité est obligatoire."
+    champs = (
+        ('quantite', 'La quantité'),
+        ('poids_grammes', 'Le poids'),
+        ('longueur_mm', 'La longueur'),
+        ('largeur_mm', 'La largeur'),
+        ('surface_m2', 'La surface'),
+        ('epaisseur', "L'épaisseur"),
+        ('nb_feuilles', 'Le nombre de feuilles'),
+        ('nb_feuilles_plastique', 'Le nombre de feuilles plastiques'),
+    )
+    for cle, libelle in champs:
+        brut = payload.get(cle)
+        if brut in (None, ''):
+            continue
+        valeur = _to_float(brut)
+        if valeur is None or not math.isfinite(valeur):
+            return f"{prefixe}{libelle} est invalide."
+        if valeur < 0:
+            return f"{prefixe}{libelle} : valeur négative interdite."
+    return None
+
+
 def _is_paper_type(type_row):
     if not type_row:
         return False
@@ -1113,8 +1139,26 @@ def api_get_consommations():
         classe_id  = request.args.get('classe_id','')
         referent_id= request.args.get('referent_id','')
         q          = request.args.get('q','').strip()
-        page     = max(1, int(request.args.get('page',1) or 1))
-        per_page = min(max(1, int(request.args.get('per_page',50) or 50)), 10000)
+        try:
+            page = max(1, int(request.args.get('page', 1) or 1))
+            per_page = min(max(1, int(request.args.get('per_page', 50) or 50)), 10000)
+        except (TypeError, ValueError):
+            return jsonify({
+                'success': False,
+                'error': 'Paramètres de pagination invalides.',
+            }), 400
+        for nom_param, valeur_param in (
+            ('type_activite_id', type_activite_id),
+            ('classe_id', classe_id),
+        ):
+            if valeur_param:
+                try:
+                    int(valeur_param)
+                except (TypeError, ValueError):
+                    return jsonify({
+                        'success': False,
+                        'error': f"Paramètre {nom_param} invalide.",
+                    }), 400
 
         query = '''
             SELECT c.*,
@@ -1232,6 +1276,9 @@ def api_create_consommation():
         if erreur_date:
             return jsonify({'success': False, 'error': erreur_date}), 400
         payload['date_saisie'] = date_valide
+        validation_saisie = _valider_saisie_consommation(db, payload)
+        if validation_saisie:
+            return jsonify({'success': False, 'error': validation_saisie}), 400
         principal, erreur_principal = _resoudre_principal(db, payload)
         if erreur_principal:
             return jsonify({'success': False, 'error': erreur_principal}), 400
@@ -1394,6 +1441,12 @@ def api_create_consommation_batch():
 
         for index, action in enumerate(actions, start=1):
             action_payload = dict(action or {})
+            erreur_saisie = _valider_saisie_consommation(
+                db, action_payload, prefixe=f'Action {index} : '
+            )
+            if erreur_saisie:
+                db.rollback()
+                return jsonify({'success': False, 'error': erreur_saisie}), 400
             action_payload['materiau_id'] = _resolve_effective_material_id(db, action_payload)
             action_payload = _apply_occurrence_multiplier(db, action_payload)
 
@@ -2678,7 +2731,13 @@ def api_import_csv(entity):
     if 'file' not in request.files:
         return jsonify({'success':False,'error':'Aucun fichier'}), 400
     f = request.files['file']
-    content = f.read().decode('utf-8-sig')
+    try:
+        content = f.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return jsonify({
+            'success': False,
+            'error': 'Fichier CSV illisible : enregistrez-le en UTF-8 puis réessayez.',
+        }), 400
     reader = csv.DictReader(io.StringIO(content), delimiter=';')
     db = get_db()
     imported = 0

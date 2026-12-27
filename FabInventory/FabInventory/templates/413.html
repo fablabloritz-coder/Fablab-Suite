@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Fichier trop volumineux{% endblock %}
+{% block content %}
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body p-5 text-center">
+    <div class="mb-3" style="font-size:2.5rem;color:#b45309;"><i class="bi bi-file-earmark-excel"></i></div>
+    <h2 class="h4 mb-2">Fichier trop volumineux</h2>
+    <p class="text-muted mb-4">
+      Le fichier envoyé dépasse la taille maximale autorisée (32 Mo).
+      Réduisez le fichier ou découpez l'import en plusieurs envois.
+    </p>
+    <a href="/upload" class="btn btn-primary"><i class="bi bi-cloud-upload me-1"></i>Revenir à l'import</a>
+  </div>
+</div>
+
+{% endblock %}
