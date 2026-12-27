@@ -653,6 +653,50 @@ class CliTest(BaseOffsiteTest):
 
 
 class TachePlanifieeTest(BaseOffsiteTest):
+    def test_tache_vise_le_secours_persistant_quand_il_existe(self):
+        self.backend._offsite_windows = lambda: True
+        localappdata = self.tmp / "localappdata"
+        secours = (
+            localappdata / "FabSuite" / "secours-hors-ligne" / "fabsuite_ssh_gui.py"
+        )
+        secours.parent.mkdir(parents=True)
+        secours.write_text("# secours\n", encoding="utf-8")
+        captures = {}
+
+        def fausse(args, timeout=60):
+            chemin = Path(args[args.index("/XML") + 1])
+            captures["xml"] = chemin.read_text(encoding="utf-16")
+            return 0, ""
+
+        self.backend._offsite_commande = fausse
+        with mock.patch.dict(
+            os.environ, {"LOCALAPPDATA": str(localappdata)}, clear=False
+        ):
+            self.assertTrue(self.backend._offsite_creer_tache("12:30"))
+        xml = captures["xml"]
+        self.assertIn("secours-hors-ligne", xml)
+        self.assertIn("fabsuite_ssh_gui.py", xml)
+        self.assertNotIn("ssh-gui", xml)
+
+    def test_tache_se_replie_sur_le_script_courant_sans_secours(self):
+        self.backend._offsite_windows = lambda: True
+        localappdata = self.tmp / "localappdata-vide"
+        localappdata.mkdir()
+        captures = {}
+
+        def fausse(args, timeout=60):
+            chemin = Path(args[args.index("/XML") + 1])
+            captures["xml"] = chemin.read_text(encoding="utf-16")
+            return 0, ""
+
+        self.backend._offsite_commande = fausse
+        with mock.patch.dict(
+            os.environ, {"LOCALAPPDATA": str(localappdata)}, clear=False
+        ):
+            self.assertTrue(self.backend._offsite_creer_tache("12:30"))
+        self.assertIn("fabsuite_ssh_gui.py", captures["xml"])
+        self.assertNotIn("secours-hors-ligne", captures["xml"])
+
     def test_creation_appelle_schtasks_avec_un_xml_complet(self):
         self.backend._offsite_windows = lambda: True
         captures = {}
@@ -690,7 +734,7 @@ class TachePlanifieeTest(BaseOffsiteTest):
     def test_xml_quotidien_avec_rattrapage(self):
         xml = fabsuite_ssh_gui._offsite_xml_tache(
             r"C:\R&D\pythonw.exe",
-            r"C:\Users\steven\AppData\Local\FabSuite\ssh-gui\fabsuite_ssh_gui.py",
+            r"C:\Users\steven\AppData\Local\FabSuite\secours-hors-ligne\fabsuite_ssh_gui.py",
             "12:30",
             "2026-12-08",
         )

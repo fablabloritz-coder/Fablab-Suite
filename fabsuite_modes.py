@@ -69,9 +69,11 @@ KEYCLOAK_PORT_DEFAUT = "8080"
 KEYCLOAK_REALM_DEFAUT = "fabsuite"
 CHEMIN_RETOUR_OIDC = getattr(adresses, "CHEMIN_RETOUR_OIDC", "/oidc/callback")
 PORT_OFFSET_BETA = 100
-# Version du manifeste du cache du lanceur Windows. Doit rester identique a
-# `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par les tests).
-CACHE_SCHEMA_LANCEUR = 69
+# Version du manifeste du secours hors ligne du lanceur Windows. Doit rester
+# identique a `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par
+# les tests). L'interface en ligne est toujours retéléchargée dans un dossier
+# temporaire, sans cache persistant.
+CACHE_SCHEMA_LANCEUR = 70
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"
@@ -155,9 +157,9 @@ CACHE_ADRESSE_PUBLIQUE_SECONDES = 60
 # endroit a changer, verifie par les tests de synchronisation du GUI.
 GUI_MUTEX_NAME = r"Local\FabLabSuiteGui"
 DOSSIER_CACHE_LANCEUR = "FabSuite"
-SOUS_DOSSIER_CACHE_GUI = "ssh-gui"
+SOUS_DOSSIER_SECOURS_LANCEUR = "secours-hors-ligne"
 DOSSIER_ICONE_LOCAL = "FabLabSuite"
-MANIFESTE_CACHE_LANCEUR = "cache-manifest.json"
+MANIFESTE_SECOURS_LANCEUR = "secours.json"
 FICHIER_CONFIG_GUI = ".fabsuite_ssh_gui.json"
 FICHIER_INDEX_WEB = "web/index.html"
 FICHIER_APP_JS = "web/js/app.js"
@@ -177,7 +179,6 @@ ENV_LOCAL_WORKSPACE = "FABSUITE_LOCAL_WORKSPACE"
 ENV_LAUNCH_CHANNEL = "FABSUITE_LAUNCH_CHANNEL"
 ENV_LAUNCH_SOURCE = "FABSUITE_LAUNCH_SOURCE"
 ENV_LAUNCH_VERSION = "FABSUITE_LAUNCH_VERSION"
-ENV_LAUNCH_LOCAL_IGNORED = "FABSUITE_LAUNCH_LOCAL_IGNORED"
 ENV_COMPTOIR_DIR = "FABSUITE_COMPTOIR_DIR"
 ENV_UPDATE_ALLOW_UNVERIFIED_BACKUP = "FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP"
 ENV_TLS_CERT_FILE = "TLS_CERT_FILE"

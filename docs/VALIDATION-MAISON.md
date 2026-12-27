@@ -13,10 +13,19 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 - **Ce qui doit être vu** : le lanceur s'ouvre, le canal actif est « stable »,
   la version du serveur est lue, et elle correspond à la version publiée (ou la
   mise à jour est proposée clairement). En haut du lanceur, la ligne indique
-  « interface v2.69 · stable » (jamais « bêta (cache du lanceur) »). La carte
-  « Santé » est verte.
-- **Si l'en-tête indique bêta** : clique sur « Réparer le raccourci » puis sur
-  « Réparer le cache », ferme le lanceur et rouvre-le par le raccourci du Bureau.
+  « interface v2.70 · stable », et le message de version précise
+  « Interface 2.70 utilisée · stable (téléchargée à chaque lancement) ».
+  Il n'y a plus de cache local : chaque lancement retélécharge l'interface du
+  canal installé. La carte « Santé » est verte.
+- **Si l'en-tête indique bêta** : clique sur « Réparer le raccourci », ferme le
+  lanceur et rouvre-le par le raccourci du Bureau. Il n'y a plus de bouton
+  « Réparer le cache » : le lanceur télécharge toujours la bonne interface.
+- **S'il n'y a pas de réseau** : le lanceur affiche « Pas de réseau : interface
+  locale X utilisée · stable (non vérifiée) » et s'ouvre quand même avec le
+  secours hors ligne. Reconnecte le PC à Internet puis relance le raccourci
+  pour vérifier la dernière version ; ne te fie pas à ce numéro hors ligne.
+  S'il n'y a jamais eu de lancement en ligne, il affiche une erreur claire et
+  demande de se connecter à Internet.
 - **Si ce n'est pas le cas** : clique sur « Rafraîchir ». Si une version plus
   récente est publiée, clique sur « Mettre à jour la suite » et attends la fin.
   Si le lanceur ne s'ouvre pas, ferme-le et relance-le.

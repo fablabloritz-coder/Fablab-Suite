@@ -5,16 +5,13 @@ renvoyait `@("python")`. PowerShell deroule un tableau d'un element en chaine,
 donc `$pythonCmd` valait `"python"` et `$pythonCmd[0]` valait `"p"` : le
 lancement echouait sur un poste sans le lanceur `py`.
 
-Ces tests executent le vrai script sous pwsh avec un PATH simule et un faux
-`python` qui enregistre ses arguments. L'environnement de build n'a pas de
-Windows : la semantique PowerShell est verifiee sous Linux, pas l'ouverture de
-la fenetre Windows.
+Depuis l'interface v2.70, le lanceur telecharge toujours l'interface dans un
+dossier temporaire : ces tests servent un webroot local complet et notent le
+chemin temporaire recu par le faux `python`. L'environnement de build n'a pas
+de Windows : la semantique PowerShell est verifiee sous Linux.
 """
 
-import hashlib
-import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +25,6 @@ from test_launcher_cache_modules import liste_tableau
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "run_fabsuite_ssh.ps1"
-GUI = ROOT / "fabsuite_ssh_gui.py"
 PWSH = shutil.which("pwsh")
 
 
@@ -95,59 +91,27 @@ class ResolveurPythonTest(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8-sig")
         obligatoires = liste_tableau(script, "requiredFiles")
         optionnels = liste_tableau(script, "optionalFiles")
-        # Le schema est lu dans le script : une valeur figee ici rendait le cache
-        # perime des qu'il changeait, et le lanceur retéléchargeait alors le GUI
-        # depuis GitHub. Le test dependait donc du reseau et echouait des qu'un
-        # fichier obligatoire n'existait pas encore sur `main`.
-        schema = re.search(r"\$cacheSchemaVersion\s*=\s*(\d+)", script)
-        self.assertIsNotNone(schema, "$cacheSchemaVersion introuvable")
-
-        # Cache complet : le script ne telecharge rien et le garde-fou des
-        # modules ne doit pas masquer le resolveur.
-        cache = self.localappdata / "FabSuite" / "ssh-gui"
+        # Webroot complet du canal stable : chaque lancement telecharge ces
+        # fichiers dans un dossier temporaire avant de lancer le faux python.
         for rel in obligatoires + optionnels:
-            fichier = cache / rel
+            fichier = self.webroot / "main" / rel
             fichier.parent.mkdir(parents=True, exist_ok=True)
-            fichier.write_text("", encoding="utf-8")
-        # Le depot local (2.46) doit gagner contre ce cache ancien : le test
-        # verifie le resolveur Python, pas le choix de version.
-        index = cache / "web" / "index.html"
-        index.write_text(contenu, encoding="utf-8")
-        lignes = []
-        for rel in obligatoires + optionnels:
-            octets = (
-                contenu.encode("utf-8") if rel == "web/index.html" else b""
+            fichier.write_text(
+                contenu if rel == "web/index.html" else "", encoding="utf-8"
             )
-            lignes.append(f"{rel}={hashlib.sha256(octets).hexdigest()}")
-        empreinte = hashlib.sha256("\n".join(lignes).encode("utf-8")).hexdigest()
-        (cache / "cache-manifest.json").write_text(
-            json.dumps(
-                {
-                    "schema_version": int(schema.group(1)),
-                    "raw_base": self.raw_base,
-                    "channel": "stable",
-                    "version": "0.1",
-                    "interface_sha256": hashlib.sha256(index.read_bytes()).hexdigest(),
-                    "fingerprint": empreinte,
-                    "file_count": len(obligatoires) + len(optionnels),
-                }
-            ),
-            encoding="utf-8",
-        )
+        self.tempdir = self.tmp / "temp"
+        self.tempdir.mkdir()
 
     def lancer(self, commandes):
         for nom in commandes:
             ecrire_stub(self.bin / nom)
         env = os.environ.copy()
         env["LOCALAPPDATA"] = str(self.localappdata)
+        env["TMPDIR"] = str(self.tempdir)
+        env["TMP"] = str(self.tempdir)
+        env["TEMP"] = str(self.tempdir)
         env["PATH"] = str(self.bin)
         env["ARGS_LOG"] = str(self.args_log)
-        # Le canal lance doit suivre la branche du depot : sur une copie de
-        # `beta`, le lanceur ecarte sinon la copie locale au profit du cache.
-        head = ROOT / ".git" / "HEAD"
-        branche = "main"
-        if head.is_file() and "refs/heads/beta" in head.read_text(encoding="utf-8"):
-            branche = "beta"
         resultat = subprocess.run(
             [
                 PWSH,
@@ -155,41 +119,58 @@ class ResolveurPythonTest(unittest.TestCase):
                 "-File",
                 str(SCRIPT),
                 "-Branch",
-                branche,
+                "main",
                 "-RawBase",
                 self.raw_base,
+                "-Update",
             ],
-            cwd=str(ROOT),
+            cwd=str(self.tmp),
             capture_output=True,
             text=True,
             timeout=120,
             env=env,
         )
-        # Le cache du test est complet : le lanceur ne doit rien telecharger.
-        self.assertNotIn(
-            "Mise a jour du cache",
-            resultat.stdout,
-            "cache du test perime : le lanceur a telecharge le GUI",
-        )
+        self.assertIn("Telechargement de l'interface", resultat.stdout)
         return resultat
 
     def args_appeles(self):
         return self.args_log.read_text(encoding="utf-8").splitlines()
 
+    def gui_temporaire(self, args):
+        chemin = args[-1]
+        self.assertEqual(Path(chemin).name, "fabsuite_ssh_gui.py")
+        self.assertTrue(
+            Path(chemin).parent.name.startswith("FabSuite-lancement-"), chemin
+        )
+        self.assertFalse(
+            Path(chemin).parent.exists(),
+            "le dossier temporaire du GUI doit etre supprime apres le lancement",
+        )
+        return chemin
+
     def test_python_seul_recoit_le_gui(self):
         resultat = self.lancer(["python"])
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
-        self.assertEqual(self.args_appeles(), [str(GUI)])
+        args = self.args_appeles()
+        self.assertEqual(len(args), 1)
+        self.gui_temporaire(args)
+        self.assertEqual(list(self.tempdir.glob("FabSuite-lancement-*")), [])
 
     def test_py_present_garde_loption_trois(self):
         resultat = self.lancer(["py"])
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
-        self.assertEqual(self.args_appeles(), ["-3", str(GUI)])
+        args = self.args_appeles()
+        self.assertEqual(args[0], "-3")
+        self.assertEqual(len(args), 2)
+        self.gui_temporaire(args)
 
     def test_py_prioritaire_si_les_deux_existent(self):
         resultat = self.lancer(["py", "python"])
         self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
-        self.assertEqual(self.args_appeles(), ["-3", str(GUI)])
+        args = self.args_appeles()
+        self.assertEqual(args[0], "-3")
+        self.assertEqual(len(args), 2)
+        self.gui_temporaire(args)
 
     def test_aucun_python_message_lisible(self):
         resultat = self.lancer([])
@@ -205,6 +186,12 @@ class ResolveurPythonTest(unittest.TestCase):
         self.assertNotIn("CategoryInfo", sortie)
         self.assertNotIn("n'est pas reconnu", sortie)
         self.assertFalse(self.args_log.exists())
+        self.assertEqual(
+            list(self.tempdir.glob("FabSuite-Lancement-*"))
+            + list(self.tempdir.glob("FabSuite-lancement-*")),
+            [],
+            "le dossier temporaire doit etre nettoye meme sans Python",
+        )
 
 
 if __name__ == "__main__":

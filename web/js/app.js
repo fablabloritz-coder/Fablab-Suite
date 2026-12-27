@@ -289,9 +289,10 @@ function set_connection_status(text, connected) {
 const SHORTCUT_KEY = "fabsuite.raccourciPropose";
 let shortcutBusy = false;
 
-/* ─── Verification du canal du lanceur (raccourci, cache, helper) ───
+/* ─── Verification du canal du lanceur (raccourci, helper) ───
    Au demarrage et a chaque changement de session, le backend compare le
-   raccourci du Bureau, le cache local et le helper distant au canal installe.
+   raccourci du Bureau et le helper distant au canal installe. L'interface
+   elle-meme est toujours retéléchargée depuis le canal, sans cache local.
    Un ecart s'affiche en clair, avec un bouton qui repare sans terminal. */
 let channelCheckBusy = false;
 let channelCheckMessage = "";
@@ -304,7 +305,6 @@ const CHANNEL_CHECK_BLOCKS = [
     result: "simpleChannelCheckResult",
     buttons: {
       shortcut: "simpleShortcutRepair",
-      cache: "simpleCacheRepair",
       helper: "simpleHelperRepair",
     },
   },
@@ -315,7 +315,6 @@ const CHANNEL_CHECK_BLOCKS = [
     result: "channelCheckAvanceResult",
     buttons: {
       shortcut: "channelCheckRepairShortcut",
-      cache: "channelCheckRepairCache",
       helper: "channelCheckRepairHelper",
     },
   },
@@ -324,7 +323,6 @@ const CHANNEL_CHECK_BLOCKS = [
 function renderChannelCheck(etat) {
   const canal = etat && etat.channel_label ? String(etat.channel_label) : "";
   const raccourci = (etat && etat.shortcut) || {};
-  const cache = (etat && etat.cache) || {};
   const helper = (etat && etat.helper) || {};
   const lignes = [];
   if (raccourci.needs_repair) {
@@ -333,12 +331,6 @@ function renderChannelCheck(etat) {
       texte:
         raccourci.message ||
         "Le raccourci du Bureau ne suit pas le canal installé.",
-    });
-  }
-  if (cache.needs_repair) {
-    lignes.push({
-      code: "cache",
-      texte: cache.message || "Le cache du lanceur ne suit pas le canal installé.",
     });
   }
   if (helper.needs_repair) {
@@ -416,8 +408,6 @@ async function reparerCanalLanceur(code) {
   try {
     if (code === "shortcut") {
       reponse = await eel.create_desktop_shortcut()();
-    } else if (code === "cache") {
-      reponse = await eel.repair_launcher_cache()();
     } else if (code === "helper") {
       reponse = await eel.repair_launcher_helper()();
     }
@@ -2103,18 +2093,17 @@ function renderSimpleChannel() {
   } else if (simpleLaunchChannel) {
     el.textContent = `Canal ${simpleLaunchChannel} (lanceur)`;
     el.title =
-      simpleLaunchSource === "local"
-        ? "Canal du dossier local exécuté par le lanceur. La connexion SSH lit le canal installé."
-        : "Canal du cache utilisé par le lanceur. La connexion SSH lit le canal installé.";
+      simpleLaunchSource === "offline"
+        ? "Canal du secours hors ligne utilisé par le lanceur. La connexion SSH lit le canal installé."
+        : "Canal de l'interface téléchargée par le lanceur. La connexion SSH lit le canal installé.";
   } else {
     el.textContent = "Canal non lu";
     el.title = "Connecte-toi en SSH pour lire le canal installé.";
   }
 }
 
-// Le lanceur dit quelle interface il execute : cache telecharge ou copie
-// locale, et quelle version. Une copie locale ignoree est ecrite ici pour
-// qu'on ne se demande plus si les modifications sont prises.
+// Le lanceur dit quelle interface il execute : telechargee depuis le canal
+// a chaque lancement, ou secours hors ligne clairement signale.
 function appliquerInfosLancement(state) {
   const donnees = state || {};
   const canal = String(donnees.launch_channel || "").trim();
@@ -2123,25 +2112,29 @@ function appliquerInfosLancement(state) {
   const note = document.getElementById("simpleLaunchNote");
   const version = String(donnees.launch_version || "").trim();
   const source = String(donnees.launch_source || "").trim();
-  const ignoree = String(donnees.launch_local_ignored || "").trim();
   simpleLaunchSource = source;
   // La version affichee distingue le canal : un numero identique sur main et
   // sur beta ne peut plus faire croire que la bonne interface est chargee.
   const canalAffiche = simpleLaunchChannel || "";
   if (note) {
-    if (!version && !source && !ignoree) {
+    if (!version && !source) {
       note.textContent = "";
       note.classList.add("d-none");
+      note.classList.remove("text-warning");
+    } else if (source === "offline") {
+      const libelle = version ? `interface locale ${version}` : "interface locale";
+      let texte = `Pas de réseau : ${libelle} utilisée`;
+      if (canalAffiche) texte += ` · ${canalAffiche}`;
+      note.textContent = texte + " (non vérifiée).";
+      note.classList.remove("d-none");
+      note.classList.add("text-warning");
     } else {
-      let texte = version
-        ? `Interface ${version} utilisée`
-        : "Interface du cache utilisée";
+      let texte = version ? `Interface ${version} utilisée` : "Interface utilisée";
       if (version && canalAffiche) texte += ` · ${canalAffiche}`;
-      if (source === "cache") texte += " (cache du lanceur)";
-      else if (source === "local") texte += " (dossier local)";
-      if (ignoree) texte += ` — copie locale ${ignoree} ignorée`;
+      if (source === "telecharge") texte += " (téléchargée à chaque lancement)";
       note.textContent = texte + ".";
       note.classList.remove("d-none");
+      note.classList.remove("text-warning");
     }
   }
   if (version && typeof document.querySelectorAll === "function") {
@@ -8301,10 +8294,8 @@ document.addEventListener("DOMContentLoaded", () => {
   if (shortcutLaterBtn) shortcutLaterBtn.addEventListener("click", plusTardRaccourci);
   [
     ["simpleShortcutRepair", "shortcut"],
-    ["simpleCacheRepair", "cache"],
     ["simpleHelperRepair", "helper"],
     ["channelCheckRepairShortcut", "shortcut"],
-    ["channelCheckRepairCache", "cache"],
     ["channelCheckRepairHelper", "helper"],
   ].forEach(([id, code]) => {
     const bouton = document.getElementById(id);

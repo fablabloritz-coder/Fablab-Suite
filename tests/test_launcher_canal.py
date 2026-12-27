@@ -1,23 +1,20 @@
-"""Tests du raccourci Bureau et du canal du lanceur (interface 2.59).
+"""Tests du raccourci Bureau et du canal du lanceur (interface 2.70).
 
-Le raccourci cree par le GUI doit lancer le helper du canal installe : la
-branche `beta` quand la beta est installee, `main` sinon. Il detecte aussi un
+Le raccourci cree par le GUI lance le helper du canal installe : la branche
+`beta` quand la beta est installee, `main` sinon. S'il n'a pas de reseau, il
+utilise explicitement le secours hors ligne (`-Offline`). Il detecte aussi un
 raccourci qui pointe vers un autre dossier, un ancien script local ou le
-mauvais canal, et propose une reparation en un clic.
+mauvais canal, et propose une reparation en un clic. Le lanceur n'a plus de
+cache persistant : l'interface est toujours telechargee dans un temporaire.
 """
 
 import base64
-import hashlib
-import json
-import os
-import stat
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import fabsuite_modes
 import fabsuite_ssh_gui
 
 HOME = str(Path.home())
@@ -40,41 +37,66 @@ def props_lanceur(url, branche="", dossier=HOME, cible="powershell.exe", update=
     }
 
 
-def ecrire_cache(dossier, canal, version="2.59", contenu=None, empreinte=None):
+def ecrire_interface_courante(dossier, version="2.70", helper_version=None):
+    """Fichiers de l'interface telechargee (ou du secours hors ligne)."""
     base = Path(dossier)
     (base / "web" / "js").mkdir(parents=True, exist_ok=True)
-    texte = contenu if contenu is not None else f"interface v{version}"
-    index = base / "web" / "index.html"
-    index.write_text(texte, encoding="utf-8")
-    for rel in (
-        "fabsuite_ssh_gui.py",
-        "fabsuite-ubuntu.sh",
-        "web/js/app.js",
-    ):
-        (base / rel).write_text("", encoding="utf-8")
-    manifeste = {
-        "schema_version": fabsuite_modes.CACHE_SCHEMA_LANCEUR,
-        "raw_base": (
-            "https://raw.githubusercontent.com/fablabloritz-coder/"
-            f"Fablab-Suite/{'beta' if canal == 'beta' else 'main'}"
-        ),
-        "channel": canal,
-        "version": version,
-        "interface_sha256": (
-            empreinte
-            if empreinte is not None
-            else hashlib.sha256(index.read_bytes()).hexdigest()
-        ),
-        "fingerprint": "abc",
-        "file_count": 29,
-    }
-    (base / "cache-manifest.json").write_text(
-        json.dumps(manifeste), encoding="utf-8"
+    (base / "web" / "index.html").write_text(
+        f"interface v{version}", encoding="utf-8"
     )
+    (base / "web" / "js" / "app.js").write_text("", encoding="utf-8")
+    (base / "fabsuite_ssh_gui.py").write_text("", encoding="utf-8")
+    helper = (
+        f'HELPER_VERSION="{helper_version}"\n'
+        if helper_version
+        else "# sans version\n"
+    )
+    (base / "fabsuite-ubuntu.sh").write_text(helper, encoding="utf-8")
     return base
 
 
+def props_lanceur_nouveau(url, branche="", dossier=HOME):
+    """Arguments du raccourci v2.70 : telechargement avec repli hors ligne."""
+    option = " -Branch beta" if branche else ""
+    arguments = (
+        '-NoProfile -ExecutionPolicy Bypass -Command "'
+        "try { $src = Invoke-RestMethod '"
+        + url
+        + "' -TimeoutSec 20 } catch { "
+        "Write-Host '[RESEAU] Pas de reseau : lancement de l''interface locale de secours...' -ForegroundColor Yellow; "
+        "$f = Join-Path $env:LOCALAPPDATA 'FabSuite\\secours-hors-ligne\\run_fabsuite_ssh.ps1'; "
+        "if (Test-Path $f) { & $f"
+        + option
+        + " -Offline } else { Write-Host '[ERREUR] ...' -ForegroundColor Red; exit 1 }; exit }; "
+        "& ([scriptblock]::Create($src))"
+        + option
+        + ' -Update"'
+    )
+    return {
+        "TargetPath": "powershell.exe",
+        "Arguments": arguments,
+        "WorkingDirectory": dossier,
+    }
+
+
 class AnalyseRaccourciTest(unittest.TestCase):
+    def test_raccourci_nouveau_avec_repli_hors_ligne_accepte(self):
+        for branche_url, canal, branche in (
+            ("main", "stable", ""),
+            ("beta", "beta", "beta"),
+        ):
+            analyse = fabsuite_ssh_gui.analyser_raccourci_lanceur(
+                props_lanceur_nouveau(
+                    "https://raw.githubusercontent.com/fablabloritz-coder/"
+                    f"Fablab-Suite/{branche_url}/run_fabsuite_ssh.ps1",
+                    branche=branche,
+                ),
+                canal,
+                HOME,
+            )
+            self.assertFalse(analyse["needs_repair"], analyse)
+            self.assertEqual(analyse["channel"], canal)
+
     def test_raccourci_stable_refuse_pour_le_canal_beta(self):
         analyse = fabsuite_ssh_gui.analyser_raccourci_lanceur(
             props_lanceur(
@@ -182,6 +204,24 @@ class ScriptRaccourciTest(unittest.TestCase):
         self.assertIn("-Update", script)
         self.assertNotIn("-Branch beta", script)
 
+    def test_les_deux_raccourcis_basculent_sur_le_secours_hors_ligne(self):
+        for canal in ("stable", "beta"):
+            script = fabsuite_ssh_gui.FabSuiteBackend._script_raccourci(
+                Path("/tmp/FabLab Suite.lnk"), None, canal
+            )
+            self.assertIn("try { $src = Invoke-RestMethod '", script)
+            self.assertIn("-TimeoutSec 20", script)
+            self.assertIn("catch {", script)
+            self.assertIn("Secours-hors-ligne".lower(), script.lower())
+            self.assertIn("run_fabsuite_ssh.ps1", script)
+            self.assertIn("Test-Path $f", script)
+            self.assertIn("-Offline; exit $LASTEXITCODE", script)
+            self.assertIn("exit 1", script)
+            if canal == "beta":
+                self.assertIn("-Branch beta -Offline", script)
+            else:
+                self.assertNotIn("-Branch beta", script)
+
 
 class EtatRaccourciTest(unittest.TestCase):
     def _backend(self, chemin, canal):
@@ -264,146 +304,85 @@ class EtatRaccourciTest(unittest.TestCase):
         ).decode("utf-16-le")
         self.assertIn("Fablab-Suite/beta/run_fabsuite_ssh.ps1", script)
         self.assertIn("-Branch beta -Update", script)
+        self.assertIn("secours-hors-ligne", script)
+        self.assertIn("-Branch beta -Offline", script)
 
 
-class CacheEtReparationTest(unittest.TestCase):
-    def _backend(self, dossier_cache, canal="beta", run_mode="local"):
+class CanalLanceurSansCacheTest(unittest.TestCase):
+    def _backend(self, dossier_interface, canal="beta", run_mode="local"):
         backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
         backend._raccourci_canal_serveur = canal
         backend.state = {"run_mode": run_mode}
-        backend._cache_gui_dossier = lambda: Path(dossier_cache)
+        backend._interface_courante_dossier = lambda: Path(dossier_interface)
+        backend._resolve_local_installer_file = (
+            lambda nom: Path(dossier_interface) / nom
+        )
         return backend
 
-    def test_cache_stable_signale_pour_le_canal_beta(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-            self.assertTrue(etat["needs_repair"])
-            self.assertEqual(etat["reason"], "absent")
-            ecrire_cache(dossier, "stable")
-            etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-            self.assertTrue(etat["needs_repair"])
-            self.assertEqual(etat["reason"], "canal")
-            self.assertEqual(etat["channel"], "stable")
-            self.assertFalse(etat["matches_channel"])
-            self.assertIn("canal stable", etat["message"])
-            self.assertIn("canal bêta", etat["message"])
+    def _raccourci_sain(self):
+        return {
+            "available": False,
+            "exists": False,
+            "needs_repair": False,
+            "channel": "beta",
+            "channel_label": "bêta",
+            "message": "",
+            "reasons": [],
+        }
 
-    def test_cache_beta_conforme(self):
+    def test_verification_au_demarrage_sans_cache(self):
         with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-            self.assertFalse(etat["needs_repair"], etat)
-            self.assertTrue(etat["matches_channel"])
-            self.assertEqual(etat["version"], "2.59")
-
-    def test_cache_sans_version_lue_depuis_index(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            manifeste = Path(dossier) / "cache-manifest.json"
-            donnees = json.loads(manifeste.read_text(encoding="utf-8"))
-            donnees.pop("version", None)
-            manifeste.write_text(json.dumps(donnees), encoding="utf-8")
-            etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-        self.assertEqual(etat["version"], "2.59")
-        self.assertFalse(etat["needs_repair"])
-
-    def test_empreinte_differente_signalee(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta", empreinte="0" * 64)
-            etat = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-        self.assertTrue(etat["needs_repair"])
-        self.assertEqual(etat["reason"], "empreinte")
-
-    def test_ancien_schema_ou_cache_incomplet_signale(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            manifeste = Path(dossier) / "cache-manifest.json"
-            donnees = json.loads(manifeste.read_text(encoding="utf-8"))
-            donnees["schema_version"] = 60
-            manifeste.write_text(json.dumps(donnees), encoding="utf-8")
-            ancien = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-            self.assertTrue(ancien["needs_repair"])
-            self.assertEqual(ancien["reason"], "schema")
-
-            donnees["schema_version"] = fabsuite_modes.CACHE_SCHEMA_LANCEUR
-            manifeste.write_text(json.dumps(donnees), encoding="utf-8")
-            (Path(dossier) / "fabsuite_ssh_gui.py").unlink()
-            incomplet = fabsuite_ssh_gui.analyser_cache_lanceur(dossier, "beta")
-            self.assertTrue(incomplet["needs_repair"])
-            self.assertEqual(incomplet["reason"], "incomplet")
-            self.assertIn("fabsuite_ssh_gui.py", incomplet["message"])
-
-    def test_reparation_cache_lance_le_script_du_bon_canal(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            backend = self._backend(dossier, "beta")
-            with mock.patch.object(
-                fabsuite_ssh_gui.platform, "system", return_value="Windows"
-            ), mock.patch.object(
-                fabsuite_ssh_gui.subprocess, "run"
-            ) as lance:
-                lance.return_value = types.SimpleNamespace(
-                    returncode=0, stdout="", stderr=""
-                )
-                resultat = backend.repair_launcher_cache()
-        self.assertTrue(resultat["ok"], resultat)
-        self.assertEqual(resultat["channel"], "beta")
-        self.assertIn("canal bêta", resultat["message"])
-        commande = lance.call_args[0][0]
-        script = base64.b64decode(
-            commande[commande.index("-EncodedCommand") + 1]
-        ).decode("utf-16-le")
-        self.assertIn(
-            "Fablab-Suite/beta/run_fabsuite_ssh.ps1", script
-        )
-        self.assertIn("-Branch beta -Update -RefreshOnly", script)
-
-    def test_reparation_cache_hors_windows_refusee(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            backend = self._backend(dossier, "beta")
-            with mock.patch.object(
-                fabsuite_ssh_gui.platform, "system", return_value="Linux"
-            ):
-                resultat = backend.repair_launcher_cache()
-        self.assertFalse(resultat["ok"])
-        self.assertIn("Windows", resultat["error"])
-
-    def test_verification_au_demarrage_sans_serveur(self):
-        with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "stable")
-            backend = self._backend(dossier, "beta")
-            backend._raccourci_path = lambda: Path(dossier) / "FabLab Suite.lnk"
-            backend.desktop_shortcut_status = lambda: {
-                "available": False,
-                "exists": False,
-                "needs_repair": False,
-                "channel": "beta",
-                "channel_label": "bêta",
-            }
+            ecrire_interface_courante(
+                dossier, helper_version="2026-12-20-keycloak-v44"
+            )
+            backend = self._backend(dossier, "beta", run_mode="local")
+            backend.desktop_shortcut_status = self._raccourci_sain
             backend._local_helper_version = lambda: "2026-12-20-keycloak-v44"
-
-            def pas_de_serveur():
-                raise RuntimeError("Serveur non connecté")
-
-            backend._require_connection = pas_de_serveur
             etat = backend.launcher_channel_status()
         self.assertTrue(etat["ok"])
         self.assertEqual(etat["expected_channel"], "beta")
-        self.assertTrue(etat["needs_repair"])
-        self.assertIn("cache", etat["problems"])
-        self.assertNotIn("helper", etat["problems"])
-        self.assertEqual(etat["cache"]["reason"], "canal")
+        self.assertFalse(etat["needs_repair"], etat)
+        self.assertEqual(etat["problems"], [])
+        self.assertNotIn("cache", etat)
 
-    def test_reparation_helper_envoie_le_helper_du_canal(self):
+    def test_verification_signale_le_raccourci_sans_cache(self):
         with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            (Path(dossier) / "fabsuite-ubuntu.sh").write_text(
-                'HELPER_VERSION="2026-12-20-keycloak-v44"\n', encoding="utf-8"
+            ecrire_interface_courante(
+                dossier, helper_version="2026-12-20-keycloak-v44"
+            )
+            backend = self._backend(dossier, "beta", run_mode="local")
+            backend.desktop_shortcut_status = lambda: {
+                "available": True,
+                "exists": True,
+                "needs_repair": True,
+                "channel": "stable",
+                "channel_label": "stable",
+                "message": "Le raccourci du Bureau ne suit pas le canal installé.",
+                "reasons": ["canal"],
+            }
+            backend._local_helper_version = lambda: "2026-12-20-keycloak-v44"
+            backend._is_local_mode = lambda: True
+            backend._require_connection = lambda: (_ for _ in ()).throw(
+                AssertionError("pas de serveur en mode local")
+            )
+            etat = backend.launcher_channel_status()
+        self.assertTrue(etat["needs_repair"])
+        self.assertEqual(etat["problems"], ["shortcut"])
+        self.assertNotIn("cache", etat)
+        self.assertNotIn("cache", etat["problems"])
+
+    def test_reparation_helper_envoie_le_helper_de_l_interface_courante(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            ecrire_interface_courante(
+                dossier, helper_version="2026-12-20-keycloak-v44"
             )
             backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
             backend.state = {"run_mode": "ssh"}
             backend._raccourci_canal_serveur = "beta"
-            backend._cache_gui_dossier = lambda: Path(dossier)
+            backend._interface_courante_dossier = lambda: Path(dossier)
+            backend._resolve_local_installer_file = (
+                lambda nom: Path(dossier) / nom
+            )
             backend._require_connection = lambda: None
             backend._resolve_remote_dir = lambda: "/home/steven/fabsuite-installer"
             appels = {"etat": 0, "helper": 0, "module": 0, "chemin": None}
@@ -421,8 +400,8 @@ class CacheEtReparationTest(unittest.TestCase):
                 }
 
             backend._remote_helper_state = etat_remote
-            # GUI ancien (helper stable v43) : le helper attendu pour la beta
-            # reste v44, lu dans le cache du canal.
+            # GUI lance depuis une interface telechargee (ou secours) : le
+            # helper du canal est dans cette interface, pas dans un cache.
             backend._local_helper_version = lambda: "2026-12-16-agent-chemins-v43"
 
             def envoyer(dossier, helper_path=None):
@@ -443,10 +422,10 @@ class CacheEtReparationTest(unittest.TestCase):
         self.assertEqual(resultat["expected_version"], "2026-12-20-keycloak-v44")
 
     def test_helper_attendu_lu_dans_le_depot_du_canal_sur_le_serveur(self):
-        # Cache local encore stable : le helper attendu pour la beta vient de
-        # la copie du depot beta sur le serveur (`~/fablab-suite-beta`).
+        # Interface locale sans version de helper : le helper attendu pour la
+        # beta vient de la copie du depot beta sur le serveur.
         with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "stable")
+            ecrire_interface_courante(dossier, helper_version=None)
             backend = self._backend(dossier, "beta", run_mode="ssh")
             backend.remote_home = "/home/steven"
             backend._require_connection = lambda: None
@@ -466,19 +445,11 @@ class CacheEtReparationTest(unittest.TestCase):
 
     def test_verification_signale_un_helper_hors_canal(self):
         with tempfile.TemporaryDirectory() as dossier:
-            ecrire_cache(dossier, "beta")
-            (Path(dossier) / "fabsuite-ubuntu.sh").write_text(
-                'HELPER_VERSION="2026-12-20-keycloak-v44"\n', encoding="utf-8"
+            ecrire_interface_courante(
+                dossier, helper_version="2026-12-20-keycloak-v44"
             )
-            backend = self._backend(dossier, "beta")
-            backend._raccourci_path = lambda: Path(dossier) / "FabLab Suite.lnk"
-            backend.desktop_shortcut_status = lambda: {
-                "available": False,
-                "exists": False,
-                "needs_repair": False,
-                "channel": "beta",
-                "channel_label": "bêta",
-            }
+            backend = self._backend(dossier, "beta", run_mode="ssh")
+            backend.desktop_shortcut_status = self._raccourci_sain
             backend._local_helper_version = lambda: "2026-12-16-agent-chemins-v43"
             backend._is_local_mode = lambda: False
             backend._require_connection = lambda: None
@@ -493,9 +464,14 @@ class CacheEtReparationTest(unittest.TestCase):
             etat = backend.launcher_channel_status()
         self.assertTrue(etat["needs_repair"])
         self.assertEqual(etat["problems"], ["helper"])
-        self.assertEqual(etat["helper"]["expected_version"], "2026-12-20-keycloak-v44")
+        self.assertNotIn("cache", etat)
+        self.assertEqual(
+            etat["helper"]["expected_version"], "2026-12-20-keycloak-v44"
+        )
         self.assertIn("canal bêta", etat["helper"]["message"])
-        self.assertIn("attendu : 2026-12-20-keycloak-v44", etat["helper"]["message"])
+        self.assertIn(
+            "attendu : 2026-12-20-keycloak-v44", etat["helper"]["message"]
+        )
 
 
 class CanalRaccourciServeurTest(unittest.TestCase):
