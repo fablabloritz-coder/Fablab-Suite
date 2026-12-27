@@ -9160,8 +9160,9 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
     "Réinitialiser le mot de passe " + label,
     "Un nouveau mot de passe sera créé pour le compte administrateur de " +
       label +
-      ".\n\nIl sera écrit dans un fichier sur le serveur, lisible seulement " +
-      "par toi (droits 600). Le mot de passe ne s'affichera jamais à l'écran." +
+      ".\n\nIl sera enregistré sur le serveur (droits 600) et dans les " +
+      "identifiants des outils. Utilise ensuite le bouton « Identifiants » " +
+      "pour l'afficher ou le copier. Il n'est jamais écrit dans le journal." +
       "\n\nContinuer ?"
   );
   if (!ok) return;
@@ -9177,13 +9178,26 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
       );
     } else {
       const fichier = reponse.file ? " dans " + reponse.file : "";
-      outilsMessage(
-        "✅ Nouveau mot de passe de " +
+      const base =
+        reponse.message ||
+        "Nouveau mot de passe de " +
           label +
           " enregistré" +
           fichier +
-          " (droits 600). Ouvre ce fichier sur le serveur pour le lire ; il n'est jamais affiché ici.",
-        false
+          " (droits 600).";
+      const registreKo = reponse.comptes_updated === false;
+      const detailFichier =
+        reponse.file && !base.includes(reponse.file)
+          ? " Fichier : " + reponse.file + "."
+          : "";
+      outilsMessage(
+        (registreKo ? "⚠️ " : "✅ ") +
+          base +
+          detailFichier +
+          (registreKo
+            ? " Le fichier des identifiants des outils n'a pas pu être mis à jour : signale-le avant de te fier au bouton Identifiants."
+            : ""),
+        registreKo
       );
     }
   } catch (e) {

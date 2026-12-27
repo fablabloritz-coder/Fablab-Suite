@@ -502,8 +502,11 @@ class ActionsOutilsTest(unittest.TestCase):
 
                 return Resultat()
 
+            registre = Path(tmp) / "outils-entretien.json"
             with mock.patch.object(outils.subprocess, "run", faux_run):
-                rapport = outils.reinitialiser_mot_de_passe(chemin, "glitchtip")
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "glitchtip", str(registre)
+                )
             contenu = cible.read_text(encoding="utf-8")
             mode_fichier = (
                 stat.S_IMODE(os.stat(cible).st_mode) if os.name != "nt" else 0o600
@@ -548,7 +551,9 @@ class ActionsOutilsTest(unittest.TestCase):
                 "run",
                 lambda *a, **k: appels.append((a, k)),
             ):
-                absent = outils.reinitialiser_mot_de_passe(chemin, "inconnu")
+                absent = outils.reinitialiser_mot_de_passe(
+                    chemin, "inconnu", str(Path(tmp) / "outils-entretien.json")
+                )
             self.assertFalse(absent["ok"])
             self.assertEqual(appels, [])
             self.assertFalse(cible.exists())
@@ -732,6 +737,92 @@ class ComptesOutilsTest(unittest.TestCase):
         self.assertEqual(lu["outils"]["glitchtip"]["url"], "http://127.0.0.1:5800")
         self.assertEqual(mode, 0o600)
         self.assertNotIn(mot_de_passe, json.dumps(rapport, ensure_ascii=False))
+
+    def test_reset_sans_chemin_explicite_met_a_jour_le_registre_par_defaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "identifiants-admin.txt"
+            registre = Path(tmp) / "outils-entretien.json"
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "glitchtip",
+                        "GlitchTip",
+                        ["glitchtip-web"],
+                        5800,
+                        reinitialisation={
+                            "kind": "django",
+                            "container": "glitchtip-web",
+                            "account": "admin@fabsuite.local",
+                            "file": str(cible),
+                        },
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+
+            class Resultat:
+                returncode = 0
+                stdout = "RESET_OK\n"
+                stderr = ""
+
+            with mock.patch.object(
+                outils, "_chemin_comptes_defaut", return_value=str(registre)
+            ), mock.patch.object(outils.subprocess, "run", return_value=Resultat()):
+                rapport = outils.reinitialiser_mot_de_passe(chemin, "glitchtip")
+            lu, erreur = outils.lire_comptes(str(registre))
+        self.assertTrue(rapport["ok"], rapport)
+        self.assertTrue(rapport["comptes_updated"])
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["glitchtip"]["identifiant"], "admin@fabsuite.local")
+
+    def test_statut_importe_automatiquement_un_registre_absent_sans_fuiter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "dozzle.txt"
+            source.write_text(
+                "Dozzle - http://192.168.1.65:5801\nUtilisateur : Steven\nMot de passe : mdp-auto-789\n",
+                encoding="utf-8",
+            )
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "dozzle",
+                        "Dozzle",
+                        ["dozzle"],
+                        5801,
+                        comptes={"fichier": str(source)},
+                    )
+                ]
+            )
+            chemin_fiche = _ecrire(une_fiche, tmp)
+            registre = Path(tmp) / "outils-entretien.json"
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(_conteneurs(["dozzle"]), ""),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(True, "HTTP 200")
+            ):
+                rapport = outils.statut(chemin_fiche, str(registre))
+            lu, erreur = outils.lire_comptes(str(registre))
+            registre_present = registre.is_file()
+        self.assertTrue(registre_present)
+        self.assertEqual(erreur, "")
+        self.assertEqual(lu["outils"]["dozzle"]["mot_de_passe"], "mdp-auto-789")
+        self.assertTrue(rapport["tools"][0]["has_credentials"])
+        self.assertNotIn("mdp-auto-789", json.dumps(rapport))
+
+    def test_registre_malforme_signale_une_erreur(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            registre = Path(tmp) / "outils-entretien.json"
+            registre.write_text(
+                json.dumps({"schema": 1, "outils": {"glitchtip": {"identifiant": "x"}}}),
+                encoding="utf-8",
+            )
+            lu, erreur = outils.lire_comptes(str(registre))
+            compte = outils.credentials(str(registre), "glitchtip")
+        self.assertIsNone(lu)
+        self.assertIn("invalides", erreur)
+        self.assertFalse(compte["ok"])
 
     def test_cli_credentials_et_status_acceptent_le_registre(self):
         with tempfile.TemporaryDirectory() as tmp:

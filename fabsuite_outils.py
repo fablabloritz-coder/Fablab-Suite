@@ -6,8 +6,9 @@ vient de la section facultative `outils` de `fabsuite-install-state.json`
 (moteur Docker, conteneurs, URL, sonde, sauvegarde, reinitialisation).
 
 Le module est execute sur le serveur par le centre de controle. Il n'emploie
-que des arguments de liste pour Docker (jamais de shell) et ne renvoie jamais
-un mot de passe dans sa sortie JSON.
+que des arguments de liste pour Docker (jamais de shell). Les actions et le
+statut ne renvoient jamais un mot de passe ; seule la commande explicite
+`credentials` le rend au GUI, qui ne journalise pas sa sortie.
 
 Aucune dependance hors bibliotheque standard.
 """
@@ -290,10 +291,9 @@ def _etat_outil(
 
 
 def _chemin_comptes_defaut() -> str:
-    return os.path.join(
-        os.path.expanduser(modes.DOSSIER_DISTANT_DEFAUT),
-        modes.FICHIER_COMPTES_OUTILS,
-    )
+    dossier = getattr(modes, "DOSSIER_DISTANT_DEFAUT", "~/fabsuite-installer")
+    nom = getattr(modes, "FICHIER_COMPTES_OUTILS", "outils-entretien.json")
+    return os.path.join(os.path.expanduser(dossier), nom)
 
 
 def _date_fichier_iso(chemin: str) -> str:
@@ -338,6 +338,8 @@ def lire_comptes(chemin: str) -> tuple[dict[str, Any] | None, str]:
             "cree_le": str(entree.get("cree_le") or "").strip(),
             "note": str(entree.get("note") or "").strip(),
         }
+    if outils and not propres:
+        return None, "entrées invalides"
     return {
         "schema": COMPTES_SCHEMA,
         "mis_a_jour": str(donnees.get("mis_a_jour") or ""),
@@ -394,7 +396,7 @@ def _enregistrer_compte(
     outils_map = dict((registre or {}).get("outils") or {})
     ancien = outils_map.get(outil_id) or {}
     outils_map[outil_id] = {
-        "url": url or ancien.get("url", ""),
+        "url": ancien.get("url") or url,
         "identifiant": str(identifiant or "").strip(),
         "mot_de_passe": str(mot_de_passe or ""),
         "cree_le": ancien.get("cree_le")
@@ -445,15 +447,7 @@ def _lire_identifiants_texte(chemin: str) -> dict[str, str]:
     return resultat
 
 
-def sync_comptes(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
-    """Importe les identifiants déclarés par la fiche dans le registre unique."""
-    fiche, erreur = fiche_mod.lire_fiche(fiche_path)
-    if not isinstance(fiche, dict):
-        return {
-            "ok": False,
-            "message": f"État inconnu : la fiche d'état est absente ou illisible ({erreur}).",
-        }
-    chemin = comptes_path or _chemin_comptes_defaut()
+def _sync_comptes_fiche(fiche: dict[str, Any], chemin: str) -> dict[str, Any]:
     importes: list[str] = []
     ignores: list[str] = []
     for outil in fiche.get("outils") or []:
@@ -485,6 +479,45 @@ def sync_comptes(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
         )
         importes.append(outil_id)
     return {"ok": True, "file": chemin, "imported": importes, "ignored": ignores}
+
+
+def _synchroniser_si_necessaire(fiche: dict[str, Any], chemin: str) -> None:
+    """Importe les sources déclarées si le registre manque ou est plus ancien."""
+    sources: list[str] = []
+    for outil in fiche.get("outils") or []:
+        if not isinstance(outil, dict):
+            continue
+        declaration = outil.get("comptes")
+        fichier = (
+            str(declaration.get("fichier") or "").strip()
+            if isinstance(declaration, dict)
+            else ""
+        )
+        if fichier and os.path.isfile(fichier):
+            sources.append(fichier)
+    if not sources:
+        return
+    try:
+        horodatage_registre = (
+            os.path.getmtime(chemin) if os.path.isfile(chemin) else -1.0
+        )
+        plus_recent = max(os.path.getmtime(fichier) for fichier in sources)
+        if not os.path.isfile(chemin) or plus_recent > horodatage_registre:
+            _sync_comptes_fiche(fiche, chemin)
+    except (OSError, ValueError):
+        return
+
+
+def sync_comptes(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
+    """Importe les identifiants déclarés par la fiche dans le registre unique."""
+    fiche, erreur = fiche_mod.lire_fiche(fiche_path)
+    if not isinstance(fiche, dict):
+        return {
+            "ok": False,
+            "message": f"État inconnu : la fiche d'état est absente ou illisible ({erreur}).",
+        }
+    chemin = comptes_path or _chemin_comptes_defaut()
+    return _sync_comptes_fiche(fiche, chemin)
 
 
 def credentials(comptes_path: str, outil_id: str) -> dict[str, Any]:
@@ -543,7 +576,9 @@ def statut(fiche_path: str, comptes_path: str = "") -> dict[str, Any]:
         for outil in outils
         if isinstance(outil, dict)
     ]
-    registre, _erreur_comptes = lire_comptes(comptes_path or _chemin_comptes_defaut())
+    chemin_comptes = comptes_path or _chemin_comptes_defaut()
+    _synchroniser_si_necessaire(fiche, chemin_comptes)
+    registre, _erreur_comptes = lire_comptes(chemin_comptes)
     comptes = (registre or {}).get("outils") or {}
     for resultat in resultats:
         compte = comptes.get(resultat.get("id")) or {}
@@ -934,24 +969,24 @@ def reinitialiser_mot_de_passe(
             "action": "Vérifie les droits du dossier sur le serveur avant de réessayer.",
         }
     comptes_ok = False
-    if comptes_path:
-        try:
-            _enregistrer_compte(
-                comptes_path,
-                str(outil.get("id") or ""),
-                compte,
-                mot_de_passe,
-                url=str(outil.get("local_url") or ""),
-            )
-            comptes_ok = True
-        except (OSError, ValueError):
-            comptes_ok = False
+    chemin_comptes = comptes_path or _chemin_comptes_defaut()
+    try:
+        _enregistrer_compte(
+            chemin_comptes,
+            str(outil.get("id") or ""),
+            compte,
+            mot_de_passe,
+            url=str(outil.get("local_url") or ""),
+        )
+        comptes_ok = True
+    except (OSError, ValueError):
+        comptes_ok = False
     message = (
         f"Nouveau mot de passe de {label} enregistré dans {fichier} "
         "(droits 600). Affiche-le avec le bouton « Identifiants » ; "
         "il n'est jamais affiché dans le journal."
     )
-    if comptes_path and not comptes_ok:
+    if not comptes_ok:
         message += (
             " Le fichier des identifiants des outils n'a pas pu être mis à jour."
         )

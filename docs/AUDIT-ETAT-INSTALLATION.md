@@ -288,11 +288,14 @@ Une fiche sans section `outils` reste valide (compatibilité).
 - **Fichier unique** : `~/fabsuite-installer/outils-entretien.json` (droits 600),
   au format `{"schema": 1, "mis_a_jour": "...", "outils": {"<id>": {"url",
   "identifiant", "mot_de_passe", "cree_le", "note"}}}`. Il est écrit de façon
-  atomique par `fabsuite_outils.py` (`sync-credentials` et `reset-password`) et
-  n'est jamais journalisé. Chaque outil d'`outils.json` peut déclarer
-  `comptes.fichier` : `sync-credentials` lit ce fichier texte (labels
-  `Utilisateur`, `Compte`, `Email`, `Mot de passe`, première ligne `Outil - URL`)
-  et l'importe dans le registre unique.
+  atomique par `fabsuite_outils.py` et n'est jamais journalisé. Chaque outil
+  d'`outils.json` peut déclarer `comptes.fichier` (fichier texte avec les labels
+  `Utilisateur`, `Compte`, `Email`, `Mot de passe`, première ligne `Outil - URL`).
+  À chaque lecture du statut des outils (rafraîchissement dans le GUI), le
+  serveur importe automatiquement ces fichiers si le registre manque ou si un
+  fichier déclaré est plus récent ; la commande `sync-credentials` fait le même
+  import à la demande. Aucune commande terminal n'est nécessaire pour créer ou
+  mettre à jour le registre.
 - **État réel sur `servlefchr` (27/12/2026)** :
 
   | Outil | Accès | Compte enregistré | Source |
@@ -323,6 +326,8 @@ Une fiche sans section `outils` reste valide (compatibilité).
   `log_output=False` et renvoie adresse, identifiant, mot de passe et date.
   Le mot de passe reste masqué jusqu'au clic sur « Afficher le mot de passe »
   (ou « Copier le mot de passe ») ; la fermeture du panneau efface le champ.
+  La réinitialisation d'un mot de passe met à jour le registre par défaut et
+  le GUI affiche un avertissement si ce n'est pas possible.
 - Sauvegardes serveur : `outils.json.bak-20261227-145743-comptes` et
   `fabsuite-install-state.json.bak-20261227-145743-comptes` (600). Aucun
   conteneur redémarré, aucune donnée du lycée touchée.
