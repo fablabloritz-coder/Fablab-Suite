@@ -214,7 +214,9 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         self.assertEqual(self._localiser(retour), "/admin/")
         session = self._session()
         self.assertTrue(session["admin_logged_in"])
-        self.assertEqual(session["admin_role"], "admin")
+        # Keycloak ne donne plus l'administration : les droits viennent du
+        # profil de l'Annuaire, résolu à la requête suivante.
+        self.assertEqual(session["admin_role"], "user")
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
         self.assertEqual(session["oidc_email"], "alice@example.org")
         self.assertEqual(session["admin_username"], "Alice Fablab")
@@ -228,7 +230,8 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
         # Même politique de session que la connexion locale : l'inactivité
         # part de maintenant et la connexion SSO vaut identification.
         self.assertIn("last_activity", session)
-        self.assertGreater(session["admin_unlocked_at"], 0)
+        # Compte Keycloak ordinaire : pas de déverrouillage admin implicite.
+        self.assertNotIn("admin_unlocked_at", session)
 
         # La session SSO est une vraie session admin : la garde par époque ne
         # la révoque pas et l'espace /admin répond, sans fiche Annuaire ni
@@ -237,8 +240,11 @@ class FabInventoryOidcSsoTests(unittest.TestCase):
             comptes_avant = get_db().execute(
                 "SELECT COUNT(*) AS c FROM admin_users"
             ).fetchone()["c"]
-        self.assertEqual(self.client.get("/admin/").status_code, 200)
-        self.assertEqual(self.client.get("/admin/comptes").status_code, 200)
+        # Sans fiche ni profil dans l'Annuaire, aucun droit : refus clair.
+        refus = self.client.get("/admin/")
+        self.assertEqual(refus.status_code, 403)
+        self.assertIn("Accès refusé", refus.get_data(as_text=True))
+        self.assertEqual(self.client.get("/admin/comptes").status_code, 403)
         with app.app_context():
             comptes_apres = get_db().execute(
                 "SELECT COUNT(*) AS c FROM admin_users"

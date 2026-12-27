@@ -121,12 +121,16 @@
 
                 {# Actions : fond plein, icone + libelle, 32 px, rayon 8 px. #}
                 <div class="pg-actions">
+                    {% if a_droit('pretgo.loan.create') %}
                     <a class="pg-action pg-action--pret" href="{{ url_for('prets.nouveau_pret') }}">
                         <i class="bi bi-plus-circle-fill"></i> Nouveau Prêt
                     </a>
+                    {% endif %}
+                    {% if a_droit('pretgo.loan.return') %}
                     <a class="pg-action pg-action--retour" href="{{ url_for('prets.retour') }}">
                         <i class="bi bi-arrow-return-left"></i> Retour
                     </a>
+                    {% endif %}
                     <a class="pg-action pg-action--alerte" href="{{ url_for('core.alertes') }}">
                         <i class="bi bi-exclamation-triangle-fill"></i> Alertes
                         {% if nb_alertes > 0 %}

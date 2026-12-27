@@ -12,6 +12,7 @@
             <span class="ann-chip ann-chip--archive"><strong>{{ counts.archive }}</strong> archivées</span>
         </div>
         <div class="ann-actions">
+            {% if a_droit('annuaire.gerer') %}
             <a class="btn btn-primary btn-sm" href="{{ url_for('annuaire.add') }}">
                 <i class="bi bi-person-plus" aria-hidden="true"></i> Ajouter une personne
             </a>
@@ -21,15 +22,22 @@
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.types') }}">
                 <i class="bi bi-tags" aria-hidden="true"></i> Types
             </a>
+            {% endif %}
+            {% if a_droit('annuaire.annee') %}
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.annee') }}">
                 <i class="bi bi-calendar3" aria-hidden="true"></i> Année scolaire
             </a>
+            {% endif %}
+            {% if a_droit('annuaire.profils') %}
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.profils') }}">
                 <i class="bi bi-person-badge" aria-hidden="true"></i> Profils
             </a>
+            {% endif %}
+            {% if a_droit('annuaire.gerer') %}
             <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.regles_tri') }}">
                 <i class="bi bi-funnel" aria-hidden="true"></i> Règles de tri
             </a>
+            {% endif %}
         </div>
     </div>
 
@@ -88,9 +96,11 @@
     </p>
 
     {% include '_annuaire_keycloak_etat.html' %}
+    {% if a_droit('annuaire.gerer') %}
     {% include '_annuaire_keycloak_datalist.html' %}
+    {% endif %}
 
-    {% if filters.contient.strip() %}
+    {% if filters.contient.strip() and a_droit('annuaire.archiver') %}
     <section class="ann-bulk-archive{% if not archive_count %} ann-bulk-archive--info{% endif %}"
              role="region" aria-label="Archivage groupé" data-ann-archive-panel>
         {% if archive_count %}
@@ -131,7 +141,7 @@
         </p>
         {% endif %}
     </section>
-    {% if archive_count %}
+    {% if archive_count and a_droit('annuaire.archiver') %}
     <dialog class="ann-dialog" id="ann-archive-dialog"
             aria-labelledby="ann-archive-dialog-titre">
         <div class="ann-dialog-box">

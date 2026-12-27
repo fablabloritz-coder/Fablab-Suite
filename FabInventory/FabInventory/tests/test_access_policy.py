@@ -339,7 +339,16 @@ class FabInventoryAccessPolicyTests(unittest.TestCase):
             session.pop("admin_user_id", None)
             session["oidc_sub"] = "utilisateur-1"
             session["oidc_email"] = "alice@example.org"
-        bon = self._confirmer("suite.screen_export", TEST_PASSWORD)
+        # Compte Keycloak rattaché au profil administrateur (ou admin partagé) :
+        # la résolution des droits FabHome le confirme administrateur.
+        with mock.patch.dict(
+            app.extensions["fabsuite_droits"],
+            {"resolver": lambda sub, username, *_: {
+                "droits": [], "admin_partage": True,
+                "source": "admin_partage",
+            }},
+        ):
+            bon = self._confirmer("suite.screen_export", TEST_PASSWORD)
         self.assertEqual(bon.status_code, 200, bon.data)
         self.assertTrue(bon.get_json().get("token"))
         with self.client.session_transaction() as session:

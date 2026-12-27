@@ -205,6 +205,21 @@ init_poste_personne(app)
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
 
+# Droits réels : profils de l'Annuaire rattachés aux comptes Keycloak.
+from fabsuite_core.droits import installer_droits  # noqa: E402
+
+installer_droits(app, app_label="PretGo")
+
+
+@app.context_processor
+def _droits_contexte_admin_pretgo():
+    """Un compte Keycloak sans droit d'administration PretGo n'est pas admin."""
+    from flask import session as _session
+    from fabsuite_core.droits import a_un_droit, est_admin_suite
+    actif = bool(_session.get("admin_logged_in"))
+    admin = actif and (est_admin_suite() or a_un_droit(PRETGO_ADMIN_ACTIONS))
+    return {"is_admin": admin}
+
 # Le marqueur evite de reimporter l'ancien hash apres une reinitialisation
 # volontaire (suppression de data/admin_auth.json).
 try:
@@ -292,6 +307,98 @@ PRETGO_ACCESS_EXPORT_ROUTES = {
     'export.export_reservations': 'suite.screen_export',
     'admin.export_statistiques': 'suite.screen_export',
     'admin.api_rappels_export': 'suite.screen_export',
+    'tournee.etablissement_export': 'suite.screen_export',
+}
+
+# Actions qui ouvrent l'espace d'administration PretGo (menu Admin).
+PRETGO_ADMIN_ACTIONS = (
+    'pretgo.settings', 'pretgo.people.manage', 'pretgo.people.categories',
+    'pretgo.inventory.manage', 'pretgo.redlist.manage',
+    'pretgo.loan.custom_fields', 'pretgo.rentree', 'pretgo.backup.restore',
+    'pretgo.reset', 'pretgo.demo', 'pretgo.loan.delete',
+    'pretgo.reservation.delete', 'pretgo.annuaire.sync',
+)
+
+# Droits du profil Annuaire : pages, lectures et API comprises.
+PRETGO_DROITS_ROUTES = {
+    'core.index': 'pretgo.consulter',
+    'core.recherche': 'pretgo.consulter',
+    'core.historique': 'pretgo.consulter',
+    'core.alertes': 'pretgo.consulter',
+    'core.prets_longue_duree': 'pretgo.consulter',
+    'core.fiche_pret_vierge': 'pretgo.consulter',
+    'prets.nouveau_pret': 'pretgo.loan.create',
+    'prets.retour': 'pretgo.loan.return',
+    'prets.detail_pret': 'pretgo.consulter',
+    'prets.fiche_pret': 'pretgo.consulter',
+    'prets.modifier_pret': 'pretgo.loan.edit',
+    'reservations.reservations': 'pretgo.consulter',
+    'reservations.modifier_reservation': 'pretgo.reservation.edit',
+    'reservations.convertir_reservation': 'pretgo.reservation.edit',
+    'reservations.supprimer_reservation': 'pretgo.reservation.delete',
+    'reservations.annuler_reservation': 'pretgo.reservation.edit',
+    'inventaire.inventaire': 'pretgo.inventory.manage',
+    'inventaire.ajouter_materiel': 'pretgo.inventory.manage',
+    'inventaire.modifier_materiel': 'pretgo.inventory.manage',
+    'inventaire.importer_inventaire': 'pretgo.inventory.manage',
+    'inventaire.categories': 'pretgo.inventory.manage',
+    'inventaire.gestion_lieux': 'pretgo.inventory.manage',
+    'inventaire.gestion_images': 'pretgo.inventory.manage',
+    'inventaire.images_bulk_assign': 'pretgo.inventory.manage',
+    'inventaire.historique_materiel': 'pretgo.inventory.manage',
+    'inventaire.telecharger_gabarit_inventaire': 'pretgo.inventory.manage',
+    'inventaire.etiquettes': 'pretgo.zebra.print',
+    'inventaire.imprimer_etiquettes': 'pretgo.zebra.print',
+    'inventaire.imprimer_zebra': 'pretgo.zebra.print',
+    'api.api_personnes': 'pretgo.consulter',
+    'api.api_annuaire_emprunteurs': 'pretgo.consulter',
+    'api.api_prets_actifs_personne': 'pretgo.consulter',
+    'api.api_inventaire': 'pretgo.consulter',
+    'api.api_inventaire_random_scan': 'pretgo.consulter',
+    'api.api_scan': 'pretgo.consulter',
+    'api.api_last_error': 'pretgo.consulter',
+    'api.api_liste_images': 'pretgo.inventory.manage',
+    'api.api_parcourir_dossiers': 'pretgo.inventory.manage',
+    'api.api_annuaire_liste_rouge': 'pretgo.redlist.manage',
+    'tournee.index': 'pretgo.consulter',
+    'tournee.imprimer': 'pretgo.consulter',
+    'tournee.etablissement': 'pretgo.settings',
+    'tournee.etablissement_page': 'pretgo.settings',
+    'tournee.etablissement_export': 'pretgo.settings',
+    'export.export_page': 'suite.screen_export',
+    'admin.admin_dashboard': PRETGO_ADMIN_ACTIONS,
+    'admin.statistiques': PRETGO_ADMIN_ACTIONS,
+    'admin.admin_rentree': 'pretgo.rentree',
+    'admin.admin_reglages': 'pretgo.settings',
+    'admin.admin_pronote_test': 'pretgo.settings',
+    'admin.admin_rappel_mail': 'pretgo.settings',
+    'admin.admin_test_zebra_url': 'pretgo.settings',
+    'admin.api_email_preview': 'pretgo.settings',
+    'admin.api_email_actions': 'pretgo.settings',
+    'admin.historique_rappels': 'pretgo.settings',
+    'admin.api_rappels_export': 'suite.screen_export',
+    'admin.admin_sauvegarder': 'pretgo.backup.restore',
+    'admin.admin_restaurer': 'pretgo.backup.restore',
+    'admin.admin_reset_db': 'pretgo.reset',
+    'admin.admin_reset_db_partiel': 'pretgo.reset',
+    'admin.admin_generer_demo': 'pretgo.demo',
+    'admin.champs_personnalises': 'pretgo.loan.custom_fields',
+    'admin.ajouter_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.supprimer_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.modifier_champ_personnalise': 'pretgo.loan.custom_fields',
+    'admin.reordonner_champs': 'pretgo.loan.custom_fields',
+    'liste_rouge.admin_liste_rouge': 'pretgo.redlist.manage',
+    'personnes.personnes': 'pretgo.people.manage',
+    'personnes.importer_personnes': 'pretgo.people.manage',
+    'personnes.preparer_import_pronote': 'pretgo.people.manage',
+    'personnes.telecharger_gabarit': 'pretgo.people.manage',
+    'personnes.historique_personne': 'pretgo.people.manage',
+    'personnes.categories_personnes_admin': 'pretgo.people.categories',
+    'annuaire.synchronisation': 'pretgo.people.manage',
+    'correspondance_annuaire.page_correspondance': 'pretgo.people.manage',
+    'correspondance_annuaire.api_etat': 'pretgo.people.manage',
+    'correspondance_annuaire.api_annuaire': 'pretgo.people.manage',
+    'correspondance_annuaire.api_filtre': 'pretgo.people.manage',
 }
 
 init_access_policy(
@@ -299,6 +406,7 @@ init_access_policy(
     app_name='pretgo',
     action_routes=PRETGO_ACCESS_ROUTES,
     export_routes=PRETGO_ACCESS_EXPORT_ROUTES,
+    droit_routes=PRETGO_DROITS_ROUTES,
     fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
     accent='#75c4ed',
 )

@@ -7,9 +7,11 @@
         <i class="bi bi-infinity text-primary"></i> Prêts longue durée
         <span class="badge bg-primary ms-2">{{ en_cours|length }}</span>
     </h1>
+    {% if a_droit('pretgo.loan.create') %}
     <a href="{{ url_for('prets.nouveau_pret') }}" class="btn btn-outline-primary">
         <i class="bi bi-plus-circle"></i> Nouveau prêt
     </a>
+    {% endif %}
 </div>
 <p class="text-muted">
     Matériel attribué sans date de fin : ces prêts ne génèrent ni retard ni rappel.

@@ -37,18 +37,25 @@
                     <i class="bi bi-journal-address" aria-hidden="true"></i>
                     L'Annuaire
                 </a>
+                {% if a_droit('annuaire.gerer') %}
                 <a class="lz-back" href="{{ url_for('annuaire.types') }}">
                     <i class="bi bi-tags" aria-hidden="true"></i>
                     Types
                 </a>
+                {% endif %}
+                {% if a_droit('annuaire.annee') %}
                 <a class="lz-back" href="{{ url_for('annuaire.annee') }}">
                     <i class="bi bi-calendar3" aria-hidden="true"></i>
                     Année scolaire
                 </a>
+                {% endif %}
+                {% if a_droit('annuaire.profils') %}
                 <a class="lz-back" href="{{ url_for('annuaire.profils') }}">
                     <i class="bi bi-person-badge" aria-hidden="true"></i>
                     Profils et autorisations
                 </a>
+                {% endif %}
+                {% if a_droit('annuaire.gerer') %}
                 <a class="lz-back" href="{{ url_for('annuaire.regles_tri') }}">
                     <i class="bi bi-funnel" aria-hidden="true"></i>
                     Règles de tri
@@ -61,11 +68,12 @@
                     <i class="bi bi-upload" aria-hidden="true"></i>
                     Import CSV
                 </a>
+                {% endif %}
                 <a class="lz-back" href="{{ url_for('launcher.home') }}">
                     <i class="bi bi-arrow-left" aria-hidden="true"></i>
                     Lanceur
                 </a>
-                {% if console_keycloak_url %}
+                {% if console_keycloak_url and a_droit('annuaire.profils') %}
                 <a class="lz-back ann-kc-console" href="{{ console_keycloak_url }}"
                    target="_blank" rel="noopener noreferrer"
                    title="Ouvrir la console d'administration Keycloak"
@@ -83,8 +91,11 @@
             <p><strong>Rentrée {{ rappel_annee.annee }} :</strong>
                 la base a peut-être besoin d'une mise à jour (arrivées, départs,
                 changements de classe en début d'année, parfois plus tard).
+                {% if a_droit('annuaire.annee') %}
                 <a href="{{ url_for('annuaire.annee') }}">Voir l'année scolaire</a>
+                {% endif %}
             </p>
+            {% if a_droit('annuaire.annee') %}
             <form method="post" action="{{ url_for('annuaire.annee') }}">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="masquer_rappel">
@@ -95,6 +106,7 @@
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </button>
             </form>
+            {% endif %}
         </div>
         {% endif %}
 

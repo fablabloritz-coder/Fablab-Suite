@@ -11,18 +11,22 @@
 
 <!-- Actions rapides -->
 <div class="row g-3 mb-4">
+    {% if a_droit('pretgo.loan.create') %}
     <div class="col-6 col-md-3">
         <a href="{{ url_for('prets.nouveau_pret') }}" class="action-card nouveau">
             <i class="bi bi-plus-circle-fill"></i>
             Nouveau Prêt
         </a>
     </div>
+    {% endif %}
+    {% if a_droit('pretgo.loan.return') %}
     <div class="col-6 col-md-3">
         <a href="{{ url_for('prets.retour') }}" class="action-card retour">
             <i class="bi bi-arrow-return-left"></i>
             Retour Matériel
         </a>
     </div>
+    {% endif %}
     <div class="col-6 col-md-3">
         <a href="{{ url_for('core.alertes') }}" class="action-card {% if nb_alertes > 0 %}alerte-active{% else %}recherche{% endif %}">
             <i class="bi bi-exclamation-triangle-fill"></i>
@@ -32,12 +36,14 @@
             {% endif %}
         </a>
     </div>
+    {% if a_droit('pretgo.people.manage') %}
     <div class="col-6 col-md-3">
         <a href="{{ url_for('personnes.personnes') }}" class="action-card personnes">
             <i class="bi bi-people-fill"></i>
             Personnes
         </a>
     </div>
+    {% endif %}
 </div>
 
 <!-- Statistiques -->
@@ -170,7 +176,7 @@
             <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>
             Prêts en cours ({{ stats.actifs }})
         </h5>
-        {% if prets_actifs %}
+        {% if prets_actifs and a_droit('pretgo.loan.return') %}
         <a href="{{ url_for('prets.retour') }}" class="btn btn-success">
             <i class="bi bi-arrow-return-left"></i> Gérer les retours
         </a>

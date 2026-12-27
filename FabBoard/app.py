@@ -9,7 +9,13 @@ from flask import (Flask, render_template, request, jsonify, session,
 from models import get_db, init_db, migrate_db, FABBOARD_SCHEMA_VERSION
 from fabsuite_core.access_policy import init_access_policy
 from fabsuite_core.auth import init_admin_auth
-from admin_guard import ROLE_ADMIN, is_admin_session, is_public_endpoint
+from admin_guard import (
+    ROLE_ADMIN,
+    is_admin_session,
+    is_public_endpoint,
+    peut_acceder_endpoint,
+    refuser_endpoint,
+)
 from fabsuite_core.security import load_secret_key
 from fabsuite_core.schema import assert_min_schema_version, get_schema_version
 from fabsuite_core.observabilite import init_glitchtip
@@ -103,6 +109,11 @@ init_admin_auth(
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
 
+# Droits réels : profils de l'Annuaire rattachés aux comptes Keycloak.
+from fabsuite_core.droits import installer_droits  # noqa: E402
+
+installer_droits(app, app_label="FabBoard", local_role_requis=True)
+
 
 @app.after_request
 def _marquer_role_admin_connexion_locale(response):
@@ -152,8 +163,8 @@ def _require_admin_for_api_writes():
         return None
     if not session.get('admin_logged_in'):
         return jsonify(error='Authentification administrateur requise'), 401
-    if not is_admin_session():
-        return jsonify(error='Action réservée aux administrateurs'), 403
+    if not peut_acceder_endpoint(request.endpoint):
+        return refuser_endpoint(request.endpoint)
     return None
 
 
@@ -172,10 +183,8 @@ def _require_admin_for_settings():
         if is_api:
             return jsonify(error='Authentification administrateur requise'), 401
         return redirect(url_for('fabsuite_admin.login'))
-    if not is_admin_session():
-        if is_api:
-            return jsonify(error='Action réservée aux administrateurs'), 403
-        abort(403)
+    if not peut_acceder_endpoint(request.endpoint):
+        return refuser_endpoint(request.endpoint)
     return None
 
 

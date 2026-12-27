@@ -1,13 +1,22 @@
 {
   "history": [
     {
+      "version": "1.42.1",
+      "date": "2026-12-27",
+      "title": "Droits d'administration pilotés par l'Annuaire",
+      "notes": [
+        "Les droits d'administration viennent du profil de la personne dans l'Annuaire FabHome : un compte Keycloak sans droit ne voit plus ni n'utilise les commandes réservées aux administrateurs, avec un message clair en cas de refus.",
+        "Les pages et actions de chaque application sont masquées ou refusées sans le droit correspondant ; la lecture reste possible et les données sensibles de FabInventory sont masquées (notes, licence, URL d'installation, réseau, numéro de série)."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.42.1"
+    },
+    {
       "version": "1.42.0",
       "date": "2026-12-27",
       "title": "Retour de prêt individuel rétabli",
       "notes": [
         "Le retour individuel d'un prêt depuis la page Retour fonctionne de nouveau : « Confirmer le retour » puis « Oui, valider le retour » enregistre le retour et le prêt quitte la liste des prêts en cours."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.42.0"
+      ]
     },
     {
       "version": "1.41.0",

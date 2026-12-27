@@ -39,7 +39,7 @@ from pdf_export import (
 from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.27.0"
+APP_VERSION = "2.27.1"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1499,38 +1499,96 @@ app.secret_key = _derive_session_secret(_BASE_SECRET_KEY, "fabinventory")
 # `technicien` a disparu et la migration 18 convertit les anciens comptes.
 
 ROLE_ADMIN = "admin"
+ROLE_LECTEUR = "lecteur"
 
 
 def _current_role():
-    """Rôle de la session, fail-closed : seul `admin` ouvre des droits.
+    """Rôle de la session, fail-closed.
 
-    Une session sans rôle (ancienne session, cookie forgé) ou avec un rôle
-    inconnu ne doit jamais ouvrir les écrans administrateur.
+    - compte admin partagé ou session locale de secours : ``admin`` ;
+    - compte Keycloak ordinaire possédant au moins un droit dans son profil :
+      ``lecteur`` (les droits fins sont vérifiés par endpoint) ;
+    - compte sans profil, sans fiche ou au profil vide : aucun rôle.
     """
     if not session.get("admin_logged_in"):
         return None
-    if session.get("admin_role") == ROLE_ADMIN:
+    from fabsuite_core.droits import a_droit, droits_utilisateur, est_admin_suite
+    if est_admin_suite() or a_droit("suite.all_data"):
         return ROLE_ADMIN
+    droits = droits_utilisateur()
+    if droits:
+        return ROLE_LECTEUR
     return None
 
 
+def _actions_endpoint_fabinventory(endpoint):
+    """Actions du profil qui autorisent cet endpoint (lecture ou écriture)."""
+    if not endpoint:
+        return []
+    for table_name in (
+        "FABINVENTORY_DROITS_ROUTES",
+        "FABINVENTORY_ACCESS_ROUTES",
+        "FABINVENTORY_ACCESS_EXPORT_ROUTES",
+    ):
+        table = globals().get(table_name) or {}
+        mapped = table.get(endpoint)
+        if mapped is None:
+            continue
+        if callable(mapped):
+            try:
+                mapped = mapped(request.args if request.method == "GET" else request.form)
+            except TypeError:
+                try:
+                    mapped = mapped()
+                except Exception:
+                    mapped = None
+        if not mapped:
+            continue
+        if isinstance(mapped, str):
+            return [mapped]
+        return [str(item) for item in mapped if item]
+    return []
+
+
+def _droit_endpoint_actuel():
+    """Vrai si le profil de la session ouvre l'endpoint courant."""
+    from fabsuite_core.droits import a_droit, est_admin_suite
+    if est_admin_suite():
+        return True
+    actions = _actions_endpoint_fabinventory(request.endpoint)
+    return any(a_droit(action) for action in actions)
+
+
+def _voir_sensible():
+    """Données sensibles FabInventory : admin ou case dédiée du profil."""
+    if not session.get("admin_logged_in"):
+        return False
+    from fabsuite_core.droits import a_droit, est_admin_suite
+    return bool(est_admin_suite() or a_droit("fabinventory.sensitive.view"))
+
+
 def roles_required(*roles):
-    """Session obligatoire, puis contrôle du rôle (403 hors des rôles donnés)."""
+    """Session obligatoire, puis rôle ou droit du profil pour l'endpoint."""
     def decorator(f):
         @wraps(f)
         def decorated(*args, **kwargs):
             if not session.get('admin_logged_in'):
                 return redirect(url_for('admin_login'))
-            if _current_role() not in roles:
-                abort(403)
-            return f(*args, **kwargs)
+            role = _current_role()
+            if role in roles:
+                return f(*args, **kwargs)
+            if ROLE_ADMIN in roles and _droit_endpoint_actuel():
+                return f(*args, **kwargs)
+            from fabsuite_core.droits import refus_droit
+            actions = _actions_endpoint_fabinventory(request.endpoint)
+            return refus_droit(actions[0] if actions else None, app_label="FabInventory")
         if ROLE_ADMIN in roles:
             decorated.fabsuite_admin_required = True
         return decorated
     return decorator
 
 
-# Tout l'espace /admin et les gestes d'inventaire : administrateur seul.
+# L'espace /admin et les gestes d'inventaire : administrateur ou droit du profil.
 admin_required = roles_required(ROLE_ADMIN)
 
 # Longueur minimale commune aux mots de passe (paramètres et comptes).
@@ -1629,6 +1687,7 @@ def _inject_role():
     mots = [mot for mot in nom.split() if mot]
     initiales = ''.join(mot[0] for mot in mots[:2]).upper()
     return {
+        "connecte": logged_in,
         "is_admin": logged_in and role == ROLE_ADMIN,
         "admin_name": nom,
         "admin_initials": initiales,
@@ -1801,6 +1860,7 @@ def _audit_filter_args(args):
 _ADMIN_ONLY_EXEMPT_ENDPOINTS = {
     "static",
     "admin_login",
+    "admin_logout",
     "oidc_sso.login",
     "oidc_sso.callback",
     "fabsuite_manifest",
@@ -1868,10 +1928,9 @@ def _require_admin_for_all():
         if redirection_sso is not None:
             return redirection_sso
         return redirect(url_for("admin_login"))
-    if _current_role() != ROLE_ADMIN:
-        if request.path.startswith("/api/"):
-            return jsonify({"error": "Action réservée aux administrateurs"}), 403
-        abort(403)
+    if _current_role() is None:
+        from fabsuite_core.droits import refus_droit
+        return refus_droit("fabinventory.consulter")
     return None
 
 
@@ -7001,8 +7060,9 @@ def master_detail(master_id):
         return redirect(url_for("index"))
 
     # La note libre peut contenir un mot de passe ou un code d'acces :
-    # elle reste reservee au staff, comme les notes de licence.
-    if not session.get("admin_logged_in"):
+    # elle reste reservee aux profils qui ont la case « données sensibles ».
+    sensible = _voir_sensible()
+    if not sensible:
         master = dict(master)
         master["notes"] = ""
 
@@ -7065,13 +7125,18 @@ def master_detail(master_id):
         flags[row["software_name"]] = {
             "important": row["is_important"],
             # La note peut contenir une cle ou un numero de contrat : elle
-            # n'est exposee qu'aux comptes administrateurs connectes.
-            "note": row["note"] if session.get("admin_logged_in") else "",
+            # n'est exposee qu'aux profils qui ont la case « données sensibles ».
+            "note": row["note"] if sensible else "",
             "is_licensed": row["is_licensed"],
             # Le type peut reveler la nature du secret (mot de passe,
-            # numero de contrat) : il reste reserve au staff.
-            "license_type": row["license_type"] if session.get("admin_logged_in") else "",
+            # numero de contrat) : il reste reserve aux profils autorises.
+            "license_type": row["license_type"] if sensible else "",
         }
+
+    if not sensible:
+        manual_software = [
+            {**dict(item), "note": ""} for item in manual_software
+        ]
 
     followups = _active_followups(db, master_id)
     return render_template("master.html", master=master, snapshots=snapshots,
@@ -7079,7 +7144,8 @@ def master_detail(master_id):
                            latest_warnings=latest_warnings, followups=followups,
                            followup_counts=_followup_counts(followups),
                            latest_script_old=latest_script_old,
-                           manual_software=manual_software)
+                           manual_software=manual_software,
+                           sensible=sensible)
 
 
 @app.route("/master/<int:master_id>/software/manual/add", methods=["POST"])
@@ -7186,7 +7252,7 @@ def master_followups(master_id):
         flash("Master inventorie introuvable", "error")
         return redirect(url_for("index"))
 
-    show_metadata = bool(session.get("admin_logged_in"))
+    show_metadata = _voir_sensible()
     filters = _checklist_filters(request.args if show_metadata else {})
     back_args = {
         key: filters[key]
@@ -7330,7 +7396,7 @@ def master_evolution(master_id):
         to_snapshot = snapshots[0] if snapshots else None
 
     changes = None
-    show_network = bool(session.get("admin_logged_in"))
+    show_network = _voir_sensible()
     if from_snapshot is not None and to_snapshot is not None:
         changes = _build_inventory_changes(from_snapshot, to_snapshot)
         if not show_network:
@@ -8211,6 +8277,8 @@ def master_roadmap(master_id):
         """,
         (master_id,),
     ).fetchall()
+    sensible = _voir_sensible()
+    roadmap_items = _masquer_roadmap(roadmap_items, sensible)
 
     return render_template(
         "roadmap_master.html",
@@ -8218,6 +8286,7 @@ def master_roadmap(master_id):
         roadmap_items=roadmap_items,
         preparation_lists=_preparation_list_rows(db),
         software_choices=_inventory_software_choices(db),
+        sensible=sensible,
     )
 
 
@@ -8239,6 +8308,8 @@ def master_roadmap_print(master_id):
         """,
         (master_id,),
     ).fetchall()
+    sensible = _voir_sensible()
+    roadmap_items = _masquer_roadmap(roadmap_items, sensible)
 
     density = (request.args.get("density") or "compact").strip().lower()
     if density not in ("compact", "ultra"):
@@ -8250,6 +8321,7 @@ def master_roadmap_print(master_id):
         roadmap_items=roadmap_items,
         density=density,
         generated_at=datetime.now().strftime("%d/%m/%Y %H:%M"),
+        sensible=sensible,
     )
 
 
@@ -9066,7 +9138,16 @@ def minimal_pack_page():
         ORDER BY software_name
         """
     ).fetchall()
-    return render_template("minimal_pack.html", minimal_pack=minimal_pack)
+    sensible = _voir_sensible()
+    minimal_pack = [
+        {**dict(item), **({} if sensible else {
+            "install_url": "", "note_text": "", "note": "",
+            "license_type": "",
+        })} for item in minimal_pack
+    ]
+    return render_template(
+        "minimal_pack.html", minimal_pack=minimal_pack, sensible=sensible
+    )
 
 
 @app.route("/roadmap/minimal-pack/add", methods=["POST"])
@@ -9181,8 +9262,16 @@ def snapshot_detail(snap_id):
     network = _load_json_list(snap["network_json"])
     services = _load_json_list(snap["services_json"]) if "services_json" in snap.keys() else []
     warnings = _load_json_list(snap["warnings_json"]) if "warnings_json" in snap.keys() else []
+    sensible = _voir_sensible()
+    if not sensible:
+        snap = dict(snap)
+        snap["fabricant"] = ""
+        snap["num_serie"] = ""
+        snap["domaine"] = ""
+        network = []
     return render_template("snapshot.html", snap=snap, software=software, disks=disks,
-                           network=network, services=services, warnings=warnings)
+                           network=network, services=services, warnings=warnings,
+                           sensible=sensible)
 
 
 @app.route("/snapshot/<int:snap_id>/delete", methods=["POST"])
@@ -9577,6 +9666,22 @@ def api_flag():
     ).fetchone()
     if not master:
         return jsonify({"error": "Master introuvable"}), 404
+    # Un profil sans droit sur les données sensibles peut cocher « important »
+    # sans jamais écraser la note, le type de licence ou le drapeau de licence.
+    if not _voir_sensible():
+        existant = db.execute(
+            "SELECT note, is_licensed, license_type FROM software_flags "
+            "WHERE master_id = ? AND software_name = ?",
+            (master_id, sw_name),
+        ).fetchone()
+        if existant:
+            note = str(existant["note"] or "")
+            is_licensed = int(existant["is_licensed"] or 0)
+            license_type = str(existant["license_type"] or "").strip()
+        else:
+            note = ""
+            is_licensed = 0
+            license_type = ""
     db.execute("""
         INSERT INTO software_flags (master_id, software_name, is_important, note, is_licensed, license_type)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -9663,6 +9768,12 @@ from oidc_routes import init_oidc_sso  # noqa: E402
 
 
 init_oidc_sso(app)
+
+# Droits réels : profils de l'Annuaire rattachés aux comptes Keycloak.
+from fabsuite_core.droits import installer_droits  # noqa: E402
+
+installer_droits(app, app_label="FabInventory", local_role_requis=True)
+
 init_sso_mode(
     app,
     login_paths=("/admin/login",),
@@ -9761,6 +9872,81 @@ FABINVENTORY_ACCESS_ROUTES = {
     "admin_backup_restore": "fabinventory.admin.backup",
 }
 
+# Droits du profil Annuaire : pages et lectures, y compris les champs
+# sensibles masqués côté serveur quand le profil n'a pas la case dédiée.
+FABINVENTORY_DROITS_ROUTES = {
+    "index": "fabinventory.consulter",
+    "master_detail": "fabinventory.consulter",
+    "master_evolution": "fabinventory.consulter",
+    "snapshot_detail": "fabinventory.consulter",
+    "compare": "fabinventory.consulter",
+    "search_multi_master": "fabinventory.consulter",
+    "roadmaps_index": "fabinventory.consulter",
+    "master_roadmap": "fabinventory.consulter",
+    "master_roadmap_print": "fabinventory.consulter",
+    "minimal_pack_page": "fabinventory.consulter",
+    "fleet_health": "fabinventory.consulter",
+    "api_software_list": "fabinventory.consulter",
+    "api_category_stats": "fabinventory.consulter",
+    "api_compare": "fabinventory.consulter",
+    # Données sensibles : notes, licences, URL, réseau, série, domaine.
+    "network_registry": "fabinventory.sensitive.view",
+    "parc_reports": "fabinventory.sensitive.view",
+    "parc_reports_importants_checklist": "fabinventory.sensitive.view",
+    "parc_reports_licences_csv": "fabinventory.sensitive.view",
+    "parc_reports_importants_csv": "fabinventory.sensitive.view",
+    "parc_reports_importants_pdf": "fabinventory.sensitive.view",
+    "master_history": "fabinventory.sensitive.view",
+    "master_history_csv": "fabinventory.sensitive.view",
+    "master_history_pdf": "fabinventory.sensitive.view",
+    "master_export": "fabinventory.sensitive.view",
+    "master_export_importants": "fabinventory.sensitive.view",
+    "master_export_importants_checklist": "fabinventory.sensitive.view",
+    "master_export_importants_checklist_csv": "fabinventory.sensitive.view",
+    "master_export_importants_pdf": "fabinventory.sensitive.view",
+    "master_followups": "fabinventory.sensitive.view",
+    "master_new": "fabinventory.master.create_edit",
+    "upload": "fabinventory.master.create_edit",
+    "master_update": "fabinventory.master.create_edit",
+    "master_edit": "fabinventory.master.create_edit",
+    "master_export_importants_checklist": "suite.screen_export",
+    "download_master_script": "fabinventory.master.create_edit",
+    "download_master_launcher": "fabinventory.master.create_edit",
+    "download_master_bundle": "fabinventory.master.create_edit",
+    # Espace /admin : réservé aux profils qui portent une case d'administration.
+    "admin_dashboard": (
+        "fabinventory.admin.catalog", "fabinventory.admin.space",
+        "fabinventory.admin.trash", "fabinventory.admin.backup",
+    ),
+    "admin_settings": "fabinventory.admin.space",
+    "admin_masters": "fabinventory.admin.space",
+    "admin_demandes": "fabinventory.request.review",
+    "api_admin_demande_details": "fabinventory.request.review",
+    "admin_logiciels": "fabinventory.admin.catalog",
+    "admin_wiki": "fabinventory.admin.space",
+    "admin_export_pdf": "fabinventory.sensitive.view",
+    "admin_accounts": "fabinventory.admin.space",
+    "admin_audit_export": "fabinventory.admin.space",
+    "admin_backup": "fabinventory.admin.backup",
+    "admin_backup_download": "fabinventory.admin.backup",
+    "admin_trash": "fabinventory.admin.trash",
+}
+
+
+def _masquer_roadmap(items, sensible):
+    """Vide URL, notes et type de licence si le profil n'y a pas droit."""
+    if sensible:
+        return [dict(item) for item in items]
+    masques = []
+    for item in items:
+        ligne = dict(item)
+        for cle in ("install_url", "note_text", "note", "license_type"):
+            if cle in ligne:
+                ligne[cle] = ""
+        masques.append(ligne)
+    return masques
+
+
 # Routes GET d'export CSV/PDF branchées sur la confirmation admin.
 FABINVENTORY_ACCESS_EXPORT_ROUTES = {
     "admin_audit_export": "suite.screen_export",
@@ -9782,6 +9968,7 @@ init_access_policy(
     app_name="fabinventory",
     action_routes=FABINVENTORY_ACCESS_ROUTES,
     export_routes=FABINVENTORY_ACCESS_EXPORT_ROUTES,
+    droit_routes=FABINVENTORY_DROITS_ROUTES,
     fallback_file=os.path.join(os.path.dirname(DB_PATH), "access_policy.json"),
     accent="#fea087",
     confirm_password=_confirmer_mot_de_passe_admin_acces,

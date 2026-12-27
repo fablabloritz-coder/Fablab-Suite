@@ -83,6 +83,11 @@ init_admin_auth(
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
 
+# Droits réels : profils de l'Annuaire rattachés aux comptes Keycloak.
+from fabsuite_core.droits import installer_droits  # noqa: E402
+
+installer_droits(app, app_label="FabTrack")
+
 
 # ── Postes de comptoir : registre partagé et personne déclarée ──
 # Le poste ouvre les écritures réversibles (saisies, stock, missions). Il ne
@@ -194,6 +199,68 @@ FABTRACK_ACCESS_ROUTES = {
     if action_id
 }
 
+# Droits du profil Annuaire : pages, lectures et API comprises.
+FABTRACK_DROITS_ROUTES = {
+    'pages.index': 'fabtrack.consult',
+    'pages.historique': 'fabtrack.consult',
+    'pages.statistiques': 'fabtrack.consult',
+    'pages.export_page': 'fabtrack.consult',
+    'pages.calculateur': 'fabtrack.consult',
+    'pages.etat_machines': 'fabtrack.consult',
+    'pages.parametres': 'fabtrack.settings',
+    'pages.setup': 'fabtrack.settings',
+    'missions.missions_index': 'fabtrack.consult',
+    'missions.api_list': 'fabtrack.consult',
+    'missions.api_categories': 'fabtrack.consult',
+    'missions.api_services': 'fabtrack.consult',
+    'missions.api_history': 'fabtrack.consult',
+    'missions.api_stats': 'fabtrack.consult',
+    'missions.api_steps_list': 'fabtrack.consult',
+    'missions.api_history_export': 'suite.screen_export',
+    'api_consommations.api_get_consommations': 'fabtrack.consult',
+    'api_consommations.api_get_consommation': 'fabtrack.consult',
+    'api_consommations.api_stats_summary': 'fabtrack.consult',
+    'api_consommations.api_stats_school_year_summary': 'fabtrack.consult',
+    'api_consommations.api_stats_school_years': 'fabtrack.consult',
+    'api_consommations.api_stats_seuils': 'fabtrack.consult',
+    'api_consommations.api_stats_depassements': 'fabtrack.consult',
+    'api_consommations.api_stats_surfaces': 'fabtrack.consult',
+    'api_consommations.api_stats_activity': 'fabtrack.consult',
+    'api_consommations.api_stats_timeline': 'fabtrack.consult',
+    'api_consommations.api_download_template': 'fabtrack.consult',
+    'api_consommations.api_export_csv': 'suite.screen_export',
+    'api_consommations.api_export_depassements_csv': 'suite.screen_export',
+    'api_consommations.api_export_stats_csv': 'suite.screen_export',
+    'stock.stock_index': 'fabtrack.consult',
+    'stock.stock_articles': 'fabtrack.consult',
+    'stock.stock_mouvements': 'fabtrack.consult',
+    'stock.stock_fournisseurs': 'fabtrack.consult',
+    'stock.stock_inventaire': 'fabtrack.consult',
+    'stock.stock_categories': 'fabtrack.consult',
+    'stock.api_stock_articles': 'fabtrack.consult',
+    'stock.api_stock_article': 'fabtrack.consult',
+    'stock.api_stock_categories': 'fabtrack.consult',
+    'stock.api_stock_fournisseurs': 'fabtrack.consult',
+    'stock.api_stock_fournisseur': 'fabtrack.consult',
+    'stock.api_stock_unites': 'fabtrack.consult',
+    'api_reference.api_reference': 'fabtrack.consult',
+    'api_reference.api_usage_count': 'fabtrack.consult',
+    'correspondance_annuaire.page_correspondance': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_etat': 'fabtrack.ref.manage',
+    'correspondance_annuaire.api_annuaire': 'fabtrack.ref.manage',
+    'correspondance_annuaire.rapport_markdown': 'fabtrack.ref.manage',
+    'api_admin.api_image_library_list': 'fabtrack.image.library',
+    'api_admin.api_image_library_base_pack_file': 'fabtrack.consult',
+    'api_admin.api_setup_status': 'fabtrack.consult',
+    'api_admin.api_school_year_get': 'fabtrack.consult',
+    'api_admin.api_get_custom_fields': 'fabtrack.consult',
+    'api_admin.api_get_custom_values': 'fabtrack.consult',
+    'api_admin.api_backup_settings_get': 'fabtrack.backup',
+    'api_admin.api_backup_list': 'fabtrack.backup',
+    'api_admin.api_backup_export': 'fabtrack.backup',
+    'api_admin.api_backup_export_current': 'fabtrack.backup',
+}
+
 # Routes GET d'export CSV/PDF branchées sur la confirmation admin.
 FABTRACK_ACCESS_EXPORT_ROUTES = {
     'api_consommations.api_export_csv': 'suite.screen_export',
@@ -256,6 +323,7 @@ init_access_policy(
     app_name='fabtrack',
     action_routes=FABTRACK_ACCESS_ROUTES,
     export_routes=FABTRACK_ACCESS_EXPORT_ROUTES,
+    droit_routes=FABTRACK_DROITS_ROUTES,
     fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
     accent='#8FD9B6',
 )

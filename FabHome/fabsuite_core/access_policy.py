@@ -33,6 +33,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 
 from flask import (
@@ -996,6 +997,7 @@ def init_access_policy(
     app_name="",
     action_routes=None,
     export_routes=None,
+    droit_routes=None,
     fallback_file=None,
     accent=None,
     confirm_password=None,
@@ -1014,6 +1016,15 @@ def init_access_policy(
     par ``acces.js`` après la fenêtre de confirmation, et la route refuse sans
     jeton même en GET direct.
 
+    ``droit_routes`` associe un endpoint (toutes méthodes, lectures
+    comprises) à une action du profil Annuaire ou à une liste d'actions dont
+    une suffit. Un compte Keycloak connecté sans ce droit reçoit un refus
+    clair (page HTML ou JSON) au lieu de la page ou de l'action. La même
+    vérification s'applique aux écritures et aux exports mappés, même quand
+    l'action est de niveau libre : un compte sans profil ne peut plus rien
+    écrire. Le compte admin partagé et la session locale gardent tous les
+    droits.
+
     ``confirm_password`` remplace la vérification par défaut (fichier
     ``admin_auth.json`` du noyau) pour une application qui garde son propre
     compte admin, comme FabInventory.
@@ -1021,6 +1032,7 @@ def init_access_policy(
     app.config["FABSUITE_ACCESS_APP"] = app_name
     app.config["FABSUITE_ACCESS_ROUTES"] = dict(action_routes or {})
     app.config["FABSUITE_ACCESS_EXPORT_ROUTES"] = dict(export_routes or {})
+    app.config["FABSUITE_DROITS_ROUTES"] = dict(droit_routes or {})
     if fallback_file:
         app.config["FABSUITE_ACCESS_POLICY_FALLBACK"] = str(fallback_file)
     if accent:
@@ -1029,17 +1041,75 @@ def init_access_policy(
         app.config["FABSUITE_ACCESS_CONFIRM_PASSWORD"] = confirm_password
     app.extensions["fabsuite_access_routes"] = dict(action_routes or {})
     app.extensions["fabsuite_access_export_routes"] = dict(export_routes or {})
+    app.extensions["fabsuite_droit_routes"] = dict(droit_routes or {})
 
     @app.before_request
     def _appliquer_politique_acces():
+        from .droits import a_droit, droits_utilisateur, est_admin_suite, refus_droit
+
+        endpoint = request.endpoint or ""
         routes, mode = _routes_pour_requete(request.method)
         if mode is None:
+            routes, mode = {}, None
+
+        actions_droit = []
+        # 1. Droits du profil Annuaire : pages, lectures et API comprises.
+        if _est_admin_connecte():
+            droits_routes = current_app.config.get("FABSUITE_DROITS_ROUTES") or {}
+            mapped_droit = droits_routes.get(endpoint)
+            if mapped_droit:
+                actions_droit = _resoudre_mapping(mapped_droit, request.args)
+                if actions_droit and not any(
+                    a_droit(action) for action in actions_droit
+                ):
+                    return refus_droit(actions_droit[0])
+
+        if mode is None:
             return None
-        endpoint = request.endpoint or ""
         mapped = routes.get(endpoint)
         action_ids = _resoudre_mapping(
             mapped, request.args if mode == "export" else None
         )
+
+        # Compte Keycloak ordinaire (hors admin partagé et session locale de
+        # secours) : le profil de l'Annuaire fait foi. S'il couvre l'action,
+        # l'action est ouverte sans demander le mot de passe administrateur
+        # local ; les actions d'export restent soumises à leur propre droit
+        # (suite.screen_export).
+        profil_ordinaire = (
+            _est_admin_connecte()
+            and bool(session.get("oidc_sub"))
+            and not est_admin_suite()
+            and droits_utilisateur() is not None
+        )
+        if profil_ordinaire:
+            if actions_droit:
+                if action_ids:
+                    couvertes = set(str(a) for a in actions_droit)
+                    annuaire_ok = any(a.startswith("annuaire.") for a in couvertes)
+                    manquantes = [
+                        a for a in action_ids
+                        if a not in couvertes
+                        and not (annuaire_ok and str(a).startswith("fabhome."))
+                    ]
+                    if manquantes and not any(a_droit(a) for a in manquantes):
+                        return refus_droit(manquantes[0])
+                return None
+            if action_ids:
+                if not any(a_droit(action) for action in action_ids):
+                    return refus_droit(action_ids[0])
+                return None
+
+        # 2. Actions mappées (écritures, exports) : un compte connecté sans
+        # aucun des droits correspondants est refusé, même si l'action est
+        # de niveau libre.
+        if (
+            mode in ("write", "export")
+            and action_ids
+            and _est_admin_connecte()
+            and not any(a_droit(action) for action in action_ids)
+        ):
+            return refus_droit(action_ids[0])
         # Un même endpoint peut relever de plusieurs actions du document
         # (par exemple modifier une saisie ou changer son référent/classe).
         action_id, level = _action_et_niveau(action_ids)
@@ -1136,8 +1206,22 @@ def create_access_blueprint():
     def _accent():
         return current_app.config.get("FABSUITE_ACCESS_ACCENT") or "#8FD9B6"
 
+    def _droit_suite_requis(view):
+        """Réglages de la politique d'accès : droit global réservé aux admins."""
+        @wraps(view)
+        def decorated(*args, **kwargs):
+            from .droits import a_droit, refus_droit
+
+            if _est_admin_connecte() and not a_droit("suite.all_data"):
+                return refus_droit("suite.all_data")
+            return view(*args, **kwargs)
+
+        decorated.fabsuite_admin_required = True
+        return decorated
+
     @bp.route(PAGE_PATH)
     @admin_required
+    @_droit_suite_requis
     def page():
         retour = _retour_sur(request.args.get("retour"))
         data = politique_complete()
@@ -1259,11 +1343,13 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/api/policy", methods=["GET"])
     @admin_required
+    @_droit_suite_requis
     def api_policy_get():
         return jsonify(ok=True, **politique_complete())
 
     @bp.route("/acces-admin/api/policy", methods=["PUT"])
     @admin_required
+    @_droit_suite_requis
     def api_policy_put():
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -1300,6 +1386,7 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/reinitialiser", methods=["POST"])
     @admin_required
+    @_droit_suite_requis
     def reinitialiser_page():
         retour = _retour_sur(request.form.get("retour") or request.args.get("retour"))
         try:
@@ -1317,6 +1404,7 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/api/reinitialiser", methods=["POST"])
     @admin_required
+    @_droit_suite_requis
     def api_reinitialiser():
         try:
             reinitialiser()

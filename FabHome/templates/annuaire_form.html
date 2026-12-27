@@ -66,6 +66,7 @@
         </div>
         <div class="lz-field">
             <label for="ann-profil">Profil et autorisations</label>
+            {% if a_droit('annuaire.profils') %}
             <select id="ann-profil" name="profil">
                 <option value="" {% if not values.profil %}selected{% endif %}>Aucun profil — aucun droit</option>
                 {% for item in profils %}
@@ -73,6 +74,9 @@
                 {% endfor %}
             </select>
             <p class="ann-hint">Le profil donne les droits fins dans l'Annuaire. <a href="{{ url_for('annuaire.profils') }}">Gérer les profils</a>.</p>
+            {% else %}
+            <p class="ann-hint">Profil actuel : <strong>{{ values.profil or 'Aucun profil — aucun droit' }}</strong>. Seul un administrateur habilité aux profils peut le modifier.</p>
+            {% endif %}
         </div>
         <div class="lz-field">
             <label for="ann-statut">Statut</label>

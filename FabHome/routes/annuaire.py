@@ -241,6 +241,15 @@ def _sections_droits(details):
     return sections
 
 
+def _profil_soumis_interdit(source, human=None):
+    """Un compte sans annuaire.profils ne peut pas changer le profil."""
+    from fabsuite_core.droits import a_droit
+    if a_droit('annuaire.profils') or 'profil' not in source:
+        return False
+    attendu = ((human or {}).get('profil_code') or '').strip()
+    return (source.get('profil') or '').strip() != attendu
+
+
 def _form_values(source, human=None):
     human = human or {}
     return {
@@ -485,7 +494,13 @@ def add():
     errors = []
     token = _jeton_soumission()
     if request.method == 'POST':
+        if _profil_soumis_interdit(request.form):
+            from fabsuite_core.droits import refus_droit
+            return refus_droit('annuaire.profils')
         values = _form_values(request.form)
+        from fabsuite_core.droits import a_droit
+        if not a_droit('annuaire.profils'):
+            values['profil'] = ''
         token = (request.form.get('_submission_token') or '').strip()
         if not re.fullmatch(r'[A-Za-z0-9_-]{16,128}', token):
             token = ''
@@ -534,7 +549,13 @@ def edit(human_id):
         return _render_fiche_absente(human_id)
     errors = []
     if request.method == 'POST':
+        if _profil_soumis_interdit(request.form, human):
+            from fabsuite_core.droits import refus_droit
+            return refus_droit('annuaire.profils')
         values = _form_values(request.form, human)
+        from fabsuite_core.droits import a_droit
+        if not a_droit('annuaire.profils'):
+            values['profil'] = (human.get('profil_code') or '').strip()
         try:
             ok, errors = annuaire.update_humain(human_id, values)
         except sqlite3.Error:
@@ -1294,4 +1315,54 @@ def api_humain_droits(human_id):
         droits_details=details,
         keycloak_sub=human.get('keycloak_sub') or '',
         keycloak_username=human.get('keycloak_username') or '',
+    )
+
+
+@bp.route('/api/annuaire/comptes/<path:sub>/droits')
+@_admin_ou_jeton_inter_apps
+def api_compte_droits(sub):
+    """Droits d'un compte Keycloak, pour les autres applications de la Suite.
+
+    Lecture seule. Le compte admin partagé (hors Annuaire) garde tous les
+    droits ; un compte sans fiche active, sans profil ou avec un profil sans
+    case n'obtient que les droits cochés. Retourne ``admin_partage`` pour que
+    chaque application applique la même règle, sans écrire aucune donnée.
+    """
+    sub = (sub or '').strip()
+    username = (request.args.get('username') or '').strip()
+    if not sub:
+        return jsonify(error='Identifiant de compte manquant'), 400
+    try:
+        import keycloak_comptes
+
+        admin_partage = keycloak_comptes.est_admin_partage(username)
+    except Exception:
+        admin_partage = False
+    if admin_partage:
+        return jsonify(
+            compte={'sub': sub, 'username': username},
+            admin_partage=True,
+            fiche_id='',
+            profil_code='',
+            profil_nom='',
+            droits=[],
+        )
+    fiche = annuaire.find_humain_pour_compte_keycloak(sub)
+    if not fiche:
+        return jsonify(
+            compte={'sub': sub, 'username': username},
+            admin_partage=False,
+            fiche_id='',
+            profil_code='',
+            profil_nom='',
+            droits=[],
+        )
+    fiche_id = str(fiche.get('id') or '')
+    return jsonify(
+        compte={'sub': sub, 'username': username},
+        admin_partage=False,
+        fiche_id=fiche_id,
+        profil_code=fiche.get('profil_code') or '',
+        profil_nom=fiche.get('profil_nom') or '',
+        droits=annuaire.get_human_rights(fiche_id),
     )

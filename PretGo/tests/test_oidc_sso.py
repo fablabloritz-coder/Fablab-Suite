@@ -366,7 +366,9 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
         self.assertEqual(session["oidc_username"], "alice")
-        self.assertEqual(session["admin_role"], "admin")
+        # Keycloak ne donne plus l'administration : les droits viennent du
+        # profil de l'Annuaire, résolu à la requête suivante.
+        self.assertEqual(session["admin_role"], "user")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -438,9 +440,11 @@ class PretGoOidcSsoTests(unittest.TestCase):
         session = self._session()
         self.assertTrue(session["admin_logged_in"])
         self.assertEqual(session["admin_username"], "Alice Fablab")
-        self.assertEqual(session["admin_role"], "admin")
-        # Les réglages réservés au compte administrateur restent accessibles.
-        self.assertEqual(self.client.get("/admin").status_code, 200)
+        self.assertEqual(session["admin_role"], "user")
+        # Sans fiche ni profil dans l'Annuaire, aucun droit : refus clair.
+        refus = self.client.get("/admin")
+        self.assertEqual(refus.status_code, 403)
+        self.assertIn("Accès refusé", refus.get_data(as_text=True))
 
     def test_pret_trace_le_compte_keycloak_sans_toucher_aux_anciennes_lignes(self):
         import database as app_database
@@ -476,16 +480,23 @@ class PretGoOidcSsoTests(unittest.TestCase):
             302,
         )
 
-        creation = self.client.post(
-            "/nouveau-pret",
-            data={
-                "personne_id": str(personne_id),
-                "linked_items_description[]": "Informatique (OIDC-A)",
-                "linked_items_materiel_id[]": str(materiel_id),
-                "duree_type": "jours",
-                "duree_jours": "7",
-            },
-        )
+        droits_pret = {"resolver": lambda sub, username, *_: {
+            "droits": [
+                "pretgo.consulter", "pretgo.loan.create", "pretgo.loan.return",
+            ],
+            "source": "annuaire",
+        }}
+        with mock.patch.dict(self.app.extensions["fabsuite_droits"], droits_pret):
+            creation = self.client.post(
+                "/nouveau-pret",
+                data={
+                    "personne_id": str(personne_id),
+                    "linked_items_description[]": "Informatique (OIDC-A)",
+                    "linked_items_materiel_id[]": str(materiel_id),
+                    "duree_type": "jours",
+                    "duree_jours": "7",
+                },
+            )
         self.assertIn(creation.status_code, (200, 302), creation.get_data(as_text=True))
 
         conn = app_database.get_db()
@@ -507,7 +518,8 @@ class PretGoOidcSsoTests(unittest.TestCase):
         self.assertEqual(ancien["modifie_par_cle"], "admin")
         self.assertEqual(ancien["modifie_par_nom"], "Ancien Nom")
 
-        retour = self.client.post(f"/retour/{pret['id']}", data={})
+        with mock.patch.dict(self.app.extensions["fabsuite_droits"], droits_pret):
+            retour = self.client.post(f"/retour/{pret['id']}", data={})
         self.assertEqual(retour.status_code, 302)
         conn = app_database.get_db()
         try:

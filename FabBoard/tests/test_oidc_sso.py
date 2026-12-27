@@ -440,7 +440,9 @@ class FabBoardOidcSsoTests(unittest.TestCase):
         session = self._session()
         self.assertTrue(session["admin_logged_in"])
         self.assertEqual(session["oidc_sub"], "utilisateur-1")
-        self.assertEqual(session["admin_role"], "admin")
+        # Keycloak ne donne plus l'administration : sans profil, aucun droit.
+        self.assertEqual(session["admin_role"], "user")
+        self.assertEqual(self.client.get("/parametres").status_code, 403)
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()
