@@ -148,6 +148,77 @@ class StatutOutilsTest(unittest.TestCase):
         self.assertEqual(outil["state_label"], "état inconnu")
         self.assertIn("sonde injoignable", outil["detail"])
 
+    def test_healthchecks_present_absent_et_injoignable(self):
+        healthchecks = _outil(
+            "healthchecks",
+            "Healthchecks",
+            ["healthchecks"],
+            5803,
+            health_url="http://127.0.0.1:5803/health",
+            log_container="healthchecks",
+        )
+        dozzle = _outil(
+            "dozzle", "Dozzle", ["dozzle"], 5801, logs_viewer=True
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = _ecrire(_fiche(outils=[dozzle, healthchecks]), tmp)
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(_conteneurs(["dozzle", "healthchecks"]), ""),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(True, "HTTP 200")
+            ):
+                rapport = outils.statut(chemin)
+        par_id = {o["id"]: o for o in rapport["tools"]}
+        self.assertEqual(list(par_id), ["dozzle", "healthchecks"])
+        outil = par_id["healthchecks"]
+        self.assertEqual(outil["state"], "running")
+        self.assertEqual(outil["label"], "Healthchecks")
+        self.assertTrue(outil["can_open"])
+        self.assertTrue(outil["can_logs"])
+        self.assertTrue(outil["can_restart"])
+        self.assertFalse(outil["can_backup"])
+        self.assertFalse(outil["can_reset_password"])
+        self.assertNotIn("scrutiny", par_id)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = _ecrire(_fiche(outils=[healthchecks]), tmp)
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(_conteneurs(["healthchecks"]), ""),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(False, "URLError")
+            ):
+                rapport = outils.statut(chemin)
+        self.assertEqual(rapport["tools"][0]["state"], "unknown")
+        self.assertEqual(rapport["tools"][0]["state_label"], "état inconnu")
+        self.assertIn("sonde injoignable", rapport["tools"][0]["detail"])
+
+    def test_scrutiny_absent_et_injoignable_dans_le_schema(self):
+        scrutiny = _outil(
+            "scrutiny",
+            "Scrutiny",
+            ["scrutiny"],
+            5804,
+            health_url="http://127.0.0.1:5804/health",
+            log_container="scrutiny",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            chemin = _ecrire(_fiche(outils=[scrutiny]), tmp)
+            with mock.patch.object(
+                outils,
+                "_lire_conteneurs",
+                return_value=(_conteneurs(["scrutiny"]), ""),
+            ), mock.patch.object(outils, "_lire_memoires", return_value={}), mock.patch.object(
+                outils, "_sonder", return_value=(False, "URLError")
+            ):
+                rapport = outils.statut(chemin)
+        self.assertEqual([o["id"] for o in rapport["tools"]], ["scrutiny"])
+        self.assertEqual(rapport["tools"][0]["state"], "unknown")
+        self.assertNotIn("healthchecks", [o["id"] for o in rapport["tools"]])
+
     def test_moteur_docker_injoignable_donne_etat_inconnu(self):
         with tempfile.TemporaryDirectory() as tmp:
             chemin = _ecrire(_fiche(), tmp)
@@ -404,9 +475,17 @@ class CarteOutilsFrontTest(unittest.TestCase):
         scenarios = json.loads(resultat.stdout)["scenarios"]
         normal = scenarios["normal"]
         self.assertEqual(normal["badge"], "EN MARCHE")
-        self.assertEqual(normal["ids"], ["glitchtip", "dozzle", "beszel", "diun"])
-        self.assertFalse(normal["contientHealthchecks"])
+        self.assertEqual(
+            normal["ids"],
+            ["glitchtip", "dozzle", "beszel", "diun", "healthchecks"],
+        )
+        self.assertTrue(normal["contientHealthchecks"])
         self.assertFalse(normal["contientScrutiny"])
+        self.assertIn("Ouvrir", normal["libellesHealthchecks"])
+        self.assertIn("Journaux", normal["libellesHealthchecks"])
+        self.assertIn("Redémarrer", normal["libellesHealthchecks"])
+        self.assertNotIn("Sauvegarder", normal["libellesHealthchecks"])
+        self.assertNotIn("Réinitialiser le mot de passe Healthchecks", normal["libellesHealthchecks"])
         self.assertEqual(normal["pastille"], "\U0001F7E2")
         self.assertIn("Ouvrir", normal["libellesGlitchtip"])
         self.assertIn("Journaux", normal["libellesGlitchtip"])
@@ -449,9 +528,11 @@ class CarteOutilsFrontTest(unittest.TestCase):
             "dozzle",
             "beszel",
             "diun",
+            "scrutiny",
             "5800",
             "5801",
             "5802",
+            "5803",
             "glitchtip-web",
             "docker.sock",
         )

@@ -2380,6 +2380,16 @@ ensure_comptoir_dir() {
   return 0
 }
 
+# Ping Healthchecks optionnel pour la tache de sauvegarde planifiee.
+# L'URL vient de l'environnement (aucune adresse en dur) ; un ping en echec
+# ne change jamais le code de sortie du backup.
+healthchecks_backup_ping() {
+  local url="${FABSUITE_HEALTHCHECKS_BACKUP_URL:-}" suffixe="${1:-}"
+  [[ -n "$url" ]] || return 0
+  command -v curl >/dev/null 2>&1 || return 0
+  curl -fsS -m 10 --retry 3 -o /dev/null "${url}${suffixe}" >/dev/null 2>&1 || true
+}
+
 run_suite_backup() {
   require_cmd python3
 
@@ -5735,7 +5745,14 @@ case "$ACTION" in
     run_check_data_safety
     ;;
   backup)
-    run_suite_backup
+    backup_exit_code=0
+    run_suite_backup || backup_exit_code=$?
+    if [[ "$backup_exit_code" -eq 0 ]]; then
+      healthchecks_backup_ping ""
+      exit 0
+    fi
+    healthchecks_backup_ping "/fail"
+    exit "$backup_exit_code"
     ;;
   restore)
     run_suite_restore

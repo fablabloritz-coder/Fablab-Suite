@@ -187,12 +187,12 @@ par cette vague. Aucun conteneur n'a été redémarré.
 ## Extension : section facultative `outils` (carte Outils)
 
 La fiche d'état accepte une section facultative `outils` (liste). Chaque entrée
-porte `id` (`glitchtip`, `dozzle`, `beszel`, `diun`, plus `healthchecks` et
-`scrutiny` prévus au schéma), `label`, `containers`, `port` (ou `null` sans
-page web), `local_url`, `health_url` / `health_kind` (sonde exacte), et
-facultativement `log_container`, `logs_viewer`, `backup` et `reinitialisation`.
-Un outil non installé est simplement absent de la liste. Une fiche sans section
-`outils` reste valide (compatibilité).
+porte `id` (`glitchtip`, `dozzle`, `beszel`, `diun`, `healthchecks` installé,
+plus `scrutiny` accepté par le schéma mais non installé), `label`, `containers`,
+`port` (ou `null` sans page web), `local_url`, `health_url` / `health_kind`
+(sonde exacte), et facultativement `log_container`, `logs_viewer`, `backup` et
+`reinitialisation`. Un outil non installé est simplement absent de la liste. Une
+fiche sans section `outils` reste valide (compatibilité).
 
 - Le fichier déclaratif serveur `~/fabsuite-installer/outils.json` (ou
   `--outils <chemin>`) est lu par `fabsuite_fiche.py regenerer` ; il est
@@ -218,3 +218,51 @@ Un outil non installé est simplement absent de la liste. Une fiche sans section
   `tests/test_gui_entretien.py` et `tests/js/outils_check.js`.
 - Captures Playwright : `tools/gui_capture/capture_carte_outils.py` vers
   `docs/captures/carte-outils/`.
+
+### Healthchecks (surveillance des tâches) et décision Scrutiny
+
+- **Healthchecks** est installé sur `servlefchr` dans `/home/steven/healthchecks`
+  (`compose.yml`, `.env` et `data/` en 600/700, image
+  `healthchecks/healthchecks:v5.0.3`, port 5803, SQLite `/data/hc.sqlite`,
+  `mem_limit: 384m`, `GUNICORN_WORKERS=2`). Il est déclaré dans
+  `~/fabsuite-installer/outils.json` (conteneur `healthchecks`, port 5803,
+  `local_url`/`health_url` sur 127.0.0.1, `log_container: healthchecks`, sans
+  `backup` ni `reinitialisation`) puis relu dans la fiche d'état. Mémoire
+  mesurée après démarrage : 207 à 260 Mio pour une limite de 384 Mio ; RAM
+  disponible 3,1 à 3,2 Gio (3,4 Gio avant l'installation).
+- **Alertes sans compte ni courriel** : aucun `EMAIL_HOST` n'est configuré ; le
+  canal e-mail par défaut a été supprimé. Un canal natif **ntfy.sh** (sans
+  compte, topic aléatoire non devinable) reçoit les alertes de panne (priorité
+  haute) et de retour en marche (priorité basse). Le topic et l'adresse se
+  lisent dans `/home/steven/healthchecks/identifiants-admin.txt` (600) et dans
+  l'interface Healthchecks (Integrations). L'état des checks reste aussi visible
+  sur `http://192.168.1.65:5803`.
+- **Checks et pings émis par le serveur** : « Sauvegarde FabLab Suite »
+  (`30 3 * * *`, Europe/Paris, grâce 1 h) est pingé par
+  `fabsuite-backup.service` via l'action `backup` du helper
+  (`FABSUITE_HEALTHCHECKS_BACKUP_URL` dans `fabsuite-ubuntu.env` ; `/fail` en
+  cas d'échec, jamais de changement du code de sortie) ; « Reboot hebdo »
+  (`0 3 * * 0`, grâce 1 h) est pingé par le script `ping-reboot.sh` lancé par
+  cron `@reboot` uniquement dans la fenêtre dimanche 03:00–05:30 ; « Espace
+  disque » (`*/15 * * * *`, grâce 5 min) est pingé par `ping-disque.sh` (racine
+  non en lecture seule et occupation < 90 %). Limite : Healthchecks tourne sur
+  le même serveur ; si `servlefchr` est complètement arrêté, il ne peut pas
+  envoyer lui-même l'alerte ntfy.
+- **Scrutiny refusé** : le disque NVMe unique (`nvme0n1`, WDC PC SN520) n'est pas
+  lisible en SMART depuis l'hôte (`smartctl` absent, `/dev/nvme0` réservé à
+  root, steven hors groupe `disk`). Les exigences NVMe de Scrutiny imposent
+  `--device=/dev/nvme0` et `CAP_SYS_RAWIO` + `CAP_SYS_ADMIN` : conteneur
+  privilégié, refusé. Alternative sans privilèges mise en place : check
+  Healthchecks « Espace disque » ; une lecture SMART réelle nécessiterait
+  l'installation de `smartmontools` sur l'hôte avec accord root explicite.
+- Tests dédiés : `tests/test_outils.py` (Healthchecks présent / absent /
+  injoignable, Scrutiny absent / injoignable) et `tests/js/outils_check.js`.
+- Limites de vérification : le ping `@reboot` réel n'a pas encore été observé
+  (script lancé hors fenêtre, puis avec une date simulée dimanche 03:01 pour
+  valider le ping ; le reboot réel est attendu dimanche à 03:00) ; le chemin
+  `/fail` du backup n'a pas été provoqué sur le serveur (seul le succès réel
+  est vérifié, le `/fail` est couvert par test) ; l'échec de `ping-disque.sh`
+  n'a pas été provoqué ; le canal ntfy a été testé par un aller-retour
+  DOWN/UP manuel sur « Espace disque », qui laisse deux messages de test dans
+  le topic ; la carte a été contrôlée par capture Playwright et statut backend
+  réel, pas ouverte dans la fenêtre GUI.

@@ -342,6 +342,12 @@ def etats_backend() -> dict:
                 "memory": "22 Mo / 64 Mo", "can_open": False, "can_logs": True,
                 "can_restart": True, "can_backup": False, "can_reset_password": False,
             },
+            {
+                "id": "healthchecks", "label": "Healthchecks", "state": "running",
+                "state_label": "en marche", "detail": "", "version": "5.0.3",
+                "memory": "244 Mo / 384 Mo", "can_open": True, "can_logs": True,
+                "can_restart": True, "can_backup": False, "can_reset_password": False,
+            },
         ],
     }
     return {
