@@ -25,7 +25,7 @@ import fabsuite_modes as modes
 
 SCHEMA = 1
 # Marqueur de version, vérifié par le GUI avant d'envoyer ce module.
-FICHE_API_VERSION = 2
+FICHE_API_VERSION = 3
 
 # Identifiants d'outils acceptes par le schema. Les outils non installes
 # sont simplement absents de la liste `outils` de la fiche.
@@ -40,6 +40,8 @@ OUTILS_IDS_CONNUS = (
 _NOM_CONTENEUR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _NOM_SQL = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 _PREFIXE_BACKUP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_NOM_UTILISATEUR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$")
+_TYPES_REINITIALISATION = ("django", "bcrypt_yaml", "pocketbase")
 
 
 def _sans_controle(texte: str) -> bool:
@@ -157,7 +159,8 @@ def valider_outils(outils: Any) -> str:
         if reset is not None:
             if not isinstance(reset, dict):
                 return f"reinitialisation invalide pour {identifiant}"
-            if str(reset.get("kind") or "django") != "django":
+            kind = str(reset.get("kind") or "django").strip().lower()
+            if kind not in _TYPES_REINITIALISATION:
                 return f"type de reinitialisation inconnu pour {identifiant}"
             if str(reset.get("container") or "") not in conteneurs:
                 return f"conteneur de reinitialisation hors liste pour {identifiant}"
@@ -166,6 +169,23 @@ def valider_outils(outils: Any) -> str:
                 return f"compte de reinitialisation invalide pour {identifiant}"
             if not _chemin_absolu(reset.get("file")):
                 return f"fichier de reinitialisation invalide pour {identifiant}"
+            if kind == "django":
+                workdir = reset.get("workdir")
+                if workdir is not None and not _chemin_absolu(workdir):
+                    return f"dossier de travail de reinitialisation invalide pour {identifiant}"
+            elif kind == "bcrypt_yaml":
+                if not _NOM_UTILISATEUR.match(compte):
+                    return f"compte de reinitialisation invalide pour {identifiant}"
+                if not _chemin_absolu(reset.get("users_file")):
+                    return f"fichier utilisateurs de reinitialisation invalide pour {identifiant}"
+                login_path = str(reset.get("login_path") or "").strip()
+                if (
+                    not login_path.startswith("/")
+                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in login_path)
+                ):
+                    return f"chemin de connexion de reinitialisation invalide pour {identifiant}"
+            elif not str(outil.get("local_url") or "").strip():
+                return f"URL locale absente pour la reinitialisation de {identifiant}"
         comptes = outil.get("comptes")
         if comptes is not None:
             if not isinstance(comptes, dict):

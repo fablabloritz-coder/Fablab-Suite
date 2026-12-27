@@ -10,7 +10,8 @@ que des arguments de liste pour Docker (jamais de shell). Les actions et le
 statut ne renvoient jamais un mot de passe ; seule la commande explicite
 `credentials` le rend au GUI, qui ne journalise pas sa sortie.
 
-Aucune dependance hors bibliotheque standard.
+Aucune dependance hors bibliotheque standard. Le hachage bcrypt du fichier
+utilisateurs utilise le module Python `bcrypt` present sur le serveur.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
@@ -35,7 +37,7 @@ import fabsuite_fiche as fiche_mod
 import fabsuite_modes as modes
 
 # Marqueur de version, verifie par le GUI avant d'envoyer ce module.
-OUTILS_API_VERSION = 2
+OUTILS_API_VERSION = 3
 _RETENTION_SAUVEGARDES_DEFAUT = 7
 COMPTES_SCHEMA = 1
 
@@ -235,6 +237,11 @@ def _etat_outil(
         "can_restart": bool(noms),
         "can_backup": isinstance(outil.get("backup"), dict),
         "can_reset_password": isinstance(outil.get("reinitialisation"), dict),
+        "reset_password_reason": (
+            ""
+            if isinstance(outil.get("reinitialisation"), dict)
+            else "Changement du mot de passe indisponible : aucune méthode n'est configurée pour cet outil."
+        ),
     }
     if erreur_docker:
         resultat["detail"] = f"État inconnu : {erreur_docker}."
@@ -808,45 +815,80 @@ def _mot_de_passe(nombre: int = 24) -> str:
     return "".join(secrets.choice(_ALPHABET_MOT_DE_PASSE) for _ in range(nombre))
 
 
+class _ErreurLocale(Exception):
+    """Echec d'ecriture locale, avec l'etape en cause (sans secret)."""
+
+    def __init__(self, etape: str):
+        super().__init__(etape)
+        self.etape = etape
+
+
+def _echec(message: str, action: str) -> dict[str, Any]:
+    return {"ok": False, "message": message, "action": action}
+
+
 def _script_django(compte: str, mot_de_passe: str) -> str:
     return (
         "from django.contrib.auth import get_user_model\n"
+        "from django.db import transaction\n"
         "U = get_user_model()\n"
         f"compte = {json.dumps(compte)}\n"
-        "u = U.objects.filter(email=compte).first()\n"
-        "if u is None:\n"
-        "    raise SystemExit(3)\n"
-        f"u.set_password({json.dumps(mot_de_passe)})\n"
-        "u.save(update_fields=['password'])\n"
+        f"mdp = {json.dumps(mot_de_passe)}\n"
+        "with transaction.atomic():\n"
+        "    u = U.objects.select_for_update().filter(email=compte).first()\n"
+        "    if u is None:\n"
+        "        raise SystemExit(3)\n"
+        "    u.set_password(mdp)\n"
+        "    u.save(update_fields=['password'])\n"
+        "    if not u.check_password(mdp):\n"
+        "        raise SystemExit(4)\n"
         "print('RESET_OK')\n"
     )
 
 
-def _appliquer_mot_de_passe(
+def _executer_script_django(
     moteur: str,
     conteneur: str,
+    workdir: str,
     compte: str,
     mot_de_passe: str,
-    fichier: str,
-    url: str,
-    label: str,
-) -> str:
-    """Met à jour Django et écrit le fichier 600 avec le mot de passe fourni.
+) -> bool:
+    script = _script_django(compte, mot_de_passe)
+    try:
+        resultat = _commande_docker(
+            moteur,
+            [
+                "exec",
+                "-i",
+                "-w",
+                workdir,
+                conteneur,
+                "python",
+                "manage.py",
+                "shell",
+            ],
+            timeout=120,
+            entree=script,
+        )
+    except Exception:
+        return False
+    return resultat.returncode == 0 and "RESET_OK" in (resultat.stdout or "")
 
-    Retourne seulement un code d'étape : le secret ne sort jamais de cette
-    fonction, ni par retour, ni par la sortie JSON du module.
-    """
-    dossier = os.path.dirname(fichier)
+
+def _remplacer_mot_de_passe_texte(contenu: str, mot_de_passe: str) -> str:
+    """Remplace la valeur du mot de passe en gardant les autres lignes."""
+    motif = re.compile(r"(?im)^([ \t]*(?:mot de passe|password)[ \t]*:[ \t]*).*$")
+    if motif.search(contenu):
+        return motif.sub(lambda m: m.group(1) + mot_de_passe, contenu, count=1)
+    if contenu and not contenu.endswith("\n"):
+        contenu += "\n"
+    return contenu + f"Mot de passe : {mot_de_passe}\n"
+
+
+def _ecrire_fichier_600(chemin: str, contenu: str) -> None:
+    dossier = os.path.dirname(os.path.abspath(chemin)) or "."
     temporaire = ""
     try:
-        os.makedirs(dossier, mode=0o700, exist_ok=True)
-        contenu = (
-            f"Outil : {label}\n"
-            f"URL : {url}\n"
-            f"Compte : {compte}\n"
-            f"Mot de passe : {mot_de_passe}\n"
-            f"Réinitialisé le : {datetime.now(timezone.utc).isoformat(timespec='seconds')}\n"
-        )
         with tempfile.NamedTemporaryFile(
             "w", encoding="utf-8", dir=dossier, prefix=".identifiants-", delete=False
         ) as flux:
@@ -855,52 +897,439 @@ def _appliquer_mot_de_passe(
             flux.write(contenu)
             flux.flush()
             os.fsync(flux.fileno())
-    except OSError:
-        return "dossier"
-    script = _script_django(compte, mot_de_passe)
-    try:
-        resultat = subprocess.run(
-            [
-                "docker",
-                "-H",
-                moteur,
-                "exec",
-                "-i",
-                conteneur,
-                "sh",
-                "-lc",
-                "cd /code && python manage.py shell",
-            ],
-            input=script,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except Exception:
-        try:
-            os.unlink(temporaire)
-        except OSError:
-            pass
-        return "conteneur"
-    if resultat.returncode != 0 or "RESET_OK" not in (resultat.stdout or ""):
-        try:
-            os.unlink(temporaire)
-        except OSError:
-            pass
-        return "compte"
-    try:
-        os.replace(temporaire, fichier)
+        os.replace(temporaire, chemin)
         temporaire = ""
-        os.chmod(fichier, 0o600)
-    except OSError:
+        os.chmod(chemin, 0o600)
+    finally:
         if temporaire:
             try:
                 os.unlink(temporaire)
             except OSError:
                 pass
-        return "ecriture"
-    return "ok"
+
+
+def _dossier_inscriptible(dossier: str) -> bool:
+    if not os.path.isdir(dossier):
+        return False
+    try:
+        descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".verif-")
+        os.close(descripteur)
+        os.unlink(temporaire)
+        return True
+    except OSError:
+        return False
+
+
+def _lire_texte(chemin: str) -> tuple[str, bool]:
+    if not os.path.isfile(chemin):
+        return "", False
+    with open(chemin, "r", encoding="utf-8", errors="replace") as flux:
+        return flux.read(), True
+
+
+def _preparer_identifiants(
+    fichier: str,
+    compte: str,
+    mot_de_passe: str,
+    url: str,
+    label: str,
+) -> tuple[str, str, bool]:
+    ancien, existe = _lire_texte(fichier)
+    if existe:
+        infos = _lire_identifiants_texte(fichier)
+        if infos.get("identifiant") and infos["identifiant"] != compte:
+            raise _ErreurLocale("compte")
+        nouveau = _remplacer_mot_de_passe_texte(ancien, mot_de_passe)
+    else:
+        nouveau = (
+            f"{label} - {url}\n"
+            f"Compte : {compte}\n"
+            f"Mot de passe : {mot_de_passe}\n"
+        )
+    return nouveau, ancien, existe
+
+
+def _restaurer_local(
+    fichier: str,
+    ancien_fichier: str,
+    fichier_existait: bool,
+    chemin_comptes: str,
+    ancien_registre: str,
+    registre_existait: bool,
+) -> bool:
+    restaure = True
+    try:
+        if fichier_existait:
+            _ecrire_fichier_600(fichier, ancien_fichier)
+        elif os.path.exists(fichier):
+            os.unlink(fichier)
+    except OSError:
+        restaure = False
+    try:
+        if registre_existait:
+            _ecrire_fichier_600(chemin_comptes, ancien_registre)
+        elif os.path.exists(chemin_comptes):
+            os.unlink(chemin_comptes)
+    except OSError:
+        restaure = False
+    return restaure
+
+
+def _avec_restauration(resultat: dict[str, Any], restaure: bool) -> dict[str, Any]:
+    if restaure:
+        return resultat
+    return {
+        "ok": False,
+        "message": str(resultat.get("message") or "Action impossible.")
+        + " La restauration locale a échoué : le fichier d'identifiants ou le "
+        "registre peut être désynchronisé de l'outil.",
+        "action": "Vérifie les identifiants de l'outil et le registre avant de réessayer.",
+    }
+
+
+def _http_json(
+    methode: str,
+    url: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    token: str = "",
+    timeout: int = 8,
+) -> tuple[int, dict[str, Any]]:
+    """Requete JSON minimale ; le corps d'erreur n'est jamais renvoye."""
+    donnees = (
+        None
+        if payload is None
+        else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    )
+    entetes = {"Accept": "application/json", "Content-Type": "application/json"}
+    if token:
+        entetes["Authorization"] = token
+    requete = urllib.request.Request(url, data=donnees, headers=entetes, method=methode)
+    try:
+        with urllib.request.urlopen(requete, timeout=timeout) as reponse:
+            brut = reponse.read()
+            code = int(getattr(reponse, "status", 0) or 0)
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), {}
+    except Exception:
+        return 0, {}
+    try:
+        corps = json.loads(brut.decode("utf-8")) if brut else {}
+    except ValueError:
+        corps = {}
+    return code, corps if isinstance(corps, dict) else {}
+
+
+def _verifier_connexion_formulaire(
+    url: str, compte: str, mot_de_passe: str, timeout: float = 4.0
+) -> bool:
+    """Connexion HTTP par formulaire (champs username/password)."""
+    donnees = urllib.parse.urlencode(
+        {"username": compte, "password": mot_de_passe}
+    ).encode("utf-8")
+    requete = urllib.request.Request(
+        url,
+        data=donnees,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(requete, timeout=timeout) as reponse:
+            code = int(getattr(reponse, "status", 0) or 0)
+            cookie = reponse.headers.get("Set-Cookie", "") if reponse.headers else ""
+            reponse.read()
+            return code == 200 and "=" in cookie
+    except urllib.error.HTTPError:
+        return False
+    except Exception:
+        return False
+
+
+def _attendre_connexion(
+    url: str,
+    compte: str,
+    mot_de_passe: str,
+    tentatives: int = 6,
+    pause: float = 0.5,
+) -> bool:
+    for index in range(tentatives):
+        if _verifier_connexion_formulaire(url, compte, mot_de_passe):
+            return True
+        if index + 1 < tentatives:
+            time.sleep(pause)
+    return False
+
+
+def _hash_bcrypt(mot_de_passe: str) -> str:
+    try:
+        import bcrypt
+    except ImportError:
+        return ""
+    return bcrypt.hashpw(
+        mot_de_passe.encode("utf-8"), bcrypt.gensalt(rounds=11, prefix=b"2a")
+    ).decode("ascii")
+
+
+def _remplacer_hash_yaml(contenu: str, compte: str, nouveau_hash: str) -> str:
+    """Remplace le hash du compte dans un fichier YAML de comptes."""
+    lignes = contenu.splitlines(keepends=True)
+    motif_compte = re.compile(
+        r"^([ \t]*)" + re.escape(compte) + r"[ \t]*:[ \t]*(?:#.*)?$"
+    )
+    index_compte = None
+    indentation_compte = 0
+    for index, ligne in enumerate(lignes):
+        correspondance = motif_compte.match(ligne.rstrip("\r\n"))
+        if not correspondance:
+            continue
+        if index_compte is not None:
+            raise ValueError("compte")
+        index_compte = index
+        indentation_compte = len(correspondance.group(1))
+    if index_compte is None:
+        raise ValueError("compte")
+    for index in range(index_compte + 1, len(lignes)):
+        brut = lignes[index].rstrip("\r\n")
+        if not brut.strip():
+            continue
+        indentation = len(brut) - len(brut.lstrip(" \t"))
+        if indentation <= indentation_compte:
+            break
+        correspondance = re.match(
+            r"^([ \t]*(?:password|mot_de_passe)[ \t]*:[ \t]*)(.*)$", brut
+        )
+        if not correspondance:
+            continue
+        valeur = correspondance.group(2).strip()
+        if valeur.startswith('"'):
+            remplacement = '"' + nouveau_hash + '"'
+        elif valeur.startswith("'"):
+            remplacement = "'" + nouveau_hash + "'"
+        else:
+            remplacement = nouveau_hash
+        if lignes[index].endswith("\r\n"):
+            fin = "\r\n"
+        elif lignes[index].endswith("\n"):
+            fin = "\n"
+        else:
+            fin = ""
+        lignes[index] = correspondance.group(1) + remplacement + fin
+        return "".join(lignes)
+    raise ValueError("mot de passe")
+
+
+def _appliquer_django(
+    moteur: str,
+    conteneur: str,
+    workdir: str,
+    compte: str,
+    mot_de_passe: str,
+    label: str,
+) -> dict[str, Any]:
+    if _executer_script_django(moteur, conteneur, workdir, compte, mot_de_passe):
+        return {"ok": True, "restarted": []}
+    return _echec(
+        f"Changement du mot de passe de {label} impossible : le compte n'a pas pu être mis à jour.",
+        "Vérifie que l'outil tourne et que le compte existe dans la fiche.",
+    )
+
+
+def _appliquer_bcrypt_yaml(
+    moteur: str,
+    conteneur: str,
+    users_file: str,
+    login_url: str,
+    compte: str,
+    nouveau_mdp: str,
+    label: str,
+) -> dict[str, Any]:
+    try:
+        ancien, existe = _lire_texte(users_file)
+    except OSError:
+        return _echec(
+            f"Fichier des comptes de {label} illisible : {users_file}.",
+            "Vérifie les droits du fichier sur le serveur.",
+        )
+    if not existe:
+        return _echec(
+            f"Fichier des comptes de {label} introuvable : {users_file}.",
+            "Vérifie le chemin déclaré dans la fiche d'état.",
+        )
+    hash_nouveau = _hash_bcrypt(nouveau_mdp)
+    if not hash_nouveau:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : le module Python bcrypt est absent sur le serveur.",
+            "Installe le module bcrypt sur le serveur puis réessaie.",
+        )
+    try:
+        nouveau = _remplacer_hash_yaml(ancien, compte, hash_nouveau)
+    except ValueError as exc:
+        if str(exc) == "compte":
+            return _echec(
+                f"Compte {compte} absent ou en double dans le fichier des comptes de {label}.",
+                "Vérifie le compte déclaré dans la fiche d'état.",
+            )
+        return _echec(
+            f"Mot de passe du compte {compte} absent du fichier des comptes de {label}.",
+            "Vérifie le fichier des comptes sur le serveur.",
+        )
+    try:
+        _ecrire_fichier_600(users_file, nouveau)
+    except OSError:
+        return _echec(
+            f"Fichier des comptes de {label} inaccessible en écriture : {users_file}.",
+            "Vérifie les droits du dossier sur le serveur.",
+        )
+    restarted: list[str] = []
+    if _attendre_connexion(login_url, compte, nouveau_mdp):
+        return {"ok": True, "restarted": restarted}
+    try:
+        resultat = _commande_docker(moteur, ["restart", conteneur], timeout=60)
+    except Exception:
+        resultat = None
+    if resultat is None or resultat.returncode != 0:
+        try:
+            _ecrire_fichier_600(users_file, ancien)
+        except OSError:
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : le conteneur n'a pas répondu et l'ancien mot de passe n'a pas pu être remis dans le fichier.",
+                "Vérifie les identifiants de l'outil et le fichier des comptes avant de réessayer.",
+            )
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : le conteneur n'a pas répondu.",
+            "Vérifie que l'outil tourne puis réessaie.",
+        )
+    restarted.append(conteneur)
+    if _attendre_connexion(login_url, compte, nouveau_mdp, tentatives=20):
+        return {"ok": True, "restarted": restarted}
+    try:
+        _ecrire_fichier_600(users_file, ancien)
+    except OSError:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué et l'ancien mot de passe n'a pas pu être remis dans le fichier.",
+            "Vérifie les identifiants de l'outil et le fichier des comptes avant de réessayer.",
+        )
+    try:
+        retour = _commande_docker(moteur, ["restart", conteneur], timeout=60)
+        redemarre = retour is not None and retour.returncode == 0
+    except Exception:
+        redemarre = False
+    if not redemarre:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué et l'ancien mot de passe n'a pas pu être réappliqué par redémarrage.",
+            "Vérifie l'état de l'outil puis réessaie.",
+        )
+    return _echec(
+        f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué. L'ancien mot de passe a été remis dans le fichier.",
+        "Vérifie l'état de l'outil puis réessaie.",
+    )
+
+def _auth_pocketbase(
+    base: str, collection: str, compte: str, mot_de_passe: str
+) -> tuple[int, dict[str, Any]]:
+    return _http_json(
+        "POST",
+        f"{base}/api/collections/{collection}/auth-with-password",
+        {"identity": compte, "password": mot_de_passe},
+    )
+
+
+def _appliquer_pocketbase(
+    base_url: str,
+    compte: str,
+    ancien_mdp: str,
+    nouveau_mdp: str,
+    label: str,
+) -> dict[str, Any]:
+    base = str(base_url or "").strip().rstrip("/")
+    if not base:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : adresse de l'outil absente.",
+            "Vérifie la fiche d'état puis rafraîchis la liste.",
+        )
+    code, corps = _auth_pocketbase(base, "_superusers", compte, ancien_mdp)
+    token = str((corps or {}).get("token") or "")
+    super_id = str(((corps or {}).get("record") or {}).get("id") or "")
+    if code != 200 or not token or not super_id:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : le compte enregistré ne se connecte pas à l'outil.",
+            "Vérifie le mot de passe actuel avec « Identifiants » ; s'il a changé hors du lanceur, le registre doit être resynchronisé.",
+        )
+    code, liste = _http_json(
+        "GET", f"{base}/api/collections/users/records?perPage=200", token=token
+    )
+    elements = liste.get("items") if code == 200 and isinstance(liste, dict) else None
+    cible = None
+    for element in elements if isinstance(elements, list) else []:
+        if isinstance(element, dict) and str(element.get("email") or "").lower() == compte.lower():
+            cible = element
+            break
+    user_id = str((cible or {}).get("id") or "")
+    if not user_id:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : compte introuvable dans l'outil.",
+            "Vérifie le compte déclaré dans la fiche d'état.",
+        )
+
+    jeton = [token]
+
+    def modifier(collection: str, identifiant: str, mdp: str, ancien: str) -> bool:
+        url = f"{base}/api/collections/{collection}/records/{identifiant}"
+        code_modif, _ = _http_json(
+            "PATCH",
+            url,
+            {"password": mdp, "passwordConfirm": mdp},
+            token=jeton[0],
+        )
+        if code_modif != 200:
+            code_modif, _ = _http_json(
+                "PATCH",
+                url,
+                {
+                    "oldPassword": ancien,
+                    "password": mdp,
+                    "passwordConfirm": mdp,
+                },
+                token=jeton[0],
+            )
+        return code_modif == 200
+
+    def rafraichir_jeton(mdp: str) -> None:
+        code_jeton, corps_jeton = _auth_pocketbase(base, "_superusers", compte, mdp)
+        nouveau_jeton = str((corps_jeton or {}).get("token") or "")
+        if code_jeton == 200 and nouveau_jeton:
+            jeton[0] = nouveau_jeton
+
+    if not modifier("users", user_id, nouveau_mdp, ancien_mdp):
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : le compte utilisateur n'a pas pu être mis à jour.",
+            "Vérifie que l'outil tourne puis réessaie.",
+        )
+    if not modifier("_superusers", super_id, nouveau_mdp, ancien_mdp):
+        if modifier("users", user_id, ancien_mdp, nouveau_mdp):
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : le compte administrateur n'a pas pu être mis à jour. L'ancien mot de passe a été remis dans l'outil.",
+                "Vérifie que l'outil tourne puis réessaie.",
+            )
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : le compte administrateur n'a pas pu être mis à jour et l'ancien mot de passe n'a pas pu être entièrement remis.",
+            "Vérifie les identifiants de l'outil avant de réessayer.",
+        )
+    code_users, _ = _auth_pocketbase(base, "users", compte, nouveau_mdp)
+    code_admin, _ = _auth_pocketbase(base, "_superusers", compte, nouveau_mdp)
+    if code_users != 200 or code_admin != 200:
+        rafraichir_jeton(nouveau_mdp)
+        retour_utilisateur = modifier("users", user_id, ancien_mdp, nouveau_mdp)
+        retour_admin = modifier("_superusers", super_id, ancien_mdp, nouveau_mdp)
+        if retour_utilisateur and retour_admin:
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué. L'ancien mot de passe a été remis dans l'outil.",
+                "Vérifie l'état de l'outil puis réessaie.",
+            )
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué et l'ancien mot de passe n'a pas pu être entièrement remis.",
+            "Vérifie les identifiants de l'outil avant de réessayer.",
+        )
+    return {"ok": True, "restarted": []}
 
 
 def reinitialiser_mot_de_passe(
@@ -911,90 +1340,158 @@ def reinitialiser_mot_de_passe(
         return refus
     reset = outil.get("reinitialisation")
     if not isinstance(reset, dict):
-        return {
-            "ok": False,
-            "message": "Réinitialisation non configurée pour cet outil.",
-            "action": "Aucune réinitialisation n'est déclarée dans la fiche d'état.",
-        }
+        label = str(outil.get("label") or outil.get("id") or "Outil")
+        return _echec(
+            f"Changement du mot de passe indisponible pour {label}.",
+            "Aucune méthode de changement de mot de passe n'est configurée dans la fiche d'état.",
+        )
+    kind = str(reset.get("kind") or "django").strip().lower()
+    if kind not in ("django", "bcrypt_yaml", "pocketbase"):
+        return _echec(
+            "Type de changement de mot de passe inconnu.",
+            "Corrige la fiche d'état avant de réessayer.",
+        )
     conteneurs = [str(nom) for nom in (outil.get("containers") or [])]
     conteneur = str(reset.get("container") or "")
     if conteneur not in conteneurs:
-        return {
-            "ok": False,
-            "message": "Conteneur de réinitialisation refusé : absent de la fiche pour cet outil.",
-            "action": "Corrige la fiche d'état avant de réessayer.",
-        }
+        return _echec(
+            "Conteneur de réinitialisation refusé : absent de la fiche pour cet outil.",
+            "Corrige la fiche d'état avant de réessayer.",
+        )
     moteur = str(fiche.get("docker_host") or "").strip()
     compte = str(reset.get("account") or "").strip()
     fichier = str(reset.get("file") or "").strip()
     label = str(outil.get("label") or outil.get("id") or "Outil")
-    mot_de_passe = _mot_de_passe()
-    etape = _appliquer_mot_de_passe(
-        moteur,
-        conteneur,
-        compte,
-        mot_de_passe,
-        fichier,
-        str(outil.get("local_url") or ""),
-        label,
-    )
-    if etape == "dossier":
-        return {
-            "ok": False,
-            "message": f"Fichier d'identifiants inaccessible : {fichier}.",
-            "action": "Vérifie les droits du dossier sur le serveur.",
-        }
-    if etape == "conteneur":
-        return {
-            "ok": False,
-            "message": f"Réinitialisation du mot de passe de {label} impossible : le conteneur n'a pas répondu.",
-            "action": "Vérifie que l'outil tourne puis réessaie.",
-        }
-    if etape == "compte":
-        return {
-            "ok": False,
-            "message": (
-                f"Réinitialisation du mot de passe de {label} impossible : "
-                "le compte n'a pas pu être mis à jour."
-            ),
-            "action": "Vérifie que l'outil tourne et que le compte existe dans la fiche.",
-        }
-    if etape == "ecriture":
-        return {
-            "ok": False,
-            "message": (
-                f"Le mot de passe de {label} a été changé, mais son fichier "
-                f"n'a pas pu être écrit : {fichier}."
-            ),
-            "action": "Vérifie les droits du dossier sur le serveur avant de réessayer.",
-        }
-    comptes_ok = False
+    url = str(outil.get("local_url") or "").strip()
+    workdir = str(reset.get("workdir") or "/code").strip()
+    users_file = str(reset.get("users_file") or "").strip()
+    login_path = str(reset.get("login_path") or "").strip()
+    dossiers = {
+        os.path.dirname(os.path.abspath(fichier)),
+        os.path.dirname(os.path.abspath(comptes_path or _chemin_comptes_defaut())),
+    }
+    if users_file:
+        dossiers.add(os.path.dirname(os.path.abspath(users_file)))
+    for dossier in sorted(dossiers):
+        if not _dossier_inscriptible(dossier):
+            return _echec(
+                f"Fichier d'identifiants inaccessible : {dossier}.",
+                "Vérifie les droits du dossier sur le serveur.",
+            )
     chemin_comptes = comptes_path or _chemin_comptes_defaut()
     try:
+        ancien_registre, registre_existait = _lire_texte(chemin_comptes)
+    except OSError:
+        return _echec(
+            f"Registre des identifiants inaccessible : {chemin_comptes}.",
+            "Vérifie les droits du dossier sur le serveur.",
+        )
+    ancien_mdp = ""
+    if kind == "pocketbase":
+        registre, _ = lire_comptes(chemin_comptes)
+        ancien_mdp = (
+            ((registre or {}).get("outils") or {}).get(outil_id, {}).get("mot_de_passe", "")
+        )
+        if not ancien_mdp and os.path.isfile(fichier):
+            ancien_mdp = _lire_identifiants_texte(fichier).get("mot_de_passe", "")
+        if not ancien_mdp:
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : aucun mot de passe actuel n'est enregistré.",
+                "Vérifie les identifiants de l'outil puis rafraîchis la liste.",
+            )
+    mot_de_passe = _mot_de_passe()
+    try:
+        nouveau_fichier, ancien_fichier, fichier_existait = _preparer_identifiants(
+            fichier, compte, mot_de_passe, url, label
+        )
+    except _ErreurLocale as exc:
+        if exc.etape == "compte":
+            return _echec(
+                f"Le fichier d'identifiants {fichier} indique un autre compte que {compte}.",
+                "Corrige la fiche ou le fichier avant de réinitialiser.",
+            )
+        return _echec(
+            f"Fichier d'identifiants inaccessible : {fichier}.",
+            "Vérifie les droits du dossier sur le serveur.",
+        )
+    except OSError:
+        return _echec(
+            f"Fichier d'identifiants inaccessible : {fichier}.",
+            "Vérifie les droits du dossier sur le serveur.",
+        )
+    try:
+        _ecrire_fichier_600(fichier, nouveau_fichier)
         _enregistrer_compte(
             chemin_comptes,
             str(outil.get("id") or ""),
             compte,
             mot_de_passe,
-            url=str(outil.get("local_url") or ""),
+            url=url,
         )
-        comptes_ok = True
     except (OSError, ValueError):
-        comptes_ok = False
-    message = (
-        f"Nouveau mot de passe de {label} enregistré dans {fichier} "
-        "(droits 600). Affiche-le avec le bouton « Identifiants » ; "
-        "il n'est jamais affiché dans le journal."
-    )
-    if not comptes_ok:
-        message += (
-            " Le fichier des identifiants des outils n'a pas pu être mis à jour."
+        restaure = _restaurer_local(
+            fichier,
+            ancien_fichier,
+            fichier_existait,
+            chemin_comptes,
+            ancien_registre,
+            registre_existait,
         )
+        return _avec_restauration(
+            _echec(
+                f"Fichier d'identifiants ou registre inaccessible : impossible d'enregistrer le nouveau mot de passe de {label}.",
+                "Vérifie les droits du dossier sur le serveur puis réessaie.",
+            ),
+            restaure,
+        )
+    if kind == "django":
+        resultat = _appliquer_django(
+            moteur, conteneur, workdir, compte, mot_de_passe, label
+        )
+    elif kind == "bcrypt_yaml":
+        login_url = url.rstrip("/") + "/" + login_path.lstrip("/")
+        resultat = _appliquer_bcrypt_yaml(
+            moteur,
+            conteneur,
+            users_file,
+            login_url,
+            compte,
+            mot_de_passe,
+            label,
+        )
+    else:
+        resultat = _appliquer_pocketbase(
+            url, compte, ancien_mdp, mot_de_passe, label
+        )
+    if not resultat.get("ok"):
+        restaure = _restaurer_local(
+            fichier,
+            ancien_fichier,
+            fichier_existait,
+            chemin_comptes,
+            ancien_registre,
+            registre_existait,
+        )
+        return _avec_restauration(resultat, restaure)
+    restarted = list(resultat.get("restarted") or [])
+    message = (
+        f"Nouveau mot de passe de {label} enregistré dans {fichier} (droits 600)."
+    )
+    if restarted:
+        message += (
+            f" {label} a été redémarré pour appliquer le nouveau mot de passe "
+            f"({', '.join(restarted)})."
+        )
+    message += (
+        " Il s'affiche une seule fois ; tu peux aussi le retrouver avec le "
+        "bouton « Identifiants ». Il n'est jamais écrit dans le journal."
+    )
     return {
         "ok": True,
         "file": fichier,
         "mode": "600",
-        "comptes_updated": comptes_ok,
+        "comptes_updated": True,
+        "restarted": restarted,
         "message": message,
     }
 

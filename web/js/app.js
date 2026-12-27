@@ -8726,6 +8726,31 @@ function outilsBouton(texte, classe, action) {
   return bouton;
 }
 
+function outilsRetirerEnfant(parent, enfant) {
+  if (!parent || !enfant) return;
+  if (typeof parent.removeChild === "function") {
+    try {
+      parent.removeChild(enfant);
+      return;
+    } catch (e) {
+      // Repli ci-dessous si l'enfant n'est pas dans le DOM.
+    }
+  }
+  if (Array.isArray(parent.children)) {
+    parent.children = parent.children.filter((element) => element !== enfant);
+  }
+}
+
+function outilsTrouverLigne(outilId) {
+  const liste = document.getElementById("outilsList");
+  if (!liste) return null;
+  return (
+    Array.from(liste.children || []).find(
+      (ligne) => ligne && ligne.dataset && ligne.dataset.outil === String(outilId)
+    ) || null
+  );
+}
+
 function outilsRendreLigne(outil) {
   const etat = outilsEtatNormalise(outil.state);
   const label = String(outil.label || outil.id || "Outil");
@@ -8805,14 +8830,29 @@ function outilsRendreLigne(outil) {
       outilsBouton("Sauvegarder", "btn-outline-secondary ssh-btn", () => outilsSauvegarder(outil.id, label))
     );
   }
-  if (outil.can_reset_password) {
-    actions.appendChild(
-      outilsBouton(
-        "Réinitialiser le mot de passe " + label,
-        "btn-outline-danger ssh-btn",
-        () => outilsReinitialiserMotDePasse(outil.id, label)
-      )
-    );
+  if (outil.can_reset_password || outil.has_credentials) {
+    const libelleReset = "Réinitialiser le mot de passe " + label;
+    if (outil.can_reset_password) {
+      actions.appendChild(
+        outilsBouton(libelleReset, "btn-outline-danger ssh-btn", () =>
+          outilsReinitialiserMotDePasse(outil.id, label)
+        )
+      );
+    } else {
+      const raison = String(
+        outil.reset_password_reason ||
+          "Changement du mot de passe indisponible : aucune méthode n'est configurée pour cet outil."
+      );
+      const bouton = outilsBouton(libelleReset, "btn-outline-danger ssh-btn", () => {});
+      bouton.disabled = true;
+      bouton.title = raison;
+      bouton.setAttribute("aria-label", libelleReset + " (indisponible : " + raison + ")");
+      actions.appendChild(bouton);
+      const noteRaison = document.createElement("span");
+      noteRaison.className = "outils-reset-raison";
+      noteRaison.textContent = raison;
+      actions.appendChild(noteRaison);
+    }
   }
   if (actions.children.length) ligne.appendChild(actions);
   return ligne;
@@ -9154,25 +9194,118 @@ async function outilsSauvegarder(outilId, label) {
   }
 }
 
+async function outilsAfficherNouveauMotDePasse(outilId, label) {
+  let reponse;
+  try {
+    reponse = await eel.outils_credentials(outilId)();
+  } catch (e) {
+    reponse = { ok: false, message: String(e) };
+  }
+  const ligne =
+    outilsTrouverLigne(outilId) || document.getElementById("outilsList");
+  if (!ligne) return;
+  Array.from(ligne.children || [])
+    .filter((enfant) => String(enfant.className || "").includes("outils-reset-secret"))
+    .forEach((enfant) => outilsRetirerEnfant(ligne, enfant));
+  const bloc = document.createElement("div");
+  bloc.className = "outils-credentials outils-reset-secret";
+  const titre = document.createElement("p");
+  titre.className = "outils-cred-title";
+  titre.textContent = "Nouveau mot de passe de " + label;
+  bloc.appendChild(titre);
+  let champ = null;
+  const fermer = () => {
+    if (champ) champ.value = "";
+    outilsRetirerEnfant(ligne, bloc);
+  };
+  const actions = document.createElement("div");
+  actions.className = "outils-cred-actions";
+  if (!reponse || reponse.ok === false || !reponse.mot_de_passe) {
+    const message = document.createElement("p");
+    message.className = "outils-cred-message";
+    message.textContent =
+      "Le mot de passe a été changé, mais son affichage est impossible. " +
+      "Utilise le bouton « Identifiants » pour le retrouver.";
+    bloc.appendChild(message);
+    actions.appendChild(
+      outilsBouton("Fermer", "btn-outline-secondary ssh-btn", fermer)
+    );
+    bloc.appendChild(actions);
+    ligne.appendChild(bloc);
+    return;
+  }
+  const motDePasse = String(reponse.mot_de_passe);
+  const login = String(reponse.identifiant || "");
+  if (login) {
+    const ligneLogin = document.createElement("p");
+    ligneLogin.className = "outils-cred-line";
+    const etiquetteLogin = document.createElement("span");
+    etiquetteLogin.className = "outils-cred-label";
+    etiquetteLogin.textContent = "Identifiant : ";
+    const valeurLogin = document.createElement("code");
+    valeurLogin.className = "outils-cred-value";
+    valeurLogin.textContent = login;
+    ligneLogin.appendChild(etiquetteLogin);
+    ligneLogin.appendChild(valeurLogin);
+    bloc.appendChild(ligneLogin);
+  }
+  const etiquetteMdp = document.createElement("p");
+  etiquetteMdp.className = "outils-cred-line";
+  etiquetteMdp.textContent = "Mot de passe :";
+  bloc.appendChild(etiquetteMdp);
+  champ = document.createElement("textarea");
+  champ.className = "outils-cred-password outils-reset-password";
+  champ.readOnly = true;
+  champ.rows = 1;
+  champ.spellcheck = false;
+  champ.value = motDePasse;
+  bloc.appendChild(champ);
+  const note = document.createElement("p");
+  note.className = "outils-cred-note";
+  note.textContent =
+    "Affiché une fois après le changement. Tu peux aussi le retrouver " +
+    "avec le bouton « Identifiants ».";
+  bloc.appendChild(note);
+  actions.appendChild(
+    outilsBouton("Copier le mot de passe", "btn-outline-primary ssh-btn", async () => {
+      const ok = await outilsCopierTexte(motDePasse);
+      outilsMessage(
+        ok
+          ? "Nouveau mot de passe de " + label + " copié."
+          : "Copie impossible : sélectionne le mot de passe, puis fais Ctrl+C.",
+        !ok
+      );
+    })
+  );
+  actions.appendChild(
+    outilsBouton("Fermer", "btn-outline-secondary ssh-btn", fermer)
+  );
+  bloc.appendChild(actions);
+  ligne.appendChild(bloc);
+}
+
 async function outilsReinitialiserMotDePasse(outilId, label) {
   if (outilsBusy) return;
   const ok = await confirmDialog(
     "Réinitialiser le mot de passe " + label,
     "Un nouveau mot de passe sera créé pour le compte administrateur de " +
       label +
-      ".\n\nIl sera enregistré sur le serveur (droits 600) et dans les " +
-      "identifiants des outils. Utilise ensuite le bouton « Identifiants » " +
-      "pour l'afficher ou le copier. Il n'est jamais écrit dans le journal." +
+      ".\n\nIl sera appliqué dans l'outil et enregistré sur le serveur " +
+      "(droits 600) et dans les identifiants des outils. Il s'affiche une " +
+      "seule fois après l'opération ; tu peux aussi le retrouver avec le " +
+      "bouton « Identifiants ». Il n'est jamais écrit dans le journal." +
+      " Le conteneur de l'outil n'est redémarré que si c'est nécessaire." +
       "\n\nContinuer ?"
   );
   if (!ok) return;
   outilsBusy = true;
-  outilsMessage("Réinitialisation du mot de passe de " + label + " en cours…", false);
+  outilsMessage("Changement du mot de passe de " + label + " en cours…", false);
+  let succes = false;
   try {
     const reponse = await eel.outils_reset_password(outilId)();
     if (!reponse || reponse.ok === false) {
       outilsMessage(
-        ((reponse && reponse.message) || "Réinitialisation impossible.") +
+        ((reponse && reponse.message) || "Changement du mot de passe impossible.") +
           ((reponse && reponse.action) ? " " + reponse.action : ""),
         true
       );
@@ -9199,6 +9332,7 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
             : ""),
         registreKo
       );
+      succes = true;
     }
   } catch (e) {
     outilsMessage("Le centre de contrôle n'a pas répondu : " + e, true);
@@ -9206,4 +9340,5 @@ async function outilsReinitialiserMotDePasse(outilId, label) {
     outilsBusy = false;
     await refreshOutils();
   }
+  if (succes) await outilsAfficherNouveauMotDePasse(outilId, label);
 }

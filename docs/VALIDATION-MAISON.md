@@ -83,6 +83,22 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
   mot de passe » et « Copier le mot de passe », et la date de création. Le mot
   de passe n'apparaît qu'après le clic sur « Afficher le mot de passe ». Diun
   n'a pas de bouton Identifiants (pas de page web ni de compte).
+- **Modifier un mot de passe (même endroit)** : pour GlitchTip, Dozzle,
+  Beszel et Healthchecks, le bouton « Réinitialiser le mot de passe <outil> »
+  est à côté d'« Identifiants ». Un clic demande confirmation ; après
+  confirmation, le nouveau mot de passe s'affiche une seule fois dans la ligne
+  (avec « Copier le mot de passe » et « Fermer ») et il est aussi enregistré
+  dans les identifiants et dans le registre. Si un outil n'a pas de méthode
+  possible, le bouton est grisé et la raison est écrite à côté. Diun n'a pas de
+  bouton de réinitialisation (pas de compte).
+- **Ce qui doit être vu** : après « Confirmer », le bloc « Nouveau mot de passe
+  de <outil> » montre l'identifiant, le mot de passe en clair, « Copier le mot
+  de passe » et « Fermer » ; « Fermer » retire le bloc. Le mot de passe n'est
+  jamais écrit dans le bandeau de statut. Le bouton Identifiants permet de le
+  retrouver plus tard.
+- **Si ce n'est pas le cas** : ne relance pas l'opération et ne recopie pas le
+  mot de passe dans un message ; signale le nom de l'outil et le message
+  affiché.
 - **Si ce n'est pas le cas** : clique sur « Rafraîchir ». Si le panneau dit
   qu'aucun identifiant n'est enregistré, le fichier
   `~/fabsuite-installer/outils-entretien.json` est absent ou illisible :

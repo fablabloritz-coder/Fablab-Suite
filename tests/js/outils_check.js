@@ -195,9 +195,15 @@ const scenarios = {};
       }),
       outil("dozzle", "Dozzle", "running", {
         description: "Affiche les journaux des conteneurs, sans terminal.",
+        can_reset_password: true,
+        has_credentials: true,
+        identifiant: "dozzle_efae43",
       }),
       outil("beszel", "Beszel", "running", {
         description: "Montre la mémoire, le processeur et le disque en direct.",
+        can_reset_password: true,
+        has_credentials: true,
+        identifiant: "admin@servlefchr.local",
       }),
       outil("diun", "Diun", "running", {
         can_open: false,
@@ -207,6 +213,9 @@ const scenarios = {};
         version: "5.0.3",
         memory: "244 Mo / 384 Mo",
         description: "Surveille les tâches prévues : sauvegardes et reboot.",
+        can_reset_password: true,
+        has_credentials: true,
+        identifiant: "s.lefrancois54@gmail.com",
       }),
     ],
   };
@@ -218,6 +227,8 @@ const scenarios = {};
   const libellesGlitchtip = boutons(ligneGlitchtip).map((bouton) => bouton.textContent);
   const ligneHealthchecks = lignes.find((ligne) => ligne.dataset.outil === "healthchecks");
   const libellesHealthchecks = boutons(ligneHealthchecks).map((bouton) => bouton.textContent);
+  const ligneDozzle = lignes.find((ligne) => ligne.dataset.outil === "dozzle");
+  const ligneBeszel = lignes.find((ligne) => ligne.dataset.outil === "beszel");
   scenarios.normal = {
     badge: getElement("outilsBadge").textContent,
     nombre: lignes.length,
@@ -225,6 +236,8 @@ const scenarios = {};
     contientHealthchecks: /healthchecks/i.test(texteNormal),
     contientScrutiny: /scrutiny/i.test(texteNormal),
     libellesHealthchecks,
+    libellesDozzle: boutons(ligneDozzle).map((bouton) => bouton.textContent),
+    libellesBeszel: boutons(ligneBeszel).map((bouton) => bouton.textContent),
     pastille: parcourir(ligneGlitchtip, []).find((e) => e.className.includes("outils-dot")).textContent,
     libellesGlitchtip,
     versionVisible: texteNormal.includes("6.2.6") && texteNormal.includes("84 Mo / 256 Mo"),
@@ -288,6 +301,42 @@ const scenarios = {};
     descriptions: lignesVide.map((ligne) => descriptionDe(ligne)),
     textes: lignesVide.map((ligne) => texteDe(ligne)),
     boutons: lignesVide.map((ligne) => boutons(ligne).map((bouton) => bouton.textContent)),
+  };
+
+  // 3b bis. Outil avec compte mais changement de mot de passe impossible :
+  // bouton desactive et raison visible.
+  statutReponse = {
+    ok: true,
+    tools: [
+      outil("dozzle", "Dozzle", "running", {
+        has_credentials: true,
+        can_reset_password: false,
+        reset_password_reason:
+          "Changement du mot de passe indisponible : méthode absente pour cet outil.",
+        identifiant: "dozzle_efae43",
+      }),
+    ],
+  };
+  await contexte.refreshOutils();
+  const ligneIndispo = getElement("outilsList").children[0];
+  const boutonIndispo = trouverBouton(
+    ligneIndispo,
+    "Réinitialiser le mot de passe Dozzle"
+  );
+  const raisonIndispo = parcourir(ligneIndispo, []).find((element) =>
+    String(element.className || "").includes("outils-reset-raison")
+  );
+  appels.length = 0;
+  if (boutonIndispo) {
+    boutonIndispo.declencher("click");
+    await attendre();
+  }
+  scenarios.resetIndisponible = {
+    present: Boolean(boutonIndispo),
+    disabled: Boolean(boutonIndispo && boutonIndispo.disabled),
+    title: boutonIndispo ? boutonIndispo.title : "",
+    raisonVisible: raisonIndispo ? raisonIndispo.textContent : "",
+    appels: appels.slice(),
   };
 
   // 3c. Outil inconnu du GUI mais decrit dans la fiche : rendu generique.
@@ -368,11 +417,47 @@ const scenarios = {};
     await attendre();
   }
   const texteApresReset = getElement("outilsStatus").textContent;
+  const ligneApresReset = getElement("outilsList").children.find(
+    (ligne) => ligne.dataset.outil === "glitchtip"
+  );
+  const blocReset = parcourir(ligneApresReset, []).find((element) =>
+    String(element.className || "").includes("outils-reset-secret")
+  );
+  const champReset = parcourir(blocReset, []).find((element) =>
+    String(element.className || "")
+      .split(/\s+/)
+      .includes("outils-reset-password")
+  );
+  const boutonCopierReset = trouverBouton(blocReset, "Copier le mot de passe");
+  if (boutonCopierReset) {
+    boutonCopierReset.declencher("click");
+    await attendre();
+  }
+  const texteApresCopieReset = getElement("outilsStatus").textContent;
+  const valeurAvantFermeture = champReset ? champReset.value : "";
+  const boutonFermerReset = trouverBouton(blocReset, "Fermer");
+  if (boutonFermerReset) {
+    boutonFermerReset.declencher("click");
+    await attendre();
+  }
+  const blocResetEncoreLa = parcourir(getElement("outilsList"), []).some((element) =>
+    String(element.className || "").includes("outils-reset-secret")
+  );
+  const secretAttendu = "SECRET-OUTIL-A-NE-PAS-AFFICHER";
   scenarios.actions = {
     appels: appels.slice(),
     texteReset: texteApresReset,
     motDePasseAffiche: texteApresReset.includes("FUITE-A-NE-JAMAIS-AFFICHER"),
     fichierAffiche: texteApresReset.includes("/home/steven/glitchtip/identifiants-admin.txt"),
+    blocPresent: Boolean(blocReset),
+    motDePasseUneFois: valeurAvantFermeture,
+    secretUneFoisAttendu: secretAttendu,
+    secretDansStatut:
+      texteApresReset.includes(secretAttendu) ||
+      texteApresCopieReset.includes(secretAttendu),
+    copieSecret: copies.includes(secretAttendu),
+    blocFerme: !blocResetEncoreLa,
+    champVideApresFermeture: champReset ? champReset.value === "" : false,
   };
 
   // 6. Identifiants : bouton a cote d'Ouvrir, mot de passe masque par defaut,

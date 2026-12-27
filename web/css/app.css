@@ -3291,6 +3291,21 @@ html.mode-avance .app-shell { display: flex; }
   background: var(--input-bg, transparent);
   color: inherit;
 }
+.outils-reset-secret {
+  border-left: 3px solid #1e6b3a;
+  background: rgba(30, 107, 58, 0.06);
+}
+.outils-reset-raison {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #8a5a00;
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+.outils-actions .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 @media (max-width: 575.98px) {
   .outils-actions { flex-direction: column; }
   .outils-actions .btn { width: 100%; }

@@ -242,6 +242,85 @@ class FicheFichierTest(unittest.TestCase):
         f["outils"] = [hors_liste]
         self.assertNotEqual(fiche.valider_fiche(f), "")
 
+    def test_reinitialisation_accepte_trois_methodes_et_refuse_les_invalides(self):
+        base = {
+            "label": "Outil",
+            "health_kind": "http",
+        }
+        dozzle = dict(
+            base,
+            id="dozzle",
+            label="Dozzle",
+            containers=["dozzle"],
+            port=5801,
+            local_url="http://127.0.0.1:5801",
+            health_url="http://127.0.0.1:5801/healthcheck",
+            reinitialisation={
+                "kind": "bcrypt_yaml",
+                "container": "dozzle",
+                "account": "dozzle_efae43",
+                "file": "/home/steven/dozzle/identifiants.txt",
+                "users_file": "/home/steven/dozzle/data/users.yml",
+                "login_path": "/api/token",
+            },
+        )
+        beszel = dict(
+            base,
+            id="beszel",
+            label="Beszel",
+            containers=["beszel", "beszel-agent"],
+            port=5802,
+            local_url="http://127.0.0.1:5802",
+            health_url="http://127.0.0.1:5802/api/health",
+            reinitialisation={
+                "kind": "pocketbase",
+                "container": "beszel",
+                "account": "admin@servlefchr.local",
+                "file": "/home/steven/beszel/identifiants.txt",
+            },
+        )
+        healthchecks = dict(
+            base,
+            id="healthchecks",
+            label="Healthchecks",
+            containers=["healthchecks"],
+            port=5803,
+            local_url="http://127.0.0.1:5803",
+            health_url="http://127.0.0.1:5803/health",
+            reinitialisation={
+                "kind": "django",
+                "container": "healthchecks",
+                "account": "s.lefrancois54@gmail.com",
+                "file": "/home/steven/healthchecks/identifiants-admin.txt",
+                "workdir": "/opt/healthchecks",
+            },
+        )
+        valides = [dozzle, beszel, healthchecks]
+        self.assertEqual(fiche.valider_outils(valides), "")
+        construite = fiche.construire_fiche(
+            {"DOCKER_HOST": SNAP}, "/opt/fablab-suite", "stable", outils=valides
+        )
+        self.assertEqual(fiche.valider_fiche(construite), "")
+        invalides = [
+            (dict(dozzle, reinitialisation=dict(dozzle["reinitialisation"], kind="inconnu")), "type de reinitialisation"),
+            (dict(healthchecks, reinitialisation=dict(healthchecks["reinitialisation"], workdir="relatif")), "dossier de travail"),
+            (dict(dozzle, reinitialisation={k: v for k, v in dozzle["reinitialisation"].items() if k != "users_file"}), "fichier utilisateurs"),
+            (dict(dozzle, reinitialisation=dict(dozzle["reinitialisation"], users_file="users.yml")), "fichier utilisateurs"),
+            (dict(dozzle, reinitialisation=dict(dozzle["reinitialisation"], login_path="api/token")), "chemin de connexion"),
+            (dict(dozzle, reinitialisation=dict(dozzle["reinitialisation"], account="../root")), "compte de reinitialisation"),
+        ]
+        for outil, attendu in invalides:
+            with self.subTest(outil=outil.get("id"), attendu=attendu):
+                self.assertIn(attendu, fiche.valider_outils([outil]))
+        sans_url = dict(
+            beszel,
+            port=None,
+            local_url="",
+            health_url="",
+            health_kind="container",
+        )
+        self.assertIn("URL locale absente", fiche.valider_outils([sans_url]))
+
     def test_regenerer_lit_outils_json_a_cote_du_fichier_env(self):
         with tempfile.TemporaryDirectory() as tmp:
             racine = Path(tmp)

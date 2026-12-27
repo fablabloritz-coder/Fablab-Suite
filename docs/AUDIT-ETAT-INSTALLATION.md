@@ -338,6 +338,62 @@ Une fiche sans section `outils` reste valide (compatibilité).
   `tests/js/outils_check.js` (bouton, panneau, mot de passe masqué, copie,
   fermeture) et `tools/gui_capture/capture_comptes_outils.py`.
 
+### Réinitialisation des mots de passe des outils (27/12/2026)
+
+- **Un seul endroit** : dans Entretien > Outils, chaque outil avec compte et
+  méthode a le bouton « Réinitialiser le mot de passe <outil> » à côté de
+  « Identifiants ». Le panneau « Identifiants » sert à consulter, le bouton à
+  modifier ; les deux lisent et écrivent le même registre
+  `~/fabsuite-installer/outils-entretien.json` (600).
+- **Mécanismes génériques** déclarés dans `reinitialisation` d'`outils.json`
+  (API fiche 3, outils API 3 ; aucun nom d'outil en dur dans
+  `fabsuite_outils.py`) :
+
+  | Outil | Type | Fonctionnement réel | Redémarrage |
+  | --- | --- | --- | --- |
+  | GlitchTip | `django` (`workdir: /code`) | `manage.py shell` dans `glitchtip-web` : `set_password` + `check_password` sur le compte dédié | aucun |
+  | Healthchecks | `django` (`workdir: /opt/healthchecks`) | `manage.py shell` dans `healthchecks` : `set_password` + `check_password` ; la ligne ntfy du fichier d'identifiants est conservée | aucun |
+  | Dozzle | `bcrypt_yaml` | nouveau hash bcrypt dans `/home/steven/dozzle/data/users.yml` (600), vérification HTTP formulaire `/api/token`, rechargement à chaud puis redémarrage du seul conteneur `dozzle` si nécessaire ; ancien fichier restauré en cas d'échec | `dozzle` seulement si le rechargement à chaud ne suffit pas |
+  | Beszel | `pocketbase` | API PocketBase : mise à jour de `users` et `_superusers` avec l'ancien mot de passe du registre, vérification des deux reconnexions, retour arrière en cas d'échec | aucun |
+
+- **Jamais désaccordés** : le nouveau mot de passe est d'abord écrit dans le
+  fichier d'identifiants et le registre (600, écriture atomique), puis appliqué
+  dans l'outil ; si l'outil refuse, le fichier et le registre sont restaurés à
+  l'identique. Si une restauration échoue (disque, droits, redémarrage), la
+  réponse le dit explicitement au lieu d'affirmer que l'ancien mot de passe est
+  revenu. La mise à jour Django est faite dans `transaction.atomic()` avec
+  `select_for_update()` ; le délai du lanceur pour cette action est de 300 s
+  (couvre un redémarrage Dozzle). La vérification du dossier d'identifiants ne
+  crée jamais de dossier manquant. Le mot de passe n'est jamais renvoyé par
+  `reset-password`, ni dans le statut, ni dans le journal ; le GUI l'affiche une
+  seule fois via `outils_credentials` (`log_output=False`) avec « Copier le mot
+  de passe » et « Fermer » (champ vidé).
+- **Bouton désactivé avec raison** : si un outil a un compte mais pas de méthode
+  applicable, `status` renvoie `can_reset_password=false` et
+  `reset_password_reason` ; le bouton reste visible, désactivé, avec la raison
+  à l'écran et en infobulle. Diun, sans compte, n'a pas ce bouton.
+- **État réel sur `servlefchr` (27/12/2026)** : `outils.json` sauvegardé puis
+  complété (`reinitialisation` pour Dozzle, Beszel, Healthchecks ; `workdir`
+  pour GlitchTip et Healthchecks) ; `fabsuite-install-state.json` régénéré en
+  API 3. Essai réel d'une réinitialisation par outil : ancien mot de passe
+  refusé et nouveau accepté pour les quatre (GlitchTip : connexion HTTP
+  allauth + CSRF 200 authentifié ; Dozzle : `POST /api/token` formulaire 200 ;
+  Beszel : `users` et `_superusers` 200 ; Healthchecks : `POST
+  /accounts/login/` puis redirection `/projects/`), fichier et registre égaux
+  et en 600, `users.yml` en 600. **Aucun conteneur redémarré** (Dozzle a
+  appliqué le nouveau hash à chaud), conteneurs du lycée inchangés.
+- **Sauvegardes serveur** : `outils.json.bak-20261227-155541-reset` et
+  `fabsuite-install-state.json.bak-20261227-155541-reset` (600).
+- **Tests et captures** : `tests/test_outils.py` (`ReinitialisationOutilsTest`,
+  `CarteOutilsFrontTest`), `tests/test_fiche.py` (validation des trois types),
+  `tests/test_gui_entretien.py` (les quatre outils transmettent `--comptes` et
+  `log_output=False`), `tests/js/outils_check.js` (bouton actif pour les quatre,
+  bouton désactivé + raison, affichage unique, copie, fermeture sans fuite dans
+  le statut, rollbacks bcrypt/PocketBase en échec signalés, dossier manquant non
+  créé) ; captures `docs/captures/2026-12-27-reset-mots-de-passe-outils/`
+  produites par `tools/gui_capture/capture_reset_mots_de_passe_outils.py`
+  (extraction de l'archive `web` avant sans `extractall`).
+
 ## GlitchTip : erreurs des cinq apps
 
 Les cinq applications envoient leurs erreurs non gérées à GlitchTip, projet par

@@ -763,8 +763,8 @@ SUITE_ADMIN_MIN_PASSWORD = 6
 SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 # Marqueur de version de fabsuite_demarrage.py (voir le module).
 DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
-FICHE_API_MARKER = "FICHE_API_VERSION = 2"
-OUTILS_API_MARKER = "OUTILS_API_VERSION = 2"
+FICHE_API_MARKER = "FICHE_API_VERSION = 3"
+OUTILS_API_MARKER = "OUTILS_API_VERSION = 3"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -15607,7 +15607,7 @@ exit 0
         return self._outils_action(outil_id, "backup", timeout_sec=300)
 
     def outils_reset_password(self, outil_id):
-        return self._outils_action(outil_id, "reset-password", timeout_sec=180)
+        return self._outils_action(outil_id, "reset-password", timeout_sec=300)
 
     def outils_credentials(self, outil_id):
         """Compte et mot de passe d'un outil, lus a la demande (jamais journalises)."""

@@ -349,10 +349,18 @@ class OutilsBackendTest(unittest.TestCase):
         self.assertFalse(refuse["ok"])
         self.assertEqual(len(commandes), 1)
 
-    def test_reinitialisation_transmet_le_registre_unique(self):
+    def test_reinitialisation_transmet_le_registre_unique_pour_les_quatre_outils(self):
         backend = _backend()
         fiche = {
-            "outils": [{"id": "glitchtip", "label": "GlitchTip", "containers": ["glitchtip-web"]}]
+            "outils": [
+                {"id": outil_id, "label": libelle, "containers": [conteneur]}
+                for outil_id, libelle, conteneur in (
+                    ("glitchtip", "GlitchTip", "glitchtip-web"),
+                    ("dozzle", "Dozzle", "dozzle"),
+                    ("beszel", "Beszel", "beszel"),
+                    ("healthchecks", "Healthchecks", "healthchecks"),
+                )
+            ]
         }
         self._prep(backend, fiche)
         commandes = []
@@ -360,11 +368,18 @@ class OutilsBackendTest(unittest.TestCase):
             commandes.append((commande, kwargs))
             or (0, json.dumps({"ok": True, "message": "fait"}))
         )
-        resultat = backend.outils_reset_password("glitchtip")
-        self.assertTrue(resultat["ok"])
-        self.assertIn("reset-password", commandes[0][0])
-        self.assertIn("--comptes /home/steven/fabsuite-installer/outils-entretien.json", commandes[0][0])
-        self.assertFalse(commandes[0][1].get("log_output", True))
+        for outil_id in ("glitchtip", "dozzle", "beszel", "healthchecks"):
+            with self.subTest(outil=outil_id):
+                resultat = backend.outils_reset_password(outil_id)
+                self.assertTrue(resultat["ok"])
+                commande, kwargs = commandes[-1]
+                self.assertIn("reset-password", commande)
+                self.assertIn(f"--outil {outil_id}", commande)
+                self.assertIn(
+                    "--comptes /home/steven/fabsuite-installer/outils-entretien.json",
+                    commande,
+                )
+                self.assertFalse(kwargs.get("log_output", True))
 
     def test_identifiants_lus_a_la_demande_sans_journaliser_ni_donner_le_mot_de_passe_au_statut(self):
         backend = _backend()
