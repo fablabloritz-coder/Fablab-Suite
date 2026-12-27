@@ -1,0 +1,135 @@
+name: glitchtip
+
+x-glitchtip-env: &glitchtip-env
+  DATABASE_URL: postgres://glitchtip:${POSTGRES_PASSWORD}@glitchtip-postgres:5432/glitchtip
+  VALKEY_URL: redis://glitchtip-redis:6379/0
+  SECRET_KEY: ${SECRET_KEY}
+  GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN}
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL}
+  ENABLE_OPEN_USER_REGISTRATION: "False"
+  ENABLE_USER_REGISTRATION: "False"
+  ENABLE_ORGANIZATION_CREATION: "False"
+  ENABLE_ADMIN: "False"
+  ENABLE_OPENAPI: "False"
+  GLITCHTIP_ENABLE_MCP: "False"
+  GLITCHTIP_ENABLE_DUCKDB: "False"
+  GLITCHTIP_RETENTION_DAYS: "90"
+  TZ: Europe/Paris
+
+services:
+  glitchtip-postgres:
+    image: postgres:16-alpine
+    container_name: glitchtip-postgres
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Europe/Paris
+    volumes:
+      - glitchtip_pg_data:/var/lib/postgresql/data
+    networks: [glitchtip]
+    restart: unless-stopped
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  glitchtip-redis:
+    image: redis:7-alpine
+    container_name: glitchtip-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "40mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [glitchtip]
+    restart: unless-stopped
+    mem_limit: 32m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  glitchtip-web:
+    image: glitchtip/glitchtip:6.2.6
+    container_name: glitchtip-web
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+      glitchtip-redis:
+        condition: service_healthy
+    command: ["sh", "-c", "./bin/run-migrate.sh && exec ./bin/start.sh"]
+    ports:
+      - "5800:8000"
+    environment:
+      <<: *glitchtip-env
+      SERVER_ROLE: web
+      GRANIAN_WORKERS: "1"
+      VTASKS_CONCURRENCY: "2"
+    volumes:
+      - glitchtip_uploads:/code/uploads
+    networks: [glitchtip]
+    restart: unless-stopped
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_health/', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 12
+      start_period: 60s
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:6.2.6
+    container_name: glitchtip-worker
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+      glitchtip-redis:
+        condition: service_healthy
+      glitchtip-web:
+        condition: service_healthy
+    environment:
+      <<: *glitchtip-env
+      SERVER_ROLE: worker
+    volumes:
+      - glitchtip_uploads:/code/uploads
+    networks: [glitchtip]
+    restart: unless-stopped
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import glob,sys; sys.exit(0 if any(b'runworker' in open(p,'rb').read() for p in glob.glob('/proc/[0-9]*/cmdline')) else 1)"]
+      interval: 15s
+      timeout: 6s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  glitchtip_pg_data:
+    name: glitchtip_pg_data
+  glitchtip_uploads:
+    name: glitchtip_uploads
+
+networks:
+  glitchtip:
+    name: glitchtip
+    driver: bridge

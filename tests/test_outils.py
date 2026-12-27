@@ -420,6 +420,55 @@ class ActionsOutilsTest(unittest.TestCase):
         self.assertIn("glitchtip", commande)
         self.assertNotIn("POSTGRES_PASSWORD", " ".join(commande))
 
+    def test_sauvegarde_rotationne_les_sept_derniers_dumps_sql(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dossier_backup = Path(tmp) / "backups"
+            dossier_backup.mkdir()
+            for index in range(8):
+                ancien = dossier_backup / f"glitchtip-2026010{index + 1}-000000.sql"
+                ancien.write_bytes(b"ancien dump\n")
+                os.utime(ancien, (1700000000 + index, 1700000000 + index))
+            une_fiche = _fiche(
+                outils=[
+                    _outil(
+                        "glitchtip",
+                        "GlitchTip",
+                        ["glitchtip-web", "glitchtip-postgres"],
+                        5800,
+                        backup={
+                            "kind": "pg_dump",
+                            "container": "glitchtip-postgres",
+                            "database": "glitchtip",
+                            "user": "glitchtip",
+                            "dir": str(dossier_backup),
+                        },
+                    )
+                ]
+            )
+            chemin = _ecrire(une_fiche, tmp)
+
+            def faux_run(commande, **kwargs):
+                flux = kwargs.get("stdout")
+                if flux is not None:
+                    flux.write(b"-- dump sql recent\n")
+
+                class Resultat:
+                    returncode = 0
+                    stderr = b""
+
+                return Resultat()
+
+            with mock.patch.object(outils.subprocess, "run", faux_run):
+                rapport = outils.sauvegarder(chemin, "glitchtip")
+            self.assertTrue(rapport["ok"], rapport)
+            dumps = sorted(dossier_backup.glob("glitchtip-*.sql"))
+            self.assertEqual(len(dumps), 7)
+            self.assertTrue(Path(rapport["file"]).is_file())
+            self.assertFalse((dossier_backup / "glitchtip-20260101-000000.sql").exists())
+            self.assertFalse((dossier_backup / "glitchtip-20260102-000000.sql").exists())
+            # Le fichier temporaire de sauvegarde ne reste pas dans le dossier.
+            self.assertEqual(list(dossier_backup.glob(".sauvegarde-*")), [])
+
     def test_reinitialisation_ecrit_le_fichier_600_sans_afficher_le_mot_de_passe(self):
         with tempfile.TemporaryDirectory() as tmp:
             cible = Path(tmp) / "identifiants-admin.txt"

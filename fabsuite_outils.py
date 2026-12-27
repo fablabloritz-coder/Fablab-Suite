@@ -15,6 +15,7 @@ Aucune dependance hors bibliotheque standard.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -32,6 +33,7 @@ import fabsuite_fiche as fiche_mod
 
 # Marqueur de version, verifie par le GUI avant d'envoyer ce module.
 OUTILS_API_VERSION = 1
+_RETENTION_SAUVEGARDES_DEFAUT = 7
 
 _ETATS_ARRETES = {"exited", "dead", "created", "paused", "restarting", "removing"}
 _ALPHABET_MOT_DE_PASSE = (
@@ -378,6 +380,49 @@ def redemarrer(fiche_path: str, outil_id: str) -> dict[str, Any]:
     }
 
 
+def _retention_sauvegardes() -> int:
+    brut = os.environ.get("FABSUITE_OUTILS_BACKUP_RETENTION_COUNT", "").strip()
+    if brut:
+        try:
+            valeur = int(brut)
+        except ValueError:
+            valeur = _RETENTION_SAUVEGARDES_DEFAUT
+        if valeur > 0:
+            return valeur
+    return _RETENTION_SAUVEGARDES_DEFAUT
+
+
+def _rotationner_sauvegardes(
+    dossier: str, prefixe: str, conserver: int | None = None
+) -> int:
+    """Ne garde que les N derniers dumps .sql du prefixe (defaut : 7)."""
+    if conserver is None:
+        conserver = _retention_sauvegardes()
+    if conserver < 1:
+        conserver = 1
+    motif = os.path.join(dossier, f"{glob.escape(prefixe)}-*.sql")
+    try:
+        fichiers = glob.glob(motif)
+    except OSError:
+        return 0
+
+    def cle(chemin: str) -> tuple[int, str]:
+        try:
+            return (os.stat(chemin).st_mtime_ns, os.path.basename(chemin))
+        except OSError:
+            return (0, os.path.basename(chemin))
+
+    fichiers.sort(key=cle, reverse=True)
+    supprimes = 0
+    for chemin in fichiers[conserver:]:
+        try:
+            os.unlink(chemin)
+            supprimes += 1
+        except OSError:
+            pass
+    return supprimes
+
+
 def sauvegarder(fiche_path: str, outil_id: str) -> dict[str, Any]:
     fiche, outil, refus = _refus(fiche_path, outil_id)
     if refus:
@@ -462,6 +507,7 @@ def sauvegarder(fiche_path: str, outil_id: str) -> dict[str, Any]:
         os.replace(temporaire, cible)
         temporaire = ""
         os.chmod(cible, 0o600)
+        _rotationner_sauvegardes(dossier, prefixe)
         return {
             "ok": True,
             "file": cible,

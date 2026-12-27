@@ -183,12 +183,26 @@ class JetonsEtModelesTests(unittest.TestCase):
             with self.subTest(valeur=valeur):
                 self.assertNotIn(valeur, texte)
 
+    def test_gabarits_outils_ont_logging_et_env_exemple(self):
+        for outil in ("glitchtip", "dozzle", "healthchecks", "beszel", "diun"):
+            with self.subTest(outil=outil):
+                compose = (ROOT / "outils" / outil / "docker-compose.yml").read_text(
+                    encoding="utf-8"
+                )
+                for attendu in ("logging:", "max-size:", "max-file:"):
+                    self.assertIn(attendu, compose)
+                exemple = (ROOT / "outils" / outil / ".env.example").read_text(
+                    encoding="utf-8"
+                )
+                for variable in set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose)):
+                    self.assertIn(variable, exemple)
+
     def test_rendu_refuse_un_jeton_inconnu(self):
         with self.assertRaises(GenerationError):
             rendre_modele("port=@@JETON_INCONNU@@", self.jetons)
 
     def test_fichiers_versionnes_alignes_sur_les_modeles(self):
-        self.assertEqual(len(CIBLES), 18)
+        self.assertEqual(len(CIBLES), 23)
         plan = plan_generation(ROOT)
         self.assertEqual(plan.ecarts, ())
         for cible in plan.cibles:

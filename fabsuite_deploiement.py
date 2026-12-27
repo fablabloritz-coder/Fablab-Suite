@@ -312,6 +312,7 @@ def jetons() -> dict[str, str]:
             "TZ_DEFAUT": TZ_DEFAUT,
             "PRONOTE_SPACE_DEFAUT": PRONOTE_SPACE_DEFAUT,
             "IMAGE_CADDY": IMAGE_CADDY,
+            "IMAGE_POSTGRES": IMAGE_POSTGRES,
             "KC_DB_IMAGE_FRAGMENT": f"KEYCLOAK_DB_IMAGE:-{IMAGE_POSTGRES}",
             "KC_IMAGE_FRAGMENT": f"KEYCLOAK_IMAGE:-{IMAGE_KEYCLOAK}",
             "KC_DB_SERVICE": KEYCLOAK_DB_SERVICE,
@@ -447,4 +448,11 @@ def cibles_generation() -> tuple[tuple[str, str], ...]:
             f"{DOSSIER_FABINVENTORY_IMBRIQUE}/{FICHIER_COMPOSE}.in",
         )
     )
+    for outil in ("glitchtip", "dozzle", "healthchecks", "beszel", "diun"):
+        cibles.append(
+            (
+                f"outils/{outil}/{FICHIER_COMPOSE}",
+                f"outils/{outil}/{FICHIER_COMPOSE}.in",
+            )
+        )
     return tuple(cibles)

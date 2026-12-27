@@ -2108,6 +2108,13 @@ class HelperWiringTest(unittest.TestCase):
         self.assertIn("FABSUITE_HEALTHCHECKS_BACKUP_URL", script)
         self.assertIn('healthchecks_backup_ping "/fail"', script)
         self.assertIn('exit "$backup_exit_code"', script)
+        self.assertIn("outils_backup_preparer()", script)
+        self.assertIn("nettoyer_outils_backup()", script)
+        self.assertIn('"Healthchecks|data|', script)
+        self.assertIn('"GlitchTip|postgres|', script)
+        self.assertIn('"Beszel|data|', script)
+        self.assertIn('"Beszel|agent-data|', script)
+        self.assertIn("fabsuite-outils-backup-XXXXXX", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")
         for nom in (
@@ -2115,6 +2122,10 @@ class HelperWiringTest(unittest.TestCase):
             "FABSUITE_BACKUP_RETENTION_DAYS",
         ):
             self.assertIn(nom, module)
+
+        outils_module = (ROOT / "fabsuite_outils.py").read_text(encoding="utf-8")
+        self.assertIn("FABSUITE_OUTILS_BACKUP_RETENTION_COUNT", outils_module)
+        self.assertIn("_RETENTION_SAUVEGARDES_DEFAUT = 7", outils_module)
 
         self.assertIn("restore)", script)
         self.assertIn("run_suite_restore()", script)

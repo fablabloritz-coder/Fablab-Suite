@@ -2390,6 +2390,101 @@ healthchecks_backup_ping() {
   curl -fsS -m 10 --retry 3 -o /dev/null "${url}${suffixe}" >/dev/null 2>&1 || true
 }
 
+OUTILS_BACKUP_STAGING=""
+OUTILS_BACKUP_SOURCES=()
+
+outils_backup_desarmer_pieges() {
+  trap - EXIT INT TERM HUP
+}
+
+nettoyer_outils_backup() {
+  if [[ -n "${OUTILS_BACKUP_STAGING:-}" && -d "${OUTILS_BACKUP_STAGING}" ]]; then
+    rm -rf "${OUTILS_BACKUP_STAGING}" || true
+  fi
+  OUTILS_BACKUP_STAGING=""
+  OUTILS_BACKUP_SOURCES=()
+  outils_backup_desarmer_pieges
+}
+
+outils_backup_armer_pieges() {
+  trap 'nettoyer_outils_backup' EXIT
+  trap 'nettoyer_outils_backup; exit 130' INT
+  trap 'nettoyer_outils_backup; exit 143' TERM
+  trap 'nettoyer_outils_backup; exit 129' HUP
+}
+
+outils_backup_conteneur_present() {
+  local nom="$1"
+  command -v docker >/dev/null 2>&1 || return 1
+  docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$nom"
+}
+
+outils_backup_conteneur_actif() {
+  local nom="$1" etat=""
+  command -v docker >/dev/null 2>&1 || return 1
+  etat="$(docker inspect --format '{{.State.Running}}' "$nom" 2>/dev/null || true)"
+  [[ "$etat" == "true" ]]
+}
+
+# Prepare la sauvegarde des donnees des outils de diagnostic : PostgreSQL
+# GlitchTip (dump dans un dossier temporaire), SQLite Healthchecks (chemin
+# hote) et volumes Beszel (copie des conteneurs). Le staging reste en 0700 et
+# est supprime apres le snapshot, qu'il reussisse ou non.
+outils_backup_preparer() {
+  OUTILS_BACKUP_STAGING=""
+  OUTILS_BACKUP_SOURCES=()
+  local hc_data=""
+  local glitchtip_present=0 beszel_present=0 agent_present=0
+  hc_data="${FABSUITE_HEALTHCHECKS_DIR:-$HOME/healthchecks}/data"
+  if [[ -d "$hc_data" ]]; then
+    OUTILS_BACKUP_SOURCES+=(--source "Healthchecks|data|${hc_data}|healthchecks|/data")
+  fi
+  if outils_backup_conteneur_present "glitchtip-postgres" && outils_backup_conteneur_actif "glitchtip-postgres"; then
+    glitchtip_present=1
+  elif outils_backup_conteneur_present "glitchtip-postgres"; then
+    echo "[backup] ERROR: conteneur glitchtip-postgres arrete; donnees GlitchTip non sauvegardees, snapshot annule (demarrer GlitchTip puis relancer)."
+    return 2
+  fi
+  if outils_backup_conteneur_present "beszel"; then beszel_present=1; fi
+  if outils_backup_conteneur_present "beszel-agent"; then agent_present=1; fi
+  if [[ "$glitchtip_present" == 1 || "$beszel_present" == 1 || "$agent_present" == 1 ]]; then
+    if ! OUTILS_BACKUP_STAGING="$(mktemp -d "${TMPDIR:-/tmp}/fabsuite-outils-backup-XXXXXX")"; then
+      echo "[backup] ERROR: dossier temporaire de sauvegarde des outils impossible."
+      return 2
+    fi
+    outils_backup_armer_pieges
+    chmod 700 "$OUTILS_BACKUP_STAGING" 2>/dev/null || true
+  fi
+  if [[ "$glitchtip_present" == 1 ]]; then
+    mkdir -p "${OUTILS_BACKUP_STAGING}/glitchtip"
+    if ! docker exec glitchtip-postgres pg_dump -U "${FABSUITE_GLITCHTIP_DB_USER:-glitchtip}" -d "${FABSUITE_GLITCHTIP_DB_NAME:-glitchtip}" >"${OUTILS_BACKUP_STAGING}/glitchtip/glitchtip.sql" 2>/dev/null || [[ ! -s "${OUTILS_BACKUP_STAGING}/glitchtip/glitchtip.sql" ]]; then
+      echo "[backup] ERROR: dump PostgreSQL GlitchTip impossible; snapshot annule."
+      nettoyer_outils_backup
+      return 2
+    fi
+    OUTILS_BACKUP_SOURCES+=(--source "GlitchTip|postgres|${OUTILS_BACKUP_STAGING}/glitchtip")
+  fi
+  if [[ "$beszel_present" == 1 ]]; then
+    mkdir -p "${OUTILS_BACKUP_STAGING}/beszel-data"
+    if ! docker cp "beszel:/beszel_data/." "${OUTILS_BACKUP_STAGING}/beszel-data/" >/dev/null 2>&1; then
+      echo "[backup] ERROR: copie du volume Beszel data impossible; snapshot annule."
+      nettoyer_outils_backup
+      return 2
+    fi
+    OUTILS_BACKUP_SOURCES+=(--source "Beszel|data|${OUTILS_BACKUP_STAGING}/beszel-data")
+  fi
+  if [[ "$agent_present" == 1 ]]; then
+    mkdir -p "${OUTILS_BACKUP_STAGING}/beszel-agent-data"
+    if ! docker cp "beszel-agent:/var/lib/beszel-agent/." "${OUTILS_BACKUP_STAGING}/beszel-agent-data/" >/dev/null 2>&1; then
+      echo "[backup] ERROR: copie du volume Beszel agent-data impossible; snapshot annule."
+      nettoyer_outils_backup
+      return 2
+    fi
+    OUTILS_BACKUP_SOURCES+=(--source "Beszel|agent-data|${OUTILS_BACKUP_STAGING}/beszel-agent-data")
+  fi
+  return 0
+}
+
 run_suite_backup() {
   require_cmd python3
 
@@ -2455,9 +2550,28 @@ run_suite_backup() {
   local keycloak_path="${FABSUITE_KEYCLOAK_DIR:-$(keycloak_install_dir)/keycloak}"
   args+=(--source "FabSuite|keycloak|${keycloak_path}|keycloak|/opt/keycloak/data")
 
+  # Outils de diagnostic : GlitchTip (PostgreSQL), Healthchecks (SQLite) et
+  # volumes Beszel. Un outil absent est ignore ; un outil present dont la
+  # sauvegarde echoue annule le snapshot avec un message explicite.
+  local outils_code=0
+  if outils_backup_preparer; then
+    outils_code=0
+  else
+    outils_code=$?
+  fi
+  if [[ "$outils_code" -ne 0 ]]; then
+    nettoyer_outils_backup
+    backup_marker_failed "$backup_root" "$outils_code" "sauvegarde outils"
+    return "$outils_code"
+  fi
+  if ((${#OUTILS_BACKUP_SOURCES[@]})); then
+    args+=("${OUTILS_BACKUP_SOURCES[@]}")
+  fi
+
   echo "[backup] destination: ${backup_root}"
   local code=0
   python3 "$backup_module" snapshot --dest "$backup_root" "${args[@]}" || code=$?
+  nettoyer_outils_backup
   if [[ "$code" -ne 0 ]]; then
     backup_marker_failed "$backup_root" "$code" "snapshot invalide"
     return "$code"
