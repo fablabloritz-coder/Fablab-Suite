@@ -15607,7 +15607,7 @@ exit 0
         return self._outils_action(outil_id, "backup", timeout_sec=300)
 
     def outils_reset_password(self, outil_id):
-        return self._outils_action(outil_id, "reset-password", timeout_sec=180)
+        return self._outils_action(outil_id, "reset-password", timeout_sec=300)
 
     def outils_credentials(self, outil_id):
         """Compte et mot de passe d'un outil, lus a la demande (jamais journalises)."""

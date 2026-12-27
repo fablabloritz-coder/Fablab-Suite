@@ -990,9 +990,92 @@ class ReinitialisationOutilsTest(unittest.TestCase):
         self.assertEqual(users_apres, ancien_yaml)
         self.assertEqual(cible_apres, ancien_cible)
 
+    def test_bcrypt_yaml_signale_un_rollback_impossible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            users = Path(tmp) / "users.yml"
+            ancien_yaml = self._yaml_comptes(self.HASH_ANCIEN)
+            users.write_text(ancien_yaml, encoding="utf-8")
+            cible = Path(tmp) / "identifiants.txt"
+            ancien_cible = (
+                "Dozzle - http://192.168.1.65:5801\n"
+                "Utilisateur : dozzle_efae43\n"
+                "Mot de passe  : ancien-mdp-dozzle\n"
+            )
+            cible.write_text(ancien_cible, encoding="utf-8")
+            registre = self._registre_avec(
+                tmp,
+                "dozzle",
+                "dozzle_efae43",
+                "ancien-mdp-dozzle",
+                "http://192.168.1.65:5801",
+            )
+            chemin = self._fiche_bcrypt(tmp, cible, users)
+            vrai_ecrire = outils._ecrire_fichier_600
+            etat = {"ecritures_users": 0}
+
+            class Resultat:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+
+            def faux_ecrire(chemin_cible, contenu):
+                if os.path.abspath(chemin_cible) == os.path.abspath(str(users)):
+                    etat["ecritures_users"] += 1
+                    if etat["ecritures_users"] > 1:
+                        raise OSError("disque plein")
+                return vrai_ecrire(chemin_cible, contenu)
+
+            with mock.patch.object(
+                outils, "_hash_bcrypt", return_value=self.HASH_NOUVEAU
+            ), mock.patch.object(
+                outils, "_verifier_connexion_formulaire", return_value=False
+            ), mock.patch.object(
+                outils, "_commande_docker", return_value=Resultat()
+            ), mock.patch.object(
+                outils, "_ecrire_fichier_600", faux_ecrire
+            ), mock.patch.object(outils.time, "sleep"):
+                rapport = outils.reinitialiser_mot_de_passe(
+                    chemin, "dozzle", str(registre)
+                )
+            users_apres = users.read_text(encoding="utf-8")
+            cible_apres = cible.read_text(encoding="utf-8")
+            lu, erreur = outils.lire_comptes(str(registre))
+        self.assertFalse(rapport["ok"])
+        self.assertIn("n'a pas pu être remis", rapport["message"])
+        self.assertIn(self.HASH_NOUVEAU, users_apres)
+        self.assertEqual(cible_apres, ancien_cible)
+        self.assertEqual(erreur, "")
+        self.assertEqual(
+            lu["outils"]["dozzle"]["mot_de_passe"], "ancien-mdp-dozzle"
+        )
+
+    def test_restaurer_local_signale_un_echec(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cible = Path(tmp) / "dossier"
+            cible.mkdir()
+            registre = Path(tmp) / "registre.json"
+            registre.write_text("{}", encoding="utf-8")
+            restaure = outils._restaurer_local(
+                str(cible), "contenu", True, str(registre), "{}", True
+            )
+            contenu_registre = registre.read_text(encoding="utf-8")
+        self.assertFalse(restaure)
+        self.assertEqual(contenu_registre, "{}")
+
+    def test_dossier_inscriptible_ne_cree_pas_de_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            absent = os.path.join(tmp, "absent", "encore")
+            self.assertFalse(outils._dossier_inscriptible(absent))
+            self.assertFalse(os.path.exists(os.path.dirname(absent)))
+
     @staticmethod
     def _serveur_pocketbase(
-        etat, exiger_old=False, echec_users=False, echec_super=False, auth_users_ko=False
+        etat,
+        exiger_old=False,
+        echec_users=False,
+        echec_super=False,
+        echec_retour_users=False,
+        auth_users_ko=False,
     ):
         def faux(methode, url, payload=None, token="", timeout=8):
             etat.setdefault("appels", []).append((methode, url))
@@ -1015,6 +1098,11 @@ class ReinitialisationOutilsTest(unittest.TestCase):
                 return 200, {"items": [{"id": "u1", "email": etat["email"]}]}
             if methode == "PATCH" and url.endswith("/users/records/u1"):
                 if echec_users:
+                    return 400, {}
+                if (
+                    echec_retour_users
+                    and (payload or {}).get("password") == "ancien-mdp-beszel"
+                ):
                     return 400, {}
                 if not str(token).startswith("tok-"):
                     return 403, {}
@@ -1144,7 +1232,7 @@ class ReinitialisationOutilsTest(unittest.TestCase):
         self.assertNotEqual(etat["users"], "ancien-mdp-beszel")
 
     def test_pocketbase_echec_restaure_les_comptes_et_les_fichiers(self):
-        for cas in ("auth", "users", "super", "verification"):
+        for cas in ("auth", "users", "super", "super_rollback", "verification"):
             with self.subTest(cas=cas), tempfile.TemporaryDirectory() as tmp:
                 cible = Path(tmp) / "identifiants.txt"
                 ancien_contenu = (
@@ -1170,7 +1258,8 @@ class ReinitialisationOutilsTest(unittest.TestCase):
                 serveur = self._serveur_pocketbase(
                     etat,
                     echec_users=(cas == "users"),
-                    echec_super=(cas == "super"),
+                    echec_super=(cas in ("super", "super_rollback")),
+                    echec_retour_users=(cas == "super_rollback"),
                     auth_users_ko=(cas == "verification"),
                 )
                 if cas == "auth":
@@ -1182,7 +1271,13 @@ class ReinitialisationOutilsTest(unittest.TestCase):
                 cible_apres = cible.read_text(encoding="utf-8")
                 lu, erreur = outils.lire_comptes(str(registre))
                 self.assertFalse(rapport["ok"])
-                self.assertEqual(etat["users"], "ancien-mdp-beszel")
+                if cas == "super_rollback":
+                    self.assertNotEqual(etat["users"], "ancien-mdp-beszel")
+                    self.assertIn(
+                        "n'a pas pu être entièrement remis", rapport["message"]
+                    )
+                else:
+                    self.assertEqual(etat["users"], "ancien-mdp-beszel")
                 self.assertEqual(
                     etat["super"],
                     "autre-mdp" if cas == "auth" else "ancien-mdp-beszel",

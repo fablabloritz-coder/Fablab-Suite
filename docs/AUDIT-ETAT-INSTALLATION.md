@@ -359,10 +359,15 @@ Une fiche sans section `outils` reste valide (compatibilité).
 - **Jamais désaccordés** : le nouveau mot de passe est d'abord écrit dans le
   fichier d'identifiants et le registre (600, écriture atomique), puis appliqué
   dans l'outil ; si l'outil refuse, le fichier et le registre sont restaurés à
-  l'identique. Le mot de passe n'est jamais renvoyé par `reset-password`, ni
-  dans le statut, ni dans le journal ; le GUI l'affiche une seule fois via
-  `outils_credentials` (`log_output=False`) avec « Copier le mot de passe » et
-  « Fermer » (champ vidé).
+  l'identique. Si une restauration échoue (disque, droits, redémarrage), la
+  réponse le dit explicitement au lieu d'affirmer que l'ancien mot de passe est
+  revenu. La mise à jour Django est faite dans `transaction.atomic()` avec
+  `select_for_update()` ; le délai du lanceur pour cette action est de 300 s
+  (couvre un redémarrage Dozzle). La vérification du dossier d'identifiants ne
+  crée jamais de dossier manquant. Le mot de passe n'est jamais renvoyé par
+  `reset-password`, ni dans le statut, ni dans le journal ; le GUI l'affiche une
+  seule fois via `outils_credentials` (`log_output=False`) avec « Copier le mot
+  de passe » et « Fermer » (champ vidé).
 - **Bouton désactivé avec raison** : si un outil a un compte mais pas de méthode
   applicable, `status` renvoie `can_reset_password=false` et
   `reset_password_reason` ; le bouton reste visible, désactivé, avec la raison
@@ -384,8 +389,10 @@ Une fiche sans section `outils` reste valide (compatibilité).
   `tests/test_gui_entretien.py` (les quatre outils transmettent `--comptes` et
   `log_output=False`), `tests/js/outils_check.js` (bouton actif pour les quatre,
   bouton désactivé + raison, affichage unique, copie, fermeture sans fuite dans
-  le statut) ; captures `docs/captures/2026-12-27-reset-mots-de-passe-outils/`
-  produites par `tools/gui_capture/capture_reset_mots_de_passe_outils.py`.
+  le statut, rollbacks bcrypt/PocketBase en échec signalés, dossier manquant non
+  créé) ; captures `docs/captures/2026-12-27-reset-mots-de-passe-outils/`
+  produites par `tools/gui_capture/capture_reset_mots_de_passe_outils.py`
+  (extraction de l'archive `web` avant sans `extractall`).
 
 ## GlitchTip : erreurs des cinq apps
 

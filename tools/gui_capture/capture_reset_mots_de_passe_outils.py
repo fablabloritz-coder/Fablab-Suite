@@ -93,8 +93,28 @@ def _extraire_web_avant(destination: Path) -> Path:
         check=True,
         capture_output=True,
     ).stdout
+    racine = destination.resolve()
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(destination)
+        for membre in tar.getmembers():
+            relatif = Path(membre.name)
+            cible = (destination / relatif).resolve()
+            if (
+                relatif.is_absolute()
+                or ".." in relatif.parts
+                or not relatif.parts
+                or relatif.parts[0] != "web"
+                or (cible != racine and racine not in cible.parents)
+                or not (membre.isfile() or membre.isdir())
+            ):
+                raise RuntimeError(f"membre d'archive refuse : {membre.name}")
+            if membre.isdir():
+                cible.mkdir(parents=True, exist_ok=True)
+                continue
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            source = tar.extractfile(membre)
+            if source is None:
+                raise RuntimeError(f"fichier d'archive illisible : {membre.name}")
+            cible.write_bytes(source.read())
     web = destination / "web"
     if not (web / "index.html").is_file():
         raise RuntimeError(f"web avant introuvable dans {web}")

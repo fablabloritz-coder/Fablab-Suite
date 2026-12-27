@@ -830,16 +830,18 @@ def _echec(message: str, action: str) -> dict[str, Any]:
 def _script_django(compte: str, mot_de_passe: str) -> str:
     return (
         "from django.contrib.auth import get_user_model\n"
+        "from django.db import transaction\n"
         "U = get_user_model()\n"
         f"compte = {json.dumps(compte)}\n"
         f"mdp = {json.dumps(mot_de_passe)}\n"
-        "u = U.objects.filter(email=compte).first()\n"
-        "if u is None:\n"
-        "    raise SystemExit(3)\n"
-        "u.set_password(mdp)\n"
-        "u.save(update_fields=['password'])\n"
-        "if not u.check_password(mdp):\n"
-        "    raise SystemExit(4)\n"
+        "with transaction.atomic():\n"
+        "    u = U.objects.select_for_update().filter(email=compte).first()\n"
+        "    if u is None:\n"
+        "        raise SystemExit(3)\n"
+        "    u.set_password(mdp)\n"
+        "    u.save(update_fields=['password'])\n"
+        "    if not u.check_password(mdp):\n"
+        "        raise SystemExit(4)\n"
         "print('RESET_OK')\n"
     )
 
@@ -907,8 +909,9 @@ def _ecrire_fichier_600(chemin: str, contenu: str) -> None:
 
 
 def _dossier_inscriptible(dossier: str) -> bool:
+    if not os.path.isdir(dossier):
+        return False
     try:
-        os.makedirs(dossier, mode=0o700, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".verif-")
         os.close(descripteur)
         os.unlink(temporaire)
@@ -953,21 +956,35 @@ def _restaurer_local(
     chemin_comptes: str,
     ancien_registre: str,
     registre_existait: bool,
-) -> None:
+) -> bool:
+    restaure = True
     try:
         if fichier_existait:
             _ecrire_fichier_600(fichier, ancien_fichier)
         elif os.path.exists(fichier):
             os.unlink(fichier)
     except OSError:
-        pass
+        restaure = False
     try:
         if registre_existait:
             _ecrire_fichier_600(chemin_comptes, ancien_registre)
         elif os.path.exists(chemin_comptes):
             os.unlink(chemin_comptes)
     except OSError:
-        pass
+        restaure = False
+    return restaure
+
+
+def _avec_restauration(resultat: dict[str, Any], restaure: bool) -> dict[str, Any]:
+    if restaure:
+        return resultat
+    return {
+        "ok": False,
+        "message": str(resultat.get("message") or "Action impossible.")
+        + " La restauration locale a échoué : le fichier d'identifiants ou le "
+        "registre peut être désynchronisé de l'outil.",
+        "action": "Vérifie les identifiants de l'outil et le registre avant de réessayer.",
+    }
 
 
 def _http_json(
@@ -1173,7 +1190,10 @@ def _appliquer_bcrypt_yaml(
         try:
             _ecrire_fichier_600(users_file, ancien)
         except OSError:
-            pass
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : le conteneur n'a pas répondu et l'ancien mot de passe n'a pas pu être remis dans le fichier.",
+                "Vérifie les identifiants de l'outil et le fichier des comptes avant de réessayer.",
+            )
         return _echec(
             f"Changement du mot de passe de {label} impossible : le conteneur n'a pas répondu.",
             "Vérifie que l'outil tourne puis réessaie.",
@@ -1184,11 +1204,20 @@ def _appliquer_bcrypt_yaml(
     try:
         _ecrire_fichier_600(users_file, ancien)
     except OSError:
-        pass
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué et l'ancien mot de passe n'a pas pu être remis dans le fichier.",
+            "Vérifie les identifiants de l'outil et le fichier des comptes avant de réessayer.",
+        )
     try:
-        _commande_docker(moteur, ["restart", conteneur], timeout=60)
+        retour = _commande_docker(moteur, ["restart", conteneur], timeout=60)
+        redemarre = retour is not None and retour.returncode == 0
     except Exception:
-        pass
+        redemarre = False
+    if not redemarre:
+        return _echec(
+            f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué et l'ancien mot de passe n'a pas pu être réappliqué par redémarrage.",
+            "Vérifie l'état de l'outil puis réessaie.",
+        )
     return _echec(
         f"Changement du mot de passe de {label} impossible : la nouvelle connexion a échoué. L'ancien mot de passe a été remis dans le fichier.",
         "Vérifie l'état de l'outil puis réessaie.",
@@ -1276,10 +1305,14 @@ def _appliquer_pocketbase(
             "Vérifie que l'outil tourne puis réessaie.",
         )
     if not modifier("_superusers", super_id, nouveau_mdp, ancien_mdp):
-        modifier("users", user_id, ancien_mdp, nouveau_mdp)
+        if modifier("users", user_id, ancien_mdp, nouveau_mdp):
+            return _echec(
+                f"Changement du mot de passe de {label} impossible : le compte administrateur n'a pas pu être mis à jour. L'ancien mot de passe a été remis dans l'outil.",
+                "Vérifie que l'outil tourne puis réessaie.",
+            )
         return _echec(
-            f"Changement du mot de passe de {label} impossible : le compte administrateur n'a pas pu être mis à jour.",
-            "Vérifie que l'outil tourne puis réessaie.",
+            f"Changement du mot de passe de {label} impossible : le compte administrateur n'a pas pu être mis à jour et l'ancien mot de passe n'a pas pu être entièrement remis.",
+            "Vérifie les identifiants de l'outil avant de réessayer.",
         )
     code_users, _ = _auth_pocketbase(base, "users", compte, nouveau_mdp)
     code_admin, _ = _auth_pocketbase(base, "_superusers", compte, nouveau_mdp)
@@ -1396,7 +1429,7 @@ def reinitialiser_mot_de_passe(
             url=url,
         )
     except (OSError, ValueError):
-        _restaurer_local(
+        restaure = _restaurer_local(
             fichier,
             ancien_fichier,
             fichier_existait,
@@ -1404,9 +1437,12 @@ def reinitialiser_mot_de_passe(
             ancien_registre,
             registre_existait,
         )
-        return _echec(
-            f"Fichier d'identifiants ou registre inaccessible : impossible d'enregistrer le nouveau mot de passe de {label}.",
-            "Vérifie les droits du dossier sur le serveur puis réessaie.",
+        return _avec_restauration(
+            _echec(
+                f"Fichier d'identifiants ou registre inaccessible : impossible d'enregistrer le nouveau mot de passe de {label}.",
+                "Vérifie les droits du dossier sur le serveur puis réessaie.",
+            ),
+            restaure,
         )
     if kind == "django":
         resultat = _appliquer_django(
@@ -1428,7 +1464,7 @@ def reinitialiser_mot_de_passe(
             url, compte, ancien_mdp, mot_de_passe, label
         )
     if not resultat.get("ok"):
-        _restaurer_local(
+        restaure = _restaurer_local(
             fichier,
             ancien_fichier,
             fichier_existait,
@@ -1436,7 +1472,7 @@ def reinitialiser_mot_de_passe(
             ancien_registre,
             registre_existait,
         )
-        return resultat
+        return _avec_restauration(resultat, restaure)
     restarted = list(resultat.get("restarted") or [])
     message = (
         f"Nouveau mot de passe de {label} enregistré dans {fichier} (droits 600)."
