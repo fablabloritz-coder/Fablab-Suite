@@ -529,8 +529,11 @@ conteneurs n'ont pas été modifiés par cet ajout.
   temporaire 0700 supprimé après le snapshot, un dump `pg_dump` de GlitchTip
   (PostgreSQL), le chemin SQLite de Healthchecks et une copie des volumes
   Beszel `data` et `agent-data` (le socket `beszel_socket` est exclu). Un outil
-  absent est ignoré ; un outil présent dont la sauvegarde échoue annule le
-  snapshot avec un message explicite.
+  absent est ignoré ; un outil présent dont la sauvegarde échoue (dont
+  GlitchTip arrêté) annule le snapshot avec un code 2 et un message explicite.
+  Le staging est supprimé par un piège EXIT/INT/TERM/HUP en plus des retours
+  normaux ; les branches succès, GlitchTip arrêté, échec de copie Beszel et
+  absence d'outils sont couvertes par `tests/test_backup_outils.py`.
 - **Nouveau snapshot réel** : `suite-2026-12-27-030439`, créé à 03:04:43
   (Paris), 61 Mo, 15 sources, statut `ok`, 0 erreur, 7 avertissements,
   36 bases SQLite vérifiées. Sources outils : GlitchTip `postgres`

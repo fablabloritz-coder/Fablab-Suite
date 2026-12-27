@@ -2393,12 +2393,24 @@ healthchecks_backup_ping() {
 OUTILS_BACKUP_STAGING=""
 OUTILS_BACKUP_SOURCES=()
 
+outils_backup_desarmer_pieges() {
+  trap - EXIT INT TERM HUP
+}
+
 nettoyer_outils_backup() {
   if [[ -n "${OUTILS_BACKUP_STAGING:-}" && -d "${OUTILS_BACKUP_STAGING}" ]]; then
     rm -rf "${OUTILS_BACKUP_STAGING}" || true
   fi
   OUTILS_BACKUP_STAGING=""
   OUTILS_BACKUP_SOURCES=()
+  outils_backup_desarmer_pieges
+}
+
+outils_backup_armer_pieges() {
+  trap 'nettoyer_outils_backup' EXIT
+  trap 'nettoyer_outils_backup; exit 130' INT
+  trap 'nettoyer_outils_backup; exit 143' TERM
+  trap 'nettoyer_outils_backup; exit 129' HUP
 }
 
 outils_backup_conteneur_present() {
@@ -2430,7 +2442,8 @@ outils_backup_preparer() {
   if outils_backup_conteneur_present "glitchtip-postgres" && outils_backup_conteneur_actif "glitchtip-postgres"; then
     glitchtip_present=1
   elif outils_backup_conteneur_present "glitchtip-postgres"; then
-    echo "[backup] ATTENTION: conteneur glitchtip-postgres arrete; donnees GlitchTip non incluses."
+    echo "[backup] ERROR: conteneur glitchtip-postgres arrete; donnees GlitchTip non sauvegardees, snapshot annule (demarrer GlitchTip puis relancer)."
+    return 2
   fi
   if outils_backup_conteneur_present "beszel"; then beszel_present=1; fi
   if outils_backup_conteneur_present "beszel-agent"; then agent_present=1; fi
@@ -2439,6 +2452,7 @@ outils_backup_preparer() {
       echo "[backup] ERROR: dossier temporaire de sauvegarde des outils impossible."
       return 2
     fi
+    outils_backup_armer_pieges
     chmod 700 "$OUTILS_BACKUP_STAGING" 2>/dev/null || true
   fi
   if [[ "$glitchtip_present" == 1 ]]; then
