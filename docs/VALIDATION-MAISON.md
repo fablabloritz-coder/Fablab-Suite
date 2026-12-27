@@ -4,6 +4,16 @@ Fiche de contrôle pour Steven, à faire dans l'ordre, depuis le lanceur.
 Aucune commande à taper : tout se fait par un bouton, un écran ou un onglet.
 Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 
+## 0. Retrouver cette fiche
+
+- Sur le Bureau du PC, double-clique sur le raccourci **Validation FabLab Suite**.
+- **Ce qui doit être vu** : une fenêtre Explorateur s'ouvre sur le dossier
+  `docs` du dépôt FabLab Suite (`E:\Fablab-suite\repo\docs`) et le fichier
+  `VALIDATION-MAISON.md` apparaît dans la liste avec les autres documents.
+- **Si ce n'est pas le cas** : ouvre l'Explorateur Windows et va dans
+  `E:\Fablab-suite\repo\docs`. Le raccourci ne modifie rien ; le raccourci
+  **FabLab Suite** du Bureau reste celui du lanceur.
+
 ## 1. Lancer le lanceur et vérifier la version
 
 - Ferme toutes les fenêtres du lanceur déjà ouvertes (fenêtre « FabSuite
