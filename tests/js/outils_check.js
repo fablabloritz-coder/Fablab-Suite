@@ -148,7 +148,7 @@ function outil(id, label, etat, extra) {
 const scenarios = {};
 
 (async () => {
-  // 1. Etat normal : 4 outils presents, aucun outil absent n'est invente.
+  // 1. Etat normal : 5 outils presents, Scrutiny absent n'est pas invente.
   statutReponse = {
     ok: true,
     tools: [
@@ -161,6 +161,7 @@ const scenarios = {};
       outil("dozzle", "Dozzle", "running"),
       outil("beszel", "Beszel", "running"),
       outil("diun", "Diun", "running", { can_open: false }),
+      outil("healthchecks", "Healthchecks", "running", { version: "5.0.3", memory: "244 Mo / 384 Mo" }),
     ],
   };
   await contexte.refreshOutils();
@@ -169,12 +170,15 @@ const scenarios = {};
   const texteNormal = texteDe(liste);
   const ligneGlitchtip = lignes.find((ligne) => ligne.dataset.outil === "glitchtip");
   const libellesGlitchtip = boutons(ligneGlitchtip).map((bouton) => bouton.textContent);
+  const ligneHealthchecks = lignes.find((ligne) => ligne.dataset.outil === "healthchecks");
+  const libellesHealthchecks = boutons(ligneHealthchecks).map((bouton) => bouton.textContent);
   scenarios.normal = {
     badge: getElement("outilsBadge").textContent,
     nombre: lignes.length,
     ids: lignes.map((ligne) => ligne.dataset.outil),
     contientHealthchecks: /healthchecks/i.test(texteNormal),
     contientScrutiny: /scrutiny/i.test(texteNormal),
+    libellesHealthchecks,
     pastille: parcourir(ligneGlitchtip, []).find((e) => e.className.includes("outils-dot")).textContent,
     libellesGlitchtip,
     versionVisible: texteNormal.includes("6.2.6") && texteNormal.includes("84 Mo / 256 Mo"),

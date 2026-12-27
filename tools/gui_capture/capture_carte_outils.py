@@ -153,9 +153,11 @@ def main() -> int:
         normal = resultats["normal"]
         if "GlitchTip" not in normal["texte"] or "Dozzle" not in normal["texte"]:
             erreurs.append("noms d'outils absents de la capture normale")
-        if "Healthchecks" in normal["texte"] or "Scrutiny" in normal["texte"]:
+        if "Healthchecks" not in normal["texte"]:
+            erreurs.append("Healthchecks absent de la capture normale")
+        if "Scrutiny" in normal["texte"]:
             erreurs.append("un outil absent de la fiche apparait dans la carte")
-        for identifiant in ("glitchtip", "dozzle", "beszel", "diun"):
+        for identifiant in ("glitchtip", "dozzle", "beszel", "diun", "healthchecks"):
             if identifiant not in normal["lignes"]:
                 erreurs.append(f"outil {identifiant} absent de la carte")
             elif normal["lignes"][identifiant]["pastille"] != "\U0001F7E2":

@@ -2104,6 +2104,10 @@ class HelperWiringTest(unittest.TestCase):
         self.assertIn("FABSUITE_UPDATE_ALLOW_UNVERIFIED_BACKUP", script)
         self.assertIn('"$backup_module" snapshot', script)
         self.assertIn("run_suite_backup\n", script)
+        self.assertIn("healthchecks_backup_ping()", script)
+        self.assertIn("FABSUITE_HEALTHCHECKS_BACKUP_URL", script)
+        self.assertIn('healthchecks_backup_ping "/fail"', script)
+        self.assertIn('exit "$backup_exit_code"', script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")
         for nom in (
@@ -2162,6 +2166,48 @@ class HelperWiringTest(unittest.TestCase):
 
 class CleanupSafeHardeningTest(unittest.TestCase):
     """Le cleanup ne supprime que les conteneurs nommes, apres un snapshot verifie."""
+
+    def test_ping_healthchecks_optionnel_ne_change_pas_le_code(self):
+        if not shutil.which("bash"):
+            self.skipTest("bash indisponible")
+
+        script = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+        debut = script.index("healthchecks_backup_ping() {")
+        fin = script.index("\nrun_suite_backup() {", debut)
+        fonction = script[debut:fin]
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Path(tmp) / "pings.log"
+            commande = f'''
+set -e
+curl() {{ echo "$*" >> {shlex.quote(str(journal))}; return "${{FAKE_CURL_CODE:-0}}"; }}
+{fonction}
+unset FABSUITE_HEALTHCHECKS_BACKUP_URL
+healthchecks_backup_ping ""
+FABSUITE_HEALTHCHECKS_BACKUP_URL="http://exemple.invalid/ping/abc"
+healthchecks_backup_ping ""
+FAKE_CURL_CODE=22
+healthchecks_backup_ping "/fail"
+echo OK
+'''
+            resultat = subprocess.run(
+                [BASH, "-c", commande],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+            lignes = (
+                journal.read_text(encoding="utf-8").splitlines()
+                if journal.exists()
+                else []
+            )
+
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertIn("OK", resultat.stdout)
+        self.assertEqual(len(lignes), 2, lignes)
+        self.assertIn("http://exemple.invalid/ping/abc", lignes[0])
+        self.assertNotIn("/fail", lignes[0])
+        self.assertIn("http://exemple.invalid/ping/abc/fail", lignes[1])
 
     @staticmethod
     def _fonction():
