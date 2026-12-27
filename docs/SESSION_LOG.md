@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Retour 13:31 : ancien raccourci épinglé de la barre des tâches réparé (interface v2.70)
+
+**Fait**
+- Diagnostic sur le PC Windows : à 13:29, l'ancien raccourci épinglé de la barre des tâches (`%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\FabLab Suite.lnk`, daté du 20/12) lançait encore `beta/run_fabsuite_ssh.ps1 -Branch beta` ; l'ancien script a recréé `FabSuite\ssh-gui` (cache v2.68 bêta, schéma 66) et `FabSuite\workspace`. Le raccourci du Bureau était déjà correct. Aucun temporaire, aucune tâche planifiée ni secours hors ligne en cause.
+- `fabsuite_modes.py` : constantes `RACCOURCI_BARRE_TACHES_DOSSIER` et `RACCOURCI_MENU_DEMARRER_DOSSIER`.
+- `fabsuite_ssh_gui.py` : `desktop_shortcut_status` contrôle aussi les raccourcis épinglés existants (barre des tâches, menu Démarrer) et signale un ancien canal ou un vieux script ; `create_desktop_shortcut` réécrit le raccourci du Bureau ET les raccourcis épinglés existants avec le script du canal installé. Message et libellé adaptés (« Le raccourci épinglé (barre des tâches) ne suit pas le canal installé… »).
+- Tests `test_launcher_canal` : détection d'un raccourci épinglé bêta ancien, mise à jour du raccourci épinglé avec le Bureau, `test_ssh_key_install` isolé des raccourcis épinglés réels.
+- PC : ancien raccourci épinglé sauvegardé dans `artifacts\sauvegarde-pc-lanceur-20261227\raccourcis\`, puis raccourcis Bureau et barre des tâches réécrits vers `main` stable ; `ssh-gui` et `workspace` supprimés à nouveau.
+- Documentation : `docs/captures/2026-12-27-lanceur-sans-cache/README.md`, `docs/VALIDATION-MAISON.md`, `docs/AUDIT-VALEURS-EN-DUR-GUI.md`.
+
+**Vérifié**
+- `python -m ruff check` OK ; `test_launcher_canal` 24 OK ; tests raccourci de `test_ssh_key_install` OK (5 échecs préexistants bash/chmod Windows).
+- PC Windows : lancement réel du raccourci épinglé de la barre des tâches réécrit → fenêtre « FabSuite Installer » avec « interface v2.70 · stable » et « Interface 2.70 utilisée · stable (téléchargée à chaque lancement). » ; aucun avertissement de raccourci. Lancement réel du raccourci du Bureau → même résultat. Après fermeture : aucun processus Python/PowerShell du lanceur, aucun `FabSuite\ssh-gui` ni `FabSuite\workspace`, aucun temporaire `FabSuite-lancement-*` ; `secours-hors-ligne` en schéma 70, version 2.70. Captures : `diagnostic-1331-fenetre-268.png`, `apres-correction-raccourci-barre-taches.png`, `apres-correction-raccourci-bureau.png`.
+
+**Non vérifié**
+- Clic physique de Steven sur l'icône de la barre des tâches (lancement effectué par `Start-Process` sur le vrai `.lnk`) ; coupure réseau totale non simulée ; session Keycloak réelle non rejouée. Aucun conteneur `servlefchr` redémarré.
+
+**Prochaine action**
+- Steven : fermer toutes les fenêtres du lanceur puis rouvrir par le raccourci du Bureau ou l'icône de la barre des tâches ; vérifier l'en-tête « interface v2.70 · stable ».
+
 ## 2026-12-27 — Lanceur sans cache local : interface retéléchargée à chaque lancement (interface v2.70)
 
 **Fait**

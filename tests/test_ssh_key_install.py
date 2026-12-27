@@ -177,6 +177,7 @@ class RaccourciTest(unittest.TestCase):
     def _backend(self, chemin, dossier_icone=None):
         backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
         backend._raccourci_path = lambda: chemin
+        backend._raccourcis_epingles_paths = lambda: []
         if dossier_icone is not None:
             backend._dossier_icone_local = lambda: Path(dossier_icone)
         return backend
