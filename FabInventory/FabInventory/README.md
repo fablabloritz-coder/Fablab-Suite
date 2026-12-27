@@ -325,6 +325,15 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.27.0 — 2026-12-27
+
+#### Favicon public et ouverture SSO directe
+
+- Routes publiques /favicon.ico, /apple-touch-icon.png et /apple-touch-icon-precomposed.png servant l'icône d'identité icon-inventory.png ; la page de connexion déclare son lien favicon.
+- Une page anonyme part directement vers Keycloak (/oidc/login?next=...) quand le SSO est actif : le bouton Ouvrir de FabHome ne passe plus par la page de connexion intermédiaire. Le mode secours local et les API (401) restent inchangés.
+
+---
+
 ### v2.26.0 — 2026-12-27
 
 #### Erreurs des applications envoyées à GlitchTip

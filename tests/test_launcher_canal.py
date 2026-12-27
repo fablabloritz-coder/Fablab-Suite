@@ -498,5 +498,39 @@ class CacheEtReparationTest(unittest.TestCase):
         self.assertIn("attendu : 2026-12-20-keycloak-v44", etat["helper"]["message"])
 
 
+class CanalRaccourciServeurTest(unittest.TestCase):
+    def _lire(self, sortie):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        backend.state = {"run_mode": "ssh"}
+        backend._require_connection = lambda: None
+        backend._exec_remote_capture = lambda commande, **kwargs: (0, sortie)
+        backend.beta_status()
+        return backend
+
+    def test_stable_actif_avec_beta_installee_demande_un_raccourci_stable(self):
+        backend = self._lire(
+            "stable_installed=1\nbeta_installed=1\nactive_channel=stable\n"
+        )
+        self.assertEqual(backend._raccourci_canal_serveur, "stable")
+        self.assertEqual(backend._canal_raccourci(), "stable")
+
+    def test_beta_active_demande_un_raccourci_beta(self):
+        backend = self._lire(
+            "stable_installed=1\nbeta_installed=1\nactive_channel=beta\n"
+        )
+        self.assertEqual(backend._raccourci_canal_serveur, "beta")
+        self.assertEqual(backend._canal_raccourci(), "beta")
+
+    def test_sans_canal_actif_la_beta_seule_installee_donne_beta(self):
+        backend = self._lire("beta_installed=1\nactive_channel=\n")
+        self.assertEqual(backend._raccourci_canal_serveur, "beta")
+
+    def test_sans_canal_actif_le_stable_installe_prime(self):
+        backend = self._lire(
+            "stable_installed=1\nbeta_installed=1\nactive_channel=\n"
+        )
+        self.assertEqual(backend._raccourci_canal_serveur, "stable")
+
+
 if __name__ == "__main__":
     unittest.main()

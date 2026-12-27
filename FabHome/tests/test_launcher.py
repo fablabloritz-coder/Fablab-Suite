@@ -1166,15 +1166,19 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     # ── Cartes photo des outils ───────────────────────────
 
-    def _register_tool(self, app_id, version='1.2.3', color='#6c757d'):
+    def _register_tool(self, app_id, version='1.2.3', color='#6c757d',
+                       icon=None):
         for app in self.models.get_suite_apps():
             if (app.get('app_id') or '') == app_id:
                 self.models.delete_suite_app(app['id'])
-        self.models.create_suite_app(f'https://{app_id}.tools.test', {
+        manifest = {
             'app': app_id, 'name': app_id.title(), 'version': version,
             'suite_version': '1.0.0', 'description': 'Outil',
             'color': color,
-        })
+        }
+        if icon:
+            manifest['icon'] = icon
+        self.models.create_suite_app(f'https://{app_id}.tools.test', manifest)
         self.addCleanup(self._delete_tool, app_id)
         return self.models.get_suite_app_by_app_id(app_id)
 
@@ -1202,6 +1206,14 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertNotIn('data-tool-app="annuaire"', anonyme)
         self.assertNotIn('aria-label="Ouvrir Annuaire"', anonyme)
 
+    def test_icone_de_la_carte_suit_le_manifeste_enregistre(self):
+        self._register_tool('fabinventory', version='2.26.0',
+                            icon='bi-pc-display')
+        body = self._home()
+        card = body.split('data-tool-app="fabinventory"', 1)[1].split('</li>', 1)[0]
+        self.assertIn('bi bi-pc-display', card)
+        self.assertNotIn('bi-database', card)
+
     def test_les_quatre_outils_sont_des_cartes_photo(self):
         body = self._home()
         self.assertEqual(body.count('launchpad-app-item'), 4)
@@ -1217,6 +1229,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertIn('launchpad-app-open-label', body)
         self.assertIn('data-tool-uptodate', body)
         self.assertIn('data-tool-online="0"', body)
+        self.assertIn('bi-pc-display', body)
+        self.assertNotIn('bi-database', body)
         tools = body.split('launchpad-apps', 1)[1].split('MES RACCOURCIS', 1)[0]
         self.assertNotIn('lz-tool-icon', tools)
 

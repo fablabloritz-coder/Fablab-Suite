@@ -513,6 +513,7 @@ class AdminRoleTests(unittest.TestCase):
             "oidc_sso.login",
             "oidc_sso.callback",
             "fabsuite_manifest",
+            "favicon_ico",
         }
         for rule in app.url_map.iter_rules():
             if "GET" not in rule.methods:

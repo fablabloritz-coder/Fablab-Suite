@@ -39,7 +39,7 @@ from pdf_export import (
 from annuaire_noms import noms_courants_par_email
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.26.0"
+APP_VERSION = "2.27.0"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -1804,6 +1804,7 @@ _ADMIN_ONLY_EXEMPT_ENDPOINTS = {
     "oidc_sso.login",
     "oidc_sso.callback",
     "fabsuite_manifest",
+    "favicon_ico",
 }
 
 
@@ -1830,6 +1831,27 @@ def _revoke_stale_admin_session():
     return None
 
 
+def _redirection_sso_automatique():
+    """Envoie une page anonyme directement vers Keycloak quand le SSO est actif.
+
+    La session Keycloak partagee (.mawheart.fr) evite une etape : FabHome
+    « Ouvrir » arrive directement dans l'application. En mode secours/local,
+    la page de connexion locale reste la seule destination ; un echec SSO
+    revient sur /admin/login, qui est exempt, donc jamais de boucle.
+    """
+    if request.method not in ("GET", "HEAD"):
+        return None
+    if request.path == "/admin/logout" or request.args.get("secours") == "1":
+        return None
+    try:
+        if sso_mode.etat_actuel() != sso_mode.STATE_SSO:
+            return None
+        next_url = _safe_internal_next(request.full_path.rstrip("?")) or "/"
+        return redirect(url_for("oidc_sso.login", next=next_url))
+    except Exception:
+        return None
+
+
 @app.before_request
 def _require_admin_for_all():
     """Ferme chaque page et chaque API sans session administrateur."""
@@ -1842,6 +1864,9 @@ def _require_admin_for_all():
             return redirect(url_for("admin_login", next=url_for("admin_password")))
         if request.path == "/admin/unlock":
             return redirect(url_for("admin_login", next=url_for("admin_settings")))
+        redirection_sso = _redirection_sso_automatique()
+        if redirection_sso is not None:
+            return redirection_sso
         return redirect(url_for("admin_login"))
     if _current_role() != ROLE_ADMIN:
         if request.path.startswith("/api/"):
@@ -3731,6 +3756,19 @@ def admin_audit_export():
             "adresse_ip",
         ],
         "FabInventory-Journal-Audit.csv",
+    )
+
+
+@app.route("/favicon.ico")
+@app.route("/apple-touch-icon.png")
+@app.route("/apple-touch-icon-precomposed.png")
+def favicon_ico():
+    """Icone d'identite FabInventory, publique pour les navigateurs et FabHome."""
+    return send_from_directory(
+        app.static_folder,
+        "img/icon-inventory.png",
+        mimetype="image/png",
+        max_age=300,
     )
 
 

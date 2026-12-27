@@ -399,6 +399,15 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.1 — 2026-12-27
+
+#### Icône FabInventory et test d'URL des applications
+
+- Carte Outils : l'icône de FabInventory vient du manifeste enregistré (repli bi-pc-display) au lieu de l'ancienne icône cylindre ; le favicon de l'application est chargé depuis FabInventory dès qu'il est disponible.
+- Le test d'URL des applications accepte un 401 comme preuve que l'application répond (FabInventory est admin-only) ; une erreur 5xx reste une erreur.
+
+---
+
 ### v1.57.0 — 2026-12-27
 
 #### Erreurs des applications envoyées à GlitchTip

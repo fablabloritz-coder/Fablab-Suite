@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
+from urllib.error import HTTPError
 from urllib.request import Request
 
 from flask import Blueprint, Response, jsonify, request
@@ -404,10 +405,17 @@ def _check_health_endpoint(base_url, endpoint):
     parsed = outbound.normalize_http_url(base_url)
     url = parsed.geturl().rstrip('/') + endpoint
     req = Request(url, headers={'Accept': 'application/json'})
-    with outbound.open_checked(
-            req, timeout=4, allow_private=True,
-            allow_loopback=True) as resp:
-        data = outbound.read_limited(resp, 64 * 1024)
+    try:
+        with outbound.open_checked(
+                req, timeout=4, allow_private=True,
+                allow_loopback=True) as resp:
+            data = outbound.read_limited(resp, 64 * 1024)
+    except HTTPError as exc:
+        # FabInventory est admin-only : son API de sante repond 401, ce qui
+        # prouve que l'application repond. Une 5xx reste une vraie panne.
+        if exc.code == 401:
+            return True, {'status': 'protected'}
+        raise
     payload = json.loads(data.decode('utf-8'))
     status = str(payload.get('status', '')).lower()
     ok = status in ('ok', 'healthy', 'up')

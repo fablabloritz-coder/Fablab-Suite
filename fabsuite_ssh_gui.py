@@ -5343,8 +5343,10 @@ exit 0
     def _canal_raccourci(self):
         """Canal que le raccourci du Bureau doit lancer.
 
-        La bêta quand elle est installée sur le serveur (dernier `beta_status`),
-        le stable sinon. Sans serveur, le canal du lanceur ou stable.
+        Le canal actif sur le serveur (dernier `beta_status`) : stable quand
+        le stable est actif, même si une bêta reste installée à côté ; bêta
+        seulement quand elle est active ou la seule installée. Sans serveur,
+        le canal du lanceur ou stable.
         """
         serveur = getattr(self, "_raccourci_canal_serveur", "")
         if serveur in ("beta", "stable"):
@@ -7488,11 +7490,20 @@ exit 0
                 valeurs[cle.strip()] = valeur.strip()
         if code != 0 and not valeurs.get("beta_dir"):
             return {"error": (sortie or f"lecture impossible (code {code})").strip()[:300]}
-        # Le raccourci du Bureau suit le canal installe : beta si elle est
-        # installee sur le serveur, stable sinon.
-        self._raccourci_canal_serveur = (
-            "beta" if valeurs.get("beta_installed") == "1" else "stable"
-        )
+        # Le raccourci du Bureau suit le canal actif/installe : stable quand
+        # le stable est actif (meme si une beta reste installee a cote), beta
+        # seulement quand la beta est active ou seule installee.
+        actif = valeurs.get("active_channel", "").strip().lower()
+        stable_installe = valeurs.get("stable_installed") == "1"
+        beta_installee = valeurs.get("beta_installed") == "1"
+        if actif in ("stable", "beta"):
+            self._raccourci_canal_serveur = actif
+        elif stable_installe:
+            self._raccourci_canal_serveur = "stable"
+        elif beta_installee:
+            self._raccourci_canal_serveur = "beta"
+        else:
+            self._raccourci_canal_serveur = "stable"
         stable_apps = {
             app: valeurs.get(f"stable_app_{app}", "") for app in modes.APP_IDS
         }
@@ -13413,7 +13424,12 @@ exit 0
         return conflits
 
     def _repair_app_health(self, env, conteneurs, fiche=None):
-        """Reponse HTTP locale de chaque application qui tourne."""
+        """Reponse HTTP locale de chaque application qui tourne.
+
+        Un 2xx, une redirection (3xx) ou un 401 prouve que l'application
+        repond : FabInventory est admin-only et son API de sante renvoie 401
+        sans session, sans que l'application soit en panne.
+        """
         ports = self._repair_app_ports(env, fiche)
         paires = []
         for app_id in REPAIR_APP_IDS:
@@ -13438,7 +13454,9 @@ exit 0
             script = (
                 f"for entree in {liste}; do "
                 'id="${entree%%|*}"; url="${entree#*|}"; ok=0; '
-                'curl -fsS --max-time 4 "$url" >/dev/null 2>&1 && ok=1; '
+                'code=$(curl -sS -o /dev/null -w \'%{http_code}\' '
+                '--max-time 4 "$url" 2>/dev/null || true); '
+                'case "$code" in 2??|3??|401) ok=1;; esac; '
                 'echo "APP|$id|$ok"; '
                 "done"
             )
@@ -13447,20 +13465,23 @@ exit 0
                 f"for entree in {liste}; do "
                 'id="${entree%%:*}"; reste="${entree#*:}"; '
                 'port="${reste%%:*}"; chemin="${reste#*:}"; ok=0; '
-                'if [ -n "$chemin" ]; then '
-                'curl -fsS --max-time 4 "http://'
+                'url="http://'
                 + modes.LOOPBACK
-                + ':$port$chemin" >/dev/null 2>&1 && ok=1; '
-                'else if curl -fsS --max-time 4 "http://'
-                + modes.LOOPBACK
-                + ":$port"
+                + ':$port${chemin:-'
                 + modes.CHEMIN_SANTE_SUITE
-                + '" >/dev/null 2>&1 || curl -fsS --max-time 4 '
-                + '"http://'
+                + '}"; '
+                'code=$(curl -sS -o /dev/null -w \'%{http_code}\' '
+                '--max-time 4 "$url" 2>/dev/null || true); '
+                'case "$code" in 2??|3??|401) ok=1;; esac; '
+                'if [ "$ok" = 0 ] && [ -z "$chemin" ]; then '
+                'url="http://'
                 + modes.LOOPBACK
-                + ":$port"
+                + ':$port'
                 + modes.CHEMIN_SANTE_APP
-                + '" >/dev/null 2>&1; then ok=1; fi; fi; '
+                + '"; '
+                'code=$(curl -sS -o /dev/null -w \'%{http_code}\' '
+                '--max-time 4 "$url" 2>/dev/null || true); '
+                'case "$code" in 2??|3??|401) ok=1;; esac; fi; '
                 'echo "APP|$id|$ok"; '
                 "done"
             )

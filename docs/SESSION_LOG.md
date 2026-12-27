@@ -4,6 +4,29 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-27 — Lanceur stable : canal actif, sonde FabInventory, icône et SSO FabInventory (interface v2.69)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : le raccourci et le cache attendus suivent le canal actif/installé (`active_channel`) et non plus `beta_installed`. Sur un serveur stable avec une bêta arrêtée, le lanceur exige donc stable et propose « Réparer le raccourci » / « Réparer le cache ».
+- Sonde santé : `_repair_app_health` et `fabsuite_demarrage._sonde_http` acceptent 2xx, 3xx et 401 comme preuve que l'application répond (FabInventory admin-only renvoie 401 sur `/api/fabsuite/health` et 200 sur `/admin/login`). Fini la fausse alerte « FabInventory ne répond plus ».
+- Interface v2.69 · 27/12/2026 et cache lanceur schéma 69 (`fabsuite_modes.py`, `run_fabsuite_ssh.ps1`, `web/index.html`) ; tests en dur et `docs/AUDIT-VALEURS-EN-DUR.md` mis à jour.
+- FabInventory : routes publiques `/favicon.ico` et `/apple-touch-icon.png` (icône `icon-inventory.png`), liens `<link rel="icon">` sur la page de connexion, redirection automatique des pages anonymes vers `/oidc/login` quand le SSO est actif (mode secours/local inchangé). Tests accès/SSO mis à jour.
+- FabHome : la carte Outils utilise l'icône `icon` du manifeste enregistré (repli `bi-pc-display` pour FabInventory au lieu de `bi-database`), le favicon de la carte vient de FabInventory, et le test d'URL `/api/suite/test-url` accepte un 401 comme preuve que l'application répond.
+- Décalage v2.25.1 de la carte FabHome : la base et le HTML live servaient déjà 2.26.0 ; c'était un rendu/onglet antérieur à la mise à jour, pas un cache serveur.
+- Publication : FabHome 1.57.1 et FabInventory 2.27.0 (`APP_VERSION`, `static/release-notes.json`, changelog README) pour satisfaire le contrôle CI des notes en attente.
+- Captures avant/après : `docs/captures/2026-12-27-interface-stable/` ; `docs/VALIDATION-MAISON.md` indique l'en-tête attendu « interface v2.69 · stable » et les boutons de réparation.
+
+**Vérifié**
+- Tests ciblés racine : `test_launcher_canal` 26 OK, `test_launcher_cache_modules` 12 OK, `test_fiche` 18 OK, `test_simple_repairs` 117 OK, `test_audit_valeurs_en_dur` 14 OK, `test_gui_simple_mode` 20 OK, `test_refonte_gui_sso` 18 OK ; FabHome `test_launcher` 90 OK, `test_launchpad` 63 OK, `test_outbound_safety` OK ; FabInventory `test_admin_roles`, `test_sso_mode`, `test_csrf_protection`, `test_read_privacy`, `test_oidc_sso`, `test_access_policy`, `test_security_xss`, `test_phase4_dashboard` OK ; `python -m ruff check` OK sur les fichiers modifiés ; `release_notes_gen.py --check` et `changelog_gen.py --check` OK pour FabHome et FabInventory.
+- Sonde rejouée sur `servlefchr` : 200 sur `/admin/login`, 302 sur `/`, 401 sur `/api/fabsuite/health` ; scripts de sonde fiche et secours → 5 apps `APP|...|1`.
+- Captures synthétiques avant (v2.68 · bêta) / après (v2.69 · stable) relues.
+
+**Non vérifié**
+- Déploiement serveur, session Keycloak réelle et clic « Ouvrir » depuis FabHome (à faire après fusion) ; tests Windows lançant bash/git (validés en CI Linux).
+
+**Prochaine action**
+- Fusionner la PR, reconstruire/récréer `fabhome` et `fabinventory` sur `servlefchr`, réparer le raccourci Bureau et le cache Windows, puis rouvrir le lanceur.
+
 ## 2026-12-24 — Bascule stable lycée : sonde FabInventory, export realm Keycloak, runbook et empreintes
 
 **Fait**

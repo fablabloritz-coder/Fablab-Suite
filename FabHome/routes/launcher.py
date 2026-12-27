@@ -135,7 +135,7 @@ TOOLS = (
         'app_id': 'fabinventory',
         'name': 'FabInventory',
         'description': "Gestionnaire d'inventaire de masters informatique",
-        'icon': 'bi-database',
+        'icon': 'bi-pc-display',
         'fallback_url': 'http://localhost:5590',
     },
 )
@@ -394,6 +394,13 @@ def _tools(settings, apps):
             _setting('PRETGO_URL') if tool['app_id'] == 'pretgo' else ''
         ) or tool['fallback_url']
         style = _tool_background(settings, tool['app_id'], app)
+        registered_icon = (app.get('icon') or '').strip()
+        icon = (
+            registered_icon
+            if registered_icon != 'bi-app'
+            and _SHORTCUT_ICON_RE.match(registered_icon)
+            else tool['icon']
+        )
         version = (app.get('version') or '').strip()
         status_label, status_tone = _tool_status(app)
         settings_url = ''
@@ -406,7 +413,7 @@ def _tools(settings, apps):
             'registered_id': app.get('id'),
             'name': tool['name'],
             'description': tool['description'],
-            'icon': tool['icon'],
+            'icon': icon,
             'url': url,
             'version': f'v{version}' if version else '—',
             'online': (app.get('status') or '') == 'running',

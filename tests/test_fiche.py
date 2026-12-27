@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -480,6 +481,37 @@ class FicheSourceUniqueTest(unittest.TestCase):
             self.assertEqual(rapport["state"], "ok")
             self.assertNotIn("bêta", rapport["summary"])
             self.assertNotIn("beta", rapport["summary"])
+
+
+class SondeHttpTest(unittest.TestCase):
+    def test_un_401_prouve_que_l_application_repond(self):
+        erreur = urllib.error.HTTPError(
+            "http://127.0.0.1:5590/api/fabsuite/health",
+            401,
+            "Unauthorized",
+            {},
+            None,
+        )
+        with mock.patch.object(
+            demarrage.urllib.request, "urlopen", side_effect=erreur
+        ):
+            ok, message = demarrage._sonde_http(
+                "http://127.0.0.1:5590/api/fabsuite/health", 4
+            )
+        self.assertTrue(ok, message)
+
+    def test_un_500_reste_une_erreur(self):
+        erreur = urllib.error.HTTPError(
+            "http://127.0.0.1:5590/admin/login", 500, "Erreur", {}, None
+        )
+        with mock.patch.object(
+            demarrage.urllib.request, "urlopen", side_effect=erreur
+        ):
+            ok, message = demarrage._sonde_http(
+                "http://127.0.0.1:5590/admin/login", 4
+            )
+        self.assertFalse(ok)
+        self.assertIn("500", message)
 
 
 if __name__ == "__main__":

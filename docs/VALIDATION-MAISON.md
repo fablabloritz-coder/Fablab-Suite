@@ -12,7 +12,11 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
   dans la barre latérale et l'onglet « Installation ».
 - **Ce qui doit être vu** : le lanceur s'ouvre, le canal actif est « stable »,
   la version du serveur est lue, et elle correspond à la version publiée (ou la
-  mise à jour est proposée clairement). La carte « Santé » est verte.
+  mise à jour est proposée clairement). En haut du lanceur, la ligne indique
+  « interface v2.69 · stable » (jamais « bêta (cache du lanceur) »). La carte
+  « Santé » est verte.
+- **Si l'en-tête indique bêta** : clique sur « Réparer le raccourci » puis sur
+  « Réparer le cache », ferme le lanceur et rouvre-le par le raccourci du Bureau.
 - **Si ce n'est pas le cas** : clique sur « Rafraîchir ». Si une version plus
   récente est publiée, clique sur « Mettre à jour la suite » et attends la fin.
   Si le lanceur ne s'ouvre pas, ferme-le et relance-le.

@@ -478,6 +478,8 @@ class MemeInstallationPortTest(unittest.TestCase):
 
         self.assertTrue(resultat and all(app["ok"] for app in resultat), resultat)
         self.assertIn("fabinventory:5590:/admin/login", commandes[0])
+        # Un 401 ou une redirection (302) prouve aussi que l'app repond.
+        self.assertIn("2??|3??|401", commandes[0])
 
     def test_meme_dossier_est_reconnu_comme_la_meme_installation(self):
         occupant = self._occupant(
