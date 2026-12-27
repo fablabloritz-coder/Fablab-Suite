@@ -121,6 +121,16 @@ def _adresse_fabhome(env):
                 return f"{morceaux.scheme}://{morceaux.netloc}"
         except Exception:
             pass
+    domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+    if domaine:
+        try:
+            from .adresses import url_app
+        except Exception:
+            url_app = None
+        if url_app is not None:
+            url = url_app("fabhome", domaine)
+            if url:
+                return str(url).rstrip("/")
     ip_locale = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
     port = str(env.get("FABHOME_PORT") or "").strip()
     if ip_locale and port:

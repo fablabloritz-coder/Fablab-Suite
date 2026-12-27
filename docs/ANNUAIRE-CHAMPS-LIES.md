@@ -181,9 +181,11 @@ depuis cet écran.
    - `reinitialiser_cache()` : vide le cache d'échec réseau (5 s).
 
 3. Adresse de FabHome : `FABHOME_URL`, sinon `FABHOME_OIDC_REDIRECT_URL`,
-   sinon `FABSUITE_LOCAL_IP` + `FABHOME_PORT`, sinon `FABHOME_PORT` avec
-   `host.docker.internal` (Docker) ou `127.0.0.1`, sinon
-   `fabsuite_core.adresses.url_app("fabhome")`. Sans adresse ou sans
+   sinon l'adresse publique déduite de `FABSUITE_DOMAINE`
+   (`fabsuite_core.adresses.url_app("fabhome")`), sinon `FABSUITE_LOCAL_IP`
+   + `FABHOME_PORT`, sinon `FABHOME_PORT` avec `host.docker.internal`
+   (Docker) ou `127.0.0.1`. La redirection OIDC propre à l'application
+   (`FABSUITE_OIDC_REDIRECT_URL`) n'est jamais utilisée. Sans adresse ou sans
    `PRETGO_API_TOKEN`, aucun appel réseau : les valeurs par défaut
    s'appliquent immédiatement.
 4. Si FabHome ne répond pas, renvoie une erreur ou une réponse illisible, le
