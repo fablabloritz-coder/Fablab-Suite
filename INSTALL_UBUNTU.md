@@ -88,7 +88,7 @@ l'environnement de l'autre.
 | | Stable | Bêta |
 |---|---|---|
 | Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
-| Environnement | `$HOME/fablab-suite/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
+| Environnement | `$HOME/fabsuite-installer/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
 | Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier bêta) ou bouton GUI |
 | Mise à jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install`, ou bouton GUI |
 | Conteneurs | `fabhome`, `fabtrack`, … | `fabhome-beta`, `fabtrack-beta`, … |

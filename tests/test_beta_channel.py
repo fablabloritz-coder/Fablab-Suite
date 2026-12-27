@@ -699,6 +699,16 @@ class DecouverteStableTest(unittest.TestCase):
         self.assertEqual(faits["beta_stable_dir"], str(code))
         self.assertEqual(faits["beta_stable_env"], str(env))
 
+    def test_env_installer_prioritaire_sur_la_copie_du_depot(self):
+        code = self.home / "fablab-suite"
+        self._code(code)
+        self._env(code / "fabsuite-ubuntu.env", code, port=6000)
+        env = self.home / "fabsuite-installer" / "fabsuite-ubuntu.env"
+        self._env(env, code, port=5555)
+        faits = self._preflight()
+        self.assertEqual(faits["beta_stable_env"], str(env))
+        self.assertEqual(faits["beta_stable"], "ok")
+
     def test_aucun_env_refuse(self):
         code = self.home / "fablab-suite"
         self._code(code)
@@ -706,7 +716,10 @@ class DecouverteStableTest(unittest.TestCase):
         self.assertEqual(faits["beta_stable"], "absent")
         refus = beta.refus(faits)
         self.assertIsNotNone(refus)
-        self.assertIn(str(code / "fabsuite-ubuntu.env"), refus[1])
+        self.assertIn(
+            str(self.home / "fabsuite-installer" / "fabsuite-ubuntu.env"),
+            refus[1],
+        )
 
     def test_variable_env_prioritaire(self):
         code = self.home / "fablab-suite"

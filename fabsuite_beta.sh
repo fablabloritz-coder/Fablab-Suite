@@ -124,7 +124,8 @@ resolve_path() {
 
 # Le fichier de reglages du stable peut vivre hors du dossier de code : chez
 # Steven le code est dans ~/fablab-suite et les reglages dans
-# ~/fabsuite-installer. On retient le premier candidat qui existe.
+# ~/fabsuite-installer. On retient le premier candidat qui existe, en
+# preferant le fichier de l'installateur a une ancienne copie du depot.
 charger_stable() {
   local valeur candidat trouve=""
   local candidats=()
@@ -132,8 +133,8 @@ charger_stable() {
   [[ -n "${FABSUITE_STABLE_DIR:-}" ]] && \
     candidats+=("${FABSUITE_STABLE_DIR%/}/fabsuite-ubuntu.env")
   candidats+=(
-    "$HOME_DIR/fablab-suite/fabsuite-ubuntu.env"
     "$HOME_DIR/fabsuite-installer/fabsuite-ubuntu.env"
+    "$HOME_DIR/fablab-suite/fabsuite-ubuntu.env"
     "$HOME_DIR/fabsuite-ubuntu.env"
   )
   for candidat in "${candidats[@]}"; do
@@ -164,7 +165,7 @@ charger_stable() {
     fi
   fi
   if [[ -z "$trouve" ]]; then
-    STABLE_ENV="$STABLE_DIR/fabsuite-ubuntu.env"
+    STABLE_ENV="$HOME_DIR/fabsuite-installer/fabsuite-ubuntu.env"
   fi
 }
 

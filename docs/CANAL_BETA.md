@@ -38,7 +38,7 @@ du menu lateral.
 | | Stable | Beta |
 |---|---|---|
 | Dossier | `$HOME/fablab-suite` | `$HOME/fablab-suite-beta` |
-| Environnement | `$HOME/fablab-suite/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
+| Environnement | `$HOME/fabsuite-installer/fabsuite-ubuntu.env` | `$HOME/fablab-suite-beta/.env` |
 | Installation | `./fabsuite-ubuntu.sh install` (dossier stable) | `./fabsuite_beta.sh install` (dossier beta) |
 | Mise a jour | `./fabsuite-ubuntu.sh update` (dossier stable) | `./fabsuite_beta.sh prepare` puis `install` |
 | Sauvegarde | `./fabsuite-ubuntu.sh backup` | `./fabsuite_beta.sh backup` |
@@ -235,13 +235,14 @@ reglages dans `~/fabsuite-installer`. Le script cherche, dans cet ordre :
 
 1. `$FABSUITE_STABLE_ENV` si la variable est definie ;
 2. `$FABSUITE_STABLE_DIR/fabsuite-ubuntu.env` ;
-3. `~/fablab-suite/fabsuite-ubuntu.env` ;
-4. `~/fabsuite-installer/fabsuite-ubuntu.env` ;
+3. `~/fabsuite-installer/fabsuite-ubuntu.env` ;
+4. `~/fablab-suite/fabsuite-ubuntu.env` (ancien emplacement, derniere chance) ;
 5. `~/fabsuite-ubuntu.env`.
 
 Le premier fichier existant est retenu et `beta_stable_env` affiche son
-chemin ; si aucun candidat existe, la ligne montre le chemin par defaut
-(`~/fablab-suite/fabsuite-ubuntu.env`). Le preflight donne aussi
+chemin ; le fichier de l'installateur passe avant une ancienne copie du depot.
+Si aucun candidat existe, la ligne montre le chemin par defaut
+(`~/fabsuite-installer/fabsuite-ubuntu.env`). Le preflight donne aussi
 `beta_stable_code` (dossier de code avec `docker-compose.yml`) et
 `beta_stable_env_fichier` : le GUI peut donc nommer ce qui manque. Le dossier
 de code stable vient d'`INSTALL_DIR` quand ce dossier contient bien
