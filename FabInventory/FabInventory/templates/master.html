@@ -379,6 +379,7 @@
 const MASTER_ID = {{ master.id }};
 const SW = {{ software|tojson }};
 const FLAGS = {{ flags|tojson }};
+const SENSIBLE = {{ 'true' if sensible else 'false' }};
 let showImportantOnly = false;
 let sortCol = -1, sortAsc = true;
 let categoryFilters = { main: true, update: false, plugin: false, addon: false, composant: false, doublon: false };
@@ -444,9 +445,9 @@ function renderSw() {
         '<span class="badge badge-sm rounded-pill" style="'+srcBadge+';font-size:.68rem;font-weight:600;margin-right:.4rem">'+esc(s.src)+'</span>' +
         '<span class="'+categoryBadgeClass+'">'+esc(swCategory)+'</span>' +
       '</td>' +
-      '<td><select class="form-select form-select-sm" style="min-width:6rem" data-action="licensed" data-sw="'+esc(key)+'"><option value="0" '+(flag.is_licensed==1?'':'selected')+'>Non</option><option value="1" '+(flag.is_licensed==1?'selected':'')+'>Oui</option></select></td>' +
-      '<td><select class="form-select form-select-sm" style="min-width:13rem" data-action="license_type" data-sw="'+esc(key)+'"><option value="" '+(!flag.license_type?'selected':'')+'>—</option><option value="reseau" '+(flag.license_type==='reseau'?'selected':'')+'>Reseau</option><option value="fichier_local" '+(flag.license_type==='fichier_local'?'selected':'')+'>Fichier local</option><option value="numero_serie_contrat" '+(flag.license_type==='numero_serie_contrat'?'selected':'')+'>Numero serie / contrat</option><option value="mot_de_passe" '+(flag.license_type==='mot_de_passe'?'selected':'')+'>Mot de passe</option></select></td>' +
-      '<td><input type="text" class="form-control form-control-sm border-0 bg-transparent" style="font-size:.8rem" data-action="note" data-sw="'+esc(key)+'" value="'+esc(flag.note || '')+'" placeholder="..."></td></tr>';
+      (SENSIBLE ? '<td><select class="form-select form-select-sm" style="min-width:6rem" data-action="licensed" data-sw="'+esc(key)+'"><option value="0" '+(flag.is_licensed==1?'':'selected')+'>Non</option><option value="1" '+(flag.is_licensed==1?'selected':'')+'>Oui</option></select></td>' : '<td class="text-muted">—</td>') +
+      (SENSIBLE ? '<td><select class="form-select form-select-sm" style="min-width:13rem" data-action="license_type" data-sw="'+esc(key)+'"><option value="" '+(!flag.license_type?'selected':'')+'>—</option><option value="reseau" '+(flag.license_type==='reseau'?'selected':'')+'>Reseau</option><option value="fichier_local" '+(flag.license_type==='fichier_local'?'selected':'')+'>Fichier local</option><option value="numero_serie_contrat" '+(flag.license_type==='numero_serie_contrat'?'selected':'')+'>Numero serie / contrat</option><option value="mot_de_passe" '+(flag.license_type==='mot_de_passe'?'selected':'')+'>Mot de passe</option></select></td>' : '<td class="text-muted">—</td>') +
+      (SENSIBLE ? '<td><input type="text" class="form-control form-control-sm border-0 bg-transparent" style="font-size:.8rem" data-action="note" data-sw="'+esc(key)+'" value="'+esc(flag.note || '')+'" placeholder="..."></td>' : '<td class="text-muted">—</td>') + '</tr>';
   });
 
   tbody.innerHTML = html || '<tr><td colspan="11" class="text-center text-muted py-4"><i class="bi bi-search me-2"></i>Aucun logiciel trouve</td></tr>';

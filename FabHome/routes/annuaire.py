@@ -241,6 +241,15 @@ def _sections_droits(details):
     return sections
 
 
+def _profil_soumis_interdit(source, human=None):
+    """Un compte sans annuaire.profils ne peut pas changer le profil."""
+    from fabsuite_core.droits import a_droit
+    if a_droit('annuaire.profils') or 'profil' not in source:
+        return False
+    attendu = ((human or {}).get('profil_code') or '').strip()
+    return (source.get('profil') or '').strip() != attendu
+
+
 def _form_values(source, human=None):
     human = human or {}
     return {
@@ -485,7 +494,13 @@ def add():
     errors = []
     token = _jeton_soumission()
     if request.method == 'POST':
+        if _profil_soumis_interdit(request.form):
+            from fabsuite_core.droits import refus_droit
+            return refus_droit('annuaire.profils')
         values = _form_values(request.form)
+        from fabsuite_core.droits import a_droit
+        if not a_droit('annuaire.profils'):
+            values['profil'] = ''
         token = (request.form.get('_submission_token') or '').strip()
         if not re.fullmatch(r'[A-Za-z0-9_-]{16,128}', token):
             token = ''
@@ -534,7 +549,13 @@ def edit(human_id):
         return _render_fiche_absente(human_id)
     errors = []
     if request.method == 'POST':
+        if _profil_soumis_interdit(request.form, human):
+            from fabsuite_core.droits import refus_droit
+            return refus_droit('annuaire.profils')
         values = _form_values(request.form, human)
+        from fabsuite_core.droits import a_droit
+        if not a_droit('annuaire.profils'):
+            values['profil'] = (human.get('profil_code') or '').strip()
         try:
             ok, errors = annuaire.update_humain(human_id, values)
         except sqlite3.Error:

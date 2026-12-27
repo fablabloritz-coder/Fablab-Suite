@@ -318,6 +318,202 @@
         "Aucun changement de routes, de données ni de comportement métier."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.13.0"
+    },
+    {
+      "version": "2.12.2",
+      "date": "2026-12-07",
+      "title": "Performance : catalogue et demandes",
+      "notes": [
+        "Les pages Catalogue logiciels et Professeurs comptent les demandes en une requête groupée au lieu d'une requête par ligne.",
+        "Index sur les colonnes filtrées de la table demandes (logiciel, professeur, statut) : migration 16, appliquée automatiquement au démarrage.",
+        "Tests ajoutés : exactitude des compteurs affichés et coût SQL constant des deux pages."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.2"
+    },
+    {
+      "version": "2.12.1",
+      "date": "2026-12-07",
+      "title": "Nettoyage : utilitaire et style morts",
+      "notes": [
+        "Retrait du script add_phase3_csv.py, patch ponctuel déjà appliqué et jamais référencé.",
+        "Retrait de la classe .bg-purple, sans usage dans les templates ni le JavaScript."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.1"
+    },
+    {
+      "version": "2.12.0",
+      "date": "2026-12-05",
+      "title": "Récupération admin et révocation des sessions",
+      "notes": [
+        "Le CLI local suite_admin.py réinitialise admin dans fabinventory.db avec sauvegarde SQLite et audit auth_reset_cli.",
+        "auth_epoch révoque les sessions ouvertes après un reset ou un changement de mot de passe.",
+        "La réinitialisation met à jour admin_password_is_default et impose le changement par défaut."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.12.0"
+    },
+    {
+      "version": "2.11.1",
+      "date": "2026-12-05",
+      "title": "Sauvegarde vérifiée avec le WAL",
+      "notes": [
+        "Test de non-régression : la sauvegarde FabInventory inclut les lignes encore présentes dans le journal WAL de la base."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.11.1"
+    },
+    {
+      "version": "2.11.0",
+      "date": "2026-12-05",
+      "title": "Historique filtrable, checklists groupées et clavier",
+      "notes": [
+        "Historique : recherche par logiciel, usage, action, utilisateur ou date, pagination indépendante des checklists et des décisions, exports CSV et PDF filtrés.",
+        "Le dernier usage de checklist est désormais mémorisé par compte staff, et non plus partagé par master entre tous les navigateurs.",
+        "Checklist : regroupement repliable par catégorie, bouton tout déplier/replier, et colonnes toujours complètes à l'impression.",
+        "Aide clavier : flèches et Début/Fin entre les cases, Alt+S pour enregistrer, et flèches gauche/droite sur les tableaux défilables.",
+        "Les exports de l'historique sont protégés comme le reste des lectures staff et testés avec les rôles admin et technicien."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.11.0"
+    },
+    {
+      "version": "2.10.0",
+      "date": "2026-12-05",
+      "title": "Checklists enrichies, historique et navigation des icônes",
+      "notes": [
+        "Checklist d'un master : filtres licence, catégorie et note étendus aux absences, avec PDF et CSV alignés sur la sélection.",
+        "Export CSV de la checklist filtrée, avec les mêmes lignes que la page et le PDF.",
+        "Dernier usage de checklist mémorisé côté serveur : tous les navigateurs du staff retrouvent le même choix par master.",
+        "Enregistrement des checklists cochées et page d'historique staff réunissant les checklists et les décisions d'absence.",
+        "Aperçu des icônes : navigation clavier précédent/suivant entre les logos de la page."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.10.0"
+    },
+    {
+      "version": "2.9.0",
+      "date": "2026-12-05",
+      "title": "Checklists filtrables et icônes agrandies",
+      "notes": [
+        "Checklist d'un master : filtres licence, catégorie et note, bouton « Tout décocher » et dernier usage mémorisé par poste ; le PDF reprend les filtres actifs.",
+        "Icônes : un clic sur le logo d'un logiciel, dans la fiche master ou le détail d'un scan, l'ouvre en grand.",
+        "Tests navigateur FabInventory : décision groupée d'une absence, enregistrement global, checklist d'installation, tout décocher et usage mémorisé.",
+        "CI : un job pwsh analyse le script PowerShell livré et exécute son self-test réel ; sans PowerShell, le job échoue au lieu d'ignorer le test.",
+        "Documentation : commandes et jobs de test FabInventory mis à jour."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.9.0"
+    },
+    {
+      "version": "2.8.0",
+      "date": "2026-12-05",
+      "title": "Absences groupées et checklists par usage",
+      "notes": [
+        "Rapport HTML du script d'inventaire : l'icône de chaque logiciel détecté est affichée à côté de son nom.",
+        "Absences : sélection par cases à cocher et enregistrement global des décisions, dans l'aperçu d'un nouveau scan comme dans la file des absences ; une décision peut s'appliquer à toute la sélection.",
+        "Correction : enregistrer la décision d'une absence ne perd plus les choix non enregistrés des autres lignes.",
+        "Checklist d'un master : choix de l'usage (logiciels importants, absences à installer, absences à vérifier), libellés clarifiés, PDF aligné et lien vers « Préparer un master ».",
+        "Correction : « Générer la préparation » depuis la checklist ne renvoie plus « Formulaire expiré » ; le formulaire porte son jeton de sécurité."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.8.0"
+    },
+    {
+      "version": "2.7.0",
+      "date": "2026-12-04",
+      "title": "Catalogue des logiciels decouverts",
+      "notes": [
+        "Catalogue : chaque import ajoute les logiciels decouverts a une table dediee software_catalog, une ligne par nom normalise, avec la derniere version, l'editeur, la categorie et les dates de premiere et de derniere detection.",
+        "Preparation : la creation d'une liste de preparation peut piocher dans tout le catalogue, y compris les logiciels absents des derniers scans ; les icones et le nombre de masters actuels sont affiches.",
+        "Checklist : le champ d'ajout d'un logiciel propose les entrees du catalogue ; migration 13 idempotente, reprise de l'historique et catalogue distinct du portail de demandes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.7.0"
+    },
+    {
+      "version": "2.6.0",
+      "date": "2026-12-04",
+      "title": "Icones des applications dans l'inventaire",
+      "notes": [
+        "Collecte : le script PowerShell 3.3.0 lit l'icone declaree par Windows (DisplayIcon du registre, logo du manifeste AppX ou executable du dossier) et l'embarque en PNG 32x32 dans le JSON, avec cache et repli silencieux quand aucune icone n'est disponible.",
+        "Stockage : les icones sont conservees une seule fois par nom normalise dans la table software_icons (migration 12), au lieu d'etre dupliquees dans chaque snapshot ; les scans et les anciens rapports restent compatibles avec le schema 3.",
+        "Affichage : les fiches master et le detail d'un scan montrent l'icone a cote du nom, avec une icone generique quand le scan n'en fournit pas."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.6.0"
+    },
+    {
+      "version": "2.5.0",
+      "date": "2026-12-02",
+      "title": "Categorie d'inventaire pilotee par le catalogue",
+      "notes": [
+        "Catalogue : chaque logiciel peut recevoir une categorie d'inventaire (application principale, mise a jour, plugin, add-on, composant) depuis son ajout ou sa modification ; les alias du catalogue suivent la meme categorie.",
+        "Import : la categorie du catalogue prime sur celle du script et sur les mots-cles ; sans entree, l'heuristique existante reste inchangee, et les fiches master deja scannees sont renormalisees.",
+        "Migration 11 idempotente ; le selecteur est aussi disponible dans l'administration du catalogue."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.5.0"
+    },
+    {
+      "version": "2.4.0",
+      "date": "2026-12-02",
+      "title": "Plugins, export des importants et listes de preparation",
+      "notes": [
+        "Classification : les plugins et add-ons ont leur propre categorie, avec filtres et badges sur la fiche master et l'accueil ; le script PowerShell 3.2.0 applique les memes bornes de mots que l'import.",
+        "Export cible : chaque fiche master telecharge en CSV uniquement les logiciels marques importants, ajouts manuels compris.",
+        "Preparation : les logiciels deja analyses se selectionnent par cases a cocher, et des listes nommees s'enregistrent puis se reappliquent depuis la fiche master ou la checklist ; migration 10 idempotente."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.4.0"
+    },
+    {
+      "version": "2.3.0",
+      "date": "2026-12-02",
+      "title": "Logiciels ajoutés à la main sur un master",
+      "notes": [
+        "Ajout manuel : sur la fiche d'un master, declarez un logiciel absent du scan ou dont le nom collecte n'est pas assez explicite (par exemple Autodesk Revit 2026), avec version, editeur, categorie et note.",
+        "Les logiciels ajoutes a la main apparaissent dans le tableau du master avec la source « Manuel », se marquent importants et figurent dans l'export CSV.",
+        "Suppression possible depuis la fiche ; les entrees suivent la corbeille et la restauration du master. Migration 9 idempotente, sans reprise des scans existants."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.3.0"
+    },
+    {
+      "version": "2.2.0",
+      "date": "2026-11-30",
+      "title": "Authentification unifiée et suite e2e",
+      "notes": [
+        "Authentification alignée sur le reste de la suite : mêmes règles de session et de mot de passe, écrans de connexion cohérents.",
+        "Suite e2e : des parcours Playwright d'authentification et métier tournent désormais dans la CI à chaque push."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.2.0"
+    },
+    {
+      "version": "2.1.4",
+      "date": "2026-11-15",
+      "title": "Manifeste conforme au contrat FabSuite",
+      "notes": [
+        "Le manifeste FabSuite de FabInventory expose desormais le champ status attendu par le contrat commun aux cinq applications"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.4"
+    },
+    {
+      "version": "2.1.3",
+      "date": "2026-11-15",
+      "title": "Cache, compression et serveur waitress",
+      "notes": [
+        "Le navigateur garde desormais les fichiers CSS, JavaScript et images une heure (Cache-Control public, max-age=3600), ce qui supprime une revalidation a chaque page ; les pages HTML et les reponses JSON sont compressees en gzip quand le navigateur l'accepte (Vary: Accept-Encoding). FabInventory passe de gunicorn a waitress, le serveur de production deja utilise par les autres applications."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.3"
+    },
+    {
+      "version": "2.1.2",
+      "date": "2026-11-15",
+      "title": "Attente de verrou SQLite",
+      "notes": [
+        "Attente de verrou : chaque application attend jusqu'a 5 secondes qu'une ecriture concurrente libere la base SQLite, au lieu d'echouer immediatement sur un \"database is locked\"."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.2"
+    },
+    {
+      "version": "2.1.1",
+      "date": "2026-11-15",
+      "title": "Export CSV de la recherche corrige",
+      "notes": [
+        "L'export CSV de la recherche globale fonctionne de nouveau : la requete ne selectionnait pas la categorie et l'export echouait en erreur.",
+        "La colonne software_category est bien presente dans le fichier exporte.",
+        "Les scripts de test historiques sont regroupes dans tests/ et executes par la CI."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.1.1"
     }
   ],
   "_source": "manuel"

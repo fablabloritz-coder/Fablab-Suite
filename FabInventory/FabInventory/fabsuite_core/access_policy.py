@@ -33,6 +33,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 
 from flask import (
@@ -1205,8 +1206,22 @@ def create_access_blueprint():
     def _accent():
         return current_app.config.get("FABSUITE_ACCESS_ACCENT") or "#8FD9B6"
 
+    def _droit_suite_requis(view):
+        """Réglages de la politique d'accès : droit global réservé aux admins."""
+        @wraps(view)
+        def decorated(*args, **kwargs):
+            from .droits import a_droit, refus_droit
+
+            if _est_admin_connecte() and not a_droit("suite.all_data"):
+                return refus_droit("suite.all_data")
+            return view(*args, **kwargs)
+
+        decorated.fabsuite_admin_required = True
+        return decorated
+
     @bp.route(PAGE_PATH)
     @admin_required
+    @_droit_suite_requis
     def page():
         retour = _retour_sur(request.args.get("retour"))
         data = politique_complete()
@@ -1328,11 +1343,13 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/api/policy", methods=["GET"])
     @admin_required
+    @_droit_suite_requis
     def api_policy_get():
         return jsonify(ok=True, **politique_complete())
 
     @bp.route("/acces-admin/api/policy", methods=["PUT"])
     @admin_required
+    @_droit_suite_requis
     def api_policy_put():
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -1369,6 +1386,7 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/reinitialiser", methods=["POST"])
     @admin_required
+    @_droit_suite_requis
     def reinitialiser_page():
         retour = _retour_sur(request.form.get("retour") or request.args.get("retour"))
         try:
@@ -1386,6 +1404,7 @@ def create_access_blueprint():
 
     @bp.route("/acces-admin/api/reinitialiser", methods=["POST"])
     @admin_required
+    @_droit_suite_requis
     def api_reinitialiser():
         try:
             reinitialiser()

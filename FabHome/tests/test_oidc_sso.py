@@ -545,15 +545,18 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertNotIn("oidc_fiche_id", session)
         self.assertEqual(session.get("oidc_profil"), "")
         self.assertFalse(session.get("oidc_annuaire_rattache"))
-        for chemin in ("/", "/annuaire"):
-            page = self.client.get(chemin)
-            texte = page.get_data(as_text=True)
-            self.assertEqual(page.status_code, 200)
-            self.assertIn("data-sso-sans-annuaire", texte)
-            self.assertIn("Compte Keycloak à rattacher", texte)
-            self.assertIn("Rattacher ce compte à une fiche", texte)
-            self.assertNotIn("aucun profil, aucun droit", texte.lower())
-            self.assertNotIn("sans personne rattachée", texte.lower())
+        page = self.client.get("/")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("data-sso-sans-annuaire", texte)
+        self.assertIn("Compte Keycloak à rattacher", texte)
+        self.assertNotIn("Rattacher ce compte à une fiche", texte)
+        self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        self.assertNotIn("sans personne rattachée", texte.lower())
+        # Sans fiche ni profil, l'Annuaire n'est plus lisible (refus clair).
+        annuaire = self.client.get("/annuaire")
+        self.assertEqual(annuaire.status_code, 403)
+        self.assertNotIn("Fablab", annuaire.get_data(as_text=True))
 
     def test_compte_admin_partage_reconnu_sans_fiche_et_sans_avertissement(self):
         self._activer_sso()
@@ -664,17 +667,15 @@ class FabHomeOidcSsoTests(unittest.TestCase):
                 "fabsuite_auth"
             ].session_version()
 
-        for chemin in ("/", "/annuaire"):
-            page = self.client.get(chemin)
-            texte = page.get_data(as_text=True)
-            self.assertEqual(page.status_code, 200)
-            self.assertIn("data-sso-sans-annuaire", texte)
-            self.assertIn("Compte Keycloak à rattacher", texte)
-            self.assertNotIn("aucun profil, aucun droit", texte.lower())
-        annuaire = self.client.get("/annuaire").get_data(as_text=True)
-        self.assertIn("1 compte Keycloak à rattacher", annuaire)
-        self.assertIn("compte=alice", annuaire)
-        self.assertNotIn("compte=admin", annuaire)
+        page = self.client.get("/")
+        texte = page.get_data(as_text=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("data-sso-sans-annuaire", texte)
+        self.assertIn("Compte Keycloak à rattacher", texte)
+        self.assertNotIn("aucun profil, aucun droit", texte.lower())
+        annuaire = self.client.get("/annuaire")
+        self.assertEqual(annuaire.status_code, 403)
+        self.assertNotIn("compte=alice", annuaire.get_data(as_text=True))
 
     def test_callback_erreur_fournisseur_refusee(self):
         self._activer_sso()

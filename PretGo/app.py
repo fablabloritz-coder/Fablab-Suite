@@ -307,6 +307,7 @@ PRETGO_ACCESS_EXPORT_ROUTES = {
     'export.export_reservations': 'suite.screen_export',
     'admin.export_statistiques': 'suite.screen_export',
     'admin.api_rappels_export': 'suite.screen_export',
+    'tournee.etablissement_export': 'suite.screen_export',
 }
 
 # Actions qui ouvrent l'espace d'administration PretGo (menu Admin).
@@ -363,6 +364,8 @@ PRETGO_DROITS_ROUTES = {
     'tournee.imprimer': 'pretgo.consulter',
     'tournee.etablissement': 'pretgo.settings',
     'tournee.etablissement_page': 'pretgo.settings',
+    'tournee.etablissement_export': 'pretgo.settings',
+    'export.export_page': 'suite.screen_export',
     'admin.admin_dashboard': PRETGO_ADMIN_ACTIONS,
     'admin.statistiques': PRETGO_ADMIN_ACTIONS,
     'admin.admin_rentree': 'pretgo.rentree',

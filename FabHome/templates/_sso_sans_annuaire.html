@@ -7,7 +7,9 @@
             {% if sso_username %}Le compte <code>{{ sso_username }}</code> n'est pas encore relié à une fiche de l'Annuaire.{% else %}Ce compte n'est pas encore relié à une fiche de l'Annuaire.{% endif %}
             Un administrateur doit le rattacher à votre fiche pour que votre profil et vos droits s'appliquent.
         </span>
+        {% if a_droit('annuaire.profils') %}
         <a class="sso-rattacher-action" href="{{ url_for('annuaire.rattacher_compte', compte=sso_username) if sso_username else url_for('annuaire.rattacher_compte') }}">🏷️ Rattacher ce compte à une fiche</a>
+        {% endif %}
     </div>
 </div>
 {% endif %}

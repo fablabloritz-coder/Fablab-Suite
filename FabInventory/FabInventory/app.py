@@ -1512,8 +1512,8 @@ def _current_role():
     """
     if not session.get("admin_logged_in"):
         return None
-    from fabsuite_core.droits import droits_utilisateur, est_admin_suite
-    if est_admin_suite():
+    from fabsuite_core.droits import a_droit, droits_utilisateur, est_admin_suite
+    if est_admin_suite() or a_droit("suite.all_data"):
         return ROLE_ADMIN
     droits = droits_utilisateur()
     if droits:
@@ -9666,6 +9666,22 @@ def api_flag():
     ).fetchone()
     if not master:
         return jsonify({"error": "Master introuvable"}), 404
+    # Un profil sans droit sur les données sensibles peut cocher « important »
+    # sans jamais écraser la note, le type de licence ou le drapeau de licence.
+    if not _voir_sensible():
+        existant = db.execute(
+            "SELECT note, is_licensed, license_type FROM software_flags "
+            "WHERE master_id = ? AND software_name = ?",
+            (master_id, sw_name),
+        ).fetchone()
+        if existant:
+            note = str(existant["note"] or "")
+            is_licensed = int(existant["is_licensed"] or 0)
+            license_type = str(existant["license_type"] or "").strip()
+        else:
+            note = ""
+            is_licensed = 0
+            license_type = ""
     db.execute("""
         INSERT INTO software_flags (master_id, software_name, is_important, note, is_licensed, license_type)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -9877,7 +9893,17 @@ FABINVENTORY_DROITS_ROUTES = {
     "network_registry": "fabinventory.sensitive.view",
     "parc_reports": "fabinventory.sensitive.view",
     "parc_reports_importants_checklist": "fabinventory.sensitive.view",
+    "parc_reports_licences_csv": "fabinventory.sensitive.view",
+    "parc_reports_importants_csv": "fabinventory.sensitive.view",
+    "parc_reports_importants_pdf": "fabinventory.sensitive.view",
     "master_history": "fabinventory.sensitive.view",
+    "master_history_csv": "fabinventory.sensitive.view",
+    "master_history_pdf": "fabinventory.sensitive.view",
+    "master_export": "fabinventory.sensitive.view",
+    "master_export_importants": "fabinventory.sensitive.view",
+    "master_export_importants_checklist": "fabinventory.sensitive.view",
+    "master_export_importants_checklist_csv": "fabinventory.sensitive.view",
+    "master_export_importants_pdf": "fabinventory.sensitive.view",
     "master_followups": "fabinventory.sensitive.view",
     "master_new": "fabinventory.master.create_edit",
     "upload": "fabinventory.master.create_edit",
@@ -9892,12 +9918,13 @@ FABINVENTORY_DROITS_ROUTES = {
         "fabinventory.admin.catalog", "fabinventory.admin.space",
         "fabinventory.admin.trash", "fabinventory.admin.backup",
     ),
+    "admin_settings": "fabinventory.admin.space",
     "admin_masters": "fabinventory.admin.space",
     "admin_demandes": "fabinventory.request.review",
     "api_admin_demande_details": "fabinventory.request.review",
     "admin_logiciels": "fabinventory.admin.catalog",
     "admin_wiki": "fabinventory.admin.space",
-    "admin_export_pdf": "suite.screen_export",
+    "admin_export_pdf": "fabinventory.sensitive.view",
     "admin_accounts": "fabinventory.admin.space",
     "admin_audit_export": "fabinventory.admin.space",
     "admin_backup": "fabinventory.admin.backup",

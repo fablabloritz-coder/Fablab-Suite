@@ -12,7 +12,7 @@
     <div>
         <strong>{{ comptes_keycloak.sans_personne|length }} compte{{ 's' if comptes_keycloak.sans_personne|length > 1 else '' }} Keycloak à rattacher</strong>
         <span>Tant qu'ils ne sont pas reliés à une fiche active de l'Annuaire, ces comptes n'ont ni profil ni droit. Cliquez sur un compte pour choisir sa fiche :
-            {% for compte in comptes_keycloak.sans_personne[:20] %}<a href="{{ url_for('annuaire.rattacher_compte', compte=compte.username) }}"><code>{{ compte.username }}</code></a>{% if not loop.last %}, {% endif %}{% endfor %}{% if comptes_keycloak.sans_personne|length > 20 %} et {{ comptes_keycloak.sans_personne|length - 20 }} autre(s){% endif %}.
+            {% for compte in comptes_keycloak.sans_personne[:20] %}{% if a_droit('annuaire.profils') %}<a href="{{ url_for('annuaire.rattacher_compte', compte=compte.username) }}"><code>{{ compte.username }}</code></a>{% else %}<code>{{ compte.username }}</code>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if comptes_keycloak.sans_personne|length > 20 %} et {{ comptes_keycloak.sans_personne|length - 20 }} autre(s){% endif %}.
         </span>
     </div>
 </div>

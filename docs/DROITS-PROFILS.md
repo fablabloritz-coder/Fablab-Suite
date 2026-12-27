@@ -34,9 +34,13 @@ refusent les actions protégées et affichent l'information.
 
 ## Actions par application
 
-- **FabHome** : `annuaire.consulter` (lecture), `annuaire.gerer`,
-  `annuaire.profils`, `annuaire.annee`. L'accueil, le tableau de bord et la
-  lecture de l'Annuaire restent lisibles par tout compte connecté.
+- **FabHome** : l'accueil et le tableau de bord restent lisibles par tout compte
+  connecté. L'Annuaire exige `annuaire.consulter` pour la lecture ;
+  `annuaire.gerer` pour modifier les fiches ; `annuaire.profils` pour changer
+  le profil d'une fiche, rattacher/détacher un compte Keycloak ou gérer les
+  profils (contrôlé côté serveur, pas seulement dans le formulaire) ;
+  `annuaire.annee` pour l'année scolaire. Page, API de politique d'accès et
+  réinitialisation `/acces-admin` exigent `suite.all_data` dans les cinq apps.
 - **FabTrack** : `fabtrack.mission.create` pour « Nouvelle mission »,
   `fabtrack.settings`, `fabtrack.correspondence`, etc.
 - **PretGo** : `pretgo.loan.create`, `pretgo.loan.return`, actions d'admin
@@ -47,10 +51,14 @@ refusent les actions protégées et affichent l'information.
 - **FabInventory** : `fabinventory.consulter` pour la lecture. L'action
   `fabinventory.sensitive.view` contrôle l'accès aux champs sensibles (notes,
   type de licence, URL d'installation, réseau, numéro de série, fabricant,
-  domaine) et aux pages `/reseau`, `/rapports`, historique et absences. Seul le
-  profil `administrateur` l'obtient par défaut. Sur les pages de lecture
-  autorisées (`/master/<id>`, `/snapshot/<id>`, feuilles de route), ces champs
-  sont masqués côté serveur sans droit.
+  domaine), aux pages `/reseau`, `/rapports`, historique et absences, ainsi
+  qu'aux exports de ces données. Seul le profil `administrateur` l'obtient par
+  défaut. Sur les pages de lecture autorisées (`/master/<id>`,
+  `/snapshot/<id>`, feuilles de route), ces champs sont masqués côté serveur
+  sans droit ; un profil sans ce droit qui coche « important » ne peut pas
+  écraser une note ou un type de licence existants. Le profil `administrateur`
+  (qui porte `suite.all_data`) est reconnu comme administrateur de FabInventory,
+  comme le compte admin partagé.
 
 ## Choix tranchés au plus prudent
 
