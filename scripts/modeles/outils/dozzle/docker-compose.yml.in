@@ -1,0 +1,37 @@
+name: dozzle
+
+services:
+  dozzle:
+    image: amir20/dozzle:v11.6.7
+    container_name: dozzle
+    restart: unless-stopped
+    ports:
+      - "5801:8080"
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_HOSTNAME: ${DOZZLE_HOSTNAME:-servlefchr}
+    volumes:
+      - ${DOZZLE_DOCKER_SOCKET:-/run/snap.docker/docker.sock}:/var/run/docker.sock:ro
+      - ./data:/data
+    networks:
+      - dozzle
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+networks:
+  dozzle:
+    name: dozzle
+    driver: bridge

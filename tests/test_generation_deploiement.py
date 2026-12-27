@@ -188,7 +188,7 @@ class JetonsEtModelesTests(unittest.TestCase):
             rendre_modele("port=@@JETON_INCONNU@@", self.jetons)
 
     def test_fichiers_versionnes_alignes_sur_les_modeles(self):
-        self.assertEqual(len(CIBLES), 18)
+        self.assertEqual(len(CIBLES), 23)
         plan = plan_generation(ROOT)
         self.assertEqual(plan.ecarts, ())
         for cible in plan.cibles:

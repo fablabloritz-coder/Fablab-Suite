@@ -218,6 +218,20 @@ Ajoutez `-Update` pour forcer le téléchargement du lanceur. En manuel sur le s
 
 Les ports bêta reprennent les ports stables augmentés de 100. Le reverse proxy public utilise 80 et 443 si vous exposez les applications par un nom de domaine.
 
+## Outils de diagnostic
+
+Les cinq outils de diagnostic sont optionnels et leurs Compose sont versionnés dans [`outils/`](outils/README.md) (générés depuis `scripts/modeles/outils/`) : aucune clé ni aucun mot de passe n'est écrit dans le dépôt, les secrets restent dans un `.env` créé localement à l'installation en `600`. Tous plafonnent leurs journaux Docker.
+
+| Outil | Port | Rôle | Sauvegarde |
+|---|---|---|---|
+| GlitchTip | 5800 | Reçoit les erreurs non gérées des cinq applications | Oui : PostgreSQL dans le snapshot et bouton « Sauvegarder » (7 derniers dumps `.sql`) |
+| Dozzle | 5801 | Consulter les journaux Docker sans terminal | Non : configuration locale |
+| Beszel | 5802 | Métriques système et conteneurs | Oui : volumes `beszel_data` et `beszel_agent_data` |
+| Healthchecks | 5803 | Surveille la sauvegarde, le reboot hebdomadaire et l'espace disque | Oui : base SQLite `data/hc.sqlite` |
+| Diun | — | Surveille les nouvelles images Docker | Non : historique des images |
+
+Le tableau d'état, les sondes et les procédures de réparation sont dans [`docs/AUDIT-ETAT-INSTALLATION.md`](docs/AUDIT-ETAT-INSTALLATION.md).
+
 ## Sauvegardes
 
 Les sauvegardes se font depuis le centre de contrôle ou avec le helper serveur :
@@ -227,7 +241,7 @@ Les sauvegardes se font depuis le centre de contrôle ou avec le helper serveur 
 ./fabsuite-ubuntu.sh verify --all
 ```
 
-Un snapshot est créé dans `$HOME/backup-fabsuite/suite-AAAA-MM-JJ-HHMMSS` (dossier réglable avec `FABSUITE_BACKUP_DIR`). Il contient les bases SQLite, les fichiers déposés et la configuration des cinq applications, ainsi que la base et le realm Keycloak lorsqu'il est installé. Chaque base est contrôlée avant la validation du snapshot, un manifeste donne les tailles et les empreintes, et la rotation garde par défaut les sept derniers snapshots. La restauration et la reprise après sinistre sont décrites dans [`docs/RESTAURATION_RUNBOOK.md`](docs/RESTAURATION_RUNBOOK.md).
+Un snapshot est créé dans `$HOME/backup-fabsuite/suite-AAAA-MM-JJ-HHMMSS` (dossier réglable avec `FABSUITE_BACKUP_DIR`). Il contient les bases SQLite, les fichiers déposés et la configuration des cinq applications, ainsi que la base et le realm Keycloak lorsqu'il est installé, et les données des outils de diagnostic présents : dump PostgreSQL de GlitchTip, base SQLite de Healthchecks, volumes `beszel_data` et `beszel_agent_data` de Beszel. Un outil absent est ignoré ; si un outil présent ne peut pas être sauvegardé, le snapshot est annulé avec un message explicite. Chaque base est contrôlée avant la validation du snapshot, un manifeste donne les tailles et les empreintes, et la rotation garde par défaut les sept derniers snapshots. Le bouton « Sauvegarder » de GlitchTip garde les sept derniers dumps `.sql` (`FABSUITE_OUTILS_BACKUP_RETENTION_COUNT` pour régler ce nombre). La restauration et la reprise après sinistre sont décrites dans [`docs/RESTAURATION_RUNBOOK.md`](docs/RESTAURATION_RUNBOOK.md).
 
 ## Notes de version — version stable
 
@@ -242,6 +256,9 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - **Une installation neuve simplifiée.** Les secrets sont créés automatiquement dans le fichier d'environnement, le démarrage direct en Python est documenté, le choix du canal est proposé dès le lanceur et la première installation se fait en suivant un guide unique.
 - **Bascule vers la stable fiabilisée.** Le retour de la bêta vers la stable vérifie correctement FabInventory et ne s'annule plus à tort. Le déroulé complet pour le serveur du lycée (sauvegardes, mise à jour, bascule, Keycloak, contrôles et retour arrière) est dans [`docs/DEPLOIEMENT-STABLE-LYCEE.md`](docs/DEPLOIEMENT-STABLE-LYCEE.md).
 - **Sauvegarde des comptes Keycloak complète.** L'export du realm écrit maintenant `realm-export.json` à côté de `base.sql` avec Keycloak 26 ; le bouton « Sauvegarder les comptes » et les snapshots protègent le realm, les clients et les comptes.
+- **Erreurs des applications vers GlitchTip.** Les cinq applications envoient leurs erreurs non gérées à GlitchTip, projet par projet, avec un filtre durci pour ne pas transmettre les noms, mots de passe ou secrets ; la DSN reste dans la configuration du serveur, jamais dans le code.
+- **Plafond et rotation des journaux Docker.** Chaque conteneur plafonne ses journaux (`json-file`, 3 fichiers de 10 ou 20 Mo) pour éviter de saturer le disque.
+- **Sauvegardes étendues aux outils de diagnostic.** Les snapshots protègent aussi GlitchTip (PostgreSQL), Healthchecks (SQLite) et Beszel ; le bouton de sauvegarde GlitchTip garde les sept derniers dumps et les Compose des cinq outils sont versionnés dans le dépôt pour pouvoir les rejouer.
 
 ## Documentation
 
@@ -257,6 +274,8 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - [`docs/ANNUAIRE_SYNC_PRETGO.md`](docs/ANNUAIRE_SYNC_PRETGO.md) — synchronisation de l'annuaire PretGo
 - [`docs/FABINVENTORY_FONCTIONNEMENT.md`](docs/FABINVENTORY_FONCTIONNEMENT.md) — fonctionnement de l'inventaire informatique
 - [`docs/RESTAURATION_RUNBOOK.md`](docs/RESTAURATION_RUNBOOK.md) — sauvegarde, restauration et reprise
+- [`docs/AUDIT-ETAT-INSTALLATION.md`](docs/AUDIT-ETAT-INSTALLATION.md) — état d'installation, outils de diagnostic, sondes et réparations
+- [`outils/README.md`](outils/README.md) — gabarits Compose des outils de diagnostic et rejeu d'installation
 - [`docs/DEPLOIEMENT-STABLE-LYCEE.md`](docs/DEPLOIEMENT-STABLE-LYCEE.md) — déployer la nouvelle stable au lycée avec les données de la bêta
 - [`docs/ACCES_TLS.md`](docs/ACCES_TLS.md) — accès HTTPS et certificats
 - [`docs/CANAL_BETA.md`](docs/CANAL_BETA.md) — canal bêta d'essai, ports et retour au stable

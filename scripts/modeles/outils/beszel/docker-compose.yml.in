@@ -1,0 +1,75 @@
+name: beszel
+
+services:
+  beszel:
+    image: henrygd/beszel:0.21.2
+    container_name: beszel
+    restart: unless-stopped
+    environment:
+      APP_URL: ${BESZEL_APP_URL:-http://127.0.0.1:5802}
+      TZ: Europe/Paris
+    ports:
+      - "5802:8090"
+    volumes:
+      - beszel_data:/beszel_data
+      - beszel_socket:/beszel_socket
+    networks:
+      - beszel
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "/beszel", "health", "--url", "http://localhost:8090"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  beszel-agent:
+    image: henrygd/beszel-agent:0.21.2
+    container_name: beszel-agent
+    restart: unless-stopped
+    depends_on:
+      beszel:
+        condition: service_healthy
+    environment:
+      LISTEN: /beszel_socket/beszel.sock
+      HUB_URL: http://beszel:8090
+      TOKEN: "${BESZEL_TOKEN:-}"
+      KEY: "${BESZEL_KEY:-}"
+      FILESYSTEM: ${BESZEL_FILESYSTEM:-/dev/mapper/ubuntu--vg-ubuntu--lv}
+      TZ: Europe/Paris
+    volumes:
+      - beszel_agent_data:/var/lib/beszel-agent
+      - beszel_socket:/beszel_socket
+      - ${BESZEL_DOCKER_SOCKET:-/run/snap.docker/docker.sock}:/var/run/docker.sock:ro
+    networks:
+      - beszel
+    mem_limit: 32m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "/agent", "health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  beszel_data:
+    name: beszel_data
+  beszel_agent_data:
+    name: beszel_agent_data
+  beszel_socket:
+    name: beszel_socket
+
+networks:
+  beszel:
+    name: beszel
+    driver: bridge

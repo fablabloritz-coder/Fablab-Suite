@@ -1,0 +1,45 @@
+name: diun
+
+services:
+  diun:
+    image: crazymax/diun:4.34.0
+    container_name: diun
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      TZ: Europe/Paris
+      LOG_LEVEL: info
+      LOG_JSON: "false"
+      DIUN_WATCH_WORKERS: "10"
+      DIUN_WATCH_SCHEDULE: "0 4 * * *"
+      DIUN_WATCH_JITTER: "30s"
+      DIUN_WATCH_RUNONSTARTUP: "true"
+      DIUN_WATCH_FIRSTCHECKNOTIF: "false"
+      DIUN_PROVIDERS_DOCKER: "true"
+      DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
+    volumes:
+      - diun_data:/data
+      - ${DIUN_DOCKER_SOCKET:-/run/snap.docker/docker.sock}:/var/run/docker.sock:ro
+    networks:
+      - diun
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "diun", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  diun_data:
+    name: diun_data
+
+networks:
+  diun:
+    name: diun
+    driver: bridge

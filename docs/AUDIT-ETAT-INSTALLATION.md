@@ -482,3 +482,106 @@ parallèle. Aucune interface n'a changé : aucune capture n'est attendue.
   `max-file` dans son Compose avant création. La méthode pour refaire une
   passe et l'état détaillé sont dans `/home/steven/rotation-journaux.md` sur le
   serveur.
+
+## Bilan de santé, sauvegarde des outils et reconstruction (27 décembre 2026)
+
+### Tableau des composants
+
+Contrôles du 27/12/2026 vers 03:10 (heure de Paris), après le reboot hebdomadaire
+du serveur et avant la mise à jour finale. Tous les conteneurs ont 0 redémarrage
+anormal ; les sondes HTTP locales répondent 200.
+
+| Composant | Port | État | Sonde | Sauvegarde | Réparer |
+| --- | --- | --- | --- | --- | --- |
+| FabHome 1.57.0 | 3001 | `healthy` | `GET /api/fabsuite/health` (JSON) | Oui — snapshot `FabHome\|data` et `icons` | Centre de contrôle > Mettre à jour, ou `./fabsuite-ubuntu.sh update` ; journaux via Dozzle |
+| Fabtrack 2.34.0 | 5555 | `healthy` | `GET /api/fabsuite/health` (JSON) | Oui — snapshot `Fabtrack\|data` et `uploads` | idem |
+| PretGo 1.41.0 | 5000 | `healthy` | `GET /api/fabsuite/health` (JSON) | Oui — snapshot `PretGo\|data` et `uploads` | idem |
+| FabBoard 3.44.0 | 5580 | `healthy` | `GET /api/fabsuite/health` (JSON) | Oui — snapshot `FabBoard\|data` et `uploads` | idem |
+| FabInventory 2.26.0 | 5590 | `healthy` | `GET /admin/login` (page) | Oui — snapshot `FabInventory\|data` | idem |
+| Keycloak 26.0 | 8080 | démarré, base `healthy` | `GET /realms/master/.well-known/openid-configuration` | Oui — snapshot `FabSuite\|keycloak` (dump base + `realm-export.json`) | Centre de contrôle > Keycloak (voir `docs/KEYCLOAK.md`) |
+| GlitchTip 6.2.6 | 5800 | 4 conteneurs `healthy` | `GET /_health/` | Oui — dump PostgreSQL dans le snapshot et bouton « Sauvegarder » (7 derniers `.sql`) | Carte Outils > Redémarrer, ou `cd /home/steven/glitchtip && docker compose --env-file .env -f compose.yml up -d` |
+| Dozzle 11.6.7 | 5801 | `healthy` | `GET /healthcheck` | Non — configuration locale `data/` | Carte Outils > Redémarrer, ou `cd /home/steven/dozzle && docker compose -f compose.yml up -d` |
+| Beszel 0.21.2 | 5802 | `healthy` (serveur + agent) | `GET /api/health` | Oui — volumes `beszel_data` et `beszel_agent_data` | Carte Outils > Redémarrer, ou `cd /home/steven/beszel && docker compose --env-file .env -f compose.yml up -d` |
+| Healthchecks 5.0.3 | 5803 | `healthy` | `GET /health` | Oui — `data/hc.sqlite` dans le snapshot | Carte Outils > Redémarrer, ou `cd /home/steven/healthchecks && docker compose --env-file .env -f compose.yml up -d` |
+| Diun 4.34.0 | — | `healthy` | healthcheck conteneur `diun healthcheck` | Non — historique des images | Carte Outils > Redémarrer, ou `cd /home/steven/diun && docker compose -f compose.yml up -d` |
+
+### Compose des outils dans le dépôt
+
+Les Compose de GlitchTip, Dozzle, Healthchecks, Beszel et Diun sont désormais
+dans le dépôt, générés depuis `scripts/modeles/outils/<outil>/docker-compose.yml.in`
+vers `outils/<outil>/docker-compose.yml` (23 cibles alignées par
+`python scripts/generer_deploiement.py --check`). Chaque gabarit garde le
+plafond des journaux (`json-file`, 3 × 10 Mo ou 3 × 20 Mo pour GlitchTip), ne
+contient aucun secret et s'appuie sur un `.env` local créé à l'installation en
+600 ; `outils/<outil>/.env.example` ne porte que des noms de variables et des
+valeurs factices. La procédure de rejeu est dans `outils/README.md`. Aucune
+réinstallation n'a été faite sur `servlefchr` : les Compose serveur et les
+conteneurs n'ont pas été modifiés par cet ajout.
+
+### Sauvegarde et restauration vérifiées
+
+- **Snapshot initial contrôlé** : `suite-2026-12-27-005953`, créé le
+  27/12/2026 à 00:59:57 (Paris), 61 Mo, 11 sources (5 apps + comptoir +
+  Keycloak), statut `ok`, 0 erreur, 7 avertissements. Le ping Healthchecks
+  « Sauvegarde FabLab Suite » était arrivé (`last_ping`
+  2026-12-26 23:59:57 UTC, `n_pings=1`).
+- **Extension de la sauvegarde** : `run_suite_backup` prépare, dans un dossier
+  temporaire 0700 supprimé après le snapshot, un dump `pg_dump` de GlitchTip
+  (PostgreSQL), le chemin SQLite de Healthchecks et une copie des volumes
+  Beszel `data` et `agent-data` (le socket `beszel_socket` est exclu). Un outil
+  absent est ignoré ; un outil présent dont la sauvegarde échoue annule le
+  snapshot avec un message explicite.
+- **Nouveau snapshot réel** : `suite-2026-12-27-030439`, créé à 03:04:43
+  (Paris), 61 Mo, 15 sources, statut `ok`, 0 erreur, 7 avertissements,
+  36 bases SQLite vérifiées. Sources outils : GlitchTip `postgres`
+  (681373 octets, 227 `CREATE TABLE`), Healthchecks `data` (339968 octets,
+  `integrity=ok`), Beszel `data` (770435 octets, `data.db` et `auxiliary.db`
+  `integrity=ok`) et `agent-data` (48 octets). `verify --all` : 7 snapshots
+  valides, 0 invalide. Le ping Healthchecks est arrivé après ce snapshot
+  (`last_ping` 2026-12-27 02:04:43 UTC, `n_pings=4`).
+- **Bouton « Sauvegarder » GlitchTip** : action réelle exécutée sur la fiche
+  d'état serveur, résultat `ok`, fichier
+  `/home/steven/glitchtip/backups/glitchtip-20261227-020610.sql` (681373
+  octets, droits 600). L'ancien dump `glitchtip-20261226-230358.sql`
+  (640491 octets, 600) est conservé. Rotation en place : les 7 derniers dumps
+  `<prefixe>-*.sql` sont gardés (variable
+  `FABSUITE_OUTILS_BACKUP_RETENTION_COUNT`, défaut 7 ; test unitaire de
+  suppression des plus anciens dans `tests/test_outils.py`).
+- **Répétition à blanc** : `suite_backup.py drill` sur le dernier snapshot :
+  0,65 s, 15 volumes restaurés, 117 fichiers, 8 bases vérifiées, staging
+  `/tmp/fabsuite-drill-*` supprimé, statut `ok`. Restauration manuelle
+  isolée dans `/tmp/fabsuite-restauration-20261227-030535` (supprimé ensuite),
+  sans toucher aux données de production : toutes les bases SQLite ont
+  `integrity_check=ok`.
+- **Compteurs clés de la copie restaurée** : FabHome 22 tables / 7391 lignes
+  (`annuaire_humains=3030`, `settings=17`) ; Fabtrack 29 / 3113
+  (`missions=212`, `consommations=598`, `referents=410`) ;
+  PretGo 23 / 6106 (`personnes=3781`, `prets=509`, `pret_materiels=823`) ;
+  FabBoard 10 / 81 (`slides=6`, `slide_widgets=8`) ; FabInventory 27 / 2434
+  (`software_catalog=601`, `software_index=1475`) ; Healthchecks
+  `api_check=3` ; Beszel `systems=1`, `containers=27`, `system_stats=146` et
+  `_logs=5`. Le dump GlitchTip restauré dans un conteneur PostgreSQL 16
+  temporaire isolé s'importe sans erreur : `projects_project=5`,
+  `django_migrations=166` ; conteneur supprimé ensuite. Le démarrage des cinq
+  applications sur la copie restaurée n'a pas été tenté (pas de ports ni de
+  volumes de production touchés) ; le contrôle des bases et compteurs ci-dessus
+  sert de repli prévu. Tous les dossiers temporaires de la répétition ont été
+  supprimés.
+- **Mise à jour** : le helper `update` prend d'abord un snapshot vérifié, fait
+  `git fetch` + `git reset --hard origin/main`, puis reconstruit et recrée
+  uniquement les cinq applications (et l'agent admin) avant de régénérer la
+  fiche ; il ne boucle pas sur les outils de diagnostic et ne les redémarre
+  pas.
+- **Versions et releases** : `APP_VERSION` = FabHome 1.57.0, Fabtrack 2.34.0,
+  PretGo 1.41.0, FabBoard 3.44.0, FabInventory 2.26.0 ; têtes de
+  `release-notes.json` alignées avec `url` GitHub ; tags
+  `fabhome-v1.57.0`, `fabtrack-v2.34.0`, `pretgo-v1.41.0`,
+  `fabboard-v3.44.0`, `fabinventory-v2.26.0` présents, et releases GitHub
+  publiées (non brouillon, non préversion) le 27/12/2026 vers 01:08 UTC.
+  Aucun tag ni release manquant ; aucun tag rétroactif créé.
+- **Mémoire observée** (`docker stats`, 27/12 vers 03:10) : FabHome 70,67 Mo /
+  640 ; Fabtrack 87,58 / 768 ; PretGo 50,46 / 768 ; FabBoard 61,14 / 768 ;
+  FabInventory 67,75 / 768 ; Keycloak 467,3 / 768 ; GlitchTip web 183,9 / 256,
+  postgres 46,48 / 96, redis 13,96 / 32, worker 92,28 / 128 ; Dozzle 33,73 /
+  64 ; Beszel 35,44 / 64 et agent 18,4 / 32 ; Healthchecks 297,3 / 384 ;
+  Diun 35,39 / 64.
