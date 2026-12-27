@@ -399,6 +399,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.3 — 2026-12-27
+
+#### Adresse FabHome déduite du domaine
+
+- L'adresse de FabHome utilisée pour vérifier les droits est désormais déduite du domaine du canal (FABSUITE_DOMAINE) si elle n'est pas renseignée. FabTrack ne s'appelle plus lui-même par erreur et un message clair est journalisé si l'adresse reste introuvable.
+
+---
+
 ### v1.57.2 — 2026-12-27
 
 #### Droits d'administration pilotés par l'Annuaire

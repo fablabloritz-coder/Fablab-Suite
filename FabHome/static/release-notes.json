@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.57.3",
+      "date": "2026-12-27",
+      "title": "Adresse FabHome déduite du domaine",
+      "notes": [
+        "L'adresse de FabHome utilisée pour vérifier les droits est désormais déduite du domaine du canal (FABSUITE_DOMAINE) si elle n'est pas renseignée. FabTrack ne s'appelle plus lui-même par erreur et un message clair est journalisé si l'adresse reste introuvable."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.57.3"
+    },
+    {
       "version": "1.57.2",
       "date": "2026-12-27",
       "title": "Droits d'administration pilotés par l'Annuaire",

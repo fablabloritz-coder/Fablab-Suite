@@ -88,17 +88,35 @@ def resultat_indisponible(message=""):
 
 
 def adresse_fabhome(env=None):
-    """Base HTTP de FabHome pour l'appel serveur à serveur des droits."""
+    """Base HTTP de FabHome pour l'appel serveur à serveur des droits.
+
+    Ordre : ``FABHOME_URL`` explicite, origine de ``FABHOME_OIDC_REDIRECT_URL``,
+    adresse publique déduite de ``FABSUITE_DOMAINE`` (même calcul que le
+    lanceur et les autres applications), puis adresse locale IP/port.
+
+    La redirection OIDC propre à l'application (``FABSUITE_OIDC_REDIRECT_URL``)
+    n'est jamais utilisée : dans FabTrack ou PretGo elle désigne l'application
+    elle-même, ce qui la ferait s'appeler elle-même au lieu de FabHome.
+    """
     env = os.environ if env is None else env
     base = str(env.get("FABHOME_URL") or "").strip().rstrip("/")
     if base:
         return base
-    for cle in ("FABHOME_OIDC_REDIRECT_URL", "FABSUITE_OIDC_REDIRECT_URL"):
-        redirect_url = str(env.get(cle) or "").strip()
-        if redirect_url:
-            parties = urllib.parse.urlsplit(redirect_url)
-            if parties.scheme in ("http", "https") and parties.netloc:
-                return f"{parties.scheme}://{parties.netloc}"
+    redirect_url = str(env.get("FABHOME_OIDC_REDIRECT_URL") or "").strip()
+    if redirect_url:
+        parties = urllib.parse.urlsplit(redirect_url)
+        if parties.scheme in ("http", "https") and parties.netloc:
+            return f"{parties.scheme}://{parties.netloc}"
+    domaine = str(env.get("FABSUITE_DOMAINE") or "").strip()
+    if domaine:
+        try:
+            from .adresses import url_app
+        except Exception:
+            url_app = None
+        if url_app is not None:
+            url = url_app("fabhome", domaine)
+            if url:
+                return str(url).rstrip("/")
     ip = str(env.get("FABSUITE_LOCAL_IP") or "").strip()
     if ip:
         port = str(env.get("FABHOME_PORT") or "3001").strip()
@@ -131,7 +149,13 @@ def resoudre_droits_http(sub, username="", *, env=None, timeout=1.5,
             jeton = str(current_app.config.get("PRETGO_API_TOKEN") or "").strip()
         except Exception:
             jeton = ""
-    if not adresse or not jeton:
+    if not adresse:
+        logger.warning(
+            "Adresse de FabHome introuvable : renseignez FABHOME_URL ou "
+            "FABSUITE_DOMAINE pour que les droits puissent être vérifiés."
+        )
+        return resultat_indisponible()
+    if not jeton:
         return resultat_indisponible()
     url = (
         adresse
