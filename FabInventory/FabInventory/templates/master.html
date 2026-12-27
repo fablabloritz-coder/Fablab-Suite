@@ -22,12 +22,16 @@
     {% endif %}
   </div>
   <div class="page-header-actions">
+    {% if a_droit('fabinventory.master.create_edit') %}
     <a class="btn btn-outline-success btn-sm" href="/master/{{ master.id }}/update">
       <i class="bi bi-arrow-repeat me-1"></i>Mettre a jour
     </a>
+    {% endif %}
+      {% if a_droit('fabinventory.sensitive.view') %}
       <a class="btn btn-outline-warning btn-sm" href="/master/{{ master.id }}/absences" title="Suivi des logiciels absents">
         <i class="bi bi-list-check me-1"></i>Absences{% if followup_counts.total %} ({{ followup_counts.total }}){% endif %}
       </a>
+      {% endif %}
       {% if is_admin %}
       <a class="btn btn-outline-secondary btn-sm" href="/master/{{ master.id }}/historique" title="Historique des checklists et des décisions">
         <i class="bi bi-clock-history me-1"></i>Historique
@@ -36,6 +40,7 @@
       <a class="btn btn-outline-primary btn-sm" href="/master/{{ master.id }}/evolution" title="Comparer deux scans">
         <i class="bi bi-arrow-left-right me-1"></i>Évolution
       </a>
+      {% if a_droit('suite.screen_export') %}
       <a class="btn btn-outline-info btn-sm" href="/master/{{ master.id }}/export" title="Exporter en CSV avec categories">
         <i class="bi bi-download me-1"></i>CSV
       </a>
@@ -45,12 +50,17 @@
       <a class="btn btn-outline-dark btn-sm" href="/master/{{ master.id }}/export/importants/checklist" title="Imprimer la checklist des logiciels importants">
         <i class="bi bi-list-check me-1"></i>Checklist
       </a>
+      {% endif %}
+    {% if a_droit('fabinventory.master.create_edit') %}
     <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#editModal">
       <i class="bi bi-pencil me-1"></i>Modifier
     </button>
+    {% endif %}
+    {% if a_droit('fabinventory.master.delete') %}
     <form method="post" action="/master/{{ master.id }}/delete" data-confirm="Supprimer le master {{ master.pc_name }} et tout son historique ? Action irreversible." onsubmit="return confirm(this.dataset.confirm)">
       <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Supprimer</button>
     </form>
+    {% endif %}
   </div>
 </div>
 
@@ -221,7 +231,7 @@
             </td>
             <td class="text-muted small">{{ item.note or '—' }}</td>
             <td>
-              {% if session.get('admin_logged_in') %}
+              {% if a_droit('fabinventory.master.software') %}
               <form method="post" action="/master/{{ master.id }}/software/manual/{{ item.id }}/delete" data-confirm="Retirer {{ item.software_name }} de la liste ?" onsubmit="return confirm(this.dataset.confirm)">
                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Retirer ce logiciel"><i class="bi bi-trash"></i></button>
               </form>
@@ -236,7 +246,7 @@
     <p class="text-muted mb-3">Aucun logiciel ajouté à la main.</p>
     {% endif %}
 
-    {% if session.get('admin_logged_in') %}
+    {% if a_droit('fabinventory.master.software') %}
     <form method="post" action="/master/{{ master.id }}/software/manual/add" class="row g-2 align-items-end">
       <div class="col-12 col-md-3">
         <label class="form-label">Logiciel</label>
@@ -294,9 +304,11 @@
           <td>
             <div class="d-flex gap-1">
               <a href="/snapshot/{{ s.id }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
+              {% if a_droit('fabinventory.snapshot') %}
               <form method="post" action="/snapshot/{{ s.id }}/delete" class="d-inline" onsubmit="return confirm('Supprimer ce scan ?')">
                 <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
               </form>
+              {% endif %}
             </div>
           </td>
         </tr>

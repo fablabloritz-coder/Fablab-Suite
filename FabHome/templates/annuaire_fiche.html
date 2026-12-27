@@ -10,14 +10,18 @@
             <i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à la liste
         </a>
         <div class="ann-actions">
+            {% if a_droit('annuaire.gerer') %}
             <a class="btn btn-sm btn-primary" href="{{ url_for('annuaire.edit', human_id=human.id) }}">
                 <i class="bi bi-pencil" aria-hidden="true"></i> Modifier la fiche
             </a>
+            {% endif %}
         </div>
     </div>
 
     {% include '_annuaire_keycloak_etat.html' %}
+    {% if a_droit('annuaire.gerer') %}
     {% include '_annuaire_keycloak_datalist.html' %}
+    {% endif %}
 
     <dl class="ann-detail">
         <div><dt>Identifiant</dt><dd><code>{{ human.id }}</code> <span class="ann-sub">stable, jamais réutilisé</span></dd></div>
@@ -30,7 +34,7 @@
         <div><dt>Accès</dt><dd><span class="ann-badge ann-badge--acces-{{ human.acces }}">{{ acces_labels.get(human.acces, human.acces) }}</span></dd></div>
         <div><dt>Profil et autorisations</dt><dd>
             {% if human.profil_code and human.profil_nom %}
-            <a class="ann-link" href="{{ url_for('annuaire.profils', profil=human.profil_code) }}"><strong>{{ human.profil_nom }}</strong></a>
+            {% if a_droit('annuaire.profils') %}<a class="ann-link" href="{{ url_for('annuaire.profils', profil=human.profil_code) }}"><strong>{{ human.profil_nom }}</strong></a>{% else %}<strong>{{ human.profil_nom }}</strong>{% endif %}
             {% elif human.profil_code %}
             Profil introuvable <span class="ann-sub">aucun droit accordé</span>
             {% else %}
@@ -49,7 +53,7 @@
     <p class="ann-note">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
         Le champ <strong>Accès</strong> est une information de l'Annuaire : il ne donne aucun droit réel.
-        Les droits fins viennent uniquement du <strong>profil</strong> de la personne (voir <a href="{{ url_for('annuaire.profils') }}">Profils et autorisations</a>).
+        Les droits fins viennent uniquement du <strong>profil</strong> de la personne{% if a_droit('annuaire.profils') %} (voir <a href="{{ url_for('annuaire.profils') }}">Profils et autorisations</a>){% endif %}.
         Keycloak donne seulement l'identité ; un compte Keycloak 🏷️ à rattacher n'a ni profil ni droit tant qu'il n'est pas relié à une fiche active.
     </p>
 </section>
@@ -62,7 +66,7 @@
         {% endif %}
     </div>
     {% if human.profil_code and human.profil_nom %}
-    <p>Profil : <a class="ann-link" href="{{ url_for('annuaire.profils', profil=human.profil_code) }}"><strong>{{ human.profil_nom }}</strong></a></p>
+    <p>Profil : {% if a_droit('annuaire.profils') %}<a class="ann-link" href="{{ url_for('annuaire.profils', profil=human.profil_code) }}"><strong>{{ human.profil_nom }}</strong></a>{% else %}<strong>{{ human.profil_nom }}</strong>{% endif %}</p>
     {% if sections_droits %}
         {% for section in sections_droits %}
         <div class="ann-droits-section">
@@ -85,7 +89,7 @@
     {% else %}
     <div class="ann-alert ann-alert--warning" role="status">
         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-        <div><strong>Aucun profil : aucun droit accordé.</strong> Choisissez un profil dans <a href="{{ url_for('annuaire.edit', human_id=human.id) }}">Modifier la fiche</a> ou dans <a href="{{ url_for('annuaire.profils') }}">Profils et autorisations</a>.</div>
+        <div><strong>Aucun profil : aucun droit accordé.</strong>{% if a_droit('annuaire.gerer') or a_droit('annuaire.profils') %} Choisissez un profil dans {% if a_droit('annuaire.gerer') %}<a href="{{ url_for('annuaire.edit', human_id=human.id) }}">Modifier la fiche</a>{% endif %}{% if a_droit('annuaire.gerer') and a_droit('annuaire.profils') %} ou {% endif %}{% if a_droit('annuaire.profils') %}<a href="{{ url_for('annuaire.profils') }}">Profils et autorisations</a>{% endif %}.{% endif %}</div>
     </div>
     {% endif %}
     <p class="ann-note">

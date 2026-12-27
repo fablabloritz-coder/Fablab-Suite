@@ -173,6 +173,24 @@ init_admin_auth(
 # vers le fournisseur. Sans FABSUITE_OIDC_*, rien ne change (voir routes/oidc.py).
 init_oidc_sso(app)
 
+# Droits réels : profils de l'Annuaire rattachés aux comptes Keycloak.
+from fabsuite_core.droits import installer_droits, resoudre_droits_local
+
+
+def _droits_fabhome(sub, username, _session=None):
+    import annuaire
+    import keycloak_comptes
+
+    return resoudre_droits_local(
+        sub, username,
+        est_admin_partage=keycloak_comptes.est_admin_partage,
+        find_fiche=annuaire.find_humain_pour_compte_keycloak,
+        get_droits=annuaire.get_human_rights,
+    )
+
+
+installer_droits(app, app_label="FabHome", resolver=_droits_fabhome)
+
 # Correspondance route d'écriture FabHome -> action de la politique d'accès.
 FABHOME_ACCESS_ROUTES = {
     # Gestes quotidiens : lecture du tableau de bord, profil, thème
@@ -225,9 +243,9 @@ FABHOME_ACCESS_ROUTES = {
     'api_profiles.api_update_settings': 'fabhome.config.import_icon',
     # Toujours protégé : accès sécurisé (HTTPS, certificat)
     'tls_access.page': 'fabhome.secure_access',
-    # Annuaire : écritures réservées à l'administration (mêmes actions que
-    # les autres réglages FabHome tant que le noyau partagé n'a pas d'action
-    # dédiée à l'Annuaire).
+    # Annuaire : écritures réservées à l'administration historique. Les
+    # droits fins du profil (annuaire.gerer, annuaire.profils, etc.) sont
+    # contrôlés par FABHOME_DROITS_ROUTES ci-dessous.
     'annuaire.add': 'fabhome.profiles.manage',
     'annuaire.edit': 'fabhome.profiles.manage',
     'annuaire.compte_keycloak': 'fabhome.profiles.manage',
@@ -238,6 +256,52 @@ FABHOME_ACCESS_ROUTES = {
     'annuaire.annee': 'fabhome.profiles.manage',
     'annuaire.profils': 'fabhome.profiles.manage',
     'annuaire.import_csv': 'fabhome.config.import_icon',
+}
+
+# Droits du profil Annuaire : pages, lectures et API comprises (hors écritures
+# déjà couvertes par FABHOME_ACCESS_ROUTES).
+FABHOME_DROITS_ROUTES = {
+    # Accueil, tableau de bord et lecture de l'Annuaire : lisibles par tout
+    # compte connecté (les commandes d'édition sont masquées et gardées).
+    'launcher.animations_page': 'fabhome.dashboard.use',
+    'launcher.install_page': 'fabhome.dashboard.use',
+    'launcher.tools_page': 'fabhome.suite_apps.manage',
+    'launcher.shortcuts_page': 'fabhome.shortcuts.manage',
+    'pages.admin': 'fabhome.dashboard.manage',
+    'tls_access.page': 'fabhome.secure_access',
+    'api_profiles.api_get_profiles': 'fabhome.profile.display',
+    'api_config.api_list_icons': 'fabhome.dashboard.use',
+    'api_config.api_export_config': 'fabhome.config.import_icon',
+    'api_services.api_service_proxy': 'fabhome.dashboard.use',
+    'api_services.api_service_test': 'fabhome.services.manage',
+    'api_suite.api_suite_list': 'fabhome.dashboard.use',
+    'api_suite.api_suite_updates': 'fabhome.dashboard.use',
+    'api_suite.api_suite_gui_download': 'fabhome.dashboard.use',
+    'api_suite.api_suite_app_favicon': 'fabhome.dashboard.use',
+    'api_suite.api_suite_widget_data': 'fabhome.dashboard.use',
+    'api_suite.api_suite_notifications': 'fabhome.dashboard.use',
+    'api_suite.api_suite_dashboard': 'fabhome.dashboard.use',
+    'annuaire.archive_filter': 'annuaire.archiver',
+    'annuaire.add': 'annuaire.gerer',
+    'annuaire.edit': 'annuaire.gerer',
+    'annuaire.compte_keycloak': 'annuaire.gerer',
+    'annuaire.types': 'annuaire.gerer',
+    'annuaire.annee': 'annuaire.annee',
+    'annuaire.profils': 'annuaire.profils',
+    'annuaire.regles_tri': 'annuaire.gerer',
+    'annuaire.champs_lies': 'annuaire.gerer',
+    'annuaire.import_template': 'annuaire.gerer',
+    'annuaire.import_csv': 'annuaire.gerer',
+    'annuaire.api_humains': 'annuaire.gerer',
+    'annuaire.api_champs_lies': 'annuaire.gerer',
+    'annuaire.api_regles_classements': 'annuaire.gerer',
+    'annuaire.api_profils': 'annuaire.profils',
+    'annuaire.api_humain': 'annuaire.gerer',
+    'annuaire.api_humain_droits': 'annuaire.gerer',
+    'annuaire.api_compte_droits': 'annuaire.profils',
+    'fabsuite_acces.page': 'suite.all_data',
+    'fabsuite_acces.api_policy': 'suite.all_data',
+    'fabsuite_acces.api_reinitialiser': 'suite.all_data',
 }
 
 # Seules les ecritures d'administration exigent une connexion. La consultation
@@ -275,6 +339,7 @@ init_access_policy(
     app,
     app_name='fabhome',
     action_routes=FABHOME_ACCESS_ROUTES,
+    droit_routes=FABHOME_DROITS_ROUTES,
     fallback_file=os.path.join(DATA_DIR, 'access_policy.json'),
     accent='#F9DD70',
 )

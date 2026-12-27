@@ -456,18 +456,27 @@ def _auth_links():
 def home():
     settings = models.get_settings(get_current_profile_id())
     is_admin = bool(session.get('admin_logged_in'))
-    edit_mode = is_admin and request.args.get('edition') == '1'
+    from fabsuite_core.droits import a_droit, a_un_droit, est_admin_suite
+    peu_editer = bool(is_admin and (
+        est_admin_suite()
+        or a_un_droit((
+            'fabhome.shortcuts.manage', 'fabhome.dashboard.manage',
+            'fabhome.suite_apps.manage',
+        ))
+    ))
+    edit_mode = peu_editer and request.args.get('edition') == '1'
     # Une seule lecture des apps annoncées : elle alimente les tuiles et le
     # bandeau de l'accueil.
     suite_apps = models.get_suite_apps()
     tools = _tools(settings, suite_apps)
-    if is_admin:
+    if is_admin and (est_admin_suite() or a_droit('annuaire.consulter')):
         tools = tools + [_annuaire_tool(settings)]
     return render_template(
         'launcher.html',
         theme=_theme(settings),
         theme_preference=_theme_preference(settings),
         is_admin=is_admin,
+        peu_editer=peu_editer,
         edit_mode=edit_mode,
         **_auth_links(),
         date_label=_date_label(),

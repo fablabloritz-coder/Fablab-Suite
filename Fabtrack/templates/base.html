@@ -100,11 +100,13 @@
                         <i class="bi bi-bar-chart-line"></i> Statistiques
                     </a>
                 </li>
+                {% if a_droit('fabtrack.settings') or a_droit('fabtrack.ref.manage') or a_droit('fabtrack.custom.settings') %}
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'parametres' %}active{% endif %}" href="/parametres">
                         <i class="bi bi-gear"></i> Paramètres
                     </a>
                 </li>
+                {% endif %}
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'calculateur' %}active{% endif %}" href="/calculateur">
                         <i class="bi bi-rulers"></i> Calculateur
@@ -130,11 +132,13 @@
                         <i class="bi bi-kanban"></i> Missions
                     </a>
                 </li>
+                {% if a_droit('fabtrack.ref.manage') %}
                 <li class="nav-item">
                     <a class="nav-link {% if page == 'correspondance_annuaire' %}active{% endif %}" href="/correspondance-annuaire">
                         <i class="bi bi-diagram-3"></i> Correspondance
                     </a>
                 </li>
+                {% endif %}
             </ul>
 
             <!-- Droite : theme et compte, une seule fois. -->

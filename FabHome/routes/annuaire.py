@@ -1295,3 +1295,53 @@ def api_humain_droits(human_id):
         keycloak_sub=human.get('keycloak_sub') or '',
         keycloak_username=human.get('keycloak_username') or '',
     )
+
+
+@bp.route('/api/annuaire/comptes/<path:sub>/droits')
+@_admin_ou_jeton_inter_apps
+def api_compte_droits(sub):
+    """Droits d'un compte Keycloak, pour les autres applications de la Suite.
+
+    Lecture seule. Le compte admin partagé (hors Annuaire) garde tous les
+    droits ; un compte sans fiche active, sans profil ou avec un profil sans
+    case n'obtient que les droits cochés. Retourne ``admin_partage`` pour que
+    chaque application applique la même règle, sans écrire aucune donnée.
+    """
+    sub = (sub or '').strip()
+    username = (request.args.get('username') or '').strip()
+    if not sub:
+        return jsonify(error='Identifiant de compte manquant'), 400
+    try:
+        import keycloak_comptes
+
+        admin_partage = keycloak_comptes.est_admin_partage(username)
+    except Exception:
+        admin_partage = False
+    if admin_partage:
+        return jsonify(
+            compte={'sub': sub, 'username': username},
+            admin_partage=True,
+            fiche_id='',
+            profil_code='',
+            profil_nom='',
+            droits=[],
+        )
+    fiche = annuaire.find_humain_pour_compte_keycloak(sub)
+    if not fiche:
+        return jsonify(
+            compte={'sub': sub, 'username': username},
+            admin_partage=False,
+            fiche_id='',
+            profil_code='',
+            profil_nom='',
+            droits=[],
+        )
+    fiche_id = str(fiche.get('id') or '')
+    return jsonify(
+        compte={'sub': sub, 'username': username},
+        admin_partage=False,
+        fiche_id=fiche_id,
+        profil_code=fiche.get('profil_code') or '',
+        profil_nom=fiche.get('profil_nom') or '',
+        droits=annuaire.get_human_rights(fiche_id),
+    )

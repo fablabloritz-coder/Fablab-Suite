@@ -136,6 +136,9 @@ ACTION_CATALOG = (
     ('fabboard', 'fabboard.demo', 'Générer les diapos de démonstration', ''),
     # ── FabInventory ──────────────────────────────────────────
     ('fabinventory', 'fabinventory.consulter', "Voir l'inventaire IT", ''),
+    ('fabinventory', 'fabinventory.sensitive.view',
+     'Voir les données sensibles de FabInventory',
+     'Notes, type de licence, URL d’installation, réseau, numéro de série, domaine'),
     ('fabinventory', 'fabinventory.master.create_edit',
      'Créer ou modifier un master', 'Suivre son avancement'),
     ('fabinventory', 'fabinventory.master.software',

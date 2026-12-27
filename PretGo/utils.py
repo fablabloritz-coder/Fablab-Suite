@@ -2121,8 +2121,21 @@ def register_context_processors(app):
             nb_alertes_plafonne = True
             nb_alertes = _ALERTES_BADGE_MAX
 
-        # Vérifier si admin connecté
-        is_admin = bool(session.get('admin_logged_in'))
+        # Vérifier si la session possède un droit d'administration (profils
+        # de l'Annuaire) ou le compte admin partagé : un simple compte Keycloak
+        # sans droit n'est plus administrateur.
+        from fabsuite_core.droits import a_un_droit, est_admin_suite
+        is_admin = bool(session.get('admin_logged_in')) and (
+            est_admin_suite()
+            or a_un_droit((
+                'pretgo.settings', 'pretgo.people.manage',
+                'pretgo.people.categories', 'pretgo.inventory.manage',
+                'pretgo.redlist.manage', 'pretgo.loan.custom_fields',
+                'pretgo.rentree', 'pretgo.backup.restore', 'pretgo.reset',
+                'pretgo.demo', 'pretgo.loan.delete',
+                'pretgo.reservation.delete', 'pretgo.annuaire.sync',
+            ))
+        )
 
         # Charger les catégories de personnes pour tous les templates
         # et alimenter le cache g pour les filtres Jinja

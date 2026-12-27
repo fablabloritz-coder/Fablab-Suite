@@ -43,7 +43,9 @@ def _rattacher_annuaire(identite, revendications):
         # d'administration de la Suite et ne demande jamais de fiche. Le
         # bandeau et l'Annuaire le reconnaissent au même contrôle de
         # configuration à chaque rendu.
-        return _sans_fiche()
+        marqueurs = _sans_fiche()
+        marqueurs["fabsuite_admin_partage"] = True
+        return marqueurs
     try:
         import annuaire
 
@@ -58,6 +60,7 @@ def _rattacher_annuaire(identite, revendications):
         "oidc_profil": fiche.get("profil_code") or "",
         "oidc_profil_nom": fiche.get("profil_nom") or "",
         "oidc_annuaire_rattache": True,
+        "fabsuite_admin_partage": False,
     }
 
 

@@ -399,6 +399,15 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.2 — 2026-12-27
+
+#### Droits d'administration pilotés par l'Annuaire
+
+- Les droits d'administration viennent du profil de la personne dans l'Annuaire FabHome : un compte Keycloak sans droit ne voit plus ni n'utilise les commandes réservées aux administrateurs, avec un message clair en cas de refus.
+- Les pages et actions de chaque application sont masquées ou refusées sans le droit correspondant ; la lecture reste possible et les données sensibles de FabInventory sont masquées (notes, licence, URL d'installation, réseau, numéro de série).
+
+---
+
 ### v1.57.1 — 2026-12-27
 
 #### Icône FabInventory et test d'URL des applications

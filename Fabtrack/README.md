@@ -720,6 +720,15 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.1 — 2026-12-27
+
+#### Droits d'administration pilotés par l'Annuaire
+
+- Les droits d'administration viennent du profil de la personne dans l'Annuaire FabHome : un compte Keycloak sans droit ne voit plus ni n'utilise les commandes réservées aux administrateurs, avec un message clair en cas de refus.
+- Les pages et actions de chaque application sont masquées ou refusées sans le droit correspondant ; la lecture reste possible et les données sensibles de FabInventory sont masquées (notes, licence, URL d'installation, réseau, numéro de série).
+
+---
+
 ### v2.34.0 — 2026-12-27
 
 #### Erreurs des applications envoyées à GlitchTip

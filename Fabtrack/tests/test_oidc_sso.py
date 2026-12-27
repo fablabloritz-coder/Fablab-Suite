@@ -370,7 +370,9 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         self.assertEqual(session["admin_username"], "Alice Fablab")
         self.assertEqual(session["oidc_email"], "alice@example.org")
         self.assertEqual(session["oidc_username"], "alice")
-        self.assertEqual(session["admin_role"], "admin")
+        # Keycloak ne donne plus l'administration : les droits viennent du
+        # profil de l'Annuaire, résolu à la requête suivante.
+        self.assertEqual(session["admin_role"], "user")
         self.assertFalse(session["must_change_password"])
         self.assertEqual(
             session["session_version"],
@@ -442,9 +444,11 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         session = self._session()
         self.assertTrue(session["admin_logged_in"])
         self.assertEqual(session["admin_username"], "Alice Fablab")
-        self.assertEqual(session["admin_role"], "admin")
-        # Les réglages réservés au compte administrateur restent accessibles.
-        self.assertEqual(self.client.get("/parametres").status_code, 200)
+        self.assertEqual(session["admin_role"], "user")
+        # Sans fiche ni profil dans l'Annuaire, aucun droit : refus clair.
+        refus = self.client.get("/parametres")
+        self.assertEqual(refus.status_code, 403)
+        self.assertIn("Accès refusé", refus.get_data(as_text=True))
 
     def test_etape_mission_attribuee_au_compte_keycloak_sans_preparateur(self):
         import models as app_models
@@ -472,10 +476,18 @@ class FabtrackOidcSsoTests(unittest.TestCase):
             302,
         )
 
-        reponse = self.client.post(
-            f"/missions/api/{mission_id}/steps",
-            json={"texte": "Étape ajoutée en SSO"},
-        )
+        with mock.patch.dict(
+            self.app.extensions["fabsuite_droits"],
+            {"resolver": lambda sub, username, *_: {
+                "droits": ["fabtrack.consult", "fabtrack.mission.steps"],
+                "source": "annuaire",
+            }},
+        ):
+            reponse = self.client.post(
+                f"/missions/api/{mission_id}/steps",
+                json={"texte": "Étape ajoutée en SSO"},
+            )
+            html = self.client.get("/missions/", follow_redirects=True).get_data(as_text=True)
 
         self.assertEqual(reponse.status_code, 201, reponse.get_data(as_text=True))
         data = reponse.get_json()["data"]
@@ -497,7 +509,6 @@ class FabtrackOidcSsoTests(unittest.TestCase):
         self.assertEqual(rows[1]["identite_cle"], "utilisateur-1")
         self.assertEqual(rows[1]["identite_nom"], "Alice Fablab")
         # Le sélecteur manuel de préparateur disparaît de la vue Missions.
-        html = self.client.get("/missions/", follow_redirects=True).get_data(as_text=True)
         self.assertIn("const SSO_ACTIF = true;", html)
 
     def test_callback_erreur_fournisseur_refusee(self):

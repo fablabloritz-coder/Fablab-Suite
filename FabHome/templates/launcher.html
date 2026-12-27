@@ -94,7 +94,7 @@
                     </div>
                 </div>
                 {% if is_admin %}
-                {% if console_keycloak_url %}
+                {% if console_keycloak_url and a_droit('annuaire.profils') %}
                 <a class="lz-kc-console" href="{{ console_keycloak_url }}"
                    target="_blank" rel="noopener noreferrer"
                    title="Ouvrir la console d'administration Keycloak"
@@ -103,6 +103,7 @@
                     <span>Console Keycloak</span>
                 </a>
                 {% endif %}
+                {% if peu_editer %}
                 <form class="lz-edit-form" method="get" action="{{ url_for('launcher.home') }}">
                     {% if not edit_mode %}<input type="hidden" name="edition" value="1">{% endif %}
                     <button type="submit"
@@ -116,6 +117,7 @@
                         <span class="lz-edit-toggle-label-short">{{ 'Terminer' if edit_mode else 'Éditer' }}</span>
                     </button>
                 </form>
+                {% endif %}
                 <span class="lz-online" title="Tu es connecté à FabHome">
                     <span class="lz-online-dot" aria-hidden="true"></span>
                     En ligne
@@ -203,18 +205,26 @@
                 <span class="lz-editbar-text">Choisissez un écran de réglage ou continuez d'utiliser le lanceur.</span>
             </div>
             <div class="lz-editbar-actions">
+                {% if a_droit('fabhome.suite_apps.manage') %}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('launcher.tools_page') }}">
                     <i class="bi bi-sliders" aria-hidden="true"></i> Cartes et arrière-plans
                 </a>
+                {% endif %}
+                {% if a_droit('fabhome.shortcuts.manage') %}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('launcher.shortcuts_page') }}">
                     <i class="bi bi-link-45deg" aria-hidden="true"></i> Raccourcis
                 </a>
+                {% endif %}
+                {% if a_droit('annuaire.consulter') %}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('annuaire.index') }}">
                     <i class="bi bi-journal-address" aria-hidden="true"></i> Annuaire
                 </a>
+                {% endif %}
+                {% if a_droit('fabhome.secure_access') %}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tls_access.page') }}">
                     <i class="bi bi-shield-lock" aria-hidden="true"></i> Accès sécurisé
                 </a>
+                {% endif %}
             </div>
         </section>
         {% endif %}
@@ -236,7 +246,7 @@
             </section>
 
             <section class="lz-tools" aria-labelledby="lz-tools-cap">
-                <p class="lz-cap" id="lz-tools-cap">TES OUTILS{% if is_admin %}<a class="lz-cap-link" href="{{ url_for('launcher.tools_page') }}">Réglages</a>{% endif %}</p>
+                <p class="lz-cap" id="lz-tools-cap">TES OUTILS{% if is_admin and (est_admin_suite() or a_droit('fabhome.suite_apps.manage')) %}<a class="lz-cap-link" href="{{ url_for('launcher.tools_page') }}">Réglages</a>{% endif %}</p>
                 <ul class="launchpad-apps">
                     {% for tool in tools %}
                     <li class="launchpad-app-item">{{ tool_card(tool) }}</li>
@@ -272,7 +282,7 @@
                         </a>
                     </li>
                     {% endfor %}
-                    {% if is_admin %}
+                    {% if is_admin and (est_admin_suite() or a_droit('fabhome.shortcuts.manage')) %}
                     <li>
                         <a class="lz-shortcut lz-shortcut--add" href="{{ url_for('launcher.shortcuts_page', group=group.id) }}">
                             <i class="bi bi-plus-lg lz-shortcut-icon" aria-hidden="true"></i>

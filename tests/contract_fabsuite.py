@@ -291,7 +291,7 @@ class PretGoClientContractTests(unittest.TestCase):
 
 
 # Verrou SHA256 du socle de routes OIDC commun aux cinq applications.
-OIDC_ROUTES_SHA256 = "db8d55e275f9d1e0578b62558ae0fb9c6d45a4ac566e46845b9f5cb3bb588850"
+OIDC_ROUTES_SHA256 = "7a5734acadbd4003eee21232539a490132b4df02124e064b49fad005f9168e7f"
 
 OIDC_API = (
     "configuration_depuis_env",

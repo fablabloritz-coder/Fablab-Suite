@@ -11,7 +11,10 @@ Règles communes :
   déconnexion locale est inchangée ;
 - l'ID token est vérifié par ``fabsuite_core.oidc`` ; Keycloak ne porte aucun
   rôle : tout compte valide du realm ouvre la session (mêmes clés historiques
-  ``admin_logged_in`` / ``admin_role`` que la connexion locale) ;
+  ``admin_logged_in`` que la connexion locale), mais ``admin_role`` vaut
+  ``user`` par défaut : les droits réels viennent des profils de l'Annuaire
+  FabHome, appliqués par ``fabsuite_core.droits`` à chaque requête (seul le
+  compte admin partagé obtient ``admin``) ;
 - la déconnexion ne renvoie vers le fournisseur qu'en état ``sso`` (sonde
   joignable) ; en mode ``secours`` elle reste locale ;
 - un crochet facultatif ``on_login(identite, revendications)`` peut rattacher
@@ -124,10 +127,13 @@ def _ouvrir_session(identite, extras=None, id_token=None):
     session.clear()
     session["admin_logged_in"] = True
     session.permanent = True
-    # La connexion SSO vaut identification : les réglages s'ouvrent pour la
-    # fenêtre de 30 minutes, puis se reverrouillent.
-    session["admin_unlocked_at"] = time.time()
-    session["admin_role"] = "admin"
+    # Keycloak identifie seulement : pas de rôle admin par défaut. Seul un
+    # crochet on_login peut signaler le compte admin partagé ; sinon
+    # fabsuite_core.droits recalcule les droits depuis FabHome.
+    role_admin = bool(extras and extras.get("fabsuite_admin_partage"))
+    if role_admin:
+        session["admin_unlocked_at"] = time.time()
+    session["admin_role"] = "admin" if role_admin else "user"
     session["admin_username"] = (
         identite["nom"]
         or identite.get("username")
