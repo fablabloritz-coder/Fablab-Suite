@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "1.57.1",
+      "date": "2026-12-27",
+      "title": "Icône FabInventory et test d'URL des applications",
+      "notes": [
+        "Carte Outils : l'icône de FabInventory vient du manifeste enregistré (repli bi-pc-display) au lieu de l'ancienne icône cylindre ; le favicon de l'application est chargé depuis FabInventory dès qu'il est disponible.",
+        "Le test d'URL des applications accepte un 401 comme preuve que l'application répond (FabInventory est admin-only) ; une erreur 5xx reste une erreur."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.57.1"
+    },
+    {
       "version": "1.57.0",
       "date": "2026-12-27",
       "title": "Erreurs des applications envoyées à GlitchTip",

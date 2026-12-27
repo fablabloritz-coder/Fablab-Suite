@@ -108,6 +108,24 @@ class FabHomeOutboundSafetyTests(unittest.TestCase):
                 self.assertEqual(
                     self.outbound.url_error(url), "URL HTTP(S) invalide")
 
+    def test_test_url_accepte_un_401_comme_app_qui_repond(self):
+        from urllib.error import HTTPError
+
+        erreur = HTTPError(
+            "http://appli.test:5590/api/fabsuite/health",
+            401, "Unauthorized", {}, None)
+        with patch("routes.api_suite.outbound.url_error", return_value=None), \
+                patch("routes.api_suite.outbound.open_checked",
+                      side_effect=erreur):
+            response = self.admin.post(
+                "/api/suite/test-url",
+                json={"url": "http://appli.test:5590"})
+        self.assertEqual(response.status_code, 200,
+                         response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["endpoint"], "/api/fabsuite/health")
+
     def test_test_url_refuse_metadata_sans_appel(self):
         with patch("routes.api_suite._check_health_endpoint") as check:
             response = self.admin.post(
