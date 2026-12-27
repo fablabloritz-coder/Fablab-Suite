@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "1.42.0",
+      "date": "2026-12-27",
+      "title": "Retour de prêt individuel rétabli",
+      "notes": [
+        "Le retour individuel d'un prêt depuis la page Retour fonctionne de nouveau : « Confirmer le retour » puis « Oui, valider le retour » enregistre le retour et le prêt quitte la liste des prêts en cours."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.42.0"
+    },
+    {
       "version": "1.41.0",
       "date": "2026-12-27",
       "title": "Erreurs des applications envoyées à GlitchTip",

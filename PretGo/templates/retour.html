@@ -186,6 +186,7 @@
     const btnConfirmer = document.getElementById('btn-confirmer-masse');
     const form = document.getElementById('form-retour-masse');
     let retourEnCours = false;
+    let dernierEnvoi = 0;
 
     if (!selectAll) return;
 
@@ -194,12 +195,17 @@
     }
 
     form.addEventListener('submit', function(e) {
-        if (retourEnCours) {
+        // Le préflight d'accès admin rejoue l'envoi avec data-fs-acces-envoi="1" :
+        // ne pas l'annuler, sinon le retour individuel ne part jamais.
+        if (form.dataset.fsAccesEnvoi === '1') return;
+        // Ne pas désactiver les boutons ici : cela annule l'envoi natif du
+        // formulaire cliqué. Un garde-fou court bloque seulement le double clic.
+        const maintenant = Date.now();
+        if (maintenant - dernierEnvoi < 1000) {
             e.preventDefault();
             return;
         }
-        retourEnCours = true;
-        setTimeout(bloquerDoubleRetour, 0);
+        dernierEnvoi = maintenant;
     });
 
     function updateUI() {

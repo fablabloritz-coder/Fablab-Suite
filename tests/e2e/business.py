@@ -809,6 +809,26 @@ def pretgo(run: "SmokeRun") -> None:
             "text => document.body.innerText.includes(text)", arg=marker
         )
 
+    with run.step("retour-pret"):
+        page = run.page
+        page.goto(run.base + "/retour", wait_until="domcontentloaded")
+        page.wait_for_load_state("load")
+        run.dismiss_updates()
+        carte = page.locator(".pret-card").filter(has_text=marker)
+        assert carte.count() == 1, (
+            "le prêt créé n'apparaît pas dans les prêts en cours"
+        )
+        carte.locator("button:has-text('Confirmer le retour')").click()
+        bouton = carte.locator("button:has-text('Oui, valider le retour')")
+        bouton.wait_for(state="visible")
+        bouton.click()
+        page.get_by_text("Retour confirmé avec succès").first.wait_for(
+            timeout=10000
+        )
+        assert page.locator(".pret-card").filter(has_text=marker).count() == 0, (
+            "le prêt retourné reste dans les prêts en cours"
+        )
+
 
 def fabboard(run: "SmokeRun") -> None:
     """Ajouter une slide sur le second écran depuis l'écran de configuration."""

@@ -1033,6 +1033,14 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.42.0 — 2026-12-27
+
+#### Retour de prêt individuel rétabli
+
+- Le retour individuel d'un prêt depuis la page Retour fonctionne de nouveau : « Confirmer le retour » puis « Oui, valider le retour » enregistre le retour et le prêt quitte la liste des prêts en cours.
+
+---
+
 ### v1.41.0 — 2026-12-27
 
 #### Erreurs des applications envoyées à GlitchTip
