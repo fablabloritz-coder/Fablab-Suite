@@ -124,7 +124,8 @@ resolve_path() {
 
 # Le fichier de reglages du stable peut vivre hors du dossier de code : chez
 # Steven le code est dans ~/@@DIR_STABLE@@ et les reglages dans
-# ~/@@DIR_INSTALLER@@. On retient le premier candidat qui existe.
+# ~/@@DIR_INSTALLER@@. On retient le premier candidat qui existe, en
+# preferant le fichier de l'installateur a une ancienne copie du depot.
 charger_stable() {
   local valeur candidat trouve=""
   local candidats=()
@@ -132,8 +133,8 @@ charger_stable() {
   [[ -n "${FABSUITE_STABLE_DIR:-}" ]] && \
     candidats+=("${FABSUITE_STABLE_DIR%/}/@@ENV_FILE@@")
   candidats+=(
-    "$HOME_DIR/@@DIR_STABLE@@/@@ENV_FILE@@"
     "$HOME_DIR/@@DIR_INSTALLER@@/@@ENV_FILE@@"
+    "$HOME_DIR/@@DIR_STABLE@@/@@ENV_FILE@@"
     "$HOME_DIR/@@ENV_FILE@@"
   )
   for candidat in "${candidats[@]}"; do
