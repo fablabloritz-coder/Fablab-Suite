@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot0-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -127,8 +128,9 @@ class Lot0RegressionTests(unittest.TestCase):
         self.assertNotIn('colspan="2">Source', html)
 
     def test_badge_ancien_recent_utilise_une_vraie_date(self):
+        recent = (datetime.now() - timedelta(days=5)).strftime("%d/%m/%Y %H:%M")
         self._seed_inventory(pc_name="PC-VIEUX", scan_date="01/01/2020 10:00")
-        self._seed_inventory(pc_name="PC-RECENT", scan_date="28/11/2026 10:00")
+        self._seed_inventory(pc_name="PC-RECENT", scan_date=recent)
 
         html = self.client.get("/admin/masters").get_data(as_text=True)
         self.assertEqual(html.count("Ancien"), 1)
