@@ -720,6 +720,14 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.4 — 2026-12-27
+
+#### Correctifs après la nouvelle campagne de tests réels
+
+- Une fiche préparateur inconnue est de nouveau signalée clairement avant le contrôle du type d'activité.
+
+---
+
 ### v2.34.3 — 2026-12-27
 
 #### Corrections après la campagne de tests réels

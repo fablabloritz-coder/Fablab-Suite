@@ -27,6 +27,9 @@
         var timer = null;
         form.addEventListener('submit', function (event) {
             if (event.defaultPrevented) { return; }
+            /* acces.js intercepte puis rejoue l'envoi natif avec ce marqueur :
+               ne pas bloquer ce second passage comme un double clic. */
+            if (form.dataset.fsAccesEnvoi === '1') { return; }
             var btn = event.submitter || form.querySelector('[type="submit"]');
             if (!btn) { return; }
             if (btn.dataset.annSubmitting === '1') {
@@ -35,18 +38,14 @@
             }
             btn.dataset.annSubmitting = '1';
             btn.setAttribute('aria-busy', 'true');
-            /* Désactiver le bouton dans la même tâche annule l'envoi du
-               formulaire dans Chromium : on le fait au tour suivant. */
-            setTimeout(function () {
-                if (btn && document.body.contains(btn)) {
-                    btn.disabled = true;
-                }
-            }, 0);
+            btn.setAttribute('aria-disabled', 'true');
+            btn.classList.add('disabled');
             if (timer) { clearTimeout(timer); }
             timer = setTimeout(function () {
                 if (btn && document.body.contains(btn)) {
-                    btn.disabled = false;
                     btn.removeAttribute('aria-busy');
+                    btn.removeAttribute('aria-disabled');
+                    btn.classList.remove('disabled');
                     delete btn.dataset.annSubmitting;
                 }
             }, 2500);

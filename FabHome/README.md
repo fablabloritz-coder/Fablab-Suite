@@ -399,6 +399,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.57.5 — 2026-12-27
+
+#### Correctifs après la nouvelle campagne de tests réels
+
+- Le bouton Créer la fiche envoie de nouveau le formulaire malgré le garde anti double clic, y compris après le contrôle d'accès.
+
+---
+
 ### v1.57.4 — 2026-12-27
 
 #### Corrections après la campagne de tests réels
