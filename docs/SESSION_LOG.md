@@ -4,6 +4,30 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-29 — Écran de chargement du lanceur avec l'étape en cours (interface v2.71)
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` (interface v2.71 · 29/12/2026) : écran de chargement sobre `#chargementLanceur` par-dessus le lanceur, une ligne par étape : « Connexion au serveur… », « Vérification de la version… », « Vérifications de la suite… », « Ouverture de <app>… ». ✅ sur une étape passée, anneau discret sur celle en cours, cercle vide sur les étapes à venir ; ⚠️ et phrase claire si une vérification échoue ou dépasse son délai (version : 4 s ; suite : plafond existant de 8 s). Aucune étape ne bloque le lanceur.
+- Même écran au clic sur « Se reconnecter » (titre « Reconnexion au serveur », mêmes quatre étapes) et au clic sur « Ouvrir » dans « Vos adresses » (trois premières étapes cochées, dernière ligne « Ouverture de FabHome… », carte à la couleur et au symbole de l'application : FabHome jaune 🏠, FabTrack vert 🛠️, PretGo bleu 📦, FabBoard violet 📺, FabInventory orange 💻 ; FabLab Suite garde encre et bleu ⚒). Échec d'ouverture du navigateur : ⚠️ lisible puis fermeture.
+- `prefers-reduced-motion` : anneau arrêté, symbole fixe ⏳ ; aucune autre animation ajoutée. `refreshChannelCheck` partage une seule lecture du canal à la fois et renvoie son résultat ; `refreshHealthPanel` renvoie le rapport lu (ou `null`).
+- Tests : `tests/js/chargement_lanceur_check.js` + `tests/test_chargement_lanceur.py` (16 tests : une ligne par étape, coche ✅, version lente ou en échec → ⚠️ sans blocage, reprise d'une vérification après le plafond, échec de connexion, reconnexion, mouvement réduit, ouverture d'application, identités, HTML/CSS/JS sans secret ni ressource externe) ; versions d'interface mises à jour dans les tests en dur (`test_beta_channel`, `test_refonte_gui_sso`, `test_audit_valeurs_en_dur`, `test_simple_setup`).
+- Passe de revue (Review Risk Agent) : verrou de lecture du canal libéré au plafond (sinon un backend figé bloquait les vérifications suivantes), étape « terminé / en cours / en attente / avertissement » annoncée aux lecteurs d'écran, conteneurs derrière l'écran rendus inertes avec focus sur la carte, contraste des lignes en attente porté à 5,7:1, code mort retiré (`chargementNote`, couleurs JS dupliquées). Précision : l'étape « Vérification de la version… » lit le canal et le helper du lanceur (`launcher_channel_status`) ; la version GitHub de l'interface est vérifiée par `run_fabsuite_ssh.ps1` avant l'ouverture de la fenêtre.
+- Captures Playwright : `tools/gui_capture/capture_chargement_lanceur.py` → `docs/captures/2026-12-29-chargement-lanceur/` (avant v2.70 et après v2.71 du démarrage, de « Se reconnecter », de l'ouverture FabHome/FabTrack, version non vérifiée, téléphone 390 px, mouvement réduit). Documentation : README des captures, README racine, `docs/VALIDATION-MAISON.md`.
+- Aucun changement d'authentification, de Keycloak, des données ni du déploiement.
+
+**Vérifié**
+- Tests ciblés : `tests.test_chargement_lanceur` (16 OK), `tests.test_persistance_connexion`, `tests.test_interface_ids`, `tests.test_simple_setup`, `tests.test_audit_valeurs_en_dur`, `tests.test_refonte_gui_sso`, `tests.test_beta_channel` : 303 tests OK ; `node --check web/js/app.js` OK.
+- Suite racine complète (hors `test_release_versions.py`, comme la CI) : 2288 tests OK (29 ignorés) ; `ruff check .`, `release_notes_gen.py --check` (5 apps), `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Captures relues visuellement : écran centré et lisible, textes nets, coches ✅ et avertissement ⚠️ visibles, cartes FabHome jaune 🏠 et FabTrack vert 🛠️ distinctes, 390 px lisible, mouvement réduit avec ⏳ ; avant = simple ligne d'état sans écran dédié.
+
+**Non vérifié**
+- Vraie fenêtre Windows (Edge/WebView2) et vraie connexion SSH ; la capture utilise le vrai HTML/CSS/JS dans Chromium avec un faux `/eel.js`.
+- Vraie coupure réseau ou GitHub réellement lent : simulé par des promesses en attente.
+- Côté CI : résultats à confirmer après poussée.
+
+**Prochaine action**
+- Steven : lancer le lanceur avec le serveur allumé pour voir l'écran de chargement au démarrage ; couper le serveur puis cliquer sur « Se reconnecter » pour voir le même écran ; vérifier que le retour dans l'interface est automatique.
+
 ## 2026-12-29 — Page de secours locale des postes kiosque (FabBoard, PretGo)
 
 **Fait**
