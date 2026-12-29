@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-29 — Page de secours locale des postes kiosque (FabBoard, PretGo)
+
+**Fait**
+- `scripts/poste_secours.py` (bibliothèque standard seulement) : petit serveur HTTP sur `127.0.0.1` qui sert la page de secours (`/`), l'état de la surveillance (`/etat`) et la redirection de retour (`/ouvrir`, uniquement vers l'adresse d'application configurée), sonde le serveur sur `/api/fabsuite/health` (réponse < 500 = joignable) et pilote le navigateur kiosque (Edge/Chrome `--kiosk`, profil dédié `%LOCALAPPDATA%\FabSuite\kiosque-<app>`) : relance sur la page de secours quand le serveur tombe, retour automatique dans l'application quand il revient, relance si le navigateur meurt. Copie locale de la page et manifeste dans `%LOCALAPPDATA%\FabSuite\secours-poste` (même principe que `secours-hors-ligne` du lanceur).
+- Page sobre et lisible à 3 m : nom, symbole/emoji et couleurs d'identité des cinq applications (FabTrack vert, FabBoard violet, PretGo bleu, FabHome jaune, FabInventory orange), message « Serveur injoignable. Nouvel essai… », compteur d'essais, nouvel essai toutes les 5 s par défaut, retour automatique via `/etat` puis `/ouvrir`, aucune ressource externe, aucun secret, animations coupées si `prefers-reduced-motion`.
+- `FabBoard/ecran_kiosque.bat` et `PretGo/comptoir_kiosque.bat` (CRLF) : lanceur plein écran avec boucle de relance (`:boucle` … `goto boucle`, 3 s), adresse du serveur réglable en tête (`URL_SERVEUR`) ou en argument, message clair si Python manque, aucun `pause`.
+- Tests `tests/test_poste_secours.py` (32 tests) : contenu et couleurs de la page, absence de secret/ressource externe, serveur local et en-têtes, `/etat` et `/ouvrir` sans redirection ouverte, logique de nouvel essai et décisions du navigateur, cycle complet, copie locale, `.bat`.
+- Captures Playwright : `tools/gui_capture/capture_poste_secours.py` vers `docs/captures/2026-12-29-poste-secours/` (avant page blanche du navigateur, après FabBoard/PretGo/FabTrack en 1920 × 1080, retour automatique vérifié). Documentation : `docs/POSTE-SECOURS.md`, README racine, README PretGo et FabBoard, captures README.
+- Versions et notes : PretGo 1.43.0 et FabBoard 3.45.0 (`APP_VERSION`, tête de `static/release-notes.json`, changelog README). Aucune autre application touchée ; aucun changement d'authentification, de Keycloak, des règles d'accès ni des données.
+
+**Vérifié**
+- `python3 -m unittest tests.test_poste_secours` : 32 OK ; `ruff check` sur les fichiers Python ajoutés OK ; `python3 changelog_gen.py --app ./PretGo --check` et `--app ./FabBoard --check` OK.
+- Essai réel du script CLI sans navigateur : `/etat` renvoie `en_ligne` vrai quand un serveur local répond, `/ouvrir` redirige vers l'application, `/` sert la page.
+- Captures relues visuellement : page blanche avant ; page FabBoard violette avec 📺, page PretGo bleue avec 📦, page FabTrack verte avec 🛠️, textes nets en 1920 × 1080 ; retour automatique : après démarrage du serveur simulé, la page passe seule sur l'URL de l'application sans clic ni touche.
+
+**Non vérifié**
+- Poste kiosque Windows réel : exécution des `.bat`, lancement réel d'Edge/Chrome en `--kiosk`, arrêt ciblé du navigateur kiosque par `taskkill /PID … /T /F`, retour visuel sur l'écran mural. Coupure réseau réelle et session Keycloak réelle non rejouées. `release_notes_gen.py --check` local non concluant faute de tags dans le clone de travail (CI avec tags complets).
+
+**Prochaine action**
+- Steven : sur le PC de l'écran mural et sur le comptoir, placer les `.bat` dans le dépôt, vérifier `URL_SERVEUR`, lancer `FabBoard/ecran_kiosque.bat` puis `PretGo/comptoir_kiosque.bat`, couper le serveur (ou débrancher le réseau) pour voir la page de secours, puis rétablir et confirmer le retour automatique dans l'application.
+
 ## 2026-12-27 — Réinitialisation du mot de passe des quatre outils d'entretien (API 3)
 
 **Fait**
