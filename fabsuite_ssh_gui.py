@@ -971,6 +971,15 @@ def _offsite_xml_tache(executable, script, heure, date):
     )
 
 
+def _offsite_acces_refuse(sortie):
+    """Vrai si Windows a refuse la creation de la tache faute de droits."""
+    texte = str(sortie or "").lower()
+    return any(
+        motif in texte
+        for motif in ("acc\u00e8s refus\u00e9", "acces refuse", "access is denied", "refus", "0x80070005")
+    )
+
+
 def helper_arguments(action, app_name=None, extra_args=None):
     """Tokens exacts envoyes au helper, sans shell ni quoting.
 
@@ -12184,10 +12193,21 @@ exit 0
                 except OSError:
                     pass
         if code != 0:
-            self._log(f"Copie automatique: schtasks a echoue ({code}): {sortie.strip()[:400]}")
+            detail = sortie.strip()[:400]
+            self._log(f"Copie automatique: schtasks a echoue ({code}): {detail}")
+            if _offsite_acces_refuse(sortie):
+                raise OffsiteError(
+                    "La tache planifiee Windows n'a pas pu etre creee "
+                    f"(code {code}) : Windows a refuse l'acces.\n\n"
+                    "Le lanceur n'a pas les droits necessaires pour creer une "
+                    "tache sur ce poste (controle de compte utilisateur ou "
+                    "droits du compte). La copie manuelle « Récupérer la "
+                    "derniere sauvegarde » reste disponible."
+                )
             raise OffsiteError(
                 "La tache planifiee Windows n'a pas pu etre creee "
                 f"(code {code}).\n\n"
+                f"Message de Windows : {detail}\n\n"
                 "Une strategie du lycee peut interdire les taches planifiees. "
                 "Dans ce cas, la copie manuelle « Récupérer la dernière "
                 "sauvegarde » reste disponible."
