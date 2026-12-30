@@ -35,6 +35,7 @@ from typing import Any
 
 import fabsuite_fiche as fiche_mod
 import fabsuite_modes as modes
+from fabsuite_sortie import executer_capture
 
 # Marqueur de version, verifie par le GUI avant d'envoyer ce module.
 OUTILS_API_VERSION = 3
@@ -87,11 +88,10 @@ def _commande_docker(
 ) -> subprocess.CompletedProcess:
     if not str(moteur or "").strip():
         raise ValueError("moteur Docker absent de la fiche")
-    return subprocess.run(
+    return executer_capture(
         ["docker", "-H", moteur, *arguments],
         input=entree,
         capture_output=True,
-        text=True,
         timeout=timeout,
         check=False,
     )

@@ -30,6 +30,7 @@ import fabsuite_modes as modes
 from urllib.parse import quote, urlsplit, urlunsplit
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
+from fabsuite_sortie import executer_capture
 import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
 from fabsuite_repairs import (
@@ -125,13 +126,10 @@ def _resume_sortie(texte, limite=1200):
 def _lancer_python(commande):
     """Lance une commande Python et rend (code de retour, sortie combinee)."""
     try:
-        resultat = subprocess.run(
+        resultat = executer_capture(
             commande,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
         )
     except OSError as exc:
         return 1, f"commande non executable : {exc}"
@@ -906,6 +904,7 @@ SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
 FICHE_API_MARKER = "FICHE_API_VERSION = 3"
 OUTILS_API_MARKER = "OUTILS_API_VERSION = 3"
+SORTIE_API_MARKER = "SORTIE_API_VERSION = 1"
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -3250,9 +3249,8 @@ class FabSuiteBackend:
     def _ensure_local_docker_ready(self):
         """Validate that Docker daemon is reachable before local operations."""
         try:
-            proc = subprocess.run(
+            proc = executer_capture(
                 ["docker", "info", "--format", "{{.ServerVersion}}"],
-                text=True,
                 capture_output=True,
                 timeout=20,
             )
@@ -3277,9 +3275,8 @@ class FabSuiteBackend:
     def _cleanup_local_name_conflicts(self):
         """Remove legacy fixed-name containers that would block local compose up."""
         target_names = list(modes.APP_IDS)
-        proc = subprocess.run(
+        proc = executer_capture(
             ["docker", "ps", "-a", "--format", "{{.Names}}"],
-            text=True,
             capture_output=True,
             timeout=20,
         )
@@ -3298,9 +3295,8 @@ class FabSuiteBackend:
         self._log(f"[WARN] Conflit de noms de conteneurs détecté: {', '.join(conflicts)}")
         self._log("[INFO] Suppression automatique des conteneurs conflictuels avant compose up...")
 
-        rm_proc = subprocess.run(
+        rm_proc = executer_capture(
             ["docker", "container", "rm", "-f", *conflicts],
-            text=True,
             capture_output=True,
             timeout=30,
         )
@@ -3329,10 +3325,9 @@ class FabSuiteBackend:
 
         self._log("[INFO] MAJ locale: verification des changements locaux...")
         try:
-            status_proc = subprocess.run(
+            status_proc = executer_capture(
                 ["git", "status", "--porcelain"],
                 cwd=str(workspace_path),
-                text=True,
                 capture_output=True,
                 timeout=30,
             )
@@ -3350,10 +3345,9 @@ class FabSuiteBackend:
             )
 
         self._log("[INFO] MAJ locale: synchronisation GitHub (git pull --ff-only)...")
-        pull_proc = subprocess.run(
+        pull_proc = executer_capture(
             ["git", "pull", "--ff-only"],
             cwd=str(workspace_path),
-            text=True,
             capture_output=True,
             timeout=120,
         )
@@ -3409,11 +3403,10 @@ class FabSuiteBackend:
     def _run_operation_local_compose_logs_app(self, app_name):
         workspace = Path(self._resolve_local_workspace())
         self._log(f"[INFO] Workspace local: {workspace}")
-        proc = subprocess.run(
+        proc = executer_capture(
             f"docker compose logs --tail=300 {shlex.quote(app_name)}",
             cwd=str(workspace),
             shell=True,
-            text=True,
             capture_output=True,
         )
         if proc.stdout.strip():
@@ -3525,6 +3518,7 @@ class FabSuiteBackend:
             self._resolve_local_installer_file("fabsuite_fiche.py"),
             self._resolve_local_installer_file("fabsuite_outils.py"),
             self._resolve_local_installer_file("fabsuite_adresses.py"),
+            self._resolve_local_installer_file("fabsuite_sortie.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
@@ -3972,6 +3966,26 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             + "\n".join(actions)
         )
 
+    def _ensure_remote_sortie_module(self, remote_dir):
+        """Envoie fabsuite_sortie.py, utilise par le controle et les outils."""
+        module = f"{str(remote_dir).rstrip('/')}/fabsuite_sortie.py"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && "
+                f"grep -q -- {shlex.quote(SORTIE_API_MARKER)} "
+                f"{shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._upload_module("fabsuite_sortie.py", module, "Lecture des sorties")
+        return module
+
     def _ensure_remote_demarrage_module(self, remote_dir):
         """Envoie fabsuite_demarrage.py s'il manque ou s'il est plus ancien."""
         module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
@@ -3993,6 +4007,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "Module de contrôle de démarrage absent ou plus ancien : "
             "mise à jour automatique..."
         )
+        self._ensure_remote_sortie_module(remote_dir)
         self._upload_module(
             modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
         )
@@ -4043,6 +4058,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "Module des outils absent ou plus ancien : "
             "mise à jour automatique..."
         )
+        self._ensure_remote_sortie_module(remote_dir)
         self._upload_module(modes.SCRIPT_OUTILS, module, "Outils de diagnostic")
         return module
 
@@ -5478,7 +5494,7 @@ exit 0
         )
         try:
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-            proc = subprocess.run(
+            proc = executer_capture(
                 [
                     SHELL_COMMANDE,
                     "-NoProfile",
@@ -5488,7 +5504,6 @@ exit 0
                     encode,
                 ],
                 capture_output=True,
-                text=True,
                 timeout=20,
             )
             if proc.returncode != 0:
@@ -5698,7 +5713,7 @@ exit 0
             for cible in chemins:
                 script = self._script_raccourci(cible, icone, canal)
                 encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-                proc = subprocess.run(
+                proc = executer_capture(
                     [
                         SHELL_COMMANDE,
                         "-NoProfile",
@@ -5708,7 +5723,6 @@ exit 0
                         encode,
                     ],
                     capture_output=True,
-                    text=True,
                     timeout=30,
                 )
                 if proc.returncode != 0:
@@ -8402,11 +8416,10 @@ exit 0
                     sous_action,
                     *extra_args,
                 ]
-                process = subprocess.run(
+                process = executer_capture(
                     commande,
                     input=stdin_data,
                     capture_output=True,
-                    text=True,
                     timeout=900,
                 )
                 sortie = (process.stdout or "") + (process.stderr or "")
@@ -11633,10 +11646,9 @@ exit 0
             "{ $d.SelectedPath }"
         )
         try:
-            proc = subprocess.run(
+            proc = executer_capture(
                 [SHELL_COMMANDE, "-NoProfile", "-STA", "-Command", script],
                 capture_output=True,
-                text=True,
                 timeout=300,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -12203,8 +12215,8 @@ exit 0
     def _offsite_commande(self, args, timeout=60):
         """Commande locale Windows, sans jamais laisser passer une trace brute."""
         try:
-            proc = subprocess.run(
-                args, capture_output=True, text=True, timeout=timeout
+            proc = executer_capture(
+                args, capture_output=True, timeout=timeout
             )
         except FileNotFoundError as exc:
             raise OffsiteError(
@@ -15031,10 +15043,9 @@ exit 0
                         "ok": False,
                         "error": f"{modes.SCRIPT_COMPTOIR_ADMIN} est absent. Mets à jour la suite, puis réessaie.",
                     }
-                process = subprocess.run(
+                process = executer_capture(
                     [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
                     capture_output=True,
-                    text=True,
                     timeout=30,
                 )
                 return self._poste_reponse(process.stdout or process.stderr, process.returncode)

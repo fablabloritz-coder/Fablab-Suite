@@ -182,7 +182,7 @@ class LanceurSansCacheTest(unittest.TestCase):
         )
 
     def test_presence_pwsh_et_script(self):
-        self.assertIn("$cacheSchemaVersion = 70", self.script_text)
+        self.assertIn("$cacheSchemaVersion = 71", self.script_text)
         self.assertEqual(self.script_text.count("Get-RemoteInterface -Base"), 1)
         self.assertIn("[switch]$RefreshOnly", self.script_text)
         self.assertIn("[switch]$Offline", self.script_text)
@@ -200,7 +200,7 @@ class LanceurSansCacheTest(unittest.TestCase):
         self.assertEqual(manifests, [], "aucun ancien cache ne doit etre recree")
 
         manifeste = self.manifeste_secours()
-        self.assertEqual(manifeste["schema_version"], 70)
+        self.assertEqual(manifeste["schema_version"], 71)
         self.assertEqual(manifeste["channel"], "stable")
         self.assertEqual(manifeste["version"], "2.58")
         self.assertEqual(

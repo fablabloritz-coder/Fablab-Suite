@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Sorties subprocess non UTF-8 sur Windows (Python 3.15)
+
+**Fait**
+- Nouveau module `fabsuite_sortie.py` : `decoder_octets` décode en UTF-8 strict, puis compare les décodages cp1252 et cp850 (accents français, ponctuation typographique, contrôles C1 et lettres étrangères pénalisés) et ne retient le remplacement qu'en dernier recours ; `executer_capture` lance `subprocess.run` en octets, encode une entrée texte en UTF-8 et rend `stdout`/`stderr` en texte lisible. Aucun thread de lecture ne décode plus en dur : plus de `UnicodeDecodeError` ni de sortie perdue.
+- `fabsuite_ssh_gui.py` : tous les appels subprocess de capture (pip/`_lancer_python`, Docker et git locaux, logs compose, PowerShell des raccourcis et du sélecteur de dossier, Keycloak local, commande hors-site, comptoir local) passent par `executer_capture`. `_ensure_remote_sortie_module` (marqueur `SORTIE_API_VERSION = 1`) envoie le helper sur le serveur avant `fabsuite_demarrage.py` ou `fabsuite_outils.py` ; `fabsuite_sortie.py` est ajouté aux fichiers installateur, au cache du lanceur (`run_fabsuite_ssh.ps1`, `$requiredFiles`) et le schéma du secours passe à 71 (`fabsuite_modes.py`, tests alignés).
+- `deploy_core/adapters/local.py` (`LocalCommandExecutor`), `fabsuite_demarrage.py` (`_lire_conteneurs`) et `fabsuite_outils.py` (`_commande_docker`, sans toucher au `pg_dump` binaire) utilisent le helper. Les autres modules listés (`fabsuite_bascule.py`, `fabsuite_keycloak.py`, `fabsuite_tls.py`, `suite_entretien.py`, `release_publish.py`) passent à `encoding="utf-8", errors="replace"` ; `suite_admin.py` et `suite_tests.py` l'avaient déjà. Aucun changement d'interface ni de version d'application.
+- Tests : nouveau `tests/test_fabsuite_sortie.py` (décodeur UTF-8/cp1252/cp850/ponctuation cp1252, vrai sous-processus, entrée texte, `LocalCommandExecutor`, appel PowerShell du GUI en cp1252 et cp850) ; cas cp1252/cp850 ajoutés dans `test_demarrage.py` (`_lire_conteneurs`) et `test_outils.py` (`_commande_docker`). Attentes alignées : capture en octets dans `test_ssh_gui_package_install.py`, envoi du helper avec le module de démarrage, fichiers installateur/cache, schéma 71 dans `test_beta_channel.py` et `test_launcher_cache_refresh.py`.
+- Revue de code avant commit : ponctuation cp1252 (’ — …) rendue lisible au lieu de contrôles C1, `latin-1` retiré de la comparaison, marqueur de version du helper, tests de schéma complétés.
+
+**Vérifié**
+- `tests.test_fabsuite_sortie` : 10 tests OK ; tests ciblés GUI, lanceur, démarrage, outils, entretien, Keycloak, bascule, admin : 477 + 202 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2343 tests OK (29 ignorés).
+- `ruff check .`, `py_compile` des modules modifiés, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel avec Python 3.15 sur Windows 11 : ni le lanceur GUI local, ni PowerShell/docker réels en cp1252/cp850. Les sorties non UTF-8 sont simulées (vrais sous-processus et faux `subprocess.run`), et le test `test_launcher_cache_refresh.py` dépend de `pwsh`, absent ici (ignoré). Une vérification réelle par Steven sur son PC Windows reste nécessaire (lancer le GUI, relancer une action locale et vérifier qu'aucune trace `Exception in thread` n'apparaît).
+
+**Prochaine action**
+- Steven : après fusion et téléchargement du lanceur, ouvrir le GUI sur le PC Windows 11 avec Python 3.15 et relancer l'action qui produisait la trace ; vérifier que le terminal reste propre et que l'état local s'affiche.
+
 ## 2026-12-30 — Sauvegarde : lectures dans les conteneurs avec l'uid:gid des apps
 
 **Fait**

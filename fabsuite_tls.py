@@ -143,7 +143,12 @@ def lire_certificat(chemin: Path) -> dict[str, Any]:
         "subjectAltName",
     ]
     resultat = subprocess.run(
-        commande, capture_output=True, text=True, timeout=20, check=False
+        commande,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=20,
+        check=False,
     )
     if resultat.returncode != 0:
         return {
@@ -268,7 +273,12 @@ def _generer(
             str(temporaire_cert),
         ]
         resultat = subprocess.run(
-            commande, capture_output=True, text=True, timeout=60, check=False
+            commande,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
         )
         if resultat.returncode != 0:
             raise TlsError(

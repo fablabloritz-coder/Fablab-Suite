@@ -63,7 +63,9 @@ class EnsurePackageTests(unittest.TestCase):
         self.assertNotIn("DEVNULL", repr(commandes[0][1].get("stdout")))
         self.assertEqual(commandes[0][1]["stdout"], subprocess.PIPE)
         self.assertEqual(commandes[0][1]["stderr"], subprocess.STDOUT)
-        self.assertIn("text", commandes[0][1])
+        # La capture se fait en octets : pas de décodage strict dans le thread.
+        self.assertNotIn("text", commandes[0][1])
+        self.assertNotIn("encoding", commandes[0][1])
         self.assertGreaterEqual(import_module.call_count, 2)
         invalider.assert_called()
 

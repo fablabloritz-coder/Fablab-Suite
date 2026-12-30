@@ -493,7 +493,8 @@ class ActionsOutilsTest(unittest.TestCase):
 
             def faux_run(commande, **kwargs):
                 vus["commande"] = list(commande)
-                vus["input"] = kwargs.get("input") or ""
+                brut = kwargs.get("input") or ""
+                vus["input"] = brut.decode("utf-8") if isinstance(brut, bytes) else brut
 
                 class Resultat:
                     returncode = 0
@@ -638,7 +639,8 @@ class ReinitialisationOutilsTest(unittest.TestCase):
 
             def faux_run(commande, **kwargs):
                 vus["commande"] = list(commande)
-                vus["input"] = kwargs.get("input") or ""
+                brut = kwargs.get("input") or ""
+                vus["input"] = brut.decode("utf-8") if isinstance(brut, bytes) else brut
 
                 class Resultat:
                     returncode = 0
@@ -1785,6 +1787,22 @@ class CarteOutilsFrontTest(unittest.TestCase):
             for interdit in interdits:
                 with self.subTest(fichier=rel, interdit=interdit):
                     self.assertNotIn(interdit, texte)
+
+
+class CommandeDockerEncodageTest(unittest.TestCase):
+    def test_commande_docker_decode_cp1252_et_cp850(self):
+        for encodage, texte in (("cp1252", "Série"), ("cp850", "activé")):
+            sortie = (texte + "\n").encode(encodage)
+            resultat = subprocess.CompletedProcess(
+                [], 0, stdout=sortie, stderr=b""
+            )
+            with mock.patch.object(
+                outils.subprocess, "run", return_value=resultat
+            ) as run:
+                proc = outils._commande_docker(SNAP, ["ps"], timeout=5)
+            self.assertEqual(proc.stdout.strip(), texte)
+            self.assertNotIn("text", run.call_args.kwargs)
+            self.assertNotIn("encoding", run.call_args.kwargs)
 
 
 if __name__ == "__main__":

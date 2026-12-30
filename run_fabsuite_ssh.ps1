@@ -371,10 +371,11 @@ $launchChannel = if ($Branch -eq "beta") { "beta" } else { "stable" }
 $channelLabel = if ($launchChannel -eq "beta") { "b" + [char]0xEA + "ta" } else { "stable" }
 # Doit rester egal a fabsuite_modes.CACHE_SCHEMA_LANCEUR (teste). Ce schema
 # couvre le manifeste du secours hors ligne.
-$cacheSchemaVersion = 70
+$cacheSchemaVersion = 71
 
 $requiredFiles = @(
     "fabsuite_ssh_gui.py",
+    "fabsuite_sortie.py",
     "fabsuite_health.py",
     "fabsuite_repairs.py",
     "fabsuite_adresses.py",

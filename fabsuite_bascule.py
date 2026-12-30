@@ -483,7 +483,8 @@ def _executer_docker(arguments, hote, timeout=20):
         processus = subprocess.run(
             ["docker", *arguments],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             env=env,
         )
@@ -844,7 +845,8 @@ def _executeur_docker(config):
                 commande,
                 input=_SCRIPT_COPIE_CONTENEUR,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=600,
                 env=env,
             )
@@ -1157,7 +1159,11 @@ def verifier_apps(dossier_code, env, attente_sec=90):
 
 def _runner_par_defaut(commande, timeout=900):
     proc = subprocess.run(
-        commande, capture_output=True, text=True, timeout=timeout
+        commande,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
     )
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
