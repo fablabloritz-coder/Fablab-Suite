@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Premier lancement du GUI SSH : installation Eel/paramiko robuste (interface v2.72)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `_ensure_package` ne jette plus la sortie de pip. `_pip_installer` capture stdout/stderr combinés, renvoie le code de retour et un message d'échec clair avec la fin de la sortie pip. Essaye `python -m pip install <paquet>`, puis en cas d'échec de droits seulement (permission refusée, non inscriptible, WinError 5, Errno 13, conseil `--user` de pip), réessaie avec `--user` ; jamais d'installation globale forcée ni `--break-system-packages`.
+- Après un pip réussi : `importlib.invalidate_caches()`, ajout du dossier user-site à `sys.path` s'il manque (pip l'a créé pendant le processus, `site` ne l'avait pas vu au démarrage), nouvel essai d'import, puis confirmation dans un sous-processus neuf (`[sys.executable, "-c", "import <paquet>"]`) avant de conclure à l'échec. Le premier lancement sur un PC neuf charge donc Eel sans relancer le raccourci.
+- `main()` : quand `eel` est `None`, affiche le vrai détail pip (code et sortie) et une consigne simple (vérifier Internet, relancer le raccourci, montrer le texte en cas de persistance) au lieu de « Eel is required. Run: pip install eel ». Même traitement pour `paramiko` (même fonction, détail remonté par `message_paquet_absent` à la connexion SSH) ; aucune autre logique pip dans le GUI.
+- Interface v2.72 · 30/12/2026 (`web/index.html`, `docs/VALIDATION-MAISON.md`) et versions d'interface des tests alignées. Aucun changement métier, de mot de passe, de serveur, de lycée ni des applications.
+- Tests : nouveau `tests/test_ssh_gui_package_install.py` (15 tests, sans réseau réel) : pip réussi avec import différé, import confirmé au sous-processus, pip en échec (code + sortie remontés), repli `--user` sur échec de droits (et échec du repli), pas de repli sur erreur réseau, import impossible malgré pip, vrai module temporaire écrit par un faux pip dans un dossier user-site puis importé au premier essai, pip introuvable (OSError), même fonction pour paramiko, absence de logique pip dupliquée, message de `main()` quand Eel manque, message paramiko, détection d'échec de droits et troncature du résumé pip.
+
+**Vérifié**
+- `tests.test_ssh_gui_package_install` : 15 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2313 tests OK (29 ignorés).
+- Tests ciblés interface et lanceur : `test_chargement_lanceur`, `test_launcher_cache_modules`, `test_launcher_console`, `test_audit_valeurs_en_dur`, `test_beta_channel`, `test_refonte_gui_sso`, `test_simple_setup`, `test_requirements_consistency`, `test_codeql_config` : OK (2 ignorés).
+- `ruff check .`, `py_compile`, `release_notes_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : helpers subprocess et essais d'import factorisés, ajout du test d'intégration locale user-site et du cas pip introuvable, journal complété.
+
+**Non vérifié**
+- Aucun essai réel sur un PC Windows 11 neuf avec Python 3.15 et pip 26 : le scénario user-site est couvert par un faux pip local qui écrit un vrai module temporaire, pas par un vrai pip réseau. Un essai réel du raccourci Bureau reste à faire par Steven.
+
+**Prochaine action**
+- Steven : lancer le raccourci du Bureau sur le PC neuf et vérifier que la fenêtre s'ouvre au premier essai ; en cas de blocage, le message affiche désormais le détail pip à transmettre.
+
 ## 2026-12-30 — Tests de non-régression et robustesse du socle (chantier 5)
 
 **Fait**

@@ -114,29 +114,170 @@ def validate_webhook_url(texte):
     )
 
 
+def _resume_sortie(texte, limite=1200):
+    """Garde la fin utile d'une sortie de pip pour un message lisible."""
+    texte = str(texte or "").strip()
+    if len(texte) <= limite:
+        return texte
+    return "..." + texte[-limite:]
+
+
+def _lancer_python(commande):
+    """Lance une commande Python et rend (code de retour, sortie combinee)."""
+    try:
+        resultat = subprocess.run(
+            commande,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        return 1, f"commande non executable : {exc}"
+    sortie = resultat.stdout if isinstance(resultat.stdout, str) else ""
+    return resultat.returncode, sortie
+
+
+def _pip_installer(name, options=()):
+    """Lance pip pour un paquet et rend (code de retour, sortie combinee).
+
+    La sortie n'est plus jetee : en cas d'echec, elle sert a comprendre la
+    cause (droits, reseau, index) et a guider l'utilisateur.
+    """
+    return _lancer_python([sys.executable, "-m", "pip", "install", *options, name])
+
+
+def _est_echec_droits(code_retour, sortie):
+    """Vrai si pip a echoue faute de droits d'ecriture."""
+    if code_retour == 0:
+        return False
+    texte = str(sortie or "").lower()
+    indices = (
+        "permission denied",
+        "access is denied",
+        "winerror 5",
+        "errno 13",
+        "not writable",
+        "not writeable",
+        "consider using the --user option",
+        "check the permissions",
+    )
+    return any(indice in texte for indice in indices)
+
+
+def _ajouter_site_utilisateur():
+    """Ajoute le dossier user-site a sys.path s'il manque.
+
+    Sur un PC neuf, pip installe dans `%APPDATA%\\Python\\Python3xx\\...` quand
+    `Program Files` n'est pas inscriptible. Ce dossier n'existait pas au
+    demarrage du processus : `site` ne l'a donc pas mis dans `sys.path`.
+    L'ajouter ici rend le paquet importable sans relancer le raccourci.
+    """
+    try:
+        import site
+
+        getusersitepackages = getattr(site, "getusersitepackages", None)
+        if not callable(getusersitepackages):
+            return
+        dossier = getusersitepackages()
+        if isinstance(dossier, str) and os.path.isdir(dossier) and dossier not in sys.path:
+            sys.path.append(dossier)
+            importlib.invalidate_caches()
+    except Exception:
+        pass
+
+
+def _import_confirme(name):
+    """Confirme l'import dans un interpreteur neuf, sans cache d'import."""
+    code, sortie = _lancer_python([sys.executable, "-c", "import " + name])
+    return code == 0, sortie
+
+
+def _ajouter_dossier_paquet(name):
+    """Ajoute a sys.path le dossier du paquet vu par un interpreteur neuf."""
+    code = (
+        "import importlib, os, sys\n"
+        "m = importlib.import_module(sys.argv[1])\n"
+        "f = getattr(m, '__file__', '') or ''\n"
+        "if f:\n"
+        "    print(os.path.dirname(os.path.dirname(os.path.abspath(f))))\n"
+    )
+    code_retour, sortie = _lancer_python([sys.executable, "-c", code, name])
+    if code_retour != 0:
+        return False
+    lignes = [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
+    dossier = lignes[-1] if lignes else ""
+    if dossier and os.path.isdir(dossier) and dossier not in sys.path:
+        sys.path.append(dossier)
+        importlib.invalidate_caches()
+        return True
+    return False
+
+
+def _import_apres_installation(name):
+    """Importe dans ce processus un paquet que pip vient d'installer."""
+    for _ in range(2):
+        importlib.invalidate_caches()
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            pass
+        _ajouter_site_utilisateur()
+    confirme, sortie_confirmation = _import_confirme(name)
+    if confirme:
+        # Le sous-processus voit le paquet : on rend son dossier visible ici
+        # pour livrer le module dans ce processus aussi (premier lancement).
+        _ajouter_dossier_paquet(name)
+        importlib.invalidate_caches()
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            pass
+    raise RuntimeError(
+        f"{name} a ete installe par pip, mais Python ne peut pas l'importer "
+        "dans ce lancement. Verification :\n"
+        + (_resume_sortie(sortie_confirmation) or "aucune sortie")
+    )
+
+
 def _ensure_package(name):
-    """Importe un package, l'installe automatiquement si absent."""
+    """Importe un package, l'installe automatiquement si absent.
+
+    Essaie d'abord l'installation normale ; en cas d'echec de droits, refait
+    avec `--user` (jamais un ecrit force dans le Python global). Apres pip,
+    verifie l'import dans un sous-processus neuf avant de conclure a l'echec.
+    Leve RuntimeError avec la sortie pip reelle en cas d'echec.
+    """
     try:
         return importlib.import_module(name)
     except ImportError:
         pass
-    subprocess.check_call(
-        [sys.executable, "-m", "pip", "install", name],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    return importlib.import_module(name)
+    code, sortie = _pip_installer(name)
+    if _est_echec_droits(code, sortie):
+        code, sortie = _pip_installer(name, ("--user",))
+    if code != 0:
+        raise RuntimeError(
+            f"L'installation de {name} a echoue (pip code {code}). "
+            "Sortie de pip :\n"
+            + (_resume_sortie(sortie) or "aucune sortie")
+        )
+    return _import_apres_installation(name)
 
+
+_ERREURS_PAQUETS = {}
 
 try:
     paramiko = _ensure_package("paramiko")
-except Exception:
+except Exception as exc:
     paramiko = None
+    _ERREURS_PAQUETS["paramiko"] = str(exc)
 
 try:
     eel = _ensure_package("eel")
-except Exception:
+except Exception as exc:
     eel = None
+    _ERREURS_PAQUETS["eel"] = str(exc)
 
 APP_TITLE = "FabSuite Installer"
 CONFIG_PATH = Path.home() / modes.FICHIER_CONFIG_GUI
@@ -2594,7 +2735,13 @@ class FabSuiteBackend:
         forme de phrase, sans fenetre d'alerte.
         """
         if paramiko is None:
-            raise RuntimeError("paramiko is not installed. Run: pip install paramiko")
+            raise RuntimeError(
+                message_paquet_absent(
+                    "paramiko",
+                    "le composant SSH paramiko",
+                    "La connexion SSH ne peut pas demarrer",
+                )
+            )
 
         host, user, port = self._parse_ssh_target()
         self.disconnect_ssh(silent=True)
@@ -15809,9 +15956,24 @@ def quitter_gui(backend):
         os._exit(0)
 
 
+def message_paquet_absent(nom, libelle, contexte="Le lanceur FabLab Suite n'a pas pu demarrer"):
+    """Message clair quand une dependance du lanceur n'a pas pu etre chargee."""
+    detail = _ERREURS_PAQUETS.get(nom, "")
+    morceaux = [f"{contexte} : {libelle} est introuvable."]
+    if detail:
+        morceaux.append("Detail de l'installation :")
+        morceaux.append(detail)
+    morceaux.append(
+        "Que faire : verifie que le PC est connecte a Internet, puis relance "
+        "le raccourci FabLab Suite. Si le message reste, montre ce texte a la "
+        "personne qui installe la suite."
+    )
+    return "\n".join(morceaux)
+
+
 def main():
     if eel is None:
-        print("ERROR: Eel is required. Run: pip install eel")
+        print(message_paquet_absent("eel", "le composant d'interface Eel"))
         sys.exit(1)
 
     if "--pull-backup" in sys.argv:
