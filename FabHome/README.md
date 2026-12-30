@@ -107,9 +107,11 @@ périmée n'est réutilisée.
 | `FABHOME_PRETGO_CACHE_TTL` | Durée du cache du bandeau, en secondes (0 = désactivé) |
 
 Les liens des tuiles viennent des applications enregistrées dans la suite
-(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le prénom de
-l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
-exportable avec la configuration).
+(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le message
+d'accueil affiche « Bonjour » suivi du prénom de la personne connectée :
+prénom de la fiche Annuaire liée pour un compte Keycloak, sinon premier mot du
+nom affiché par Keycloak, ou nom du compte admin local. Sans nom (visiteur,
+compte de service), il affiche seulement « Bonjour ».
 
 **Onglets des applications.** Un clic sur une tuile de la suite ramène l'onglet
 déjà ouvert de cette application au lieu d'en créer un autre. Le navigateur seul
@@ -416,6 +418,14 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Depuis FabHome 1.53.0, un admin dispose d'un bouton « Console Keycloak » et la déconnexion revient automatiquement dans l'application ; le realm `fabsuite` est réglé en français par défaut et les URL de déconnexion des cinq clients sont posées par `fabsuite_keycloak.py`. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.58.2 — 2026-12-30
+
+#### Accueil : nom de la personne connectée
+
+- Le message d'accueil affiche le nom de la personne connectée au lieu du prénom en dur « Steven » : prénom de la fiche Annuaire liée pour un compte Keycloak, sinon nom affiché par Keycloak, ou nom du compte admin local. Un visiteur ou le compte admin partagé voit « Bonjour » seul.
+
+---
 
 ### v1.58.1 — 2026-12-30
 

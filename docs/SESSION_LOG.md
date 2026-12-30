@@ -4,6 +4,27 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — FabHome : message d'accueil avec le nom de la personne connectée
+
+**Fait**
+- `FabHome/routes/launcher.py` : le réglage `welcome_name` (défaut `Steven`) n'est plus lu. Nouvelle fonction `_welcome_name()` : compte Keycloak rattaché à une fiche Annuaire → prénom de la fiche ; compte Keycloak sans fiche → premier mot du nom affiché (ou identifiant Keycloak) ; compte admin local → nom du compte (session puis compte de secours `admin_auth.json`) ; compte admin partagé (service) ou visiteur → chaîne vide. Lecture de la fiche et du compte protégée par `try/except` : l'accueil ne tombe jamais.
+- `FabHome/templates/launcher.html` : « Bonjour » suivi du nom seulement s'il existe (« Bonjour » seul sinon).
+- `FabHome/models.py` : valeur par défaut `welcome_name` vide pour les nouvelles bases ; aucune migration et aucune donnée existante modifiée.
+- Autres prénoms en dur dans l'interface : note de l'écran des règles de tri de l'Annuaire (« Les classements manuels restent prioritaires. ») et exemple du GUI `web/index.html` (« Exemple : prévenir le responsable »). Les mentions dans les commentaires, tests et docs internes ne sont pas affichées et restent.
+- `FabHome/README.md` : description du message d'accueil mise à jour.
+- Version FabHome 1.58.2 : `APP_VERSION`, note de version dans `FabHome/static/release-notes.json` et changelog README synchronisé (le contrôle CI « Notes de version en attente » exige une version pour un changement d'application).
+- Tests (`FabHome/tests/test_launcher.py`) : visiteur → « Bonjour » seul, sans « Steven » ; compte local avec nom en session ; compte local sans nom en session (lu dans le compte de secours) ; Keycloak sans fiche → premier mot du nom affiché ; Keycloak lié à une fiche → prénom de la fiche ; fiche illisible → repli sur le nom du compte ; compte admin partagé → « Bonjour » seul.
+
+**Vérifié**
+- `tests.test_launcher`, `tests.test_annuaire_regles_tri`, `tests.test_oidc_sso` : 147 tests OK.
+- Rendu réel dans un navigateur (FabHome local, données temporaires) : accueil visiteur « Bonjour » seul, puis connexion au compte local « Alice » → « Bonjour Alice ». Captures : `tools/bug_hunter/captures/2026-12-30-accueil-nom/`.
+
+**Non vérifié**
+- Parcours Keycloak réel non déroulé dans le navigateur (pas de fournisseur Keycloak dans le bac à sable) : les deux cas Keycloak (fiche liée et compte sans fiche) sont couverts par les tests unittest seulement. Aucune donnée réelle ni base du serveur touchée.
+
+**Prochaine action**
+- Steven : après fusion et mise à jour de FabHome, ouvrir l'accueil en visiteur (« Bonjour » seul), avec le compte admin local, puis avec un compte Keycloak lié à une fiche Annuaire (prénom de la fiche) et sans fiche (nom affiché Keycloak).
+
 ## 2026-12-30 — Sauvegarde : lectures conteneur en uid 0, indépendantes du propriétaire du dossier
 
 **Fait**

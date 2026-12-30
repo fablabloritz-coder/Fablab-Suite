@@ -554,7 +554,6 @@ def init_db():
         'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
         'launchpad_blur': str(SUITE_BLUR_DEFAULT),
         'launchpad_tint': str(SUITE_TINT_DEFAULT),
-        'welcome_name': 'Steven',
     }.items():
         conn.execute('INSERT OR IGNORE INTO settings (profile_id, key, value) VALUES (1, ?, ?)', (k, v))
 
@@ -786,7 +785,6 @@ def create_profile(name, icon='👤', color='#6c757d'):
             'launchpad_vignette': str(SUITE_VIGNETTE_DEFAULT),
             'launchpad_blur': str(SUITE_BLUR_DEFAULT),
             'launchpad_tint': str(SUITE_TINT_DEFAULT),
-            'welcome_name': 'Steven',
         }.items():
             conn.execute('INSERT INTO settings (profile_id, key, value) VALUES (?, ?, ?)',
                          (profile_id, k, v))
