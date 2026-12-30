@@ -654,6 +654,225 @@
           </div>
         </div>
 
+        <!-- État charge-scroll : les 15 missions défilent seules dans une zone à fondu, sans résumé -->
+        <div class="charge-scroll charge-only">
+          <div class="scroll-viewport" id="scrollViewport">
+            <div class="scroll-track" id="scrollTrack">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 L22 20 H2 Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+            <span>Missions chaudes</span>
+            <span class="section-count">4</span>
+          </div>
+              <div class="chg-list chg-list--hot">
+          <article class="chg-row chg-row--1" style="--cat:#4fb7e3;">
+            <div class="row-title">
+              <svg class="pin" viewBox="0 0 16 16" aria-label="Mission épinglée"><path d="M9.5 1.5 L14.5 6.5 L11.8 7.4 L9.2 10 L9.6 13.3 L6.9 10.6 L2.4 15 L5.7 9.8 L3.1 7.2 L6.6 7.6 L9.2 4.9 Z" fill="currentColor" stroke="#1c1b16" stroke-width="1.1" stroke-linejoin="round"/></svg>
+              <span>Préparer la commande de PLA pour les stages</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#bfe8f8;">Impression 3D</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--priority">Urgente</span>
+              <span class="pill pill--due pill--due-alerte">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Dans 1 j
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--2" style="--cat:#e7be3c;">
+            <div class="row-title">
+              <span>Réparer le laser de la découpeuse</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#f9dd70;">Maintenance</span>
+              <span class="pill pill--etat pill--encours">En cours</span>
+              <span class="pill pill--retard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 L22 20 H2 Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/></svg>En retard 1 j</span>
+              <span class="pill pill--due">
+                
+                29 déc.
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--3" style="--cat:#ee8a5f;">
+            <div class="row-title">
+              <span>Sécuriser le câblage de la CNC</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#fbd3bd;">Électronique</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--priority">Urgente</span>
+              <span class="pill pill--due pill--due-alerte">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Aujourd'hui
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--4" style="--cat:#e7be3c;">
+            <div class="row-title">
+              <span>Remplacer le ventilateur du four</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#f9dd70;">Maintenance</span>
+              <span class="pill pill--etat pill--encours">En cours</span>
+              <span class="pill pill--retard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 L22 20 H2 Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/></svg>En retard 2 j</span>
+              <span class="pill pill--due">
+                
+                28 déc.
+              </span>
+            </div>
+          </article>
+              </div>
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></svg>
+            <span>Le reste des missions</span>
+            <span class="section-count">11</span>
+          </div>
+              <div class="chg-list chg-list--rest">
+          <article class="chg-row chg-row--5" style="--cat:#c7a4e6;">
+            <div class="row-title">
+              <span>Mettre à jour le parc informatique</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#e2d0f2;">Numérique</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--haute">Haute</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                12 janv.
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--6" style="--cat:#58b98d;">
+            <div class="row-title">
+              <span>Ranger le stock de contreplaqué</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#bfe6cf;">Bois</span>
+              <span class="pill pill--etat pill--encours">En cours</span>
+              
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Dans 4 j
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--7" style="--cat:#4fb7e3;">
+            <div class="row-title">
+              <span>Refaire les masters des imprimantes 3D</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#bfe8f8;">Impression 3D</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                18 janv.
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--8" style="--cat:#58b98d;">
+            <div class="row-title">
+              <span>Nettoyer le filtre de l'aspirateur à copeaux</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#bfe6cf;">Bois</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                15 janv.
+              </span>
+            </div>
+          </article>
+          <article class="chg-row chg-row--9" style="--cat:#9bbf4a;">
+            <div class="row-title">
+              <span>Commander des gants anti-coupure</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#e2eebc;">Atelier</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Dans 3 j
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--10" style="--cat:#ee5b57;">
+            <div class="row-title">
+              <span>Vérifier les extincteurs de l'atelier</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#f9c9c4;">Sécurité</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                3 janv.
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--11" style="--cat:#ee8a5f;">
+            <div class="row-title">
+              <span>Recharger la bobine de fil de soudure</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#fbd3bd;">Électronique</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                4 janv.
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--12" style="--cat:#9bbf4a;">
+            <div class="row-title">
+              <span>Trier les chutes d'acrylique</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#e2eebc;">Atelier</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                20 janv.
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--13" style="--cat:#e7be3c;">
+            <div class="row-title">
+              <span>Réparer la porte du local peinture</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#f9dd70;">Maintenance</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                25 janv.
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--14" style="--cat:#e58bb5;">
+            <div class="row-title">
+              <span>Mettre à jour l'affichage des consignes</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#f8cfe2;">Communication</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                28 janv.
+              </span>
+            </div>
+          </article>          <article class="chg-row chg-row--15" style="--cat:#7f8ea3;">
+            <div class="row-title">
+              <span>Préparer l'inventaire de fin de trimestre</span>
+            </div>
+            <div class="row-meta">
+              <span class="pill pill--cat" style="--pill-bg:#d9e0ea;">Gestion</span>
+              <span class="pill pill--etat pill--afaire">À faire</span>
+              <span class="pill pill--due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                5 févr.
+              </span>
+            </div>
+          </article>              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Résumé lisible à distance : surplus de missions -->
         <div class="charge-summary charge-only" role="note" aria-label="Autres missions">
           <span class="charge-summary-plus">+7</span>
@@ -831,6 +1050,46 @@
             <div class="detail-foot">Le détail change toutes les 9 s, sans clic.</div>
           </div>
         </article>
+
+        <article class="detail detail--charge detail--charge-15">
+          <div class="detail-top">
+            <span class="detail-kicker"><span class="kicker-dot"></span> Mission en avant</span>
+            <span class="detail-count">15 / 15</span>
+          </div>
+          <h2 class="detail-title">Préparer l'inventaire de fin de trimestre</h2>
+          <div class="detail-pills">
+            <span class="pill pill--cat" style="--pill-bg:#d9e0ea;">Gestion</span>
+            <span class="pill pill--etat pill--afaire">À faire</span>
+            <span class="pill pill--due">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+              5 févr.
+            </span>
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+              Note
+            </div>
+            <p class="detail-note">Compter les consommables et les outils manquants dans chaque zone. Le modèle de tableau est dans le dossier partagé.</p>
+          </div>
+          <div class="detail-section">
+            <div class="detail-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></svg>
+              Dernière étape <span class="etape-count">1 étape</span>
+            </div>
+            <p class="detail-step">Imprimer les feuilles de comptage par zone</p>
+            <div class="detail-author">
+              <span class="avatar">MA</span>
+              <span>Ajoutée par <strong>Mawen</strong></span>
+              <span class="detail-date">29/12/2026</span>
+            </div>
+          </div>
+          <div class="detail-progress">
+            <div class="detail-progress-head"><span>Rotation automatique</span><span>15 / 15</span></div>
+            <div class="detail-track"><div class="detail-fill" style="width:100%;"></div></div>
+            <div class="detail-foot">Le détail change toutes les 9 s, sans clic.</div>
+          </div>
+        </article>
       </section>
     </div>
   </main>
@@ -838,14 +1097,68 @@
 </div>
 <script>
 (function () {
-    var etat = new URLSearchParams(window.location.search).get('etat');
-    if (etat === '2') document.body.classList.add('etat-2');
-    if (etat === 'service2') document.body.classList.add('etat-service2');
-    if (etat === 'charge' || etat === 'charge-rot' || etat === 'charge-echeance') {
-        document.body.classList.add('etat-charge');
+    var params = new URLSearchParams(window.location.search);
+    var etat = params.get('etat');
+    var body = document.body;
+    if (etat === '2') body.classList.add('etat-2');
+    if (etat === 'service2') body.classList.add('etat-service2');
+    if (etat === 'charge' || etat === 'charge-rot' || etat === 'charge-echeance' || etat === 'charge-scroll') {
+        body.classList.add('etat-charge');
     }
-    if (etat === 'charge-rot') document.body.classList.add('etat-charge-rot');
-    if (etat === 'charge-echeance') document.body.classList.add('etat-charge-echeance');
+    if (etat === 'charge-rot') body.classList.add('etat-charge-rot');
+    if (etat === 'charge-echeance') body.classList.add('etat-charge-echeance');
+
+    if (etat !== 'charge-scroll') return;
+    body.classList.add('etat-charge-scroll');
+
+    // Mission affichée dans le détail (rotation de 9 s) : 1 / 15 par défaut, 8 ou 15 avec &vue=
+    var focus = params.get('vue');
+    if (focus === '8') body.classList.add('etat-charge-rot');
+    if (focus === '15') body.classList.add('etat-charge-rot15');
+
+    // Défilement vertical automatique lent de la liste des 15 missions (sans clic ni souris)
+    var vp = document.getElementById('scrollViewport');
+    var track = document.getElementById('scrollTrack');
+    if (!vp || !track) return;
+
+    var SPEED = 30;      // px par seconde
+    var PAUSE = 2000;    // pause en haut et en bas, en ms
+    var travel = 0, descent = 0, cycle = 0;
+
+    function measure() {
+        travel = Math.max(0, track.scrollHeight - vp.clientHeight);
+        descent = travel / SPEED * 1000;
+        cycle = travel > 8 ? PAUSE * 2 + descent : 0;   // si tout tient : aucun défilement
+    }
+    function setY(y) {
+        track.style.transform = 'translate3d(0,' + (-y).toFixed(2) + 'px,0)';
+    }
+
+    measure();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+
+    // Pour les captures fixes : &pos=debut | milieu | fin fige la position
+    var moment = params.get('pos');
+    if (moment) {
+        if (moment === 'milieu') setY(travel / 2);
+        else if (moment === 'fin') setY(travel);
+        else setY(0);
+        return;
+    }
+    if (cycle <= 0) { setY(0); return; }
+
+    var start = null;
+    function frame(now) {
+        if (start === null) start = now;
+        var t = (now - start) % cycle;
+        var y;
+        if (t < PAUSE) y = 0;
+        else if (t < PAUSE + descent) y = (t - PAUSE) / descent * travel;
+        else y = travel;
+        setY(y);
+        window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
 })();
 </script>
 </body>

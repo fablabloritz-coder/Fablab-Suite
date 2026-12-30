@@ -1145,3 +1145,54 @@ body.etat-charge-echeance .chg-list + .section-head { margin-top: 6px; }
 body.etat-charge-echeance .section-head { margin-bottom: 5px; }
 body.etat-charge-echeance .chg-list { gap: 6px; }
 body.etat-charge-echeance .section-head { margin-bottom: 4px; }
+
+/* ================= État « charge-scroll » : défilement vertical automatique ================= */
+body.etat-charge.etat-charge-scroll .charge-scroll { display: flex; }
+body.etat-charge.etat-charge-scroll .charge-hot,
+body.etat-charge.etat-charge-scroll .charge-echeance,
+body.etat-charge.etat-charge-scroll .charge-summary { display: none !important; }
+.charge-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+}
+.scroll-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 42px, #000 calc(100% - 42px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 42px, #000 calc(100% - 42px), transparent 100%);
+}
+.scroll-track {
+    display: flex;
+    flex-direction: column;
+    padding: 38px 0 42px;
+    will-change: transform;
+}
+.scroll-track .chg-list { gap: 7px; }
+.scroll-track .chg-list + .section-head { margin-top: 11px; }
+
+/* Mission 15 / 15 et surlignage associé (capture fin de liste) */
+.detail--charge-15 { display: none; }
+body.etat-charge.etat-charge-rot15 .detail--charge-1 { display: none; }
+body.etat-charge.etat-charge-rot15 .detail--charge-15 { display: flex; }
+body.etat-charge-rot15 .chg-row--15 {
+    background-color: #f8e4ad;
+    border-color: var(--ink);
+    box-shadow: 0 0 0 2px rgba(238, 91, 87, 0.42), 3px 4px 0 rgba(28, 27, 22, 0.2);
+}
+body.etat-charge-rot15 .chg-row--15::before {
+    width: 7px;
+    background: var(--red);
+}
+body.etat-charge.etat-charge-rot15:not(.etat-charge-rot) .chg-row--1 {
+    background-color: rgba(255, 255, 255, 0.5);
+    border-color: rgba(28, 27, 22, 0.72);
+    box-shadow: none;
+}
+body.etat-charge.etat-charge-rot15:not(.etat-charge-rot) .chg-row--1::before {
+    width: 5px;
+    background: var(--cat, #c7b790);
+}
