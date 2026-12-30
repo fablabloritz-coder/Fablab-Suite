@@ -2514,8 +2514,9 @@ run_suite_backup() {
   fi
   # Chaque source porte aussi son conteneur et le chemin monte dans ce
   # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
-  # @@SCRIPT_BACKUP@@ les relit via `docker exec --user <uid>:<gid>` (uid:gid
-  # du proprietaire sur l'hote, repli `app`), sans elargir les permissions.
+  # @@SCRIPT_BACKUP@@ les relit via `docker exec --user 0:0` (identite
+  # privilegiee du conteneur, lecture seule), sans chmod, sans chown, sans
+  # sudo et sans elargir les permissions sur l'hote.
   local -a specs
   specs=(
     "@@APP_DIR_FABHOME@@|data|${@@VOLUME_APP_FABHOME_DATA_PATH@@}|@@APP_ID_FABHOME@@|/app/data"

@@ -4317,8 +4317,11 @@ fi
                         f"({version_distante or 'version inconnue'} < "
                         f"{version_locale}) : mise a jour automatique..."
                     )
-                    self._upload_helper_script_only(remote_dir)
-                    self._ensure_remote_backup_module(remote_dir)
+                    # Le module de sauvegarde doit partir avec le helper :
+                    # un correctif de suite_backup.py (lecture conteneur)
+                    # n'atteindrait jamais un serveur dont le module existe
+                    # deja et reste lisible.
+                    self._upload_helper_script_only(remote_dir, force_module=True)
                     self._log("Helper serveur mis a jour.")
                 else:
                     self._log(
