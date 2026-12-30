@@ -287,8 +287,8 @@ class ChargementLanceurStatiqueTest(unittest.TestCase):
             'data-app="suite"',
         ):
             self.assertIn(repere, self.html, repere)
-        self.assertIn("interface v2.72", self.html)
-        self.assertIn('id="sidebarVersion">v2.72<', self.html)
+        self.assertIn("interface v2.73", self.html)
+        self.assertIn('id="sidebarVersion">v2.73<', self.html)
 
     def test_css_sobre_identites_et_mouvement_reduit(self):
         for repere in (

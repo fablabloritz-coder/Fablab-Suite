@@ -4,6 +4,30 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Audit du reset admin écrit avec les droits des apps (interface v2.73)
+
+**Fait**
+- `suite_admin.py` : quand `audit.log` appartient aux applications (uid 100:gid 101) ou que le compte du helper ne peut pas y ajouter de ligne, la ligne `auth_reset_cli` est écrite par le conteneur de l'application (`docker exec -i --user <uid>:<gid> <app> python3 -c ...` sur `/app/data/audit.log`). L'écriture se fait avec l'uid/gid de l'application, sans `chmod` ni `chown` du journal ; aucun secret n'est transmis (seule la ligne d'audit JSON passe sur l'entrée standard). Si le conteneur ou Docker n'est pas disponible, l'échec d'audit reste un avertissement et le reset réussit.
+- `_audit_error_details` remplace le message d'audit : plus de `sudo chmod -R u+rwX`. Le message nomme le fichier et son propriétaire, dit que le nouveau mot de passe est bien appliqué et que le journal de l'application continue de fonctionner, et donne l'action faisable (« aucune action nécessaire ; ne modifie pas les droits du journal »). Les autres causes (disque plein, autre erreur) restent nommées sans sudo.
+- FabInventory : même traitement pour l'audit en base. Si l'insertion SQLite échoue pour une cause de droits, l'audit est délégué au conteneur `fabinventory` (`docker exec --user <uid>:<gid>` sur `/data/<fichier>`, même valeurs JSON sans mot de passe) ; sinon l'avertissement sans sudo est renvoyé. Les copies `.bak-*` gardent leur logique de propriétaire existante et leur contenu d'origine (ancien mot de passe vérifié).
+- Le reset ne dépend jamais de l'audit : mot de passe, version de session et sauvegarde restent valides ; le mot de passe n'apparaît ni dans `audit.log` ni dans les données envoyées au conteneur.
+- Interface v2.73 · 30/12/2026 (`web/index.html`, `docs/VALIDATION-MAISON.md`, tests alignés). Aucun changement métier, de mot de passe réel, de serveur, de lycée ni des applications.
+- Copies `.bak-*` : la logique de propriétaire existante est conservée et vérifiée (l'ancien mot de passe reste dans la copie, droits 0600, `os.chown` vers le propriétaire d'origine toujours appelé). En mode hôte sans root, la copie reste au compte qui a fait le reset ; l'application ne l'utilise pas, donc son journal n'est pas concerné.
+- Tests : nouveau `tests/test_suite_admin_audit_delegue.py` (10 tests, sans réseau ni vrai Docker) : écriture déléguée JSON vérifiée (`--user 100:101`, conteneur `fabhome`, aucun chmod/chown sur `audit.log`, ligne écrite sans secret, `.bak-*` intact), commande `docker exec` rejouée par un faux `docker` exécutable (vrai script Python, stdin UTF-8, chemin conteneur), script SQLite avec accents UTF-8, audit refusé sans Docker avec message sans sudo et mot de passe conservé, `docker exec` en échec ou en délai dépassé, écriture directe sans Docker quand le compte est propriétaire, audit FabInventory délégué au conteneur, message FabInventory sans sudo, copie `.bak-*` FabInventory avec l'ancien mot de passe.
+
+**Vérifié**
+- `tests.test_suite_admin_audit_delegue` : 10 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2323 tests OK (29 ignorés).
+- Tests ciblés audit, helper, GUI et versions d'interface : 378 tests OK.
+- `ruff check .`, `py_compile`, `release_notes_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : branche morte retirée, lecture UTF-8 du JSON SQLite délégué, faux `docker` exécutable et script SQLite accentué ajoutés aux tests, cas `.bak-*` documenté.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni le vrai `docker exec --user 100:101` dans les conteneurs d'applications, ni l'écriture réelle du journal d'audit avec les droits des apps. Les tests simulent la commande Docker (dont un faux `docker` exécutable) et le message ; aucun conteneur ni aucune donnée réelle n'a été touché. Une vérification réelle sur servlefchr reste nécessaire après mise à jour pour confirmer le chemin docker exec et le propriétaire du journal.
+
+**Prochaine action**
+- Steven : après mise à jour du serveur, relancer le reset du compte de secours depuis le GUI et vérifier que la ligne d'audit est écrite sans avertissement, ou qu'aucune commande sudo n'est demandée si une application est arrêtée.
+
 ## 2026-12-30 — Premier lancement du GUI SSH : installation Eel/paramiko robuste (interface v2.72)
 
 **Fait**
