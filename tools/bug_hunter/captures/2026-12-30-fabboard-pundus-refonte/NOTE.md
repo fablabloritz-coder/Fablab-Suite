@@ -1,110 +1,135 @@
-# FabBoard Pundus — proposition de tableau de bord complet (30/12/2026)
+# FabBoard Pundus — proposition de tableau de bord complet (v2, 30/12/2026)
 
-Maquette statique **hors application** pour montrer à Steven l'esprit du tableau de
-bord complet inspiré de l'image de référence Pundus « Domino Magic & Adventure ».
-Aucun fichier de l'application n'est modifié, le skin Classique n'est pas touché,
-et aucune PR ni fusion n'a été faite pour ce tour.
+Maquette statique **hors application**, mise à jour après le retour de Steven.
+Aucun fichier de l'application n'est modifié, le skin Classique n'est pas touché
+et aucune PR n'a été ouverte.
+
+## Ce qui a été retiré
+
+- Le grand logo **Pundus** et sa légende « FABBOARD · LORITZ'LAB » en haut à gauche.
+- La roue crantée de réglages à droite du bandeau.
+- Toute la rangée de tuiles du bas (Missions, Activités, Imprimantes, Timer,
+  Compteurs, Répartition).
+- Les deux boutons ronds **aide** et **veille**.
+
+Raison : l'écran mural ne reçoit aucune interaction humaine.
+
+## Ce qui a grandi
+
+- Le **panneau Missions** commence maintenant en haut de l'écran (onglet à 26 px
+  du bord) et va jusqu'à 32 px du bas : cadre de **1396 × 980 px** contre
+  1416 × 698 px avant. Les lignes de missions sont plus aérées, la typographie
+  du détail et de la liste est agrandie.
+- La **colonne de droite** monte à 28 px du haut et descend à 32 px du bas :
+  **440 × 1020 px** contre 416 × 834 px avant. Heure actuelle et Météo sont plus
+  grandes, la troisième carte occupe toute la hauteur restante.
+- Le fond sombre grainé et les grandes feuilles vertes décoratives restent,
+  visibles en haut et sur les bords.
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` + `style.css` | Maquette 1920 × 1080, polices locales, grain et pictos repris de `FabBoard/static/pundus/`. `index.html?etat=2` montre l'état de rotation suivant. |
-| `01-tableau-de-bord-pundus-1920x1080.png` | Écran principal : mission n° 1 en avant (1 / 5). |
-| `02-tableau-de-bord-pundus-rotation-1920x1080.png` | Même écran après rotation : mission n° 2 en avant (2 / 5), surlignage déplacé. |
+| `index.html` + `style.css` | Maquette 1920 × 1080. `index.html?etat=2` montre la rotation suivante ; `index.html?etat=compact` remplace le Timer par le second widget Missions. |
+| `01-tableau-de-bord-pundus-1920x1080.png` | Écran complet sans logo, sans tuiles, sans boutons ; troisième carte = Compte à rebours (mission 1 / 5 en avant). |
+| `02-tableau-de-bord-pundus-rotation-1920x1080.png` | Même écran complet après rotation : mission 2 / 5 en avant, ligne surlignée déplacée. |
+| `03-colonne-droite-missions-compacte-1920x1080.png` | Variante : le second widget Missions compact remplace le Compte à rebours dans la colonne de droite. |
 
 Pour ouvrir la maquette localement, servir la racine du dépôt avec un serveur
-HTTP (les polices et le grain sont chargés par chemin relatif) :
+HTTP (les polices, le grain et les pictos sont chargés par chemin relatif) :
 
 ```bash
 python3 -m http.server 3000
 # puis ouvrir /tools/bug_hunter/captures/2026-12-30-fabboard-pundus-refonte/index.html
+# variantes : index.html?etat=2 et index.html?etat=compact
 ```
 
 ## Écran 01 — tableau de bord complet
 
-- **Fond et décor** : fond sombre uni avec grain de papier, grandes feuilles vertes
-  dessinées en haut et sur les bords gauche / droit, derrière les panneaux.
-- **En-tête** : logo **Pundus** dessiné en haut à gauche avec sa légende
-  « FABBOARD · LORITZ'LAB », et roue crantée de réglages à droite du bandeau.
-- **Grand panneau Missions** (celui de la PR #617, conservé dans son principe) :
-  onglet « MISSIONS » avec picto drapeau, deux panneaux dans le même cadre.
+- Fond sombre grainé, feuilles vertes décoratives en haut et sur les bords.
+- **Panneau Missions** en pleine hauteur, onglet « MISSIONS » avec picto drapeau :
   - À gauche : compteur **5 missions à faire** + badge **2 en cours · 1 en retard**,
     section **Missions chaudes** (2 missions) puis **Le reste des missions** (3 missions).
-    Lignes translucides alternées, étiquettes catégorie / état / priorité / échéance,
-    épingle visible, note coupée aux espaces, ligne active surlignée sans clignotement.
-  - À droite : détail complet de la mission en rotation (note, dernière étape avec
-    nombre d'étapes, auteur, catégorie, état, échéance), repère de progression
-    « 1 / 5 » et barre animée ; aucun bouton « Voir détails », aucun texte de sélection.
+    Les lignes du reste s'étirent pour occuper la hauteur ; notes coupées aux
+    espaces, étiquettes catégorie / état / priorité / échéance, épingle visible.
+  - À droite : détail complet en rotation (note, dernière étape avec nombre
+    d'étapes, auteur, catégorie, état, échéance), repère **1 / 5** et barre de
+    progression. Aucun bouton « Voir détails », aucun texte de sélection.
 - **Colonne de droite** :
-  - **Heure actuelle** : papier beige, date « mercredi 30 décembre », grande horloge
-    `14:32:08`.
-  - **Météo** : carte bleue, picto météo dessiné, `7°C`, « Couvert », « Nancy, France ».
-  - **Compte à rebours** : carte jaune du widget Timer (choisie à la place d'une
-    seconde carte « Mission sélectionnée », puisque le détail est déjà dans le cadre
-    Missions) : `00:42:18`, cible « Fermeture de l'atelier · 18:30 ».
-- **Rangée du bas** : six grandes tuiles colorées façon jeu de société, avec picto
-  dessiné, libellé en majuscules et valeur réelle du widget :
-  1. **MISSIONS** (rouge) — `5 à faire · 2 en cours`
-  2. **ACTIVITÉS** (corail) — `12 aujourd'hui`
-  3. **IMPRIMANTES** (vert) — `2 en cours · 1 prête`
-  4. **TIMER** (jaune) — `42:18 · fermeture 18:30`
-  5. **COMPTEURS** (bleu) — `128 interventions`
-  6. **RÉPARTITION** (menthe) — `3 services · 128`
-  À droite, deux boutons ronds beige : **?** (aide) et **power** (veille de l'écran).
+  - **Heure actuelle** : `14:32:08`, « mercredi 30 décembre », Loritz'Lab / Nancy.
+  - **Météo** : `7°C`, « Couvert », Nancy, France.
+  - **Compte à rebours** : carte jaune du widget Timer, `00:42:18`, cible
+    « Fermeture de l'atelier · 18:30 ».
 
 ## Écran 02 — rotation du détail
 
-Même tableau de bord, avec la rotation autonome du panneau droit toutes les 9 s :
+Même écran avec l'état de rotation suivant, toutes les 9 s et sans clic :
 le détail passe à **« Réparer le laser de la découpeuse »** (Maintenance, En cours,
-En retard 1 j, 4 étapes, auteur Steven Loritz), le repère passe à **2 / 5** et la
-barre progresse. La ligne correspondante dans « Missions chaudes » devient la ligne
-surlignée ; la première reprend son fond normal. Les compteurs, la colonne de droite,
-les tuiles et le décor restent identiques : aucun clic n'est nécessaire.
+En retard 1 j, 4 étapes, Steven Loritz), le repère passe à **2 / 5** et la ligne
+surlignée dans « Missions chaudes » se déplace.
 
-## Correspondance proposée entre les tuiles et FabBoard
+## Écran 03 — second widget Missions compact dans la colonne de droite
 
-| Tuile de la maquette | Widget ou raccourci FabBoard | Pourquoi |
-|---|---|---|
-| Missions | Widget **Missions** | Le grand panneau reste au centre ; la tuile résume le nombre à faire / en cours. |
-| Activités | Widget **Activités récentes** | Résumé du jour sans ouvrir un second grand panneau. |
-| Imprimantes | Widget **Imprimantes** | État du parc 3D en un coup d'œil. |
-| Timer | Widget **Timer** | Compte à rebours vers la fermeture ou un temps fort de l'atelier. |
-| Compteurs | Widget **Compteurs Fabtrack** | Total interventions et volumes, cohérent avec le panneau Pundus bleu. |
-| Répartition | Widget **Répartition activités** | Donne la tendance par service / type d'activité. |
-| Aide / power | Raccourcis d'affichage | Aide à l'écran et veille ; à relier à la télécommande ou au poste kiosque, car il n'y a ni souris ni clic. |
+La troisième carte de la colonne de droite n'est plus le Timer : c'est un second
+widget **Missions** au format petit cadre, qui reprend le repli prévu en PR #617.
+
+- Liste seule, **sans panneau de détail et sans rotation**.
+- En-tête « MISSIONS » avec picto drapeau et badge total `5`.
+- Compteur **5 missions à faire** + badge **2 en cours · 1 en retard**.
+- **Missions chaudes** en premier (2 lignes), puis **Le reste des missions**.
+- Aucune ligne surlignée dans ce petit cadre : la rotation reste dans le grand
+  panneau Missions, qui conserve son détail 1 / 5.
+- Quatre lignes sont visibles (2 chaudes + 2 du reste) ; la cinquième ligne
+  (« Refaire les masters des imprimantes 3D ») est coupée par manque de place,
+  sans réduire la taille du texte. Les notes trop longues sont coupées proprement
+  en fin de ligne avec ellipsis.
+- Cette variante est utile si Steven veut voir deux widgets Missions côte à côte :
+  le grand pour le détail en rotation, le petit pour la liste condensée.
 
 ## Points à trancher par Steven
 
-1. **Rôle des tuiles du bas** : résumés passifs des widgets (proposition actuelle) ou
-   raccourcis vers d'autres slides / écrans ? Faut-il garder les six, ou passer à
-   quatre tuiles plus grandes (Missions, Imprimantes, Timer, Compteurs) ?
-2. **Carte jaune de la colonne droite** : garder le **Timer** à la place de la carte
-   « Mission sélectionnée » de l'image de référence, ou préférer un autre widget ?
-3. **Widgets absents de l'image** : Tournée du jour et Menu de la semaine sont
-   masqués par défaut ; Image, Texte libre, Dépendances externes et le détail des
-   statistiques n'ont pas de place dédiée ici. Les mettre sur un second slide, ou
-   remplacer certaines tuiles / cartes ?
-4. **Accent du panneau Missions** : la maquette utilise le rouge Pundus en accent
-   (liseré du compteur, ligne active, barre de rotation). Garder ce rouge par défaut
-   ou conserver la teinte « planning » jaune avec le rouge en option ?
-5. **Boutons ronds** : boutons réellement utiles (aide, veille) ou simple décor ?
-   Sans souris, il faut décider comment ils sont déclenchés (télécommande, clavier,
-   automatisme).
-6. **Légende du logo** : « FABBOARD · LORITZ'LAB » (proposé) ou une accroche plus
-   ludique dans l'esprit « Domino Magic & Adventure » ?
-7. **Densité** : le grand panneau Missions montre ici 5 lignes complètes. Faut-il
-   privilégier plus de lignes (quitte à réduire les notes) ou garder ce confort de
-   lecture pour une TV murale à 1920 × 1080 ?
+1. **Troisième carte de la colonne de droite** : garder le **Timer** par défaut
+   (écran 01), le **Missions compact** (écran 03), ou les faire alterner ?
+2. **Missions compactes** : est-ce que 2 missions chaudes + 2 du reste visibles
+   (1 ligne coupée) conviennent, ou faut-il plutôt 1 chaude complète + 3 du reste ?
+3. **Widgets retirés du bas** : Activités récentes, Imprimantes, Compteurs et
+   Répartition activités n'apparaissent plus sur cet écran principal. Les placer
+   sur un second slide, les intégrer à la colonne de droite, ou les retirer aussi
+   de l'écran mural ?
+4. **Accent du panneau Missions** : la maquette utilise le rouge Pundus (liseré du
+   compteur, ligne active, barre de rotation). Garder ce rouge ou revenir à la
+   teinte « planning » jaune avec le rouge en option ?
+5. **Grand vide du panneau de détail** : le détail est en haut et la progression
+   en bas, avec le filigrane au centre. Garder cette respiration ou ajouter une
+   information (par exemple la liste complète des étapes, si l'API l'expose) ?
+6. **Identité Pundus** : le logo et la légende sont supprimés. L'onglet « MISSIONS »
+   et le style papier suffisent-ils, ou faut-il une petite signature discrète
+   ailleurs (par exemple dans un coin du cadre) ?
+7. **Aide et veille** : les boutons ronds sont supprimés. Confirmer qu'aucun
+   raccourci de ce type n'est nécessaire sur l'écran mural.
+
+## Vérifications
+
+- Rendu Chromium headless en **1920 × 1080** : document 1920 × 1080, aucun
+  débordement horizontal ou vertical aux trois états.
+- Panneau Missions : 1396 × 980 px, de `y = 68` à `y = 1048`.
+- Colonne de droite : 440 × 1020 px, de `y = 28` à `y = 1048`.
+- Grand panneau : 5 lignes visibles, aucun défilement interne
+  (`scrollHeight = clientHeight`).
+- Variante compacte : 4 lignes visibles, 1 ligne coupée, carte 440 × 560 px,
+  aucun défilement interne ; Timer masqué.
+- Rotation : ligne active 1 → 2 et détail 1 / 5 → 2 / 5.
+- Logo, roue crantée, tuiles et boutons ronds absents du DOM.
 
 ## Ce qui n'a pas été vérifié
 
-- Maquette statique uniquement : elle n'est pas branchée aux vrais widgets ni aux
-  API FabBoard / FabTrack / Open-Meteo ; les valeurs (missions, heure, météo, timer,
-  compteurs, imprimantes) sont des exemples réalistes fixes.
-- Rendu vérifié dans Chromium headless à 1920 × 1080 uniquement ; pas de TV physique,
-  pas d'autre résolution ni d'orientation portrait, pas de thème Pundus sombre.
-- Les interactions, la rotation en direct et les états d'erreur / de repli ne sont pas
-  simulés ; l'écran 02 montre l'état statique suivant de la rotation.
+- Maquette statique uniquement : pas de branchement aux vrais widgets ni aux API
+  FabBoard / FabTrack / Open-Meteo ; les valeurs (missions, heure, météo, timer,
+  compteurs) sont des exemples fixes.
+- Rendu vérifié dans Chromium headless à 1920 × 1080 seulement : pas de TV
+  physique, pas d'autre résolution ni d'orientation portrait, pas de thème Pundus
+  sombre.
+- Les interactions, la rotation en direct et les états d'erreur / de repli ne sont
+  pas simulés : les écrans 02 et 03 sont des états statiques.
 - Aucun code applicatif n'a été modifié pour ce tour : le skin Classique et les
   widgets existants restent inchangés.
