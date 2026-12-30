@@ -448,6 +448,202 @@ class EtatLocalTest(BaseOffsiteTest):
         self.assertFalse(etat["last_ok"])
 
 
+class MessageTacheOffsiteTest(BaseOffsiteTest):
+    """Affichage de l'etat de la tache planifiee : texte clair, sans code brut."""
+
+    def _etat(self, donnees):
+        self.backend._offsite_windows = lambda: True
+        self.backend._offsite_commande = lambda args, timeout=60: (
+            0,
+            json.dumps(donnees),
+        )
+        return self.backend._offsite_task_state()
+
+    def test_jamais_executee_date_zero_et_code_267011(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "11/30/1999 00:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 267011,
+        })
+        message = etat["message"]
+        self.assertEqual(
+            message,
+            "Copie automatique : Prête — jamais exécutée pour l'instant, "
+            "prochaine exécution 31/12/2026 05:00.",
+        )
+        self.assertEqual(etat["niveau"], "ok")
+        self.assertEqual(etat["next_label"], "31/12/2026 05:00")
+        for brut in ("Ready", "1999", "11/30", "267011"):
+            self.assertNotIn(brut, message)
+
+    def test_date_zero_suffit_pour_jamais_executee(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "11/30/1999 00:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 0,
+        })
+        self.assertIn("jamais exécutée pour l'instant", etat["message"])
+        self.assertNotIn("1999", etat["message"])
+        self.assertNotIn("réussie", etat["message"])
+
+    def test_date_zero_avec_vrai_code_erreur_garde_le_code(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "1999-11-30T00:00:00",
+            "next": "2026-12-31T05:00:00",
+            "result": 1,
+        })
+        self.assertIn("jamais exécutée pour l'instant : a échoué (code 1)", etat["message"])
+        self.assertEqual(etat["niveau"], "erreur")
+
+    def test_reussie_date_a_la_francaise(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "12/30/2026 05:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 0,
+        })
+        self.assertEqual(
+            etat["message"],
+            "Copie automatique : Prête — dernière exécution 30/12/2026 05:00 "
+            "(réussie), prochaine exécution 31/12/2026 05:00.",
+        )
+        self.assertEqual(etat["niveau"], "ok")
+        self.assertNotIn("résultat 0", etat["message"])
+
+    def test_echec_garde_le_code_entre_parentheses(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "12/30/2026 05:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 1,
+        })
+        self.assertIn("a échoué (code 1)", etat["message"])
+        self.assertEqual(etat["niveau"], "erreur")
+        self.assertNotIn("résultat 1", etat["message"])
+
+    def test_code_inconnu_jamais_seul(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Ready",
+            "last": "12/30/2026 05:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 42,
+        })
+        self.assertIn("a échoué (code 42)", etat["message"])
+        self.assertEqual(etat["niveau"], "erreur")
+
+    def test_statuts_traduits_et_codes_en_cours_arretee(self):
+        en_cours = self._etat({
+            "installed": True,
+            "state": "Running",
+            "last": "12/30/2026 05:00:00",
+            "next": "12/31/2026 05:00:00",
+            "result": 267009,
+        })
+        self.assertIn("Copie automatique : En cours", en_cours["message"])
+        self.assertIn("(en cours)", en_cours["message"])
+        self.assertEqual(en_cours["niveau"], "ok")
+
+        arretee = self._etat({
+            "installed": True,
+            "state": "Disabled",
+            "last": "12/30/2026 05:00:00",
+            "next": "",
+            "result": 267014,
+        })
+        self.assertIn("Copie automatique : Désactivée", arretee["message"])
+        self.assertIn("(arrêtée)", arretee["message"])
+        self.assertIn("prochaine exécution inconnue", arretee["message"])
+        self.assertEqual(arretee["niveau"], "attention")
+
+    def test_lecture_etat_demande_des_dates_iso_invariantes(self):
+        self.backend._offsite_windows = lambda: True
+        captures = {}
+
+        def fausse(args, timeout=60):
+            captures["args"] = list(args)
+            return 0, '{"installed": false}'
+
+        self.backend._offsite_commande = fausse
+        self.backend._offsite_task_state()
+        script = captures["args"][-1]
+        self.assertIn("yyyy-MM-ddTHH:mm:ss", script)
+        self.assertIn("InvariantCulture", script)
+
+    def test_champs_absents_ne_plantent_pas(self):
+        etat = self._etat({"installed": True})
+        self.assertTrue(etat["available"])
+        self.assertIn("Copie automatique : Inconnue", etat["message"])
+        self.assertIn("inconnue", etat["message"])
+        self.assertNotIn("None", etat["message"])
+        self.assertNotIn("undefined", etat["message"])
+
+    def test_tache_absente_et_sortie_illisible(self):
+        self.backend._offsite_windows = lambda: True
+        self.backend._offsite_commande = lambda args, timeout=60: (
+            0,
+            '{"installed": false}',
+        )
+        absente = self.backend._offsite_task_state()
+        self.assertFalse(absente["installed"])
+        self.assertIn("inactive", absente["message"])
+
+        self.backend._offsite_commande = lambda args, timeout=60: (0, "sortie illisible")
+        illisible = self.backend._offsite_task_state()
+        self.assertFalse(illisible["available"])
+        self.assertIn("Copie automatique :", illisible["message"])
+
+        self.backend._offsite_commande = lambda args, timeout=60: (
+            1,
+            "Windows a echoue",
+        )
+        vide = self.backend._offsite_task_state()
+        self.assertFalse(vide["available"])
+        self.assertIn("Copie automatique :", vide["message"])
+
+    def test_dates_francaises_iso_et_zero(self):
+        self.assertEqual(
+            fabsuite_ssh_gui._offsite_date_lisible("31/12/2026 05:00:00"),
+            "31/12/2026 05:00",
+        )
+        self.assertEqual(
+            fabsuite_ssh_gui._offsite_date_lisible("2026-12-31T05:00:00"),
+            "31/12/2026 05:00",
+        )
+        self.assertEqual(
+            fabsuite_ssh_gui._offsite_date_lisible("2026-12-31T05:00:00+01:00"),
+            "31/12/2026 05:00",
+        )
+        self.assertEqual(
+            fabsuite_ssh_gui._offsite_date_lisible("11/30/1999 00:00:00"), ""
+        )
+        self.assertEqual(
+            fabsuite_ssh_gui._offsite_date_lisible("1999-11-30T00:00:00"), ""
+        )
+
+    def test_resultat_en_chaine_et_etat_inconnu(self):
+        etat = self._etat({
+            "installed": True,
+            "state": "Bizarre",
+            "last": "2026-12-30T05:00:00",
+            "next": "2026-12-31T05:00:00",
+            "result": "267011",
+        })
+        self.assertIn("Copie automatique : Inconnue", etat["message"])
+        self.assertIn("jamais exécutée pour l'instant", etat["message"])
+        self.assertNotIn("Bizarre", etat["message"])
+        hexa = fabsuite_ssh_gui._offsite_resultat_libelle("0x41303")
+        self.assertEqual(hexa, ("jamais exécutée pour l'instant", "ok"))
+
+
 class CopieCompleteTest(BaseOffsiteTest):
     def setUp(self):
         super().setUp()
