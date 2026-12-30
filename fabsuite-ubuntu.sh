@@ -2514,8 +2514,8 @@ run_suite_backup() {
   fi
   # Chaque source porte aussi son conteneur et le chemin monte dans ce
   # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
-  # suite_backup.py les relit via `docker exec --user app`, sans elargir les
-  # permissions sur l'hote.
+  # suite_backup.py les relit via `docker exec --user <uid>:<gid>` (uid:gid
+  # du proprietaire sur l'hote, repli `app`), sans elargir les permissions.
   local -a specs
   specs=(
     "FabHome|data|${FABHOME_DATA_PATH:-./data}|fabhome|/app/data"

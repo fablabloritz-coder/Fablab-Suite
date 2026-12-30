@@ -153,10 +153,11 @@ def est_copie_restauration(nom) -> bool:
     return bool(MOTIF_COPIE_RESTAURATION.search(Path(nom).name))
 
 
-# Script execute dans le conteneur par `docker exec --user app`. Il relit la
-# source avec les droits de l'application (fichiers app:app 0600) et emet une
-# archive tar.gz sur stdout. Les bases SQLite passent par l'API backup, comme
-# la lecture locale, pour inclure le WAL sans capturer un etat incoherent.
+# Script execute dans le conteneur par `docker exec --user <uid>:<gid>`
+# (repli `app`). Il relit la source avec les droits de l'application
+# (fichiers app:app 0600) et emet une archive tar.gz sur stdout. Les bases
+# SQLite passent par l'API backup, comme la lecture locale, pour inclure le
+# WAL sans capturer un etat incoherent.
 _SCRIPT_LECTURE_CONTENEUR = r'''
 import os
 import re
@@ -548,13 +549,41 @@ def verifier_espace_disque(destination: Path | str, besoin: int) -> None:
         )
 
 
+def _proprietaire_docker(*chemins: Path | None) -> str:
+    """`uid:gid` numerique du premier chemin lisible par `stat`, sinon `app`.
+
+    Sur servlefchr, les fichiers des applications appartiennent a 100:101,
+    alors que l'utilisateur `app` de l'image n'a pas cet uid et ne peut pas
+    lire les fichiers 0600. `docker exec --user` accepte `uid:gid` numerique,
+    meme si cet uid n'existe pas dans /etc/passwd du conteneur. Aucun droit
+    n'est elargi : on emprunte seulement l'identite du proprietaire.
+    """
+    for chemin in chemins:
+        if chemin is None:
+            continue
+        try:
+            info = chemin.stat()
+            uid = int(info.st_uid)
+            gid = int(info.st_gid)
+        except (OSError, AttributeError, TypeError, ValueError):
+            continue
+        if uid >= 0 and gid >= 0:
+            return f"{uid}:{gid}"
+    return "app"
+
+
+def _proprietaire_source(source: Source) -> str:
+    """Proprietaire de la source hote (dossier ou fichier), sinon repli `app`."""
+    return _proprietaire_docker(source.path)
+
+
 def _docker_exec(source: Source, *arguments: str, entree=None, timeout=None):
-    """Execute une commande dans le conteneur de la source, en tant qu'app."""
+    """Execute une commande dans le conteneur avec l'uid:gid de la source."""
     if not source.container:
         raise OSError("aucun conteneur configure pour cette source")
     if timeout is None:
         timeout = DELAI_DOCKER_COURT
-    commande = ["docker", "exec", "--user", "app"]
+    commande = ["docker", "exec", "--user", _proprietaire_source(source)]
     if entree is not None:
         commande.append("-i")
     commande.extend([source.container, *arguments])
@@ -582,6 +611,7 @@ def _docker_exec_vers_fichier(
     destination: Path,
     *,
     timeout: int | None = None,
+    proprietaire: str | None = None,
 ) -> tuple[int, bytes]:
     """Execute `docker exec` en streamant stdout vers un fichier.
 
@@ -592,7 +622,10 @@ def _docker_exec_vers_fichier(
         raise OSError("aucun conteneur configure pour cette source")
     if timeout is None:
         timeout = DELAI_DOCKER_COURT
-    commande = ["docker", "exec", "--user", "app", "-i", source.container, *arguments]
+    utilisateur = proprietaire or _proprietaire_source(source)
+    commande = [
+        "docker", "exec", "--user", utilisateur, "-i", source.container, *arguments
+    ]
     try:
         with destination.open("wb") as sortie:
             processus = subprocess.Popen(
@@ -1000,18 +1033,22 @@ def _chemin_sqlite_conteneur(source: Source, relative: Path | None = None) -> st
 
 
 def _copier_sqlite_conteneur(
-    source: Source, chemin_conteneur: str, destination: Path
+    source: Source,
+    chemin_conteneur: str,
+    destination: Path,
+    chemin_hote: Path | None = None,
 ) -> None:
     """Snapshot SQLite execute dans le conteneur, puis recupere cote hote.
 
     Le fichier temporaire vit dans le dossier de la base, donc dans le volume
-    ou l'utilisateur `app` a le droit d'ecrire : SQLite peut y creer le `-shm`
-    exige par le WAL. Le resultat est valide par `integrity_check` dans le
-    conteneur, puis de nouveau sur la copie hôte.
+    ou l'utilisateur de l'application a le droit d'ecrire : SQLite peut y creer
+    le `-shm` exige par le WAL. Le resultat est valide par `integrity_check`
+    dans le conteneur, puis de nouveau sur la copie hôte.
     """
     if not source.container:
         raise RuntimeError("aucun conteneur configure pour cette base SQLite")
     dossier = Path(chemin_conteneur).parent
+    proprietaire = _proprietaire_docker(chemin_hote, source.path)
     try:
         code, erreurs = _docker_exec_vers_fichier(
             source,
@@ -1019,13 +1056,15 @@ def _copier_sqlite_conteneur(
             _SCRIPT_SNAPSHOT_SQLITE.encode("utf-8"),
             destination,
             timeout=DELAI_DOCKER_ARCHIVE,
+            proprietaire=proprietaire,
         )
     except OSError as exc:
         destination.unlink(missing_ok=True)
         raise RuntimeError(
             f"snapshot SQLite de {chemin_conteneur} impossible dans le conteneur "
             f"{source.container} ({exc}); verifie que le conteneur tourne et que "
-            f"le dossier {dossier} est inscriptible par l'utilisateur app"
+            f"le dossier {dossier} est inscriptible par l'utilisateur de "
+            "l'application"
         ) from exc
     if code != 0:
         destination.unlink(missing_ok=True)
@@ -1035,7 +1074,7 @@ def _copier_sqlite_conteneur(
             f"snapshot SQLite de {chemin_conteneur} impossible dans le conteneur "
             f"{source.container} ({detail or 'code ' + str(code)}); verifie que "
             f"le conteneur tourne et que le dossier {dossier} est inscriptible "
-            "par l'utilisateur app"
+            "par l'utilisateur de l'application"
         )
     if destination.stat().st_size == 0:
         destination.unlink(missing_ok=True)
@@ -1083,7 +1122,9 @@ def _copier_sqlite_avec_secours(
                 "de l'application tourne, puis relance la sauvegarde."
             ) from exc
         try:
-            _copier_sqlite_conteneur(source, chemin_conteneur, destination)
+            _copier_sqlite_conteneur(
+                source, chemin_conteneur, destination, chemin_hote=chemin
+            )
             return "conteneur"
         except RuntimeError as exc_conteneur:
             raise RuntimeError(
@@ -1092,7 +1133,7 @@ def _copier_sqlite_avec_secours(
                 f"{source.container} impossible ({exc_conteneur}); aucune copie "
                 "brute n'a ete produite. Verifie que le conteneur tourne et que "
                 f"le dossier {Path(chemin_conteneur).parent} est inscriptible par "
-                "l'utilisateur app, puis relance la sauvegarde."
+                "l'utilisateur de l'application, puis relance la sauvegarde."
             ) from exc_conteneur
     except (sqlite3.DatabaseError, RuntimeError) as exc:
         # Base corrompue : tenter le conteneur avant une copie brute. Une
@@ -1103,7 +1144,9 @@ def _copier_sqlite_avec_secours(
         raison_conteneur = ""
         if source.container and chemin_conteneur:
             try:
-                _copier_sqlite_conteneur(source, chemin_conteneur, destination)
+                _copier_sqlite_conteneur(
+                    source, chemin_conteneur, destination, chemin_hote=chemin
+                )
                 return "conteneur"
             except RuntimeError as exc_conteneur:
                 raison_conteneur = str(exc_conteneur)
@@ -1236,8 +1279,9 @@ def _archiver_local(source: Source, archive: Path) -> dict:
 
 
 def _archiver_conteneur(source: Source, archive: Path) -> int:
-    """Archive la source via `docker exec --user app`, sans droits elargis.
+    """Archive la source via `docker exec --user <uid>:<gid>`, sans droits elargis.
 
+    L'uid:gid est celui du proprietaire de la source sur l'hote (repli `app`).
     Renvoie le nombre de restes `.bak-*` ignores par le script du conteneur.
     """
     if not (source.container and source.container_path):
@@ -1246,7 +1290,7 @@ def _archiver_conteneur(source: Source, archive: Path) -> int:
         "docker",
         "exec",
         "--user",
-        "app",
+        _proprietaire_source(source),
         "-i",
         source.container,
         "python3",
