@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "2.27.4",
+      "date": "2026-12-30",
+      "title": "Doublons de logiciels corrigés",
+      "notes": [
+        "L'ajout manuel sur un master ne crée plus de doublon quand le dernier scan contient déjà le même logiciel sous une autre forme (préfixe d'éditeur, version, édition, ponctuation) : le message « figure déjà dans le dernier scan » s'affiche. Un nom déjà ajouté à la main met à jour l'entrée existante, et la fiche comme l'export CSV n'affichent chaque logiciel qu'une fois, y compris pour les doublons déjà en base.",
+        "Dans le catalogue, un logiciel ne peut plus reprendre le nom ou l'alias d'un autre logiciel, et un alias ne peut plus être partagé par deux fiches. Pour les bases déjà touchées, l'outil manuel et idempotent tools/nettoyer_doublons_logiciels.py fusionne les fiches ou ajouts manuels en double : simulation par défaut, écriture uniquement avec --apply, après sauvegarde."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabinventory-v2.27.4"
+    },
+    {
       "version": "2.27.3",
       "date": "2026-12-27",
       "title": "Corrections après la campagne de tests réels",

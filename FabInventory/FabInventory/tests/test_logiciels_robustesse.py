@@ -168,6 +168,81 @@ class LogicielsRobustesseTests(unittest.TestCase):
                 1,
             )
 
+    def test_ajout_logiciel_refuse_si_le_nom_est_deja_un_alias(self):
+        with app.app_context():
+            vid = get_db().execute(
+                "SELECT id FROM logiciels WHERE nom = 'VLC media player'"
+            ).fetchone()["id"]
+        html = self._post_message(
+            f"/admin/logiciels/{vid}/aliases/add", {"alias_nom": "VLC"}
+        )
+        self.assertIn("Alias « VLC » ajouté.", html)
+
+        html = self._post_message(
+            "/admin/logiciels/add",
+            {"nom": "VLC", "_submission_token": "jeton-alias-nom"},
+        )
+        self.assertIn("Ce nom de logiciel existe déjà.", html)
+        self.assertEqual(self._compte("logiciels", "nom", "VLC"), 0)
+
+    def test_edition_logiciel_refusee_si_le_nom_est_un_alias(self):
+        with app.app_context():
+            db = get_db()
+            autre_id = db.execute(
+                "INSERT INTO logiciels (nom) VALUES ('BetaTest')"
+            ).lastrowid
+            db.execute(
+                "INSERT INTO logiciel_aliases (logiciel_id, alias_nom, alias_norm) "
+                "VALUES (?, 'Mozilla Firefox', 'firefox')",
+                (self.logiciel_id,),
+            )
+            db.commit()
+        html = self._post_message(
+            f"/admin/logiciels/{autre_id}/edit",
+            {
+                "nom": "Firefox",
+                "actif": "1",
+                "_submission_token": "jeton-edit-alias",
+            },
+        )
+        self.assertIn("Ce nom de logiciel existe déjà.", html)
+        with app.app_context():
+            nom = get_db().execute(
+                "SELECT nom FROM logiciels WHERE id = ?", (autre_id,)
+            ).fetchone()["nom"]
+        self.assertEqual(nom, "BetaTest")
+
+    def test_alias_refuse_si_deja_utilise_par_un_autre_logiciel(self):
+        with app.app_context():
+            db = get_db()
+            autre_id = db.execute(
+                "INSERT INTO logiciels (nom) VALUES ('BetaTest')"
+            ).lastrowid
+            db.commit()
+        html = self._post_message(
+            f"/admin/logiciels/{self.logiciel_id}/aliases/add",
+            {"alias_nom": "Outils Partagés"},
+        )
+        self.assertIn("Alias « Outils Partagés » ajouté.", html)
+
+        html = self._post_message(
+            f"/admin/logiciels/{autre_id}/aliases/add",
+            {"alias_nom": "outils-partages"},
+        )
+        self.assertIn(
+            "Cet alias est déjà utilisé par le logiciel « AlphaTest ».", html
+        )
+        self.assertEqual(self._compte("logiciel_aliases", "logiciel_id", autre_id), 0)
+
+        # Un alias ne peut pas non plus reprendre le nom d'un autre logiciel.
+        html = self._post_message(
+            f"/admin/logiciels/{self.logiciel_id}/aliases/add",
+            {"alias_nom": "7 zip"},
+        )
+        self.assertIn(
+            "Cet alias est déjà utilisé par le logiciel « 7-Zip ».", html
+        )
+
     def test_ajout_version_double_clic_meme_jeton_une_seule_version(self):
         donnees = {
             "numero_version": "3.2.0",
