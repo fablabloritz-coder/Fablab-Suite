@@ -419,6 +419,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.58.2 — 2026-12-30
+
+#### Accueil : nom de la personne connectée
+
+- Le message d'accueil affiche le nom de la personne connectée au lieu du prénom en dur « Steven » : prénom de la fiche Annuaire liée pour un compte Keycloak, sinon nom affiché par Keycloak, ou nom du compte admin local. Un visiteur ou le compte admin partagé voit « Bonjour » seul.
+
+---
+
 ### v1.58.1 — 2026-12-30
 
 #### Robustesse du socle et tests de non-régression

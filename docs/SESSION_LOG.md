@@ -12,6 +12,7 @@ action imperative.
 - `FabHome/models.py` : valeur par défaut `welcome_name` vide pour les nouvelles bases ; aucune migration et aucune donnée existante modifiée.
 - Autres prénoms en dur dans l'interface : note de l'écran des règles de tri de l'Annuaire (« Les classements manuels restent prioritaires. ») et exemple du GUI `web/index.html` (« Exemple : prévenir le responsable »). Les mentions dans les commentaires, tests et docs internes ne sont pas affichées et restent.
 - `FabHome/README.md` : description du message d'accueil mise à jour.
+- Version FabHome 1.58.2 : `APP_VERSION`, note de version dans `FabHome/static/release-notes.json` et changelog README synchronisé (le contrôle CI « Notes de version en attente » exige une version pour un changement d'application).
 - Tests (`FabHome/tests/test_launcher.py`) : visiteur → « Bonjour » seul, sans « Steven » ; compte local avec nom en session ; compte local sans nom en session (lu dans le compte de secours) ; Keycloak sans fiche → premier mot du nom affiché ; Keycloak lié à une fiche → prénom de la fiche ; fiche illisible → repli sur le nom du compte ; compte admin partagé → « Bonjour » seul.
 
 **Vérifié**
