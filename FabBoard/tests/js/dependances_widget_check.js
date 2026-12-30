@@ -313,4 +313,32 @@ contexteDefilement.rafraichir();
 sortie.defilement.apres_changement = etatDefilement();
 sortie.defilement.minuteurs_effaces = contexteDefilement.minuteurs.effaces;
 
+// Style Pundus : service « En avant » automatique (celui qui a une mission en
+// retard, a defaut le plus charge) et regroupement par service.
+if (derniereApi && typeof derniereApi.grouperParService === 'function'
+        && typeof derniereApi.serviceEnAvant === 'function') {
+    const avecRetard = [
+        mission({ id: 1, titre: 'Licence', service_nom: 'Support éditeur', service_couleur: '#75c4ed' }),
+        mission({ id: 2, titre: 'Mise à jour', service_nom: 'Support éditeur', service_couleur: '#75c4ed' }),
+        mission({ id: 3, titre: 'Formulaire', service_nom: 'Hébergement du site', service_couleur: '#f0a35e', date_echeance: jour(-2) }),
+        mission({ id: 4, titre: 'Adhésion', service_nom: 'API HelloAsso', service_couleur: '#c7a4e6' }),
+        mission({ id: 5, titre: 'Paiements', service_nom: 'API HelloAsso', service_couleur: '#c7a4e6' }),
+        mission({ id: 6, titre: 'Certificat', service_nom: 'API HelloAsso', service_couleur: '#c7a4e6' }),
+    ];
+    const sansRetard = [
+        mission({ id: 11, titre: 'A', service_nom: 'Support éditeur' }),
+        mission({ id: 12, titre: 'B', service_nom: 'API HelloAsso' }),
+        mission({ id: 13, titre: 'C', service_nom: 'API HelloAsso' }),
+    ];
+    const groupesRetard = derniereApi.grouperParService(avecRetard);
+    const groupesCharge = derniereApi.grouperParService(sansRetard);
+    sortie.pundus = {
+        services: groupesRetard.map(function (g) { return { nom: g.nom, total: g.total }; }),
+        en_avant_retard: (derniereApi.serviceEnAvant(groupesRetard) || {}).nom || null,
+        en_avant_charge: (derniereApi.serviceEnAvant(groupesCharge) || {}).nom || null,
+    };
+} else {
+    sortie.pundus = { erreur: 'helpers Pundus non exposes par le widget' };
+}
+
 process.stdout.write(JSON.stringify(sortie));

@@ -280,8 +280,30 @@ function executer(config, missions, options) {
     if (options.rapportBannieres) {
         rapport = '<!--BANNIERES-->' + JSON.stringify(rapportBannieres(corps));
     }
+    let rapportP = '';
+    if (options.rapportPundus) {
+        const api = fauxWindow.FabBoardMissionsPundus || null;
+        rapportP = '<!--PUNDUS-->' + JSON.stringify(api ? rapportPundus(api, missions) : null);
+    }
     return '<!--RESUME-->' + htmlResume + '<!--CORPS-->' + htmlCorps
-        + '<!--FILTRES-->' + (filtresHidden ? '' : htmlFiltres) + rapport;
+        + '<!--FILTRES-->' + (filtresHidden ? '' : htmlFiltres) + rapport + rapportP;
+}
+
+// Rapport des fonctions pures du grand panneau mural Pundus : classement par
+// echeance, missions chaudes (urgentes ou en retard) et cycle de defilement.
+function rapportPundus(api, missions) {
+    const groupes = api.classerParEcheance(missions, new Date());
+    const sep = api.separerChaudMural(missions);
+    return {
+        groupes: groupes.map(function (g) {
+            return { cle: g.cle, titre: g.titre, ids: g.missions.map(function (m) { return m.id; }) };
+        }),
+        chaudes: sep.chaud.map(function (m) { return m.id; }),
+        reste: sep.reste.map(function (m) { return m.id; }),
+        cycle_541: api.calculerCycleDefilement(541, 30, 2000),
+        cycle_8: api.calculerCycleDefilement(8, 30, 2000),
+        cycle_0: api.calculerCycleDefilement(0, 30, 2000),
+    };
 }
 
 function isoDans(jours) {
@@ -792,6 +814,21 @@ const scenarios = {
             mission({ id: 2, titre: 'Interne simple' }),
         ],
     },
+    // Grand panneau mural : classement par échéance en trois groupes,
+    // missions chaudes (urgentes ou en retard) et cycle de défilement.
+    pundus_classement: {
+        config: {},
+        missions: [
+            mission({ id: 1, titre: 'Urgente demain', priorite: 2, date_echeance: isoDans(1) }),
+            mission({ id: 2, titre: 'Retard deux jours', date_echeance: isoDans(-2) }),
+            mission({ id: 3, titre: "Aujourd'hui", date_echeance: isoDans(0) }),
+            mission({ id: 4, titre: 'Cette semaine', date_echeance: isoDans(4) }),
+            mission({ id: 5, titre: 'Plus tard datée', date_echeance: isoDans(12) }),
+            mission({ id: 6, titre: 'Sans échéance urgente', priorite: 2 }),
+            mission({ id: 7, titre: 'Sans échéance simple' }),
+        ],
+        rapportPundus: true,
+    },
     // Sur une slide fixe, la rotation des missions chaudes continue : toutes
     // les missions chaudes défilent dans le même bandeau.
     regression_banniere_rotation_slide_fixe: {
@@ -815,6 +852,7 @@ for (const nom of Object.keys(scenarios)) {
         rotationAuto: scenario.rotationAuto,
         clickFiltre: scenario.clickFiltre,
         rapportBannieres: Boolean(scenario.rapportBannieres || scenario.tickBanniere !== undefined),
+        rapportPundus: Boolean(scenario.rapportPundus),
     });
 }
 
