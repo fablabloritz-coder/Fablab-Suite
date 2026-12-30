@@ -1,0 +1,1200 @@
+/* ============================================================
+   FabBoard — Missions Pundus : refonte de l'agencement (30/12/2026)
+   Couche chargée après pundus.css et pundus-animations.css, limitée
+   au skin Pundus et au widget Missions. Elle ne change ni les autres
+   widgets, ni les données, ni le XML de la tâche planifiée.
+
+   - Grand cadre : deux panneaux dans le même cadre (liste à gauche,
+     détail qui tourne à droite).
+   - Cadre trop étroit : le détail disparaît, la liste reste seule
+     avec son bandeau de compteurs.
+   - Les lignes qui ne tiennent pas sont coupées ; la taille du texte
+     ne diminue jamais pour les faire tenir.
+   - Toutes les tailles suivent la taille du cadre (cqw / cqh) et le
+     curseur d'échelle du widget (--ws).
+   ============================================================ */
+
+/* ---------- Cadre : papier beige Pundus, accent en bandeau ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"] {
+    background-color: #f3ebd4 !important;
+    background-image: var(--p-grain) !important;
+    background-size: 256px 256px !important;
+    background-repeat: repeat !important;
+}
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"] {
+    background-color: #fbf5e6 !important;
+}
+
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions {
+    --m-titre: calc(clamp(14px, 2.2cqh, 22px) * var(--ws, 1));
+    --m-note: calc(clamp(12.5px, 1.75cqh, 17px) * var(--ws, 1));
+    --m-meta: calc(clamp(10.5px, 1.35cqh, 13px) * var(--ws, 1));
+    --m-meta-plus: calc(clamp(11.5px, 1.55cqh, 15px) * var(--ws, 1));
+    --m-section: calc(clamp(11px, 1.55cqh, 15px) * var(--ws, 1));
+    --m-compteur: calc(clamp(30px, 6.2cqh, 62px) * var(--ws, 1));
+    --m-compteur-libelle: calc(clamp(14px, 2.1cqh, 23px) * var(--ws, 1));
+    --m-badge: calc(clamp(11px, 1.55cqh, 16px) * var(--ws, 1));
+    --m-detail-titre: calc(clamp(24px, 4.2cqh, 46px) * var(--ws, 1));
+    --m-detail-note: calc(clamp(15px, 2.15cqh, 24px) * var(--ws, 1));
+    --m-detail-label: calc(clamp(10px, 1.35cqh, 13px) * var(--ws, 1));
+    --m-gap: calc(clamp(5px, 0.75cqh, 10px) * var(--ws, 1));
+    container-type: size;
+}
+
+/* ---------- En-tête : bandeau de titre coloré, papier autour ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-widget-entete {
+    flex: 0 0 auto !important;
+    margin: 18px 22px 10px !important;
+    padding: calc(clamp(7px, 1.1cqh, 12px) * var(--ws, 1)) calc(clamp(12px, 1.5cqw, 20px) * var(--ws, 1)) !important;
+    gap: calc(9px * var(--ws, 1)) !important;
+    background: var(--p-panel) !important;
+    border: 3px solid var(--p-ink) !important;
+    border-radius: 18px 23px 16px 21px / 21px 16px 23px 18px !important;
+    box-shadow: 3px 4px 0 var(--p-line) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-widget-entete::after {
+    display: none !important;
+    content: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-widget-titre {
+    color: var(--p-ink) !important;
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: calc(clamp(18px, 2.8cqh, 32px) * var(--ws, 1)) !important;
+    font-weight: 400 !important;
+    letter-spacing: 0.03em !important;
+    line-height: 1 !important;
+    text-transform: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-widget-entete > .bi {
+    background: var(--p-ink) !important;
+    color: var(--p-panel) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-resume,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-filtres-services,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .hero--missions {
+    display: none !important;
+}
+
+/* ---------- Corps ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-corps {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: calc(8px * var(--ws, 1)) !important;
+    padding: calc(clamp(2px, 0.5cqh, 6px) * var(--ws, 1)) 22px 16px !important;
+    overflow: hidden !important;
+}
+
+/* ---------- Bandeau de compteurs ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-compteurs {
+    flex: 0 0 auto;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    margin: 0 2px !important;
+    padding: calc(clamp(6px, 0.9cqh, 10px) * var(--ws, 1)) calc(clamp(10px, 1.4cqw, 16px) * var(--ws, 1)) !important;
+    background: color-mix(in srgb, var(--p-panel) 18%, transparent) !important;
+    border: 2px solid var(--p-ink) !important;
+    border-left: 7px solid var(--p-panel) !important;
+    border-radius: 13px 17px 12px 16px / 16px 12px 17px 13px !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-principal {
+    display: flex !important;
+    align-items: baseline !important;
+    flex-wrap: wrap !important;
+    gap: calc(7px * var(--ws, 1)) !important;
+    line-height: 1 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-principal > .bi {
+    align-self: center !important;
+    color: var(--p-ink) !important;
+    font-size: calc(clamp(16px, 2.5cqh, 28px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-nombre {
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: var(--m-compteur) !important;
+    font-weight: 400 !important;
+    line-height: 0.82 !important;
+    letter-spacing: 0 !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-libelle {
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-compteur-libelle) !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.02em !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-bandeau-badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    padding: calc(3px * var(--ws, 1)) calc(9px * var(--ws, 1)) !important;
+    background: var(--p-ink) !important;
+    border-radius: 7px 9px 6px 8px !important;
+    color: #fbf5e6 !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-badge) !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    letter-spacing: 0.01em !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-badge-en-cours .bi {
+    color: #8fd9f4 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-badge-retard .bi {
+    color: #ff9c93 !important;
+}
+
+/* ---------- Conteneur liste + détail ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-contenu {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: calc(10px * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-deux-panneaux .missions-contenu {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr) !important;
+    align-items: stretch !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-liste {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: var(--m-gap) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail {
+    display: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-deux-panneaux .missions-detail {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: calc(7px * var(--ws, 1)) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    padding: calc(clamp(9px, 1.4cqh, 16px) * var(--ws, 1)) calc(clamp(11px, 1.6cqw, 18px) * var(--ws, 1)) !important;
+    background-color: color-mix(in srgb, var(--p-tile) 86%, #fff 14%) !important;
+    background-image: var(--p-grain) !important;
+    background-size: 256px 256px !important;
+    border: 3px solid var(--p-ink) !important;
+    border-radius: 20px 25px 18px 23px / 23px 18px 25px 20px !important;
+    box-shadow: inset 0 6px 0 var(--p-panel), 4px 5px 0 var(--p-line) !important;
+    color: var(--p-ink) !important;
+    position: relative !important;
+}
+
+/* ---------- Sections et en-têtes de section ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 0 auto !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section--chaudes .missions-section-entete,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section--reste .missions-section-entete,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-groupe-entete {
+    display: flex !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    flex-wrap: wrap !important;
+    gap: calc(6px * var(--ws, 1)) !important;
+    margin: 0 !important;
+    padding: calc(2px * var(--ws, 1)) calc(3px * var(--ws, 1)) calc(4px * var(--ws, 1)) !important;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px dashed var(--p-line) !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-section) !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.08em !important;
+    line-height: 1.15 !important;
+    text-transform: uppercase !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section-entete .bi {
+    color: var(--p-ink) !important;
+    font-size: 1.05em !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section-entete .missions-compte,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-groupe-entete .missions-compte {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: calc(1.8em * var(--ws, 1)) !important;
+    height: auto !important;
+    padding: calc(2px * var(--ws, 1)) calc(7px * var(--ws, 1)) !important;
+    background: var(--p-ink) !important;
+    border: none !important;
+    border-radius: 6px 8px 5px 7px !important;
+    color: #fbf5e6 !important;
+    font-size: 0.9em !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-chaud-indicateur {
+    display: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-groupe {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: calc(6px * var(--ws, 1)) !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+}
+
+/* ---------- Lignes (missions chaudes et reste) : même lecture ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-chaudes {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: none !important;
+    gap: var(--m-gap) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere.est-active {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: calc(clamp(7px, 1.05cqh, 12px) * var(--ws, 1)) calc(clamp(9px, 1.2cqw, 14px) * var(--ws, 1)) !important;
+    position: relative !important;
+    background: color-mix(in srgb, var(--p-ink) 4%, transparent) !important;
+    background-image: none !important;
+    border: 1.5px solid color-mix(in srgb, var(--p-ink) 26%, transparent) !important;
+    border-left: 6px solid var(--cat-color, var(--p-panel)) !important;
+    border-radius: 13px 17px 12px 16px / 16px 12px 17px 13px !important;
+    box-shadow: none !important;
+    color: var(--p-ink) !important;
+    transform: none !important;
+    overflow: hidden !important;
+    container-type: normal;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-chaudes > .mission-chaud-banniere:nth-of-type(even),
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table tbody tr.js-mission-ligne:nth-child(even) {
+    background: color-mix(in srgb, var(--p-ink) 9%, transparent) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere::before {
+    display: none !important;
+    content: none !important;
+}
+
+/* Titre d'une ligne : toujours en premier, retour à la ligne aux espaces. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-titre,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .titre {
+    order: 1 !important;
+    margin: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-titre) !important;
+    font-weight: 800 !important;
+    line-height: 1.14 !important;
+    letter-spacing: 0 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    hyphens: none !important;
+    max-width: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere .mission-titre {
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-titre) !important;
+    font-weight: 800 !important;
+    line-height: 1.14 !important;
+}
+
+/* Ligne d'étiquettes : service, catégorie, état, urgence, échéance, épingle. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-entete {
+    order: 2 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) calc(6px * var(--ws, 1)) !important;
+    margin: 0 !important;
+    min-width: 0 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-entete .pill-etat {
+    display: inline-flex !important;
+}
+
+/* Notes et dernière étape : coupure aux espaces uniquement. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-desc,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .desc {
+    display: -webkit-box !important;
+    order: 3 !important;
+    margin: calc(1px * var(--ws, 1)) 0 0 0 !important;
+    max-width: none !important;
+    color: var(--p-ink) !important;
+    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
+    font-size: var(--m-note) !important;
+    font-weight: 400 !important;
+    line-height: 1.18 !important;
+    letter-spacing: 0.005em !important;
+    white-space: normal !important;
+    overflow: hidden !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    hyphens: none !important;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    opacity: 0.9 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .desc {
+    order: 2 !important;
+    margin-top: calc(2px * var(--ws, 1)) !important;
+    font-size: var(--m-note) !important;
+    line-height: 1.2 !important;
+    flex: 1 0 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-etape,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .etape {
+    display: flex !important;
+    order: 4 !important;
+    align-items: flex-start !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    max-width: none !important;
+    margin: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-etape .bi,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .etape .bi {
+    flex: 0 0 auto !important;
+    font-size: 1em !important;
+    margin-top: 0.1em !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-pied {
+    order: 5 !important;
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    margin-top: calc(1px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-auteur {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    min-width: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-auteur-nom {
+    color: var(--p-ink) !important;
+    font-weight: 800 !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+}
+
+/* ---------- Tableau du reste : chaque ligne devient une fiche lisible ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section--reste {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-top: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table-corps {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    scrollbar-width: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    border-collapse: collapse !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table thead {
+    display: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: var(--m-gap) !important;
+    width: 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table tr.js-mission-ligne {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) calc(7px * var(--ws, 1)) !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: calc(clamp(7px, 1.05cqh, 12px) * var(--ws, 1)) calc(clamp(9px, 1.2cqw, 14px) * var(--ws, 1)) !important;
+    background: color-mix(in srgb, var(--p-ink) 4%, transparent) !important;
+    border: 1.5px solid color-mix(in srgb, var(--p-ink) 26%, transparent) !important;
+    border-left: 6px solid var(--cat-color, var(--p-panel)) !important;
+    border-radius: 13px 17px 12px 16px / 16px 12px 17px 13px !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td {
+    display: block !important;
+    min-width: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--p-ink) !important;
+    font-size: var(--m-meta) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(2) {
+    order: 1 !important;
+    flex: 1 0 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .titre-ligne {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: calc(6px * var(--ws, 1)) !important;
+    min-width: 0 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(1) {
+    order: 2 !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(3) {
+    order: 3 !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(4) {
+    order: 4 !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(6) {
+    order: 5 !important;
+    margin-left: auto !important;
+    flex: 0 0 auto !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td:nth-child(5) {
+    order: 6 !important;
+    flex: 1 0 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .etat-cell {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .etape {
+    order: 6 !important;
+    flex: 1 0 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td.service-cell,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td.service-cell--none {
+    width: auto !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table td.service-cell--none {
+    display: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .service-chip {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    max-width: 100% !important;
+    padding: calc(2px * var(--ws, 1)) calc(7px * var(--ws, 1)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    border-radius: 7px 9px 6px 8px !important;
+    background: transparent !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 800 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.03em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .service-chip .service-dot {
+    width: calc(6px * var(--ws, 1)) !important;
+    height: calc(6px * var(--ws, 1)) !important;
+    flex: 0 0 calc(6px * var(--ws, 1)) !important;
+    border-radius: 50% !important;
+    background: var(--sc, var(--p-ink)) !important;
+}
+
+/* ---------- Pastilles : couleur d'information + symbole lisible ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere .fs-pill,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-table .fs-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    height: auto !important;
+    max-width: 100% !important;
+    padding: calc(3px * var(--ws, 1)) calc(8px * var(--ws, 1)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    border-radius: 8px 10px 7px 9px !important;
+    background: transparent !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 800 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.025em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill .bi {
+    font-size: 1em !important;
+    line-height: 1 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-service {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    padding: calc(3px * var(--ws, 1)) calc(8px * var(--ws, 1)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    border-radius: 8px 10px 7px 9px !important;
+    background: var(--p-ink) !important;
+    color: #fbf5e6 !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 800 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.03em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-chaud-service .mission-service-dot {
+    background: #fbf5e6 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-service-dot {
+    width: calc(7px * var(--ws, 1)) !important;
+    height: calc(7px * var(--ws, 1)) !important;
+    flex: 0 0 calc(7px * var(--ws, 1)) !important;
+    border-radius: 50% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-cat {
+    background: color-mix(in srgb, var(--cat-color, var(--p-panel)) 30%, #fff 70%) !important;
+    border-color: var(--p-ink) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-category-dot {
+    display: inline-block !important;
+    width: calc(8px * var(--ws, 1)) !important;
+    height: calc(8px * var(--ws, 1)) !important;
+    flex: 0 0 calc(8px * var(--ws, 1)) !important;
+    border-radius: 50% !important;
+    background: var(--cat-color, var(--p-panel)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    box-sizing: border-box !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-etat.pill-blue {
+    background: color-mix(in srgb, #75c4ed 45%, #fff 55%) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-etat.pill-coral {
+    background: color-mix(in srgb, #fea087 50%, #fff 50%) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-etat.pill-neutre {
+    background: color-mix(in srgb, var(--p-ink) 12%, transparent) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-red,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.mission-retard {
+    background: var(--p-ink) !important;
+    border-color: var(--p-ink) !important;
+    color: #fbf5e6 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-yellow {
+    background: color-mix(in srgb, #f7c64a 48%, #fff 52%) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-retard {
+    margin-left: auto !important;
+    flex: 0 0 auto !important;
+}
+
+/* ---------- Épingles : visibles comme dans FabTrack ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-epingle {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: calc(clamp(20px, 2.5cqh, 28px) * var(--ws, 1)) !important;
+    height: calc(clamp(20px, 2.5cqh, 28px) * var(--ws, 1)) !important;
+    flex: 0 0 calc(clamp(20px, 2.5cqh, 28px) * var(--ws, 1)) !important;
+    border-radius: 46% 54% 48% 52% / 52% 46% 54% 48% !important;
+    border: 1.5px solid var(--p-ink) !important;
+    background: color-mix(in srgb, #f7c64a 55%, #fff 45%) !important;
+    color: var(--p-ink) !important;
+    font-size: calc(clamp(10px, 1.3cqh, 14px) * var(--ws, 1)) !important;
+    line-height: 1 !important;
+    transform: rotate(-5deg);
+    margin-left: auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-epingle--ligne {
+    margin-left: 0 !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-titre .mission-epingle {
+    margin-left: 0 !important;
+}
+
+/* ---------- Avatars et textes secondaires ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .mission-avatar {
+    width: calc(clamp(18px, 2.2cqh, 26px) * var(--ws, 1)) !important;
+    height: calc(clamp(18px, 2.2cqh, 26px) * var(--ws, 1)) !important;
+    flex: 0 0 calc(clamp(18px, 2.2cqh, 26px) * var(--ws, 1)) !important;
+    font-size: calc(clamp(7px, 0.9cqh, 10px) * var(--ws, 1)) !important;
+    background: var(--p-ink) !important;
+    color: #fbf5e6 !important;
+    border: 2px solid var(--avatar-color, var(--p-ink)) !important;
+    border-radius: 46% 54% 48% 52% / 52% 46% 54% 48% !important;
+    transform: rotate(-4deg);
+    overflow: hidden !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-chaud-vide,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-vide {
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    opacity: 0.72 !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-chaud-vide {
+    display: flex !important;
+    align-items: center !important;
+    gap: calc(6px * var(--ws, 1)) !important;
+    margin: 0 !important;
+    padding: calc(7px * var(--ws, 1)) calc(9px * var(--ws, 1)) !important;
+    border: 2px dashed var(--p-line) !important;
+    border-radius: 12px 15px 11px 14px !important;
+    background: transparent !important;
+    font-size: var(--m-meta-plus) !important;
+    opacity: 1 !important;
+}
+
+/* ---------- Panneau de détail ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-entete {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: calc(8px * var(--ws, 1)) !important;
+    padding-bottom: calc(5px * var(--ws, 1)) !important;
+    border-bottom: 2px dashed var(--p-line) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-eyebrow {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(var(--m-detail-label) * var(--detail-fit, 1)) !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.1em !important;
+    line-height: 1.1 !important;
+    text-transform: uppercase !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-compteur {
+    flex: 0 0 auto !important;
+    padding: calc(2px * var(--ws, 1)) calc(8px * var(--ws, 1)) !important;
+    background: var(--p-ink) !important;
+    border-radius: 7px 9px 6px 8px !important;
+    color: #fbf5e6 !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(var(--m-detail-label) * var(--detail-fit, 1)) !important;
+    font-weight: 700 !important;
+    line-height: 1.1 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-titre {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: calc(8px * var(--ws, 1)) !important;
+    margin: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: calc(var(--m-detail-titre) * var(--detail-fit, 1)) !important;
+    font-weight: 400 !important;
+    line-height: 1.02 !important;
+    letter-spacing: 0 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    hyphens: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-titre .mission-epingle {
+    margin-top: calc(3px * var(--ws, 1)) !important;
+    margin-left: 0 !important;
+    flex: 0 0 auto !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-meta {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) calc(6px * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-service {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    padding: calc(3px * var(--ws, 1)) calc(8px * var(--ws, 1)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    border-radius: 8px 10px 7px 9px !important;
+    background: var(--p-ink) !important;
+    color: #fbf5e6 !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta) !important;
+    font-weight: 800 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.03em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-service .mission-service-dot {
+    background: #fbf5e6 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-bloc {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: calc(3px * var(--ws, 1)) !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-label {
+    display: flex !important;
+    align-items: center !important;
+    gap: calc(5px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(var(--m-detail-label) * var(--detail-fit, 1)) !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.1em !important;
+    line-height: 1.1 !important;
+    text-transform: uppercase !important;
+    opacity: 0.74 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-nb {
+    margin-left: auto !important;
+    padding: calc(1px * var(--ws, 1)) calc(6px * var(--ws, 1)) !important;
+    border: 1.5px solid var(--p-ink) !important;
+    border-radius: 6px 8px 5px 7px !important;
+    font-size: 0.92em !important;
+    letter-spacing: 0.02em !important;
+    opacity: 0.86 !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-note p,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-etape-texte {
+    margin: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
+    font-size: calc(var(--m-detail-note) * var(--detail-fit, 1)) !important;
+    font-weight: 400 !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0.005em !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    hyphens: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-note--vide p {
+    opacity: 0.64 !important;
+    font-style: italic !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-auteur {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: calc(5px * var(--ws, 1)) calc(8px * var(--ws, 1)) !important;
+    margin-top: calc(3px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(var(--m-meta-plus) * var(--detail-fit, 1)) !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-auteur-nom {
+    font-weight: 800 !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-date {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+    font-size: calc(var(--m-meta) * var(--detail-fit, 1)) !important;
+    opacity: 0.78 !important;
+    white-space: nowrap !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-progression {
+    flex: 0 0 auto !important;
+    margin-top: auto !important;
+    height: calc(clamp(5px, 0.7cqh, 8px) * var(--ws, 1)) !important;
+    background: color-mix(in srgb, var(--p-ink) 14%, transparent) !important;
+    border-radius: 999px !important;
+    overflow: hidden !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-barre {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: var(--p-panel) !important;
+    border-radius: 999px !important;
+    transform-origin: left center !important;
+    animation: missions-detail-progression 9s linear both !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-vide {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: calc(8px * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: var(--m-meta-plus) !important;
+    text-align: center !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-vide .bi {
+    font-size: calc(clamp(28px, 5cqh, 48px) * var(--ws, 1)) !important;
+    color: var(--p-panel) !important;
+}
+
+/* ---------- Ligne mise en avant par la rotation (transition douce, sans clignotement) ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .js-mission-ligne {
+    transition: background-color 320ms ease, box-shadow 320ms ease !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-deux-panneaux .js-mission-ligne.est-mise-en-avant {
+    background: color-mix(in srgb, var(--p-panel) 18%, #fff 82%) !important;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--p-panel) 60%, transparent) !important;
+}
+
+/* ---------- Repli : détail masqué, liste seule et compteurs en grand ---------- */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-detail {
+    display: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-corps {
+    padding: calc(2px * var(--ws, 1)) 14px 12px !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-widget-entete {
+    margin: 14px 16px 8px !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-compteurs {
+    padding: calc(clamp(5px, 1.1cqh, 12px) * var(--ws, 1)) calc(clamp(10px, 3cqw, 18px) * var(--ws, 1)) !important;
+    gap: calc(4px * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-principal {
+    gap: calc(7px * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-nombre {
+    font-size: calc(clamp(34px, 7.5cqh, 64px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-libelle {
+    font-size: calc(clamp(15px, 3cqh, 22px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-badge {
+    font-size: calc(clamp(13px, 2.5cqh, 17px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-titre,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table .titre {
+    font-size: calc(clamp(15px, 3.6cqh, 25px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-desc,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table .desc {
+    font-size: calc(clamp(13px, 2.7cqh, 18px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-etape,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table .etape,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-chaud-auteur {
+    font-size: calc(clamp(11.5px, 2.2cqh, 14px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .fs-pill,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-chaud-service,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .service-chip {
+    font-size: calc(clamp(11px, 2.1cqh, 13px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-section-entete {
+    font-size: calc(clamp(11.5px, 2.2cqh, 14px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-desc,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table .desc {
+    -webkit-line-clamp: 2;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-section--reste {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table-corps {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+}
+
+/* Accent rouge Pundus : il reste disponible comme accent de catégorie
+   (pastilles, points et liserés des lignes) quand la teinte "rouge" est
+   choisie dans la configuration du widget. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"]
+    .widget.widget-fabtrack-missions .fs-pill.pill-cat {
+    background: color-mix(in srgb, var(--p-panel) 32%, #fff 68%) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"]
+    .widget.widget-fabtrack-missions .mission-category-dot {
+    background: var(--p-panel) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"]
+    .widget.widget-fabtrack-missions .mission-chaud-banniere,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"]
+    .widget.widget-fabtrack-missions .missions-table tr.js-mission-ligne {
+    border-left-color: var(--p-panel) !important;
+}
+
+/* Repli / cadre étroit : les anciennes règles Pundus masquaient la pastille
+   de catégorie dans les cartes chaudes. On la garde visible, comme les
+   autres étiquettes d'information. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-etroit .mission-chaud-banniere .fs-pill.pill-cat,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-etroit .mission-chaud-banniere .fs-pill.pill-yellow,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-chaud-banniere .fs-pill.pill-cat,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-chaud-banniere .fs-pill.pill-yellow {
+    display: inline-flex !important;
+}
+
+/* Lignes coupées par le JS quand la hauteur ne suffit pas. */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions tr.js-mission-ligne.est-coupee.est-coupee,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions article.js-mission-ligne.est-coupee.est-coupee,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-section.est-coupee.est-coupee,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-groupe.est-coupee.est-coupee {
+    display: none !important;
+}
+
+/* ---------- Mouvement réduit : la barre de progression reste visible, sans animer ---------- */
+@media (prefers-reduced-motion: reduce) {
+    body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+        .widget.widget-fabtrack-missions .missions-detail-barre {
+        animation: none !important;
+        transform: scaleX(1) !important;
+    }
+}
+body.dashboard-tv.pundus.anim-reduit .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions .missions-detail-barre {
+    animation: none !important;
+    transform: scaleX(1) !important;
+}
+
+@keyframes missions-detail-progression {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
