@@ -193,8 +193,8 @@ class FrontendUniqueTests(unittest.TestCase):
 
     def test_html_liste_apps_generee_par_js(self):
         self.assertNotIn('<option value="FabHome">', self.html)
-        self.assertIn("interface v2.70", self.html)
-        self.assertIn('id="sidebarVersion">v2.70<', self.html)
+        self.assertIn("interface v2.71", self.html)
+        self.assertIn('id="sidebarVersion">v2.71<', self.html)
         self.assertNotIn('id="sshLogsApp" value="Fabtrack"', self.html)
         self.assertIn("ex: FabTrack ou FabInventory", self.html)
         self.assertIn("ouvre FabTrack et PretGo", self.html)

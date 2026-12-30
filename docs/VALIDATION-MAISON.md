@@ -26,8 +26,8 @@ Coche chaque point. Ne lance pas de sauvegarde ni de bascule en même temps.
 - **Ce qui doit être vu** : le lanceur s'ouvre, le canal actif est « stable »,
   la version du serveur est lue, et elle correspond à la version publiée (ou la
   mise à jour est proposée clairement). En haut du lanceur, la ligne indique
-  « interface v2.70 · stable », et le message de version précise
-  « Interface 2.70 utilisée · stable (téléchargée à chaque lancement) ».
+  « interface v2.71 · stable », et le message de version précise
+  « Interface 2.71 utilisée · stable (téléchargée à chaque lancement) ».
   Il n'y a plus de cache local : chaque lancement retélécharge l'interface du
   canal installé. La carte « Santé » est verte.
 - **Si l'en-tête indique bêta ou une ancienne version** : vérifie d'abord que
