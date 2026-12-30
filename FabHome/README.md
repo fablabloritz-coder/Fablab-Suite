@@ -107,9 +107,11 @@ périmée n'est réutilisée.
 | `FABHOME_PRETGO_CACHE_TTL` | Durée du cache du bandeau, en secondes (0 = désactivé) |
 
 Les liens des tuiles viennent des applications enregistrées dans la suite
-(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le prénom de
-l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
-exportable avec la configuration).
+(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le message
+d'accueil affiche « Bonjour » suivi du prénom de la personne connectée :
+prénom de la fiche Annuaire liée pour un compte Keycloak, sinon premier mot du
+nom affiché par Keycloak, ou nom du compte admin local. Sans nom (visiteur,
+compte de service), il affiche seulement « Bonjour ».
 
 **Onglets des applications.** Un clic sur une tuile de la suite ramène l'onglet
 déjà ouvert de cette application au lieu d'en créer un autre. Le navigateur seul
