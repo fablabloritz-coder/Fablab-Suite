@@ -78,6 +78,7 @@ const context = {
 
 const renderNotifications = vm.runInNewContext(
   `(function () {
+     var notificationsSignature = null;
      ${extractFunction(source, "setBellCount")}
      ${extractFunction(source, "notificationItem")}
      ${extractFunction(source, "renderNotifications")}

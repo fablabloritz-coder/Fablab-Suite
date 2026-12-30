@@ -26,7 +26,7 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Version | Port local |
 |---|---|---|---|
-| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.57.5 | 3001 (Docker) · 3000 en direct |
+| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.58.0 | 3001 (Docker) · 3000 en direct |
 | **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.4 | 5555 |
 | **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.43.0 | 5000 |
 | **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.45.0 | 5580 |
@@ -290,6 +290,7 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - [`docs/POSTE-SECOURS.md`](docs/POSTE-SECOURS.md) — page de secours locale des postes kiosque FabBoard et PretGo
 - [`docs/captures/2026-12-29-poste-secours/README.md`](docs/captures/2026-12-29-poste-secours/README.md) — captures avant/après et retour automatique de la page de secours
 - [`docs/captures/2026-12-29-chargement-lanceur/README.md`](docs/captures/2026-12-29-chargement-lanceur/README.md) — captures avant/après de l'écran de chargement du lanceur
+- [`docs/captures/2026-12-30-rafraichissement-cartes-fabhome/README.md`](docs/captures/2026-12-30-rafraichissement-cartes-fabhome/README.md) — captures avant/après du rafraîchissement automatique des cartes du lanceur FabHome
 
 ## Contribuer et signaler un problème
 
