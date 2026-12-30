@@ -69,7 +69,7 @@ class SourceUniqueTests(unittest.TestCase):
         )
 
     def test_valeurs_de_deploiement_inchangees(self):
-        self.assertEqual(deploiement.HELPER_VERSION, "2026-12-22-compte-secours-v51")
+        self.assertEqual(deploiement.HELPER_VERSION, "2026-12-30-verrou-marque-v52")
         self.assertEqual(deploiement.SCRIPT_HELPER, "fabsuite-ubuntu.sh")
         self.assertEqual(deploiement.SCRIPT_BETA, "fabsuite_beta.sh")
         self.assertEqual(deploiement.FICHIER_COMPOSE, "docker-compose.yml")

@@ -4,6 +4,26 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Mise à jour : ne plus accuser un verrou sur un échec de sauvegarde
+
+**Fait**
+- `fabsuite-ubuntu.sh` (et son modèle `scripts/modeles/fabsuite-ubuntu.sh.in`) : `acquire_operation_lock` émet la marque dédiée `[suite] OPERATION_LOCK_BUSY` uniquement quand `flock -n` échoue parce qu'un autre verrou est tenu. `run_update` émet `[suite] UPDATE_BACKUP_UNVERIFIED` uniquement quand il s'arrête faute de snapshot valide. `HELPER_VERSION` passe de `2026-12-22-compte-secours-v51` à `2026-12-30-verrou-marque-v52` (`fabsuite_deploiement.py`, helper généré) pour que le GUI envoie le nouveau helper au serveur.
+- `fabsuite_ssh_gui.py` : `_install_worker` et `_update_worker` ne décident plus du message « déjà en cours » sur `exit_code == 2` et les mots « verrou » / « autre installation ». Ce message exige la marque exacte `OPERATION_LOCK_BUSY`. Un échec de l'étape `update` en code 2 avec la marque `UPDATE_BACKUP_UNVERIFIED` (ou le message exact « aucun snapshot de sauvegarde valide ») affiche l'alerte existante « Mise a jour arretee : sauvegarde non verifiee » avec les actions « Relancer la sauvegarde » et « Mettre a jour sans sauvegarde verifiee ». Les alertes restent des textes fixes : aucune sortie brute ni trace technique.
+- `_simple_failure` : la marque de verrou exacte est reconnue en premier ; les échecs de sauvegarde, de données et de certificat restent classés dans leur catégorie même si leur message contient « verrou », « une autre installation » ou « opération déjà en cours ». Le message de verrou des workers reste reconnu en dernier recours. Le contrôle « sécurité données » (étape `data-safety`, code 2) garde son alerte dédiée.
+- Tests (`tests/test_pannes.py`) : vraie sortie de `acquire_operation_lock` (verrou tenu par un second processus) utilisée pour les workers install et update → « déjà en cours » ; échec snapshot code 2 avec mots « verrou » / « autre installation » et marque de sauvegarde (ou ancien message exact) → « sauvegarde non verifiee », sans trace technique ; étape `data-safety` avec mots de verrou → alerte données ; installation code 2 sans marque → pas de faux « déjà en cours » ; `_simple_failure` sur sauvegarde/données/certificat avec mots trompeurs ; extrait réel de `run_update` exécuté par bash avec prebackup en échec → code 2 et marque `UPDATE_BACKUP_UNVERIFIED` ; marques présentes dans les deux helpers. Versions alignées dans `test_generation_deploiement.py` et `test_suite_backup.py`.
+- Revue de code avant commit : `_simple_failure` corrigé pour les mots « une autre installation » / « opération déjà en cours » sur sauvegarde, données et certificat ; test d'exécution de la branche `run_update` ajouté ; assertion redondante retirée.
+
+**Vérifié**
+- `tests.test_pannes`, `test_simple_setup`, `test_generation_deploiement`, `test_beta_channel`, `test_helper_arguments`, `test_ssh_gui_backup`, `test_ssh_gui_package_install`, `test_ssh_gui_suite_admin` : 546 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2350 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni le clic « Mettre à jour » dans le GUI avec le nouveau helper envoyé, ni un vrai échec de snapshot dans les conteneurs, ni un vrai verrou tenu par une seconde session. Les tests simulent les sorties et exécutent réellement `acquire_operation_lock` et la branche d'arrêt de `run_update` en local ; aucun conteneur ni aucune donnée réelle n'ont été touchés. Une vérification réelle après mise à jour reste nécessaire pour confirmer l'absence de faux message « déjà en cours ».
+
+**Prochaine action**
+- Steven : après fusion et mise à jour du lanceur, relancer « Mettre à jour » sur servlefchr ; si la sauvegarde échoue encore, vérifier que l'alerte dit « sauvegarde non verifiee » et non « deja en cours », puis corriger la sauvegarde et relancer.
+
 ## 2026-12-30 — Sorties subprocess non UTF-8 sur Windows (Python 3.15)
 
 **Fait**
