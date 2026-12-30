@@ -708,6 +708,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.45.1 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les uploads de médias : fichier vide, extension refusée, anonyme, chemin traversant
+
+---
+
 ### v3.45.0 — 2026-12-29
 
 #### Écran mural : page de secours locale

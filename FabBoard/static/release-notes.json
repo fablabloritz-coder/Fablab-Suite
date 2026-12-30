@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.45.1",
+      "date": "2026-12-30",
+      "title": "Robustesse du socle et tests de non-régression",
+      "notes": [
+        "Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet",
+        "Tests de non-régression sur les uploads de médias : fichier vide, extension refusée, anonyme, chemin traversant"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.45.1"
+    },
+    {
       "version": "3.45.0",
       "date": "2026-12-29",
       "title": "Écran mural : page de secours locale",

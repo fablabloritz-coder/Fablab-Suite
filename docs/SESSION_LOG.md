@@ -4,6 +4,36 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Tests de non-régression et robustesse du socle (chantier 5)
+
+**Fait**
+- Inventaire préalable des suites existantes (racine, cinq apps) pour cibler les cas non couverts : valeurs limites, erreurs et reprises, droits, sauvegarde/restauration, versions. 37 nouveaux tests au total, sans réseau ni horloge réelle dans les assertions.
+- Socle `fabsuite_core` (`tests/test_socle_limites.py`, 10 tests) : `check_health` et `fetch_notifications` refusent les réponses JSON non-objet ou non-liste ; `fetch_json` ne réessaie pas un JSON invalide et réessaie après erreur HTTP ; `sqlite_backup.copie_coherente` emporte les lignes WAL et refuse une source absente ; `stamp_schema_version` est idempotent et `assert_min_schema_version` refuse une base trop ancienne ; priorité env > base > défaut de `get_param` et `debug_enabled` strictement à `1`.
+- Défaut socle corrigé dans les cinq copies identiques de `fabsuite_core/http_client.py` : `check_health` levait `AttributeError` sur une réponse JSON liste/chaîne/nombre et `fetch_notifications` pouvait renvoyer une non-liste ou lever `TypeError`. Correctif minimal (`isinstance(data, dict)` et liste pour les notifications), copies vérifiées par `contract_fabsuite`.
+- FabHome (`tests/test_api.py`, +4 tests) : création d'ambiance avec icône/couleur non textuelles (corrigée : 500 → 201 avec conversion texte), upload puis suppression d'icône, extension refusée, suppression traversante refusée.
+- FabTrack (`tests/test_limites_saisie.py`, 6 tests) : quantité négative ou non finie refusée, date non textuelle refusée, lot vide refusé, lot avec une action invalide entièrement annulé (atomicité), commentaire très long accentué conservé.
+- PretGo (`tests/test_limites_duree.py`, 7 tests) : durées négatives, nulles, non finies ou non représentables refusées à la création et à la modification sans 500 ni écriture (correction `_erreur_duree` dans `routes/prets.py`) ; une durée valide existante n'est pas modifiée en cas de refus.
+- FabBoard (`tests/test_pages_medias_slides.py`, +5 tests) : upload image/vidéo vide refusé, extension refusée, upload anonyme refusé (401), nom de fichier traversant contenu dans le dossier uploads.
+- FabInventory (`tests/test_limites_api.py`, 4 tests ; `tests/test_backup_restore.py`, +1 test) : `limit`/`offset` non entiers refusés en 400 (corrigé, ils étaient ignorés au profit des valeurs par défaut), snapshot tronqué ou mal formé renvoyant un 500 JSON propre (corrigé, validation des noms texte), note longue accentuée conservée sur `/api/flag`, archive de sauvegarde vide refusée sans toucher la base.
+- Versions montées pour les cinq apps dont le code change (socle commun) : FabHome 1.58.1, FabTrack 2.34.5, PretGo 1.43.1, FabBoard 3.45.1, FabInventory 2.27.5 ; notes et changelogs générés, README racine aligné. Aucun changement de déploiement, de données du lycée, de Keycloak ni d'interface (aucune capture).
+
+**Vérifié**
+- FabHome : `unittest discover -s tests` — 517 tests OK.
+- FabTrack : `unittest discover -s tests` — 387 tests OK (5 ignorés).
+- PretGo : `unittest discover -s tests` — 628 tests OK (1 ignoré).
+- FabBoard : `unittest discover -s tests` — 541 tests OK.
+- FabInventory : `python tests/run_all.py` — 59 modules, 451 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2298 tests OK (29 ignorés).
+- `ruff check .`, `release_notes_gen.py --check` et `changelog_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : validation des snapshots FabInventory durcie (noms texte, listes), notifications non-liste refusées, borne de durée PretGo limitée aux valeurs invalides ou non représentables pour ne pas refuser un prêt existant, journal complété.
+
+**Non vérifié**
+- Aucune base réelle du lycée, aucun Keycloak ni réseau réel : les tests utilisent des bases temporaires et des simulations. Pas de test navigateur ni de capture (aucun changement d'interface).
+- Le cas d'une base verrouillée ou corrompue au niveau d'une route HTTP n'a pas reçu de nouveau test dédié ; les tests existants de pages 500 sans base et de données indisponibles restent la référence. Les restaurations réelles et les montées de version des apps restent couvertes par les tests existants (`test_schema_migrations.py`, `test_backup_restore.py`, etc.).
+
+**Prochaine action**
+- Steven : relire et fusionner la PR ; laisser `auto-release` poser les cinq tags après fusion, puis vérifier une sauvegarde/restauration réelle si souhaité.
+
 ## 2026-12-30 — Doublons de logiciels dans FabInventory (2.27.4)
 
 **Fait**

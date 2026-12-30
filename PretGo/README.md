@@ -1043,6 +1043,16 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 
 <!-- changelog:start -->
 
+### v1.43.1 — 2026-12-30
+
+#### Durées de prêt validées et tests de non-régression
+
+- Durées de prêt négatives, nulles, non finies ou démesurées refusées à la création et à la modification
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les durées de prêt
+
+---
+
 ### v1.43.0 — 2026-12-29
 
 #### Poste comptoir : écran de secours local

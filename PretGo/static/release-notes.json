@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "1.43.1",
+      "date": "2026-12-30",
+      "title": "Durées de prêt validées et tests de non-régression",
+      "notes": [
+        "Durées de prêt négatives, nulles, non finies ou démesurées refusées à la création et à la modification",
+        "Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet",
+        "Tests de non-régression sur les durées de prêt"
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/pretgo-v1.43.1"
+    },
+    {
       "version": "1.43.0",
       "date": "2026-12-29",
       "title": "Poste comptoir : écran de secours local",

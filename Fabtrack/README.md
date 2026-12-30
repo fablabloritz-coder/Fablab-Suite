@@ -720,6 +720,15 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.5 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les limites et l'atomicité des saisies de consommations
+
+---
+
 ### v2.34.4 — 2026-12-27
 
 #### Correctifs après la nouvelle campagne de tests réels

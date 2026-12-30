@@ -43,7 +43,7 @@ from software_names import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.27.4"
+APP_VERSION = "2.27.5"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -3974,8 +3974,11 @@ def api_software_list():
     """List software with optional category and master filters"""
     category = request.args.get("category", "").strip().lower()
     master_id = request.args.get("master_id")
-    limit = request.args.get("limit", 100, type=int)
-    offset = request.args.get("offset", 0, type=int)
+    try:
+        limit = int(request.args.get("limit", "") or 100)
+        offset = int(request.args.get("offset", "") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "limit et offset doivent etre des entiers"}), 400
 
     # Validate category if provided
     if category and category not in SOFTWARE_CATEGORIES:
@@ -9635,8 +9638,22 @@ def api_compare():
     if not snap_a or not snap_b:
         return jsonify({"error": "Snapshot introuvable"}), 404
 
-    sw_a = {s["n"].lower(): s for s in json.loads(snap_a["software_json"])}
-    sw_b = {s["n"].lower(): s for s in json.loads(snap_b["software_json"])}
+    def _logiciels_par_nom(raw):
+        elements = json.loads(raw or "[]")
+        if not isinstance(elements, list):
+            raise ValueError("liste attendue")
+        resultat = {}
+        for element in elements:
+            if not isinstance(element, dict) or not isinstance(element.get("n"), str):
+                raise ValueError("logiciel invalide")
+            resultat[element["n"].lower()] = element
+        return resultat
+
+    try:
+        sw_a = _logiciels_par_nom(snap_a["software_json"])
+        sw_b = _logiciels_par_nom(snap_b["software_json"])
+    except (TypeError, ValueError, KeyError):
+        return jsonify({"error": "Snapshot illisible"}), 500
 
     all_keys = set(list(sw_a.keys()) + list(sw_b.keys()))
     results = []

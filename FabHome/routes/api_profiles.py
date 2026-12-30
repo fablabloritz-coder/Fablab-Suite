@@ -56,7 +56,7 @@ def api_create_profile():
     if data is None:
         return _json_invalide()
     try:
-        name = (data.get('name') or '').strip()
+        name = str(data.get('name') or '').strip()
         if not name:
             return jsonify(error="Nom de l'ambiance requis"), 400
         name = name[:50]
@@ -67,8 +67,8 @@ def api_create_profile():
         try:
             profile_id = models.create_profile(
                 name,
-                (data.get('icon') or '👤')[:10],
-                (data.get('color') or '#6c757d')[:20])
+                str(data.get('icon') or '👤')[:10],
+                str(data.get('color') or '#6c757d')[:20])
         except sqlite3.IntegrityError:
             return jsonify(
                 error=f"L'ambiance « {name} » existe déjà."), 409
