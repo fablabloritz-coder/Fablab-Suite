@@ -708,6 +708,15 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.45.3 — 2026-12-30
+
+#### Missions Pundus : agencement en deux panneaux
+
+- Widget Missions Pundus : deux panneaux (compteurs, missions chaudes, reste et détail en rotation toutes les 9 s), repli lisible sans détail dans les cadres étroits et coupe des lignes sans réduire le texte.
+- Curseur d'échelle de nouveau effectif sur l'intérieur du widget ; papier beige Pundus conservé, accent en bandeau et liserés, rouge Pundus disponible comme accent de catégorie.
+
+---
+
 ### v3.45.2 — 2026-12-30
 
 #### Changer de profil : fermer la session FabDesk

@@ -1,6 +1,16 @@
 {
   "history": [
     {
+      "version": "3.45.3",
+      "date": "2026-12-30",
+      "title": "Missions Pundus : agencement en deux panneaux",
+      "notes": [
+        "Widget Missions Pundus : deux panneaux (compteurs, missions chaudes, reste et détail en rotation toutes les 9 s), repli lisible sans détail dans les cadres étroits et coupe des lignes sans réduire le texte.",
+        "Curseur d'échelle de nouveau effectif sur l'intérieur du widget ; papier beige Pundus conservé, accent en bandeau et liserés, rouge Pundus disponible comme accent de catégorie."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.45.3"
+    },
+    {
       "version": "3.45.2",
       "date": "2026-12-30",
       "title": "Changer de profil : fermer la session FabDesk",
