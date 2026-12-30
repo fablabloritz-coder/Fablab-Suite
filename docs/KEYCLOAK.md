@@ -441,6 +441,11 @@ La carte est rangée dans la vue **Connexion** du mode avancé. Les boutons
   `post_logout_redirect_uri` (origine de l'application) : Keycloak ferme la
   session et renvoie automatiquement sur la page de l'application. En mode
   secours (Keycloak arrêté), la déconnexion reste locale.
+- « Changer de profil » utilise la même fin de session fournisseur, puis
+  revient sur l'écran de connexion avec `prompt=login` : le bouton FabDesk
+  demande un compte au lieu de reconnecter silencieusement le compte précédent.
+  Aucune URL de retour supplémentaire n'est nécessaire chez Keycloak (origine de
+  l'application déjà déclarée).
 - **Console Keycloak depuis FabHome** : une session admin voit un bouton
   « Console Keycloak » dans l'en-tête du lanceur et de l'Annuaire (absent pour
   les autres). Son adresse est déduite de l'issuer OIDC actif (ou de

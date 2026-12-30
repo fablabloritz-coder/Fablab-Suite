@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.45.2",
+      "date": "2026-12-30",
+      "title": "Changer de profil : fermer la session FabDesk",
+      "notes": [
+        "Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.45.2"
+    },
+    {
       "version": "3.45.1",
       "date": "2026-12-30",
       "title": "Robustesse du socle et tests de non-régression",

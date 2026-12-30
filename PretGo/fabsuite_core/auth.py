@@ -630,11 +630,17 @@ def _sso_login_url(next_url):
 
         if oidc.configuration_depuis_env() is None:
             return None
+        parametres = {"next": next_url}
+        # « Changer de profil » demande la saisie d'un compte (prompt=login)
+        # pour ne pas reconnecter silencieusement le compte précédent.
+        if request.values.get("changer") == "1":
+            parametres["prompt"] = "login"
         try:
-            return url_for("oidc_sso.login", next=next_url)
+            return url_for("oidc_sso.login", **parametres)
         except Exception:
             target = quote(next_url or "", safe="/")
-            return f"/oidc/login?next={target}"
+            suffixe = "&prompt=login" if parametres.get("prompt") else ""
+            return f"/oidc/login?next={target}{suffixe}"
     except Exception:
         return None
 

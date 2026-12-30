@@ -25,7 +25,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from flask import (
     Blueprint,
@@ -47,6 +47,16 @@ SSO_ENDPOINT = "oidc_sso.login"
 LOGIN_ENDPOINT = "fabsuite_admin.login"
 LOGOUT_ENDPOINT = "fabsuite_admin.logout"
 LOGIN_PATH = "/admin/login"
+#: Marqueur de session posé par « Changer de profil » pour reprendre la
+#: connexion avec prompt=login après la fin de session du fournisseur.
+_CLE_CHANGEMENT = "fabsuite_changement_profil"
+_ENDPOINTS_SANS_RENVOI = frozenset((
+    "fabsuite_profil.changer_profil",
+    "oidc_sso.login",
+    "oidc_sso.callback",
+    "fabsuite_admin.logout",
+    "admin_logout",
+))
 
 _SOURCE_LABELS = {
     SOURCE_LOCAL: "Compte local",
@@ -76,14 +86,56 @@ def create_profile_blueprint() -> Blueprint:
 
     @bp.route("/fabsuite/profil/changer")
     def changer_profil():
-        """Ferme la session et revient au formulaire de connexion.
+        """Ferme la session locale et la session FabDesk pour changer de compte.
 
-        Même geste que la déconnexion existante (qui reste la seule à être
-        proposée comme « Quitter le poste »), mais atterrit sur la connexion
-        pour choisir un autre profil.
+        En SSO actif, revenir simplement à la page de connexion laisserait la
+        session Keycloak ouverte : le bouton FabDesk reconnecterait aussitôt le
+        même compte. On passe donc par la fin de session du fournisseur, puis un
+        marqueur de session renvoie vers l'écran de connexion avec
+        ``prompt=login`` en secours.
         """
+        deconnexion = _deconnexion_sso()
         session.clear()
+        if deconnexion or sso_disponible():
+            session[_CLE_CHANGEMENT] = True
+        if deconnexion:
+            return redirect(deconnexion)
         return redirect(_login_url("/"))
+
+    def _reprendre_apres_changement():
+        """Après « Changer de profil », reprendre sur l'écran de connexion.
+
+        Le marqueur est consommé au premier écran atteint pour ne jamais
+        renvoyer en boucle : la page de connexion l'efface et passe
+        ``changer=1`` au bouton FabDesk (prompt=login).
+        """
+        if not session.get(_CLE_CHANGEMENT):
+            return None
+        if request.method != "GET":
+            return None
+        endpoint = request.endpoint or ""
+        if endpoint in _ENDPOINTS_SANS_RENVOI or endpoint.endswith(".static"):
+            return None
+        session.pop(_CLE_CHANGEMENT, None)
+        chemin = request.path.rstrip("/") or "/"
+        if chemin == _chemin_connexion() and request.args.get("changer") == "1":
+            return None
+        return redirect(_login_url("/") + "&changer=1")
+
+    bp.before_app_request(_reprendre_apres_changement)
+
+    @bp.record_once
+    def _placer_reprise_en_tete(state):
+        """Passer avant les gardes d'accès qui redirigent déjà vers Keycloak.
+
+        FabInventory renvoie toute page anonyme vers ``/oidc/login`` : la
+        reprise doit s'exécuter avant pour conserver ``changer=1`` et
+        ``prompt=login``, sinon le marqueur est perdu.
+        """
+        fonctions = state.app.before_request_funcs.get(None) or []
+        if _reprendre_apres_changement in fonctions:
+            fonctions.remove(_reprendre_apres_changement)
+            fonctions.insert(0, _reprendre_apres_changement)
 
     return bp
 
@@ -248,6 +300,33 @@ def _login_url(retour: str) -> str:
         return url_for(LOGIN_ENDPOINT, next=retour)
     except BuildError:
         return f"{LOGIN_PATH}?next={quote(retour, safe='')}"
+
+
+def _chemin_connexion() -> str:
+    """Chemin de la page de connexion (sans paramètres), pour la reprise."""
+    return urlsplit(_login_url("/")).path.rstrip("/") or "/"
+
+
+def _deconnexion_sso():
+    """URL de fin de session fournisseur si le SSO est actif et joignable.
+
+    Sans jeton d'identité (session locale), on ne renvoie pas vers la fin de
+    session du fournisseur : le retour à la connexion avec ``prompt=login``
+    suffit à demander un compte.
+    """
+    if not sso_disponible() or not session.get("oidc_id_token"):
+        return None
+    try:
+        from . import oidc, oidc_routes, sso_mode
+
+        config = oidc.configuration_depuis_env()
+        if config is None:
+            return None
+        if sso_mode.etat_actuel() != sso_mode.STATE_SSO:
+            return None
+        return oidc_routes.url_deconnexion_fournisseur(config)
+    except Exception:
+        return None
 
 
 def _logout_url() -> str:

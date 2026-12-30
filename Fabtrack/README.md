@@ -720,6 +720,14 @@ python3 -m correspondance_annuaire \
 
 <!-- changelog:start -->
 
+### v2.34.6 — 2026-12-30
+
+#### Changer de profil : fermer la session FabDesk
+
+- Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence.
+
+---
+
 ### v2.34.5 — 2026-12-30
 
 #### Robustesse du socle et tests de non-régression

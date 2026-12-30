@@ -4,6 +4,31 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Changer de profil : fermer la vraie session FabDesk pour changer de compte
+
+**Fait**
+- `fabsuite_core/profile.py` (copie identique dans les 5 apps) : « Changer de profil » ne se contente plus de vider la session locale et d'ouvrir `/admin/login`. En SSO actif avec jeton fournisseur, il redirige vers `end_session_endpoint` de Keycloak avec `id_token_hint` et `post_logout_redirect_uri` (origine de l'application, déjà enregistrée chez Keycloak, aucune configuration serveur supplémentaire). Un marqueur de session court (`fabsuite_changement_profil`) renvoie ensuite vers l'écran de connexion avec `changer=1`, puis est consommé au premier écran : pas de boucle. Le crochet de reprise passe en tête des gardes d'accès via `record_once`, pour que FabInventory ne redirige pas directement vers `/oidc/login` avant la reprise.
+- `fabsuite_core/oidc_routes.py` et `fabsuite_core/auth.py` (5 copies) : le bouton FabDesk transmet `prompt=login` quand `changer=1` est présent (valeur `prompt` acceptée : `login` seulement), et le bouton injecté sur la page de connexion suit la même règle. Le marqueur SHA256 du contrat OIDC est mis à jour.
+- `FabInventory/FabInventory/app.py` : son écran de connexion personnalisé propage aussi `prompt=login` quand `changer=1` (il n'utilise pas le bouton injecté du socle).
+- Sans jeton fournisseur (compte local en mode SSO, mode local ou mode secours), aucun appel de fin de session Keycloak n'est fait sans `id_token_hint` : retour direct à la page de connexion, avec `prompt=login` si le SSO est configuré. Le compte local de secours reste accessible par le lien existant « Keycloak indisponible ? ».
+- `docs/IDENTITY.md` et `docs/KEYCLOAK.md` : comportement de « Changer de profil » documenté. Aucune donnée ni migration ; `fabsuite_ssh_gui.py` non touché.
+- Versions et notes : FabHome 1.58.3, Fabtrack 2.34.6, FabBoard 3.45.2, PretGo 1.43.2, FabInventory 2.27.6 ; notes de version et changelogs README synchronisés pour les 5 apps.
+- Tests : `tests/test_profile.py` (redirection vers la fin de session fournisseur, reprise `changer=1` sans boucle, repli sans fournisseur joignable) ; `FabHome/tests/test_oidc_sso.py` (parcours complet changement de profil avec `id_token_hint` + retour sur la page de connexion + `prompt=login` + marqueur consommé, compte local en SSO sans appel de fin de session, SSO désactivé, `prompt=login` accepté et valeur inconnue ignorée) ; `FabInventory/FabInventory/tests/test_sso_mode.py` (propagation `prompt=login`, fin de session puis reprise sur la connexion sans passer par `/oidc/login`).
+- Revue de code : écart FabInventory corrigé (prompt absent + garde d'accès qui court-circuitait la reprise), branche dupliquée simplifiée, cas compte local sans jeton documenté et testé.
+
+**Vérifié**
+- `tests.test_profile` + `contract_fabsuite` : 50 tests OK.
+- FabHome `tests.test_profile_selector`, `tests.test_oidc_sso`, `tests.test_sso_mode` : 54 tests OK.
+- FabInventory `tests.test_sso_mode` : 18 tests OK (dépendance `fpdf2` installée localement pour l'essai).
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2358 tests OK (29 ignorés).
+- `ruff check .`, `git diff --check`, `release_notes_gen.py --check` et `changelog_gen.py --check` pour les 5 apps, `scripts/generer_deploiement.py --check` : OK.
+
+**Non vérifié**
+- Aucun parcours Keycloak réel ni serveur `servlefchr` : le déclenchement de `end_session_endpoint`, le retour sur `post_logout_redirect_uri` et le respect de `prompt=login` par Keycloak sont couverts par les tests avec doubles seulement. Aucune interface modifiée (mêmes boutons et écrans) : pas de capture navigateur nécessaire. Aucune donnée réelle touchée.
+
+**Prochaine action**
+- Steven : après fusion et mise à jour des 5 apps, sur `servlefchr` avec un compte Keycloak connecté, cliquer « Changer de profil » → FabHome doit passer par la déconnexion Keycloak puis revenir sur l'écran de connexion ; cliquer « Se connecter avec FabDesk (Keycloak) » doit demander un autre compte (ou le même, saisi à nouveau) au lieu de reconnecter en silence. Vérifier aussi « Keycloak indisponible ? » → compte local admin de secours, et le même geste sur une autre app (FabInventory en particulier).
+
 ## 2026-12-30 — FabHome : message d'accueil avec le nom de la personne connectée
 
 **Fait**

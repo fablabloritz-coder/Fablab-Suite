@@ -326,6 +326,14 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.27.6 — 2026-12-30
+
+#### Changer de profil : fermer la session FabDesk
+
+- Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence.
+
+---
+
 ### v2.27.5 — 2026-12-30
 
 #### Limites des API et tests de non-régression

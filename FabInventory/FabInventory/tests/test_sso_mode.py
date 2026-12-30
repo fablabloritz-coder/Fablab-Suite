@@ -110,6 +110,47 @@ class SsoModeTests(unittest.TestCase):
         self.assertTrue(post.headers["Location"].startswith("/oidc/login"))
         self.assertNotIn("<form", post.get_data(as_text=True))
 
+    def test_changer_de_profil_propage_prompt_login(self):
+        self.assertEqual(self._mode(), sso_mode.STATE_SSO)
+        page = self.client.get("/admin/login?changer=1")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("prompt=login", html)
+        self.assertIn("/oidc/login", html)
+
+    def test_changer_de_profil_sso_passe_par_la_fin_de_session(self):
+        self.assertEqual(self._mode(), sso_mode.STATE_SSO)
+        login_admin(self.client)
+        with self.client.session_transaction() as sess:
+            # Jeton fournisseur simulé : la session reste reconnue admin locale
+            # pour le test, sans rattachement Annuaire externe.
+            sess["oidc_id_token"] = "id-token-inventaire"
+        from unittest import mock
+        from fabsuite_core import oidc_routes
+
+        with mock.patch.object(
+            oidc_routes,
+            "url_deconnexion_fournisseur",
+            return_value="https://sso.invalid/logout?fin=1",
+        ) as url_deconnexion:
+            sortie = self.client.get("/fabsuite/profil/changer")
+        self.assertEqual(sortie.status_code, 302)
+        self.assertEqual(
+            sortie.headers["Location"], "https://sso.invalid/logout?fin=1"
+        )
+        self.assertTrue(url_deconnexion.called)
+        with self.client.session_transaction() as sess:
+            self.assertNotIn("admin_logged_in", sess)
+
+        reprise = self.client.get("/")
+        self.assertEqual(reprise.status_code, 302)
+        cible = reprise.headers["Location"]
+        self.assertIn("/admin/login", cible)
+        self.assertIn("changer=1", cible)
+        page = self.client.get(cible)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("prompt=login", page.get_data(as_text=True))
+
     def test_lien_discret_ouvre_le_secours_local(self):
         self._mode()
         reponse = self.client.get("/admin/login?secours=1")
