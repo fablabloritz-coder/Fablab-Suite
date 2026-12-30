@@ -461,7 +461,7 @@ class ModeSimpleTroisEtapesTest(unittest.TestCase):
             "#292d30",
         ):
             self.assertIn(repere, self.css, repere)
-        self.assertIn("interface v2.72", self.html)
+        self.assertIn("interface v2.73", self.html)
         self.assertIn("30/12/2026", self.html)
 
 
