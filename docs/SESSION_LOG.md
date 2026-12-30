@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Sauvegarde : lectures dans les conteneurs avec l'uid:gid des apps
+
+**Fait**
+- `suite_backup.py` : nouveau helper `_proprietaire_docker` / `_proprietaire_source` qui lit `st_uid`/`st_gid` par `stat` sur l'hôte (propriétaire du fichier pour un fichier, du dossier pour un dossier) et renvoie `uid:gid` numérique ; repli `app` si le `stat` échoue (source absente, uid/gid illisible).
+- Tous les appels `docker exec --user` de la sauvegarde utilisent ce propriétaire : `_archiver_conteneur` (archive des fichiers comme `admin_auth.json`), `_docker_exec` (`du`, `test`, `find`) et `_docker_exec_vers_fichier` (snapshot SQLite par conteneur, avec le propriétaire du fichier SQLite lui-même via `chemin_hote`). Aucun `chmod`, `chown` ni sudo ; aucun élargissement des permissions.
+- Messages SQLite : « utilisateur de l'application » au lieu de « utilisateur app » (l'identité réellement utilisée est l'uid:gid des fichiers). Le reste du comportement ne change pas : un échec du conteneur invalide toujours le snapshot et produit le message explicite existant.
+- Commentaires du helper (`fabsuite-ubuntu.sh`, `scripts/modeles/fabsuite-ubuntu.sh.in`) et `docs/RESTAURATION_RUNBOOK.md` alignés sur `--user <uid>:<gid>` avec repli `app`. Aucun changement d'interface, aucune version d'application modifiée.
+- `tests/test_suite_backup.py` : test existant aligné sur `uid:gid` lu par `os.stat` du dossier temporaire réel ; 8 nouveaux tests dans `PermissionLectureTest` : helper `uid:gid` et repli `app` (stat simulé, source absente, uid/gid nul), archive conteneur avec dossier temporaire réel, archive conteneur source absente avec repli `app`, `docker exec` avec source existante (`du`), repli `app` pour `test -e` source absente, échec archive conteneur signalé, snapshot SQLite 0600 avec uid:gid simulé 100:101, échec snapshot SQLite conteneur signalé avec uid:gid numérique.
+- Revue de code avant commit : runbook et message SQLite harmonisés (« utilisateur de l'application »).
+
+**Vérifié**
+- `tests.test_suite_backup.PermissionLectureTest` : 23 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2331 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `release_notes_gen.py --check` des cinq apps, `git diff --check` OK.
+- Format `uid:gid` numérique de `docker exec --user` vérifié dans le code et les tests (arguments exacts). Python sqlite3/tempfile/tarfile fonctionnent avec un uid numérique dans un espace non privilégié local ; l'essai avec un uid réellement absent de `/etc/passwd` n'a pas pu être rejoué ici (mapping uid refusé dans le bac à sable).
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni `docker exec --user 100:101` dans les vrais conteneurs, ni la lecture réelle des fichiers 0600 de FabHome, ni la sauvegarde complète sur le serveur. Aucun conteneur réel ni aucune donnée réelle n'ont été touchés. Une vérification réelle sur servlefchr reste nécessaire après mise à jour pour confirmer que la sauvegarde passe avec `--user 100:101` et que Python tourne sous cet uid sans entrée passwd.
+
+**Prochaine action**
+- Steven : après mise à jour du serveur, relancer la sauvegarde depuis le GUI et vérifier qu'elle se termine en `ok` sans message « utilisateur app » ; consulter `manifest.json` si besoin.
+
 ## 2026-12-30 — Audit du reset admin écrit avec les droits des apps (interface v2.73)
 
 **Fait**
