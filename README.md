@@ -26,11 +26,11 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Version | Port local |
 |---|---|---|---|
-| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.57.0 | 3001 (Docker) · 3000 en direct |
-| **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.0 | 5555 |
-| **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.41.0 | 5000 |
-| **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.44.0 | 5580 |
-| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.26.0 | 5590 |
+| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.58.1 | 3001 (Docker) · 3000 en direct |
+| **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.5 | 5555 |
+| **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.43.1 | 5000 |
+| **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.45.1 | 5580 |
+| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.27.5 | 5590 |
 
 Ces versions sont celles du code de la version stable, en décembre 2026.
 
@@ -82,6 +82,10 @@ Le lanceur est l'application graphique qui accompagne la suite sur Windows (`run
 Le centre de contrôle s'appuie sur `fabsuite-ubuntu.sh` pour les actions serveur et sur `suite_admin.py` pour le compte de secours local.
 
 **L'interface du lanceur n'est plus gardée en cache local.** À chaque lancement, `run_fabsuite_ssh.ps1` télécharge l'interface et ses modules du canal installé (`main` stable ou `beta`) depuis GitHub, vérifie sa version et l'empreinte de `web/index.html`, puis la lance depuis un dossier temporaire unique supprimé à la fermeture. Aucune ancienne copie ne peut donc s'afficher à la place de la dernière version du canal ; les anciens dossiers `FabSuite\ssh-gui` et `FabSuite\workspace` sont supprimés au premier lancement réussi. Sans réseau, le lanceur utilise uniquement le **secours hors ligne** `%LOCALAPPDATA%\FabSuite\secours-hors-ligne` (remplacé à chaque lancement en ligne vérifié) et affiche clairement « Pas de réseau : interface locale X utilisée (non vérifiée) » ; ce secours n'est jamais lu quand GitHub répond. `-Update` reste accepté, mais n'est plus nécessaire pour avoir la dernière interface.
+
+**Écran de chargement du lanceur.** Pendant le démarrage, au clic sur « Se reconnecter » et à l'ouverture d'une application, le lanceur affiche un écran de chargement avec une ligne par étape : « Connexion au serveur… », « Vérification de la version… », « Vérifications de la suite… », « Ouverture de l'app… ». Une étape passée porte une coche ✅, l'étape en cours un anneau discret, les autres un cercle vide. Une vérification de la version lente ou en échec devient un avertissement ⚠️ (« Version non vérifiée. Le lanceur continue. ») : elle ne bloque jamais l'ouverture. Cette étape lit le canal et le helper du lanceur (`launcher_channel_status`) ; la version GitHub de l'interface elle-même est vérifiée par `run_fabsuite_ssh.ps1` avant l'ouverture de la fenêtre. L'écran respecte `prefers-reduced-motion` (symbole fixe ⏳ à la place de l'anneau) et reprend la couleur et le symbole de l'application ouverte. Détail et captures : [`docs/captures/2026-12-29-chargement-lanceur/README.md`](docs/captures/2026-12-29-chargement-lanceur/README.md).
+
+**Postes kiosque : page de secours locale.** L'écran mural FabBoard (`FabBoard/ecran_kiosque.bat`) et le comptoir PretGo (`PretGo/comptoir_kiosque.bat`) affichent une page de secours locale aux couleurs de leur application quand le serveur ne répond pas, au lieu d'une page d'erreur ou d'une page blanche : « Serveur injoignable. Nouvel essai… ». Le poste réessaie tout seul et revient dans l'application dès que le serveur répond, sans touche à presser ; il est relancé s'il tombe. La page est servie par le poste sur `127.0.0.1` uniquement, sans rien changer à Keycloak, aux règles d'accès ni aux données. Détail : [`docs/POSTE-SECOURS.md`](docs/POSTE-SECOURS.md).
 
 ## Connexion : Keycloak d'abord, secours local
 
@@ -283,6 +287,10 @@ Cette version stable rassemble les grands changements livrés depuis la version 
 - [`docs/CANAL_BETA.md`](docs/CANAL_BETA.md) — canal bêta d'essai, ports et retour au stable
 - [`docs/STYLE-FABSUITE.md`](docs/STYLE-FABSUITE.md) — charte graphique et composants communs
 - [`docs/captures/version-stable/README.md`](docs/captures/version-stable/README.md) — captures de la version stable et leur reproduction
+- [`docs/POSTE-SECOURS.md`](docs/POSTE-SECOURS.md) — page de secours locale des postes kiosque FabBoard et PretGo
+- [`docs/captures/2026-12-29-poste-secours/README.md`](docs/captures/2026-12-29-poste-secours/README.md) — captures avant/après et retour automatique de la page de secours
+- [`docs/captures/2026-12-29-chargement-lanceur/README.md`](docs/captures/2026-12-29-chargement-lanceur/README.md) — captures avant/après de l'écran de chargement du lanceur
+- [`docs/captures/2026-12-30-rafraichissement-cartes-fabhome/README.md`](docs/captures/2026-12-30-rafraichissement-cartes-fabhome/README.md) — captures avant/après du rafraîchissement automatique des cartes du lanceur FabHome
 
 ## Contribuer et signaler un problème
 

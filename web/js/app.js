@@ -13,6 +13,16 @@ const FABSUITE_APPS = [
   { id: "fabboard", prefix: "FABBOARD", label: "FabBoard", oidcLabel: "FabBoard", port: 5580 },
   { id: "fabinventory", prefix: "FABINVENTORY", label: "FabInventory", oidcLabel: "FabInventory", port: 5590 },
 ];
+// Identité de l'écran de chargement : un nom et un symbole par application,
+// miroir de docs/STYLE-FABSUITE.md §5.3. Les couleurs restent en CSS
+// (`.chargement[data-app="…"]`), seul propriétaire de la charte visuelle.
+const CHARGEMENT_IDENTITES = {
+  fabhome: { nom: "FabHome", emoji: "\u{1F3E0}" },
+  fabtrack: { nom: "FabTrack", emoji: "\u{1F6E0}\u{FE0F}" },
+  pretgo: { nom: "PretGo", emoji: "\u{1F4E6}" },
+  fabboard: { nom: "FabBoard", emoji: "\u{1F4FA}" },
+  fabinventory: { nom: "FabInventory", emoji: "\u{1F4BB}" },
+};
 const FABSUITE_APP_IDS = FABSUITE_APPS.map(app => app.id);
 const FABSUITE_APP_LABELS = Object.fromEntries(FABSUITE_APPS.map(app => [app.id, app.label]));
 const PRETGO_LABEL = FABSUITE_APP_LABELS.pretgo;
@@ -296,6 +306,12 @@ let shortcutBusy = false;
    Un ecart s'affiche en clair, avec un bouton qui repare sans terminal. */
 let channelCheckBusy = false;
 let channelCheckMessage = "";
+// Une seule lecture du canal à la fois : le démarrage et la connexion
+// partagent le même appel au backend. Le verrou est libéré au plafond pour
+// qu'un backend figé n'empêche jamais une nouvelle vérification.
+const DELAI_VERIFICATION_VERSION = 4000;
+let channelCheckLecture = null;
+let verificationVersionEtat = "";
 
 const CHANNEL_CHECK_BLOCKS = [
   {
@@ -380,20 +396,36 @@ async function refreshChannelCheck(garderMessage = false) {
   if (!sshConnected) {
     // Deconnecte : aucun appel au backend, le bandeau se masque.
     renderChannelCheck(null);
-    return;
+    return null;
   }
-  if (typeof eel === "undefined" || typeof eel.launcher_channel_status !== "function") return;
-  let etat = null;
+  if (typeof eel === "undefined" || typeof eel.launcher_channel_status !== "function") return null;
+  if (channelCheckLecture) return channelCheckLecture;
+  const lecture = (async () => {
+    let etat = null;
+    try {
+      etat = await eel.launcher_channel_status()();
+    } catch (e) {
+      etat = null;
+    }
+    if (!etat || etat.ok === false) {
+      renderChannelCheck(null);
+      return null;
+    }
+    renderChannelCheck(etat);
+    return etat;
+  })();
+  channelCheckLecture = lecture;
+  const liberation = setTimeout(() => {
+    if (channelCheckLecture === lecture) channelCheckLecture = null;
+  }, DELAI_VERIFICATION_VERSION);
   try {
-    etat = await eel.launcher_channel_status()();
-  } catch (e) {
-    etat = null;
+    const etat = await lecture;
+    verificationVersionEtat = etat && etat.ok !== false ? "ok" : "attention";
+    return etat;
+  } finally {
+    clearTimeout(liberation);
+    if (channelCheckLecture === lecture) channelCheckLecture = null;
   }
-  if (!etat || etat.ok === false) {
-    renderChannelCheck(null);
-    return;
-  }
-  renderChannelCheck(etat);
 }
 
 async function reparerCanalLanceur(code) {
@@ -2008,7 +2040,14 @@ async function refreshOffsiteState() {
     t = null;
   }
   t = t || {};
-  if (!t.available) {
+  if (t.message) {
+    // Texte deja mis en forme par le lanceur : statut et dates en francais,
+    // date zero et code 267011 remplaces par « jamais executee ».
+    tache.className =
+      t.niveau === "erreur" ? "text-danger" :
+      t.niveau === "attention" ? "text-warning" : "text-muted";
+    tache.textContent = t.message;
+  } else if (!t.available) {
     tache.className = "text-muted";
     tache.textContent =
       "Copie automatique : " + (t.detail || "état indisponible (Windows n'a pas répondu)") + ".";
@@ -3914,9 +3953,7 @@ function renderSimpleAddresses() {
     ouvrir.type = "button";
     ouvrir.className = "simple-address-open";
     ouvrir.textContent = "Ouvrir";
-    ouvrir.addEventListener("click", () => {
-      eel.simple_open_url(app.url)().catch(() => {});
-    });
+    ouvrir.addEventListener("click", () => ouvrirApplicationDepuisAdresse(app, ouvrir));
     ligne.append(nom, url, ouvrir);
     if (app.note) {
       const note = document.createElement("span");
@@ -3926,6 +3963,71 @@ function renderSimpleAddresses() {
     }
     liste.appendChild(ligne);
   });
+}
+
+// Ouvre une application dans le navigateur du poste avec le même écran de
+// chargement que le démarrage : les étapes déjà connues portent ✅, la
+// dernière ligne dit « Ouverture de <app>… » aux couleurs de l'application.
+function idApplicationDepuisNom(nom) {
+  const cle = String(nom || "").trim().toLowerCase();
+  const trouve = FABSUITE_APPS.find(
+    app => app.id.toLowerCase() === cle || app.label.toLowerCase() === cle
+  );
+  return trouve ? trouve.id : "suite";
+}
+
+function ouvrirApplicationDepuisAdresse(app, bouton) {
+  const donnees = app || {};
+  const appId = idApplicationDepuisNom(donnees.id || donnees.nom);
+  const identite = identiteChargement(appId);
+  const nom = String(donnees.nom || identite.nom || "FabLab Suite");
+  const sequence = afficherChargementLanceur(appId, {
+    nomApp: nom,
+    titre: "Ouverture de l'application",
+    texte: "Le navigateur du poste va s'ouvrir. Aucune touche à presser.",
+  });
+  majEtapeChargement("connexion", sshConnected ? "ok" : "attente");
+  if (verificationVersionEtat === "ok") {
+    majEtapeChargement("version", "ok");
+  } else if (verificationVersionEtat === "attention") {
+    majEtapeChargement(
+      "version",
+      "attention",
+      "Version non vérifiée. Le lanceur continue."
+    );
+  }
+  majEtapeChargement(
+    "suite",
+    lastHealthReport && !lastHealthReport.error ? "ok" : "attente"
+  );
+  majEtapeChargement("ouverture", "en-cours");
+  if (bouton) indicateurSurBouton(bouton, true);
+  const finir = ok => {
+    if (bouton) indicateurSurBouton(bouton, false);
+    if (sequence !== sequenceChargement) return ok;
+    majEtapeChargement(
+      "ouverture",
+      ok ? "ok" : "attention",
+      ok ? "" : "Le navigateur n'a pas pu s'ouvrir."
+    );
+    if (typeof setTimeout === "function") {
+      setTimeout(() => {
+        if (sequence === sequenceChargement) masquerChargementLanceur();
+      }, ok ? 500 : 1400);
+    }
+    return ok;
+  };
+  // L'appel part tout de suite : le clic reste synchrone pour les tests et
+  // le navigateur du poste s'ouvre sans délai ajouté.
+  let appel;
+  try {
+    appel = eel.simple_open_url(donnees.url)();
+  } catch (e) {
+    appel = Promise.reject(e);
+  }
+  return Promise.resolve(appel)
+    .then(reponse => finir(!(reponse && reponse.ok === false)))
+    .catch(() => finir(false));
 }
 
 // Etat du certificat local : empreinte, noms couverts et explication honnete
@@ -4879,8 +4981,213 @@ function appliquerResultatConnexionDemarrage(resultat, donnees) {
   );
 }
 
-function tenterConnexionAuDemarrage(donnees) {
+/* ─── Écran de chargement du lanceur : une étape par ligne ───
+   Le même écran sert au démarrage et au bouton « Se reconnecter ». Une
+   étape passée porte ✅, l'étape en cours un anneau discret (ou le symbole
+   fixe ⏳ si le mouvement est réduit), une étape en attente un cercle vide.
+   Une vérification lente ou en échec devient un avertissement ⚠️ : elle
+   n'arrête jamais le lanceur. */
+let etapesChargement = [];
+let elementsChargement = {};
+let sequenceChargement = 0;
+let dernierFocusChargement = null;
+const CONTENEURS_CHARGEMENT = ["simpleShell", "appShell", "firstRun"];
+const LIBELLES_ETAT_CHARGEMENT = {
+  attente: "en attente",
+  "en-cours": "en cours",
+  ok: "terminé",
+  attention: "avertissement",
+};
+
+function identiteChargement(appId) {
+  const cle = String(appId || "").trim().toLowerCase();
+  return (
+    CHARGEMENT_IDENTITES[cle] || {
+      nom: "FabLab Suite",
+      emoji: "\u2692",
+    }
+  );
+}
+
+// Tant que l'écran de chargement est ouvert, le contenu derrière ne doit ni
+// recevoir le focus ni être cliqué au clavier.
+function rendreConteneursInertes(actif) {
+  CONTENEURS_CHARGEMENT.forEach(id => {
+    const bloc = document.getElementById(id);
+    if (!bloc) return;
+    bloc.inert = Boolean(actif);
+    if (bloc.setAttribute) {
+      bloc.setAttribute("aria-hidden", actif ? "true" : "false");
+    }
+  });
+}
+
+function libellesEtapesChargement(appId, nomApp) {
+  const identite = identiteChargement(appId);
+  const nom = String(nomApp || identite.nom || "FabLab Suite");
+  return [
+    { id: "connexion", libelle: "Connexion au serveur…" },
+    { id: "version", libelle: "Vérification de la version…" },
+    { id: "suite", libelle: "Vérifications de la suite…" },
+    { id: "ouverture", libelle: `Ouverture de ${nom}…` },
+  ];
+}
+
+function symboleEtapeChargement(etat) {
+  if (etat === "ok") return "✅";
+  if (etat === "attention") return "⚠️";
+  if (etat === "en-cours") return mouvementReduit() ? "⏳" : "";
+  return "○";
+}
+
+function afficherChargementLanceur(appId, options) {
+  const opts = options || {};
+  const identite = identiteChargement(appId);
+  const racine = document.getElementById("chargementLanceur");
+  if (!racine) return 0;
+  sequenceChargement += 1;
+  try {
+    dernierFocusChargement = document.activeElement || null;
+  } catch (e) {
+    dernierFocusChargement = null;
+  }
+  racine.dataset.app = String(appId || "suite");
+  racine.classList.remove("d-none");
+  if (racine.setAttribute) racine.setAttribute("aria-busy", "true");
+  rendreConteneursInertes(true);
+  const carte = document.getElementById("chargementCarte");
+  if (carte && typeof carte.focus === "function") {
+    try {
+      carte.focus();
+    } catch (e) {
+      // Le focus ne doit jamais empêcher l'écran de s'afficher.
+    }
+  }
+  const marque = document.getElementById("chargementMarque");
+  if (marque) marque.textContent = identite.emoji;
+  const nom = document.getElementById("chargementApp");
+  if (nom) nom.textContent = opts.nomApp || identite.nom;
+  const titre = document.getElementById("chargementTitre");
+  if (titre) titre.textContent = opts.titre || "Démarrage de la suite";
+  const texte = document.getElementById("chargementTexte");
+  if (texte) {
+    texte.textContent =
+      opts.texte || "Le lanceur se prépare. Aucune touche à presser.";
+  }
+  etapesChargement = libellesEtapesChargement(appId, opts.nomApp).map(etape =>
+    Object.assign({ etat: "attente", detail: "" }, etape)
+  );
+  elementsChargement = {};
+  const liste = document.getElementById("chargementEtapes");
+  if (liste) {
+    liste.innerHTML = "";
+    etapesChargement.forEach(etape => {
+      const ligne = document.createElement("li");
+      ligne.className = "chargement-etape";
+      ligne.dataset.etape = etape.id;
+      const ico = document.createElement("span");
+      ico.className = "chargement-etape-ico";
+      ico.setAttribute("aria-hidden", "true");
+      const corps = document.createElement("span");
+      corps.className = "chargement-etape-corps";
+      const libelle = document.createElement("span");
+      libelle.className = "chargement-etape-libelle";
+      libelle.textContent = etape.libelle;
+      // État lu par les lecteurs d'écran : le symbole ✅ est décoratif.
+      const etatSr = document.createElement("span");
+      etatSr.className = "visually-hidden chargement-etape-etat";
+      const detail = document.createElement("span");
+      detail.className = "chargement-etape-detail";
+      corps.append(libelle, etatSr, detail);
+      ligne.append(ico, corps);
+      liste.appendChild(ligne);
+      elementsChargement[etape.id] = { ligne, ico, libelle, etatSr, detail };
+    });
+  }
+  etapesChargement.forEach(etape => majEtapeChargement(etape.id, etape.etat));
+  return sequenceChargement;
+}
+
+function majEtapeChargement(id, etat, detail) {
+  const etape = etapesChargement.find(item => item.id === id);
+  if (!etape) return null;
+  const etatConnu = ["attente", "en-cours", "ok", "attention"].includes(etat)
+    ? etat
+    : "attente";
+  etape.etat = etatConnu;
+  etape.detail = String(detail || "");
+  const elements = elementsChargement[id];
+  if (elements) {
+    elements.ligne.dataset.etat = etatConnu;
+    elements.ligne.className =
+      "chargement-etape chargement-etape--" + etatConnu;
+    elements.ligne.setAttribute(
+      "aria-current",
+      etatConnu === "en-cours" ? "step" : "false"
+    );
+    elements.ico.textContent = symboleEtapeChargement(etatConnu);
+    elements.ico.className =
+      "chargement-etape-ico" +
+      (etatConnu === "en-cours" && !mouvementReduit()
+        ? " chargement-attente"
+        : "") +
+      (etatConnu === "en-cours" && mouvementReduit()
+        ? " chargement-attente--statique"
+        : "");
+    elements.etatSr.textContent = LIBELLES_ETAT_CHARGEMENT[etatConnu] || "";
+    elements.detail.textContent = etape.detail;
+  }
+  return etape;
+}
+
+function masquerChargementLanceur() {
+  const racine = document.getElementById("chargementLanceur");
+  if (racine) {
+    racine.classList.add("d-none");
+    if (racine.setAttribute) racine.setAttribute("aria-busy", "false");
+  }
+  rendreConteneursInertes(false);
+  if (
+    dernierFocusChargement &&
+    typeof dernierFocusChargement.focus === "function"
+  ) {
+    try {
+      dernierFocusChargement.focus();
+    } catch (e) {
+      // Rien à restaurer : l'écran reste fermé.
+    }
+  }
+  dernierFocusChargement = null;
+}
+
+// Borne un appel : au-delà du délai, la promesse rend la valeur de repli et
+// le lanceur continue. Le minuteur est effacé dès que l'appel répond.
+function avecDelai(promesse, delai, repli) {
+  return new Promise(resoudre => {
+    let fini = false;
+    const terminer = valeur => {
+      if (fini) return;
+      fini = true;
+      clearTimeout(minuteur);
+      resoudre(valeur);
+    };
+    const minuteur = setTimeout(() => terminer(repli), delai);
+    Promise.resolve(promesse).then(terminer, () => terminer(repli));
+  });
+}
+
+function messageEchecConnexionEtape(resultat) {
+  const raison = String((resultat && resultat.raison) || "injoignable");
+  if (raison === "mot-de-passe-requis")
+    return "Le mot de passe n'est pas gardé : entre-le une fois.";
+  if (raison === "cle-refusee" || raison === "securite")
+    return "La clé du poste n'a plus été acceptée.";
+  return "Serveur injoignable.";
+}
+
+function tenterConnexionAuDemarrage(donnees, options) {
   const etat = donnees || {};
+  const opts = options || {};
   if (connexionDemarrageTentee) return Promise.resolve(connexionDemarrage);
   if (String(etat.run_mode || "ssh") === "local") return Promise.resolve("aucun");
   const adresse = adresseServeur(etat);
@@ -4890,29 +5197,83 @@ function tenterConnexionAuDemarrage(donnees) {
   // Numero de la tentative : une reponse d'une tentative plus ancienne ne
   // doit ni ecrire la ligne ni rallumer l'indicateur.
   const generation = ++generationConnexion;
+  verificationVersionEtat = "";
+  afficherChargementLanceur("suite", {
+    titre: opts.reconnexion ? "Reconnexion au serveur" : "Démarrage de la suite",
+    texte: opts.reconnexion
+      ? "Le lanceur rouvre la session. Aucune touche à presser."
+      : "Le lanceur se prépare. Aucune touche à presser.",
+  });
   etatConnexionAuDemarrage("Connexion au serveur…", "", "", {
     chargement: true,
   });
+  majEtapeChargement("connexion", "en-cours");
   return eel.connexion_au_demarrage()()
     .then(resultat => {
       if (generation !== generationConnexion) return connexionDemarrage;
       if (!resultat || !resultat.ok) {
+        majEtapeChargement(
+          "connexion",
+          "attention",
+          messageEchecConnexionEtape(resultat)
+        );
+        masquerChargementLanceur();
         appliquerResultatConnexionDemarrage(resultat, etat);
         return connexionDemarrage;
       }
-      // La sante est lue juste apres la session : l'etape le dit, la coche
-      // arrive quand la lecture a rendu la main (ou apres le delai).
-      etatConnexionAuDemarrage("Vérification de la suite…", "", "", {
+      majEtapeChargement("connexion", "ok");
+      etatConnexionAuDemarrage("Vérification de la version…", "", "", {
         chargement: true,
       });
-      return attendreLectureSante().then(() => {
+      majEtapeChargement("version", "en-cours");
+      // Lecture du canal partagée avec le bandeau de vérification du lanceur,
+      // bornée dans le temps : un GitHub lent ne bloque jamais l'ouverture.
+      return avecDelai(
+        refreshChannelCheck(),
+        DELAI_VERIFICATION_VERSION,
+        null
+      ).then(canal => {
         if (generation !== generationConnexion) return connexionDemarrage;
-        appliquerResultatConnexionDemarrage(resultat, etat);
-        return connexionDemarrage;
+        if (canal && canal.ok !== false) {
+          verificationVersionEtat = "ok";
+          majEtapeChargement("version", "ok");
+        } else {
+          verificationVersionEtat = "attention";
+          majEtapeChargement(
+            "version",
+            "attention",
+            "Version non vérifiée. Le lanceur continue."
+          );
+        }
+        // La santé est lue juste après la session : l'étape le dit, la coche
+        // arrive quand la lecture a rendu la main (ou après le délai).
+        etatConnexionAuDemarrage("Vérification de la suite…", "", "", {
+          chargement: true,
+        });
+        majEtapeChargement("suite", "en-cours");
+        return attendreLectureSante().then(rapport => {
+          if (generation !== generationConnexion) return connexionDemarrage;
+          const lue = Boolean(rapport && !rapport.error);
+          majEtapeChargement(
+            "suite",
+            lue ? "ok" : "attention",
+            lue ? "" : "Vérifications non lues. Le lanceur continue."
+          );
+          majEtapeChargement("ouverture", "en-cours");
+          appliquerResultatConnexionDemarrage(resultat, etat);
+          return Promise.resolve().then(() => {
+            if (generation !== generationConnexion) return connexionDemarrage;
+            majEtapeChargement("ouverture", "ok");
+            masquerChargementLanceur();
+            return connexionDemarrage;
+          });
+        });
       });
     })
     .catch(() => {
       if (generation !== generationConnexion) return connexionDemarrage;
+      majEtapeChargement("connexion", "attention", "Serveur injoignable.");
+      masquerChargementLanceur();
       appliquerResultatConnexionDemarrage({ raison: "injoignable" }, etat);
       return connexionDemarrage;
     })
@@ -4938,7 +5299,7 @@ function boutonConnexionDemarrage() {
   indicateurSurBouton(bouton, true);
   return eel.get_state()()
     .catch(() => ({}))
-    .then(etat => tenterConnexionAuDemarrage(etat || {}))
+    .then(etat => tenterConnexionAuDemarrage(etat || {}, { reconnexion: true }))
     .finally(() => indicateurSurBouton(bouton, false));
 }
 
@@ -5340,14 +5701,14 @@ function renderHealthReport(rapport) {
 eel.expose(refreshHealthPanel);
 async function refreshHealthPanel() {
   const liste = document.getElementById("healthChecks");
-  if (!liste) return;
+  if (!liste) return null;
   if (currentMode === "local") {
     resetHealthPanel("Le centre de controle est disponible uniquement en mode Serveur SSH.");
-    return;
+    return null;
   }
   if (!sshConnected) {
     resetHealthPanel("Non lu : connexion SSH requise.");
-    return;
+    return null;
   }
 
   const request = ++healthRequest;
@@ -5365,20 +5726,21 @@ async function refreshHealthPanel() {
   try {
     rapport = await eel.health_report()();
   } catch (e) {
-    if (request !== healthRequest) return;
+    if (request !== healthRequest) return null;
     resetHealthPanel("Lecture impossible : " + e);
-    return;
+    return null;
   }
-  if (request !== healthRequest) return;
+  if (request !== healthRequest) return null;
   if (!rapport || rapport.error) {
     resetHealthPanel((rapport && rapport.error) || "Lecture impossible.");
-    return;
+    return null;
   }
   lastHealthReport = rapport;
   renderHealthReport(rapport);
   if (typeof refreshEntretien === "function") refreshEntretien();
   if (typeof refreshOutils === "function") refreshOutils();
   if (document.body.classList.contains("mode-simple")) refreshSimpleRepairs();
+  return rapport;
 }
 
 /* ─── Canal beta : commit deploye et etat des cinq apps ─── */

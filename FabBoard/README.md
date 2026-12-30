@@ -36,7 +36,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 ## ✨ Fonctionnalités
 
 ### Système de slides
-- Éditeur visuel de slides avec 17 gabarits (grilles jusqu'à 4×2 ou 3×3, blocs asymétriques et barre latérale)
+- Éditeur visuel de slides avec 18 gabarits (grilles jusqu'à 4×2 ou 3×3, blocs asymétriques, barre latérale et gabarit « Mural Pundus » : grand panneau Missions à gauche, Heure, Météo et Dépendances externes à droite, décor de feuilles vertes en skin Pundus ; bouton « Mural Pundus » dans l'éditeur pour l'ajouter en un clic, slide par défaut des nouvelles installations)
 - Largeur des colonnes et hauteur des lignes ajustables à la souris dans l'aperçu, par slide, avec réinitialisation en un clic
 - Widgets assignables par glisser-déposer
 - Durée d'affichage individuelle par slide (5s à 5min)
@@ -350,6 +350,17 @@ python start.py
 ```
 
 L'application est accessible sur **http://localhost:5580**.
+
+#### 📺 Écran mural kiosque et page de secours locale
+
+Pour l'écran mural sans clavier, `ecran_kiosque.bat` ouvre FabBoard en mode
+kiosque et affiche une page de secours locale aux couleurs de FabBoard
+(violet, 📺) si le serveur ne répond pas. Le poste réessaie tout seul et
+revient dans FabBoard dès que le serveur répond, sans touche à presser ; le
+`.bat` relance le poste s'il tombe. Ajustez l'adresse du serveur en tête du
+fichier (`URL_SERVEUR`) ou passez-la en argument (écran 2 :
+`http://servlefchr:5580/ecran/2/`). Détail :
+[`docs/POSTE-SECOURS.md`](../docs/POSTE-SECOURS.md).
 
 ---
 
@@ -696,6 +707,53 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.46.0 — 2026-12-30
+
+#### Tableau de bord mural Pundus
+
+- Gabarit « Mural Pundus » : nouveau gabarit de slide (grand panneau Missions à gauche ; Heure, Météo et Dépendances externes à droite) avec décor de feuilles vertes sur fond sombre grainé, réservé à ce gabarit et au skin Pundus. Slide par défaut « Tableau de bord mural » pour les nouvelles installations ; les installations existantes l'ajoutent en un clic avec le bouton « Mural Pundus » de l'éditeur de slides, sans aucune migration des slides existantes.
+- Widget Missions en grand panneau Pundus : missions sans dépendance externe uniquement, compteur géant (missions à faire, en cours, en retard), classement par échéance (Aujourd'hui, Cette semaine, Plus tard — sans échéance en fin de « Plus tard ») ou en « Missions chaudes » puis « Le reste des missions », ligne de la mission affichée surlignée, détail en rotation automatique toutes les 9 s (titre, badges, note, dernière étape, auteur, date), défilement vertical automatique à 30 px/s avec pause de 2 s en haut et en bas, fondu aux bords, boucle, désactivé si le contenu tient à l'écran.
+- Options du widget Missions : rotation du détail (activée par défaut, 9 s), défilement automatique (activé par défaut), groupement par échéance ou missions chaudes ; l'épinglage reste piloté par les données (icônes d'épingle visibles). Animations réduites : le défilement et la rotation sont figés et la ligne « +N autres missions » réapparaît.
+- Widget Dépendances externes en style Pundus : uniquement les missions externes, groupées par service avec compteurs de services et par service, une ligne par service puis bloc « +N » avec le titre de la mission suivante quand la hauteur manque ; badge « En avant » automatique sur le service qui a une mission en retard, à défaut le plus chargé.
+- Classique et autres skins inchangés : le rendu mural ne s'applique qu'au gabarit Mural Pundus en Pundus ; les autres gabarits, le skin Classique et les pages existantes gardent leur rendu.
+
+---
+
+### v3.45.3 — 2026-12-30
+
+#### Missions Pundus : agencement en deux panneaux
+
+- Widget Missions Pundus : deux panneaux (compteurs, missions chaudes, reste et détail en rotation toutes les 9 s), repli lisible sans détail dans les cadres étroits et coupe des lignes sans réduire le texte.
+- Curseur d'échelle de nouveau effectif sur l'intérieur du widget ; papier beige Pundus conservé, accent en bandeau et liserés, rouge Pundus disponible comme accent de catégorie.
+
+---
+
+### v3.45.2 — 2026-12-30
+
+#### Changer de profil : fermer la session FabDesk
+
+- Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence.
+
+---
+
+### v3.45.1 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les uploads de médias : fichier vide, extension refusée, anonyme, chemin traversant
+
+---
+
+### v3.45.0 — 2026-12-29
+
+#### Écran mural : page de secours locale
+
+- L'écran mural FabBoard lancé en kiosque (ecran_kiosque.bat) affiche une page de secours locale aux couleurs de FabBoard (violet, 📺) quand le serveur ne répond pas : « Serveur injoignable. Nouvel essai… », nouvel essai régulier et retour automatique dans FabBoard dès que le serveur répond, sans touche à presser ; le poste est relancé s'il tombe.
+- Aucune modification de l'authentification, de Keycloak, des règles d'accès ni des données : la page est servie par le poste sur 127.0.0.1 uniquement, avec un profil navigateur dédié.
+
+---
 
 ### v3.44.3 — 2026-12-27
 

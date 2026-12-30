@@ -2006,6 +2006,135 @@ html.mode-avance .app-shell { display: flex; }
     font-size: 0.9em;
   }
 }
+/* ═══ ÉCRAN DE CHARGEMENT DU LANCEUR ═══
+   Carte sobre au-dessus du lanceur : une ligne par étape, coche ✅ quand
+   elle est passée, anneau discret sur celle en cours, ⚠️ si elle n'a pas pu
+   être vérifiée. Chaque application garde sa couleur d'identité
+   (docs/STYLE-FABSUITE.md §5.3) ; FabLab Suite garde l'encre et le bleu. */
+.chargement {
+  --chargement-accent: #75c4ed;
+  --chargement-fort: #0369a1;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(44, 62, 80, 0.55);
+}
+.chargement[data-app="fabhome"] { --chargement-accent: #f9dd70; --chargement-fort: #a16207; }
+.chargement[data-app="fabtrack"] { --chargement-accent: #8FD9B6; --chargement-fort: #0E7C5A; }
+.chargement[data-app="pretgo"] { --chargement-accent: #75c4ed; --chargement-fort: #0369a1; }
+.chargement[data-app="fabboard"] { --chargement-accent: #caade5; --chargement-fort: #6b21a8; }
+.chargement[data-app="fabinventory"] { --chargement-accent: #fea087; --chargement-fort: #9a3412; }
+.chargement-carte {
+  width: min(100%, 440px);
+  padding: 20px 22px 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-top: 4px solid var(--chargement-accent);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+}
+.chargement-carte:focus { outline: none; }
+.chargement-tete { display: flex; align-items: center; gap: 12px; }
+.chargement-marque {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--chargement-accent);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.chargement-app {
+  margin: 0;
+  color: var(--chargement-fort);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.chargement-titre {
+  margin: 1px 0 0;
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.chargement-texte {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.chargement-etapes {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.chargement-etape {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  /* Contraste 5,7:1 sur blanc : les lignes en attente restent lisibles. */
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.chargement-etape-ico {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+.chargement-etape-corps { min-width: 0; }
+.chargement-etape-libelle { display: block; overflow-wrap: anywhere; }
+.chargement-etape-detail {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 400;
+}
+.chargement-etape-detail:empty { display: none; }
+.chargement-etape--en-cours { color: var(--text-primary); font-weight: 600; }
+.chargement-etape--ok { color: var(--text-primary); }
+.chargement-etape--attention { color: #8a5a00; }
+.chargement-etape--attention .chargement-etape-detail { color: #7a5a12; }
+/* Anneau d'attente : meme dessin discret que l'indicateur existant, a la
+   couleur de l'application, sans mouvement si l'utilisateur le demande. */
+.chargement-attente {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(41, 45, 48, 0.18);
+  border-top-color: var(--chargement-fort);
+  border-radius: 50%;
+  animation: indicateur-tourne 700ms linear infinite;
+}
+.chargement-attente--statique {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chargement-attente { animation: none; }
+}
+@media (max-width: 480px) {
+  .chargement-carte { padding: 16px 16px 14px; }
+}
+
 .simple-status-action {
   margin-top: 5px;
   padding: 0;

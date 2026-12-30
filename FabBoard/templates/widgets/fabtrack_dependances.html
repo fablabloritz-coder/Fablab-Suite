@@ -265,6 +265,11 @@
             + '" title="Ajoutée par ' + escAttr(nom) + '">' + esc(avatarInitials(nom)) + '</span>';
     }
 
+    function estPundus() {
+        return !!(document.body && document.body.classList
+            && document.body.classList.contains('pundus'));
+    }
+
     // Marqueur derive de `missions.service_id` cote FabTrack. Un payload plus
     // ancien, ou un service supprime, peut n'avoir que le nom du service : on
     // retombe alors sur service_id puis sur service_nom.
@@ -378,6 +383,153 @@
             + '</div>';
     }
 
+    // ── Style Pundus : une carte par service, une ligne de mission visible,
+    // le reste replié en « +N · titre suivant » quand la place manque. Le
+    // service « En avant » est automatique : celui qui a une mission en retard
+    // (la plus en retard), à défaut celui qui a le plus de missions.
+    function grouperParService(missions) {
+        const groupes = [];
+        const index = {};
+        (missions || []).forEach(function (mission) {
+            const nom = String(mission.service_nom || '').trim() || 'Service externe';
+            const cle = Number(mission.service_id) > 0 ? 'id:' + Number(mission.service_id) : 'nom:' + normaliser(nom);
+            if (!Object.prototype.hasOwnProperty.call(index, cle)) {
+                index[cle] = groupes.length;
+                groupes.push({
+                    nom: nom,
+                    couleur: isHexColor(mission.service_couleur) ? mission.service_couleur : '#c9b384',
+                    total: 0,
+                    missions: [],
+                });
+            }
+            const groupe = groupes[index[cle]];
+            groupe.total += 1;
+            groupe.missions.push(mission);
+        });
+        return groupes;
+    }
+
+    function retardDe(mission) {
+        if (estTerminee(mission) || !mission.date_echeance) return 0;
+        const date = dateLocale(mission.date_echeance);
+        if (isNaN(date.getTime())) return 0;
+        const aujourdhui = new Date();
+        aujourdhui.setHours(0, 0, 0, 0);
+        const jours = Math.round((date - aujourdhui) / 86400000);
+        return jours < 0 ? -jours : 0;
+    }
+
+    function serviceEnAvant(groupes) {
+        let meilleur = null;
+        let meilleurRetard = 0;
+        (groupes || []).forEach(function (groupe) {
+            let retard = 0;
+            (groupe.missions || []).forEach(function (mission) {
+                retard = Math.max(retard, retardDe(mission));
+            });
+            if (retard > meilleurRetard) {
+                meilleurRetard = retard;
+                meilleur = groupe;
+            }
+        });
+        if (meilleur) return meilleur;
+        let charge = null;
+        (groupes || []).forEach(function (groupe) {
+            const total = Number(groupe.total) || (groupe.missions || []).length;
+            if (!charge || total > (Number(charge.total) || (charge.missions || []).length)) charge = groupe;
+        });
+        return charge;
+    }
+
+    function lignePundus(mission) {
+        const terminee = estTerminee(mission);
+        const statut = statutDeMission(mission);
+        const echeance = echeanceHtml(mission, terminee);
+        const cat = String(mission.categorie_nom || '').trim()
+            ? '<span class="fs-pill pill-cat dep-pill-cat"><span class="mission-category-dot" aria-hidden="true"></span>'
+              + esc(mission.categorie_nom) + '</span>'
+            : '';
+        return '<li class="dep-mission dep-mission-pundus js-dep-row">'
+            + '<div class="dep-titre-pundus">' + esc(mission.titre || 'Mission') + '</div>'
+            + '<div class="dep-meta-pundus">' + cat
+            + '<span class="fs-pill dep-pill-etat ' + statut.classe + '"><i class="bi bi-circle-fill" aria-hidden="true"></i> '
+            + esc(statut.texte) + '</span>'
+            + (echeance || '') + '</div></li>';
+    }
+
+    function ajusterPundus() {
+        if (!estPundus() || typeof liste.querySelectorAll !== 'function') return;
+        const groupes = Array.prototype.slice.call(liste.querySelectorAll('.js-dep-groupe'));
+        if (!groupes.length) return;
+        if (typeof liste.clientHeight !== 'number' || !liste.clientHeight) return;
+        const hauteurMax = liste.clientHeight;
+        const etat = groupes.map(function (g) {
+            const rows = Array.prototype.slice.call(g.querySelectorAll('.js-dep-row'));
+            return { rows: rows, plus: g.querySelector('.js-dep-plus'), cachees: [] };
+        });
+        etat.forEach(function (e) {
+            e.rows.forEach(function (r) { r.hidden = false; });
+            if (e.plus) { e.plus.hidden = true; e.plus.innerHTML = ''; }
+        });
+        let garde = 0;
+        while (typeof liste.scrollHeight === 'number' && liste.scrollHeight > hauteurMax + 1 && garde < 60) {
+            garde += 1;
+            let candidat = null;
+            etat.forEach(function (e) {
+                if (e.rows.length > 1 && (!candidat || e.rows.length > candidat.rows.length)) candidat = e;
+            });
+            if (!candidat) break;
+            const retiree = candidat.rows.pop();
+            retiree.hidden = true;
+            candidat.cachees.unshift(retiree);
+            if (candidat.plus) {
+                const titre = typeof retiree.querySelector === 'function'
+                    ? retiree.querySelector('.dep-titre-pundus') : null;
+                candidat.plus.innerHTML = '<span class="dep-plus-nombre">+' + candidat.cachees.length + '</span>'
+                    + (titre ? '<span class="dep-plus-titre">' + esc(titre.textContent) + '</span>' : '');
+                candidat.plus.hidden = false;
+            }
+        }
+    }
+
+    function renderPundus(retenues) {
+        const groupes = grouperParService(retenues);
+        const vedette = serviceEnAvant(groupes);
+        let restant = maxItems;
+        const blocs = groupes.map(function (groupe) {
+            const visibles = groupe.missions.slice(0, Math.max(0, restant));
+            restant -= visibles.length;
+            const enAvant = groupe === vedette;
+            return '<div class="dep-groupe dep-pundus js-dep-groupe" data-service="' + escAttr(groupe.nom)
+                + '" data-en-avant="' + (enAvant ? '1' : '0')
+                + '" style="--service-color:' + escAttr(groupe.couleur) + ';">'
+                + '<div class="dep-groupe-titre dep-pundus-entete">'
+                + '<span class="dep-service-icone"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>'
+                + '<span class="dep-service-nom">' + esc(groupe.nom) + '</span>'
+                + (enAvant ? '<span class="dep-en-avant"><i class="bi bi-flag-fill" aria-hidden="true"></i> En avant</span>' : '')
+                + '<span class="dep-groupe-count">' + groupe.total + '</span></div>'
+                + '<ul class="dep-liste-pundus">' + visibles.map(lignePundus).join('') + '</ul>'
+                + '<div class="dep-plus-pundus js-dep-plus" hidden></div></div>';
+        }).join('');
+        const reste = Math.max(0, retenues.length - maxItems);
+        const sousTitre = '<div class="dep-sous-titre"><span class="dep-badge-services">'
+            + '<i class="bi bi-stack" aria-hidden="true"></i> ' + groupes.length
+            + (groupes.length > 1 ? ' services' : ' service') + '</span>'
+            + '<span class="dep-sous-titre-note">Groupées par service</span></div>';
+        return sousTitre + blocs
+            + (reste > 0 ? '<div class="dep-plus-pundus dep-reste-pundus"><span class="dep-plus-nombre">+'
+                + reste + '</span></div>' : '');
+    }
+
+    function planifierAjustementPundus() {
+        const lancer = function () { ajusterPundus(); };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(function () { requestAnimationFrame(lancer); });
+        } else {
+            lancer();
+        }
+    }
+
     // Le DOM n'est reecrit que si le rendu change : le store peut rafraichir
     // les donnees toutes les 30 s sans que rien n'ait bouge. Reecrire la liste
     // a l'identique relancerait le defilement en page 1 et les pages suivantes
@@ -416,6 +568,16 @@
                 : 'Aucune mission en attente d\u2019un service externe';
             return appliquerListe('<div class="dep-vide"><i class="bi bi-check2-circle"></i> ' + esc(message) + '</div>');
         }
+
+        // Style Pundus : mise en page murale validée (cartes de service,
+        // badge « En avant » automatique, repli « +N · titre suivant »).
+        if (estPundus()) {
+            if (root.classList) root.classList.add('dep-pundus');
+            const change = appliquerListe(renderPundus(retenues));
+            if (change || minuteurDefilement === null) planifierAjustementPundus();
+            return change;
+        }
+        if (root.classList) root.classList.remove('dep-pundus');
 
         // Regroupement par service, dans l'ordre de la liste FabTrack.
         const groupes = new Map();
@@ -525,6 +687,9 @@
 
     function demarrerDefilement() {
         arreterDefilement();
+        // Style Pundus : le repli « +N · titre suivant » remplace le défilement
+        // par pages de l'ancien rendu.
+        if (estPundus()) return;
         liste.scrollTop = 0;
         if (pagesCourantes().length < 2) return;
         minuteurDefilement = setInterval(function () {
@@ -551,7 +716,21 @@
 
     // Expose pour les tests Node (FabBoard/tests/js/dependances_widget_check.js) :
     // le calcul des pages est pur, la geometrie reelle est verifiee en slide.
-    window.FabBoardDependances = { pagesDeDefilement: pagesDeDefilement };
+    window.FabBoardDependances = {
+        pagesDeDefilement: pagesDeDefilement,
+        grouperParService: grouperParService,
+        serviceEnAvant: serviceEnAvant,
+    };
+
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(function () { ajusterPundus(); }).observe(liste);
+    }
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', ajusterPundus);
+    }
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+        document.fonts.ready.then(function () { ajusterPundus(); });
+    }
 
     function refresh() {
         const store = window.FabBoardStore;

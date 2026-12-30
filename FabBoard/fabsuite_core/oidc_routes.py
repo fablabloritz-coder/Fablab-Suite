@@ -84,10 +84,10 @@ def _chemin_interne(valeur):
     return candidat
 
 
-def _url_avec_nonce(url, nonce):
-    """Ajoute le nonce à l'URL d'autorisation renvoyée par le socle."""
+def _url_avec_parametres(url, parametres):
+    """Ajoute des paramètres à l'URL d'autorisation renvoyée par le socle."""
     separateur = "&" if "?" in url else "?"
-    return f"{url}{separateur}{urlencode({'nonce': nonce})}"
+    return f"{url}{separateur}{urlencode(parametres)}"
 
 
 def _refus(code, login_endpoint="fabsuite_admin.login"):
@@ -194,7 +194,12 @@ def create_oidc_blueprint(*, app_label="", on_login=None, login_endpoint="fabsui
         session[_CLE_NONCE] = nonce
         session[_CLE_VERIFIER] = verifier
         session[_CLE_NEXT] = next_url or "/"
-        return redirect(_url_avec_nonce(url, nonce))
+        parametres = {"nonce": nonce}
+        # « Changer de profil » force la saisie d'un compte, même si une
+        # session fournisseur est encore active dans le navigateur.
+        if request.args.get("prompt") == "login":
+            parametres["prompt"] = "login"
+        return redirect(_url_avec_parametres(url, parametres))
 
     @bp.route("/oidc/callback", methods=["GET"])
     def callback():
@@ -280,6 +285,8 @@ def _bloc_page_connexion():
     """Bouton FabDesk et éventuel message de refus, à injecter dans la page."""
     next_url = _chemin_interne(request.values.get("next"))
     parametres = {"next": next_url} if next_url else {}
+    if request.values.get("changer") == "1":
+        parametres["prompt"] = "login"
     href = url_for("oidc_sso.login", **parametres)
     erreur = _MESSAGES_SSO.get(request.values.get("sso_error", ""))
     alerte = (

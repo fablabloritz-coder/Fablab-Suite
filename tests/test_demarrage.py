@@ -518,5 +518,25 @@ class SanteDemarrageTest(unittest.TestCase):
         self.assertTrue(any(c["id"] == "demarrage" for c in rapport["checks"]))
 
 
+class LectureConteneursEncodageTest(unittest.TestCase):
+    def test_lire_conteneurs_decode_cp1252_et_cp850(self):
+        for encodage, nom in (("cp1252", "Série"), ("cp850", "activé")):
+            ligne = json.dumps(
+                {"Names": nom, "State": "running", "Status": "Up"},
+                ensure_ascii=False,
+            )
+            sortie = ligne.encode(encodage)
+            resultat = subprocess.CompletedProcess(
+                [], 0, stdout=sortie, stderr=b""
+            )
+            with mock.patch.object(
+                demarrage.subprocess, "run", return_value=resultat
+            ) as run:
+                conteneurs = demarrage._lire_conteneurs("unix:///x.sock", 5)
+            self.assertEqual(len(conteneurs), 1)
+            self.assertEqual(conteneurs[0]["name"], nom)
+            self.assertNotIn("text", run.call_args.kwargs)
+
+
 if __name__ == "__main__":
     unittest.main()

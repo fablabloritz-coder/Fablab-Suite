@@ -613,6 +613,12 @@ async function displayCurrentSlide() {
     appliquerEtatRotationAuto();
     const slide = slides[currentSlideIndex];
     const container = document.getElementById('dashboard-container');
+
+    // Gabarit « Mural Pundus » : décor de feuilles et marges du plateau,
+    // uniquement sur cette slide (les autres gabarits ne changent pas).
+    const estMuralPundus = slide.layout_code === 'mural_pundus';
+    container.classList.toggle('slide-mural-pundus', estMuralPundus);
+    if (container.dataset) container.dataset.layoutCode = slide.layout_code || '';
     
     // Appliquer le fond de slide
     container.classList.remove('slide-bg-color', 'slide-bg-image');
@@ -639,7 +645,14 @@ async function displayCurrentSlide() {
     const colTracks = getLayoutTracksAffichees(slide, 'cols', slide.colonnes);
     const rowTracks = getLayoutTracksAffichees(slide, 'rows', slide.lignes);
 
-    const gridStyle = `
+    const gridStyle = estMuralPundus
+        ? `
+        grid-template-columns: ${layoutTracksToGrid(colTracks)};
+        grid-template-rows: ${layoutTracksToGrid(rowTracks)};
+        gap: 14px;
+        padding: 54px 22px 20px 26px;
+    `
+        : `
         grid-template-columns: ${layoutTracksToGrid(colTracks)};
         grid-template-rows: ${layoutTracksToGrid(rowTracks)};
         gap: 0.8rem;

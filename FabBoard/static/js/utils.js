@@ -24,11 +24,22 @@ function getLayoutConfig(slide) {
  * Des valeurs absentes ou invalides retombent sur des pistes égales, ce qui
  * conserve le rendu historique des gabarits.
  */
+// Proportions par défaut du gabarit mural Pundus (colonnes 73 % / 27 %,
+// lignes 22 % / 20 % / 58 %) : une personnalisation de la slide prime.
+const TRACONS_MURAL_PUNDUS = {
+    cols: [0.73, 0.27],
+    rows: [0.22, 0.20, 0.58],
+};
+
 function getLayoutTracks(slide, axis, count) {
     const config = getLayoutConfig(slide);
     let values = config[axis];
     if (!Array.isArray(values) || values.length !== count) {
-        values = Array(count).fill(1);
+        const defautMural = slide && slide.layout_code === 'mural_pundus'
+            ? TRACONS_MURAL_PUNDUS[axis] : null;
+        values = Array.isArray(defautMural) && defautMural.length === count
+            ? defautMural.slice()
+            : Array(count).fill(1);
     }
     values = values.map(value => {
         const number = Number(value);
@@ -41,6 +52,8 @@ function getLayoutTracks(slide, axis, count) {
 /** Vrai si l'axe a une configuration valide et donc prime sur le ratio. */
 function layoutAxisPersonnalise(slide, axis, count) {
     const values = getLayoutConfig(slide)[axis];
+    // Note : le gabarit mural a des proportions par défaut, pas une
+    // personnalisation enregistrée ; elles ne sont donc pas figées au glisser.
     return Array.isArray(values) && values.length === count && values.every(value => {
         const number = Number(value);
         return Number.isFinite(number) && number > 0;

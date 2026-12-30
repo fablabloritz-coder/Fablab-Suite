@@ -1,7 +1,6 @@
-import subprocess
-
 from deploy_core.adapters.base import CommandExecutor
 from deploy_core.models import CommandResult, StepSpec
+from fabsuite_sortie import executer_capture
 
 
 class LocalCommandExecutor(CommandExecutor):
@@ -9,11 +8,10 @@ class LocalCommandExecutor(CommandExecutor):
         self.working_dir = working_dir
 
     def run(self, step: StepSpec) -> CommandResult:
-        proc = subprocess.run(
+        proc = executer_capture(
             step.command,
             cwd=self.working_dir,
             shell=True,
-            text=True,
             capture_output=True,
         )
         return CommandResult(

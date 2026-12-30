@@ -209,7 +209,8 @@ class FabHomeLauncherTests(unittest.TestCase):
 
     def test_accueil_affiche_le_lanceur(self):
         body = self._home()
-        self.assertIn("Bonjour Steven", body)
+        self.assertIn('<h1 class="lz-greet" id="lz-greet">Bonjour</h1>', body)
+        self.assertNotIn('Steven', body)
         self.assertIn("Loritz'Labs", body)
         self.assertIn("TES OUTILS", body)
         for name, description in (
@@ -221,6 +222,95 @@ class FabHomeLauncherTests(unittest.TestCase):
             self.assertIn(description, body)
         self.assertNotIn("Fabtrack", body)
         self.assertIn("MES RACCOURCIS", body)
+
+    def test_accueil_compte_local_affiche_le_nom_du_compte(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Alice'
+            session['admin_role'] = 'admin'
+        body = self._home(client=client)
+        self.assertIn(
+            '<h1 class="lz-greet" id="lz-greet">Bonjour Alice</h1>', body)
+
+    def test_accueil_compte_local_sans_nom_en_session_lit_le_compte(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_role'] = 'admin'
+            session.pop('admin_username', None)
+        store = self.app.extensions['fabsuite_auth']
+        with patch.object(store, 'username', return_value='Alice'):
+            body = self._home(client=client)
+        self.assertIn(
+            '<h1 class="lz-greet" id="lz-greet">Bonjour Alice</h1>', body)
+
+    def test_accueil_compte_keycloak_sans_fiche_affiche_le_nom_affiche(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Alice Fablab'
+            session['admin_role'] = 'user'
+            session['oidc_sub'] = 'sub-accueil-sans-fiche'
+            session['oidc_username'] = 'alice'
+        body = self._home(client=client)
+        self.assertIn(
+            '<h1 class="lz-greet" id="lz-greet">Bonjour Alice</h1>', body)
+        self.assertNotIn('Fablab</h1>', body)
+
+    def test_accueil_compte_keycloak_lie_a_une_fiche_affiche_le_prenom(self):
+        import annuaire
+
+        human_id, errors = annuaire.create_humain({
+            'nom': 'Martin',
+            'prenom': 'Chloé',
+            'courriel': 'chloe@example.org',
+            'type': 'enseignant',
+            'acces': 'sso',
+            'statut': 'actif',
+        })
+        self.assertFalse(errors)
+        self.assertEqual(
+            annuaire.set_human_compte_keycloak(
+                human_id, 'sub-accueil-fiche', 'cmartin'), '')
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Compte Keycloak'
+            session['admin_role'] = 'user'
+            session['oidc_sub'] = 'sub-accueil-fiche'
+            session['oidc_fiche_id'] = human_id
+            session['oidc_username'] = 'cmartin'
+        body = self._home(client=client)
+        self.assertIn(
+            '<h1 class="lz-greet" id="lz-greet">Bonjour Chloé</h1>', body)
+        self.assertNotIn('Bonjour Compte', body)
+
+    def test_accueil_repli_sur_le_compte_si_la_fiche_est_illisible(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Alice Fablab'
+            session['admin_role'] = 'user'
+            session['oidc_sub'] = 'sub-accueil-fiche-cassee'
+            session['oidc_fiche_id'] = 'h-inexistant'
+        with patch('annuaire.get_humain', side_effect=RuntimeError('base')):
+            body = self._home(client=client)
+        self.assertIn(
+            '<h1 class="lz-greet" id="lz-greet">Bonjour Alice</h1>', body)
+
+    def test_accueil_compte_admin_partage_affiche_bonjour_seul(self):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'Compte admin FabLab Suite'
+            session['admin_role'] = 'admin'
+            session['oidc_sub'] = 'sub-admin-partage'
+            session['oidc_username'] = 'admin'
+        with patch('keycloak_comptes.est_admin_partage_session',
+                   return_value=True):
+            body = self._home(client=client)
+        self.assertIn('<h1 class="lz-greet" id="lz-greet">Bonjour</h1>', body)
 
     def test_accueil_affiche_la_date_du_jour(self):
         body = self._home()
@@ -1141,7 +1231,8 @@ class FabHomeLauncherTests(unittest.TestCase):
         self.assertNotIn('data-lz-edit-toggle', body)
         self.assertNotIn('data-lz-editbar', body)
         self.assertNotIn("Terminer l'édition", body)
-        self.assertIn("Bonjour Steven", body)
+        self.assertIn('<h1 class="lz-greet" id="lz-greet">Bonjour</h1>', body)
+        self.assertNotIn('Steven', body)
 
     def test_connexion_passe_par_le_sso_quand_il_est_configure(self):
         with patch('routes.launcher.oidc.configuration_depuis_env',

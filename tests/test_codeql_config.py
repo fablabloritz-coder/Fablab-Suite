@@ -35,6 +35,14 @@ AUTRES_BINDS = (
     # tools/gui_capture/capture_gui.py prend un port libre sur 127.0.0.1
     # pour servir web/ au navigateur des captures Playwright.
     "tools/gui_capture/capture_gui.py",
+    # tests/test_poste_secours.py et la capture Playwright de la page de
+    # secours prennent un port libre sur 127.0.0.1 (jamais toutes interfaces)
+    # pour le petit serveur local du poste kiosque.
+    "tests/test_poste_secours.py",
+    "tools/gui_capture/capture_poste_secours.py",
+    # tools/gui_capture/capture_rafraichissement_fabhome.py prend un port libre
+    # sur 127.0.0.1 pour servir FabHome aux captures Playwright.
+    "tools/gui_capture/capture_rafraichissement_fabhome.py",
 )
 
 DOSSIERS_IGNORES = {".git", ".venv", "node_modules", "__pycache__",

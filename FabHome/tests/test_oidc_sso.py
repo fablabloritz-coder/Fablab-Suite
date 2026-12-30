@@ -236,6 +236,25 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         response = self.client.get("/oidc/callback?code=c&state=" + session["oidc_state"])
         self.assertEqual(self._localiser(response), "/")
 
+    def test_login_avec_prompt_force_la_saisie_d_un_compte(self):
+        self._activer_sso()
+        self._patch("url_autorisation", side_effect=lambda config, state, defi: URL_AUTORISATION)
+
+        response = self.client.get("/oidc/login?next=/&prompt=login")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("prompt=login", self._localiser(response))
+        self.assertIn("nonce=", self._localiser(response))
+
+    def test_login_ignore_un_prompt_inconnu(self):
+        self._activer_sso()
+        self._patch("url_autorisation", side_effect=lambda config, state, defi: URL_AUTORISATION)
+
+        response = self.client.get("/oidc/login?prompt=autre")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("prompt=", self._localiser(response))
+
     def test_login_quand_deja_connecte_redirige_sans_nouvel_etat(self):
         self._activer_sso()
         with self.client.session_transaction() as sess:
@@ -731,6 +750,98 @@ class FabHomeOidcSsoTests(unittest.TestCase):
         self.assertEqual(
             appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
         )
+        self.assertNotIn("admin_logged_in", self._session())
+
+    def test_changer_de_profil_sso_ferme_keycloak_puis_force_la_saisie(self):
+        """Changer de profil ne doit pas reconnecter le même compte en silence."""
+        self._activer_sso()
+        self._sonde(True)
+        appels = {}
+
+        def url_deconnexion(config, **kwargs):
+            appels.update(kwargs)
+            return URL_DECONNEXION + "?fin=session"
+
+        self._patch("url_deconnexion", side_effect=url_deconnexion)
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_username"] = "Alice Fablab"
+            sess["admin_role"] = "user"
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+            sess["oidc_sub"] = "sub-alice"
+            sess["oidc_id_token"] = "id-token-changement"
+
+        sortie = self.client.get("/fabsuite/profil/changer")
+
+        self.assertEqual(sortie.status_code, 302)
+        self.assertEqual(self._localiser(sortie), URL_DECONNEXION + "?fin=session")
+        self.assertEqual(appels.get("id_token_hint"), "id-token-changement")
+        self.assertEqual(
+            appels.get("post_logout_redirect_uri"), "https://fabhome.example/"
+        )
+        self.assertNotIn("admin_logged_in", self._session())
+
+        # Retour du fournisseur sur l'application : écran de connexion.
+        reprise = self.client.get("/")
+        self.assertEqual(reprise.status_code, 302)
+        cible = self._localiser(reprise)
+        self.assertIn("/admin/login", cible)
+        self.assertIn("changer=1", cible)
+        self.assertNotIn("admin_logged_in", self._session())
+
+        page = self.client.get(cible)
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("prompt=login", html)
+        self.assertIn("/oidc/login", html)
+        # Le marqueur est consommé : la page de connexion ne boucle pas.
+        self.assertNotIn("fabsuite_changement_profil", self._session())
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_changer_de_profil_compte_local_en_sso_demande_prompt_sans_logout(self):
+        """Compte local en mode SSO : pas de fin de session fournisseur sans jeton."""
+        self._activer_sso()
+        self._sonde(True)
+        self._patch(
+            "url_deconnexion",
+            side_effect=AssertionError("sans id_token, pas de logout fournisseur"),
+        )
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_username"] = "admin"
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+
+        sortie = self.client.get("/fabsuite/profil/changer")
+
+        self.assertEqual(sortie.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(sortie))
+        self.assertNotIn("admin_logged_in", self._session())
+        # La reprise mène à l'écran de connexion avec prompt=login.
+        reprise = self.client.get("/admin/login?next=%2F")
+        self.assertEqual(reprise.status_code, 302)
+        self.assertIn("changer=1", self._localiser(reprise))
+        page = self.client.get(self._localiser(reprise))
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("prompt=login", page.get_data(as_text=True))
+
+    def test_changer_de_profil_sans_sso_reste_local(self):
+        self._desactiver_sso()
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+            sess["admin_username"] = "admin"
+            sess["session_version"] = self.app.extensions[
+                "fabsuite_auth"
+            ].session_version()
+
+        sortie = self.client.get("/fabsuite/profil/changer")
+
+        self.assertEqual(sortie.status_code, 302)
+        self.assertIn("/admin/login", self._localiser(sortie))
+        self.assertNotIn("changer=1", self._localiser(sortie))
         self.assertNotIn("admin_logged_in", self._session())
 
     def test_deconnexion_json_renvoie_l_url_avec_retour_dans_l_app(self):

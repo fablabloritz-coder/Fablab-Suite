@@ -93,7 +93,8 @@ def executer_commande(commande: list[str]) -> tuple[int, str]:
         resultat = subprocess.run(
             commande,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=600,
             check=False,
         )
@@ -142,7 +143,8 @@ def executer_docker(commande: list[str]) -> tuple[int, str]:
         resultat = subprocess.run(
             commande,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=900,
             check=False,
             env=env,

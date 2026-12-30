@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 
 _MODULE_TMP = tempfile.mkdtemp(prefix="fabinventory-lot1-")
 os.environ["DB_PATH"] = os.path.join(_MODULE_TMP, "test.db")
@@ -25,6 +26,10 @@ from app import (  # noqa: E402
 )
 
 enable_auto_access(app)
+
+# Date de scan recente calculee par rapport au jour du test : un scan fixe
+# finit par depasser le seuil de 30 jours et devient "obsolete".
+_RECENT_SCAN_DATE = (datetime.now() - timedelta(days=5)).strftime("%d/%m/%Y") + " 10:00"
 
 
 class LatestSnapshotTests(unittest.TestCase):
@@ -52,8 +57,8 @@ class LatestSnapshotTests(unittest.TestCase):
             ).lastrowid
             newest = db.execute(
                 "INSERT INTO snapshots (master_id, scan_date, software_json, total_software) "
-                "VALUES (?, '28/11/2026 10:00', ?, 1)",
-                (master_id, json.dumps([{"n": "NewApp", "v": "2", "e": "Ed", "src": "Registre"}])),
+                "VALUES (?, ?, ?, 1)",
+                (master_id, _RECENT_SCAN_DATE, json.dumps([{"n": "NewApp", "v": "2", "e": "Ed", "src": "Registre"}])),
             ).lastrowid
             _upsert_snapshot_software_index(
                 db, newest, master_id, [{"n": "NewApp", "v": "2", "e": "Ed", "src": "Registre"}]
@@ -81,7 +86,7 @@ class LatestSnapshotTests(unittest.TestCase):
     def test_accueil_affiche_le_dernier_scan_par_date(self):
         self._seed_two_scans()
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("28/11/2026 10:00", html)
+        self.assertIn(_RECENT_SCAN_DATE, html)
         self.assertNotIn("01/01/2020 10:00", html)
 
     def test_master_detail_affiche_le_logiciel_du_dernier_scan(self):
@@ -147,7 +152,8 @@ class LatestSnapshotTests(unittest.TestCase):
                     (newest, oldest),
                 ).fetchall()
             }
-        self.assertEqual(values[newest], "2026-11-28 10:00:00")
+        expected_newest = datetime.strptime(_RECENT_SCAN_DATE, "%d/%m/%Y %H:%M").strftime("%Y-%m-%d %H:%M:%S")
+        self.assertEqual(values[newest], expected_newest)
         self.assertEqual(values[oldest], "2020-01-01 10:00:00")
 
     def test_dashboard_compte_un_master_obsolete(self):

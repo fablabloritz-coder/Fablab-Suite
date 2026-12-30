@@ -15,6 +15,16 @@
 /* Widget Missions — disposition G : bandeau de 1 à 3 missions chaudes puis (adaptatif)
    tableau compact. Toutes les couleurs viennent des jetons --fs-w-* posés par
    `widgets-theme.css` (fs-widget-theme-clair / fs-widget-theme-sombre). */
+
+/* Nouvelle structure (bandeau de compteurs, liste et détail en rotation).
+   Hors Pundus, les emballages restent transparents pour ne pas changer le
+   rendu Classique ; le détail et son bandeau sont réservés au style Pundus
+   (voir static/css/pundus-missions.css). */
+.widget-fabtrack-missions .missions-bandeau-compteurs,
+.widget-fabtrack-missions .missions-detail { display: none; }
+.widget-fabtrack-missions .missions-contenu,
+.widget-fabtrack-missions .missions-liste { display: contents; }
+.widget-fabtrack-missions .mission-chaud-entete .pill-etat { display: none; }
 .widget.widget-fabtrack-missions {
     height: 100%;
     width: 100%;
@@ -767,13 +777,35 @@
     const filtresEl = root.querySelector('.js-missions-filtres');
     if (!corps) return;
 
-    function appliquerLargeur() {
-        if (!root.classList) return;
-        root.classList.toggle('missions-etroit', root.clientWidth > 0 && root.clientWidth < 760);
+    function estPundus() {
+        return !!(document.body && document.body.classList
+            && document.body.classList.contains('pundus'));
     }
-    appliquerLargeur();
+
+    function majDisposition() {
+        if (!root.classList) return;
+        const largeur = root.clientWidth || 0;
+        const hauteur = root.clientHeight || 0;
+        const pundus = estPundus();
+        const deuxPanneaux = pundus && largeur >= 900 && hauteur >= 520;
+        root.classList.toggle('missions-deux-panneaux', deuxPanneaux);
+        root.classList.toggle('missions-murale', deuxPanneaux);
+        root.classList.toggle('missions-repli', pundus && largeur > 0 && !deuxPanneaux);
+        root.classList.toggle('missions-etroit', largeur > 0 && largeur < 760);
+    }
+
+    // Grand panneau Pundus : la liste et le détail suivent la maquette murale
+    // validée (lignes compactes, défilement vertical automatique, détail en
+    // rotation). Hors Pundus, ou en repli, le rendu d'origine est conservé.
+    function estMural() {
+        return estPundus() && (root.clientWidth || 0) >= 900 && (root.clientHeight || 0) >= 520;
+    }
+    majDisposition();
     if (typeof ResizeObserver === 'function') {
-        new ResizeObserver(appliquerLargeur).observe(root);
+        new ResizeObserver(function () {
+            majDisposition();
+            planifierAjustement();
+        }).observe(root);
     }
 
     const config = {{ config | tojson | safe }};
@@ -783,14 +815,29 @@
     const showDoing = config.afficher_en_cours !== false;
     const showDone = config.afficher_termine === true;
     const sourceId = config.source_id || null;
+    // Regroupement mural : « chaudes » (défaut, missions chaudes puis le reste)
+    // ou « echeance » (Aujourd'hui / Cette semaine / Plus tard, sans échéance en
+    // fin de « Plus tard »). Rotation du détail et défilement automatique sont
+    // activés par défaut, désactivables dans les options du widget.
+    const groupementEcheance = String(config.groupement || '').trim().toLowerCase() === 'echeance';
+    function optionActive(valeur) {
+        return !(valeur === false || valeur === 0 || valeur === '0' || valeur === 'false');
+    }
+    const rotationDetail = optionActive(config.rotation);
+    const defilementListe = optionActive(config.defilement);
 
     let serviceFiltre = 'all';
     let dernieresMissions = [];
+    let dernieresRetenues = [];
+    let missionsParId = {};
     let dernierHtml = null;
     let dernierFiltresHtml = '';
     let autoScroll = null;
     let autoScrollFiltres = null;
     let minuteurBanniere = null;
+    let minuteurDetail = null;
+    let detailMissionId = null;
+    const DUREE_DETAIL_MS = 9000;
     // Filtre des dépendances externes : `filtre_dependances` vaut `toutes`,
     // `externes` (uniquement les missions rattachées à un service FabTrack,
     // regroupées par service) ou `sans_externe`. Sans cette clé, l'ancienne
@@ -876,10 +923,10 @@
         return isNaN(d.getTime()) ? null : d;
     }
 
-    function joursEcheance(m) {
+    function joursEcheance(m, reference) {
         const d = parserDate(m && m.date_echeance);
         if (!d) return null;
-        const maintenant = new Date();
+        const maintenant = reference instanceof Date ? reference : new Date();
         const aujourdhui = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
         return Math.round((d - aujourdhui) / 86400000);
     }
@@ -976,9 +1023,22 @@
     function pillCategorie(m) {
         if (!m.categorie_nom) return '';
         const couleur = categoryColor(m.categorie_nom);
-        return '<span class="fs-pill pill-cat ' + categoryClass(m.categorie_nom) + '">'
+        return '<span class="fs-pill pill-cat ' + categoryClass(m.categorie_nom) + '"'
+            + ' style="--cat-color:' + couleur + ';">'
             + '<span class="mission-category-dot" style="background:' + couleur + ';" aria-hidden="true"></span>'
             + esc(m.categorie_nom) + '</span>';
+    }
+
+    function etatMission(m) {
+        if (estTerminee(m)) return { cls: 'pill-neutre', icon: 'bi-check-circle', label: 'Terminé' };
+        if (m.statut === 'en_cours') return { cls: 'pill-coral', icon: 'bi-play-circle', label: 'En cours' };
+        return { cls: 'pill-blue', icon: 'bi-circle', label: 'À faire' };
+    }
+
+    function pillEtat(m) {
+        const e = etatMission(m);
+        return '<span class="fs-pill pill-etat ' + e.cls + '"><i class="bi ' + e.icon + '" aria-hidden="true"></i> '
+            + e.label + '</span>';
     }
 
     function epingleHtml(m, grande) {
@@ -1158,21 +1218,27 @@
             : '<div class="mission-etape"><i class="bi bi-clock-history" aria-hidden="true"></i>'
               + '<span class="etape-texte">Aucune étape enregistrée</span></div>';
         const nomServiceAffiche = nomService(m);
+        const serviceIdentiqueCategorie = estPundus() && m.categorie_nom
+            && normaliserNom(nomServiceAffiche) === normaliserNom(m.categorie_nom);
         const couleur = couleurBanniere(m);
+        const couleurCategorie = m.categorie_nom ? categoryColor(m.categorie_nom) : 'var(--p-panel)';
         const auteurNom = String(m.derniere_etape_auteur_nom || '').trim();
         const auteur = auteurNom
             ? '<span class="mission-chaud-auteur"><i class="bi bi-person-fill" aria-hidden="true"></i>'
               + '<span class="mission-chaud-auteur-nom">' + esc(auteurNom) + '</span></span>'
             : '<span class="mission-chaud-auteur"><span class="mission-chaud-auteur-nom">Sans auteur</span></span>';
         const actif = index === 0 ? ' est-active' : '';
-        return '<article class="mission mission--grande mission-chaude mission-chaud-banniere' + actif + ' '
-            + categoryClass(m.categorie_nom)
-            + '" style="--mission-couleur:' + escAttr(couleur) + ';--service-color:' + escAttr(couleur) + ';"'
+        return '<article class="mission mission--grande mission-chaude mission-chaud-banniere' + actif
+            + ' js-mission-ligne ' + categoryClass(m.categorie_nom)
+            + '" style="--mission-couleur:' + escAttr(couleur) + ';--service-color:' + escAttr(couleur)
+            + ';--cat-color:' + escAttr(couleurCategorie) + ';"'
             + ' data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '">'
             + '<div class="mission-chaud-entete mission-haut">'
-            + '<span class="mission-chaud-service"><span class="mission-service-dot" aria-hidden="true"></span>'
-            + esc(nomServiceAffiche) + '</span>'
+            + (serviceIdentiqueCategorie ? ''
+                : '<span class="mission-chaud-service"><span class="mission-service-dot" aria-hidden="true"></span>'
+                  + esc(nomServiceAffiche) + '</span>')
             + pillCategorie(m)
+            + pillEtat(m)
             + pillUrgence(m)
             + epingleHtml(m, true)
             + badgeBanniere(m)
@@ -1185,20 +1251,7 @@
     }
 
     function ligneTable(m) {
-        let etatCls = 'pill-blue';
-        let etatIcon = 'bi-circle';
-        let etatLabel = 'À faire';
-        if (estTerminee(m)) {
-            etatCls = 'pill-neutre';
-            etatIcon = 'bi-check-circle';
-            etatLabel = 'Terminé';
-        } else if (m.statut === 'en_cours') {
-            etatCls = 'pill-coral';
-            etatIcon = 'bi-play-circle';
-            etatLabel = 'En cours';
-        }
-        const etat = '<span class="fs-pill ' + etatCls + '"><i class="bi ' + etatIcon + '" aria-hidden="true"></i> '
-            + etatLabel + '</span>';
+        const etat = pillEtat(m);
         const catCell = pillCategorie(m) || '<span class="missions-vide">—</span>';
         const echeanceCell = badgeEcheance(m, '') || '<span class="missions-vide">—</span>';
         const contenuEtape = etapeContenu(m);
@@ -1207,8 +1260,10 @@
             : '<span class="missions-vide">—</span>';
         const serviceNom = serviceNomDe(m);
         const serviceCouleur = serviceCouleurDe(m);
-        const avecService = estService(m);
-        const serviceAffiche = avecService ? (serviceNom || 'Service externe') : 'Sans service';
+        const avecService = estService(m)
+            && !(estPundus() && m.categorie_nom
+                && normaliserNom(serviceNom || '') === normaliserNom(m.categorie_nom));
+        const serviceAffiche = estService(m) ? (serviceNom || 'Service externe') : 'Sans service';
         const serviceCouleurValide = /^#[0-9a-fA-F]{6}$/.test(serviceCouleur) ? serviceCouleur : '';
         const serviceCell = '<td class="service-cell' + (avecService ? '' : ' service-cell--none') + '"'
             + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
@@ -1216,7 +1271,9 @@
             + (serviceCouleurValide ? ' style="--sc:' + escAttr(serviceCouleurValide) + ';"' : '') + '>'
             + (avecService ? '<span class="service-dot" aria-hidden="true"></span>' : '')
             + '<span class="service-nom">' + esc(serviceAffiche) + '</span></span></td>';
-        return '<tr data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '"'
+        const couleurCategorie = m.categorie_nom ? categoryColor(m.categorie_nom) : 'var(--p-panel)';
+        return '<tr data-id="' + escAttr(m.id) + '" class="js-mission-ligne" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '"'
+            + ' style="--cat-color:' + escAttr(couleurCategorie) + ';"'
             + ' data-service-nom="' + escAttr(serviceAffiche) + '"'
             + ' data-service-couleur="' + escAttr(serviceCouleurValide) + '">'
             + serviceCell
@@ -1261,6 +1318,75 @@
         }
         html += '<span class="fs-pill pill-red"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> En retard ' + c.enRetard + '</span>';
         return html;
+    }
+
+    // Bandeau de compteurs du style Pundus : un grand total puis un badge.
+    function bandeauCompteursHtml(retenues) {
+        const c = compteursResume(retenues);
+        const valeur = showTodo ? c.aFaire : c.enCours;
+        const singulier = valeur === 1;
+        const label = showTodo
+            ? (singulier ? 'mission à faire' : 'missions à faire')
+            : (singulier ? 'mission en cours' : 'missions en cours');
+        return '<div class="missions-bandeau-compteurs js-missions-compteurs">'
+            + '<div class="missions-bandeau-principal">'
+            + '<i class="bi bi-check2-square" aria-hidden="true"></i>'
+            + '<strong class="missions-bandeau-nombre">' + valeur + '</strong>'
+            + '<span class="missions-bandeau-libelle">' + label + '</span></div>'
+            + '<div class="missions-bandeau-badge">'
+            + '<span class="missions-badge-en-cours"><i class="bi bi-play-circle" aria-hidden="true"></i> '
+            + c.enCours + ' en cours</span>'
+            + '<span class="missions-badge-sep" aria-hidden="true"> · </span>'
+            + '<span class="missions-badge-retard' + (c.enRetard > 0 ? ' est-alerte' : '') + '">'
+            + '<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> '
+            + c.enRetard + ' en retard</span></div></div>';
+    }
+
+    // Détail complet d'une mission, affiché tour à tour dans le panneau droit.
+    function detailHtml(m, index, total) {
+        const note = String(m.description || '').trim();
+        const etapeTexte = String(m.derniere_etape_texte || '').trim();
+        const auteurNom = String(m.derniere_etape_auteur_nom || '').trim();
+        const nbEtapes = Number(m.nb_etapes) || 0;
+        const dateEtape = m.derniere_etape_at ? String(m.derniere_etape_at).slice(0, 10) : '';
+        const dateEtapeFr = /^\d{4}-\d{2}-\d{2}$/.test(dateEtape)
+            ? dateEtape.slice(8, 10) + '/' + dateEtape.slice(5, 7) + '/' + dateEtape.slice(0, 4) : '';
+        const serviceAffiche = estService(m) ? nomService(m) : '';
+        const serviceIdentiqueCategorie = serviceAffiche && m.categorie_nom
+            && normaliserNom(serviceAffiche) === normaliserNom(m.categorie_nom);
+        const serviceChip = serviceAffiche && !serviceIdentiqueCategorie
+            ? '<span class="missions-detail-service"><span class="mission-service-dot" aria-hidden="true"></span>'
+              + esc(serviceAffiche) + '</span>' : '';
+        const auteurHtml = auteurNom
+            ? avatarHtml(auteurNom, m.derniere_etape_auteur_image || '')
+              + '<span class="missions-detail-auteur-nom">' + esc(auteurNom) + '</span>'
+            : '<span class="missions-detail-auteur-nom">Sans auteur</span>';
+        const noteHtml = note
+            ? '<div class="missions-detail-bloc missions-detail-note">'
+              + '<div class="missions-detail-label"><i class="bi bi-sticky" aria-hidden="true"></i> Note</div>'
+              + '<p>' + esc(note) + '</p></div>'
+            : '<div class="missions-detail-bloc missions-detail-note missions-detail-note--vide">'
+              + '<div class="missions-detail-label"><i class="bi bi-sticky" aria-hidden="true"></i> Note</div>'
+              + '<p>Aucune note pour cette mission.</p></div>';
+        const etapesHtml = '<div class="missions-detail-bloc missions-detail-etapes">'
+            + '<div class="missions-detail-label"><i class="bi bi-list-check" aria-hidden="true"></i> '
+            + (nbEtapes > 0 ? 'Dernière étape' : 'Étape')
+            + (nbEtapes > 1 ? '<span class="missions-detail-nb">' + nbEtapes + ' étapes</span>' : '')
+            + '</div>'
+            + (etapeTexte
+                ? '<p class="missions-detail-etape-texte">' + esc(etapeTexte) + '</p>'
+                : '<p class="missions-detail-etape-texte missions-vide">Aucune étape enregistrée pour l\'instant.</p>')
+            + '<div class="missions-detail-auteur">' + auteurHtml
+            + (dateEtapeFr ? '<span class="missions-detail-date"><i class="bi bi-calendar3" aria-hidden="true"></i> '
+                + dateEtapeFr + '</span>' : '') + '</div></div>';
+        return '<div class="missions-detail-entete">'
+            + '<span class="missions-detail-eyebrow"><i class="bi bi-easel2" aria-hidden="true"></i> Mission mise en avant</span>'
+            + '<span class="missions-detail-compteur">' + (index + 1) + ' / ' + total + '</span></div>'
+            + '<div class="missions-detail-titre">' + esc(m.titre) + epingleHtml(m, true) + '</div>'
+            + '<div class="missions-detail-meta">' + serviceChip + pillCategorie(m) + pillEtat(m)
+            + pillUrgence(m) + badgeEcheance(m, '') + '</div>'
+            + noteHtml + etapesHtml
+            + '<div class="missions-detail-progression" aria-hidden="true"><span class="missions-detail-barre"></span></div>';
     }
 
     // Héros figé : une grande valeur mise en avant, un libellé court et l'état.
@@ -1336,6 +1462,254 @@
             + '<th scope="col">Dernière étape</th><th scope="col" class="retard">Retard</th>'
             + '</tr></thead><tbody>' + resteAffiche.map(ligneTable).join('') + '</tbody></table></div>'
             + '</section>';
+    }
+
+    // ── Grand panneau mural Pundus (maquette validée du 30/12/2026) ──
+    // Mission chaude : urgente ou en retard, jamais terminée.
+    function estChaudeMural(m) {
+        if (!m || estTerminee(m)) return false;
+        return Number(m.priorite) === 2 || retardJours(m) > 0;
+    }
+
+    function cmpChaudMural(a, b) {
+        const ra = retardJours(a);
+        const rb = retardJours(b);
+        if (ra !== rb) return rb - ra;
+        const pa = Number(a.priorite) || 0;
+        const pb = Number(b.priorite) || 0;
+        if (pa !== pb) return pb - pa;
+        const ja = joursEcheance(a);
+        const jb = joursEcheance(b);
+        if (ja !== null && jb === null) return -1;
+        if (jb !== null && ja === null) return 1;
+        if (ja !== null && jb !== null && ja !== jb) return ja - jb;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
+    }
+
+    function separerChaudMural(retenues) {
+        const chaud = retenues.filter(estChaudeMural).sort(cmpChaudMural);
+        const pris = {};
+        chaud.forEach(function (m) { pris[m.id] = true; });
+        const reste = retenues
+            .filter(function (m) { return !pris[m.id]; })
+            .sort(cmpReste);
+        return { chaud: chaud, reste: reste };
+    }
+
+    // Classement par échéance en trois groupes seulement : Aujourd'hui (en
+    // retard ou aujourd'hui), Cette semaine (dans 7 jours), Plus tard (au-delà,
+    // et sans échéance en fin de groupe). Dans chaque groupe : le plus en
+    // retard puis la plus proche d'abord ; une mission urgente ne passe jamais
+    // dans « Plus tard » si elle a une échéance proche.
+    function classerParEcheance(liste, reference) {
+        const seaux = { aujourdhui: [], semaine: [], plus_tard: [] };
+        (liste || []).forEach(function (m) {
+            const j = joursEcheance(m, reference);
+            if (j === null || j > 7) seaux.plus_tard.push(m);
+            else if (j <= 0) seaux.aujourdhui.push(m);
+            else seaux.semaine.push(m);
+        });
+        function trier(arr) {
+            return arr.slice().sort(function (a, b) {
+                const ja = joursEcheance(a, reference);
+                const jb = joursEcheance(b, reference);
+                if (ja === null && jb !== null) return 1;
+                if (jb === null && ja !== null) return -1;
+                if (ja !== null && jb !== null && ja !== jb) return ja - jb;
+                const pa = Number(a.priorite) || 0;
+                const pb = Number(b.priorite) || 0;
+                if (pa !== pb) return pb - pa;
+                const ia = Object.prototype.hasOwnProperty.call(ordreListe, a.id)
+                    ? ordreListe[a.id] : Number.MAX_SAFE_INTEGER;
+                const ib = Object.prototype.hasOwnProperty.call(ordreListe, b.id)
+                    ? ordreListe[b.id] : Number.MAX_SAFE_INTEGER;
+                if (ia !== ib) return ia - ib;
+                return (Number(a.id) || 0) - (Number(b.id) || 0);
+            });
+        }
+        return [
+            { cle: 'aujourdhui', titre: "Aujourd'hui", icone: 'bi-sun', missions: trier(seaux.aujourdhui) },
+            { cle: 'semaine', titre: 'Cette semaine', icone: 'bi-calendar-week', missions: trier(seaux.semaine) },
+            { cle: 'plus_tard', titre: 'Plus tard', icone: 'bi-calendar-event', missions: trier(seaux.plus_tard) },
+        ].filter(function (g) { return g.missions.length > 0; });
+    }
+
+    // Cycle du défilement vertical automatique : 30 px/s, pause de 2 s en haut
+    // et en bas, boucle ; désactivé si le déplacement possible tient dans 8 px.
+    function calculerCycleDefilement(travel, vitesse, pause) {
+        const v = Number(vitesse) || 30;
+        const p = pause === undefined ? 2000 : Number(pause);
+        if (!(travel > 8)) return { actif: false, descenteMs: 0, cycleMs: 0 };
+        const descenteMs = travel / v * 1000;
+        return { actif: true, descenteMs: descenteMs, cycleMs: p * 2 + descenteMs };
+    }
+
+    function ligneMural(m) {
+        const couleurCategorie = m.categorie_nom ? categoryColor(m.categorie_nom) : 'var(--p-tile)';
+        return '<article class="mission-murale js-mission-ligne ' + categoryClass(m.categorie_nom)
+            + '" data-id="' + escAttr(m.id) + '" data-epingle="' + (Number(m.epingle) === 1 ? '1' : '0') + '"'
+            + ' style="--cat-color:' + escAttr(couleurCategorie) + ';">'
+            + '<div class="mission-murale-titre"><span class="mission-murale-texte">' + esc(m.titre) + '</span>'
+            + epingleHtml(m, false) + '</div>'
+            + '<div class="mission-murale-meta">' + pillCategorie(m) + pillEtat(m) + pillUrgence(m)
+            + badgeEcheance(m, 'mission-murale-echeance') + '</div>'
+            + '</article>';
+    }
+
+    function sectionMurale(cle, titre, icone, missions) {
+        return '<section class="missions-murale-section" data-groupe="' + escAttr(cle) + '" aria-label="' + escAttr(titre) + '">'
+            + '<div class="missions-murale-entete"><i class="bi ' + icone + '" aria-hidden="true"></i> '
+            + esc(titre) + ' <span class="missions-compte">' + missions.length + '</span></div>'
+            + '<div class="missions-murale-liste">' + missions.map(ligneMural).join('') + '</div></section>';
+    }
+
+    function sectionsMurales(retenues) {
+        if (groupementEcheance) {
+            return classerParEcheance(retenues).map(function (g) {
+                return sectionMurale(g.cle, g.titre, g.icone, g.missions);
+            }).join('');
+        }
+        const sep = separerChaudMural(retenues);
+        let html = '';
+        if (sep.chaud.length) html += sectionMurale('chaudes', 'Missions chaudes', 'bi-exclamation-triangle-fill', sep.chaud);
+        if (sep.reste.length) html += sectionMurale('reste', 'Le reste des missions', 'bi-list-ul', sep.reste);
+        return html;
+    }
+
+    function htmlMural(retenues) {
+        return '<div class="missions-contenu"><div class="missions-liste js-missions-liste">'
+            + bandeauCompteursHtml(retenues)
+            + '<div class="missions-murale-zone">'
+            + '<div class="missions-murale-scroll js-missions-scroll"><div class="missions-murale-piste js-missions-piste">'
+            + sectionsMurales(retenues)
+            + '</div></div>'
+            + '<div class="missions-murale-resume js-missions-resume-plus" role="note" hidden></div>'
+            + '</div></div>'
+            + '<aside class="missions-detail js-missions-detail" aria-live="off" aria-label="Détail de la mission mise en avant"></aside></div>';
+    }
+
+    // Nombre de lignes coupées (défilement désactivé ou animations réduites) et
+    // répartition par groupe : la ligne de résumé « +N autres missions » est
+    // remise dans ce mode, comme dans la maquette.
+    function majResumeMural(retenues) {
+        if (!root.classList || !root.classList.contains('missions-murale')) return;
+        const resume = typeof corps.querySelector === 'function'
+            ? corps.querySelector('.js-missions-resume-plus') : null;
+        if (!resume) return;
+        const reduit = animationsReduites();
+        const statique = !defilementListe || reduit;
+        root.classList.toggle('sans-defilement', statique);
+        root.classList.toggle('avec-defilement', !statique);
+        if (!statique) {
+            resume.hidden = true;
+            resume.innerHTML = '';
+            return;
+        }
+        const coupees = Array.prototype.slice.call(
+            corps.querySelectorAll('.js-mission-ligne.est-coupee')
+        );
+        const parId = {};
+        coupees.forEach(function (ligne) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : null;
+            if (id !== null && id !== undefined) parId[String(id)] = true;
+        });
+        const liste = Array.isArray(retenues) ? retenues : dernieresRetenues;
+        const cachees = liste.filter(function (m) { return parId[String(m.id)]; });
+        if (!cachees.length) {
+            resume.hidden = true;
+            resume.innerHTML = '';
+            return;
+        }
+        const groupes = classerParEcheance(cachees);
+        const semaine = (groupes.find(function (g) { return g.cle === 'semaine'; }) || { missions: [] }).missions.length;
+        const plusTard = (groupes.find(function (g) { return g.cle === 'plus_tard'; }) || { missions: [] }).missions.length;
+        let chips = '';
+        if (semaine) {
+            chips += '<span class="missions-resume-chip"><i class="bi bi-calendar-week" aria-hidden="true"></i> '
+                + semaine + ' cette semaine</span>';
+        }
+        if (plusTard) {
+            chips += '<span class="missions-resume-chip missions-resume-chip--plus-tard"><i class="bi bi-calendar-event" aria-hidden="true"></i> '
+                + plusTard + ' plus tard</span>';
+        }
+        resume.innerHTML = '<span class="missions-resume-plus">+' + cachees.length + '</span>'
+            + '<span class="missions-resume-libelle">autres missions</span>'
+            + (chips ? '<span class="missions-resume-chips">' + chips + '</span>' : '');
+        resume.hidden = false;
+    }
+
+    function animationsReduites() {
+        if (typeof document !== 'undefined' && document.body && document.body.classList
+            && document.body.classList.contains('anim-reduit')) return true;
+        try {
+            if (typeof window.matchMedia === 'function'
+                && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+        } catch (e) { /* option absente */ }
+        return false;
+    }
+
+    const DEFILEMENT_VITESSE = 30;   // px par seconde
+    const DEFILEMENT_PAUSE_MS = 2000;
+    let rafDefilement = null;
+    let pisteDefilement = null;
+
+    function arreterDefilementMural() {
+        if (rafDefilement !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(rafDefilement);
+        }
+        rafDefilement = null;
+        pisteDefilement = null;
+    }
+
+    function demarrerDefilementMural() {
+        const vp = typeof corps.querySelector === 'function' ? corps.querySelector('.js-missions-scroll') : null;
+        const piste = typeof corps.querySelector === 'function' ? corps.querySelector('.js-missions-piste') : null;
+        // Déjà en cours sur cette même piste (redimensionnement) : ne pas
+        // remettre le défilement à zéro.
+        if (rafDefilement !== null && piste && piste === pisteDefilement) return;
+        arreterDefilementMural();
+        if (!root.classList || !root.classList.contains('missions-murale')) return;
+        if (!vp || !piste || !piste.style) return;
+        piste.style.transform = 'translate3d(0,0,0)';
+        if (!defilementListe || animationsReduites()) {
+            majResumeMural();
+            return;
+        }
+        function mesurer() {
+            return Math.max(0, (piste.scrollHeight || 0) - (vp.clientHeight || 0));
+        }
+        let travel = mesurer();
+        let cycle = calculerCycleDefilement(travel, DEFILEMENT_VITESSE, DEFILEMENT_PAUSE_MS);
+        if (!cycle.actif || typeof requestAnimationFrame !== 'function') {
+            piste.style.transform = 'translate3d(0,0,0)';
+            majResumeMural();
+            return;
+        }
+        let debut = null;
+        function frame(now) {
+            if (!root.isConnected) {
+                rafDefilement = null;
+                return;
+            }
+            if (debut === null) debut = now;
+            travel = mesurer();
+            cycle = calculerCycleDefilement(travel, DEFILEMENT_VITESSE, DEFILEMENT_PAUSE_MS);
+            if (!cycle.actif) {
+                piste.style.transform = 'translate3d(0,0,0)';
+                rafDefilement = null;
+                return;
+            }
+            const t = ((now - debut) % cycle.cycleMs + cycle.cycleMs) % cycle.cycleMs;
+            let y;
+            if (t < DEFILEMENT_PAUSE_MS) y = 0;
+            else if (t < DEFILEMENT_PAUSE_MS + cycle.descenteMs) {
+                y = (t - DEFILEMENT_PAUSE_MS) / cycle.descenteMs * travel;
+            } else y = travel;
+            piste.style.transform = 'translate3d(0,' + (-y).toFixed(2) + 'px,0)';
+            rafDefilement = requestAnimationFrame(frame);
+        }
+        pisteDefilement = piste;
+        rafDefilement = requestAnimationFrame(frame);
     }
 
     function nomService(m) {
@@ -1474,24 +1848,230 @@
         }, 9000);
     }
 
+    function retirerMiseEnAvant() {
+        if (typeof corps.querySelectorAll !== 'function') return;
+        Array.prototype.forEach.call(corps.querySelectorAll('.js-mission-ligne'), function (ligne) {
+            if (ligne.classList) ligne.classList.remove('est-mise-en-avant');
+            if (typeof ligne.removeAttribute === 'function') ligne.removeAttribute('aria-current');
+        });
+    }
+
+    // Ordre de la rotation : missions chaudes d'abord, puis les autres en
+    // retard avant les autres. Seules les lignes visibles (non coupées) sont
+    // retenues pour que le détail corresponde toujours à une ligne de la liste.
+    function missionsDetailOrdre() {
+        if (typeof corps.querySelectorAll !== 'function') return [];
+        let lignes = Array.prototype.slice.call(
+            corps.querySelectorAll('.js-mission-ligne:not(.est-coupee)')
+        );
+        // Si aucune ligne ne tient dans la liste, le détail continue de
+        // présenter les missions (les lignes masquées ne sont pas surlignées).
+        if (!lignes.length) {
+            lignes = Array.prototype.slice.call(corps.querySelectorAll('.js-mission-ligne'));
+        }
+        const lignesChaudes = Array.prototype.slice.call(
+            corps.querySelectorAll('.missions-section--chaudes .js-mission-ligne')
+        );
+        const lignesChaudesMurales = Array.prototype.slice.call(
+            corps.querySelectorAll('.missions-murale-section[data-groupe="chaudes"] .js-mission-ligne')
+        );
+        const idsChauds = {};
+        lignesChaudes.concat(lignesChaudesMurales).forEach(function (ligne) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            if (id !== null && id !== undefined) idsChauds[String(id)] = true;
+        });
+        const vus = {};
+        const chaudes = [];
+        const autres = [];
+        lignes.forEach(function (ligne, ordre) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            if (id === null || id === undefined || vus[String(id)]) return;
+            const mission = missionsParId[String(id)];
+            if (!mission) return;
+            vus[String(id)] = true;
+            if (idsChauds[String(id)]) chaudes.push(mission);
+            else autres.push({ mission: mission, ordre: ordre });
+        });
+        autres.sort(function (a, b) {
+            const ra = retardJours(a.mission);
+            const rb = retardJours(b.mission);
+            if (ra !== rb) return rb - ra;
+            const pa = Number(a.mission.priorite) || 0;
+            const pb = Number(b.mission.priorite) || 0;
+            if (pa !== pb) return pb - pa;
+            return a.ordre - b.ordre;
+        });
+        return chaudes.concat(autres.map(function (entree) { return entree.mission; }));
+    }
+
+    // Réduit uniquement la typographie du détail (jamais celle de la liste)
+    // quand une note très longue dépasse la hauteur du panneau.
+    function ajusterDetail(detail) {
+        if (!detail || !detail.style || !detail.classList) return;
+        detail.style.removeProperty('--detail-fit');
+        if (typeof detail.scrollHeight !== 'number' || typeof detail.clientHeight !== 'number') return;
+        if (!detail.clientHeight || detail.scrollHeight <= detail.clientHeight + 1) return;
+        let fit = 1;
+        while (detail.scrollHeight > detail.clientHeight + 1 && fit > 0.56) {
+            fit = Math.round((fit - 0.08) * 100) / 100;
+            detail.style.setProperty('--detail-fit', String(fit));
+        }
+    }
+
+    function afficherDetail(mission, index, total) {
+        if (typeof corps.querySelector !== 'function') return;
+        const detail = corps.querySelector('.js-missions-detail');
+        if (!detail) return;
+        detailMissionId = mission && mission.id !== undefined && mission.id !== null
+            ? String(mission.id) : null;
+        detail.innerHTML = detailHtml(mission, index, total);
+        ajusterDetail(detail);
+        Array.prototype.forEach.call(corps.querySelectorAll('.js-mission-ligne'), function (ligne) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            const actif = detailMissionId !== null && String(id) === detailMissionId;
+            if (ligne.classList) ligne.classList.toggle('est-mise-en-avant', actif);
+            if (actif) {
+                if (typeof ligne.setAttribute === 'function') ligne.setAttribute('aria-current', 'true');
+            } else if (typeof ligne.removeAttribute === 'function') {
+                ligne.removeAttribute('aria-current');
+            }
+        });
+    }
+
+    function configurerDetail() {
+        if (minuteurDetail !== null) {
+            clearInterval(minuteurDetail);
+            minuteurDetail = null;
+        }
+        const detail = typeof corps.querySelector === 'function'
+            ? corps.querySelector('.js-missions-detail') : null;
+        if (!detail || !root.classList || !root.classList.contains('missions-deux-panneaux')) {
+            retirerMiseEnAvant();
+            return;
+        }
+        const ordre = missionsDetailOrdre();
+        if (!ordre.length) {
+            detail.innerHTML = '<div class="missions-detail-vide"><i class="bi bi-inbox" aria-hidden="true"></i>'
+                + '<span>Aucune mission à afficher</span></div>';
+            retirerMiseEnAvant();
+            return;
+        }
+        let index = ordre.findIndex(function (m) { return String(m.id) === String(detailMissionId); });
+        if (index < 0) index = 0;
+        afficherDetail(ordre[index], index, ordre.length);
+        if (!rotationDetail) return;
+        minuteurDetail = setInterval(function () {
+            if (!root.isConnected) {
+                clearInterval(minuteurDetail);
+                minuteurDetail = null;
+                return;
+            }
+            if (typeof document !== 'undefined' && document.hidden) return;
+            if (!root.classList || !root.classList.contains('missions-deux-panneaux')) return;
+            const courant = missionsDetailOrdre();
+            if (!courant.length) return;
+            let rang = courant.findIndex(function (m) { return String(m.id) === String(detailMissionId); });
+            if (rang < 0) rang = -1;
+            const suivant = (rang + 1) % courant.length;
+            afficherDetail(courant[suivant], suivant, courant.length);
+        }, DUREE_DETAIL_MS);
+    }
+
+    function ajusterListe() {
+        if (!root.classList || typeof corps.querySelector !== 'function') return;
+        const deuxPanneaux = root.classList.contains('missions-deux-panneaux');
+        const repli = root.classList.contains('missions-repli');
+        if (!deuxPanneaux && !repli) return;
+        const mural = deuxPanneaux && root.classList.contains('missions-murale');
+        const liste = corps.querySelector('.js-missions-liste');
+        if (!liste || typeof liste.getBoundingClientRect !== 'function'
+            || typeof corps.querySelectorAll !== 'function') return;
+        const lignes = Array.prototype.slice.call(corps.querySelectorAll('.js-mission-ligne'));
+        const sections = Array.prototype.slice.call(
+            corps.querySelectorAll('.missions-section, .missions-groupe, .missions-murale-section')
+        );
+        lignes.forEach(function (ligne) {
+            if (ligne.classList) ligne.classList.remove('est-coupee');
+        });
+        sections.forEach(function (section) {
+            if (section.classList) section.classList.remove('est-coupee');
+        });
+        // Grand panneau mural : quand le défilement automatique tourne, toutes
+        // les lignes défilent dans la zone à fondu (aucune n'est coupée) ; la
+        // rotation du détail porte sur toute la liste.
+        if (mural) {
+            demarrerDefilementMural();
+            if (root.classList.contains('avec-defilement')) {
+                majResumeMural();
+                configurerDetail();
+                return;
+            }
+        }
+        const rect = liste.getBoundingClientRect();
+        const limite = rect.bottom - 2;
+        let coupe = false;
+        lignes.forEach(function (ligne) {
+            if (coupe) {
+                if (ligne.classList) ligne.classList.add('est-coupee');
+                return;
+            }
+            const r = typeof ligne.getBoundingClientRect === 'function'
+                ? ligne.getBoundingClientRect() : null;
+            if (!r || r.height <= 0) return;
+            if (r.bottom > limite) {
+                if (ligne.classList) ligne.classList.add('est-coupee');
+                coupe = true;
+            }
+        });
+        sections.forEach(function (section) {
+            const toutes = typeof section.querySelectorAll === 'function'
+                ? section.querySelectorAll('.js-mission-ligne') : [];
+            if (!toutes || !toutes.length) return;
+            const visibles = typeof section.querySelectorAll === 'function'
+                ? section.querySelectorAll('.js-mission-ligne:not(.est-coupee)') : [];
+            if (!visibles || !visibles.length) {
+                if (section.classList) section.classList.add('est-coupee');
+            }
+        });
+        if (mural) majResumeMural();
+        configurerDetail();
+    }
+
+    function planifierAjustement() {
+        const lancer = function () { ajusterListe(); };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(function () {
+                requestAnimationFrame(lancer);
+            });
+        } else {
+            lancer();
+        }
+    }
+
     function appliquerContenu(html) {
         if (html === dernierHtml) {
             if (autoScroll) autoScroll.rafraichir();
+            configurerDetail();
+            planifierAjustement();
             return;
         }
         dernierHtml = html;
+        arreterDefilementMural();
         corps.innerHTML = html;
         if (autoScroll) {
             autoScroll.detruire();
             autoScroll = null;
         }
-        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
+        // En Pundus, la coupe des lignes et la rotation remplacent le défilement.
+        if (!estPundus() && window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
             autoScroll = window.FabBoardAutoScroll.attacher(corps, {
                 elements: '.missions-section-entete, .mission-chaud-banniere, .missions-chaud-vide, .missions-groupe-entete, .missions-table tbody tr, .missions-empty',
                 intervalleMs: 9000,
             });
         }
         configurerBanniere();
+        configurerDetail();
+        planifierAjustement();
     }
 
     function groupesServices(missions) {
@@ -1547,7 +2127,23 @@
             return;
         }
 
-        let html = heroHtml(retenues);
+        missionsParId = {};
+        retenues.forEach(function (m) {
+            if (m && m.id !== undefined && m.id !== null) missionsParId[String(m.id)] = m;
+        });
+        dernieresRetenues = retenues;
+        // Grand panneau Pundus : rendu mural validé (lignes compactes,
+        // sections par échéance ou chaudes + reste, défilement, détail).
+        if (estMural()) {
+            appliquerContenu(htmlMural(retenues));
+            majDisposition();
+            planifierAjustement();
+            return;
+        }
+
+        let html = heroHtml(retenues)
+            + '<div class="missions-contenu"><div class="missions-liste js-missions-liste">'
+            + bandeauCompteursHtml(retenues);
         if (modeDependances === 'externes') {
             // Un groupe par service ; chaque groupe garde la logique complète
             // du widget (missions chaudes puis tableau) et le quota global de
@@ -1571,9 +2167,11 @@
             const sep = separerChaud(retenues);
             html += htmlChaudes(sep.chaud) + htmlReste(sep.resteTrie.slice(0, maxItems));
         }
+        html += '</div><aside class="missions-detail js-missions-detail" aria-live="off" aria-label="Détail de la mission mise en avant"></aside></div>';
 
         appliquerContenu(html);
-        appliquerLargeur();
+        majDisposition();
+        planifierAjustement();
     }
 
     function afficherErreur(titre, detail) {
@@ -1621,9 +2219,11 @@
     function onDashboardRefresh() {
         if (!root.isConnected) {
             document.removeEventListener('fabboard:refresh', onDashboardRefresh);
+            arreterDefilementMural();
             if (autoScroll) autoScroll.detruire();
             if (autoScrollFiltres) autoScrollFiltres.detruire();
             if (minuteurBanniere !== null) clearInterval(minuteurBanniere);
+            if (minuteurDetail !== null) clearInterval(minuteurDetail);
             return;
         }
         refresh();
@@ -1640,7 +2240,20 @@
         });
     }
 
+    // Fonctions pures exposées aux tests Node (classement par échéance,
+    // missions chaudes, cycle de défilement) : la géométrie réelle est
+    // vérifiée dans le navigateur.
+    window.FabBoardMissionsPundus = {
+        classerParEcheance: classerParEcheance,
+        separerChaudMural: separerChaudMural,
+        estChaude: estChaudeMural,
+        calculerCycleDefilement: calculerCycleDefilement,
+    };
+
     document.addEventListener('fabboard:refresh', onDashboardRefresh);
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+        document.fonts.ready.then(function () { planifierAjustement(); });
+    }
     refresh();
 })();
 </script>

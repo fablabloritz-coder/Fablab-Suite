@@ -146,7 +146,7 @@ class PermissionLectureTest(unittest.TestCase):
             "Fabtrack", "data", self.host, "fabtrack", "/app/data"
         )
 
-    def _faux_docker(self, code=0, fake_source=None, fake_find=False):
+    def _faux_docker(self, code=0, fake_source=None, fake_find=False, exige_root=False):
         """`docker exec` simule : le conteneur lit un deuxieme dossier lisible."""
         script = self.faux_bin / "docker"
         script.write_text(
@@ -155,6 +155,11 @@ class PermissionLectureTest(unittest.TestCase):
             "args = sys.argv[1:]\n"
             "with open(os.environ['FAKE_DOCKER_LOG'], 'a', encoding='utf-8') as journal:\n"
             "    journal.write(' '.join(args) + '\\n')\n"
+            "if os.environ.get('FAKE_DOCKER_EXIGE_ROOT') == '1':\n"
+            "    utilisateur = args[args.index('--user') + 1] if '--user' in args else ''\n"
+            "    if utilisateur != '0:0':\n"
+            "        print('Permission denied (simule, identite non root)', file=sys.stderr)\n"
+            "        raise SystemExit(13)\n"
             "source = os.environ['FAKE_SOURCE']\n"
             "if 'du' in args:\n"
             "    total = sum(p.stat().st_size for p in __import__('pathlib').Path(source).rglob('*') if p.is_file())\n"
@@ -191,6 +196,7 @@ class PermissionLectureTest(unittest.TestCase):
                 "FAKE_SOURCE": str(fake_source or self.conteneur),
                 "FAKE_DOCKER_LOG": str(self.journal),
                 "FAKE_FIND": "1" if fake_find else "0",
+                "FAKE_DOCKER_EXIGE_ROOT": "1" if exige_root else "0",
             },
         )
 
@@ -210,7 +216,8 @@ class PermissionLectureTest(unittest.TestCase):
         self.assertIn("Fabtrack/data/fabtrack.db", noms)
         appels = self.journal.read_text(encoding="utf-8")
         self.assertIn(
-            "exec --user app -i fabtrack python3 - Fabtrack data /app/data", appels
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            appels,
         )
 
     @unittest.skipIf(os.geteuid() == 0, "root lit les fichiers 0000")
@@ -495,8 +502,353 @@ class PermissionLectureTest(unittest.TestCase):
         detail = " ".join(resultat.errors)
         self.assertIn("fabtrack.db", detail)
         self.assertIn("conteneur fabtrack", detail)
-        self.assertIn("inscriptible par l'utilisateur app", detail)
+        self.assertIn("accessible en ecriture dans le conteneur", detail)
         self.assertIn("aucune copie brute", detail)
+
+    def test_identite_lecture_conteneur_est_root(self):
+        self.assertEqual(suite_backup._UTILISATEUR_LECTURE_CONTENEUR, "0:0")
+
+    def test_archive_conteneur_utilise_uid_root(self):
+        (self.host / "admin_auth.json").write_text(
+            '{"hash": "scrypt"}\n', encoding="utf-8"
+        )
+        archive = self.root / "archive.tgz"
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        with self._faux_docker(fake_source=self.host):
+            ignores = suite_backup._archiver_conteneur(source, archive)
+
+        self.assertEqual(ignores, 0)
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            appels,
+        )
+        with tarfile.open(archive, "r:gz") as tar:
+            self.assertIn("Fabtrack/data/admin_auth.json", tar.getnames())
+
+    def test_archive_conteneur_dossier_uid_1000_fichier_0600_uid_100(self):
+        fichier = self.host / "admin_auth.json"
+        fichier.write_text('{"hash": "scrypt"}\n', encoding="utf-8")
+        fichier.chmod(0o600)
+        archive = self.root / "archive.tgz"
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        vrai_stat = Path.stat
+
+        def stat_par_chemin(chemin, *args, **kwargs):
+            info = vrai_stat(chemin, *args, **kwargs)
+            if chemin == self.host:
+                valeurs = list(info)
+                valeurs[4], valeurs[5] = 1000, 1000
+                return os.stat_result(valeurs)
+            if chemin == fichier:
+                valeurs = list(info)
+                valeurs[4], valeurs[5] = 100, 101
+                return os.stat_result(valeurs)
+            return info
+
+        with mock.patch.object(Path, "stat", stat_par_chemin), self._faux_docker(
+            fake_source=self.host, exige_root=True
+        ):
+            ignores = suite_backup._archiver_conteneur(source, archive)
+
+        self.assertEqual(ignores, 0)
+        with tarfile.open(archive, "r:gz") as tar:
+            self.assertIn("Fabtrack/data/admin_auth.json", tar.getnames())
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            self.journal.read_text(encoding="utf-8"),
+        )
+
+    def test_archive_conteneur_plusieurs_proprietaires_meme_source(self):
+        (self.host / "admin_auth.json").write_text(
+            '{"hash": "scrypt"}\n', encoding="utf-8"
+        )
+        creer_base(self.host / "fabtrack.db", ("alpha",))
+        archive = self.root / "archive.tgz"
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        vrai_stat = Path.stat
+        proprietaires = {
+            self.host: (1000, 1000),
+            self.host / "admin_auth.json": (100, 101),
+            self.host / "fabtrack.db": (102, 103),
+        }
+
+        def stat_par_chemin(chemin, *args, **kwargs):
+            info = vrai_stat(chemin, *args, **kwargs)
+            if chemin in proprietaires:
+                valeurs = list(info)
+                valeurs[4], valeurs[5] = proprietaires[chemin]
+                return os.stat_result(valeurs)
+            return info
+
+        with mock.patch.object(Path, "stat", stat_par_chemin), self._faux_docker(
+            fake_source=self.host, exige_root=True
+        ):
+            ignores = suite_backup._archiver_conteneur(source, archive)
+
+        self.assertEqual(ignores, 0)
+        with tarfile.open(archive, "r:gz") as tar:
+            noms = tar.getnames()
+        self.assertIn("Fabtrack/data/admin_auth.json", noms)
+        self.assertIn("Fabtrack/data/fabtrack.db", noms)
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            self.journal.read_text(encoding="utf-8"),
+        )
+
+    def test_source_illisible_pour_tout_non_root_passe_par_le_conteneur(self):
+        source = self._source_illisible()
+        with mock.patch.object(
+            suite_backup,
+            "_archiver_local",
+            side_effect=PermissionError(13, "Permission denied", str(self.host)),
+        ), self._faux_docker(fake_source=self.conteneur, exige_root=True):
+            resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+        self.assertTrue((resultat.directory / "snapshot.ok").is_file())
+        with tarfile.open(resultat.directory / "Fabtrack-data.tgz", "r:gz") as tar:
+            noms = {membre.name for membre in tar}
+        self.assertIn("Fabtrack/data/admin_auth.json", noms)
+        self.assertIn("Fabtrack/data/fabtrack.db", noms)
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            self.journal.read_text(encoding="utf-8"),
+        )
+
+    def _base_wal_sans_shm(self, destination):
+        """Base WAL valide avec un `-wal` et sans `-shm`, comme apres un arret brutal."""
+        temporaire = self.root / "base-wal-source.db"
+        conn = sqlite3.connect(temporaire)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute(
+                "CREATE TABLE Personnes (id INTEGER PRIMARY KEY, nom TEXT NOT NULL)"
+            )
+            conn.execute("INSERT INTO Personnes (nom) VALUES ('wal')")
+            conn.commit()
+            shutil.copyfile(temporaire, destination)
+            shutil.copyfile(str(temporaire) + "-wal", str(destination) + "-wal")
+        finally:
+            conn.close()
+        for suffixe in ("", "-wal", "-shm"):
+            Path(str(temporaire) + suffixe).unlink(missing_ok=True)
+
+    def test_archive_conteneur_ne_laisse_pas_de_shm_cree(self):
+        conteneur_db = self.conteneur / "fabtrack.db"
+        self._base_wal_sans_shm(conteneur_db)
+        shm = Path(str(conteneur_db) + "-shm")
+        self.assertFalse(shm.exists())
+        archive = self.root / "archive-wal.tgz"
+        source = suite_backup.Source(
+            "Fabtrack",
+            "data",
+            self.host / "absent",
+            "fabtrack",
+            "/app/data",
+        )
+
+        with self._faux_docker(fake_source=self.conteneur, exige_root=True):
+            suite_backup._archiver_conteneur(source, archive)
+
+        self.assertFalse(shm.exists())
+        with tarfile.open(archive, "r:gz") as tar:
+            self.assertIn("Fabtrack/data/fabtrack.db", tar.getnames())
+
+    def test_snapshot_sqlite_conteneur_ne_laisse_pas_de_shm_cree(self):
+        conteneur_db = self.conteneur / "fabtrack.db"
+        self._base_wal_sans_shm(conteneur_db)
+        shm = Path(str(conteneur_db) + "-shm")
+        self.assertFalse(shm.exists())
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        destination = self.root / "snapshot-sqlite.db"
+
+        with self._faux_docker(fake_source=conteneur_db, exige_root=True):
+            code, erreurs = suite_backup._docker_exec_vers_fichier(
+                source,
+                ["python3", "-", "/app/data/fabtrack.db"],
+                suite_backup._SCRIPT_SNAPSHOT_SQLITE.encode("utf-8"),
+                destination,
+            )
+
+        self.assertEqual(code, 0, erreurs)
+        self.assertFalse(shm.exists())
+        conn = sqlite3.connect(destination)
+        try:
+            valeurs = [
+                ligne[0]
+                for ligne in conn.execute("SELECT nom FROM Personnes")
+            ]
+        finally:
+            conn.close()
+        self.assertEqual(valeurs, ["wal"])
+
+    def test_archive_conteneur_identite_root_pour_les_cinq_apps(self):
+        (self.conteneur / "admin_auth.json").write_text(
+            '{"hash": "scrypt"}\n', encoding="utf-8"
+        )
+        cas = (
+            ("FabHome", "data", "fabhome", "/app/data"),
+            ("FabHome", "icons", "fabhome", "/app/static/icons"),
+            ("Fabtrack", "data", "fabtrack", "/app/data"),
+            ("Fabtrack", "uploads", "fabtrack", "/app/static/uploads"),
+            ("PretGo", "data", "pretgo", "/app/data"),
+            ("PretGo", "uploads", "pretgo", "/app/static/uploads/materiel"),
+            ("FabBoard", "data", "fabboard", "/app/data"),
+            ("FabBoard", "uploads", "fabboard", "/app/static/uploads"),
+            ("FabInventory", "data", "fabinventory", "/data"),
+            ("FabSuite", "comptoir", "fabtrack", "/app/comptoir"),
+        )
+        for app, role, conteneur, chemin in cas:
+            with self.subTest(app=app, role=role):
+                archive = self.root / f"{app}-{role}.tgz"
+                source = suite_backup.Source(
+                    app, role, self.host, conteneur, chemin
+                )
+                with self._faux_docker(
+                    fake_source=self.conteneur, exige_root=True
+                ):
+                    ignores = suite_backup._archiver_conteneur(source, archive)
+                self.assertEqual(ignores, 0)
+                with tarfile.open(archive, "r:gz") as tar:
+                    self.assertIn(f"{app}/{role}/admin_auth.json", tar.getnames())
+                self.assertIn(
+                    f"exec --user 0:0 -i {conteneur} python3 - "
+                    f"{app} {role} {chemin}",
+                    self.journal.read_text(encoding="utf-8"),
+                )
+
+    def test_archive_conteneur_source_absente_uid_root(self):
+        archive = self.root / "archive.tgz"
+        source = suite_backup.Source(
+            "Fabtrack",
+            "data",
+            self.host / "absent",
+            "fabtrack",
+            "/app/data",
+        )
+        with self._faux_docker():
+            suite_backup._archiver_conteneur(source, archive)
+
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - Fabtrack data /app/data",
+            appels,
+        )
+
+    def test_docker_exec_source_absente_uid_root(self):
+        source = suite_backup.Source(
+            "Fabtrack",
+            "data",
+            self.host / "absent",
+            "fabtrack",
+            "/app/data",
+        )
+        with self._faux_docker():
+            self.assertTrue(suite_backup._source_existe(source))
+
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn("exec --user 0:0 fabtrack test -e /app/data", appels)
+
+    def test_docker_exec_source_existante_uid_root(self):
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        with self._faux_docker(exige_root=True):
+            taille = suite_backup._taille_conteneur(source)
+
+        self.assertIsInstance(taille, int)
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user 0:0 fabtrack du -sb /app/data",
+            appels,
+        )
+
+    def test_archive_conteneur_echec_est_signale(self):
+        archive = self.root / "archive.tgz"
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        with self._faux_docker(code=1):
+            with self.assertRaises(OSError) as contexte:
+                suite_backup._archiver_conteneur(source, archive)
+
+        self.assertIn("lecture via le conteneur fabtrack impossible", str(contexte.exception))
+        self.assertFalse(archive.exists())
+
+    def test_snapshot_sqlite_dossier_et_fichier_proprietaires_differents(self):
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("alpha",))
+        host_db.chmod(0o600)
+        conteneur_db = self.conteneur / "fabtrack.db"
+        creer_base(conteneur_db, ("alpha",))
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        vrai_stat = Path.stat
+        proprietaires = {
+            self.host: (1000, 1000),
+            host_db: (100, 101),
+        }
+
+        def stat_par_chemin(chemin, *args, **kwargs):
+            info = vrai_stat(chemin, *args, **kwargs)
+            if chemin in proprietaires:
+                valeurs = list(info)
+                valeurs[4], valeurs[5] = proprietaires[chemin]
+                return os.stat_result(valeurs)
+            return info
+
+        with mock.patch.object(
+            suite_backup,
+            "_copie_sqlite_coherente",
+            side_effect=PermissionError(13, "Permission denied", str(host_db)),
+        ), mock.patch.object(Path, "stat", stat_par_chemin):
+            with self._faux_docker(fake_source=conteneur_db, exige_root=True):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "ok", resultat.errors)
+        self.assertEqual(resultat.manifest["sources"][0]["reader"], "conteneur")
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - /app/data/fabtrack.db",
+            appels,
+        )
+
+    def test_echec_sqlite_conteneur_signale_uid_root(self):
+        host_db = self.host / "fabtrack.db"
+        creer_base(host_db, ("alpha",))
+        host_db.chmod(0o600)
+        source = suite_backup.Source(
+            "Fabtrack", "data", self.host, "fabtrack", "/app/data"
+        )
+        with mock.patch.object(
+            suite_backup,
+            "_copie_sqlite_coherente",
+            side_effect=PermissionError(13, "Permission denied", str(host_db)),
+        ):
+            with self._faux_docker(code=1):
+                resultat = suite_backup.creer_snapshot([source], self.dest)
+
+        self.assertEqual(resultat.status, "failed")
+        self.assertFalse((resultat.directory / "snapshot.ok").exists())
+        detail = " ".join(resultat.errors)
+        self.assertIn("conteneur fabtrack", detail)
+        self.assertIn("accessible en ecriture dans le conteneur", detail)
+        appels = self.journal.read_text(encoding="utf-8")
+        self.assertIn(
+            "exec --user 0:0 -i fabtrack python3 - /app/data/fabtrack.db",
+            appels,
+        )
 
     def test_icones_vides_avec_fichiers_dans_le_conteneur_signalent_un_chemin_faux(self):
         icons = self.host / "icons"
@@ -5452,7 +5804,7 @@ class HelperOffsiteIntegrationTest(unittest.TestCase):
             self.assertIn(f"{fonction}()", script)
         self.assertIn("FABSUITE_BACKUP_COPY_DIR", script)
         self.assertIn("--max-age-days", script)
-        self.assertIn("2026-12-22-compte-secours-v51", script)
+        self.assertIn("2026-12-30-sauvegarde-root-v53", script)
         self.assertIn("reset-password", script)
 
         module = (ROOT / "suite_backup.py").read_text(encoding="utf-8")

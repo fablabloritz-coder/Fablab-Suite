@@ -29,7 +29,7 @@
         <span class="simple-mark" aria-hidden="true">&#x2692;</span>
         <span>FabLab Suite</span>
       </div>
-      <span class="simple-version">interface v2.70 &middot; 27/12/2026</span>
+      <span class="simple-version">interface v2.73 &middot; 30/12/2026</span>
     </header>
 
     <main class="first-run-main">
@@ -212,6 +212,25 @@
   <!-- ═══ MODE SIMPLE (affiché par défaut) ═══
        Couche d'affichage seule : mêmes appels Eel que l'interface avancée.
        La case « Interface avancée » rend la coquille ci-dessous telle quelle. -->
+  <!-- ÉCRAN DE CHARGEMENT DU LANCEUR
+       Affiché pendant le démarrage, au clic sur « Se reconnecter » et à
+       l'ouverture d'une application. Une ligne par étape : ✅ quand elle est
+       passée, un anneau discret sur celle en cours, ⚠️ si elle n'a pas pu
+       être vérifiée (le lanceur continue). Rempli par app.js. -->
+  <div class="chargement d-none" id="chargementLanceur" data-app="suite" role="dialog" aria-modal="true" aria-labelledby="chargementTitre" aria-describedby="chargementTexte">
+    <div class="chargement-carte" id="chargementCarte" tabindex="-1">
+      <div class="chargement-tete">
+        <span class="chargement-marque" id="chargementMarque" aria-hidden="true">&#x2692;</span>
+        <div>
+          <p class="chargement-app" id="chargementApp">FabLab Suite</p>
+          <h2 class="chargement-titre" id="chargementTitre">Démarrage de la suite</h2>
+        </div>
+      </div>
+      <p class="chargement-texte" id="chargementTexte">Le lanceur se prépare. Aucune touche à presser.</p>
+      <ol class="chargement-etapes" id="chargementEtapes" aria-live="polite"></ol>
+    </div>
+  </div>
+
   <div class="simple-shell" id="simpleShell">
     <header class="simple-top">
       <div class="simple-brand">
@@ -220,7 +239,7 @@
       </div>
       <div class="simple-meta">
         <span class="simple-channel" id="simpleChannel">Canal non lu</span>
-        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.70 &middot; 27/12/2026</span>
+        <span class="simple-version" title="Version de l'interface de contrôle, pas celle des applications">interface v2.73 &middot; 30/12/2026</span>
         <span class="simple-launch-note d-none" id="simpleLaunchNote" role="status"></span>
       </div>
     </header>
@@ -528,7 +547,7 @@
             <label class="form-label small mb-1" for="simpleNotifyPrefix">Texte avant le message (facultatif)</label>
             <input type="text" class="form-control form-control-sm" id="simpleNotifyPrefix" maxlength="200" placeholder="Exemple : FabLab Suite">
             <label class="form-label small mb-1 mt-2" for="simpleNotifySuffix">Texte après le message (facultatif)</label>
-            <input type="text" class="form-control form-control-sm" id="simpleNotifySuffix" maxlength="200" placeholder="Exemple : prévenir Steven">
+            <input type="text" class="form-control form-control-sm" id="simpleNotifySuffix" maxlength="200" placeholder="Exemple : prévenir le responsable">
           </div>
 
           <div class="simple-backup-preview-block">
@@ -621,7 +640,7 @@
       <div class="sidebar-brand">
         <span class="header-icon">&#x2692;</span>
         <span class="header-title">FabSuite</span>
-        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.70</span>
+        <span class="badge bg-accent ms-auto" id="sidebarVersion">v2.73</span>
       </div>
       <div class="sidebar-server">
         <span id="connectionDot" class="status-dot text-danger">&#x25cf;</span>
@@ -1330,6 +1349,8 @@
                 <div class="col-auto"><input type="time" class="form-control form-control-sm" id="offsiteHour" value="12:30" style="width:110px" aria-label="Heure de la copie automatique"></div>
                 <div class="col-auto"><button class="btn btn-outline-primary btn-sm action-btn" type="button" data-action="action_enable_offsite_task" data-help="Cree une tache planifiee Windows quotidienne, rattrapee au demarrage si l'heure a ete manquee. La tache lance la copie sans fenetre.">&#x23F0; Activer la copie automatique</button></div>
                 <div class="col-auto"><button class="btn btn-outline-warning btn-sm action-btn" type="button" data-action="action_disable_offsite_task" data-help="Supprime la tache planifiee Windows et efface la connexion enregistree pour la copie automatique. Les copies deja faites sont conservees.">&#x23F0; D&eacute;sactiver</button></div>
+              </div>
+              <div class="row g-2 align-items-center mt-1">
                 <div class="col"><small class="text-muted" id="offsiteTaskState">Copie automatique : &eacute;tat inconnu.</small></div>
               </div>
               <div class="maintenance-note mt-2">Les copies sont rang&eacute;es dans le sous-dossier <span class="maintenance-mono">FabSuite-copies</span> du dossier choisi : seules ces copies peuvent &ecirc;tre supprim&eacute;es, jamais la plus r&eacute;cente ni un fichier du serveur. Le serveur peut sauvegarder sans qu'aucune copie n'existe hors de lui : ce voyant compte s&eacute;par&eacute;ment.</div>

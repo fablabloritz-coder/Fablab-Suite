@@ -240,6 +240,7 @@ class EcransSlidesTests(unittest.TestCase):
             'css/bootstrap.min.css',
             'css/dashboard.css',
             'css/pundus-animations.css',
+            'css/pundus-missions.css',
             'css/pundus.css',
             'css/slides.css',
             'css/style.css',
