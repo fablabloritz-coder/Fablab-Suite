@@ -69,7 +69,7 @@ def check_health(base_url, timeout=3):
     Retourne True si l'app répond {"status": "ok"}, False sinon.
     """
     data = fetch_json(f"{base_url.rstrip('/')}/api/fabsuite/health", timeout=timeout)
-    return data is not None and data.get("status") == "ok"
+    return isinstance(data, dict) and data.get("status") == "ok"
 
 
 def fetch_manifest(base_url, timeout=5):
@@ -99,6 +99,6 @@ def fetch_notifications(base_url, timeout=5):
     Retourne la liste de notifications ou [].
     """
     data = fetch_json(f"{base_url.rstrip('/')}/api/fabsuite/notifications", timeout=timeout)
-    if data and "notifications" in data:
+    if isinstance(data, dict) and isinstance(data.get("notifications"), list):
         return data["notifications"]
     return []

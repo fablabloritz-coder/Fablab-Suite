@@ -26,11 +26,11 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 
 | Application | En une phrase | Version | Port local |
 |---|---|---|---|
-| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.58.0 | 3001 (Docker) · 3000 en direct |
-| **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.4 | 5555 |
-| **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.43.0 | 5000 |
-| **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.45.0 | 5580 |
-| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.27.4 | 5590 |
+| **FabHome** | Le hub et le lanceur : accueil, Annuaire des personnes, profils de droits, raccourcis, ambiances et état des applications | 1.58.1 | 3001 (Docker) · 3000 en direct |
+| **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.5 | 5555 |
+| **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.43.1 | 5000 |
+| **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.45.1 | 5580 |
+| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.27.5 | 5590 |
 
 Ces versions sont celles du code de la version stable, en décembre 2026.
 

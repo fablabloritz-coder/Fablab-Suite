@@ -417,6 +417,16 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.58.1 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Création d'ambiance : une icône ou une couleur non textuelle ne provoque plus d'erreur
+- Tests de non-régression sur les profils, les icônes et le socle commun
+
+---
+
 ### v1.58.0 — 2026-12-30
 
 #### Rafraîchissement automatique des cartes du lanceur

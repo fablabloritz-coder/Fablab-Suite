@@ -326,6 +326,17 @@ liste, sinon un client peut usurper son adresse.
 
 <!-- changelog:start -->
 
+### v2.27.5 — 2026-12-30
+
+#### Limites des API et tests de non-régression
+
+- API logiciels : limit et offset non entiers refusés proprement
+- Comparaison de snapshots : un snapshot illisible renvoie une erreur JSON propre
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les limites des API et le socle commun
+
+---
+
 ### v2.27.4 — 2026-12-30
 
 #### Doublons de logiciels corrigés

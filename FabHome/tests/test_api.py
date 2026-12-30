@@ -4,6 +4,7 @@ La base SQLite est redirigee vers un dossier temporaire via FABHOME_DB /
 FABHOME_DATA avant l'import de `models` puis de `app`.
 """
 
+import io
 import os
 import sys
 import tempfile
@@ -231,6 +232,56 @@ class FabHomeApiTests(unittest.TestCase):
         self.assertNotIn("Gérer les profils", js)
         self.assertNotIn("Nom du profil", js)
         self.assertNotIn("Supprimer le profil", js)
+
+    def test_creation_profil_champs_non_textuels_ne_provoque_pas_500(self):
+        creation = self.client.post(
+            "/api/profiles",
+            json={"name": "Profil chiffré", "icon": 123, "color": 456},
+        )
+        self.assertEqual(creation.status_code, 201, creation.data)
+        profil_id = creation.get_json()["id"]
+        try:
+            profil = self.models.get_profile(profil_id)
+            self.assertIsNotNone(profil)
+            self.assertEqual(profil["icon"], "123")
+            self.assertEqual(profil["color"], "456")
+        finally:
+            self.models.delete_profile(profil_id)
+
+    def test_upload_icone_puis_suppression(self):
+        envoi = self.client.post(
+            "/api/upload/icon",
+            data={"file": (io.BytesIO(b"\x89PNG\r\n\x1a\ncontenu"), "icone.png")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(envoi.status_code, 201, envoi.data)
+        url = envoi.get_json()["url"]
+        self.assertTrue(url.startswith("/uploads/icons/"))
+
+        icones = self.client.get("/api/icons").get_json()["icons"]
+        self.assertIn(url, [icone["url"] for icone in icones])
+
+        nom = url.rsplit("/", 1)[-1]
+        suppression = self.client.delete(f"/api/icons/{nom}")
+        self.assertEqual(suppression.status_code, 200, suppression.data)
+        icones = self.client.get("/api/icons").get_json()["icons"]
+        self.assertNotIn(url, [icone["url"] for icone in icones])
+
+    def test_upload_icone_extension_refusee(self):
+        envoi = self.client.post(
+            "/api/upload/icon",
+            data={"file": (io.BytesIO(b"<?php echo 1;"), "script.php")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(envoi.status_code, 400)
+        self.assertIn("Format non supporté", envoi.get_json()["error"])
+
+    def test_suppression_icone_traversante_refusee(self):
+        app_path = os.path.join(_APP_DIR, "app.py")
+        self.assertTrue(os.path.isfile(app_path))
+        reponse = self.client.delete("/api/icons/..%2F..%2Fapp.py")
+        self.assertEqual(reponse.status_code, 404)
+        self.assertTrue(os.path.isfile(app_path))
 
     def test_manifeste_fabsuite(self):
         reponse = self.client.get("/api/fabsuite/manifest")
