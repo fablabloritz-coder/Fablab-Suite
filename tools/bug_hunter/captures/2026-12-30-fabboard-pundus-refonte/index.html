@@ -128,103 +128,96 @@
       </div>
     </section>
 
-    <!-- Variante : second widget Missions en petit cadre (liste seule, sans détail ni rotation) -->
-    <section class="card compact-missions" aria-label="Missions — petit cadre">
-      <div class="compact-head">
-        <span class="card-icon">
-          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 6 Q15 30 18 57"/>
-            <path d="M18 11 Q33 7 49 13 Q41 21 51 30 Q34 26 19 30 Q18 21 18 11 Z"/>
-            <path d="M26 18 Q30 24 33 25 Q37 17 43 16"/>
-          </svg>
-        </span>
-        <span class="compact-title">Missions</span>
-        <span class="compact-total">5</span>
-      </div>
+    <!-- Variante : carte « Mission en avant », synchronisée avec le détail du grand panneau -->
+    <section class="card featured-card" aria-label="Mission en avant">
+      <svg class="featured-watermark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M32 4 L37 13 L47 6 L44 17 L58 14 L49 24 L61 29 L47 33 L58 43 L44 43 L48 57 L36 47 L31 61 L27 47 L14 56 L19 42 L4 39 L17 32 L5 25 L19 22 L13 10 L25 17 Z"/>
+        <path d="M32 18 C40 17 47 24 46 32 C45 41 38 46 30 45 C22 44 18 37 19 29 C20 22 25 19 32 18 Z"/>
+        <path d="M32 23 L31 33 L39 35"/>
+      </svg>
 
-      <div class="counter-band counter-band--compact">
-        <div class="counter-number">5</div>
-        <div class="counter-copy">
-          <div class="counter-label">Missions à faire</div>
-          <div class="counter-badge">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 2.2 L14 8 L5 13.8 Z"/></svg>
-            <span>2 en cours</span>
-            <span class="sep">·</span>
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.2 L15 14.2 H1 Z"/></svg>
-            <span>1 en retard</span>
+      <article class="featured featured--1">
+        <div class="featured-head">
+          <span class="card-icon">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 6 Q15 30 18 57"/>
+              <path d="M18 11 Q33 7 49 13 Q41 21 51 30 Q34 26 19 30 Q18 21 18 11 Z"/>
+              <path d="M26 18 Q30 24 33 25 Q37 17 43 16"/>
+            </svg>
+          </span>
+          <span class="featured-kicker">Mission en avant</span>
+          <span class="featured-count">1 / 5</span>
+        </div>
+        <h2 class="featured-title">Préparer la commande de PLA pour les stages</h2>
+        <div class="featured-pills">
+          <span class="pill pill--cat" style="--pill-bg:#bfe8f8;">Impression 3D</span>
+          <span class="pill pill--etat pill--afaire">À faire</span>
+          <span class="pill pill--priority">Urgente</span>
+          <span class="pill pill--due pill--due-alerte">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            Dans 1 j
+          </span>
+        </div>
+        <div class="featured-step">
+          <div class="featured-step-head">
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></svg>
+              Dernière étape
+            </span>
+            <span class="featured-rank">Étape 3 sur 3</span>
+          </div>
+          <div class="featured-step-text">Recensement des bobines restantes</div>
+          <div class="featured-author">
+            <span class="avatar">MA</span>
+            <span><strong>Mawen</strong> · 28/12/2026</span>
           </div>
         </div>
-      </div>
+        <div class="featured-progress">
+          <div class="featured-progress-head"><span>Rotation automatique</span><span>1 / 5</span></div>
+          <div class="featured-track"><div class="featured-fill"></div></div>
+          <div class="featured-foot">Suit la mission du grand panneau</div>
+        </div>
+      </article>
 
-      <div class="section-head">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 L22 20 H2 Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
-        <span>Missions chaudes</span>
-        <span class="section-count">2</span>
-      </div>
-      <div class="c-list">
-        <article class="c-row c-row--hot" style="--cat:#4fb7e3;">
-          <div class="c-title">
-            <svg class="pin" viewBox="0 0 16 16" width="15" height="15" aria-label="Mission épinglée"><path d="M9.5 1.5 L14.5 6.5 L11.8 7.4 L9.2 10 L9.6 13.3 L6.9 10.6 L2.4 15 L5.7 9.8 L3.1 7.2 L6.6 7.6 L9.2 4.9 Z" fill="currentColor" stroke="#1c1b16" stroke-width="1.1" stroke-linejoin="round"/></svg>
-            <span>Préparer la commande de PLA pour les stages</span>
-          </div>
-          <div class="c-note">Il manque le filament pour les groupes du mercredi et du vendredi.</div>
-          <div class="c-meta">
-            <span class="pill pill--cat" style="--pill-bg:#bfe8f8;">Impression 3D</span>
-            <span class="pill pill--etat pill--afaire">À faire</span>
-            <span class="pill pill--due pill--due-alerte">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
-              Dans 1 j
+      <article class="featured featured--2">
+        <div class="featured-head">
+          <span class="card-icon">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 6 Q15 30 18 57"/>
+              <path d="M18 11 Q33 7 49 13 Q41 21 51 30 Q34 26 19 30 Q18 21 18 11 Z"/>
+              <path d="M26 18 Q30 24 33 25 Q37 17 43 16"/>
+            </svg>
+          </span>
+          <span class="featured-kicker">Mission en avant</span>
+          <span class="featured-count">2 / 5</span>
+        </div>
+        <h2 class="featured-title">Réparer le laser de la découpeuse</h2>
+        <div class="featured-pills">
+          <span class="pill pill--cat" style="--pill-bg:#f9dd70;">Maintenance</span>
+          <span class="pill pill--etat pill--encours">En cours</span>
+          <span class="pill pill--retard">En retard 1 j</span>
+          <span class="pill pill--due">29 déc.</span>
+        </div>
+        <div class="featured-step">
+          <div class="featured-step-head">
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></svg>
+              Dernière étape
             </span>
+            <span class="featured-rank">Étape 4 sur 4</span>
           </div>
-        </article>
-
-        <article class="c-row c-row--hot" style="--cat:#e7be3c;">
-          <div class="c-title"><span>Réparer le laser de la découpeuse</span></div>
-          <div class="c-note">Le faisceau s'éteint en fin de course. Vérifier le miroir et le refroidissement.</div>
-          <div class="c-meta">
-            <span class="pill pill--cat" style="--pill-bg:#f9dd70;">Maintenance</span>
-            <span class="pill pill--etat pill--encours">En cours</span>
-            <span class="pill pill--retard">En retard 1 j</span>
-            <span class="pill pill--due">29 déc.</span>
+          <div class="featured-step-text">Diagnostic du miroir fait, commande du tube laser</div>
+          <div class="featured-author">
+            <span class="avatar">SL</span>
+            <span><strong>Steven Loritz</strong> · 29/12/2026</span>
           </div>
-        </article>
-      </div>
-
-      <div class="section-head">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11"/></svg>
-        <span>Le reste des missions</span>
-        <span class="section-count">3</span>
-      </div>
-      <div class="c-list">
-        <article class="c-row c-row--rest" style="--cat:#c7a4e6;">
-          <div class="c-title"><span>Mettre à jour le parc informatique</span></div>
-          <div class="c-note">Relever les numéros de série des postes et ajouter les deux portables du CDI.</div>
-          <div class="c-meta">
-            <span class="pill pill--cat" style="--pill-bg:#e2d0f2;">Numérique</span>
-            <span class="pill pill--etat pill--afaire">À faire</span>
-            <span class="pill pill--haute">Haute</span>
-            <span class="pill pill--due">12 janv.</span>
-          </div>
-        </article>
-        <article class="c-row c-row--rest" style="--cat:#58b98d;">
-          <div class="c-title"><span>Ranger le stock de contreplaqué</span></div>
-          <div class="c-note">Les chutes sont mélangées dans la zone bois : prévoir une étagère et des étiquettes.</div>
-          <div class="c-meta">
-            <span class="pill pill--cat" style="--pill-bg:#bfe6cf;">Bois</span>
-            <span class="pill pill--etat pill--encours">En cours</span>
-            <span class="pill pill--due">Dans 4 j</span>
-          </div>
-        </article>
-        <article class="c-row c-row--rest c-row--coupee" style="--cat:#4fb7e3;">
-          <div class="c-title"><span>Refaire les masters des imprimantes 3D</span></div>
-          <div class="c-note">Mettre à jour les profils machines dans le dossier partagé avant la rentrée.</div>
-          <div class="c-meta">
-            <span class="pill pill--cat" style="--pill-bg:#bfe8f8;">Impression 3D</span>
-            <span class="pill pill--etat pill--afaire">À faire</span>
-            <span class="pill pill--due">18 janv.</span>
-          </div>
-        </article>
-      </div>
+        </div>
+        <div class="featured-progress">
+          <div class="featured-progress-head"><span>Rotation automatique</span><span>2 / 5</span></div>
+          <div class="featured-track"><div class="featured-fill"></div></div>
+          <div class="featured-foot">Suit la mission du grand panneau</div>
+        </div>
+      </article>
     </section>
   </aside>
 
@@ -424,8 +417,8 @@
 <script>
 (function () {
     var etat = new URLSearchParams(window.location.search).get('etat');
-    if (etat === '2') document.body.classList.add('etat-2');
-    if (etat === 'compact') document.body.classList.add('etat-compact');
+    if (etat === '2' || etat === 'featured2') document.body.classList.add('etat-2');
+    if (etat === 'featured' || etat === 'featured2') document.body.classList.add('etat-featured');
 })();
 </script>
 </body>
