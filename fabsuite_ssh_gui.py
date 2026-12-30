@@ -905,6 +905,15 @@ DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
 FICHE_API_MARKER = "FICHE_API_VERSION = 3"
 OUTILS_API_MARKER = "OUTILS_API_VERSION = 3"
 SORTIE_API_MARKER = "SORTIE_API_VERSION = 1"
+# Marques émises uniquement par le helper : seules elles décident du message.
+OPERATION_LOCK_BUSY_MARKER = "[suite] OPERATION_LOCK_BUSY"
+UPDATE_BACKUP_UNVERIFIED_MARKER = "[suite] UPDATE_BACKUP_UNVERIFIED"
+
+
+def _resultat_porte_marqueur(resultat, marqueur):
+    """Vrai si la sortie du résultat porte la marque exacte demandée."""
+    sortie = f"{resultat.stderr or ''}\n{resultat.stdout or ''}"
+    return marqueur in sortie
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -4995,9 +5004,8 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
-            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
-            if failed.exit_code == 2 and (
-                "verrou" in detail or "autre installation" in detail
+            if failed.exit_code == 2 and _resultat_porte_marqueur(
+                failed, OPERATION_LOCK_BUSY_MARKER
             ):
                 self._show_alert(
                     "Installation deja en cours",
@@ -5030,8 +5038,8 @@ exit 0
         if result.stopped_early and result.results:
             failed = result.results[-1]
             detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
-            if failed.exit_code == 2 and (
-                "verrou" in detail or "autre installation" in detail
+            if failed.exit_code == 2 and _resultat_porte_marqueur(
+                failed, OPERATION_LOCK_BUSY_MARKER
             ):
                 self._show_alert(
                     "Mise a jour deja en cours",
@@ -5047,7 +5055,16 @@ exit 0
                     "Mise a jour stoppee. Consulte le journal pour les details.",
                 )
                 raise RuntimeError("Alerte securite donnees: risque detecte, mise a jour interrompue.")
-            if failed.step_id == "update" and failed.exit_code == 2:
+            if (
+                failed.step_id == "update"
+                and failed.exit_code == 2
+                and (
+                    _resultat_porte_marqueur(
+                        failed, UPDATE_BACKUP_UNVERIFIED_MARKER
+                    )
+                    or "aucun snapshot de sauvegarde valide" in detail
+                )
+            ):
                 # Le helper a refuse de continuer faute de snapshot valide :
                 # nommer la cause et l'action evite un simple code 2 muet.
                 self._show_alert(
@@ -5125,6 +5142,12 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if OPERATION_LOCK_BUSY_MARKER.lower() in texte:
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
+            )
         if "adresse locale" in texte or modes.ENV_LOCAL_IP.lower() in texte:
             return (
                 "L'adresse locale du serveur n'a pas pu être déterminée.",
@@ -5162,17 +5185,6 @@ exit 0
             return (
                 "Un fichier d'installation manque sur ce poste.",
                 f"Relance {modes.SCRIPT_LANCEUR} -Update sur le poste, puis réessaie.",
-            )
-        if (
-            "verrou" in texte
-            or "autre installation" in texte
-            or "deja en cours" in texte
-            or "déjà en cours" in texte
-        ):
-            return (
-                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
-                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
-                "Rien n'a été modifié par cette tentative.",
             )
         if "snapshot" in texte or "sauvegarde" in texte:
             return (
@@ -5228,6 +5240,18 @@ exit 0
             return (
                 "Un port nécessaire est déjà utilisé par un autre programme.",
                 "Ferme l'autre programme, ou change le port dans le mode avancé, puis réessaie.",
+            )
+        # Message du worker de verrou (sans marque brute) : reconnu seulement
+        # après les causes précises, pour ne jamais masquer une sauvegarde,
+        # des données ou un certificat.
+        if "une autre installation" in texte or (
+            "operation" in texte
+            and ("deja en cours" in texte or "déjà en cours" in texte)
+        ):
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
             )
         return (
             "Une étape n'a pas abouti.",
