@@ -4,6 +4,32 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Rafraîchissement automatique des cartes du lanceur FabHome (1.58.0)
+
+**Fait**
+- `FabHome/static/js/launcher.js` : toutes les 60 s, un tour met à jour les cartes du lanceur `/` sans recharger la page (état et version des outils, pastilles « À jour / Mise à jour », bandeau de mise à jour, compteur et liste de la cloche). Le tour réutilise les routes existantes, sans nouvelle route : `POST /api/suite/apps/refresh` relit d'abord les manifestes (statut et version réels), puis `GET /api/suite/apps`, `GET /api/suite/updates` (cache GitHub 300 s conservé) et `GET /api/suite/notifications` partent en parallèle en `cache: no-store`.
+- Discrétion : seules les valeurs qui changent sont réécrites (carte et cloche jamais reconstruites, les mêmes nœuds DOM restent), le défilement est conservé, un panneau de notifications ouvert reste ouvert et le focus ne bouge pas ; la liste de notifications n'est réécrite que si son contenu change.
+- Échec ou requête figée : chaque requête est bornée à 8 s (`fetchBorne` + `Promise.race`, `AbortController` si disponible). Les dernières valeurs restent affichées avec un petit `⚠️ Actualisation indisponible` à côté de « TES OUTILS » (`FabHome/templates/launcher.html`, `FabHome/static/css/launcher.css` : ambre `#b45309`, `#fbbf24` en thème sombre, aucune animation), et le tour suivant réessaie puis efface l'avertissement. Aucun blocage si le backend ou une route ne répond jamais.
+- Onglet masqué (`document.visibilityState === 'hidden'`) : minuteur suspendu, aucun appel ; au retour, un seul tour part immédiatement puis le minuteur de 60 s repart. Le bouton manuel « Vérifier » garde sa priorité (le tour automatique n'écrase pas sa lecture des mises à jour).
+- Version FabHome 1.58.0 (`FabHome/routes/__init__.py`), notes et changelog générés (`release_notes_gen.py`, `changelog_gen.py`), README racine et README FabHome complétés. Aucun changement d'authentification, de Keycloak, de données ni de déploiement ; l'intervalle reste fixe à 60 s (le réglage `refresh_interval` du tableau de bord n'est pas réutilisé, les réglages gardent leurs onglets Apparence/Données allégés).
+- Passe de revue (Review Risk Agent) : le premier jet ne lisait que `GET /api/suite/apps` (état en base, jamais rafraîchi sans clic sur « Vérifier ») et pouvait se figer sur une requête qui ne répond rien ; corrigé par le `POST /api/suite/apps/refresh` existant avant les lectures et le délai borné de 8 s, avec tests de requête figée et de reprise. Test existant `test_launcher.py` (littéral `badge.textContent = 'À jour'`) préservé.
+- Tests : `FabHome/tests/test_launcher_refresh.py` (11 tests) + pilote `FabHome/tests/js/launcher_refresh_dom_check.js` (intervalle 60 s, tour de 4 routes existantes, mêmes nœuds DOM, panneau/focus/défilement conservés, onglet masqué + retour, échec réseau avec valeurs gardées et ⚠️, reprise, requête figée libérée à 8 s) ; `launcher_bell_states_check.js` adapté au cache de signature de la cloche.
+- Captures : `tools/gui_capture/capture_rafraichissement_fabhome.py` → `docs/captures/2026-12-30-rafraichissement-cartes-fabhome/` (8 PNG + `mesures.json` + README) : avant (`launcher.js` de `main`, aucun changement après 60 s), après (FabTrack v2.34.0 → v2.35.0 et « À jour », PretGo « En ligne » → « Hors ligne », cloche 1 → 2, bandeau « À jour », sans rechargement, même nœud DOM), échec réseau (⚠️ + valeurs gardées), panneau ouvert + défilement 74 px conservés, téléphone 390 px.
+
+**Vérifié**
+- FabHome : suite complète `unittest discover -s tests` 513 tests OK, dont les 11 nouveaux `test_launcher_refresh` et les 190 tests ciblés (`test_launcher`, `test_launcher_badge_states`, `test_launcher_update_controls`, `test_launcher_theme`, `test_launchpad`).
+- Suite racine complète (hors `test_release_versions.py`, comme la CI) : 2288 tests OK (29 ignorés) ; `tests/test_codeql_config.py` liste la capture dans `AUTRES_BINDS` (port libre sur 127.0.0.1).
+- `ruff check .`, `node --check FabHome/static/js/launcher.js`, `release_notes_gen.py --check`, `changelog_gen.py --check`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Captures relues visuellement : « avant » 60 s après changement serveur identique à l'état initial (FabTrack v2.34.0 / « Mise à jour disponible », PretGo « En ligne », cloche 1, bandeau « Mise à jour disponible ») ; « après » FabTrack v2.35.0 / « À jour », PretGo « Hors ligne », cloche 2, bandeau « À jour », mêmes nœuds DOM et une seule navigation ; échec réseau : « ⚠️ Actualisation indisponible » discret à côté de « TES OUTILS », valeurs et panneau conservés, défilement 74 px inchangé, focus toujours sur le panneau ; téléphone 390 px lisible.
+
+**Non vérifié**
+- Vraies apps arrêtées/redémarrées et vrai réseau : les manifestes, releases GitHub et notifications sont simulés dans les captures ; l'horloge Playwright est avancée de 60 s.
+- Vrai onglet masqué dans un navigateur : couvert par les tests à minuteurs simulés, pas par une capture.
+- `/tableau-de-bord` (santé, météo, widgets, services) garde ses propres intervalles et n'est pas modifié par ce chantier.
+
+**Prochaine action**
+- Steven : laisser le lanceur ouvert plus d'une minute avec une app qui change d'état ou de version pour voir les cartes se mettre à jour seules ; couper le réseau du poste un instant pour voir « ⚠️ Actualisation indisponible » puis son effacement au tour suivant ; dire si 60 s convient ou s'il faut un réglage d'intervalle.
+
 ## 2026-12-29 — Écran de chargement du lanceur avec l'étape en cours (interface v2.71)
 
 **Fait**

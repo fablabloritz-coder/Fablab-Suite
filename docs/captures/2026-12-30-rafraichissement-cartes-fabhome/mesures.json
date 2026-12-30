@@ -1,0 +1,405 @@
+{
+  "avant": {
+    "initial": {
+      "cards": {
+        "pretgo": {
+          "label": "En ligne",
+          "version": "v1.43.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.34.0",
+          "online": "1",
+          "badge": "Mise à jour disponible",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "Mise à jour disponible",
+      "bellCount": "1",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "apres_60s": {
+      "cards": {
+        "pretgo": {
+          "label": "En ligne",
+          "version": "v1.43.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.34.0",
+          "online": "1",
+          "badge": "Mise à jour disponible",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "Mise à jour disponible",
+      "bellCount": "1",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "appels_pendant_60s": []
+  },
+  "apres": {
+    "initial": {
+      "cards": {
+        "pretgo": {
+          "label": "En ligne",
+          "version": "v1.43.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.34.0",
+          "online": "1",
+          "badge": "Mise à jour disponible",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "Mise à jour disponible",
+      "bellCount": "1",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "apres_60s": {
+      "cards": {
+        "pretgo": {
+          "label": "Hors ligne",
+          "version": "v1.43.0",
+          "online": "0",
+          "badge": "",
+          "badgeHidden": true
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.35.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "À jour",
+      "bellCount": "2",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "appels_pendant_60s": [
+      "POST /api/suite/apps/refresh",
+      "GET /api/suite/updates",
+      "GET /api/suite/apps",
+      "GET /api/suite/notifications"
+    ],
+    "meme_carte_dom": true,
+    "meme_cloche_dom": true
+  },
+  "echec": {
+    "valeurs": {
+      "cards": {
+        "pretgo": {
+          "label": "Hors ligne",
+          "version": "v1.43.0",
+          "online": "0",
+          "badge": "",
+          "badgeHidden": true
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.35.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "À jour",
+      "bellCount": "2",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": false,
+      "warnText": "⚠️ Actualisation indisponible",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "appels_pendant_60s": [
+      "POST /api/suite/apps/refresh",
+      "GET /api/suite/updates",
+      "GET /api/suite/apps",
+      "GET /api/suite/notifications"
+    ]
+  },
+  "panneau_defilement": {
+    "avant_tour": {
+      "cards": {
+        "pretgo": {
+          "label": "En ligne",
+          "version": "v1.43.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.34.0",
+          "online": "1",
+          "badge": "Mise à jour disponible",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "Mise à jour disponible",
+      "bellCount": "1",
+      "bellHidden": false,
+      "bellPanelHidden": false,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 74,
+      "focus": "panneau-notifications",
+      "navigations_page": 1
+    },
+    "apres_tour": {
+      "cards": {
+        "pretgo": {
+          "label": "Hors ligne",
+          "version": "v1.43.0",
+          "online": "0",
+          "badge": "",
+          "badgeHidden": true
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.35.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "À jour",
+      "bellCount": "2",
+      "bellHidden": false,
+      "bellPanelHidden": false,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 74,
+      "focus": "panneau-notifications",
+      "navigations_page": 1
+    }
+  },
+  "telephone": {
+    "initial": {
+      "cards": {
+        "pretgo": {
+          "label": "En ligne",
+          "version": "v1.43.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.34.0",
+          "online": "1",
+          "badge": "Mise à jour disponible",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "Mise à jour disponible",
+      "bellCount": "1",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    },
+    "apres_60s": {
+      "cards": {
+        "pretgo": {
+          "label": "Hors ligne",
+          "version": "v1.43.0",
+          "online": "0",
+          "badge": "",
+          "badgeHidden": true
+        },
+        "fabtrack": {
+          "label": "En ligne",
+          "version": "v2.35.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabboard": {
+          "label": "En ligne",
+          "version": "v3.45.0",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        },
+        "fabinventory": {
+          "label": "En ligne",
+          "version": "v2.27.3",
+          "online": "1",
+          "badge": "À jour",
+          "badgeHidden": false
+        }
+      },
+      "header": "À jour",
+      "bellCount": "2",
+      "bellHidden": false,
+      "bellPanelHidden": true,
+      "warnHidden": true,
+      "warnText": "",
+      "sansRechargement": true,
+      "scrollY": 0,
+      "focus": "BODY",
+      "navigations_page": 1
+    }
+  }
+}
