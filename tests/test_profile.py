@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from flask import Flask, render_template, session
 
@@ -245,10 +246,53 @@ class ChangementDeProfilTests(unittest.TestCase):
         self.assertIn("/admin/login", reponse.headers["Location"])
         with self.client.session_transaction() as session_test:
             self.assertNotIn("admin_logged_in", session_test)
+            self.assertNotIn(PROFILE._CLE_CHANGEMENT, session_test)
 
     def test_changer_de_profil_sans_session_ne_casse_rien(self):
         reponse = self.client.get("/fabsuite/profil/changer")
         self.assertEqual(reponse.status_code, 302)
+
+    def test_changer_de_profil_sso_ferme_le_fournisseur_puis_ecran_connexion(self):
+        """En SSO actif, on passe par la fin de session du fournisseur."""
+        self.client.get("/__login_sso")
+        with mock.patch.object(
+            PROFILE, "_deconnexion_sso",
+            return_value="https://auth.example/logout?id_token_hint=jeton",
+        ):
+            reponse = self.client.get("/fabsuite/profil/changer")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(
+            reponse.headers["Location"],
+            "https://auth.example/logout?id_token_hint=jeton",
+        )
+        with self.client.session_transaction() as session_test:
+            self.assertNotIn("admin_logged_in", session_test)
+            self.assertTrue(session_test.get(PROFILE._CLE_CHANGEMENT))
+
+        # Au retour du fournisseur, l'application reprend sur la connexion
+        # avec changer=1, puis le marqueur est consommé (pas de boucle).
+        retour = self.client.get("/")
+        self.assertEqual(retour.status_code, 302)
+        self.assertIn("/admin/login", retour.headers["Location"])
+        self.assertIn("changer=1", retour.headers["Location"])
+        with self.client.session_transaction() as session_test:
+            self.assertNotIn(PROFILE._CLE_CHANGEMENT, session_test)
+        # La page suivante n'est plus redirigée.
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_changer_de_profil_sso_sans_fournisseur_joignable_demande_prompt(self):
+        with mock.patch.object(PROFILE, "_deconnexion_sso", return_value=None), \
+                mock.patch.object(PROFILE, "sso_disponible", return_value=True):
+            reponse = self.client.get("/fabsuite/profil/changer")
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn("/admin/login", reponse.headers["Location"])
+        with self.client.session_transaction() as session_test:
+            self.assertTrue(session_test.get(PROFILE._CLE_CHANGEMENT))
+        reprise = self.client.get("/admin/login?next=%2F")
+        self.assertEqual(reprise.status_code, 302)
+        self.assertIn("changer=1", reprise.headers["Location"])
+        with self.client.session_transaction() as session_test:
+            self.assertNotIn(PROFILE._CLE_CHANGEMENT, session_test)
 
 
 if __name__ == "__main__":

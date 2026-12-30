@@ -43,7 +43,7 @@ from software_names import (
 )
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.27.5"
+APP_VERSION = "2.27.6"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -2310,8 +2310,13 @@ def admin_login():
         else None
     )
     sso_url = None
+    parametres_sso = {"next": next_url or "/"}
+    # « Changer de profil » force la saisie d'un compte après « Changer de
+    # profil » dans le sélecteur partagé (prompt=login).
+    if request.values.get("changer") == "1":
+        parametres_sso["prompt"] = "login"
     try:
-        sso_url = url_for("oidc_sso.login", next=next_url or "/")
+        sso_url = url_for("oidc_sso.login", **parametres_sso)
     except Exception:
         sso_url = None
     etat_sso = sso_mode.etat_actuel()

@@ -419,6 +419,14 @@ Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) »
 
 <!-- changelog:start -->
 
+### v1.58.3 — 2026-12-30
+
+#### Changer de profil : fermer la session FabDesk
+
+- Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence.
+
+---
+
 ### v1.58.2 — 2026-12-30
 
 #### Accueil : nom de la personne connectée

@@ -252,6 +252,14 @@ avec un lien Connexion qui revient sur la même page après reconnexion. En SSO
 actif, la fin de session du fournisseur FabDesk reste une redirection vers le
 fournisseur.
 
+« Changer de profil » sert à changer de compte. Il ferme la session locale et,
+en SSO actif et joignable, passe par la fin de session du fournisseur FabDesk
+(`id_token_hint` et retour sur l'origine de l'application). L'application
+reprend ensuite sur l'écran de connexion avec `prompt=login` : le bouton
+FabDesk force la saisie d'un compte et ne reconnecte pas silencieusement le
+compte précédent. Sans fournisseur joignable (mode local ou secours), il revient
+directement au formulaire de connexion local.
+
 ## 6. Postes de comptoir
 
 Un poste de comptoir est un ordinateur partagé — comptoir des prêts, poste

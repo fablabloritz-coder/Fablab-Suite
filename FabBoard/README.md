@@ -708,6 +708,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.45.2 — 2026-12-30
+
+#### Changer de profil : fermer la session FabDesk
+
+- Changer de profil ferme la session FabDesk (Keycloak) avant de revenir à l'écran de connexion avec prompt=login : on peut passer d'un compte à l'autre sans que le même compte soit reconnecté en silence.
+
+---
+
 ### v3.45.1 — 2026-12-30
 
 #### Robustesse du socle et tests de non-régression
