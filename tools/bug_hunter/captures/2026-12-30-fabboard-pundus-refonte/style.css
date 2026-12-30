@@ -965,3 +965,183 @@ body:not(.etat-2) .detail--2 { display: none; }
     letter-spacing: 0.02em;
     color: var(--ink-soft);
 }
+
+/* ================= État « charge » (15 missions sans dépendance externe) ================= */
+.charge-only { display: none; }
+body.etat-charge .normal-only { display: none !important; }
+body.etat-charge .charge-summary { display: flex; }
+body.etat-charge:not(.etat-charge-echeance) .charge-echeance { display: none; }
+body.etat-charge-echeance .charge-hot { display: none; }
+
+/* Bandeau de compteur un peu plus serré */
+body.etat-charge .counter-band { margin-bottom: 10px; padding: 10px 22px 11px 18px; }
+body.etat-charge .counter-number { font-size: 112px; }
+
+/* Lignes compactes de l'état charge : titre + badges, sans note */
+body.etat-charge .section-head { margin: 0 2px 6px; }
+body.etat-charge .charge-hot .chg-list + .section-head,
+body.etat-charge .charge-echeance .chg-list + .section-head { margin-top: 11px; }
+.chg-list { display: flex; flex-direction: column; gap: 7px; }
+.chg-row {
+    position: relative;
+    min-width: 0;
+    padding: 8px 14px 9px 20px;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 2px solid rgba(28, 27, 22, 0.72);
+    border-radius: 14px 18px 12px 16px / 16px 12px 18px 14px;
+    overflow: hidden;
+}
+.chg-list .chg-row:nth-child(even) { background-color: rgba(226, 211, 178, 0.48); }
+.chg-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--cat, #c7b790);
+}
+.chg-row .row-title { font-size: 23px; line-height: 1.05; align-items: center; }
+.chg-row .pin { margin-top: 0; width: 17px; height: 17px; flex-basis: 17px; }
+.chg-row .row-meta { margin-top: 6px; gap: 7px; }
+.chg-row .pill { font-size: 11.5px; padding: 3px 8px 2.5px; }
+.chg-row .pill svg { width: 12px; height: 12px; flex-basis: 12px; }
+
+body.etat-charge:not(.etat-charge-rot) .chg-row--1,
+body.etat-charge-rot .chg-row--8 {
+    background-color: #f8e4ad;
+    border-color: var(--ink);
+    box-shadow: 0 0 0 2px rgba(238, 91, 87, 0.42), 3px 4px 0 rgba(28, 27, 22, 0.2);
+}
+body.etat-charge:not(.etat-charge-rot) .chg-row--1::before,
+body.etat-charge-rot .chg-row--8::before {
+    width: 7px;
+    background: var(--red);
+}
+
+/* Ligne de résumé du surplus, lisible à deux mètres */
+body.etat-charge .charge-summary {
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+    padding: 9px 16px 10px 14px;
+    background-color: #efe2c4;
+    background-image: var(--grain);
+    background-size: 256px 256px;
+    border: 3px solid var(--ink);
+    border-left: 8px solid var(--red);
+    border-radius: 18px 24px 16px 22px / 22px 16px 24px 18px;
+    box-shadow: 3px 4px 0 rgba(28, 27, 22, 0.18);
+}
+.charge-summary-plus {
+    font-family: var(--font-title);
+    font-size: 42px;
+    font-weight: 400;
+    line-height: 0.8;
+    color: var(--red-deep);
+}
+.charge-summary-label {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.charge-summary-chips {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.charge-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px 7px 9px;
+    background: #fbe29a;
+    border: 2.5px solid var(--ink);
+    border-radius: 9px 12px 8px 11px / 11px 8px 12px 9px;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+}
+.charge-chip svg { width: 18px; height: 18px; flex: 0 0 18px; display: block; }
+.charge-chip--later { background: #fbf6e8; }
+
+/* Détails de l'état charge */
+.detail--charge-1, .detail--charge-8 { display: none; }
+body.etat-charge .detail--1, body.etat-charge .detail--2 { display: none; }
+body.etat-charge:not(.etat-charge-rot) .detail--charge-1 { display: flex; }
+body.etat-charge-rot .detail--charge-8 { display: flex; }
+
+/* Widget Dépendances externes : 3 services, 1 ligne affichée + « +1 » par service */
+body.etat-charge .deps-card { padding: 14px 20px 11px; }
+body.etat-charge .deps-head { padding-bottom: 7px; }
+body.etat-charge .deps-sub { margin-top: 7px; }
+body.etat-charge .dep-group { margin-top: 6px; padding: 7px 10px 8px 12px; }
+body.etat-charge .dep-service-icon { width: 27px; height: 27px; flex-basis: 27px; }
+body.etat-charge .dep-service-icon svg { width: 18px; height: 18px; }
+body.etat-charge .dep-service-name { font-size: 16px; }
+body.etat-charge .dep-list { margin-top: 5px; gap: 4px; }
+body.etat-charge .dep-row { padding: 6px 9px 7px 12px; }
+body.etat-charge .dep-row-title { font-size: 18px; }
+body.etat-charge .dep-row-meta { margin-top: 5px; }
+.dep-more {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 5px;
+    padding-left: 2px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--ink-soft);
+    white-space: nowrap;
+}
+.dep-more-plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 27px;
+    height: 21px;
+    padding: 0 5px;
+    color: var(--paper-light);
+    background: var(--ink-soft);
+    border-radius: 6px 8px 5px 7px;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Affichage des blocs charge (le masque .charge-only reste pour les autres états) */
+body.etat-charge .charge-hot,
+body.etat-charge .charge-echeance { display: block; }
+body.etat-charge .dep-group.charge-only { display: block; }
+body.etat-charge .deps-foot--charge { display: block; }
+
+/* Textes charge dans les compteurs (inline) et masquage des groupes normaux */
+body.etat-charge .counter-band .charge-only,
+body.etat-charge .deps-counter .charge-only,
+body.etat-charge .deps-count-badge .charge-only { display: inline; }
+body.etat-charge .deps-card .dep-group:not(.charge-only),
+body.etat-charge .deps-foot--normal { display: none; }
+body.etat-charge .deps-foot--charge { padding-top: 5px; }
+
+/* Densité du widget en état charge : tenir dans 552 px sans rogner le pied */
+body.etat-charge .deps-head { padding-bottom: 6px; }
+body.etat-charge .deps-sub { margin-top: 6px; }
+body.etat-charge .dep-group { margin-top: 5px; padding: 6px 10px 7px 12px; }
+
+/* Variante par échéance : masquer l'autre disposition (règle plus spécifique) */
+body.etat-charge.etat-charge-echeance .charge-hot { display: none; }
+body.etat-charge:not(.etat-charge-echeance) .charge-echeance { display: none; }
+
+/* Variante par échéance : resserrer les en-têtes pour tenir dans la hauteur */
+body.etat-charge-echeance .chg-list + .section-head { margin-top: 6px; }
+body.etat-charge-echeance .section-head { margin-bottom: 5px; }
+body.etat-charge-echeance .chg-list { gap: 6px; }
+body.etat-charge-echeance .section-head { margin-bottom: 4px; }

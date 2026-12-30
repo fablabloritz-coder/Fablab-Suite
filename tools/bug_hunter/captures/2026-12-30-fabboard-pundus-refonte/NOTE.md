@@ -1,94 +1,141 @@
-# FabBoard Pundus — proposition de tableau de bord complet (v4, 30/12/2026)
+# FabBoard Pundus — proposition de tableau de bord complet (v5, 30/12/2026)
 
-Maquette statique **hors application**, mise à jour après le retour de Steven sur
-le second widget : il est spécialisé sur les missions qui **dépendent de services
-externes**. Aucun fichier de l'application n'est modifié, le skin Classique n'est
-pas touché et aucune PR n'a été ouverte.
+Maquette statique **hors application**, mise à jour après la validation de
+Steven sur le principe et sa demande sur la **charge** : montrer une version
+avec beaucoup de missions pour décider du comportement de l'écran mural.
+Aucun fichier de l'application n'est modifié, le skin Classique n'est pas
+touché et aucune PR n'a été ouverte.
 
-## Ce qui change en v4
+## Ce qui change en v5
 
-- Le Compte à rebours et la carte « Mission en avant » de la colonne de droite
-  sont remplacés par un widget **« Dépendances externes »**.
-- Le grand panneau de gauche (pleine hauteur) montre désormais les **missions à
-  faire sans dépendance à un service externe** : compteur **5 missions à faire**
-  (2 en cours · 1 en retard), **Missions chaudes** (2), **Le reste des missions**
-  (3), détail de la mission en rotation toutes les 9 s avec repère `1 / 5` puis
-  `2 / 5`, mise en avant de la ligne active. Rien ne change dans ce panneau.
-- Le widget de droite liste **uniquement les missions liées à un service
-  externe**, **groupées par service**, sur le même moule Pundus que le grand
-  panneau : bandeau de titre (picto globe, « DÉPENDANCES EXTERNES », compteur
-  **4 missions**), sous-bandeau « 2 services · groupées par service », un encadré
-  par service avec picto, nom du service et nombre de missions, puis les lignes
-  de mission avec accent de catégorie, titre, badges catégorie / état / échéance.
-- Le reste ne change pas : pas de logo, pas de roue crantée, pas de tuiles du
-  bas, pas de boutons ronds ; Heure actuelle et Météo en haut de la colonne de
-  droite ; fond sombre grainé et feuilles vertes ; accent rouge Pundus ; chaque
-  code couleur est accompagné d'un texte, d'un picto ou d'un symbole.
+- Nouvel état **`?etat=charge`** : **15 missions à faire sans dépendance
+  externe** dans le grand panneau et **6 missions dépendantes de services
+  externes** dans le widget de droite (3 services fictifs, 2 missions chacun).
+- Grand panneau : bandeau et compteur géant **« 15 missions à faire »** avec le
+  détail **« 3 en cours · 2 en retard »**, **Missions chaudes** (4 : urgentes ou
+  en retard), **Le reste des missions** (4 lignes affichées sur 11), et une
+  **ligne de résumé** en bas : **« +7 autres missions · 3 cette semaine ·
+  4 plus tard »**. Les lignes visibles sont sur une seule ligne de titre avec
+  titre + badges, sans note (la note reste dans le détail à droite), pour rester
+  lisibles à deux mètres. Aucune ligne coupée, aucun défilement.
+- Widget **Dépendances externes** en charge : 6 missions sur 3 services ne
+  tiennent pas avec 2 lignes par service dans 440 × 560 px. Le widget affiche
+  donc **1 ligne par service** + un compteur **« +1 »** avec le titre de
+  l'autre mission du service, et un pied **« 6 missions · une affichée par
+  service »**.
+- Deux autres états de charge : **`?etat=charge-rot`** (rotation du détail sur
+  la mission n° 8 / 15, au milieu de la liste, avec la ligne 8 surlignée) et
+  **`?etat=charge-echeance`** (variante où le grand panneau regroupe par
+  échéance : **Aujourd'hui** 3, **Cette semaine** 5, **Plus tard** 7, au lieu
+  de « chaudes / reste »).
+- Les états v4 (`01` à `03`) ne changent pas. Le reste ne change pas non plus :
+  pas de logo, pas de tuiles, pas de boutons, Heure actuelle et Météo en haut
+  de la colonne, accent rouge Pundus, code couleur toujours accompagné d'un
+  texte, d'un picto ou d'un symbole.
 
 ## Données d'exemple (FICTIVES)
 
-Les missions et les services ci-dessous sont **inventés pour la maquette**. Ils
-ne viennent pas de FabBoard / FabTrack et ne correspondent à aucune donnée réelle.
+Toutes les missions, services, heures et compteurs sont **inventés pour la
+maquette**. Ils ne viennent pas de FabBoard / FabTrack et ne correspondent à
+aucune donnée réelle.
 
-### Grand panneau — 5 missions sans dépendance externe (inchangées)
+### Grand panneau — 15 missions sans dépendance externe (fictives)
 
-1. **Préparer la commande de PLA pour les stages** — Impression 3D, À faire,
-   Urgente, Dans 1 j, étape 3 sur 3 (Mawen, 28/12/2026).
-2. **Réparer le laser de la découpeuse** — Maintenance, En cours, En retard 1 j,
-   29 déc., étape 4 sur 4 (Steven Loritz, 29/12/2026).
-3. **Mettre à jour le parc informatique** — Numérique, À faire, Haute, 12 janv.
-4. **Ranger le stock de contreplaqué** — Bois, En cours, Dans 4 j.
-5. **Refaire les masters des imprimantes 3D** — Impression 3D, À faire, 18 janv.
+Missions chaudes (urgentes ou en retard) :
 
-### Widget « Dépendances externes » — 4 missions fictives, 2 services fictifs
-
-| Service (fictif) | Picto | Mission (fictive) | Catégorie | État | Échéance |
+| # | Mission | Catégorie | État | Priorité / retard | Échéance |
 |---|---|---|---|---|---|
-| **Support éditeur** (2) | casque | Renouveler la licence du logiciel | Logiciel | En attente | Dans 3 j |
-| **Support éditeur** (2) | casque | Installer la mise à jour annuelle | Logiciel | À faire | 8 janv. |
-| **Hébergement du site** (2) | globe | Rétablir le formulaire du site | Site web | En cours | Dans 2 j |
-| **Hébergement du site** (2) | globe | Renouveler le certificat du site | Site web | À faire | En retard 1 j (symbole triangle) |
+| 1 | Préparer la commande de PLA pour les stages (épinglée) | Impression 3D | À faire | Urgente | Dans 1 j |
+| 2 | Réparer le laser de la découpeuse | Maintenance | En cours | En retard 1 j | 29 déc. |
+| 3 | Sécuriser le câblage de la CNC | Électronique | À faire | Urgente | Aujourd'hui |
+| 4 | Remplacer le ventilateur du four | Maintenance | En cours | En retard 2 j | 28 déc. |
 
-- Les deux services sont regroupés dans deux encadrés distincts, avec le nombre
-  de missions du groupe en badge sombre.
-- Chaque ligne montre le titre de la mission, le badge de catégorie (accent de
-  couleur à gauche de la ligne), l'état et l'échéance. Pas de note, pas de
-  détail, pas de rotation, pas de défilement, pas de ligne coupée.
-- L'échéance « En retard 1 j » est un badge sombre avec un picto triangle
-  d'alerte ; les autres échéances ont un picto horloge ou calendrier. L'état
-  « En attente » est un badge jaune pâle, « À faire » bleu pâle, « En cours »
-  saumon, toujours avec le texte de l'état (le code couleur n'est jamais seul).
-- Pied de carte : « Suit l'option « Dépendances externes » du widget Missions. »
-  pour rappeler le lien avec l'option existante du produit.
+Le reste des missions — 11 au total, 4 affichées :
 
-## Tenue dans la colonne de 440 px
+| # | Mission | Catégorie | État | Priorité | Échéance |
+|---|---|---|---|---|---|
+| 5 | Mettre à jour le parc informatique | Numérique | À faire | Haute | 12 janv. |
+| 6 | Ranger le stock de contreplaqué | Bois | En cours | — | Dans 4 j |
+| 7 | Refaire les masters des imprimantes 3D | Impression 3D | À faire | — | 18 janv. |
+| 8 | Nettoyer le filtre de l'aspirateur à copeaux | Bois | À faire | — | 15 janv. |
 
-Le widget occupe la troisième carte de la colonne de droite : **440 × 560 px**
-(de `y = 488` à `y = 1048`), sous Heure actuelle (222 px) et Météo (206 px).
-Avec 2 services et 4 lignes au total, tout le contenu tient sans défilement ni
-troncature (`scrollHeight = clientHeight = 552 px`). La limite retenue est donc
-**4 lignes au total pour 2 services** ; au-delà, il faudrait masquer des badges
-(échéance), réduire à 3 lignes, ou passer à la variante plus large ci-dessous.
+Les 7 missions résumées dans la ligne « +7 autres missions » :
 
-**Variante plus large (non réalisée)** : comme le contenu tient dans la colonne
-de 440 px avec 4 lignes, aucune variante plus large n'a été capturée. Si Steven
-veut plus de 4 missions externes ou 3 services, la variante proposée est un
-bandeau « Dépendances externes » en bas du grand panneau (pleine largeur,
-environ 1396 px, une colonne par service) ou une deuxième colonne à droite du
-grand panneau. Elle pourra être produite sur demande.
+| # | Mission | Catégorie | Échéance | Groupe du résumé |
+|---|---|---|---|---|
+| 9 | Commander des gants anti-coupure | Atelier | Dans 3 j | cette semaine |
+| 10 | Vérifier les extincteurs de l'atelier | Sécurité | 3 janv. | cette semaine |
+| 11 | Recharger la bobine de fil de soudure | Électronique | 4 janv. | cette semaine |
+| 12 | Trier les chutes d'acrylique | Atelier | 20 janv. | plus tard |
+| 13 | Réparer la porte du local peinture | Maintenance | 25 janv. | plus tard |
+| 14 | Mettre à jour l'affichage des consignes | Communication | 28 janv. | plus tard |
+| 15 | Préparer l'inventaire de fin de trimestre | Gestion | 5 févr. | plus tard |
+
+Contrôle des totaux : 4 chaudes + 4 du reste affichées + 7 résumées = 15 ;
+3 en cours (n° 2, 4, 6) ; 2 en retard (n° 2, 4) ; les 7 résumées = 3 cette
+semaine + 4 plus tard.
+
+### Widget « Dépendances externes » — 6 missions fictives, 3 services fictifs
+
+| Service (fictif) | Picto | Ligne affichée | Catégorie | État | Échéance | « +1 » |
+|---|---|---|---|---|---|---|
+| **Support éditeur** (2) | casque | Renouveler la licence du logiciel | Logiciel | En attente | Dans 3 j | Installer la mise à jour annuelle |
+| **Hébergement du site** (2) | globe | Rétablir le formulaire du site | Site web | En cours | Dans 2 j | Renouveler le certificat du site |
+| **API HelloAsso** (2) | carte bancaire | Rétablir le lien d'adhésion | Adhésions | En cours | Dans 1 j (alerte) | Relancer le support pour les paiements |
+
+### Variante par échéance (`?etat=charge-echeance`)
+
+Mêmes 15 missions, regroupées autrement :
+
+- **Aujourd'hui** (3) : n° 4, 2, 3 — les trois lignes sont affichées.
+- **Cette semaine** (5) : n° 1 (surlignée, en rotation) et 6 affichées ; les
+  n° 9, 10, 11 sont résumées.
+- **Plus tard** (7) : n° 5, 8, 7 affichées ; les n° 12, 13, 14, 15 sont résumées.
+- Ligne de résumé identique : « +7 autres missions · 3 cette semaine ·
+  4 plus tard ».
+- La ligne de résumé utilise les pictos déjà présents (horloge, calendrier) et
+  les teintes Pundus (jaune pour « cette semaine », papier clair pour « plus
+  tard ») ; chaque ligne garde l'accent de couleur de sa catégorie.
+
+## Recommandation
+
+Je recommande **la variante par échéance** (`?etat=charge-echeance`) : sur un
+écran mural sans interaction, « Aujourd'hui / Cette semaine / Plus tard » range
+les 15 missions dans l'ordre où l'atelier doit les traiter, alors que
+« chaudes / reste » cache la notion d'échéance dans les badges. « Missions
+chaudes » reste utile si Steven veut garder le même titre que l'écran normal à
+faible charge ; dans ce cas l'état `?etat=charge` est prêt.
+
+## Choix de densité (à valider)
+
+- **Pourquoi 8 lignes visibles** : dans 780 × 972 px, avec le compteur géant
+  (114 px), deux en-têtes de section et la ligne de résumé (61 px), 8 lignes de
+  71 px tiennent avec leurs badges. Une 9e ligne ne rentre pas sans réduire le
+  texte sous un taille lisible à deux mètres.
+- **Notes retirées en charge** : les lignes visibles n'affichent que le titre et
+  les badges ; la note et la dernière étape restent dans le panneau de détail à
+  droite pour la mission en rotation.
+- **Widget droit** : 3 services × 2 lignes ne tiennent pas proprement dans
+  440 × 560 px (il faudrait environ 600 px). Le choix retenu est 1 ligne par
+  service + « +1 » avec le titre de la seconde mission, soit 134 px par service
+  et un total de 552 px sans défilement. Si Steven préfère voir les 6 lignes,
+  il faut passer par une variante plus large (bandeau sous le grand panneau),
+  comme déjà évoqué en v4.
+- **Rotation** : la rotation de 9 s passe sur les 15 missions ; l'écran 05
+  montre l'état à la mission 8 / 15 (« Nettoyer le filtre de l'aspirateur à
+  copeaux »), avec la ligne 8 surlignée dans « Le reste des missions ».
 
 ## Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` + `style.css` | Maquette 1920 × 1080. `?etat=2` : rotation du grand panneau (mission 2 / 5) ; `?etat=service2` : service « Hébergement du site » mis en avant dans le widget. Sans paramètre : mission 1 / 5, aucun service mis en avant. |
-| `01-tableau-de-bord-pundus-1920x1080.png` | Écran complet avec les deux widgets ; grand panneau sur la mission 1 / 5, widget « Dépendances externes » (4 missions, 2 services). |
-| `02-tableau-de-bord-pundus-rotation-1920x1080.png` | Même écran après rotation du grand panneau : mission 2 / 5 (« Réparer le laser de la découpeuse »), widget inchangé. |
-| `03-dependances-externes-service-en-avant-1920x1080.png` | Variante d'état : service **Hébergement du site** mis en avant (encadré jaune, liseré rouge, badge « En avant »), grand panneau sur la mission 1 / 5. |
-
-Les anciennes captures `03-colonne-droite-mission-en-avant-*` et
-`04-colonne-droite-mission-en-avant-rotation-*` (Timer et carte Mission en avant)
-sont supprimées.
+| `index.html` + `style.css` | Maquette 1920 × 1080. `?etat=2` : rotation v4 ; `?etat=service2` : service mis en avant v4 ; `?etat=charge` : 15 missions + 6 externes ; `?etat=charge-rot` : charge avec rotation mission 8 / 15 ; `?etat=charge-echeance` : charge regroupée par échéance. |
+| `01-tableau-de-bord-pundus-1920x1080.png` | v4 : écran complet, 5 missions sans dépendance externe, widget Dépendances externes (4 missions, 2 services), mission 1 / 5. |
+| `02-tableau-de-bord-pundus-rotation-1920x1080.png` | v4 : rotation du grand panneau, mission 2 / 5. |
+| `03-dependances-externes-service-en-avant-1920x1080.png` | v4 : service « Hébergement du site » mis en avant. |
+| `04-charge-15-missions-1920x1080.png` | **(a)** État charge : 15 missions, 4 chaudes + 4 du reste visibles, ligne « +7 autres missions · 3 cette semaine · 4 plus tard », widget 6 missions / 3 services avec « +1 », détail mission 1 / 15. |
+| `05-charge-rotation-mission-8-1920x1080.png` | **(b)** Même état, rotation du détail sur la mission 8 / 15 (« Nettoyer le filtre de l'aspirateur à copeaux »), ligne 8 surlignée. |
+| `06-charge-variante-par-echeance-1920x1080.png` | **(c)** Variante : grand panneau regroupé par échéance (Aujourd'hui 3, Cette semaine 5, Plus tard 7), même ligne de résumé. |
 
 Pour ouvrir la maquette localement, servir la racine du dépôt avec un serveur
 HTTP (les polices, le grain et les pictos sont chargés par chemin relatif) :
@@ -96,90 +143,58 @@ HTTP (les polices, le grain et les pictos sont chargés par chemin relatif) :
 ```bash
 python3 -m http.server 3000
 # puis ouvrir /tools/bug_hunter/captures/2026-12-30-fabboard-pundus-refonte/index.html
-# variantes : index.html?etat=2, index.html?etat=service2
+# variantes : ?etat=charge, ?etat=charge-rot, ?etat=charge-echeance,
+#             ?etat=2, ?etat=service2
 ```
-
-## Écrans
-
-### Écran 01 — tableau de bord complet (mission 1 / 5)
-
-Fond sombre grainé et feuilles vertes. Grand panneau Missions en pleine hauteur
-(1396 × 980 px) : compteur **5 missions à faire** + badge **2 en cours · 1 en
-retard**, **Missions chaudes** (2), **Le reste des missions** (3), détail de la
-mission 1 / 5 en rotation à droite du même cadre. Colonne de droite (440 ×
-1020 px) : Heure actuelle, Météo, puis widget **Dépendances externes**
-(4 missions, 2 services, 4 lignes). Aucun logo, aucune tuile, aucun bouton.
-
-### Écran 02 — rotation du grand panneau (mission 2 / 5)
-
-Le détail passe à **« Réparer le laser de la découpeuse »** (Maintenance, En
-cours, En retard 1 j, 4 étapes, Steven Loritz), repère **2 / 5**, ligne
-surlignée déplacée dans « Missions chaudes ». Le widget « Dépendances
-externes » ne change pas.
-
-### Écran 03 — service « Hébergement du site » mis en avant
-
-Le groupe **Hébergement du site** est mis en avant dans le widget : encadré
-jaune pâle, liseré rouge, ombre rouge, badge rouge **« En avant »** avec picto
-lecture, nom du service légèrement réduit pour que le badge et le compteur `2`
-tiennent sur la même ligne. Le grand panneau reste sur la mission 1 / 5.
 
 ## Points à trancher par Steven
 
-1. **Limite de lignes** : le widget montre 4 missions sur 2 services dans
-   440 px. Faut-il couper à 4 lignes (et afficher « + N autres »), limiter à
-   3, ou passer à la variante plus large sous le grand panneau ?
-2. **Variante plus large** : à produire seulement si le nombre de missions
-   externes dépasse 4 ou les services dépassent 2.
-3. **Mise en avant d'un service** : rotation automatique entre les services
-   (comme le grand panneau), service en avant seulement si une mission externe
-   est en retard, ou aucun, comme sur les écrans 01 et 02 ?
-4. **Badge d'état « En attente »** : nouvel état ajouté pour la maquette (jaune
-   pâle). Existe-t-il déjà dans FabBoard / FabTrack, ou faut-il se limiter aux
-   états existants (À faire, En cours, En retard) ?
-5. **Regroupement par service** : l'option « Dépendances externes » du widget
-   Missions a un groupement optionnel par service. Le groupement est-il actif
-   par défaut dans ce widget dédié ?
-6. **Compteur** : « 4 missions » et « 2 services » dans le bandeau. Faut-il
-   aussi le nombre de missions en retard parmi les dépendances externes ?
-7. **Widgets retirés** : le Compte à rebours et la carte « Mission en avant »
-   n'apparaissent plus dans la colonne de droite. Le Timer doit-il revenir
-   ailleurs (autre slide, autre emplacement), ou être retiré de l'écran mural ?
-8. **Widgets du bas** : Activités récentes, Imprimantes, Compteurs et
-   Répartition activités restent absents de cet écran principal (comme en v3).
+1. **Disposition en charge** : « chaudes / reste » (`?etat=charge`) ou
+   « Aujourd'hui / Cette semaine / Plus tard » (`?etat=charge-echeance`) ?
+2. **Ligne de résumé** : « +7 autres missions · 3 cette semaine · 4 plus tard »
+   convient-elle, ou faut-il un autre découpage (par catégorie, par service) ?
+3. **Notes retirées en charge** : garder titre + badges seulement sur les
+   lignes, ou réduire le nombre de lignes visibles pour garder les notes ?
+4. **Widget droit en charge** : 1 ligne par service + « +1 » (retenu ici), ou
+   variante plus large pour afficher les 6 lignes ?
+5. **Seuil de bascule** : à partir de combien de missions (par exemple plus de
+   8 à faire) l'écran doit-il passer en disposition « charge » avec résumé ?
+6. **Widgets retirés** (Timer, widgets du bas) : toujours en attente de
+   décision, comme en v3 / v4.
 
 ## Vérifications
 
 - Rendu Chromium (Cloud browser) : document **1920 × 1080**, aucune barre de
-  défilement horizontale ou verticale, aux trois états (`01`, `02`, `03`).
-- Panneau Missions : 1396 × 980 px, de `y = 68` à `y = 1048`.
-- Colonne de droite : 440 × 1020 px, de `y = 28` à `y = 1048` ; Heure 440 × 222
-  (`y = 28`), Météo 440 × 206 (`y = 266`), Dépendances externes 440 × 560
-  (`y = 488`).
-- Widget Dépendances externes : contenu 432 × 552 px,
-  `scrollHeight = clientHeight = 552 px` aux trois états, aucun défilement
-  interne. Groupes de 388 × 189 px, lignes de 355 × 63 px.
-- Titres et noms de service sur une seule ligne, aucun texte tronqué
-  (`scrollWidth <= clientWidth` pour tous les titres, noms, badges et pastilles).
-- Badges des 4 lignes sur une seule ligne chacun (catégorie, état, échéance).
-- État `?etat=service2` : en-tête du groupe 2 sur une ligne (355 px pour 355 px
-  disponibles), aucun chevauchement du badge « En avant » et du compteur.
-- Aucun élément Timer, carte « Mission en avant », logo, roue crantée, tuile du
-  bas ou bouton rond dans le DOM.
+  défilement horizontale ou verticale, aux états `charge`, `charge-rot`,
+  `charge-echeance`, et état normal sans paramètre (non-régression).
+- État `charge` : panneau gauche `scrollHeight = clientHeight = 972 px` ;
+  détail droit 972 px ; widget Dépendances externes
+  `scrollHeight = clientHeight = 552 px` ; 8 lignes de 721 × 71 px ; ligne de
+  résumé 721 × 61 px, tous les textes sur une ligne (`scrollWidth <=
+  clientWidth`), aucun élément coupé.
+- État `charge-rot` : mêmes hauteurs (972 / 552 / 972 px), détail « 8 / 15 »,
+  barre à 53 %, ligne 8 surlignée, aucune troncature.
+- État `charge-echeance` : mêmes hauteurs (972 / 552 / 972 px), trois groupes
+  (Aujourd'hui 3, Cette semaine 5, Plus tard 7), 8 lignes visibles, ligne de
+  résumé à `y = 963`, aucune troncature.
+- État normal : compteur « 5 missions à faire », « 2 en cours · 1 en retard »,
+  widget « 4 missions », « 2 services », aucun élément `charge-only` visible.
+- Widget droit en charge : 3 services, 3 lignes + 3 blocs « +1 », pied
+  « 6 missions · une affichée par service » visible, aucun chevauchement.
 
 ## Ce qui n'a pas été vérifié
 
-- Maquette statique uniquement : pas de branchement aux vrais widgets ni aux API
-  FabBoard / FabTrack / Open-Meteo ; les missions, services, heures, météo et
-  compteurs sont des exemples fixes, et les missions / services externes sont
-  **fictifs**.
+- Maquette statique uniquement : pas de branchement aux vrais widgets ni aux
+  API FabBoard / FabTrack / Open-Meteo ; les 15 missions, les 6 missions
+  externes, les 3 services, l'heure, la météo et les compteurs sont des
+  exemples fixes et **fictifs**.
 - Rendu vérifié dans le Cloud browser à 1920 × 1080 seulement : pas de TV
-  physique, pas d'autre résolution ni d'orientation portrait, pas de thème
-  Pundus sombre.
-- La rotation en direct du grand panneau, le filtrage réel par dépendance
-  externe, le groupement par service et les états d'erreur / de repli ne sont
-  pas simulés : les écrans 01, 02 et 03 sont des états statiques.
-- La variante « widget plus large » évoquée dans le NOTE n'est pas réalisée en
-  capture, car le contenu tient dans la colonne de 440 px.
+  physique, pas de mesure réelle de lisibilité à deux mètres, pas d'autre
+  résolution ni d'orientation portrait, pas de thème Pundus sombre.
+- La rotation en direct, le filtrage réel « Dépendances externes », le
+  groupement par service et les états d'erreur ne sont pas simulés : les
+  écrans 04, 05 et 06 sont des états statiques.
+- La variante « widget plus large » (6 lignes externes visibles) n'est pas
+  réalisée en capture.
 - Aucun code applicatif n'a été modifié pour ce tour : le skin Classique et les
   widgets existants restent inchangés.
