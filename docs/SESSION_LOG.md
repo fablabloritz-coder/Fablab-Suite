@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Sauvegarde : lectures conteneur en uid 0, indépendantes du propriétaire du dossier
+
+**Fait**
+- `suite_backup.py` : toutes les lectures conteneur utilisent l'identité privilégiée `0:0` (`_UTILISATEUR_LECTURE_CONTENEUR`) : archive `_archiver_conteneur`, snapshot SQLite `_docker_exec_vers_fichier` (via `_copier_sqlite_conteneur`) et `_docker_exec` (`du`, `test`, `find`). Le propriétaire du dossier hôte n'est plus consulté : sur Fabtrack et FabBoard, le dossier appartient à l'opérateur (uid 1000) alors que `admin_auth.json` et les bases 0600 appartiennent à l'uid 100 du conteneur. Les helpers `_proprietaire_docker` / `_proprietaire_source` sont supprimés. Aucun `chmod`, aucun `chown`, aucun sudo côté hôte ; la lecture reste seule (le temporaire SQLite dans le volume est supprimé aussitôt).
+- `_SCRIPT_LECTURE_CONTENEUR` et `_SCRIPT_SNAPSHOT_SQLITE` : si SQLite crée un `-shm` pour la base source pendant la lecture en uid 0, le script le retire après fermeture, uniquement s'il n'existait pas avant et s'il appartient à l'identité de lecture. Un `-shm` actif de l'application n'est jamais touché. Le paramètre mort `chemin_hote` de `_copier_sqlite_conteneur` est retiré.
+- Messages SQLite : « le dossier … est accessible en ecriture dans le conteneur » au lieu de « inscriptible par l'utilisateur de l'application ».
+- Livraison : `HELPER_VERSION` passe de `2026-12-30-verrou-marque-v52` à `2026-12-30-sauvegarde-root-v53`. Dans `fabsuite_ssh_gui.py`, `_ensure_remote_helper_ready` envoie le helper ancien avec `force_module=True` : le nouveau `suite_backup.py` est déposé au chemin réel du module (INSTALL_DIR s'il existe) même quand l'ancien module est encore lisible. Sans cela, un simple clic « Sauvegarder » aurait continué d'utiliser l'ancien module. Commentaires du helper (`fabsuite-ubuntu.sh`, modèle) et `docs/RESTAURATION_RUNBOOK.md` alignés.
+- Tests (`tests/test_suite_backup.py`) : commandes attendues en `--user 0:0` ; faux `docker` qui refuse toute identité autre que `0:0` (`FAKE_DOCKER_EXIGE_ROOT`) ; archive avec dossier uid 1000 et fichier 0600 uid 100 ; archive avec plusieurs propriétaires dans la même source ; source illisible pour tout utilisateur non root traitée par le conteneur ; snapshot SQLite avec dossier et fichier de propriétaires différents ; archive et snapshot SQLite sur base WAL sans `-shm` → aucun `-shm` créé ne reste ; identité root pour les cinq applications et tous leurs chemins (`/app/data`, `/app/static/icons`, `/app/static/uploads`, `/data`, `/app/comptoir`) ; `du` et `test` en uid 0 ; échec SQLite explicite. `tests/test_ssh_gui_backup.py` vérifie `force_module=True` lors de la mise à jour automatique du helper.
+- Revue de code avant commit : risque du `-shm` root laissé dans le volume corrigé dans les deux scripts conteneur avec tests dédiés ; paramètre mort retiré ; test des cinq applications et de leurs chemins ajouté.
+
+**Vérifié**
+- `test_suite_backup.PermissionLectureTest` (26 tests), `test_ssh_gui_backup.HelperAutoUpdateTest`, `test_generation_deploiement` : 53 tests OK.
+- `test_suite_backup`, `test_ssh_gui_backup`, `test_launcher_canal`, `test_generation_deploiement`, `test_pannes` : 443 tests OK avant les ajouts de nettoyage `-shm` ; les tests ciblés après ajouts sont OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2356 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni `docker exec --user 0:0` dans les vrais conteneurs, ni la lecture réelle des fichiers 0600 de Fabtrack et FabBoard, ni la sauvegarde complète jusqu'à `snapshot.ok`. Les tests simulent Docker et les propriétaires par `stat` ; le bac à sable ne permet pas de `chown` vers 100:101. Le nettoyage du `-shm` est testé localement sur une base WAL réelle sans `-shm`. Aucun conteneur réel ni aucune donnée réelle n'ont été touchés.
+
+**Prochaine action**
+- Steven : après mise à jour du lanceur et fusion, lancer « Sauvegarder » sur servlefchr ; le GUI doit envoyer le helper v53 et le nouveau `suite_backup.py`, puis la sauvegarde doit aller jusqu'à `snapshot.ok` pour les cinq applications. Vérifier aussi qu'aucun fichier `-shm` n'appartient à root dans les dossiers de données (`ls -l` sur `Fabtrack/docker-data/data` et `FabBoard/docker-data/data`).
+
 ## 2026-12-30 — Mise à jour : ne plus accuser un verrou sur un échec de sauvegarde
 
 **Fait**

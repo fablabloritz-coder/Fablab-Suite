@@ -48,7 +48,7 @@ KEYCLOAK_APPS_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 KEYCLOAK_ADMIN_PASSWORD_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-30-verrou-marque-v52"
+HELPER_VERSION="2026-12-30-sauvegarde-root-v53"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -2514,8 +2514,9 @@ run_suite_backup() {
   fi
   # Chaque source porte aussi son conteneur et le chemin monte dans ce
   # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
-  # suite_backup.py les relit via `docker exec --user <uid>:<gid>` (uid:gid
-  # du proprietaire sur l'hote, repli `app`), sans elargir les permissions.
+  # suite_backup.py les relit via `docker exec --user 0:0` (identite
+  # privilegiee du conteneur, lecture seule), sans chmod, sans chown, sans
+  # sudo et sans elargir les permissions sur l'hote.
   local -a specs
   specs=(
     "FabHome|data|${FABHOME_DATA_PATH:-./data}|fabhome|/app/data"
