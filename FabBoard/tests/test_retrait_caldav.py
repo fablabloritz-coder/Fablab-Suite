@@ -110,10 +110,33 @@ class RetraitCalDAVTests(unittest.TestCase):
             compteurs_id = conn.execute(
                 "SELECT id FROM widgets_disponibles WHERE code = 'compteurs'"
             ).fetchone()['id']
+            # La slide par défaut des nouvelles installations est le gabarit
+            # mural (Missions, Horloge, Météo, Dépendances) : ce scénario vérifie
+            # qu'une migration CalDAV conserve les autres widgets, on ajoute donc
+            # un widget Compteurs témoin si la slide n'en a pas.
+            occupees = {r['position'] for r in conn.execute(
+                "SELECT position FROM slide_widgets WHERE slide_id = ?", (slide_id,)
+            )}
+            if not conn.execute(
+                "SELECT 1 FROM slide_widgets WHERE slide_id = ? AND widget_id = ?",
+                (slide_id, compteurs_id),
+            ).fetchone():
+                pos_compteurs = 0
+                while pos_compteurs in occupees:
+                    pos_compteurs += 1
+                occupees.add(pos_compteurs)
+                conn.execute(
+                    "INSERT INTO slide_widgets (slide_id, widget_id, position, config_json) "
+                    "VALUES (?, ?, ?, '{}')",
+                    (slide_id, compteurs_id, pos_compteurs),
+                )
+            pos_caldav = 5
+            while pos_caldav in occupees:
+                pos_caldav += 1
             conn.execute(
                 "INSERT INTO slide_widgets (slide_id, widget_id, position, config_json) "
-                "VALUES (?, ?, 5, '{\"max_events\": 5}')",
-                (slide_id, cal_widget_id),
+                "VALUES (?, ?, ?, '{\"max_events\": 5}')",
+                (slide_id, cal_widget_id, pos_caldav),
             )
             conn.execute(
                 "INSERT INTO parametres (cle, valeur) VALUES ('show_calendar', '1')"

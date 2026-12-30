@@ -295,6 +295,7 @@ function setupEventListeners() {
     // Boutons principaux - avec protection contre les éléments manquants
     const buttons = {
         'btnAddSlide': openAddSlideModal,
+        'btnAddMuralPundus': ajouterSlideMuralPundus,
         'btnSaveSlide': saveSlide,
         'btnDeleteSlide': deleteCurrentSlide,
         'btnDeleteAllSlides': deleteAllSlides,
@@ -977,6 +978,53 @@ function genererJetonSoumission() {
         return window.crypto.randomUUID();
     }
     return 'slide-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14);
+}
+
+// Gabarit « Mural Pundus » : bouton d'ajout rapide pour une installation
+// existante. Crée une slide complète (gabarit + 4 widgets réglés), sans
+// jamais modifier les slides déjà présentes.
+const MURAL_PUNDUS_CONFIG = { cols: [0.73, 0.27], rows: [0.22, 0.20, 0.58] };
+const MURAL_PUNDUS_WIDGETS = [
+    { code: 'fabtrack_missions', config: { filtre_dependances: 'sans_externe', groupement: 'echeance', rotation: true, defilement: true } },
+    { code: 'horloge', config: {} },
+    { code: 'meteo', config: {} },
+    { code: 'fabtrack_dependances', config: {} },
+];
+
+async function ajouterSlideMuralPundus() {
+    const layout = currentLayouts.find(l => l.code === 'mural_pundus');
+    if (!layout) {
+        showToast('Gabarit Mural Pundus introuvable (redémarrez FabBoard pour appliquer les migrations)', 'error');
+        return;
+    }
+    const widgets = [];
+    MURAL_PUNDUS_WIDGETS.forEach((modele, position) => {
+        const widget = currentWidgets.find(w => w.code === modele.code);
+        if (widget) widgets.push({ widget_id: widget.id, position, config: modele.config });
+    });
+    try {
+        const result = await apiCall('/api/slides', 'POST', {
+            nom: 'Mural Pundus',
+            layout_id: layout.id,
+            layout_config: MURAL_PUNDUS_CONFIG,
+            temps_affichage: 30,
+            actif: 1,
+            ecran: 1,
+            planning: {},
+            widgets,
+            request_token: genererJetonSoumission(),
+        });
+        const nouvelle = result.data;
+        const existante = currentSlides.findIndex(s => s.id === nouvelle.id);
+        if (existante >= 0) currentSlides[existante] = nouvelle;
+        else currentSlides.push(nouvelle);
+        renderSlidesList();
+        selectSlide(nouvelle.id);
+        showToast(result.deja_creee ? 'Cette slide était déjà enregistrée' : 'Slide Mural Pundus créée', 'success');
+    } catch (error) {
+        showToast(error.message || 'Erreur lors de la création de la slide Mural Pundus', 'error');
+        console.error(error);
+    }
 }
 
 function openAddSlideModal() {
@@ -1670,6 +1718,12 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'externes', label: 'Uniquement avec service externe' },
                 { value: 'sans_externe', label: 'Masquer celles avec service externe' }
             ], default: 'toutes' },
+            { key: 'groupement', label: 'Groupement des missions (style Pundus)', type: 'select', options: [
+                { value: 'chaudes', label: 'Missions chaudes puis le reste' },
+                { value: 'echeance', label: "Par échéance : Aujourd'hui, Cette semaine, Plus tard" }
+            ], default: 'chaudes' },
+            { key: 'rotation', label: 'Rotation du détail des missions (9 s, style Pundus)', type: 'checkbox', default: true },
+            { key: 'defilement', label: 'Défilement vertical automatique de la liste (style Pundus, si elle dépasse)', type: 'checkbox', default: true },
             { key: 'theme', label: 'Affichage', type: 'select', options: [
                 { value: 'sombre', label: 'Sombre (par défaut)' },
                 { value: 'clair', label: 'Clair' }

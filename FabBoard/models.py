@@ -99,6 +99,36 @@ LAYOUTS_VARIES = [
          {"x": 1, "y": 0, "w": 1, "h": 1}, {"x": 2, "y": 0, "w": 1, "h": 1},
          {"x": 1, "y": 1, "w": 1, "h": 1}, {"x": 2, "y": 1, "w": 1, "h": 1}
      ])),
+    # Tableau de bord mural façon Pundus (30/12/2026) : grand panneau Missions à
+    # gauche sur toute la hauteur, colonne droite Heure / Météo / Dépendances.
+    ('mural_pundus', 'Mural Pundus', 'Missions + heure, météo, dépendances', 2, 3,
+     json.dumps([
+         {"x": 0, "y": 0, "w": 1, "h": 3},
+         {"x": 1, "y": 0, "w": 1, "h": 1},
+         {"x": 1, "y": 1, "w": 1, "h": 1},
+         {"x": 1, "y": 2, "w": 1, "h": 1}
+     ])),
+]
+
+# Proportions par défaut du gabarit mural (colonnes 73 % / 27 %, lignes
+# 22 % / 20 % / 58 %) : utilisées quand la slide n'a pas de personnalisation.
+MURAL_PUNDUS_TRACKS = {
+    'cols': [0.73, 0.27],
+    'rows': [0.22, 0.20, 0.58],
+}
+
+# Widgets et configuration de la slide « Mural Pundus » proposée à la création
+# (nouvelle installation ou bouton « Mural Pundus » de l'éditeur de slides).
+MURAL_PUNDUS_WIDGETS = [
+    ('fabtrack_missions', {
+        'filtre_dependances': 'sans_externe',
+        'groupement': 'echeance',
+        'rotation': True,
+        'defilement': True,
+    }),
+    ('horloge', {}),
+    ('meteo', {}),
+    ('fabtrack_dependances', {}),
 ]
 
 
@@ -149,6 +179,11 @@ def normaliser_layout_config(config, colonnes, lignes):
         resultat[axe] = normalisees
 
     return resultat
+
+
+def layout_config_mural_pundus():
+    """Configuration de proportions du gabarit mural (copie sûre à modifier)."""
+    return {'cols': list(MURAL_PUNDUS_TRACKS['cols']), 'rows': list(MURAL_PUNDUS_TRACKS['rows'])}
 
 
 def lire_layout_config(raw, colonnes, lignes):
@@ -411,6 +446,7 @@ def init_db():
             ('fabtrack_conso', 'Consommations FabTrack', 'Dernières consommations FabTrack', '📉', 'fabtrack'),
             ('fabtrack_machines', 'État machines', 'État des machines FabTrack', '🔧', 'fabtrack'),
             ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
+            ('fabtrack_dependances', 'Dépendances externes', 'Missions rattachées à un service externe (lecture seule)', '🔗', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
             ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
             ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
@@ -438,25 +474,41 @@ def init_db():
         ''')
 
     # ========== Créer une slide par défaut ==========
+    # Nouvelles installations uniquement : le gabarit « Mural Pundus » (grand
+    # panneau Missions à gauche, Heure / Météo / Dépendances à droite). Les
+    # bases existantes gardent leurs slides : migrate_db() ajoute seulement le
+    # gabarit, et l'éditeur propose le bouton « Mural Pundus ».
     if c.execute('SELECT COUNT(*) FROM slides').fetchone()[0] == 0:
-        # Récupérer l'ID du layout 3×2 (grid_3x2)
-        layout_id = c.execute('SELECT id FROM layouts WHERE code = ?', ('grid_3x2',)).fetchone()[0]
-        
+        ligne_layout = c.execute('SELECT id FROM layouts WHERE code = ?', ('mural_pundus',)).fetchone()
+        layout_id = ligne_layout[0] if ligne_layout else c.execute(
+            'SELECT id FROM layouts WHERE code = ?', ('grid_3x2',)
+        ).fetchone()[0]
+        est_mural = ligne_layout is not None
+
         c.execute('''
-            INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif)
-            VALUES ('Dashboard principal', ?, 1, 30, 1)
-        ''', (layout_id,))
-        
+            INSERT INTO slides (nom, layout_id, ordre, temps_affichage, actif, layout_config_json)
+            VALUES (?, ?, 1, 30, 1, ?)
+        ''', ('Tableau de bord mural' if est_mural else 'Dashboard principal', layout_id,
+              json.dumps(MURAL_PUNDUS_TRACKS) if est_mural else '{}'))
+
         slide_id = c.lastrowid
-        
-        # Ajouter les widgets par défaut (le calendrier CalDAV a été retiré).
-        widget_codes = ['compteurs', 'activites', 'fabtrack_stats', 'imprimantes', 'fabtrack_missions']
-        for idx, widget_code in enumerate(widget_codes):
-            widget_id = c.execute('SELECT id FROM widgets_disponibles WHERE code = ?', (widget_code,)).fetchone()[0]
+
+        if est_mural:
+            widgets_initiaux = MURAL_PUNDUS_WIDGETS
+        else:
+            # Repli si le gabarit mural manque : anciens widgets par défaut.
+            widgets_initiaux = [(code, {}) for code in
+                                ('compteurs', 'activites', 'fabtrack_stats', 'imprimantes', 'fabtrack_missions')]
+        for idx, (widget_code, config_widget) in enumerate(widgets_initiaux):
+            ligne_widget = c.execute(
+                'SELECT id FROM widgets_disponibles WHERE code = ?', (widget_code,)
+            ).fetchone()
+            if not ligne_widget:
+                continue
             c.execute('''
                 INSERT INTO slide_widgets (slide_id, widget_id, position, config_json)
-                VALUES (?, ?, ?, '{}')
-            ''', (slide_id, widget_id, idx))
+                VALUES (?, ?, ?, ?)
+            ''', (slide_id, ligne_widget[0], idx, json.dumps(config_widget)))
 
     stamp_schema_version(
         conn,
