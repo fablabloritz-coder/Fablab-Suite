@@ -18,7 +18,8 @@
       "notes": [
         "Les cartes du lanceur (état et version des applications, pastilles de mise à jour, compteur et liste des notifications) se mettent à jour toutes seules toutes les 60 secondes, sans recharger la page, sans perdre le défilement ni fermer un panneau ouvert et sans voler le focus.",
         "Si une requête échoue ou reste figée, les dernières valeurs restent affichées avec un petit indicateur ⚠️ « Actualisation indisponible » et un nouvel essai a lieu au tour suivant. Le rafraîchissement est suspendu quand l'onglet est masqué et reprend une fois au retour."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabhome-v1.58.0"
     },
     {
       "version": "1.57.5",
