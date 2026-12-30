@@ -2040,7 +2040,14 @@ async function refreshOffsiteState() {
     t = null;
   }
   t = t || {};
-  if (!t.available) {
+  if (t.message) {
+    // Texte deja mis en forme par le lanceur : statut et dates en francais,
+    // date zero et code 267011 remplaces par « jamais executee ».
+    tache.className =
+      t.niveau === "erreur" ? "text-danger" :
+      t.niveau === "attention" ? "text-warning" : "text-muted";
+    tache.textContent = t.message;
+  } else if (!t.available) {
     tache.className = "text-muted";
     tache.textContent =
       "Copie automatique : " + (t.detail || "état indisponible (Windows n'a pas répondu)") + ".";

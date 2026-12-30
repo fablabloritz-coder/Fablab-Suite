@@ -1129,6 +1129,198 @@ def _offsite_acces_refuse(sortie):
     )
 
 
+_OFFSITE_ETATS_LIBELLES = {
+    "ready": "Prête",
+    "running": "En cours",
+    "disabled": "Désactivée",
+    "queued": "En attente",
+    "unknown": "Inconnue",
+}
+
+_OFFSITE_RESULTATS_LIBELLES = {
+    0: ("réussie", "ok"),
+    267008: ("prête", "ok"),
+    267009: ("en cours", "ok"),
+    267010: ("pas planifiée", "attention"),
+    267011: ("jamais exécutée pour l'instant", "ok"),
+    267012: ("plus d'exécution prévue", "attention"),
+    267013: ("désactivée", "attention"),
+    267014: ("arrêtée", "attention"),
+    267015: ("aucun déclencheur valide", "attention"),
+}
+
+
+def _offsite_etat_libelle(etat):
+    """Statut Windows (Ready, Running, Disabled...) traduit en francais."""
+    texte = str(etat or "").strip()
+    if not texte:
+        return "Inconnue"
+    return _OFFSITE_ETATS_LIBELLES.get(texte.casefold(), "Inconnue")
+
+
+def _offsite_analyser_date(valeur):
+    """Lit une date Windows (US, FR ou ISO) ; renvoie (datetime, date_zero)."""
+    texte = str(valeur or "").strip()
+    if not texte:
+        return None, False
+    texte = texte.replace("T", " ").strip()
+    if texte.endswith("Z"):
+        texte = texte[:-1].strip()
+    texte = re.sub(r"[+-]\d{2}:?\d{2}$", "", texte).strip()
+    texte = texte.split(".", 1)[0].strip()
+    jour = mois = annee = None
+    heure = minute = seconde = 0
+    motif = re.match(
+        r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})"
+        r"(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$",
+        texte,
+    )
+    if motif:
+        a, b, annee_texte, h, mi, s = motif.groups()
+        a, b = int(a), int(b)
+        # Windows anglophone: mois/jour ; francophone: jour/mois.
+        if a > 12 and b <= 12:
+            jour, mois = a, b
+        elif b > 12 and a <= 12:
+            mois, jour = a, b
+        else:
+            jour, mois = a, b
+        annee = int(annee_texte)
+        heure, minute, seconde = int(h or 0), int(mi or 0), int(s or 0)
+    else:
+        motif = re.match(
+            r"^(\d{4})-(\d{1,2})-(\d{1,2})"
+            r"(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$",
+            texte,
+        )
+        if not motif:
+            return None, False
+        annee_texte, mois_texte, jour_texte, h, mi, s = motif.groups()
+        annee, mois, jour = int(annee_texte), int(mois_texte), int(jour_texte)
+        heure, minute, seconde = int(h or 0), int(mi or 0), int(s or 0)
+    try:
+        moment = datetime(annee, mois, jour, heure, minute, seconde)
+    except ValueError:
+        return None, False
+    # La date zero de Windows (30/11/1999) signifie « jamais executee ».
+    if moment.year <= 1999:
+        return moment, True
+    return moment, False
+
+
+def _offsite_date_lisible(valeur):
+    """Date de tache a la francaise (31/12/2026 05:00), ou chaine vide."""
+    moment, zero = _offsite_analyser_date(valeur)
+    if moment is None or zero:
+        return ""
+    return moment.strftime("%d/%m/%Y %H:%M")
+
+
+def _offsite_date_zero(valeur):
+    """Vrai si la date Windows est la date zero (1999)."""
+    moment, zero = _offsite_analyser_date(valeur)
+    return bool(moment is not None and zero)
+
+
+def _offsite_analyser_resultat(resultat):
+    """Code entier du resultat de tache, ou None s'il est absent/illisible."""
+    if resultat is None or isinstance(resultat, bool):
+        return None
+    texte = str(resultat).strip()
+    if not texte:
+        return None
+    try:
+        if texte.lower().startswith("0x"):
+            return int(texte, 16)
+        return int(texte)
+    except ValueError:
+        try:
+            valeur = float(texte)
+        except ValueError:
+            return None
+        if not valeur.is_integer():
+            return None
+        return int(valeur)
+
+
+def _offsite_resultat_libelle(resultat):
+    """Texte clair et niveau d'affichage pour un resultat de tache."""
+    code = _offsite_analyser_resultat(resultat)
+    if code is None:
+        return "inconnu", "ok"
+    if code in _OFFSITE_RESULTATS_LIBELLES:
+        return _OFFSITE_RESULTATS_LIBELLES[code]
+    return f"a échoué (code {code})", "erreur"
+
+
+def _offsite_message_tache(donnees):
+    """Message court et rassurant pour la carte Copie automatique.
+
+    Traduit le statut et les dates, remplace la date zero et le code 267011
+    par « jamais exécutée pour l'instant », et ne laisse jamais un code seul.
+    """
+    donnees = donnees if isinstance(donnees, dict) else {}
+    etat = _offsite_etat_libelle(donnees.get("state"))
+    code = _offsite_analyser_resultat(donnees.get("result"))
+    resultat_texte, niveau = _offsite_resultat_libelle(donnees.get("result"))
+    jamais = code == 267011 or _offsite_date_zero(donnees.get("last"))
+    date_last = _offsite_date_lisible(donnees.get("last"))
+    date_next = _offsite_date_lisible(donnees.get("next"))
+
+    if jamais:
+        avant = "jamais exécutée pour l'instant"
+        if code not in (None, 0, 267011):
+            avant += f" : {resultat_texte}"
+            if code not in _OFFSITE_RESULTATS_LIBELLES:
+                niveau = "erreur"
+            elif niveau == "ok":
+                niveau = "attention"
+        else:
+            niveau = "ok"
+    else:
+        avant = (
+            f"dernière exécution {date_last}"
+            if date_last
+            else "dernière exécution inconnue"
+        )
+        if code == 0:
+            avant += " (réussie)"
+        elif code in (267009, 267014):
+            avant += f" ({resultat_texte})"
+        elif code in _OFFSITE_RESULTATS_LIBELLES:
+            avant += f" (résultat : {resultat_texte})"
+        elif code is not None:
+            avant += f" : {resultat_texte}"
+        else:
+            avant += " (résultat inconnu)"
+
+    apres = (
+        f"prochaine exécution {date_next}"
+        if date_next
+        else "prochaine exécution inconnue"
+    )
+    return {
+        "etat": etat,
+        "derniere": avant,
+        "prochaine": apres,
+        "resultat": resultat_texte,
+        "niveau": niveau,
+        "message": f"Copie automatique : {etat} — {avant}, {apres}.",
+    }
+
+
+def _offsite_message_detail(detail, niveau="ok"):
+    """Message court pour un etat indisponible ou une tache absente."""
+    lignes = [ligne.strip() for ligne in str(detail or "").splitlines() if ligne.strip()]
+    texte = lignes[0].rstrip(".") if lignes else ""
+    if not texte:
+        texte = "état indisponible (Windows n'a pas répondu)"
+    return {
+        "message": f"Copie automatique : {texte}.",
+        "niveau": niveau,
+    }
+
+
 def helper_arguments(action, app_name=None, extra_args=None):
     """Tokens exacts envoyes au helper, sans shell ni quoting.
 
@@ -12275,18 +12467,23 @@ exit 0
     def _offsite_task_state(self):
         """Etat de la tache planifiee, lu sans connexion SSH."""
         if not self._offsite_windows():
+            detail = "disponible seulement sur le poste Windows"
             return {
                 "available": False,
                 "installed": False,
-                "detail": "disponible seulement sur le poste Windows",
+                "detail": detail,
+                **_offsite_message_detail(detail),
             }
         nom = OFFSITE_TACHE_NOM.replace("'", "''")
         script = (
             f"$n='{nom}'; try {{ "
             "$t=Get-ScheduledTask -TaskName $n -ErrorAction Stop; "
             "$i=Get-ScheduledTaskInfo -TaskName $n; "
+            "$inv=[Globalization.CultureInfo]::InvariantCulture; "
+            "$last=if ($i.LastRunTime) { $i.LastRunTime.ToString('yyyy-MM-ddTHH:mm:ss', $inv) } else { '' }; "
+            "$next=if ($i.NextRunTime) { $i.NextRunTime.ToString('yyyy-MM-ddTHH:mm:ss', $inv) } else { '' }; "
             "[pscustomobject]@{installed=$true; state=[string]$t.State; "
-            "last=[string]$i.LastRunTime; next=[string]$i.NextRunTime; "
+            "last=$last; next=$next; "
             "result=[int]$i.LastTaskResult} | ConvertTo-Json -Compress "
             "} catch { '{\"installed\":false}' }"
         )
@@ -12302,12 +12499,19 @@ exit 0
                 timeout=30,
             )
         except OffsiteError as exc:
-            return {"available": False, "installed": False, "detail": str(exc)}
-        except Exception as exc:
             return {
                 "available": False,
                 "installed": False,
-                "detail": f"lecture de la tache impossible ({exc})",
+                "detail": str(exc),
+                **_offsite_message_detail(str(exc)),
+            }
+        except Exception as exc:
+            detail = f"lecture de la tache impossible ({exc})"
+            return {
+                "available": False,
+                "installed": False,
+                "detail": detail,
+                **_offsite_message_detail(detail),
             }
         for ligne in reversed((sortie or "").strip().splitlines()):
             ligne = ligne.strip()
@@ -12320,19 +12524,35 @@ exit 0
             if not isinstance(donnees, dict):
                 continue
             if not donnees.get("installed"):
-                return {"available": True, "installed": False}
-            return {
-                "available": True,
-                "installed": True,
+                return {
+                    "available": True,
+                    "installed": False,
+                    **_offsite_message_detail(
+                        "inactive (aucune tâche planifiée Windows)",
+                        "attention",
+                    ),
+                }
+            champs = {
                 "state": str(donnees.get("state") or ""),
                 "last": str(donnees.get("last") or ""),
                 "next": str(donnees.get("next") or ""),
                 "result": donnees.get("result"),
             }
+            message = _offsite_message_tache(champs)
+            return {
+                "available": True,
+                "installed": True,
+                **champs,
+                "next_label": _offsite_date_lisible(champs["next"]),
+                "message": message["message"],
+                "niveau": message["niveau"],
+            }
+        detail = "etat de la tache illisible (PowerShell muet)"
         return {
             "available": False,
             "installed": False,
-            "detail": "etat de la tache illisible (PowerShell muet)",
+            "detail": detail,
+            **_offsite_message_detail(detail),
         }
 
     def _offsite_creer_tache(self, heure):
@@ -12510,7 +12730,7 @@ exit 0
                 "etat, puis rafraichis cette carte.",
             )
             return
-        prochaine = etat.get("next") or "prochaine execution inconnue"
+        prochaine = etat.get("next_label") or "prochaine execution inconnue"
         self._show_alert(
             "Copie automatique activee",
             f"Windows copiera le dernier snapshot valide chaque jour a "

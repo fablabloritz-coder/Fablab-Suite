@@ -4,6 +4,28 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — Copie automatique : état de la tâche lisible et rassurant
+
+**Fait**
+- `fabsuite_ssh_gui.py` : la lecture de la tâche planifiée (`_offsite_task_state`) demande désormais les dates en ISO invariantes (`yyyy-MM-ddTHH:mm:ss`, `InvariantCulture`) pour éviter l'ambiguïté jour/mois de Windows. Nouveaux helpers purs : statut traduit (`Ready` → « Prête », `Running` → « En cours », `Disabled` → « Désactivée », `Queued` → « En attente »), dates au format français `31/12/2026 05:00`, date zéro 1999 et code 267011 → « jamais exécutée pour l'instant », résultats connus traduits (0 réussie, 267009 en cours, 267014 arrêtée, etc.), code d'erreur toujours accompagné (`a échoué (code 1)`), jamais de code seul. Champs absents, tâche absente ou sortie illisible renvoient un message court sans plantage. L'alerte d'activation utilise la prochaine date formatée.
+- `web/js/app.js` : la carte « Copie automatique » affiche le `message` et le `niveau` fournis par le lanceur (`text-danger` pour une erreur, `text-warning` pour une attention, `text-muted` sinon) ; l'ancien texte brut reste seulement en repli si le backend ne fournit pas de message.
+- `web/index.html` : la ligne d'état de la tâche a sa propre ligne pleine largeur sous les boutons (lisible sur une ligne). Aucun changement de la tâche, du XML ni des commandes de création/suppression.
+- Tests `tests/test_offsite_pull.py` : jamais exécutée (date zéro + 267011, sans 1999/Ready/267011 dans le message), date zéro suffisante, réussie, échec avec code entre parenthèses, code inconnu jamais seul, En cours/Arrêtée/Désactivée, résultat en chaîne/hexadécimal, état inconnu, date zéro avec vrai code d'erreur, dates FR/ISO/décalage horaire/zéro, champs absents, tâche absente, sortie illisible, script PowerShell en ISO invariante.
+- Revue de code : format de date forcé en ISO côté PowerShell (ambiguïté US/FR corrigée), fuseau horaire ISO accepté, champs dérivés inutiles retirés, tests de cas limites ajoutés.
+- Captures du rendu réel de la carte : `tools/bug_hunter/captures/2026-12-30-copie-automatique-etat/` (« jamais exécutée » et « échec »).
+
+**Vérifié**
+- `tests.test_offsite_pull` + `tests.test_refonte_gui_sso` : 69 tests OK après la dernière passe.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2369 tests OK (29 ignorés) avant le durcissement ISO ; tests ciblés 69 OK après.
+- `ruff check .`, `git diff --check`, `node --check web/js/app.js` : OK.
+- Rendu navigateur (fichiers `web/` réels, faux `eel.js`, JSON simulé passé dans `_offsite_task_state`) : « Copie automatique : Prête — jamais exécutée pour l'instant, prochaine exécution 31/12/2026 05:00. » sur une ligne en gris neutre ; cas échec en rouge « … a échoué (code 1) … ».
+
+**Non vérifié**
+- Pas de poste Windows ni de vrai `schtasks`/PowerShell dans le bac à sable : le JSON de tâche est simulé. Le rendu navigateur est un viewport cloud 1024 × 660, pas l'écran réel de Steven. Aucune tâche ni donnée réelle touchée.
+
+**Prochaine action**
+- Steven : après mise à jour du lanceur, ouvrir la carte « Copie hors-site (ce poste) » sur le poste Windows ; la ligne doit afficher « Copie automatique : Prête — jamais exécutée pour l'instant, prochaine exécution JJ/MM/AAAA HH:MM. » (ou la dernière exécution réussie en français).
+
 ## 2026-12-30 — Changer de profil : fermer la vraie session FabDesk pour changer de compte
 
 **Fait**
