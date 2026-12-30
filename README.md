@@ -30,7 +30,7 @@ Le guide détaillé, avec les commandes de secours, est dans [INSTALL_UBUNTU.md]
 | **FabTrack** | Le suivi de l'atelier : machines, consommations, stock, missions et référents | 2.34.4 | 5555 |
 | **PretGo** | Les prêts et retours de matériel, les réservations, les retards et la tournée du jour | 1.43.0 | 5000 |
 | **FabBoard** | Les écrans TV de l'atelier : slides, widgets, horloge, bandeaux et informations en temps réel | 3.45.0 | 5580 |
-| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.27.3 | 5590 |
+| **FabInventory** | Le catalogue informatique : logiciels, licences, versions, absences et rapports | 2.27.4 | 5590 |
 
 Ces versions sont celles du code de la version stable, en décembre 2026.
 

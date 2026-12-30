@@ -186,6 +186,116 @@ class SoftwareManualTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self._manuel_rows(), [])
 
+    def test_variante_normalisee_d_un_logiciel_collecte_refusee(self):
+        login_admin(self.client)
+        with app.app_context():
+            db = get_db()
+            software = [
+                {
+                    "n": "Mozilla Firefox",
+                    "v": "128.0",
+                    "e": "Mozilla",
+                    "src": "Registre",
+                }
+            ]
+            snapshot_id = db.execute(
+                "INSERT INTO snapshots (master_id, scan_date, software_json, total_software) "
+                "VALUES (?, '02/12/2026 09:00', ?, 1)",
+                (self.master_id, json.dumps(software)),
+            ).lastrowid
+            _upsert_snapshot_software_index(db, snapshot_id, self.master_id, software)
+            db.commit()
+
+        response = self.client.post(
+            f"/master/{self.master_id}/software/manual/add",
+            data={
+                "software_name": "Firefox",
+                "software_version": "128.0",
+                "software_category": "main",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "figure deja dans le dernier scan", response.get_data(as_text=True)
+        )
+        self.assertEqual(self._manuel_rows(), [])
+
+    def test_variante_normalisee_d_un_manuel_existant_mise_a_jour(self):
+        login_admin(self.client)
+        self._ajouter(
+            software_name="Blender 4.2", software_version="4.2", note="Premier"
+        )
+        response = self._ajouter(
+            software_name="Blender", software_version="4.3", note="Corrige"
+        )
+        self.assertEqual(response.status_code, 302)
+        rows = self._manuel_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["software_name"], "Blender 4.2")
+        self.assertEqual(rows[0]["software_version"], "4.3")
+        self.assertEqual(rows[0]["note"], "Corrige")
+
+    def test_doublons_manuels_existants_masques_dans_la_fiche_et_l_export(self):
+        login_admin(self.client)
+        with app.app_context():
+            db = get_db()
+            software = [
+                {
+                    "n": "Mozilla Firefox",
+                    "v": "128.0",
+                    "e": "Mozilla",
+                    "src": "Registre",
+                }
+            ]
+            snapshot_id = db.execute(
+                "INSERT INTO snapshots (master_id, scan_date, software_json, total_software) "
+                "VALUES (?, '02/12/2026 09:00', ?, 1)",
+                (self.master_id, json.dumps(software)),
+            ).lastrowid
+            _upsert_snapshot_software_index(db, snapshot_id, self.master_id, software)
+            db.execute(
+                "INSERT INTO software_manual (master_id, software_name, software_version) "
+                "VALUES (?, 'Firefox', '128.0')",
+                (self.master_id,),
+            )
+            db.execute(
+                "INSERT INTO software_manual (master_id, software_name, software_version) "
+                "VALUES (?, 'Blender 4.2', '4.2')",
+                (self.master_id,),
+            )
+            db.execute(
+                "INSERT INTO software_manual (master_id, software_name, software_version) "
+                "VALUES (?, 'Blender', '4.3')",
+                (self.master_id,),
+            )
+            db.commit()
+
+        page = self.client.get(f"/master/{self.master_id}").get_data(as_text=True)
+        self.assertEqual(page.count('"src": "Manuel"'), 1)
+        # La carte de gestion des ajouts manuels ne montre que le logiciel
+        # retenu : ni la variante du scan, ni le doublon manuel.
+        self.assertNotIn('data-confirm="Retirer Firefox de la liste ?"', page)
+        self.assertNotIn('data-confirm="Retirer Blender 4.2 de la liste ?"', page)
+        self.assertIn('data-confirm="Retirer Blender de la liste ?"', page)
+
+        export = self.client.get(f"/master/{self.master_id}/export")
+        self.assertEqual(export.status_code, 200)
+        lignes = list(
+            csv.DictReader(
+                io.StringIO(export.get_data(as_text=True).lstrip("\ufeff")),
+                delimiter=";",
+            )
+        )
+        self.assertEqual(
+            [row["software_name"] for row in lignes if "irefox" in row["software_name"]],
+            ["Mozilla Firefox"],
+        )
+        self.assertEqual(
+            [row["software_name"] for row in lignes if "lender" in row["software_name"]],
+            ["Blender"],
+        )
+
     def test_restauration_du_master_conserve_les_logiciels_manuels(self):
         login_admin(self.client)
         self._ajouter(software_name="Blender", software_version="4.2")

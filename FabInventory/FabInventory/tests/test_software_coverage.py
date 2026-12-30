@@ -157,6 +157,13 @@ class SoftwareCoverageTests(unittest.TestCase):
         self.assertEqual(self._count("Python"), 1)
 
     def test_alias_admin_ajoute_et_retire_la_couverture(self):
+        # Isole le catalogue des logiciels du pack de base (dont « VLC media
+        # player ») : depuis le garde-fou, un alias qui reprend le nom d'un
+        # autre logiciel est refuse.
+        with app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM logiciels")
+            db.commit()
         logiciel_id = self._add_logiciel("VLC")
         self._add_master("PC-VLC", [_software("VLC media player")])
         self.assertEqual(self._count("VLC"), 0)
