@@ -517,7 +517,8 @@ def _runner_subprocess(commande: list[str], stdin: str | None = None, cwd=None):
             commande,
             input=stdin,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=1800,
             cwd=str(cwd) if cwd else None,
         )

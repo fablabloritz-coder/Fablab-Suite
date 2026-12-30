@@ -33,6 +33,7 @@ import urllib.request
 from typing import Any
 
 import fabsuite_modes as modes
+from fabsuite_sortie import executer_capture
 
 APPS = tuple(
     (
@@ -487,8 +488,8 @@ def _lire_conteneurs(moteur: str, timeout: float) -> list[dict[str, Any]] | None
     """Conteneurs d'un moteur Docker, ou None si le moteur ne répond pas."""
     commande = ["docker", "-H", moteur, "ps", "-a", "--format", "{{json .}}"]
     try:
-        process = subprocess.run(
-            commande, capture_output=True, text=True, timeout=timeout
+        process = executer_capture(
+            commande, capture_output=True, timeout=timeout
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

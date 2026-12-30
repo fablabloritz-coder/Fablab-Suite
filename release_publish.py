@@ -230,7 +230,8 @@ def _git(app_dir: Path, *args: str):
         ["git", *args],
         cwd=app_dir,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
     )
 

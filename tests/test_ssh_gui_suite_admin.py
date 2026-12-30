@@ -583,7 +583,10 @@ class SuiteAdminBackendTest(unittest.TestCase):
         self.assertEqual(module, "/opt/fabsuite/fabsuite_demarrage.py")
         self.assertEqual(
             envoyes,
-            [("fabsuite_demarrage.py", "/opt/fabsuite/fabsuite_demarrage.py")],
+            [
+                ("fabsuite_sortie.py", "/opt/fabsuite/fabsuite_sortie.py"),
+                ("fabsuite_demarrage.py", "/opt/fabsuite/fabsuite_demarrage.py"),
+            ],
         )
 
     def test_module_demarrage_a_jour_n_est_pas_renvoye(self):

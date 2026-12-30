@@ -73,7 +73,7 @@ PORT_OFFSET_BETA = 100
 # identique a `$cacheSchemaVersion` dans `run_fabsuite_ssh.ps1` (verifie par
 # les tests). L'interface en ligne est toujours retéléchargée dans un dossier
 # temporaire, sans cache persistant.
-CACHE_SCHEMA_LANCEUR = 70
+CACHE_SCHEMA_LANCEUR = 71
 SCHEMA_HTTP = "http"
 SCHEMA_HTTPS = "https"
 LOOPBACK = "127.0.0.1"
