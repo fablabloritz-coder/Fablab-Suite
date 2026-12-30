@@ -718,11 +718,42 @@ class TachePlanifieeTest(BaseOffsiteTest):
 
     def test_echec_schtasks_message_actionnable(self):
         self.backend._offsite_windows = lambda: True
-        self.backend._offsite_commande = lambda args, timeout=60: (5, "refus")
+        self.backend._offsite_commande = lambda args, timeout=60: (
+            5,
+            "Erreur : le fichier specifie est introuvable.",
+        )
         with self.assertRaises(offsite.OffsiteError) as capture:
             self.backend._offsite_creer_tache("12:30")
-        self.assertIn("code 5", str(capture.exception))
-        self.assertIn("strategie du lycee", str(capture.exception))
+        message = str(capture.exception)
+        self.assertIn("code 5", message)
+        self.assertIn("le fichier specifie est introuvable", message)
+        self.assertIn("strategie du lycee", message)
+
+    def test_echec_schtasks_acces_refuse_explique_les_droits(self):
+        self.backend._offsite_windows = lambda: True
+        self.backend._offsite_commande = lambda args, timeout=60: (
+            1,
+            "Erreur : Acc\u00e8s refus\u00e9.",
+        )
+        with self.assertRaises(offsite.OffsiteError) as capture:
+            self.backend._offsite_creer_tache("12:30")
+        message = str(capture.exception)
+        self.assertIn("code 1", message)
+        self.assertIn("refuse l'acces", message)
+        self.assertNotIn("strategie du lycee", message)
+
+    def test_echec_schtasks_acces_refuse_sortie_mal_decodee(self):
+        # schtasks ecrit en page de code OEM : le texte peut arriver en
+        # mojibake ("Acc\u0160s refus\u201a"), la detection doit tenir.
+        self.assertTrue(fabsuite_ssh_gui._offsite_acces_refuse("Erreur : Acc\u0160s refus\u201a."))
+        self.assertTrue(
+            fabsuite_ssh_gui._offsite_acces_refuse("ERROR: Access is denied.")
+        )
+        self.assertFalse(
+            fabsuite_ssh_gui._offsite_acces_refuse(
+                "Erreur : le fichier specifie est introuvable."
+            )
+        )
 
     @unittest.skipIf(os.name == "nt", "DPAPI disponible sous Windows")
     def test_protection_indisponible_message_clair(self):
