@@ -283,6 +283,13 @@ class BackupRestoreTests(unittest.TestCase):
 
     # ── refus sans ecriture ──────────────────────────────────────────────────
 
+    def test_archive_vide_refusee_sans_toucher_la_base(self):
+        self._upload()
+        restored = self._restore(b"")
+        self.assertEqual(restored.status_code, 200)
+        self.assertIn("pas une archive ZIP valide", restored.get_data(as_text=True))
+        self.assertEqual(self._counts(), (1, 1))
+
     def test_archive_corrompue_refusee_sans_toucher_la_base(self):
         self._upload()
         response = self._download()

@@ -48,7 +48,7 @@ KEYCLOAK_APPS_ARG=""
 KEYCLOAK_SECRET_STDIN=0
 KEYCLOAK_ADMIN_PASSWORD_STDIN=0
 DEFAULT_MONOREPO_URL="https://github.com/fablabloritz-coder/Fablab-Suite.git"
-HELPER_VERSION="2026-12-22-compte-secours-v51"
+HELPER_VERSION="2026-12-30-sauvegarde-root-v53"
 SUDO_PASSWORD_REFUSEE=0
 SUDO_COMPTE_MESSAGE_DIT=0
 
@@ -2514,8 +2514,9 @@ run_suite_backup() {
   fi
   # Chaque source porte aussi son conteneur et le chemin monte dans ce
   # conteneur : si les fichiers app:app 0600 sont illisibles par l'operateur,
-  # suite_backup.py les relit via `docker exec --user app`, sans elargir les
-  # permissions sur l'hote.
+  # suite_backup.py les relit via `docker exec --user 0:0` (identite
+  # privilegiee du conteneur, lecture seule), sans chmod, sans chown, sans
+  # sudo et sans elargir les permissions sur l'hote.
   local -a specs
   specs=(
     "FabHome|data|${FABHOME_DATA_PATH:-./data}|fabhome|/app/data"
@@ -5442,6 +5443,7 @@ acquire_operation_lock() {
   fi
   exec 9>"$lock"
   if ! flock -n 9; then
+    echo "[suite] OPERATION_LOCK_BUSY"
     echo "[suite] ERROR: une autre installation ou mise a jour est deja en cours sur ce serveur."
     echo "[suite] ACTION: attends qu'elle se termine, puis relance. Rien n'a ete modifie."
     return 2
@@ -5730,6 +5732,7 @@ run_update() {
   ensure_comptoir_dir || echo "[update] ATTENTION: dossier comptoir non pret; la carte des postes restera vide."
 
   if ! run_update_prebackup; then
+    echo "[suite] UPDATE_BACKUP_UNVERIFIED"
     echo "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide."
     echo "ACTION: relance la sauvegarde depuis le GUI FabSuite (Sante de la suite),"
     echo "        puis relance la mise a jour."

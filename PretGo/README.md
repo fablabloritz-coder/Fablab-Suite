@@ -535,6 +535,16 @@ Pour l'administration, connectez-vous avec l'identifiant **`admin`** et le mot d
 1. **Double-cliquez sur `installer.bat`** — télécharge Python portable + Flask (~15 Mo)
 2. **Double-cliquez sur `lancer.bat`** — lance le serveur et ouvre le navigateur
 
+#### 🖥️ Poste de comptoir plein écran (secours local)
+
+Pour un comptoir PretGo lancé plein écran au démarrage, utilisez
+`comptoir_kiosque.bat` : il ouvre PretGo en mode kiosque et affiche une page de
+secours locale aux couleurs de PretGo si le serveur ne répond pas. Le poste
+réessaie tout seul et revient dans PretGo dès que le serveur répond, sans
+touche à presser ; le `.bat` relance le poste s'il tombe. Ajustez l'adresse du
+serveur en tête du fichier (`URL_SERVEUR`) ou passez-la en argument. Détail :
+[`docs/POSTE-SECOURS.md`](../docs/POSTE-SECOURS.md).
+
 ### 👨‍💻 Alternative manuelle (développeurs)
 
 ```bash
@@ -1032,6 +1042,25 @@ passe si l'administrateur a déclaré ce poste depuis le centre de contrôle
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v1.43.1 — 2026-12-30
+
+#### Durées de prêt validées et tests de non-régression
+
+- Durées de prêt négatives, nulles, non finies ou démesurées refusées à la création et à la modification
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les durées de prêt
+
+---
+
+### v1.43.0 — 2026-12-29
+
+#### Poste comptoir : écran de secours local
+
+- Le comptoir PretGo lancé plein écran (comptoir_kiosque.bat) affiche une page de secours locale aux couleurs de PretGo quand le serveur ne répond pas : « Serveur injoignable. Nouvel essai… », nouvel essai régulier et retour automatique dans l'application dès que le serveur répond, sans touche à presser ; le poste est relancé s'il tombe.
+- Aucune modification de l'authentification, de Keycloak, des règles d'accès ni des données : la page est servie par le poste sur 127.0.0.1 uniquement, avec un profil navigateur dédié.
+
+---
 
 ### v1.42.2 — 2026-12-27
 

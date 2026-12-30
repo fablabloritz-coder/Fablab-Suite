@@ -18,7 +18,7 @@ from __future__ import annotations
 import fabsuite_modes as modes
 
 # ── Version du helper et depot ─────────────────────────────────────────────
-HELPER_VERSION = "2026-12-22-compte-secours-v51"
+HELPER_VERSION = "2026-12-30-sauvegarde-root-v53"
 REPO_URL = modes.DEPOT_GIT_URL
 REPO_GITHUB = modes.DEPOT_GITHUB
 REPO_OWNER = modes.DEPOT_GITHUB.split("/", 1)[0]

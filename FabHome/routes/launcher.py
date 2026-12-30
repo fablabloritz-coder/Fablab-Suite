@@ -43,7 +43,6 @@ from routes.api_suite import (
 
 bp = Blueprint('launcher', __name__)
 
-WELCOME_NAME_DEFAULT = 'Steven'
 SHORTCUT_ICON_DEFAULT = models.SHORTCUT_ICON_DEFAULT
 SHORTCUT_NAME_MAX = 80
 SHORTCUT_URL_MAX = 500
@@ -441,6 +440,57 @@ def _theme(settings):
     return 'light' if _theme_preference(settings) == 'light' else 'dark'
 
 
+def _premier_mot(valeur):
+    texte = (valeur or '').strip()
+    return texte.split()[0] if texte else ''
+
+
+def _welcome_name():
+    """Prénom de la personne connectée, ou '' pour un accueil neutre.
+
+    Compte Keycloak rattaché à une fiche Annuaire : prénom de la fiche.
+    Compte Keycloak sans fiche : premier mot du nom affiché, ou identifiant
+    du compte. Compte admin local de la suite : nom du compte. Le compte
+    admin partagé (service) et un visiteur n'affichent aucun nom.
+    """
+    if not session.get('admin_logged_in'):
+        return ''
+    if session.get('oidc_sub'):
+        try:
+            import keycloak_comptes
+
+            if keycloak_comptes.est_admin_partage_session(session):
+                return ''
+        except Exception:
+            pass
+        fiche_id = session.get('oidc_fiche_id')
+        if fiche_id:
+            try:
+                import annuaire
+
+                fiche = annuaire.get_humain(fiche_id)
+            except Exception:
+                fiche = None
+            if isinstance(fiche, dict):
+                prenom = (fiche.get('prenom') or '').strip()
+                if prenom:
+                    return prenom
+        nom = _premier_mot(session.get('admin_username'))
+        if nom:
+            return nom
+        return _premier_mot(session.get('oidc_username'))
+    nom = _premier_mot(session.get('admin_username'))
+    if nom:
+        return nom
+    store = current_app.extensions.get('fabsuite_auth')
+    if store is not None:
+        try:
+            return _premier_mot(store.username())
+        except Exception:
+            return ''
+    return ''
+
+
 def _auth_links():
     sso = oidc.configuration_depuis_env() is not None
     login_endpoint = 'oidc_sso.login' if sso else 'fabsuite_admin.login'
@@ -481,7 +531,7 @@ def home():
         **_auth_links(),
         date_label=_date_label(),
         search_provider=(settings.get('search_provider') or 'google'),
-        welcome_name=(settings.get('welcome_name') or WELCOME_NAME_DEFAULT),
+        welcome_name=_welcome_name(),
         banner=_late_loans_banner(suite_apps),
         releases_url=f'https://github.com/{GITHUB_REPOSITORY}/releases',
         tools=tools,

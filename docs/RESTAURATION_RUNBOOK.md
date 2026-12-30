@@ -64,18 +64,21 @@ Si l'application ne demarre pas ou si les donnees sont incoherentes :
 
 Le service de sauvegarde tourne sous l'utilisateur operateur (`steven`), alors
 que les bases et leurs fichiers `-wal`/`-shm` appartiennent a l'utilisateur
-`app` du conteneur. Une lecture hote peut donc echouer avec
-`attempt to write a readonly database`.
+`app` du conteneur (souvent uid 100 / gid 101 sur le serveur). Une lecture
+hote peut donc echouer avec `attempt to write a readonly database`.
 
 - Le module tente d'abord `PRAGMA integrity_check` sur une copie hote.
 - Si l'ouverture WAL est refusee, il execute le snapshot SQLite dans le
-  conteneur (`docker exec --user app`) sur un temporaire du volume, puis
-  recupere le fichier verifie cote hote. Le WAL est inclus ; aucune copie brute
-  n'est validee.
-- Si le conteneur est arrete ou si `app` ne peut pas ecrire dans le dossier de
-  la base, le snapshot est refuse avec le nom de la base, du conteneur et du
-  dossier. Dans le GUI : **Status** pour verifier le conteneur, **Relancer la suite**
-  s'il est arrete, puis **Sauvegarder**.
+  conteneur avec l'identite privilegiee du conteneur (`docker exec --user
+  0:0`, lecture seule), sur un temporaire du volume supprime aussitot, puis
+  recupere le fichier verifie cote hote. Le WAL est inclus ; aucune copie
+  brute n'est validee. Le proprietaire du dossier hote n'est pas utilise :
+  il peut differer de celui des fichiers 0600 (dossier uid 1000, fichiers
+  uid 100). Aucun `chmod`, aucun `chown`, aucun sudo cote hote.
+- Si le conteneur est arrete ou si le dossier de la base n'est pas accessible
+  en ecriture dans le conteneur, le snapshot est refuse avec le nom de la
+  base, du conteneur et du dossier. Dans le GUI : **Status** pour verifier le
+  conteneur, **Relancer la suite** s'il est arrete, puis **Sauvegarder**.
 - Une lecture `mode=ro` sur l'hote peut elle-meme creer un `-shm` et un `-wal`
   vide appartenant a l'operateur : SQLite ne peut plus les ecrire ensuite sous
   l'utilisateur `app`. Le module supprime uniquement les compagnons qu'il a

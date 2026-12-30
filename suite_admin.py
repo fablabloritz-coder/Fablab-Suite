@@ -30,6 +30,7 @@ import shlex
 import shutil
 import sqlite3
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -429,6 +430,177 @@ def _permission_message(cible, exc=None, label="dossier de données"):
     )
 
 
+AUDIT_CONTAINER_SCRIPT_FICHIER = (
+    "import os, sys\n"
+    "fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)\n"
+    "try:\n"
+    "    os.write(fd, sys.stdin.buffer.read())\n"
+    "finally:\n"
+    "    os.close(fd)\n"
+)
+AUDIT_CONTAINER_SCRIPT_SQLITE = (
+    "import json, sqlite3, sys\n"
+    "donnees = json.loads(sys.stdin.buffer.read().decode('utf-8'))\n"
+    "connexion = sqlite3.connect(donnees['db'], timeout=5)\n"
+    "try:\n"
+    "    colonnes = {l[1] for l in connexion.execute(\n"
+    "        'PRAGMA table_info(audit_log)')}\n"
+    "    valeurs = donnees['values']\n"
+    "    noms = [nom for nom in valeurs if nom in colonnes]\n"
+    "    marques = ', '.join('?' for _ in noms)\n"
+    "    connexion.execute(\n"
+    "        'INSERT INTO audit_log (' + ', '.join(noms) + ') '\n"
+    "        'VALUES (' + marques + ')',\n"
+    "        [valeurs[nom] for nom in noms],\n"
+    "    )\n"
+    "    connexion.commit()\n"
+    "finally:\n"
+    "    connexion.close()\n"
+)
+
+
+def _est_root():
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def _peut_ecrire_audit_directement(chemin, data_dir):
+    """Vrai si le compte courant peut ajouter au journal sans changer ses droits.
+
+    Hors root, un fichier appartenant aux applications (uid 100) n'est jamais
+    recree par l'hote : il resterait au compte SSH et l'application perdrait
+    son journal. On passe alors par le conteneur de l'application.
+    """
+    if _est_root():
+        return True
+    if chemin.exists():
+        return os.access(chemin, os.W_OK)
+    try:
+        return data_dir.stat().st_uid == os.getuid()
+    except (OSError, AttributeError):
+        return False
+
+
+def _docker_exec_audit(container, owner, script, args, entree):
+    """Execute un court script Python dans le conteneur avec l'uid des apps."""
+    if not shutil.which("docker"):
+        return False
+    utilisateur = f"{owner[0]}:{owner[1]}" if owner else "app"
+    commande = [
+        "docker",
+        "exec",
+        "-i",
+        "--user",
+        utilisateur,
+        container,
+        "python3",
+        "-c",
+        script,
+        *args,
+    ]
+    try:
+        resultat = subprocess.run(
+            commande,
+            input=entree,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return resultat.returncode == 0
+
+
+def _append_audit_delegue(data_dir, app, line, owner=None):
+    """Ajoute la ligne d'audit en passant par le conteneur de l'application.
+
+    Le conteneur tourne avec l'utilisateur des applications et voit le dossier
+    de donnees dans /app/data : l'ecriture garde le proprietaire et les droits
+    d'origine du journal. Aucun chmod ni chown n'est fait.
+    """
+    chemin = data_dir / "audit.log"
+    if owner is None:
+        owner = _target_owner(chemin) or _target_owner(data_dir)
+    return _docker_exec_audit(
+        app,
+        owner,
+        AUDIT_CONTAINER_SCRIPT_FICHIER,
+        ["/app/data/audit.log"],
+        line,
+    )
+
+
+def _audit_error_details(cible, exc, label="fichier d'audit"):
+    """Avertissement d'audit sans commande sudo : le mot de passe est valide."""
+    folder = Path(cible)
+    owner = _owner_label(folder)
+    code = getattr(exc, "errno", None)
+    if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
+        cause = f"{label} non accessible en écriture par le compte du helper"
+        action = (
+            "aucune action nécessaire ; ne modifie pas les droits du journal "
+            "de l'application."
+        )
+    elif code == errno.ENOSPC:
+        cause = f"{label} : disque plein"
+        action = "libère de l'espace disque, puis réessaie."
+    else:
+        cause = f"{label} : écriture impossible ({exc})"
+        action = (
+            "aucune action nécessaire ; le changement de mot de passe reste "
+            "appliqué."
+        )
+    return (
+        f"{cause} : {folder}. Propriétaire : {owner}. "
+        "Le nouveau mot de passe est bien appliqué et le journal de "
+        f"l'application continue de fonctionner. Action : {action}"
+    )
+
+
+def _est_erreur_droits_sqlite(exc):
+    """Vrai si SQLite refuse l'audit pour une cause de droits."""
+    texte = str(exc or "").lower()
+    return any(
+        indice in texte
+        for indice in ("readonly", "read-only", "permission", "unable to open", "access")
+    )
+
+
+def _audit_valeurs_fabinventory(compte_id, cible, force_change, new_epoch):
+    return {
+        "username": "cli",
+        "user_id": None,
+        "action": "auth_reset_cli",
+        "target_type": "admin_users",
+        "target_id": compte_id,
+        "target_label": cible,
+        "summary": (
+            f"Réinitialisation CLI (compte={cible}, "
+            f"force_change={bool(force_change)}, "
+            f"session_version={new_epoch})"
+        ),
+        "ip": "local",
+    }
+
+
+def _audit_fabinventory_delegue(path, values, owner=None):
+    """Ajoute l'audit FabInventory via le conteneur, avec l'uid de l'app."""
+    if owner is None:
+        owner = _target_owner(path)
+    entree = json.dumps(
+        {"db": "/data/" + Path(path).name, "values": values},
+        ensure_ascii=False,
+    )
+    return _docker_exec_audit(
+        "fabinventory",
+        owner,
+        AUDIT_CONTAINER_SCRIPT_SQLITE,
+        [],
+        entree,
+    )
+
+
 def _append_audit(data_dir, app, session_version, force_change, owner=None):
     """Écrit ``auth_reset_cli`` dans le journal JSONL de l'application."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -442,8 +614,17 @@ def _append_audit(data_dir, app, session_version, force_change, owner=None):
         "session_version": int(session_version),
     }
     line = json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n"
+    chemin = data_dir / "audit.log"
+    if not _peut_ecrire_audit_directement(chemin, data_dir):
+        audit_owner = _target_owner(chemin) or _target_owner(data_dir) or owner
+        if _append_audit_delegue(data_dir, app, line, audit_owner):
+            return
+        raise PermissionError(errno.EACCES, "Permission denied", str(chemin))
+    cible_owner = (
+        _target_owner(chemin) if chemin.exists() else None
+    ) or owner or _target_owner(data_dir)
     descriptor = os.open(
-        data_dir / "audit.log",
+        chemin,
         os.O_WRONLY | os.O_CREAT | os.O_APPEND,
         0o600,
     )
@@ -451,11 +632,12 @@ def _append_audit(data_dir, app, session_version, force_change, owner=None):
         os.write(descriptor, line.encode("utf-8"))
     finally:
         os.close(descriptor)
-    try:
-        os.chmod(data_dir / "audit.log", 0o600)
-    except OSError:
-        pass
-    _give_back_to_owner(data_dir / "audit.log", owner)
+    if _est_root():
+        try:
+            os.chmod(chemin, 0o600)
+        except OSError:
+            pass
+    _give_back_to_owner(chemin, cible_owner)
 
 
 def _read_stdin_password():
@@ -764,8 +946,8 @@ def _reset_json(
     except OSError as exc:
         audit_path = path.parent / "audit.log"
         cible = audit_path if audit_path.exists() else path.parent
-        result["audit_error"] = "audit non écrit : " + _permission_message(
-            cible, exc, label="fichier d'audit"
+        result["audit_error"] = "audit non écrit : " + _audit_error_details(
+            cible, exc
         )
     result["backup"] = str(backup) if backup else None
     return result
@@ -952,24 +1134,13 @@ def _reset_fabinventory(
         # L'audit est ecrit apres le mot de passe : un audit refuse ne doit
         # pas annuler une reinitialisation deja validee.
         if "audit_log" in tables:
+            audit_values = _audit_valeurs_fabinventory(
+                compte_id, cible, force_change, new_epoch
+            )
             try:
                 audit_columns = {
                     row["name"]
                     for row in connection.execute("PRAGMA table_info(audit_log)")
-                }
-                audit_values = {
-                    "username": "cli",
-                    "user_id": None,
-                    "action": "auth_reset_cli",
-                    "target_type": "admin_users",
-                    "target_id": compte_id,
-                    "target_label": cible,
-                    "summary": (
-                        f"Réinitialisation CLI (compte={cible}, "
-                        f"force_change={bool(force_change)}, "
-                        f"session_version={new_epoch})"
-                    ),
-                    "ip": "local",
                 }
                 names = [name for name in audit_values if name in audit_columns]
                 placeholders = ", ".join("?" for _ in names)
@@ -981,9 +1152,18 @@ def _reset_fabinventory(
                 connection.commit()
             except sqlite3.Error as exc:
                 connection.rollback()
-                result["audit_error"] = "audit non écrit : " + _permission_message(
-                    path.parent, exc, label="journal d'audit FabInventory"
-                )
+                ecrit = False
+                if _est_erreur_droits_sqlite(exc):
+                    ecrit = _audit_fabinventory_delegue(
+                        path, audit_values, owner
+                    )
+                if not ecrit:
+                    result["audit_error"] = (
+                        "audit non écrit : "
+                        + _audit_error_details(
+                            path, exc, label="journal d'audit FabInventory"
+                        )
+                    )
         result["backup"] = str(backup)
         return result
     finally:

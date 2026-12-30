@@ -23,6 +23,7 @@ Compatible [Fablab-Suite](https://github.com/fablabloritz-coder/Fablab-Suite) (F
 - **Catalogue des logiciels découverts** : chaque import alimente une base dédupliquée par nom normalisé (dernière version, éditeur, catégorie, icône et dates de détection). La création d'une liste de préparation et l'ajout à une checklist peuvent piocher dans ce catalogue, y compris les logiciels absents des derniers scans ; migration 13 idempotente.
 - **Notes** : ajoutez des notes par logiciel (licence, salle, remarques)
 - **Couverture logicielle fiable** : les noms sont normalisés (casse, accents, préfixes d'éditeur, suffixes d'édition/version) et complétés par des alias gérés dans le catalogue. « Java » ne compte plus « JavaScript », « Office » ne compte plus « OpenOffice », « Visual Studio » ne compte plus « Visual Studio Code ».
+- **Pas de doublon de logiciel** : l'ajout manuel sur un master compare le nom normalisé au dernier scan et aux ajouts manuels existants — « Firefox » ne double plus « Mozilla Firefox », « Blender » met à jour « Blender 4.2 » — et la fiche comme l'export CSV n'affichent chaque logiciel qu'une fois. Dans le catalogue, un logiciel ne peut plus prendre le nom ou l'alias d'un autre logiciel, et un alias ne peut plus être partagé par deux fiches. Pour les bases déjà touchées, l'outil manuel et idempotent `tools/nettoyer_doublons_logiciels.py` fusionne les fiches ou ajouts manuels en double, y compris les ajouts manuels qui recoupent le dernier scan : simulation en lecture seule par défaut, écriture uniquement avec `--apply` (sauvegarder la base avant).
 - **Catégorie d'inventaire pilotée par le catalogue** : chaque logiciel du catalogue (ou un de ses alias) peut imposer sa catégorie à l'import — application principale, mise à jour, plugin, add-on ou composant — au lieu de dépendre des seuls mots-clés du nom collecté. Migration 11 idempotente.
 - **Migrations de schéma versionnées** : chaque migration idempotente est listée dans l'ordre et enregistrée dans `schema_version`. Une base vide comme une base antérieure (v2.1.4) est reprise au démarrage suivant, sans perte.
 - **Rapports parc** : versions par logiciel (avec repérage des versions anciennes), licences déclarées et logiciels importants, calculés sur le dernier scan de chaque master inventorié. Les variantes d'un même nom sont regroupées par clé normalisée, une version absente reste « sans version » et toutes les versions installées sur un poste sont conservées.
@@ -324,6 +325,26 @@ liste, sinon un client peut usurper son adresse.
 ## 📜 Changelog
 
 <!-- changelog:start -->
+
+### v2.27.5 — 2026-12-30
+
+#### Limites des API et tests de non-régression
+
+- API logiciels : limit et offset non entiers refusés proprement
+- Comparaison de snapshots : un snapshot illisible renvoie une erreur JSON propre
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les limites des API et le socle commun
+
+---
+
+### v2.27.4 — 2026-12-30
+
+#### Doublons de logiciels corrigés
+
+- L'ajout manuel sur un master ne crée plus de doublon quand le dernier scan contient déjà le même logiciel sous une autre forme (préfixe d'éditeur, version, édition, ponctuation) : le message « figure déjà dans le dernier scan » s'affiche. Un nom déjà ajouté à la main met à jour l'entrée existante, et la fiche comme l'export CSV n'affichent chaque logiciel qu'une fois, y compris pour les doublons déjà en base.
+- Dans le catalogue, un logiciel ne peut plus reprendre le nom ou l'alias d'un autre logiciel, et un alias ne peut plus être partagé par deux fiches. Pour les bases déjà touchées, l'outil manuel et idempotent tools/nettoyer_doublons_logiciels.py fusionne les fiches ou ajouts manuels en double : simulation par défaut, écriture uniquement avec --apply, après sauvegarde.
+
+---
 
 ### v2.27.3 — 2026-12-27
 

@@ -4145,6 +4145,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
 
         for nom in (
             "fabsuite-ubuntu.sh",
+            "fabsuite_sortie.py",
             "suite_backup.py",
             "suite_entretien.py",
             "fabsuite_tls.py",
@@ -4170,6 +4171,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.backend._exec_remote_simple = self._executer
         self.backend._installer_local_files = lambda: [
             self.cache / "fabsuite-ubuntu.sh",
+            self.cache / "fabsuite_sortie.py",
             self.cache / "suite_backup.py",
             self.cache / "suite_entretien.py",
             self.cache / "fabsuite_tls.py",
@@ -4339,7 +4341,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
         self.backend._upload_installer_files = lambda remote_dir: self.fail(
             "un helper sain ne doit pas etre reecrit"
         )
-        self.backend._upload_helper_script_only = lambda remote_dir: self.fail(
+        self.backend._upload_helper_script_only = lambda remote_dir, **kwargs: self.fail(
             "un helper sain ne doit pas etre reecrit"
         )
 
@@ -4353,6 +4355,7 @@ class HelperSynchronisationRepairTest(unittest.TestCase):
             noms,
             {
                 "fabsuite-ubuntu.sh",
+                "fabsuite_sortie.py",
                 "suite_backup.py",
                 "suite_entretien.py",
                 "fabsuite_tls.py",
@@ -4863,9 +4866,13 @@ class HelperAutoUpdateTest(unittest.TestCase):
             lambda: "2026-12-08-copie-hors-site-avertissement-v30"
         )
         self.uploads = []
-        self.backend._upload_helper_script_only = (
-            lambda dossier: self.uploads.append(dossier)
-        )
+        self.upload_options = []
+
+        def faux_upload(dossier, *args, **kwargs):
+            self.uploads.append(dossier)
+            self.upload_options.append(kwargs)
+
+        self.backend._upload_helper_script_only = faux_upload
         self.backend._ensure_remote_backup_module = (
             lambda dossier: f"{dossier}/suite_backup.py"
         )
@@ -4891,6 +4898,7 @@ class HelperAutoUpdateTest(unittest.TestCase):
         self.backend._ensure_remote_helper_ready()
 
         self.assertEqual(self.uploads, ["/opt/fabsuite"])
+        self.assertEqual(self.upload_options, [{"force_module": True}])
         self.assertTrue(
             any("mise a jour automatique" in ligne for ligne in self.logs)
         )

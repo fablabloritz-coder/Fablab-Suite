@@ -30,6 +30,7 @@ import fabsuite_modes as modes
 from urllib.parse import quote, urlsplit, urlunsplit
 import fabsuite_offsite
 from fabsuite_offsite import OffsiteError
+from fabsuite_sortie import executer_capture
 import suite_cleanup
 from deploy_core import DeploymentMode, DeploymentService, Operation, WorkflowContext
 from fabsuite_repairs import (
@@ -114,29 +115,167 @@ def validate_webhook_url(texte):
     )
 
 
+def _resume_sortie(texte, limite=1200):
+    """Garde la fin utile d'une sortie de pip pour un message lisible."""
+    texte = str(texte or "").strip()
+    if len(texte) <= limite:
+        return texte
+    return "..." + texte[-limite:]
+
+
+def _lancer_python(commande):
+    """Lance une commande Python et rend (code de retour, sortie combinee)."""
+    try:
+        resultat = executer_capture(
+            commande,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+    except OSError as exc:
+        return 1, f"commande non executable : {exc}"
+    sortie = resultat.stdout if isinstance(resultat.stdout, str) else ""
+    return resultat.returncode, sortie
+
+
+def _pip_installer(name, options=()):
+    """Lance pip pour un paquet et rend (code de retour, sortie combinee).
+
+    La sortie n'est plus jetee : en cas d'echec, elle sert a comprendre la
+    cause (droits, reseau, index) et a guider l'utilisateur.
+    """
+    return _lancer_python([sys.executable, "-m", "pip", "install", *options, name])
+
+
+def _est_echec_droits(code_retour, sortie):
+    """Vrai si pip a echoue faute de droits d'ecriture."""
+    if code_retour == 0:
+        return False
+    texte = str(sortie or "").lower()
+    indices = (
+        "permission denied",
+        "access is denied",
+        "winerror 5",
+        "errno 13",
+        "not writable",
+        "not writeable",
+        "consider using the --user option",
+        "check the permissions",
+    )
+    return any(indice in texte for indice in indices)
+
+
+def _ajouter_site_utilisateur():
+    """Ajoute le dossier user-site a sys.path s'il manque.
+
+    Sur un PC neuf, pip installe dans `%APPDATA%\\Python\\Python3xx\\...` quand
+    `Program Files` n'est pas inscriptible. Ce dossier n'existait pas au
+    demarrage du processus : `site` ne l'a donc pas mis dans `sys.path`.
+    L'ajouter ici rend le paquet importable sans relancer le raccourci.
+    """
+    try:
+        import site
+
+        getusersitepackages = getattr(site, "getusersitepackages", None)
+        if not callable(getusersitepackages):
+            return
+        dossier = getusersitepackages()
+        if isinstance(dossier, str) and os.path.isdir(dossier) and dossier not in sys.path:
+            sys.path.append(dossier)
+            importlib.invalidate_caches()
+    except Exception:
+        pass
+
+
+def _import_confirme(name):
+    """Confirme l'import dans un interpreteur neuf, sans cache d'import."""
+    code, sortie = _lancer_python([sys.executable, "-c", "import " + name])
+    return code == 0, sortie
+
+
+def _ajouter_dossier_paquet(name):
+    """Ajoute a sys.path le dossier du paquet vu par un interpreteur neuf."""
+    code = (
+        "import importlib, os, sys\n"
+        "m = importlib.import_module(sys.argv[1])\n"
+        "f = getattr(m, '__file__', '') or ''\n"
+        "if f:\n"
+        "    print(os.path.dirname(os.path.dirname(os.path.abspath(f))))\n"
+    )
+    code_retour, sortie = _lancer_python([sys.executable, "-c", code, name])
+    if code_retour != 0:
+        return False
+    lignes = [ligne.strip() for ligne in sortie.splitlines() if ligne.strip()]
+    dossier = lignes[-1] if lignes else ""
+    if dossier and os.path.isdir(dossier) and dossier not in sys.path:
+        sys.path.append(dossier)
+        importlib.invalidate_caches()
+        return True
+    return False
+
+
+def _import_apres_installation(name):
+    """Importe dans ce processus un paquet que pip vient d'installer."""
+    for _ in range(2):
+        importlib.invalidate_caches()
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            pass
+        _ajouter_site_utilisateur()
+    confirme, sortie_confirmation = _import_confirme(name)
+    if confirme:
+        # Le sous-processus voit le paquet : on rend son dossier visible ici
+        # pour livrer le module dans ce processus aussi (premier lancement).
+        _ajouter_dossier_paquet(name)
+        importlib.invalidate_caches()
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            pass
+    raise RuntimeError(
+        f"{name} a ete installe par pip, mais Python ne peut pas l'importer "
+        "dans ce lancement. Verification :\n"
+        + (_resume_sortie(sortie_confirmation) or "aucune sortie")
+    )
+
+
 def _ensure_package(name):
-    """Importe un package, l'installe automatiquement si absent."""
+    """Importe un package, l'installe automatiquement si absent.
+
+    Essaie d'abord l'installation normale ; en cas d'echec de droits, refait
+    avec `--user` (jamais un ecrit force dans le Python global). Apres pip,
+    verifie l'import dans un sous-processus neuf avant de conclure a l'echec.
+    Leve RuntimeError avec la sortie pip reelle en cas d'echec.
+    """
     try:
         return importlib.import_module(name)
     except ImportError:
         pass
-    subprocess.check_call(
-        [sys.executable, "-m", "pip", "install", name],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    return importlib.import_module(name)
+    code, sortie = _pip_installer(name)
+    if _est_echec_droits(code, sortie):
+        code, sortie = _pip_installer(name, ("--user",))
+    if code != 0:
+        raise RuntimeError(
+            f"L'installation de {name} a echoue (pip code {code}). "
+            "Sortie de pip :\n"
+            + (_resume_sortie(sortie) or "aucune sortie")
+        )
+    return _import_apres_installation(name)
 
+
+_ERREURS_PAQUETS = {}
 
 try:
     paramiko = _ensure_package("paramiko")
-except Exception:
+except Exception as exc:
     paramiko = None
+    _ERREURS_PAQUETS["paramiko"] = str(exc)
 
 try:
     eel = _ensure_package("eel")
-except Exception:
+except Exception as exc:
     eel = None
+    _ERREURS_PAQUETS["eel"] = str(exc)
 
 APP_TITLE = "FabSuite Installer"
 CONFIG_PATH = Path.home() / modes.FICHIER_CONFIG_GUI
@@ -765,6 +904,16 @@ SUITE_ADMIN_API_MARKER = modes.SUITE_ADMIN_CAPACITES
 DEMARRAGE_API_MARKER = "DEMARRAGE_API_VERSION = 3"
 FICHE_API_MARKER = "FICHE_API_VERSION = 3"
 OUTILS_API_MARKER = "OUTILS_API_VERSION = 3"
+SORTIE_API_MARKER = "SORTIE_API_VERSION = 1"
+# Marques émises uniquement par le helper : seules elles décident du message.
+OPERATION_LOCK_BUSY_MARKER = "[suite] OPERATION_LOCK_BUSY"
+UPDATE_BACKUP_UNVERIFIED_MARKER = "[suite] UPDATE_BACKUP_UNVERIFIED"
+
+
+def _resultat_porte_marqueur(resultat, marqueur):
+    """Vrai si la sortie du résultat porte la marque exacte demandée."""
+    sortie = f"{resultat.stderr or ''}\n{resultat.stdout or ''}"
+    return marqueur in sortie
 DEFAULT_MONOREPO_URL = modes.DEPOT_GIT_URL
 # Canal beta : script distant et delais (clone + construction des images).
 BETA_SCRIPT_NAME = modes.SCRIPT_BETA
@@ -2603,7 +2752,13 @@ class FabSuiteBackend:
         forme de phrase, sans fenetre d'alerte.
         """
         if paramiko is None:
-            raise RuntimeError("paramiko is not installed. Run: pip install paramiko")
+            raise RuntimeError(
+                message_paquet_absent(
+                    "paramiko",
+                    "le composant SSH paramiko",
+                    "La connexion SSH ne peut pas demarrer",
+                )
+            )
 
         host, user, port = self._parse_ssh_target()
         self.disconnect_ssh(silent=True)
@@ -3112,9 +3267,8 @@ class FabSuiteBackend:
     def _ensure_local_docker_ready(self):
         """Validate that Docker daemon is reachable before local operations."""
         try:
-            proc = subprocess.run(
+            proc = executer_capture(
                 ["docker", "info", "--format", "{{.ServerVersion}}"],
-                text=True,
                 capture_output=True,
                 timeout=20,
             )
@@ -3139,9 +3293,8 @@ class FabSuiteBackend:
     def _cleanup_local_name_conflicts(self):
         """Remove legacy fixed-name containers that would block local compose up."""
         target_names = list(modes.APP_IDS)
-        proc = subprocess.run(
+        proc = executer_capture(
             ["docker", "ps", "-a", "--format", "{{.Names}}"],
-            text=True,
             capture_output=True,
             timeout=20,
         )
@@ -3160,9 +3313,8 @@ class FabSuiteBackend:
         self._log(f"[WARN] Conflit de noms de conteneurs détecté: {', '.join(conflicts)}")
         self._log("[INFO] Suppression automatique des conteneurs conflictuels avant compose up...")
 
-        rm_proc = subprocess.run(
+        rm_proc = executer_capture(
             ["docker", "container", "rm", "-f", *conflicts],
-            text=True,
             capture_output=True,
             timeout=30,
         )
@@ -3191,10 +3343,9 @@ class FabSuiteBackend:
 
         self._log("[INFO] MAJ locale: verification des changements locaux...")
         try:
-            status_proc = subprocess.run(
+            status_proc = executer_capture(
                 ["git", "status", "--porcelain"],
                 cwd=str(workspace_path),
-                text=True,
                 capture_output=True,
                 timeout=30,
             )
@@ -3212,10 +3363,9 @@ class FabSuiteBackend:
             )
 
         self._log("[INFO] MAJ locale: synchronisation GitHub (git pull --ff-only)...")
-        pull_proc = subprocess.run(
+        pull_proc = executer_capture(
             ["git", "pull", "--ff-only"],
             cwd=str(workspace_path),
-            text=True,
             capture_output=True,
             timeout=120,
         )
@@ -3271,11 +3421,10 @@ class FabSuiteBackend:
     def _run_operation_local_compose_logs_app(self, app_name):
         workspace = Path(self._resolve_local_workspace())
         self._log(f"[INFO] Workspace local: {workspace}")
-        proc = subprocess.run(
+        proc = executer_capture(
             f"docker compose logs --tail=300 {shlex.quote(app_name)}",
             cwd=str(workspace),
             shell=True,
-            text=True,
             capture_output=True,
         )
         if proc.stdout.strip():
@@ -3387,6 +3536,7 @@ class FabSuiteBackend:
             self._resolve_local_installer_file("fabsuite_fiche.py"),
             self._resolve_local_installer_file("fabsuite_outils.py"),
             self._resolve_local_installer_file("fabsuite_adresses.py"),
+            self._resolve_local_installer_file("fabsuite_sortie.py"),
             self._resolve_local_installer_file("suite_backup.py"),
             self._resolve_local_installer_file("suite_entretien.py"),
             self._resolve_local_installer_file("fabsuite_tls.py"),
@@ -3834,6 +3984,26 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             + "\n".join(actions)
         )
 
+    def _ensure_remote_sortie_module(self, remote_dir):
+        """Envoie fabsuite_sortie.py, utilise par le controle et les outils."""
+        module = f"{str(remote_dir).rstrip('/')}/fabsuite_sortie.py"
+        try:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(module)} && "
+                f"grep -q -- {shlex.quote(SORTIE_API_MARKER)} "
+                f"{shlex.quote(module)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+        except (ConnexionSSHPerdue, NonConnecte):
+            raise
+        except Exception:
+            code, sortie = 1, ""
+        if code == 0 and "ok" in (sortie or ""):
+            return module
+        self._upload_module("fabsuite_sortie.py", module, "Lecture des sorties")
+        return module
+
     def _ensure_remote_demarrage_module(self, remote_dir):
         """Envoie fabsuite_demarrage.py s'il manque ou s'il est plus ancien."""
         module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
@@ -3855,6 +4025,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "Module de contrôle de démarrage absent ou plus ancien : "
             "mise à jour automatique..."
         )
+        self._ensure_remote_sortie_module(remote_dir)
         self._upload_module(
             modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
         )
@@ -3905,6 +4076,7 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             "Module des outils absent ou plus ancien : "
             "mise à jour automatique..."
         )
+        self._ensure_remote_sortie_module(remote_dir)
         self._upload_module(modes.SCRIPT_OUTILS, module, "Outils de diagnostic")
         return module
 
@@ -4154,8 +4326,11 @@ fi
                         f"({version_distante or 'version inconnue'} < "
                         f"{version_locale}) : mise a jour automatique..."
                     )
-                    self._upload_helper_script_only(remote_dir)
-                    self._ensure_remote_backup_module(remote_dir)
+                    # Le module de sauvegarde doit partir avec le helper :
+                    # un correctif de suite_backup.py (lecture conteneur)
+                    # n'atteindrait jamais un serveur dont le module existe
+                    # deja et reste lisible.
+                    self._upload_helper_script_only(remote_dir, force_module=True)
                     self._log("Helper serveur mis a jour.")
                 else:
                     self._log(
@@ -4841,9 +5016,8 @@ exit 0
 
         if result.stopped_early and result.results:
             failed = result.results[-1]
-            detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
-            if failed.exit_code == 2 and (
-                "verrou" in detail or "autre installation" in detail
+            if failed.exit_code == 2 and _resultat_porte_marqueur(
+                failed, OPERATION_LOCK_BUSY_MARKER
             ):
                 self._show_alert(
                     "Installation deja en cours",
@@ -4876,8 +5050,8 @@ exit 0
         if result.stopped_early and result.results:
             failed = result.results[-1]
             detail = f"{failed.stderr or ''}\n{failed.stdout or ''}".lower()
-            if failed.exit_code == 2 and (
-                "verrou" in detail or "autre installation" in detail
+            if failed.exit_code == 2 and _resultat_porte_marqueur(
+                failed, OPERATION_LOCK_BUSY_MARKER
             ):
                 self._show_alert(
                     "Mise a jour deja en cours",
@@ -4893,7 +5067,16 @@ exit 0
                     "Mise a jour stoppee. Consulte le journal pour les details.",
                 )
                 raise RuntimeError("Alerte securite donnees: risque detecte, mise a jour interrompue.")
-            if failed.step_id == "update" and failed.exit_code == 2:
+            if (
+                failed.step_id == "update"
+                and failed.exit_code == 2
+                and (
+                    _resultat_porte_marqueur(
+                        failed, UPDATE_BACKUP_UNVERIFIED_MARKER
+                    )
+                    or "aucun snapshot de sauvegarde valide" in detail
+                )
+            ):
                 # Le helper a refuse de continuer faute de snapshot valide :
                 # nommer la cause et l'action evite un simple code 2 muet.
                 self._show_alert(
@@ -4971,6 +5154,12 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if OPERATION_LOCK_BUSY_MARKER.lower() in texte:
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
+            )
         if "adresse locale" in texte or modes.ENV_LOCAL_IP.lower() in texte:
             return (
                 "L'adresse locale du serveur n'a pas pu être déterminée.",
@@ -5008,17 +5197,6 @@ exit 0
             return (
                 "Un fichier d'installation manque sur ce poste.",
                 f"Relance {modes.SCRIPT_LANCEUR} -Update sur le poste, puis réessaie.",
-            )
-        if (
-            "verrou" in texte
-            or "autre installation" in texte
-            or "deja en cours" in texte
-            or "déjà en cours" in texte
-        ):
-            return (
-                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
-                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
-                "Rien n'a été modifié par cette tentative.",
             )
         if "snapshot" in texte or "sauvegarde" in texte:
             return (
@@ -5074,6 +5252,18 @@ exit 0
             return (
                 "Un port nécessaire est déjà utilisé par un autre programme.",
                 "Ferme l'autre programme, ou change le port dans le mode avancé, puis réessaie.",
+            )
+        # Message du worker de verrou (sans marque brute) : reconnu seulement
+        # après les causes précises, pour ne jamais masquer une sauvegarde,
+        # des données ou un certificat.
+        if "une autre installation" in texte or (
+            "operation" in texte
+            and ("deja en cours" in texte or "déjà en cours" in texte)
+        ):
+            return (
+                "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
+                "Attends qu'elle se termine, puis clique sur « Revérifier ». "
+                "Rien n'a été modifié par cette tentative.",
             )
         return (
             "Une étape n'a pas abouti.",
@@ -5340,7 +5530,7 @@ exit 0
         )
         try:
             encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-            proc = subprocess.run(
+            proc = executer_capture(
                 [
                     SHELL_COMMANDE,
                     "-NoProfile",
@@ -5350,7 +5540,6 @@ exit 0
                     encode,
                 ],
                 capture_output=True,
-                text=True,
                 timeout=20,
             )
             if proc.returncode != 0:
@@ -5560,7 +5749,7 @@ exit 0
             for cible in chemins:
                 script = self._script_raccourci(cible, icone, canal)
                 encode = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-                proc = subprocess.run(
+                proc = executer_capture(
                     [
                         SHELL_COMMANDE,
                         "-NoProfile",
@@ -5570,7 +5759,6 @@ exit 0
                         encode,
                     ],
                     capture_output=True,
-                    text=True,
                     timeout=30,
                 )
                 if proc.returncode != 0:
@@ -8264,11 +8452,10 @@ exit 0
                     sous_action,
                     *extra_args,
                 ]
-                process = subprocess.run(
+                process = executer_capture(
                     commande,
                     input=stdin_data,
                     capture_output=True,
-                    text=True,
                     timeout=900,
                 )
                 sortie = (process.stdout or "") + (process.stderr or "")
@@ -11495,10 +11682,9 @@ exit 0
             "{ $d.SelectedPath }"
         )
         try:
-            proc = subprocess.run(
+            proc = executer_capture(
                 [SHELL_COMMANDE, "-NoProfile", "-STA", "-Command", script],
                 capture_output=True,
-                text=True,
                 timeout=300,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -12065,8 +12251,8 @@ exit 0
     def _offsite_commande(self, args, timeout=60):
         """Commande locale Windows, sans jamais laisser passer une trace brute."""
         try:
-            proc = subprocess.run(
-                args, capture_output=True, text=True, timeout=timeout
+            proc = executer_capture(
+                args, capture_output=True, timeout=timeout
             )
         except FileNotFoundError as exc:
             raise OffsiteError(
@@ -14904,10 +15090,9 @@ exit 0
                         "ok": False,
                         "error": f"{modes.SCRIPT_COMPTOIR_ADMIN} est absent. Mets à jour la suite, puis réessaie.",
                     }
-                process = subprocess.run(
+                process = executer_capture(
                     [sys.executable, str(script), "--root", str(racine), "--json", *arguments],
                     capture_output=True,
-                    text=True,
                     timeout=30,
                 )
                 return self._poste_reponse(process.stdout or process.stderr, process.returncode)
@@ -15829,9 +16014,24 @@ def quitter_gui(backend):
         os._exit(0)
 
 
+def message_paquet_absent(nom, libelle, contexte="Le lanceur FabLab Suite n'a pas pu demarrer"):
+    """Message clair quand une dependance du lanceur n'a pas pu etre chargee."""
+    detail = _ERREURS_PAQUETS.get(nom, "")
+    morceaux = [f"{contexte} : {libelle} est introuvable."]
+    if detail:
+        morceaux.append("Detail de l'installation :")
+        morceaux.append(detail)
+    morceaux.append(
+        "Que faire : verifie que le PC est connecte a Internet, puis relance "
+        "le raccourci FabLab Suite. Si le message reste, montre ce texte a la "
+        "personne qui installe la suite."
+    )
+    return "\n".join(morceaux)
+
+
 def main():
     if eel is None:
-        print("ERROR: Eel is required. Run: pip install eel")
+        print(message_paquet_absent("eel", "le composant d'interface Eel"))
         sys.exit(1)
 
     if "--pull-backup" in sys.argv:

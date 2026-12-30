@@ -351,6 +351,17 @@ python start.py
 
 L'application est accessible sur **http://localhost:5580**.
 
+#### 📺 Écran mural kiosque et page de secours locale
+
+Pour l'écran mural sans clavier, `ecran_kiosque.bat` ouvre FabBoard en mode
+kiosque et affiche une page de secours locale aux couleurs de FabBoard
+(violet, 📺) si le serveur ne répond pas. Le poste réessaie tout seul et
+revient dans FabBoard dès que le serveur répond, sans touche à presser ; le
+`.bat` relance le poste s'il tombe. Ajustez l'adresse du serveur en tête du
+fichier (`URL_SERVEUR`) ou passez-la en argument (écran 2 :
+`http://servlefchr:5580/ecran/2/`). Détail :
+[`docs/POSTE-SECOURS.md`](../docs/POSTE-SECOURS.md).
+
 ---
 
 ## 📁 Structure du projet
@@ -696,6 +707,24 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.45.1 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Tests de non-régression sur les uploads de médias : fichier vide, extension refusée, anonyme, chemin traversant
+
+---
+
+### v3.45.0 — 2026-12-29
+
+#### Écran mural : page de secours locale
+
+- L'écran mural FabBoard lancé en kiosque (ecran_kiosque.bat) affiche une page de secours locale aux couleurs de FabBoard (violet, 📺) quand le serveur ne répond pas : « Serveur injoignable. Nouvel essai… », nouvel essai régulier et retour automatique dans FabBoard dès que le serveur répond, sans touche à presser ; le poste est relancé s'il tombe.
+- Aucune modification de l'authentification, de Keycloak, des règles d'accès ni des données : la page est servie par le poste sur 127.0.0.1 uniquement, avec un profil navigateur dédié.
+
+---
 
 ### v3.44.3 — 2026-12-27
 

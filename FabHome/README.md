@@ -107,9 +107,11 @@ périmée n'est réutilisée.
 | `FABHOME_PRETGO_CACHE_TTL` | Durée du cache du bandeau, en secondes (0 = désactivé) |
 
 Les liens des tuiles viennent des applications enregistrées dans la suite
-(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le prénom de
-l'accueil se règle par le réglage `welcome_name` (valeur par défaut `Steven`,
-exportable avec la configuration).
+(manifeste) ; à défaut, les ports locaux publiés sont utilisés. Le message
+d'accueil affiche « Bonjour » suivi du prénom de la personne connectée :
+prénom de la fiche Annuaire liée pour un compte Keycloak, sinon premier mot du
+nom affiché par Keycloak, ou nom du compte admin local. Sans nom (visiteur,
+compte de service), il affiche seulement « Bonjour ».
 
 **Onglets des applications.** Un clic sur une tuile de la suite ramène l'onglet
 déjà ouvert de cette application au lieu d'en créer un autre. Le navigateur seul
@@ -173,6 +175,24 @@ et manifestes des apps) et ne téléchargent ni n'installent rien. Le pied de pa
 affiche la version de FabHome (`APP_VERSION`) et celle des apps déjà annoncées
 à la suite ; une app jamais annoncée reste en « — ». Sur téléphone, il tient
 sur une ligne compacte, noms d'apps abrégés.
+
+**Rafraîchissement automatique.** Toutes les 60 secondes, le lanceur met à
+jour ses cartes sans recharger la page : état et version des quatre outils,
+pastilles « À jour / Mise à jour », bandeau de mise à jour, compteur et liste
+de la cloche. Le tour réutilise les routes existantes, sans nouvelle route :
+`POST /api/suite/apps/refresh` relit d'abord les manifestes (statut et version
+effectifs des apps), puis `GET /api/suite/apps`, `GET /api/suite/updates`
+(comparaison GitHub servie par le cache de 300 s) et
+`GET /api/suite/notifications` partent en parallèle, en `cache: no-store`.
+Seules les valeurs qui changent sont réécrites : la carte et la cloche ne sont
+pas reconstruites, le défilement est conservé, un panneau de notifications
+ouvert reste ouvert et le focus ne bouge pas. Chaque requête est bornée à 8 s :
+si une requête échoue ou reste figée, les dernières valeurs restent affichées
+avec un petit `⚠️ Actualisation indisponible` à côté de « TES OUTILS », et le
+tour suivant (60 s plus tard) réessaie puis efface l'avertissement. Quand
+l'onglet est masqué (`document.visibilityState`), le minuteur est suspendu ;
+au retour, un seul tour part immédiatement. L'intervalle est fixe (60 s) : le
+réglage `refresh_interval` du tableau de bord n'est pas réutilisé.
 
 ## Authentification unique Keycloak (OIDC, optionnel)
 
@@ -398,6 +418,33 @@ Supprimer le fichier `data/fabhome.db` et redémarrer — la base sera recréée
 Le centre de contrôle (mode avancé) porte une carte « Connexion (Keycloak) » qui installe et pilote un Keycloak interne : deux conteneurs dédiés (Keycloak et PostgreSQL) sur le réseau de la suite, volumes `keycloak_db` et `keycloak_data` conservés entre les mises à jour, realm `fabsuite` avec un client par application, secrets conservés sur le serveur et URL de retour HTTP locales ou HTTPS avec domaine. Le compte administrateur partagé `admin` reçoit un mot de passe généré, affiché une seule fois dans le GUI ; le compte technique `kcadmin` ouvre la console. La carte gère état, installation, réinstallation, démarrage, arrêt, réparation, changement du mot de passe partagé, sauvegarde et restauration (base PostgreSQL et realm), mise à jour, journal récent et bascule vers un Keycloak existant. FabHome est branché sur Keycloak depuis la version 1.51.0 ; FabTrack et PretGo le sont depuis leurs versions 2.32.0 et 1.39.0, avec le même socle OIDC commun et le même bouton « Brancher les applications » (essai local par IP puis bascule publique sans toucher au code) ; FabBoard et FabInventory sont branchés sur le même socle depuis leurs versions 3.42.0 et 2.24.0. Depuis FabHome 1.53.0, un admin dispose d'un bouton « Console Keycloak » et la déconnexion revient automatiquement dans l'application ; le realm `fabsuite` est réglé en français par défaut et les URL de déconnexion des cinq clients sont posées par `fabsuite_keycloak.py`. Détail : `docs/KEYCLOAK.md`.
 
 <!-- changelog:start -->
+
+### v1.58.2 — 2026-12-30
+
+#### Accueil : nom de la personne connectée
+
+- Le message d'accueil affiche le nom de la personne connectée au lieu du prénom en dur « Steven » : prénom de la fiche Annuaire liée pour un compte Keycloak, sinon nom affiché par Keycloak, ou nom du compte admin local. Un visiteur ou le compte admin partagé voit « Bonjour » seul.
+
+---
+
+### v1.58.1 — 2026-12-30
+
+#### Robustesse du socle et tests de non-régression
+
+- Client FabSuite partagé : santé et notifications tolèrent les réponses JSON non-objet
+- Création d'ambiance : une icône ou une couleur non textuelle ne provoque plus d'erreur
+- Tests de non-régression sur les profils, les icônes et le socle commun
+
+---
+
+### v1.58.0 — 2026-12-30
+
+#### Rafraîchissement automatique des cartes du lanceur
+
+- Les cartes du lanceur (état et version des applications, pastilles de mise à jour, compteur et liste des notifications) se mettent à jour toutes seules toutes les 60 secondes, sans recharger la page, sans perdre le défilement ni fermer un panneau ouvert et sans voler le focus.
+- Si une requête échoue ou reste figée, les dernières valeurs restent affichées avec un petit indicateur ⚠️ « Actualisation indisponible » et un nouvel essai a lieu au tour suivant. Le rafraîchissement est suspendu quand l'onglet est masqué et reprend une fois au retour.
+
+---
 
 ### v1.57.5 — 2026-12-27
 

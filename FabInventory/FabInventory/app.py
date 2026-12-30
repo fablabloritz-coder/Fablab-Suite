@@ -37,9 +37,13 @@ from pdf_export import (
     build_parc_checklist_pdf,
 )
 from annuaire_noms import noms_courants_par_email
+from software_names import (
+    normalize_software_name as _normalize_software_name,
+    software_comparison_key as _software_comparison_key,
+)
 
 # Source unique de la version : manifeste FabSuite et templates.
-APP_VERSION = "2.27.3"
+APP_VERSION = "2.27.5"
 
 # Version du script PowerShell servi par /download/master-script. Elle doit
 # rester alignee sur $script:ScriptVersion (verifie par les tests).
@@ -55,69 +59,6 @@ SOFTWARE_CATEGORIES = ("main", "update", "plugin", "addon", "composant", "doublo
 CATALOG_INVENTORY_CATEGORIES = tuple(
     category for category in SOFTWARE_CATEGORIES if category != "doublon"
 )
-
-# Prefixes editeurs et suffixes d'edition retires pour comparer les noms de
-# logiciels sans faux positifs (Java/JavaScript, Office/OpenOffice...).
-_EDITOR_PREFIXES = {
-    "adobe",
-    "apache",
-    "apple",
-    "autodesk",
-    "cisco",
-    "google",
-    "hp",
-    "intel",
-    "lenovo",
-    "microsoft",
-    "mozilla",
-    "nvidia",
-    "oracle",
-    "realtek",
-    "vmware",
-}
-_EDITION_SUFFIXES = {
-    "dc",
-    "edition",
-    "enterprise",
-    "home",
-    "ltsb",
-    "ltsc",
-    "plus",
-    "pro",
-    "professional",
-    "standard",
-    "update",
-    "x64",
-    "x86",
-}
-
-
-def _normalize_software_name(value):
-    """Cle de comparaison d'un nom de logiciel.
-
-    Minuscules, sans accents ni ponctuation, sans prefixe d'editeur ni suffixe
-    d'edition ou de version. La correspondance reste exacte sur cette cle (ou
-    via un alias), pour ne pas confondre Java avec JavaScript ni Visual Studio
-    avec Visual Studio Code.
-    """
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    text = text.lower().replace("&", " et ")
-    tokens = re.sub(r"[^a-z0-9]+", " ", text).split()
-    if len(tokens) > 1 and tokens[0] in _EDITOR_PREFIXES:
-        tokens = tokens[1:]
-    # Une annee au milieu du nom (Office Professional Plus 2019,
-    # Visual C++ 2015-2022) est une version, pas le nom du produit.
-    tokens = [
-        token
-        for token in tokens
-        if not (len(token) == 4 and token.isdigit() and 1990 <= int(token) <= 2099)
-    ]
-    while len(tokens) > 1 and (
-        tokens[-1].isdigit() or tokens[-1] in _EDITION_SUFFIXES
-    ):
-        tokens.pop()
-    return " ".join(tokens)
 
 app = Flask(__name__)
 mimetypes.add_type('application/manifest+json', '.webmanifest')
@@ -2790,17 +2731,37 @@ def admin_logiciels():
     )
 
 
+def _alias_en_conflit(db, logiciel_id, alias_key):
+    """Nom du logiciel qui utilise deja cette cle (nom ou alias), sinon ''."""
+    for row in db.execute("SELECT id, nom FROM logiciels").fetchall():
+        if logiciel_id is not None and int(row["id"]) == int(logiciel_id):
+            continue
+        if _software_comparison_key(row["nom"]) == alias_key:
+            return str(row["nom"])
+    for row in db.execute(
+        "SELECT a.logiciel_id AS logiciel_id, a.alias_nom AS alias_nom, "
+        "a.alias_norm AS alias_norm, l.nom AS logiciel_nom "
+        "FROM logiciel_aliases a JOIN logiciels l ON l.id = a.logiciel_id"
+    ).fetchall():
+        if logiciel_id is not None and int(row["logiciel_id"]) == int(logiciel_id):
+            continue
+        cle = _software_comparison_key(row["alias_norm"] or row["alias_nom"])
+        if cle == alias_key:
+            return str(row["logiciel_nom"])
+    return ""
+
+
 def _logiciel_nom_deja_utilise(db, nom, exclure_id=None):
-    """Vrai si un logiciel porte deja ce nom (casse, accents et espaces ignores)."""
-    cle = _normalize_software_name(nom)
+    """Vrai si un logiciel (nom ou alias) utilise deja cette cle."""
+    cle = _software_comparison_key(nom)
     cle_brute = str(nom or "").strip().casefold()
     for row in db.execute("SELECT id, nom FROM logiciels").fetchall():
         if exclure_id is not None and int(row["id"]) == int(exclure_id):
             continue
         autre = str(row["nom"] or "")
-        if autre.strip().casefold() == cle_brute or _normalize_software_name(autre) == cle:
+        if autre.strip().casefold() == cle_brute or _software_comparison_key(autre) == cle:
             return True
-    return False
+    return bool(_alias_en_conflit(db, exclure_id, cle))
 
 
 @app.route("/admin/logiciels/add", methods=["POST"])
@@ -3047,6 +3008,15 @@ def admin_logiciels_alias_add(logiciel_id):
     alias_norm = _normalize_software_name(alias_nom)
     if not alias_norm:
         flash("L'alias est vide ou invalide.", "error")
+        return redirect(url_for('admin_logiciels'))
+    conflit = _alias_en_conflit(
+        db, logiciel_id, _software_comparison_key(alias_nom)
+    )
+    if conflit:
+        flash(
+            f"Cet alias est déjà utilisé par le logiciel « {conflit} ».",
+            "error",
+        )
         return redirect(url_for('admin_logiciels'))
     if not _consommer_jeton_soumission(db):
         flash("Ce formulaire a déjà été envoyé.", "error")
@@ -4004,8 +3974,11 @@ def api_software_list():
     """List software with optional category and master filters"""
     category = request.args.get("category", "").strip().lower()
     master_id = request.args.get("master_id")
-    limit = request.args.get("limit", 100, type=int)
-    offset = request.args.get("offset", 0, type=int)
+    try:
+        limit = int(request.args.get("limit", "") or 100)
+        offset = int(request.args.get("offset", "") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "limit et offset doivent etre des entiers"}), 400
 
     # Validate category if provided
     if category and category not in SOFTWARE_CATEGORIES:
@@ -7120,14 +7093,21 @@ def master_detail(master_id):
     # Logiciels declares a la main : ils completent la fiche sans modifier le
     # scan. Un nom deja collecte n'est pas duplique dans le tableau.
     manual_software = _manual_software_rows(db, master_id)
-    scanned_names = {
-        str(item.get("n", "")).strip().casefold()
+    present_keys = {
+        _software_comparison_key(item.get("n", ""))
         for item in software
         if isinstance(item, dict)
     }
+    # Une seule ligne par logiciel dans le tableau comme dans la carte des
+    # ajouts manuels : une variante d'un logiciel deja collecte ou deja
+    # ajoutee a la main reste en base mais n'est plus affichee en double.
+    manual_software_affiches = []
     for row in manual_software:
-        if row["software_name"].strip().casefold() in scanned_names:
+        key = _software_comparison_key(row["software_name"])
+        if not key or key in present_keys:
             continue
+        present_keys.add(key)
+        manual_software_affiches.append(row)
         software.append(
             {
                 "n": row["software_name"],
@@ -7160,8 +7140,8 @@ def master_detail(master_id):
         }
 
     if not sensible:
-        manual_software = [
-            {**dict(item), "note": ""} for item in manual_software
+        manual_software_affiches = [
+            {**dict(item), "note": ""} for item in manual_software_affiches
         ]
 
     followups = _active_followups(db, master_id)
@@ -7170,7 +7150,7 @@ def master_detail(master_id):
                            latest_warnings=latest_warnings, followups=followups,
                            followup_counts=_followup_counts(followups),
                            latest_script_old=latest_script_old,
-                           manual_software=manual_software,
+                           manual_software=manual_software_affiches,
                            sensible=sensible)
 
 
@@ -7198,10 +7178,15 @@ def master_software_manual_add(master_id):
         flash("Le nom du logiciel est obligatoire", "error")
         return redirect(url_for("master_detail", master_id=master_id))
 
-    existing = db.execute(
-        "SELECT id FROM software_manual WHERE master_id = ? AND software_name = ?",
-        (master_id, name),
-    ).fetchone()
+    name_key = _software_comparison_key(name)
+    existing = None
+    for row in db.execute(
+        "SELECT id, software_name FROM software_manual WHERE master_id = ?",
+        (master_id,),
+    ).fetchall():
+        if _software_comparison_key(row["software_name"]) == name_key:
+            existing = row
+            break
     if existing:
         db.execute(
             """
@@ -7214,15 +7199,18 @@ def master_software_manual_add(master_id):
         )
         summary = "Logiciel ajoute a la main mis a jour"
     else:
-        scanned = db.execute(
+        scanned_rows = db.execute(
             """
-            SELECT 1 FROM software_index
-            WHERE master_id = ? AND software_name = ?
+            SELECT software_name FROM software_index
+            WHERE master_id = ?
               AND snapshot_id = (SELECT id FROM latest_snapshots WHERE master_id = ?)
-            LIMIT 1
             """,
-            (master_id, name, master_id),
-        ).fetchone()
+            (master_id, master_id),
+        ).fetchall()
+        scanned = any(
+            _software_comparison_key(row["software_name"]) == name_key
+            for row in scanned_rows
+        )
         if scanned:
             flash(f"{name} figure deja dans le dernier scan de ce master", "info")
             return redirect(url_for("master_detail", master_id=master_id))
@@ -7495,7 +7483,9 @@ def _master_export_rows(db, master_id):
 
     # Les logiciels declares a la main completent l'export, sans doublon avec
     # un nom deja present dans le dernier scan.
-    scanned_names = {row["software_name"].strip().casefold() for row in rows}
+    present_keys = {
+        _software_comparison_key(row["software_name"]) for row in rows
+    }
     latest_scan_date = rows[0]["scan_date"] if rows else ""
     export_rows = [
         {
@@ -7512,24 +7502,27 @@ def _master_export_rows(db, master_id):
         }
         for row in rows
     ]
-    export_rows.extend(
-        {
-            "software_name": row["software_name"],
-            "software_version": row["software_version"],
-            "software_editor": row["software_editor"],
-            "software_source": "Manuel",
-            "software_category": row["software_category"]
-            if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
-            else "main",
-            "is_important": bool(row["is_important"]),
-            "is_licensed": bool(row["is_licensed"]),
-            "license_type": row["license_type"] or "",
-            "note": row["flag_note"] or row["manual_note"] or "",
-            "scan_date": latest_scan_date or "",
-        }
-        for row in manual_rows
-        if row["software_name"].strip().casefold() not in scanned_names
-    )
+    for row in manual_rows:
+        key = _software_comparison_key(row["software_name"])
+        if key in present_keys:
+            continue
+        present_keys.add(key)
+        export_rows.append(
+            {
+                "software_name": row["software_name"],
+                "software_version": row["software_version"],
+                "software_editor": row["software_editor"],
+                "software_source": "Manuel",
+                "software_category": row["software_category"]
+                if row["software_category"] in MANUAL_SOFTWARE_CATEGORIES
+                else "main",
+                "is_important": bool(row["is_important"]),
+                "is_licensed": bool(row["is_licensed"]),
+                "license_type": row["license_type"] or "",
+                "note": row["flag_note"] or row["manual_note"] or "",
+                "scan_date": latest_scan_date or "",
+            }
+        )
     export_rows.sort(key=lambda item: item["software_name"].casefold())
     return export_rows
 
@@ -9645,8 +9638,22 @@ def api_compare():
     if not snap_a or not snap_b:
         return jsonify({"error": "Snapshot introuvable"}), 404
 
-    sw_a = {s["n"].lower(): s for s in json.loads(snap_a["software_json"])}
-    sw_b = {s["n"].lower(): s for s in json.loads(snap_b["software_json"])}
+    def _logiciels_par_nom(raw):
+        elements = json.loads(raw or "[]")
+        if not isinstance(elements, list):
+            raise ValueError("liste attendue")
+        resultat = {}
+        for element in elements:
+            if not isinstance(element, dict) or not isinstance(element.get("n"), str):
+                raise ValueError("logiciel invalide")
+            resultat[element["n"].lower()] = element
+        return resultat
+
+    try:
+        sw_a = _logiciels_par_nom(snap_a["software_json"])
+        sw_b = _logiciels_par_nom(snap_b["software_json"])
+    except (TypeError, ValueError, KeyError):
+        return jsonify({"error": "Snapshot illisible"}), 500
 
     all_keys = set(list(sw_a.keys()) + list(sw_b.keys()))
     results = []

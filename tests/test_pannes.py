@@ -31,6 +31,55 @@ from fabsuite_repairs import build_repair_report
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _sortie_verrou_reelle():
+    """Sortie réelle de acquire_operation_lock quand un autre le tient déjà."""
+    source = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
+    debut = source.index("operation_lock_file()")
+    fin = source.index("run_install()")
+    fonctions = source[debut:fin]
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "operation.lock"
+        script = Path(tmp) / "lock.sh"
+        script.write_text(
+            "#!/usr/bin/env bash\n"
+            + fonctions
+            + "\nacquire_operation_lock || exit $?\n"
+            + "echo LOCK_OK\nsleep 1\n",
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        env = dict(os.environ, FABSUITE_OPERATION_LOCK_FILE=str(lock))
+        premier = subprocess.Popen(
+            ["bash", str(script)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        try:
+            trouve = False
+            while True:
+                ligne = premier.stdout.readline()
+                if not ligne:
+                    break
+                if "LOCK_OK" in ligne:
+                    trouve = True
+                    break
+            if not trouve:
+                raise AssertionError("verrou non acquis")
+            second = subprocess.run(
+                ["bash", str(script)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=10,
+            )
+        finally:
+            premier.terminate()
+            premier.communicate(timeout=5)
+    return second.returncode, second.stdout
+
+
 def _conteneur(app, etat="running", sante="healthy"):
     return {
         "name": f"fabsuite-{app}-1",
@@ -308,26 +357,33 @@ class SimpleWorkerTest(unittest.TestCase):
 
 
 class ConcurrenceGuiTest(unittest.TestCase):
-    def test_le_verrou_serveur_est_explique_sans_code_brut(self):
+    def _backend_resultat(self, resultat):
         backend = fabsuite_ssh_gui.FabSuiteBackend()
         backend._is_local_mode = lambda: False
         backend._log = lambda ligne: None
         alertes = []
         backend._show_alert = lambda titre, texte: alertes.append((titre, texte))
         backend._run_operation_via_core = lambda operation, **options: types.SimpleNamespace(
-            stopped_early=True,
-            results=[
-                types.SimpleNamespace(
-                    step_id="install",
-                    label="Install",
-                    exit_code=2,
-                    stdout=(
-                        "[suite] ERROR: une autre installation est deja en cours "
-                        "sur ce serveur.\n"
-                    ),
-                    stderr="",
-                )
-            ],
+            stopped_early=True, results=[resultat]
+        )
+        return backend, alertes
+
+    @staticmethod
+    def _resultat(step_id, exit_code, stdout, stderr=""):
+        return types.SimpleNamespace(
+            step_id=step_id,
+            label=step_id,
+            exit_code=exit_code,
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    def test_le_verrou_serveur_est_explique_sans_code_brut(self):
+        code, sortie = _sortie_verrou_reelle()
+        self.assertEqual(code, 2)
+        self.assertIn("[suite] OPERATION_LOCK_BUSY", sortie)
+        backend, alertes = self._backend_resultat(
+            self._resultat("install", code, sortie)
         )
 
         with self.assertRaises(RuntimeError) as erreur:
@@ -336,6 +392,124 @@ class ConcurrenceGuiTest(unittest.TestCase):
         self.assertIn("verrou", str(erreur.exception))
         self.assertIn("deja en cours", alertes[0][0].lower())
         self.assertIn("rien modifie", alertes[0][1])
+        for texte in (alertes[0][0], alertes[0][1], str(erreur.exception)):
+            self.assertNotIn("Traceback", texte)
+            self.assertNotIn('File "', texte)
+            self.assertNotIn("[suite]", texte)
+            self.assertNotIn("OPERATION_LOCK_BUSY", texte)
+
+    def test_update_verrou_reel_affiche_deja_en_cours(self):
+        code, sortie = _sortie_verrou_reelle()
+        backend, alertes = self._backend_resultat(
+            self._resultat("update", code, sortie)
+        )
+
+        with self.assertRaises(RuntimeError) as erreur:
+            backend._update_worker()
+
+        self.assertIn("verrou", str(erreur.exception))
+        self.assertIn("deja en cours", alertes[0][0].lower())
+        self.assertNotIn("sauvegarde", alertes[0][0].lower())
+        self.assertNotIn("[suite]", alertes[0][1])
+
+    def test_echec_snapshot_avec_mots_verrou_affiche_sauvegarde_non_verifiee(self):
+        sorties = (
+            "[backup] verrou commun de la sauvegarde actif\n"
+            "[backup] ECHEC: PermissionError: [Errno 13] Permission denied: "
+            "'/app/data/admin_auth.json'\n"
+            "[suite] ERROR: une autre installation ou mise a jour est deja "
+            "en cours sur ce serveur.\n"
+            "[suite] UPDATE_BACKUP_UNVERIFIED\n"
+            "[update] ERREUR BLOQUANTE: aucun snapshot de sauvegarde valide "
+            "n'a pu etre produit.\n"
+            "ERROR: mise a jour annulee : aucun snapshot de sauvegarde valide.\n",
+            "[backup] sauvegarde deja en cours (verrou de fichier)\n"
+            "[backup] ECHEC: snapshot invalide\n"
+            "[update] ERREUR BLOQUANTE: aucun snapshot de sauvegarde valide "
+            "n'a pu etre produit.\n",
+        )
+        for sortie in sorties:
+            with self.subTest(sortie=sortie[:40]):
+                backend, alertes = self._backend_resultat(
+                    self._resultat("update", 2, sortie)
+                )
+
+                with self.assertRaises(RuntimeError) as erreur:
+                    backend._update_worker()
+
+                self.assertIn("sauvegarde non verifiee", alertes[0][0].lower())
+                self.assertIn("Relancer la sauvegarde", alertes[0][1])
+                self.assertIn("sans sauvegarde verifiee", alertes[0][1])
+                self.assertIn("sauvegarde non verifiee", str(erreur.exception))
+                self.assertNotIn("deja en cours", str(erreur.exception).lower())
+                for texte in (alertes[0][0], alertes[0][1], str(erreur.exception)):
+                    self.assertNotIn("Traceback", texte)
+                    self.assertNotIn('File "', texte)
+                    self.assertNotIn("PermissionError", texte)
+                    self.assertNotIn("/app/data", texte)
+                    self.assertNotIn("[suite]", texte)
+
+    def test_echec_donnees_avec_mots_verrou_reste_alerte_donnees(self):
+        backend, alertes = self._backend_resultat(
+            self._resultat(
+                "data-safety",
+                2,
+                "verrou autre installation chemin data invalide\n",
+            )
+        )
+
+        with self.assertRaises(RuntimeError) as erreur:
+            backend._update_worker()
+
+        self.assertIn("securite donnees", alertes[0][0].lower())
+        self.assertNotIn("deja en cours", str(erreur.exception).lower())
+        self.assertNotIn("sauvegarde", alertes[0][0].lower())
+
+    def test_install_code_2_sans_marqueur_ne_dit_pas_deja_en_cours(self):
+        backend, alertes = self._backend_resultat(
+            self._resultat(
+                "install",
+                2,
+                "[backup] verrou autre installation PermissionError\n",
+            )
+        )
+
+        with self.assertRaises(RuntimeError) as erreur:
+            backend._install_worker()
+
+        self.assertEqual(alertes, [])
+        self.assertNotIn("deja en cours", str(erreur.exception).lower())
+
+    def test_simple_failure_ne_confond_pas_verrou_et_autres_pannes(self):
+        classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure
+        cas = (
+            ("sauvegarde non verifiee: verrou", "sauvegarde"),
+            ("sauvegarde non verifiee: une autre installation", "sauvegarde"),
+            ("donnees invalides: verrou", "données"),
+            ("donnees invalides: operation deja en cours", "données"),
+            ("certificat invalide: verrou", "certificat"),
+            ("certificat invalide: une autre installation", "certificat"),
+        )
+        for erreur, attendu in cas:
+            with self.subTest(erreur=erreur):
+                message, _action = classer(RuntimeError(erreur))
+                self.assertIn(attendu, message.lower())
+                self.assertNotIn("déjà en cours", message)
+        self.assertIn(
+            "déjà en cours",
+            classer(
+                RuntimeError(
+                    "[suite] OPERATION_LOCK_BUSY une autre installation est "
+                    "deja en cours: verrou"
+                )
+            )[0],
+        )
+        self.assertIn(
+            "déjà en cours",
+            classer(
+                RuntimeError("une autre installation est deja en cours: verrou")
+            )[0],
+        )
 
     def test_la_sortie_du_helper_reste_locale_pour_nommer_la_cause(self):
         executeur = fabsuite_ssh_gui.GuiRemoteCommandExecutor(
@@ -354,48 +528,46 @@ class VerrouServeurTest(unittest.TestCase):
     """Le verrou shell est la seule protection entre deux postes."""
 
     def test_deux_installations_simultanees_la_seconde_est_refusee(self):
+        code, sortie = _sortie_verrou_reelle()
+
+        self.assertEqual(code, 2)
+        self.assertIn("deja en cours", sortie)
+        self.assertIn("Rien n'a ete modifie", sortie)
+        self.assertIn("[suite] OPERATION_LOCK_BUSY", sortie)
+
+    def test_marqueurs_verrou_et_sauvegarde_dans_les_deux_helpers(self):
+        for nom in (
+            "fabsuite-ubuntu.sh",
+            "scripts/modeles/fabsuite-ubuntu.sh.in",
+        ):
+            texte = (ROOT / nom).read_text(encoding="utf-8")
+            self.assertIn("[suite] OPERATION_LOCK_BUSY", texte, nom)
+            self.assertIn("[suite] UPDATE_BACKUP_UNVERIFIED", texte, nom)
+
+    def test_run_update_emet_la_marque_si_snapshot_non_verifie(self):
         source = (ROOT / "fabsuite-ubuntu.sh").read_text(encoding="utf-8")
-        debut = source.index("operation_lock_file()")
-        fin = source.index("run_install()")
-        fonctions = source[debut:fin]
+        debut = source.index("  if ! run_update_prebackup; then")
+        fin = source.index("  bootstrap_repo", debut)
+        extrait = source[debut:fin]
         with tempfile.TemporaryDirectory() as tmp:
-            lock = Path(tmp) / "operation.lock"
-            script = Path(tmp) / "lock.sh"
+            script = Path(tmp) / "update-prebackup.sh"
             script.write_text(
                 "#!/usr/bin/env bash\n"
-                + fonctions
-                + "\nacquire_operation_lock || exit $?\n"
-                + "echo LOCK_OK\nsleep 1\n",
+                + "run_update_prebackup() { return 1; }\n"
+                + extrait
+                + "\necho APRES\n",
                 encoding="utf-8",
             )
-            script.chmod(0o755)
-            env = dict(os.environ, FABSUITE_OPERATION_LOCK_FILE=str(lock))
-            premier = subprocess.Popen(
+            resultat = subprocess.run(
                 ["bash", str(script)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 text=True,
-                env=env,
+                timeout=10,
             )
-            try:
-                for _ in range(50):
-                    if lock.exists():
-                        break
-                    subprocess.run(["sleep", "0.02"], check=False)
-                second = subprocess.run(
-                    ["bash", str(script)],
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                    timeout=10,
-                )
-            finally:
-                premier.terminate()
-                premier.communicate(timeout=5)
-
-            self.assertEqual(second.returncode, 2)
-            self.assertIn("deja en cours", second.stdout)
-            self.assertIn("Rien n'a ete modifie", second.stdout)
+        self.assertEqual(resultat.returncode, 2)
+        self.assertIn("[suite] UPDATE_BACKUP_UNVERIFIED", resultat.stdout)
+        self.assertIn("aucun snapshot de sauvegarde valide", resultat.stdout)
+        self.assertNotIn("APRES", resultat.stdout)
 
 
 class BoucleApplicationTest(unittest.TestCase):

@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import sqlite3
 import time
@@ -152,6 +153,25 @@ def _parse_duree(form):
             duree_pret_heures = 0.5
 
     return duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type
+
+
+def _erreur_duree(duree_jours, duree_heures, duree_type):
+    """Refuse une durée nulle, négative, non finie ou non représentable."""
+    if duree_type == 'jours' and duree_jours is not None:
+        if duree_jours <= 0:
+            return 'La durée du prêt doit être supérieure à zéro.'
+        try:
+            datetime.now() + timedelta(days=duree_jours)
+        except (OverflowError, ValueError):
+            return 'La durée du prêt est trop grande.'
+    elif duree_type == 'heures' and duree_heures is not None:
+        if not math.isfinite(duree_heures) or duree_heures <= 0:
+            return 'La durée du prêt doit être supérieure à zéro.'
+        try:
+            datetime.now() + timedelta(hours=duree_heures)
+        except (OverflowError, ValueError):
+            return 'La durée du prêt est trop grande.'
+    return None
 
 
 def _nouveau_jeton_soumission():
@@ -579,6 +599,7 @@ def nouveau_pret():
         # ── Gestion de la durée (heures ou jours) ──
         duree_pret_jours, duree_pret_heures, date_retour_prevue, duree_type = _parse_duree(request.form)
         erreur_date = _erreur_date_retour(date_retour_prevue, duree_type)
+        erreur_duree = _erreur_duree(duree_pret_jours, duree_pret_heures, duree_type)
 
         entree_liste_rouge = _entree_liste_rouge(
             conn, personne_id, emprunteur_fiche_id
@@ -609,6 +630,8 @@ def nouveau_pret():
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')
         elif erreur_date:
             flash(erreur_date, 'danger')
+        elif erreur_duree:
+            flash(erreur_duree, 'danger')
         elif not blocage_liste_rouge:
             # Protection contre la double soumission : vérification de disponibilité au moment de la soumission
             mat_ids = [mid for _, mid in items if mid]
@@ -1123,11 +1146,14 @@ def modifier_pret(pret_id):
         erreur_date = _erreur_date_retour(
             date_retour_prevue, duree_type, base_date=base_dt.date()
         )
+        erreur_duree = _erreur_duree(duree_pret_jours, duree_pret_heures, duree_type)
 
         if not personne_id or not items:
             flash('Veuillez sélectionner une personne et ajouter au moins un objet.', 'danger')
         elif erreur_date:
             flash(erreur_date, 'danger')
+        elif erreur_duree:
+            flash(erreur_duree, 'danger')
         else:
             expected_return_dt = compute_expected_return_datetime(
                 conn,

@@ -156,6 +156,63 @@ class PagesMediasSlidesTests(unittest.TestCase):
                 self.assertEqual(reponse.status_code, 302)
                 self.assertIn('/admin/login', reponse.headers['Location'])
 
+    # ---------- Limites et droits des uploads ----------
+
+    def test_upload_image_vide_refuse(self):
+        reponse = self.client.post(
+            '/api/upload',
+            data={'file': (io.BytesIO(b''), 'vide.png')},
+            content_type='multipart/form-data',
+        )
+        self.assertEqual(reponse.status_code, 400, reponse.data)
+        self.assertIn('vide', reponse.get_json()['error'].lower())
+        self.assertEqual(os.listdir(self._uploads_dir), [])
+
+    def test_upload_video_vide_refuse(self):
+        reponse = self.client.post(
+            '/api/upload-video',
+            data={'file': (io.BytesIO(b''), 'vide.mp4')},
+            content_type='multipart/form-data',
+        )
+        self.assertEqual(reponse.status_code, 400, reponse.data)
+        self.assertIn('vide', reponse.get_json()['error'].lower())
+        self.assertEqual(os.listdir(self._uploads_dir), [])
+
+    def test_upload_extension_refusee(self):
+        reponse = self.client.post(
+            '/api/upload',
+            data={'file': (io.BytesIO(b'<?php echo 1;'), 'script.php')},
+            content_type='multipart/form-data',
+        )
+        self.assertEqual(reponse.status_code, 400, reponse.data)
+        self.assertIn('non autoris', reponse.get_json()['error'].lower())
+        self.assertEqual(os.listdir(self._uploads_dir), [])
+
+    def test_upload_anonyme_refuse(self):
+        client = self.app.test_client()
+        reponse = client.post(
+            '/api/upload',
+            data={'file': (io.BytesIO(PNG_1X1), 'anonyme.png')},
+            content_type='multipart/form-data',
+        )
+        self.assertEqual(reponse.status_code, 401, reponse.data)
+        self.assertEqual(os.listdir(self._uploads_dir), [])
+
+    def test_upload_nom_traversant_reste_dans_uploads(self):
+        reponse = self.client.post(
+            '/api/upload',
+            data={'file': (io.BytesIO(PNG_1X1), '../../evasion.png')},
+            content_type='multipart/form-data',
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        nom = reponse.get_json()['filename']
+        self.assertNotIn('/', nom)
+        self.assertNotIn('..', nom)
+        dossier = os.path.realpath(self._uploads_dir)
+        chemin = os.path.realpath(os.path.join(dossier, nom))
+        self.assertEqual(os.path.dirname(chemin), dossier)
+        self.assertTrue(os.path.isfile(chemin))
+
     # ---------- Pied d'aperçu ----------
 
     def test_suppression_reinitialise_le_pied_dapercu(self):

@@ -4,6 +4,282 @@ Une entree par chantier livre, la plus recente en premier. Format issu de
 `agents/05-release-logger.agent.md` : court, operationnel, avec une prochaine
 action imperative.
 
+## 2026-12-30 — FabHome : message d'accueil avec le nom de la personne connectée
+
+**Fait**
+- `FabHome/routes/launcher.py` : le réglage `welcome_name` (défaut `Steven`) n'est plus lu. Nouvelle fonction `_welcome_name()` : compte Keycloak rattaché à une fiche Annuaire → prénom de la fiche ; compte Keycloak sans fiche → premier mot du nom affiché (ou identifiant Keycloak) ; compte admin local → nom du compte (session puis compte de secours `admin_auth.json`) ; compte admin partagé (service) ou visiteur → chaîne vide. Lecture de la fiche et du compte protégée par `try/except` : l'accueil ne tombe jamais.
+- `FabHome/templates/launcher.html` : « Bonjour » suivi du nom seulement s'il existe (« Bonjour » seul sinon).
+- `FabHome/models.py` : valeur par défaut `welcome_name` vide pour les nouvelles bases ; aucune migration et aucune donnée existante modifiée.
+- Autres prénoms en dur dans l'interface : note de l'écran des règles de tri de l'Annuaire (« Les classements manuels restent prioritaires. ») et exemple du GUI `web/index.html` (« Exemple : prévenir le responsable »). Les mentions dans les commentaires, tests et docs internes ne sont pas affichées et restent.
+- `FabHome/README.md` : description du message d'accueil mise à jour.
+- Version FabHome 1.58.2 : `APP_VERSION`, note de version dans `FabHome/static/release-notes.json` et changelog README synchronisé (le contrôle CI « Notes de version en attente » exige une version pour un changement d'application).
+- Tests (`FabHome/tests/test_launcher.py`) : visiteur → « Bonjour » seul, sans « Steven » ; compte local avec nom en session ; compte local sans nom en session (lu dans le compte de secours) ; Keycloak sans fiche → premier mot du nom affiché ; Keycloak lié à une fiche → prénom de la fiche ; fiche illisible → repli sur le nom du compte ; compte admin partagé → « Bonjour » seul.
+
+**Vérifié**
+- `tests.test_launcher`, `tests.test_annuaire_regles_tri`, `tests.test_oidc_sso` : 147 tests OK.
+- Rendu réel dans un navigateur (FabHome local, données temporaires) : accueil visiteur « Bonjour » seul, puis connexion au compte local « Alice » → « Bonjour Alice ». Captures : `tools/bug_hunter/captures/2026-12-30-accueil-nom/`.
+
+**Non vérifié**
+- Parcours Keycloak réel non déroulé dans le navigateur (pas de fournisseur Keycloak dans le bac à sable) : les deux cas Keycloak (fiche liée et compte sans fiche) sont couverts par les tests unittest seulement. Aucune donnée réelle ni base du serveur touchée.
+
+**Prochaine action**
+- Steven : après fusion et mise à jour de FabHome, ouvrir l'accueil en visiteur (« Bonjour » seul), avec le compte admin local, puis avec un compte Keycloak lié à une fiche Annuaire (prénom de la fiche) et sans fiche (nom affiché Keycloak).
+
+## 2026-12-30 — Sauvegarde : lectures conteneur en uid 0, indépendantes du propriétaire du dossier
+
+**Fait**
+- `suite_backup.py` : toutes les lectures conteneur utilisent l'identité privilégiée `0:0` (`_UTILISATEUR_LECTURE_CONTENEUR`) : archive `_archiver_conteneur`, snapshot SQLite `_docker_exec_vers_fichier` (via `_copier_sqlite_conteneur`) et `_docker_exec` (`du`, `test`, `find`). Le propriétaire du dossier hôte n'est plus consulté : sur Fabtrack et FabBoard, le dossier appartient à l'opérateur (uid 1000) alors que `admin_auth.json` et les bases 0600 appartiennent à l'uid 100 du conteneur. Les helpers `_proprietaire_docker` / `_proprietaire_source` sont supprimés. Aucun `chmod`, aucun `chown`, aucun sudo côté hôte ; la lecture reste seule (le temporaire SQLite dans le volume est supprimé aussitôt).
+- `_SCRIPT_LECTURE_CONTENEUR` et `_SCRIPT_SNAPSHOT_SQLITE` : si SQLite crée un `-shm` pour la base source pendant la lecture en uid 0, le script le retire après fermeture, uniquement s'il n'existait pas avant et s'il appartient à l'identité de lecture. Un `-shm` actif de l'application n'est jamais touché. Le paramètre mort `chemin_hote` de `_copier_sqlite_conteneur` est retiré.
+- Messages SQLite : « le dossier … est accessible en ecriture dans le conteneur » au lieu de « inscriptible par l'utilisateur de l'application ».
+- Livraison : `HELPER_VERSION` passe de `2026-12-30-verrou-marque-v52` à `2026-12-30-sauvegarde-root-v53`. Dans `fabsuite_ssh_gui.py`, `_ensure_remote_helper_ready` envoie le helper ancien avec `force_module=True` : le nouveau `suite_backup.py` est déposé au chemin réel du module (INSTALL_DIR s'il existe) même quand l'ancien module est encore lisible. Sans cela, un simple clic « Sauvegarder » aurait continué d'utiliser l'ancien module. Commentaires du helper (`fabsuite-ubuntu.sh`, modèle) et `docs/RESTAURATION_RUNBOOK.md` alignés.
+- Tests (`tests/test_suite_backup.py`) : commandes attendues en `--user 0:0` ; faux `docker` qui refuse toute identité autre que `0:0` (`FAKE_DOCKER_EXIGE_ROOT`) ; archive avec dossier uid 1000 et fichier 0600 uid 100 ; archive avec plusieurs propriétaires dans la même source ; source illisible pour tout utilisateur non root traitée par le conteneur ; snapshot SQLite avec dossier et fichier de propriétaires différents ; archive et snapshot SQLite sur base WAL sans `-shm` → aucun `-shm` créé ne reste ; identité root pour les cinq applications et tous leurs chemins (`/app/data`, `/app/static/icons`, `/app/static/uploads`, `/data`, `/app/comptoir`) ; `du` et `test` en uid 0 ; échec SQLite explicite. `tests/test_ssh_gui_backup.py` vérifie `force_module=True` lors de la mise à jour automatique du helper.
+- Revue de code avant commit : risque du `-shm` root laissé dans le volume corrigé dans les deux scripts conteneur avec tests dédiés ; paramètre mort retiré ; test des cinq applications et de leurs chemins ajouté.
+
+**Vérifié**
+- `test_suite_backup.PermissionLectureTest` (26 tests), `test_ssh_gui_backup.HelperAutoUpdateTest`, `test_generation_deploiement` : 53 tests OK.
+- `test_suite_backup`, `test_ssh_gui_backup`, `test_launcher_canal`, `test_generation_deploiement`, `test_pannes` : 443 tests OK avant les ajouts de nettoyage `-shm` ; les tests ciblés après ajouts sont OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2356 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni `docker exec --user 0:0` dans les vrais conteneurs, ni la lecture réelle des fichiers 0600 de Fabtrack et FabBoard, ni la sauvegarde complète jusqu'à `snapshot.ok`. Les tests simulent Docker et les propriétaires par `stat` ; le bac à sable ne permet pas de `chown` vers 100:101. Le nettoyage du `-shm` est testé localement sur une base WAL réelle sans `-shm`. Aucun conteneur réel ni aucune donnée réelle n'ont été touchés.
+
+**Prochaine action**
+- Steven : après mise à jour du lanceur et fusion, lancer « Sauvegarder » sur servlefchr ; le GUI doit envoyer le helper v53 et le nouveau `suite_backup.py`, puis la sauvegarde doit aller jusqu'à `snapshot.ok` pour les cinq applications. Vérifier aussi qu'aucun fichier `-shm` n'appartient à root dans les dossiers de données (`ls -l` sur `Fabtrack/docker-data/data` et `FabBoard/docker-data/data`).
+
+## 2026-12-30 — Mise à jour : ne plus accuser un verrou sur un échec de sauvegarde
+
+**Fait**
+- `fabsuite-ubuntu.sh` (et son modèle `scripts/modeles/fabsuite-ubuntu.sh.in`) : `acquire_operation_lock` émet la marque dédiée `[suite] OPERATION_LOCK_BUSY` uniquement quand `flock -n` échoue parce qu'un autre verrou est tenu. `run_update` émet `[suite] UPDATE_BACKUP_UNVERIFIED` uniquement quand il s'arrête faute de snapshot valide. `HELPER_VERSION` passe de `2026-12-22-compte-secours-v51` à `2026-12-30-verrou-marque-v52` (`fabsuite_deploiement.py`, helper généré) pour que le GUI envoie le nouveau helper au serveur.
+- `fabsuite_ssh_gui.py` : `_install_worker` et `_update_worker` ne décident plus du message « déjà en cours » sur `exit_code == 2` et les mots « verrou » / « autre installation ». Ce message exige la marque exacte `OPERATION_LOCK_BUSY`. Un échec de l'étape `update` en code 2 avec la marque `UPDATE_BACKUP_UNVERIFIED` (ou le message exact « aucun snapshot de sauvegarde valide ») affiche l'alerte existante « Mise a jour arretee : sauvegarde non verifiee » avec les actions « Relancer la sauvegarde » et « Mettre a jour sans sauvegarde verifiee ». Les alertes restent des textes fixes : aucune sortie brute ni trace technique.
+- `_simple_failure` : la marque de verrou exacte est reconnue en premier ; les échecs de sauvegarde, de données et de certificat restent classés dans leur catégorie même si leur message contient « verrou », « une autre installation » ou « opération déjà en cours ». Le message de verrou des workers reste reconnu en dernier recours. Le contrôle « sécurité données » (étape `data-safety`, code 2) garde son alerte dédiée.
+- Tests (`tests/test_pannes.py`) : vraie sortie de `acquire_operation_lock` (verrou tenu par un second processus) utilisée pour les workers install et update → « déjà en cours » ; échec snapshot code 2 avec mots « verrou » / « autre installation » et marque de sauvegarde (ou ancien message exact) → « sauvegarde non verifiee », sans trace technique ; étape `data-safety` avec mots de verrou → alerte données ; installation code 2 sans marque → pas de faux « déjà en cours » ; `_simple_failure` sur sauvegarde/données/certificat avec mots trompeurs ; extrait réel de `run_update` exécuté par bash avec prebackup en échec → code 2 et marque `UPDATE_BACKUP_UNVERIFIED` ; marques présentes dans les deux helpers. Versions alignées dans `test_generation_deploiement.py` et `test_suite_backup.py`.
+- Revue de code avant commit : `_simple_failure` corrigé pour les mots « une autre installation » / « opération déjà en cours » sur sauvegarde, données et certificat ; test d'exécution de la branche `run_update` ajouté ; assertion redondante retirée.
+
+**Vérifié**
+- `tests.test_pannes`, `test_simple_setup`, `test_generation_deploiement`, `test_beta_channel`, `test_helper_arguments`, `test_ssh_gui_backup`, `test_ssh_gui_package_install`, `test_ssh_gui_suite_admin` : 546 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2350 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni le clic « Mettre à jour » dans le GUI avec le nouveau helper envoyé, ni un vrai échec de snapshot dans les conteneurs, ni un vrai verrou tenu par une seconde session. Les tests simulent les sorties et exécutent réellement `acquire_operation_lock` et la branche d'arrêt de `run_update` en local ; aucun conteneur ni aucune donnée réelle n'ont été touchés. Une vérification réelle après mise à jour reste nécessaire pour confirmer l'absence de faux message « déjà en cours ».
+
+**Prochaine action**
+- Steven : après fusion et mise à jour du lanceur, relancer « Mettre à jour » sur servlefchr ; si la sauvegarde échoue encore, vérifier que l'alerte dit « sauvegarde non verifiee » et non « deja en cours », puis corriger la sauvegarde et relancer.
+
+## 2026-12-30 — Sorties subprocess non UTF-8 sur Windows (Python 3.15)
+
+**Fait**
+- Nouveau module `fabsuite_sortie.py` : `decoder_octets` décode en UTF-8 strict, puis compare les décodages cp1252 et cp850 (accents français, ponctuation typographique, contrôles C1 et lettres étrangères pénalisés) et ne retient le remplacement qu'en dernier recours ; `executer_capture` lance `subprocess.run` en octets, encode une entrée texte en UTF-8 et rend `stdout`/`stderr` en texte lisible. Aucun thread de lecture ne décode plus en dur : plus de `UnicodeDecodeError` ni de sortie perdue.
+- `fabsuite_ssh_gui.py` : tous les appels subprocess de capture (pip/`_lancer_python`, Docker et git locaux, logs compose, PowerShell des raccourcis et du sélecteur de dossier, Keycloak local, commande hors-site, comptoir local) passent par `executer_capture`. `_ensure_remote_sortie_module` (marqueur `SORTIE_API_VERSION = 1`) envoie le helper sur le serveur avant `fabsuite_demarrage.py` ou `fabsuite_outils.py` ; `fabsuite_sortie.py` est ajouté aux fichiers installateur, au cache du lanceur (`run_fabsuite_ssh.ps1`, `$requiredFiles`) et le schéma du secours passe à 71 (`fabsuite_modes.py`, tests alignés).
+- `deploy_core/adapters/local.py` (`LocalCommandExecutor`), `fabsuite_demarrage.py` (`_lire_conteneurs`) et `fabsuite_outils.py` (`_commande_docker`, sans toucher au `pg_dump` binaire) utilisent le helper. Les autres modules listés (`fabsuite_bascule.py`, `fabsuite_keycloak.py`, `fabsuite_tls.py`, `suite_entretien.py`, `release_publish.py`) passent à `encoding="utf-8", errors="replace"` ; `suite_admin.py` et `suite_tests.py` l'avaient déjà. Aucun changement d'interface ni de version d'application.
+- Tests : nouveau `tests/test_fabsuite_sortie.py` (décodeur UTF-8/cp1252/cp850/ponctuation cp1252, vrai sous-processus, entrée texte, `LocalCommandExecutor`, appel PowerShell du GUI en cp1252 et cp850) ; cas cp1252/cp850 ajoutés dans `test_demarrage.py` (`_lire_conteneurs`) et `test_outils.py` (`_commande_docker`). Attentes alignées : capture en octets dans `test_ssh_gui_package_install.py`, envoi du helper avec le module de démarrage, fichiers installateur/cache, schéma 71 dans `test_beta_channel.py` et `test_launcher_cache_refresh.py`.
+- Revue de code avant commit : ponctuation cp1252 (’ — …) rendue lisible au lieu de contrôles C1, `latin-1` retiré de la comparaison, marqueur de version du helper, tests de schéma complétés.
+
+**Vérifié**
+- `tests.test_fabsuite_sortie` : 10 tests OK ; tests ciblés GUI, lanceur, démarrage, outils, entretien, Keycloak, bascule, admin : 477 + 202 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2343 tests OK (29 ignorés).
+- `ruff check .`, `py_compile` des modules modifiés, `git diff --check` OK.
+
+**Non vérifié**
+- Aucun essai réel avec Python 3.15 sur Windows 11 : ni le lanceur GUI local, ni PowerShell/docker réels en cp1252/cp850. Les sorties non UTF-8 sont simulées (vrais sous-processus et faux `subprocess.run`), et le test `test_launcher_cache_refresh.py` dépend de `pwsh`, absent ici (ignoré). Une vérification réelle par Steven sur son PC Windows reste nécessaire (lancer le GUI, relancer une action locale et vérifier qu'aucune trace `Exception in thread` n'apparaît).
+
+**Prochaine action**
+- Steven : après fusion et téléchargement du lanceur, ouvrir le GUI sur le PC Windows 11 avec Python 3.15 et relancer l'action qui produisait la trace ; vérifier que le terminal reste propre et que l'état local s'affiche.
+
+## 2026-12-30 — Sauvegarde : lectures dans les conteneurs avec l'uid:gid des apps
+
+**Fait**
+- `suite_backup.py` : nouveau helper `_proprietaire_docker` / `_proprietaire_source` qui lit `st_uid`/`st_gid` par `stat` sur l'hôte (propriétaire du fichier pour un fichier, du dossier pour un dossier) et renvoie `uid:gid` numérique ; repli `app` si le `stat` échoue (source absente, uid/gid illisible).
+- Tous les appels `docker exec --user` de la sauvegarde utilisent ce propriétaire : `_archiver_conteneur` (archive des fichiers comme `admin_auth.json`), `_docker_exec` (`du`, `test`, `find`) et `_docker_exec_vers_fichier` (snapshot SQLite par conteneur, avec le propriétaire du fichier SQLite lui-même via `chemin_hote`). Aucun `chmod`, `chown` ni sudo ; aucun élargissement des permissions.
+- Messages SQLite : « utilisateur de l'application » au lieu de « utilisateur app » (l'identité réellement utilisée est l'uid:gid des fichiers). Le reste du comportement ne change pas : un échec du conteneur invalide toujours le snapshot et produit le message explicite existant.
+- Commentaires du helper (`fabsuite-ubuntu.sh`, `scripts/modeles/fabsuite-ubuntu.sh.in`) et `docs/RESTAURATION_RUNBOOK.md` alignés sur `--user <uid>:<gid>` avec repli `app`. Aucun changement d'interface, aucune version d'application modifiée.
+- `tests/test_suite_backup.py` : test existant aligné sur `uid:gid` lu par `os.stat` du dossier temporaire réel ; 8 nouveaux tests dans `PermissionLectureTest` : helper `uid:gid` et repli `app` (stat simulé, source absente, uid/gid nul), archive conteneur avec dossier temporaire réel, archive conteneur source absente avec repli `app`, `docker exec` avec source existante (`du`), repli `app` pour `test -e` source absente, échec archive conteneur signalé, snapshot SQLite 0600 avec uid:gid simulé 100:101, échec snapshot SQLite conteneur signalé avec uid:gid numérique.
+- Revue de code avant commit : runbook et message SQLite harmonisés (« utilisateur de l'application »).
+
+**Vérifié**
+- `tests.test_suite_backup.PermissionLectureTest` : 23 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2331 tests OK (29 ignorés).
+- `ruff check .`, `py_compile`, `bash -n fabsuite-ubuntu.sh`, `scripts/generer_deploiement.py --check`, `release_notes_gen.py --check` des cinq apps, `git diff --check` OK.
+- Format `uid:gid` numérique de `docker exec --user` vérifié dans le code et les tests (arguments exacts). Python sqlite3/tempfile/tarfile fonctionnent avec un uid numérique dans un espace non privilégié local ; l'essai avec un uid réellement absent de `/etc/passwd` n'a pas pu être rejoué ici (mapping uid refusé dans le bac à sable).
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni `docker exec --user 100:101` dans les vrais conteneurs, ni la lecture réelle des fichiers 0600 de FabHome, ni la sauvegarde complète sur le serveur. Aucun conteneur réel ni aucune donnée réelle n'ont été touchés. Une vérification réelle sur servlefchr reste nécessaire après mise à jour pour confirmer que la sauvegarde passe avec `--user 100:101` et que Python tourne sous cet uid sans entrée passwd.
+
+**Prochaine action**
+- Steven : après mise à jour du serveur, relancer la sauvegarde depuis le GUI et vérifier qu'elle se termine en `ok` sans message « utilisateur app » ; consulter `manifest.json` si besoin.
+
+## 2026-12-30 — Audit du reset admin écrit avec les droits des apps (interface v2.73)
+
+**Fait**
+- `suite_admin.py` : quand `audit.log` appartient aux applications (uid 100:gid 101) ou que le compte du helper ne peut pas y ajouter de ligne, la ligne `auth_reset_cli` est écrite par le conteneur de l'application (`docker exec -i --user <uid>:<gid> <app> python3 -c ...` sur `/app/data/audit.log`). L'écriture se fait avec l'uid/gid de l'application, sans `chmod` ni `chown` du journal ; aucun secret n'est transmis (seule la ligne d'audit JSON passe sur l'entrée standard). Si le conteneur ou Docker n'est pas disponible, l'échec d'audit reste un avertissement et le reset réussit.
+- `_audit_error_details` remplace le message d'audit : plus de `sudo chmod -R u+rwX`. Le message nomme le fichier et son propriétaire, dit que le nouveau mot de passe est bien appliqué et que le journal de l'application continue de fonctionner, et donne l'action faisable (« aucune action nécessaire ; ne modifie pas les droits du journal »). Les autres causes (disque plein, autre erreur) restent nommées sans sudo.
+- FabInventory : même traitement pour l'audit en base. Si l'insertion SQLite échoue pour une cause de droits, l'audit est délégué au conteneur `fabinventory` (`docker exec --user <uid>:<gid>` sur `/data/<fichier>`, même valeurs JSON sans mot de passe) ; sinon l'avertissement sans sudo est renvoyé. Les copies `.bak-*` gardent leur logique de propriétaire existante et leur contenu d'origine (ancien mot de passe vérifié).
+- Le reset ne dépend jamais de l'audit : mot de passe, version de session et sauvegarde restent valides ; le mot de passe n'apparaît ni dans `audit.log` ni dans les données envoyées au conteneur.
+- Interface v2.73 · 30/12/2026 (`web/index.html`, `docs/VALIDATION-MAISON.md`, tests alignés). Aucun changement métier, de mot de passe réel, de serveur, de lycée ni des applications.
+- Copies `.bak-*` : la logique de propriétaire existante est conservée et vérifiée (l'ancien mot de passe reste dans la copie, droits 0600, `os.chown` vers le propriétaire d'origine toujours appelé). En mode hôte sans root, la copie reste au compte qui a fait le reset ; l'application ne l'utilise pas, donc son journal n'est pas concerné.
+- Tests : nouveau `tests/test_suite_admin_audit_delegue.py` (10 tests, sans réseau ni vrai Docker) : écriture déléguée JSON vérifiée (`--user 100:101`, conteneur `fabhome`, aucun chmod/chown sur `audit.log`, ligne écrite sans secret, `.bak-*` intact), commande `docker exec` rejouée par un faux `docker` exécutable (vrai script Python, stdin UTF-8, chemin conteneur), script SQLite avec accents UTF-8, audit refusé sans Docker avec message sans sudo et mot de passe conservé, `docker exec` en échec ou en délai dépassé, écriture directe sans Docker quand le compte est propriétaire, audit FabInventory délégué au conteneur, message FabInventory sans sudo, copie `.bak-*` FabInventory avec l'ancien mot de passe.
+
+**Vérifié**
+- `tests.test_suite_admin_audit_delegue` : 10 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2323 tests OK (29 ignorés).
+- Tests ciblés audit, helper, GUI et versions d'interface : 378 tests OK.
+- `ruff check .`, `py_compile`, `release_notes_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : branche morte retirée, lecture UTF-8 du JSON SQLite délégué, faux `docker` exécutable et script SQLite accentué ajoutés aux tests, cas `.bak-*` documenté.
+
+**Non vérifié**
+- Aucun essai réel sur servlefchr : ni le vrai `docker exec --user 100:101` dans les conteneurs d'applications, ni l'écriture réelle du journal d'audit avec les droits des apps. Les tests simulent la commande Docker (dont un faux `docker` exécutable) et le message ; aucun conteneur ni aucune donnée réelle n'a été touché. Une vérification réelle sur servlefchr reste nécessaire après mise à jour pour confirmer le chemin docker exec et le propriétaire du journal.
+
+**Prochaine action**
+- Steven : après mise à jour du serveur, relancer le reset du compte de secours depuis le GUI et vérifier que la ligne d'audit est écrite sans avertissement, ou qu'aucune commande sudo n'est demandée si une application est arrêtée.
+
+## 2026-12-30 — Premier lancement du GUI SSH : installation Eel/paramiko robuste (interface v2.72)
+
+**Fait**
+- `fabsuite_ssh_gui.py` : `_ensure_package` ne jette plus la sortie de pip. `_pip_installer` capture stdout/stderr combinés, renvoie le code de retour et un message d'échec clair avec la fin de la sortie pip. Essaye `python -m pip install <paquet>`, puis en cas d'échec de droits seulement (permission refusée, non inscriptible, WinError 5, Errno 13, conseil `--user` de pip), réessaie avec `--user` ; jamais d'installation globale forcée ni `--break-system-packages`.
+- Après un pip réussi : `importlib.invalidate_caches()`, ajout du dossier user-site à `sys.path` s'il manque (pip l'a créé pendant le processus, `site` ne l'avait pas vu au démarrage), nouvel essai d'import, puis confirmation dans un sous-processus neuf (`[sys.executable, "-c", "import <paquet>"]`) avant de conclure à l'échec. Le premier lancement sur un PC neuf charge donc Eel sans relancer le raccourci.
+- `main()` : quand `eel` est `None`, affiche le vrai détail pip (code et sortie) et une consigne simple (vérifier Internet, relancer le raccourci, montrer le texte en cas de persistance) au lieu de « Eel is required. Run: pip install eel ». Même traitement pour `paramiko` (même fonction, détail remonté par `message_paquet_absent` à la connexion SSH) ; aucune autre logique pip dans le GUI.
+- Interface v2.72 · 30/12/2026 (`web/index.html`, `docs/VALIDATION-MAISON.md`) et versions d'interface des tests alignées. Aucun changement métier, de mot de passe, de serveur, de lycée ni des applications.
+- Tests : nouveau `tests/test_ssh_gui_package_install.py` (15 tests, sans réseau réel) : pip réussi avec import différé, import confirmé au sous-processus, pip en échec (code + sortie remontés), repli `--user` sur échec de droits (et échec du repli), pas de repli sur erreur réseau, import impossible malgré pip, vrai module temporaire écrit par un faux pip dans un dossier user-site puis importé au premier essai, pip introuvable (OSError), même fonction pour paramiko, absence de logique pip dupliquée, message de `main()` quand Eel manque, message paramiko, détection d'échec de droits et troncature du résumé pip.
+
+**Vérifié**
+- `tests.test_ssh_gui_package_install` : 15 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2313 tests OK (29 ignorés).
+- Tests ciblés interface et lanceur : `test_chargement_lanceur`, `test_launcher_cache_modules`, `test_launcher_console`, `test_audit_valeurs_en_dur`, `test_beta_channel`, `test_refonte_gui_sso`, `test_simple_setup`, `test_requirements_consistency`, `test_codeql_config` : OK (2 ignorés).
+- `ruff check .`, `py_compile`, `release_notes_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : helpers subprocess et essais d'import factorisés, ajout du test d'intégration locale user-site et du cas pip introuvable, journal complété.
+
+**Non vérifié**
+- Aucun essai réel sur un PC Windows 11 neuf avec Python 3.15 et pip 26 : le scénario user-site est couvert par un faux pip local qui écrit un vrai module temporaire, pas par un vrai pip réseau. Un essai réel du raccourci Bureau reste à faire par Steven.
+
+**Prochaine action**
+- Steven : lancer le raccourci du Bureau sur le PC neuf et vérifier que la fenêtre s'ouvre au premier essai ; en cas de blocage, le message affiche désormais le détail pip à transmettre.
+
+## 2026-12-30 — Tests de non-régression et robustesse du socle (chantier 5)
+
+**Fait**
+- Inventaire préalable des suites existantes (racine, cinq apps) pour cibler les cas non couverts : valeurs limites, erreurs et reprises, droits, sauvegarde/restauration, versions. 37 nouveaux tests au total, sans réseau ni horloge réelle dans les assertions.
+- Socle `fabsuite_core` (`tests/test_socle_limites.py`, 10 tests) : `check_health` et `fetch_notifications` refusent les réponses JSON non-objet ou non-liste ; `fetch_json` ne réessaie pas un JSON invalide et réessaie après erreur HTTP ; `sqlite_backup.copie_coherente` emporte les lignes WAL et refuse une source absente ; `stamp_schema_version` est idempotent et `assert_min_schema_version` refuse une base trop ancienne ; priorité env > base > défaut de `get_param` et `debug_enabled` strictement à `1`.
+- Défaut socle corrigé dans les cinq copies identiques de `fabsuite_core/http_client.py` : `check_health` levait `AttributeError` sur une réponse JSON liste/chaîne/nombre et `fetch_notifications` pouvait renvoyer une non-liste ou lever `TypeError`. Correctif minimal (`isinstance(data, dict)` et liste pour les notifications), copies vérifiées par `contract_fabsuite`.
+- FabHome (`tests/test_api.py`, +4 tests) : création d'ambiance avec icône/couleur non textuelles (corrigée : 500 → 201 avec conversion texte), upload puis suppression d'icône, extension refusée, suppression traversante refusée.
+- FabTrack (`tests/test_limites_saisie.py`, 6 tests) : quantité négative ou non finie refusée, date non textuelle refusée, lot vide refusé, lot avec une action invalide entièrement annulé (atomicité), commentaire très long accentué conservé.
+- PretGo (`tests/test_limites_duree.py`, 7 tests) : durées négatives, nulles, non finies ou non représentables refusées à la création et à la modification sans 500 ni écriture (correction `_erreur_duree` dans `routes/prets.py`) ; une durée valide existante n'est pas modifiée en cas de refus.
+- FabBoard (`tests/test_pages_medias_slides.py`, +5 tests) : upload image/vidéo vide refusé, extension refusée, upload anonyme refusé (401), nom de fichier traversant contenu dans le dossier uploads.
+- FabInventory (`tests/test_limites_api.py`, 4 tests ; `tests/test_backup_restore.py`, +1 test) : `limit`/`offset` non entiers refusés en 400 (corrigé, ils étaient ignorés au profit des valeurs par défaut), snapshot tronqué ou mal formé renvoyant un 500 JSON propre (corrigé, validation des noms texte), note longue accentuée conservée sur `/api/flag`, archive de sauvegarde vide refusée sans toucher la base.
+- Versions montées pour les cinq apps dont le code change (socle commun) : FabHome 1.58.1, FabTrack 2.34.5, PretGo 1.43.1, FabBoard 3.45.1, FabInventory 2.27.5 ; notes et changelogs générés, README racine aligné. Aucun changement de déploiement, de données du lycée, de Keycloak ni d'interface (aucune capture).
+
+**Vérifié**
+- FabHome : `unittest discover -s tests` — 517 tests OK.
+- FabTrack : `unittest discover -s tests` — 387 tests OK (5 ignorés).
+- PretGo : `unittest discover -s tests` — 628 tests OK (1 ignoré).
+- FabBoard : `unittest discover -s tests` — 541 tests OK.
+- FabInventory : `python tests/run_all.py` — 59 modules, 451 tests OK.
+- Suite racine complète hors `test_release_versions.py` (comme la CI) : 2298 tests OK (29 ignorés).
+- `ruff check .`, `release_notes_gen.py --check` et `changelog_gen.py --check` des cinq apps, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Revue de code avant commit : validation des snapshots FabInventory durcie (noms texte, listes), notifications non-liste refusées, borne de durée PretGo limitée aux valeurs invalides ou non représentables pour ne pas refuser un prêt existant, journal complété.
+
+**Non vérifié**
+- Aucune base réelle du lycée, aucun Keycloak ni réseau réel : les tests utilisent des bases temporaires et des simulations. Pas de test navigateur ni de capture (aucun changement d'interface).
+- Le cas d'une base verrouillée ou corrompue au niveau d'une route HTTP n'a pas reçu de nouveau test dédié ; les tests existants de pages 500 sans base et de données indisponibles restent la référence. Les restaurations réelles et les montées de version des apps restent couvertes par les tests existants (`test_schema_migrations.py`, `test_backup_restore.py`, etc.).
+
+**Prochaine action**
+- Steven : relire et fusionner la PR ; laisser `auto-release` poser les cinq tags après fusion, puis vérifier une sauvegarde/restauration réelle si souhaité.
+
+## 2026-12-30 — Doublons de logiciels dans FabInventory (2.27.4)
+
+**Fait**
+- Enquête sur la remarque de Steven (« un même logiciel apparaissait deux fois ») : import de scans (dédoublonnage par identité du master déjà en place), catalogue technique `software_catalog` (clé `software_name_norm` unique, choix de préparation regroupés), migration 13 et fusions de masters vérifiés ; deux défauts reproductibles trouvés.
+- **Ajout manuel sur un master** : la comparaison au dernier scan et aux ajouts manuels existants se faisait sur le nom exact (la table `software_manual` ne gère que la casse). Ajouter « Firefox » quand le scan contient « Mozilla Firefox », ou « Blender » quand « Blender 4.2 » est déjà ajouté, créait une seconde ligne visible dans la fiche et l'export CSV. La comparaison passe désormais par la clé normalisée partagée (`FabInventory/FabInventory/software_names.py`, extraite de `app.py`) : un nom déjà collecté sous une variante est refusé avec le message « figure déjà dans le dernier scan », une variante d'un ajout manuel met à jour l'entrée existante, et la fiche master (tableau et carte « Logiciels ajoutés à la main », compteur compris) comme l'export CSV ne montrent chaque logiciel qu'une fois, y compris pour les doublons déjà en base (masqués à l'affichage sans perte de donnée).
+- **Catalogue des logiciels (`logiciels`)** : le garde-fou anti-doublon de 2.x compare les noms normalisés mais ignorait les alias. Ajouter l'alias « VLC » à « VLC media player » puis créer un logiciel « VLC » était accepté ; un alias pouvait aussi reprendre le nom ou l'alias d'une autre fiche, et le même scan comptait alors pour deux logiciels. Le nom d'un nouveau logiciel ou d'une modification est refusé s'il correspond au nom ou à un alias d'un autre logiciel ; un alias est refusé s'il est déjà utilisé (nom ou alias) par un autre logiciel. Le test existant `test_alias_admin_ajoute_et_retire_la_couverture` est isolé du pack de base (il créait « VLC » à côté du « VLC media player » de démo) pour continuer à tester l'ajout d'alias sans ce conflit.
+- **Nettoyage des données déjà en double** : nouvel outil manuel `FabInventory/FabInventory/tools/nettoyer_doublons_logiciels.py`, idempotent. Sans option, il ouvre la base en lecture seule et affiche seulement le rapport (aucune écriture). Avec `--apply`, il fusionne dans une transaction les fiches `logiciels` qui partagent une clé normalisée ou un alias (garde la plus ancienne, déplace versions, plugins, guide, demandes et alias, complète les champs vides et fusionne guides, versions et notes en double au lieu de les perdre), les ajouts manuels en double sur un même master (garde le plus ancien et concatène les notes) et supprime les ajouts manuels qui recoupent déjà le dernier scan. Une base absente ou illisible donne un message clair. Aucune installation réelle n'est touchée tant que l'outil n'est pas lancé à la main ; sauvegarde conseillée avant `--apply`.
+- Version FabInventory 2.27.4, notes et changelog générés, README racine et README FabInventory mis à jour. Aucun changement de déploiement, de données du lycée, de Keycloak ni d'interface (pas de capture nécessaire) ; identité couleur FabInventory inchangée.
+- Tests : `tests/test_software_manual.py` (+3 : variante collectée refusée, variante manuelle mise à jour, doublons existants masqués dans la fiche et l'export), `tests/test_logiciels_robustesse.py` (+3 : nom égal à un alias refusé, modification vers un alias refusée, alias en conflit avec un autre logiciel refusé), nouveau module `tests/test_doublons_logiciels.py` (simulation en lecture seule sans écriture, fusion d'un groupe de trois fiches avec versions/plugins/guides/demandes/alias, ajout manuel recouvrant le scan, idempotence, base absente ou illisible). Revue de code passée avant commit : carte manuelle filtrée avec la même clé normalisée que le tableau et l'export, fusion sans perte des guides et métadonnées, simulation en lecture seule, tests complétés.
+
+**Vérifié**
+- FabInventory : `python tests/run_all.py` — 58 modules, 446 tests OK (dont les 6 nouveaux tests dans `test_software_manual`, `test_logiciels_robustesse`, le nouveau module `test_doublons_logiciels` et les tests existants).
+- Suite racine complète (hors `test_release_versions.py`, comme la CI) : 2288 tests OK (29 ignorés).
+- `ruff check .`, `py_compile` des fichiers modifiés/nouveaux, `release_notes_gen.py --check` et `changelog_gen.py --check` des cinq applications, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Sonde manuelle avant/après sur base temporaire : ajout manuel « Firefox » sur un scan « Mozilla Firefox » et création catalogue « VLC » après alias « VLC » étaient acceptés avant, refusés après ; l'outil de nettoyage a été essayé en simulation (aucune écriture) puis avec `--apply` puis rejoué (aucune modification).
+- Revue de code (Review Risk Agent) passée avant commit ; corrections intégrées : carte des ajouts manuels filtrée avec le même dédoublonnage que le tableau et l'export, fusion sans perte des guides, versions, plugins et notes, simulation en lecture seule et erreurs de base claires, couverture de test élargie (groupe de trois fiches, ajout manuel recouvrant le scan, base vide).
+
+**Non vérifié**
+- Aucune base de production ni copie de la base du lycée n'a été inspectée : les doublons réels de Steven restent à confirmer (quel écran, quel logiciel). L'outil de nettoyage a été testé sur des bases temporaires fabriquées, pas sur une copie réelle.
+- Le cas « même logiciel, deux fiches catalogue de noms réellement différents sans alias commun » (ex. « VLC » et « VLC media player » sans alias) n'est pas fusionné automatiquement : il faut un alias ou un choix manuel dans le catalogue.
+
+**Prochaine action**
+- Steven : dire sur quel écran le doublon a été vu (fiche master, catalogue `/admin/logiciels`, liste de préparation, export CSV) et de quel logiciel il s'agit ; si le doublon existe encore sur la base réelle, sauvegarder puis lancer `python tools/nettoyer_doublons_logiciels.py --db <chemin> --apply` (simulation d'abord sans `--apply`).
+
+## 2026-12-30 — Rafraîchissement automatique des cartes du lanceur FabHome (1.58.0)
+
+**Fait**
+- `FabHome/static/js/launcher.js` : toutes les 60 s, un tour met à jour les cartes du lanceur `/` sans recharger la page (état et version des outils, pastilles « À jour / Mise à jour », bandeau de mise à jour, compteur et liste de la cloche). Le tour réutilise les routes existantes, sans nouvelle route : `POST /api/suite/apps/refresh` relit d'abord les manifestes (statut et version réels), puis `GET /api/suite/apps`, `GET /api/suite/updates` (cache GitHub 300 s conservé) et `GET /api/suite/notifications` partent en parallèle en `cache: no-store`.
+- Discrétion : seules les valeurs qui changent sont réécrites (carte et cloche jamais reconstruites, les mêmes nœuds DOM restent), le défilement est conservé, un panneau de notifications ouvert reste ouvert et le focus ne bouge pas ; la liste de notifications n'est réécrite que si son contenu change.
+- Échec ou requête figée : chaque requête est bornée à 8 s (`fetchBorne` + `Promise.race`, `AbortController` si disponible). Les dernières valeurs restent affichées avec un petit `⚠️ Actualisation indisponible` à côté de « TES OUTILS » (`FabHome/templates/launcher.html`, `FabHome/static/css/launcher.css` : ambre `#b45309`, `#fbbf24` en thème sombre, aucune animation), et le tour suivant réessaie puis efface l'avertissement. Aucun blocage si le backend ou une route ne répond jamais.
+- Onglet masqué (`document.visibilityState === 'hidden'`) : minuteur suspendu, aucun appel ; au retour, un seul tour part immédiatement puis le minuteur de 60 s repart. Le bouton manuel « Vérifier » garde sa priorité (le tour automatique n'écrase pas sa lecture des mises à jour).
+- Version FabHome 1.58.0 (`FabHome/routes/__init__.py`), notes et changelog générés (`release_notes_gen.py`, `changelog_gen.py`), README racine et README FabHome complétés. Aucun changement d'authentification, de Keycloak, de données ni de déploiement ; l'intervalle reste fixe à 60 s (le réglage `refresh_interval` du tableau de bord n'est pas réutilisé, les réglages gardent leurs onglets Apparence/Données allégés).
+- Passe de revue (Review Risk Agent) : le premier jet ne lisait que `GET /api/suite/apps` (état en base, jamais rafraîchi sans clic sur « Vérifier ») et pouvait se figer sur une requête qui ne répond rien ; corrigé par le `POST /api/suite/apps/refresh` existant avant les lectures et le délai borné de 8 s, avec tests de requête figée et de reprise. Test existant `test_launcher.py` (littéral `badge.textContent = 'À jour'`) préservé.
+- Tests : `FabHome/tests/test_launcher_refresh.py` (11 tests) + pilote `FabHome/tests/js/launcher_refresh_dom_check.js` (intervalle 60 s, tour de 4 routes existantes, mêmes nœuds DOM, panneau/focus/défilement conservés, onglet masqué + retour, échec réseau avec valeurs gardées et ⚠️, reprise, requête figée libérée à 8 s) ; `launcher_bell_states_check.js` adapté au cache de signature de la cloche.
+- Captures : `tools/gui_capture/capture_rafraichissement_fabhome.py` → `docs/captures/2026-12-30-rafraichissement-cartes-fabhome/` (8 PNG + `mesures.json` + README) : avant (`launcher.js` de `main`, aucun changement après 60 s), après (FabTrack v2.34.0 → v2.35.0 et « À jour », PretGo « En ligne » → « Hors ligne », cloche 1 → 2, bandeau « À jour », sans rechargement, même nœud DOM), échec réseau (⚠️ + valeurs gardées), panneau ouvert + défilement 74 px conservés, téléphone 390 px.
+
+**Vérifié**
+- FabHome : suite complète `unittest discover -s tests` 513 tests OK, dont les 11 nouveaux `test_launcher_refresh` et les 190 tests ciblés (`test_launcher`, `test_launcher_badge_states`, `test_launcher_update_controls`, `test_launcher_theme`, `test_launchpad`).
+- Suite racine complète (hors `test_release_versions.py`, comme la CI) : 2288 tests OK (29 ignorés) ; `tests/test_codeql_config.py` liste la capture dans `AUTRES_BINDS` (port libre sur 127.0.0.1).
+- `ruff check .`, `node --check FabHome/static/js/launcher.js`, `release_notes_gen.py --check`, `changelog_gen.py --check`, `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Captures relues visuellement : « avant » 60 s après changement serveur identique à l'état initial (FabTrack v2.34.0 / « Mise à jour disponible », PretGo « En ligne », cloche 1, bandeau « Mise à jour disponible ») ; « après » FabTrack v2.35.0 / « À jour », PretGo « Hors ligne », cloche 2, bandeau « À jour », mêmes nœuds DOM et une seule navigation ; échec réseau : « ⚠️ Actualisation indisponible » discret à côté de « TES OUTILS », valeurs et panneau conservés, défilement 74 px inchangé, focus toujours sur le panneau ; téléphone 390 px lisible.
+
+**Non vérifié**
+- Vraies apps arrêtées/redémarrées et vrai réseau : les manifestes, releases GitHub et notifications sont simulés dans les captures ; l'horloge Playwright est avancée de 60 s.
+- Vrai onglet masqué dans un navigateur : couvert par les tests à minuteurs simulés, pas par une capture.
+- `/tableau-de-bord` (santé, météo, widgets, services) garde ses propres intervalles et n'est pas modifié par ce chantier.
+
+**Prochaine action**
+- Steven : laisser le lanceur ouvert plus d'une minute avec une app qui change d'état ou de version pour voir les cartes se mettre à jour seules ; couper le réseau du poste un instant pour voir « ⚠️ Actualisation indisponible » puis son effacement au tour suivant ; dire si 60 s convient ou s'il faut un réglage d'intervalle.
+
+## 2026-12-29 — Écran de chargement du lanceur avec l'étape en cours (interface v2.71)
+
+**Fait**
+- `web/index.html`, `web/css/app.css`, `web/js/app.js` (interface v2.71 · 29/12/2026) : écran de chargement sobre `#chargementLanceur` par-dessus le lanceur, une ligne par étape : « Connexion au serveur… », « Vérification de la version… », « Vérifications de la suite… », « Ouverture de <app>… ». ✅ sur une étape passée, anneau discret sur celle en cours, cercle vide sur les étapes à venir ; ⚠️ et phrase claire si une vérification échoue ou dépasse son délai (version : 4 s ; suite : plafond existant de 8 s). Aucune étape ne bloque le lanceur.
+- Même écran au clic sur « Se reconnecter » (titre « Reconnexion au serveur », mêmes quatre étapes) et au clic sur « Ouvrir » dans « Vos adresses » (trois premières étapes cochées, dernière ligne « Ouverture de FabHome… », carte à la couleur et au symbole de l'application : FabHome jaune 🏠, FabTrack vert 🛠️, PretGo bleu 📦, FabBoard violet 📺, FabInventory orange 💻 ; FabLab Suite garde encre et bleu ⚒). Échec d'ouverture du navigateur : ⚠️ lisible puis fermeture.
+- `prefers-reduced-motion` : anneau arrêté, symbole fixe ⏳ ; aucune autre animation ajoutée. `refreshChannelCheck` partage une seule lecture du canal à la fois et renvoie son résultat ; `refreshHealthPanel` renvoie le rapport lu (ou `null`).
+- Tests : `tests/js/chargement_lanceur_check.js` + `tests/test_chargement_lanceur.py` (16 tests : une ligne par étape, coche ✅, version lente ou en échec → ⚠️ sans blocage, reprise d'une vérification après le plafond, échec de connexion, reconnexion, mouvement réduit, ouverture d'application, identités, HTML/CSS/JS sans secret ni ressource externe) ; versions d'interface mises à jour dans les tests en dur (`test_beta_channel`, `test_refonte_gui_sso`, `test_audit_valeurs_en_dur`, `test_simple_setup`).
+- Passe de revue (Review Risk Agent) : verrou de lecture du canal libéré au plafond (sinon un backend figé bloquait les vérifications suivantes), étape « terminé / en cours / en attente / avertissement » annoncée aux lecteurs d'écran, conteneurs derrière l'écran rendus inertes avec focus sur la carte, contraste des lignes en attente porté à 5,7:1, code mort retiré (`chargementNote`, couleurs JS dupliquées). Précision : l'étape « Vérification de la version… » lit le canal et le helper du lanceur (`launcher_channel_status`) ; la version GitHub de l'interface est vérifiée par `run_fabsuite_ssh.ps1` avant l'ouverture de la fenêtre.
+- Captures Playwright : `tools/gui_capture/capture_chargement_lanceur.py` → `docs/captures/2026-12-29-chargement-lanceur/` (avant v2.70 et après v2.71 du démarrage, de « Se reconnecter », de l'ouverture FabHome/FabTrack, version non vérifiée, téléphone 390 px, mouvement réduit). Documentation : README des captures, README racine, `docs/VALIDATION-MAISON.md`.
+- Aucun changement d'authentification, de Keycloak, des données ni du déploiement.
+
+**Vérifié**
+- Tests ciblés : `tests.test_chargement_lanceur` (16 OK), `tests.test_persistance_connexion`, `tests.test_interface_ids`, `tests.test_simple_setup`, `tests.test_audit_valeurs_en_dur`, `tests.test_refonte_gui_sso`, `tests.test_beta_channel` : 303 tests OK ; `node --check web/js/app.js` OK.
+- Suite racine complète (hors `test_release_versions.py`, comme la CI) : 2288 tests OK (29 ignorés) ; `ruff check .`, `release_notes_gen.py --check` (5 apps), `scripts/generer_deploiement.py --check`, `git diff --check` OK.
+- Captures relues visuellement : écran centré et lisible, textes nets, coches ✅ et avertissement ⚠️ visibles, cartes FabHome jaune 🏠 et FabTrack vert 🛠️ distinctes, 390 px lisible, mouvement réduit avec ⏳ ; avant = simple ligne d'état sans écran dédié.
+
+**Non vérifié**
+- Vraie fenêtre Windows (Edge/WebView2) et vraie connexion SSH ; la capture utilise le vrai HTML/CSS/JS dans Chromium avec un faux `/eel.js`.
+- Vraie coupure réseau ou GitHub réellement lent : simulé par des promesses en attente.
+- Côté CI : résultats à confirmer après poussée.
+
+**Prochaine action**
+- Steven : lancer le lanceur avec le serveur allumé pour voir l'écran de chargement au démarrage ; couper le serveur puis cliquer sur « Se reconnecter » pour voir le même écran ; vérifier que le retour dans l'interface est automatique.
+
+## 2026-12-29 — Page de secours locale des postes kiosque (FabBoard, PretGo)
+
+**Fait**
+- `scripts/poste_secours.py` (bibliothèque standard seulement) : petit serveur HTTP sur `127.0.0.1` qui sert la page de secours (`/`), l'état de la surveillance (`/etat`) et la redirection de retour (`/ouvrir`, uniquement vers l'adresse d'application configurée), sonde le serveur sur `/api/fabsuite/health` (réponse < 500 = joignable) et pilote le navigateur kiosque (Edge/Chrome `--kiosk`, profil dédié `%LOCALAPPDATA%\FabSuite\kiosque-<app>`) : relance sur la page de secours quand le serveur tombe, retour automatique dans l'application quand il revient, relance si le navigateur meurt. Copie locale de la page et manifeste dans `%LOCALAPPDATA%\FabSuite\secours-poste` (même principe que `secours-hors-ligne` du lanceur).
+- Page sobre et lisible à 3 m : nom, symbole/emoji et couleurs d'identité des cinq applications (FabTrack vert, FabBoard violet, PretGo bleu, FabHome jaune, FabInventory orange), message « Serveur injoignable. Nouvel essai… », compteur d'essais, nouvel essai toutes les 5 s par défaut, retour automatique via `/etat` puis `/ouvrir`, aucune ressource externe, aucun secret, animations coupées si `prefers-reduced-motion`.
+- `FabBoard/ecran_kiosque.bat` et `PretGo/comptoir_kiosque.bat` (CRLF) : lanceur plein écran avec boucle de relance (`:boucle` … `goto boucle`, 3 s), adresse du serveur réglable en tête (`URL_SERVEUR`) ou en argument, message clair si Python manque, aucun `pause`.
+- Tests `tests/test_poste_secours.py` (32 tests) : contenu et couleurs de la page, absence de secret/ressource externe, serveur local et en-têtes, `/etat` et `/ouvrir` sans redirection ouverte, logique de nouvel essai et décisions du navigateur, cycle complet, copie locale, `.bat`.
+- Captures Playwright : `tools/gui_capture/capture_poste_secours.py` vers `docs/captures/2026-12-29-poste-secours/` (avant page blanche du navigateur, après FabBoard/PretGo/FabTrack en 1920 × 1080, retour automatique vérifié). Documentation : `docs/POSTE-SECOURS.md`, README racine, README PretGo et FabBoard, captures README.
+- Versions et notes : PretGo 1.43.0 et FabBoard 3.45.0 (`APP_VERSION`, tête de `static/release-notes.json`, changelog README). Aucune autre application touchée ; aucun changement d'authentification, de Keycloak, des règles d'accès ni des données.
+
+**Vérifié**
+- `python3 -m unittest tests.test_poste_secours` : 32 OK ; `ruff check` sur les fichiers Python ajoutés OK ; `python3 changelog_gen.py --app ./PretGo --check` et `--app ./FabBoard --check` OK.
+- Essai réel du script CLI sans navigateur : `/etat` renvoie `en_ligne` vrai quand un serveur local répond, `/ouvrir` redirige vers l'application, `/` sert la page.
+- Captures relues visuellement : page blanche avant ; page FabBoard violette avec 📺, page PretGo bleue avec 📦, page FabTrack verte avec 🛠️, textes nets en 1920 × 1080 ; retour automatique : après démarrage du serveur simulé, la page passe seule sur l'URL de l'application sans clic ni touche.
+
+**Non vérifié**
+- Poste kiosque Windows réel : exécution des `.bat`, lancement réel d'Edge/Chrome en `--kiosk`, arrêt ciblé du navigateur kiosque par `taskkill /PID … /T /F`, retour visuel sur l'écran mural. Coupure réseau réelle et session Keycloak réelle non rejouées. `release_notes_gen.py --check` local non concluant faute de tags dans le clone de travail (CI avec tags complets).
+
+**Prochaine action**
+- Steven : sur le PC de l'écran mural et sur le comptoir, placer les `.bat` dans le dépôt, vérifier `URL_SERVEUR`, lancer `FabBoard/ecran_kiosque.bat` puis `PretGo/comptoir_kiosque.bat`, couper le serveur (ou débrancher le réseau) pour voir la page de secours, puis rétablir et confirmer le retour automatique dans l'application.
+
 ## 2026-12-27 — Réinitialisation du mot de passe des quatre outils d'entretien (API 3)
 
 **Fait**

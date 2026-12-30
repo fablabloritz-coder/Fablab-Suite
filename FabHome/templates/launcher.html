@@ -232,7 +232,7 @@
         <main class="lz-main">
             {# Un seul contrôle de connexion : dans l'en-tête. Rien dans le corps. #}
             <section class="lz-head" aria-labelledby="lz-greet">
-                <h1 class="lz-greet" id="lz-greet">Bonjour {{ welcome_name }}</h1>
+                <h1 class="lz-greet" id="lz-greet">Bonjour{% if welcome_name %} {{ welcome_name }}{% endif %}</h1>
                 <p class="lz-lede">Tes outils, tes raccourcis et ce qui presse aujourd'hui — tout part d'ici.</p>
                 {% if banner %}
                 <div class="lz-alert" role="status">
@@ -246,7 +246,7 @@
             </section>
 
             <section class="lz-tools" aria-labelledby="lz-tools-cap">
-                <p class="lz-cap" id="lz-tools-cap">TES OUTILS{% if is_admin and (est_admin_suite() or a_droit('fabhome.suite_apps.manage')) %}<a class="lz-cap-link" href="{{ url_for('launcher.tools_page') }}">Réglages</a>{% endif %}</p>
+                <p class="lz-cap" id="lz-tools-cap">TES OUTILS<span class="lz-refresh-warn" data-lz-refresh-warn role="status" aria-live="polite" hidden></span>{% if is_admin and (est_admin_suite() or a_droit('fabhome.suite_apps.manage')) %}<a class="lz-cap-link" href="{{ url_for('launcher.tools_page') }}">Réglages</a>{% endif %}</p>
                 <ul class="launchpad-apps">
                     {% for tool in tools %}
                     <li class="launchpad-app-item">{{ tool_card(tool) }}</li>
