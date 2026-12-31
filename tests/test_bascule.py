@@ -238,6 +238,28 @@ class PreflightTest(BasculeBase):
         bascule.preflight(self.config)
         self.assertEqual(self._compteurs(self.stable, "fabhome"), avant)
 
+    def test_dossier_donnees_illisible_erreur_claire(self):
+        # Dossier de donnees en 0700 uid 100 : l'operateur ne peut pas le
+        # lister. Le preflight doit le dire clairement, sans trace Python.
+        dossier = os.path.abspath(str(Path(self.stable, "FabHome/data")))
+        reel = bascule.os.listdir
+
+        def listdir(chemin):
+            if os.path.abspath(os.fspath(chemin)) == dossier:
+                raise PermissionError(13, "Permission denied", str(chemin))
+            return reel(chemin)
+
+        with mock.patch.object(bascule.os, "listdir", side_effect=listdir):
+            etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"])
+        self.assertTrue(
+            any(
+                "FabHome" in e and "illisible" in e
+                for e in etat["errors"]
+            ),
+            etat["errors"],
+        )
+
 
 class CopieTest(BasculeBase):
     def test_copie_donnees_et_sauvegarde_cible(self):

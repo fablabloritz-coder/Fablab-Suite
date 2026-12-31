@@ -493,8 +493,14 @@ def _bases(dossier_donnees, app):
     """Toutes les bases SQLite d'une application (nom connu + fichiers .db)."""
     if not os.path.isdir(dossier_donnees):
         return []
+    try:
+        noms = sorted(os.listdir(dossier_donnees))
+    except OSError as exc:
+        raise RuntimeError(
+            f"dossier de donnees illisible : {dossier_donnees} ({exc})"
+        ) from None
     trouvees = []
-    for nom in sorted(os.listdir(dossier_donnees)):
+    for nom in noms:
         bas = os.path.join(dossier_donnees, nom)
         if not os.path.isfile(bas):
             continue
@@ -537,7 +543,11 @@ def preflight(config):
             continue  # icônes et uploads : pas de base à contrôler ici
         app = app_dossier.lower()
         dossier = posixpath.join(dossier_source, app_dossier)
-        bases = _bases(source_donnees[cle], app)
+        try:
+            bases = _bases(source_donnees[cle], app)
+        except RuntimeError as exc:
+            erreurs.append(f"{NOMS[app]} : {exc}.")
+            continue
         attendu = schema_attendu(dossier_cible, app)
         versions = []
         integrite_ok = True
