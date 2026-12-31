@@ -48,8 +48,12 @@ class PundusMissionsLayoutTest(unittest.TestCase):
             for morceau in selecteur.split(','):
                 morceau = morceau.strip()
                 self.assertIn('body.dashboard-tv.pundus', morceau)
+                if 'data-widget-code="fabtrack_missions"' in morceau:
+                    continue
+                # Charte commune du tableau de bord mural : uniquement la
+                # slide murale Pundus (jamais les autres slides ni Classique).
                 self.assertIn(
-                    'data-widget-code="fabtrack_missions"', morceau,
+                    '#dashboard-container.slide-mural-pundus', morceau,
                     f'Sélecteur trop large : {morceau}',
                 )
 
