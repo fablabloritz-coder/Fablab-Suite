@@ -285,7 +285,7 @@ function executer(config, missions, options) {
     const ticks = Number(options.tickBanniere) || 0;
     for (let t = 0; t < ticks; t += 1) {
         intervalles
-            .filter(function (i) { return i.actif && i.ms === 9000; })
+            .filter(function (i) { return i.actif && i.ms >= 7000 && i.ms <= 9000; })
             .forEach(function (i) {
                 if (i.unique) i.actif = false;
                 i.fn();

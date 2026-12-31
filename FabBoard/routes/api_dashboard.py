@@ -556,14 +556,16 @@ def get_theme_config():
         return jsonify({'error': str(e)}), 500
 
 
-STYLES_THEME = ('pundus', 'classique')
+# Un seul skin (refonte 3.49.0) : le champ `style` reste accepté pour
+# compatibilité mais il n'y a plus de variante à choisir.
+STYLES_THEME = ('refonte', 'pundus')
 MODES_THEME = {'dark': 'dark', 'light': 'light', 'sombre': 'dark', 'clair': 'light'}
 
 
 @bp.route('/api/theme', methods=['PUT'])
 @admin_required
 def update_theme_config():
-    """Met à jour le thème global : mode sombre/clair et style Pundus/Classique."""
+    """Met à jour le thème global : mode sombre/clair (un seul skin)."""
     try:
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
@@ -573,16 +575,9 @@ def update_theme_config():
             mode = MODES_THEME.get(mode.strip().lower())
         else:
             mode = None
-        style = data.get('style')
-        if isinstance(style, str):
-            style = style.strip().lower()
-            if style not in STYLES_THEME:
-                style = None
-        else:
-            style = None
         update_theme(
             mode=mode,
-            style=style,
+            style='refonte',
             couleur_primaire=data.get('couleur_primaire'),
             couleur_secondaire=data.get('couleur_secondaire'),
             transition_speed=data.get('transition_speed')

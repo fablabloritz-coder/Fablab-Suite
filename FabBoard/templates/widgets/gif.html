@@ -1,100 +1,52 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-gif fs-widget-theme-{{ theme }}" id="widget-gif-{{ widget_id }}" data-widget-code="gif" data-widget-theme="{{ theme }}">
-    {% set gif_type = config.get('gif_type', 'local') %}
-    {% set gif_url = config.get('gif_url', '') %}
-    {% set gif_direct_url = config.get('gif_direct_url', '') %}
-    {% set legacy_tenor_url = config.get('tenor_gif_url', '') %}
-    {% set active_gif_url = gif_direct_url or legacy_tenor_url %}
-    {% set gif_object_fit = config.get('gif_object_fit', 'cover') %}
-    {% set gif_position = config.get('gif_position', 'center') %}
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'GIF') %}
+{% set gif_type = config.get('gif_type', 'local') %}
+{% set gif_url = config.get('gif_url', '') %}
+{% set gif_direct_url = config.get('gif_direct_url', '') %}
+{% set legacy_tenor_url = config.get('tenor_gif_url', '') %}
+{% set active_gif_url = gif_direct_url or legacy_tenor_url %}
+{% set gif_object_fit = config.get('gif_object_fit', 'cover') %}
+{% set gif_position = config.get('gif_position', 'center') %}
+{% set source = gif_url if gif_type == 'local' else active_gif_url %}
 
-    {% if gif_type == 'local' and gif_url %}
-    <img class="gif-display js-gif-local" src="{{ gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
-    {% elif (gif_type == 'url' and gif_direct_url) or (gif_type == 'tenor' and legacy_tenor_url) %}
-    <img class="gif-display" id="gif-display-{{ widget_id }}" src="{{ active_gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
-
-    <script>
-    (function() {
-        const img = document.getElementById('gif-display-{{ widget_id }}');
-        if (!img) return;
-
-        const originalUrl = img.getAttribute('src') || '';
-        if (!originalUrl) return;
-        let fallbackAffiche = false;
-
-        function afficherErreur(detail) {
-            if (fallbackAffiche) return;
-            fallbackAffiche = true;
-            const container = img.closest('.widget-gif');
-            if (container) {
-                container.innerHTML = '<div class="widget-empty">'
-                    + '<i class="bi bi-filetype-gif" aria-hidden="true"></i>'
-                    + '<p>GIF inaccessible</p>'
-                    + '<small>' + detail + '</small>'
-                    + '</div>';
-            }
-        }
-
-        img.addEventListener('error', function() {
-            fetch('/api/gif/resolve?url=' + encodeURIComponent(originalUrl))
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data && data.success && data.url && data.url !== originalUrl) {
-                        img.src = data.url;
-                        return;
-                    }
-                    afficherErreur('Utilisez une URL GIF directe (ex: media.tenor.com/.../tenor.gif)');
-                })
-                .catch(function() {
-                    afficherErreur('Vérifiez le lien GIF saisi');
-                });
-        }, { once: true });
-
-        if (img.complete && img.naturalWidth === 0) {
-            img.dispatchEvent(new Event('error'));
-        }
-    })();
-    </script>
-    {% elif gif_type == 'local' and gif_url == '' %}
-    <div class="widget-empty">
-        <i class="bi bi-filetype-gif"></i>
-        <p>Aucun GIF configuré</p>
-        <small>Configurez un GIF local ou saisissez une URL</small>
+{% call carte('gif', intitule, 'bi-filetype-gif', theme=theme, pied='<span>Source</span><span>' ~ (source or '—') ~ '</span>') %}
+    <div class="fb-image-cadre fb-media-gif">
+        {% if gif_type == 'local' and gif_url %}
+        <img class="gif-display js-gif-local" src="{{ gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
+        {% elif (gif_type == 'url' and gif_direct_url) or (gif_type == 'tenor' and legacy_tenor_url) %}
+        <img class="gif-display" id="gif-display-{{ widget_id }}" src="{{ active_gif_url }}" alt="GIF" style="object-fit: {{ gif_object_fit }}; object-position: {{ gif_position }};">
+        {% else %}
+        <div class="fb-vide"><i class="bi bi-filetype-gif" aria-hidden="true"></i><p>Aucun GIF configuré</p><small>Configurez un GIF local ou saisissez une URL</small></div>
+        {% endif %}
     </div>
-    {% else %}
-    <div class="widget-empty">
-        <i class="bi bi-filetype-gif"></i>
-        <p>Aucun GIF configuré</p>
-        <small>Configurez un GIF local ou saisissez une URL</small>
-    </div>
-    {% endif %}
+{% endcall %}
 
-    {% if gif_type == 'local' and gif_url %}
-    <script>
-    (function() {
-        const img = document.querySelector('#widget-gif-{{ widget_id }} .js-gif-local');
-        if (!img) return;
-        let fallbackAffiche = false;
-
-        function afficherErreur() {
-            if (fallbackAffiche) return;
-            fallbackAffiche = true;
-            const container = img.closest('.widget-gif');
-            if (container) {
-                container.classList.add('gif-casse');
-                container.innerHTML = '<div class="widget-empty">'
-                    + '<i class="bi bi-filetype-gif" aria-hidden="true"></i>'
-                    + '<p>GIF inaccessible</p>'
-                    + '<small>Le fichier GIF est introuvable. Téléversez-le à nouveau.</small>'
-                    + '</div>';
-            }
-        }
-
-        img.addEventListener('error', afficherErreur, { once: true });
-        if (img.complete && img.naturalWidth === 0) {
-            afficherErreur();
-        }
-    })();
-    </script>
-    {% endif %}
-</div>
+<script>
+(function () {
+    const root = document.getElementById('widget-gif-{{ widget_id }}');
+    if (!root) return;
+    const img = root.querySelector('.gif-display');
+    if (!img) return;
+    let affichee = false;
+    function erreur(detail) {
+        if (affichee) return;
+        affichee = true;
+        const cadre = img.closest('.fb-image-cadre') || root;
+        cadre.innerHTML = '<div class="fb-vide"><i class="bi bi-filetype-gif" aria-hidden="true"></i>'
+            + '<p>GIF inaccessible</p><small>' + detail + '</small></div>';
+    }
+    const depart = img.getAttribute('src') || '';
+    img.addEventListener('error', function () {
+        if (!depart) { erreur('Vérifiez le lien GIF saisi'); return; }
+        fetch('/api/gif/resolve?url=' + encodeURIComponent(depart))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.success && data.url && data.url !== depart) { img.src = data.url; return; }
+                erreur('Utilisez une URL GIF directe (ex: media.tenor.com/.../tenor.gif)');
+            })
+            .catch(function () { erreur('Vérifiez le lien GIF saisi'); });
+    }, { once: true });
+    if (img.complete && img.naturalWidth === 0) img.dispatchEvent(new Event('error'));
+})();
+</script>

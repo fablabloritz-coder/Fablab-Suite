@@ -1,77 +1,19 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-fabtrack-depassements fs-widget-theme-{{ theme }}" id="widget-fabtrack-depassements-{{ widget_id }}" data-widget-code="fabtrack_depassements" data-widget-theme="{{ theme }}">
-    <h3><i class="bi bi-exclamation-triangle"></i> Dépassements de seuil</h3>
-    <div class="js-depassements-liste">
-        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
-    </div>
-</div>
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Dépassements') %}
 
-<style>
-.widget-fabtrack-depassements {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 0.4rem;
-}
-.widget-fabtrack-depassements h3 {
-    flex-shrink: 0;
-    margin-bottom: 0.4rem;
-}
-.widget-fabtrack-depassements .js-depassements-liste {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-}
-.widget-fabtrack-depassements .dep-item {
-    display: flex;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 0.25em 0.6em;
-    padding: 0.45em 0.6em;
-    border-radius: 8px;
-    background: rgba(239, 68, 68, 0.10);
-    border-left: 4px solid #ef4444;
-    font-size: calc(0.85rem * var(--ws, 1));
-}
-.widget-fabtrack-depassements .dep-valeur {
-    font-weight: 700;
-    color: #fca5a5;
-    white-space: nowrap;
-    flex: 0 0 auto;
-}
-.widget-fabtrack-depassements .dep-type {
-    flex: 1 1 12em;
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-}
-.widget-fabtrack-depassements .dep-meta {
-    display: block;
-    margin-top: 0.15em;
-    color: #94a3b8;
-    font-size: 0.85em;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-.widget-fabtrack-depassements .dep-vide {
-    color: #4ade80;
-    text-align: center;
-    padding: 1.5rem 0.5rem;
-    font-size: calc(0.95rem * var(--ws, 1));
-}
-</style>
+{% call carte('fabtrack_depassements', intitule, 'bi-exclamation-triangle-fill', theme=theme, badge='<span class="js-dep-badge">0</span>') %}
+    <div class="fb-liste js-depassements-liste">
+        <div class="fb-vide"><p>Chargement...</p></div>
+    </div>
+{% endcall %}
 
 <script>
 (function () {
     const root = document.getElementById('widget-fabtrack-depassements-{{ widget_id }}');
     if (!root) return;
-
     const liste = root.querySelector('.js-depassements-liste');
+    const badge = root.querySelector('.js-dep-badge');
     const config = {{ config | tojson | safe }};
     const maxItems = Math.max(1, parseInt(config.max_items, 10) || 8);
     const sourceId = config.source_id || null;
@@ -81,43 +23,47 @@
         d.textContent = v == null ? '' : String(v);
         return d.innerHTML;
     }
-
     function nombre(valeur, decimales) {
-        return Number(valeur || 0).toLocaleString('fr-FR', {
-            maximumFractionDigits: decimales,
-        });
+        return Number(valeur || 0).toLocaleString('fr-FR', { maximumFractionDigits: decimales });
     }
-
     function afficherErreur(titre, detail) {
-        liste.innerHTML = '<div class="widget-empty widget-empty--inline">'
-            + '<i class="bi bi-plug" aria-hidden="true"></i>'
-            + '<p>' + esc(titre) + '</p>'
-            + '<small>' + esc(detail) + '</small></div>';
+        liste.innerHTML = '<div class="fb-vide"><i class="bi bi-plug" aria-hidden="true"></i>'
+            + '<p>' + esc(titre) + '</p><small>' + esc(detail) + '</small></div>';
     }
 
     function render(rows) {
-        if (!rows || !rows.length) {
-            liste.innerHTML = '<div class="dep-vide"><i class="bi bi-check2-circle"></i> Aucun dépassement sur 7 jours</div>';
+        rows = rows || [];
+        if (badge) badge.textContent = String(rows.length);
+        if (!rows.length) {
+            liste.innerHTML = '<div class="fb-vide"><i class="bi bi-check2-circle" aria-hidden="true"></i><p>Aucun dépassement</p><small>Aucun dépassement sur 7 jours</small></div>';
             return;
         }
-
-        liste.innerHTML = rows.slice(0, maxItems).map(function (r) {
+        // Les seuils dépassés en tête : écart le plus fort d'abord (rouge),
+        // jaune pour ce qui est juste au-dessus.
+        const tri = rows.slice().sort(function (a, b) { return (Number(b.ratio) || 0) - (Number(a.ratio) || 0); });
+        const seuils = tri.map(function (r) { return Number(r.ratio) || 0; });
+        const max = seuils.length ? Math.max.apply(null, seuils) : 0;
+        liste.innerHTML = tri.slice(0, maxItems).map(function (r) {
             const date = String(r.date_saisie || '').slice(0, 10);
             const jour = date ? date.split('-').reverse().join('/') : '';
-            const projet = r.projet ? ' · ' + esc(r.projet) : '';
-            const ratio = r.ratio ? ' · ×' + nombre(r.ratio, 1) : '';
-            return '<div class="dep-item" title="Seuil : ' + esc(nombre(r.seuil, 2) + ' ' + (r.unite || '')) + '">'
-                + '<span class="dep-valeur">' + esc(nombre(r.valeur, 2) + ' ' + (r.unite || '')) + '</span>'
+            const projet = r.projet ? ' · ' + r.projet : '';
+            const ratio = Number(r.ratio) || 0;
+            const fort = max <= 0 || ratio >= max * 0.75;
+            const cls = fort ? 'est-rouge' : 'est-jaune';
+            const icone = fort ? 'bi-exclamation-octagon-fill' : 'bi-exclamation-triangle-fill';
+            const seuilTxt = 'Seuil : ' + nombre(r.seuil, 2) + ' ' + (r.unite || '');
+            return '<div class="dep-item ' + cls + '">'
+                + '<span class="fb-sens fb-sens--' + (fort ? 'rouge' : 'jaune') + '"><i class="bi ' + icone + '" aria-hidden="true"></i>'
+                + esc(nombre(r.valeur, 2) + ' ' + (r.unite || '')) + '</span>'
                 + '<span class="dep-type">' + esc(r.type || 'Saisie')
-                + '<span class="dep-meta">' + esc(jour + projet + ratio) + '</span></span>'
-                + '</div>';
+                + '<span class="dep-meta">' + esc(jour + projet + (ratio ? ' · ×' + nombre(ratio, 1) : '')) + '</span>'
+                + '<span class="dep-meta dep-seuil">' + esc(seuilTxt) + '</span></span></div>';
         }).join('');
     }
 
     function refresh() {
         const store = window.FabBoardStore;
         if (!store) return;
-
         if (sourceId) {
             const source = store.getSource(sourceId);
             if (!source || !Array.isArray(source.depassements)) {
@@ -127,7 +73,6 @@
             render(source.depassements);
             return;
         }
-
         if (!store.data) return;
         const rows = store.data.depassements || [];
         if (store.data.fabtrack_error && !rows.length) {
@@ -136,15 +81,10 @@
         }
         render(rows);
     }
-
     function onDashboardRefresh() {
-        if (!root.isConnected) {
-            document.removeEventListener('fabboard:refresh', onDashboardRefresh);
-            return;
-        }
+        if (!root.isConnected) { document.removeEventListener('fabboard:refresh', onDashboardRefresh); return; }
         refresh();
     }
-
     document.addEventListener('fabboard:refresh', onDashboardRefresh);
     refresh();
 })();

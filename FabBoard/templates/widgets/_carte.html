@@ -1,0 +1,17 @@
+{# Squelette commun d'un widget FabBoard (refonte 3.49.0) : une carte.
+   En-tête 40 px (pictogramme 24 px + titre 20 px en majuscules + badge),
+   filet fin, corps, pied optionnel 12 px sur une seule ligne.
+   `badge` et `pied` acceptent du HTML déjà échappé par l'appelant. #}
+{% macro carte(code, titre, icone, theme='clair', badge='', pied='', classe='', id='', attrs='') -%}
+<div class="widget widget-{{ code|replace('_', '-') }} {{ classe }} fb-carte fs-widget-theme-{{ theme }}"
+     id="{{ id or ('widget-' ~ (code|replace('_', '-')) ~ '-' ~ widget_id) }}"
+     data-widget-code="{{ code }}" data-widget-theme="{{ theme }}" {{ attrs|safe }}>
+    <header class="fb-entete">
+        <span class="fb-picto" aria-hidden="true"><i class="bi {{ icone }}"></i></span>
+        <h3 class="fb-titre">{{ titre }}</h3>
+        {% if badge %}<span class="fb-badge">{{ badge|safe }}</span>{% endif %}
+    </header>
+    <div class="fb-corps">{{ caller() }}</div>
+    {% if pied %}<footer class="fb-pied">{{ pied|safe }}</footer>{% endif %}
+</div>
+{%- endmacro %}
