@@ -151,11 +151,20 @@ class PundusMissionsLayoutTest(unittest.TestCase):
         self.assertIn('memo.bannieres[cle]', self.template)
         self.assertIn('memo.banniereProchaine', self.template)
         self.assertIn('indexInitial: parseInt(etatListe.rang, 10) || 0', self.template)
-        self.assertIn('onChangement: function (rang)', self.template)
+        self.assertIn('delaiInitialMs: delaiListe', self.template)
+        self.assertIn('memo.liste = { rang: rang, prochaine: Number(prochaine) || 0 }', self.template)
+        self.assertIn('onChangement: function (rang, prochaine)', self.template)
         auto_scroll = lire('static/js/auto_scroll.js')
         self.assertIn('options.indexInitial', auto_scroll)
+        self.assertIn('options.delaiInitialMs', auto_scroll)
         self.assertIn('if (index >= pages.length) index = pages.length - 1;', auto_scroll)
+        self.assertIn('clearTimeout(minuteur);', auto_scroll)
+        self.assertIn('minuteur = setTimeout(passer, attente);', auto_scroll)
+        self.assertIn('echeance = Date.now() + attente;', auto_scroll)
         self.assertIn('signaler();', auto_scroll)
+        # Échéance en retard acceptée dans la fenêtre d'un intervalle : le
+        # passage est rattrapé aussitôt au lieu d'être perdu.
+        self.assertIn('if (t < maintenant - DUREE_DETAIL_MS || t > maintenant + DUREE_DETAIL_MS) return 0;', self.template)
 
     def test_notes_coupent_aux_espaces_uniquement(self):
         for bloc in re.findall(r'overflow-wrap:\s*([^;]+);', self.css):

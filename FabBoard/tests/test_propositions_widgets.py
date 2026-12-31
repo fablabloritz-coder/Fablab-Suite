@@ -80,6 +80,12 @@ class AutoScrollTest(unittest.TestCase):
         # Une page enregistrée hors limites est bornée à la dernière page.
         self.assertEqual(self.res['bornee_scroll'], self.res['bornee_derniere'])
         self.assertEqual(self.res['bornee_apres_rafraichir'], self.res['bornee_derniere'])
+        # Le délai initial mémorisé est respecté et le tour continue ensuite.
+        self.assertEqual(self.res['delai_reprise'][0], 250)
+        self.assertEqual(self.res['reprise_rang'], 1)
+        self.assertTrue(self.res['reprise_echeance'])
+        self.assertEqual(self.res['reprise_apres_delai'], self.res['reprise_derniere'])
+        self.assertEqual(self.res['delai_suivant'][-1], 9000)
 
     def test_helper_charge_avant_dashboard_et_present_dans_les_templates(self):
         dashboard = DASHBOARD_HTML.read_text(encoding='utf-8')

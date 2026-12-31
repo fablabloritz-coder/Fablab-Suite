@@ -882,12 +882,14 @@
         } catch (e) { /* stockage indisponible : la mémoire de page suffit */ }
     }
 
-    // Échéance du prochain passage : conservée seulement si elle reste dans le
-    // prochain intervalle, sinon on repart d'un cycle complet (pas de saut).
+    // Échéance du prochain passage : conservée si elle reste dans la fenêtre
+    // d'un intervalle, y compris juste après son terme (le passage est alors
+    // rattrapé aussitôt). Trop ancienne, on repart d'un cycle complet.
     function prochaineValide(valeur) {
         const t = Number(valeur);
         const maintenant = Date.now();
-        if (!Number.isFinite(t) || t <= maintenant || t > maintenant + DUREE_DETAIL_MS) return 0;
+        if (!Number.isFinite(t)) return 0;
+        if (t < maintenant - DUREE_DETAIL_MS || t > maintenant + DUREE_DETAIL_MS) return 0;
         return t;
     }
 
@@ -1946,8 +1948,7 @@
         function programmer() {
             arreterBanniereMinuteur();
             const maintenant = Date.now();
-            if (!banniereProchaine || banniereProchaine <= maintenant
-                || banniereProchaine > maintenant + DUREE_DETAIL_MS) {
+            if (!banniereProchaine || banniereProchaine > maintenant + DUREE_DETAIL_MS) {
                 banniereProchaine = maintenant + DUREE_DETAIL_MS;
             }
             minuteurBanniere = setTimeout(passer, Math.max(0, banniereProchaine - maintenant));
@@ -2096,8 +2097,7 @@
         arreterDetailMinuteur();
         if (!rotationDetail) return;
         const maintenant = Date.now();
-        if (!detailProchain || detailProchain <= maintenant
-            || detailProchain > maintenant + DUREE_DETAIL_MS) {
+        if (!detailProchain || detailProchain > maintenant + DUREE_DETAIL_MS) {
             detailProchain = maintenant + DUREE_DETAIL_MS;
         }
         minuteurDetail = setTimeout(passerDetailSuivant, Math.max(0, detailProchain - maintenant));
@@ -2258,13 +2258,16 @@
         if (!estPundus() && window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
             const memoListe = chargerMemoireRotation();
             const etatListe = memoListe.liste && typeof memoListe.liste === 'object' ? memoListe.liste : {};
+            const prochaineListe = prochaineValide(etatListe.prochaine);
+            const delaiListe = prochaineListe ? Math.max(0, prochaineListe - Date.now()) : DUREE_DETAIL_MS;
             autoScroll = window.FabBoardAutoScroll.attacher(corps, {
                 elements: '.missions-section-entete, .mission-chaud-banniere, .missions-chaud-vide, .missions-groupe-entete, .missions-table tbody tr, .missions-empty',
                 intervalleMs: 9000,
                 indexInitial: parseInt(etatListe.rang, 10) || 0,
-                onChangement: function (rang) {
+                delaiInitialMs: delaiListe,
+                onChangement: function (rang, prochaine) {
                     const memo = chargerMemoireRotation();
-                    memo.liste = { rang: rang };
+                    memo.liste = { rang: rang, prochaine: Number(prochaine) || 0 };
                     enregistrerMemoireRotation();
                 },
             });

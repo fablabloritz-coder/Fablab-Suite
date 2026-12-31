@@ -61,10 +61,17 @@
         var index = 0;
         var pages = [0];
         var detruit = false;
+        var echeance = 0;
+
+        // Délai avant le premier passage : l'appelant peut fournir le temps
+        // restant mémorisé (rafraîchissement ou remontée du widget) pour que
+        // le tour se termine même si le widget est reconstruit avant 9 s.
+        var delaiInitial = Number(options.delaiInitialMs);
+        if (!Number.isFinite(delaiInitial) || delaiInitial < 0) delaiInitial = intervalle;
 
         function signaler() {
             if (typeof options.onChangement !== 'function') return;
-            try { options.onChangement(index); } catch (e) { /* rappel optionnel */ }
+            try { options.onChangement(index, echeance); } catch (e) { /* rappel optionnel */ }
         }
 
         function estConnecte() {
@@ -123,32 +130,38 @@
 
         function arreter() {
             if (minuteur !== null) {
-                clearInterval(minuteur);
+                clearTimeout(minuteur);
                 minuteur = null;
             }
         }
 
-        function lancer() {
+        function programmer(delai) {
             arreter();
             if (!estConnecte() || !estRotationAuto() || pages.length < 2) return;
-            minuteur = setInterval(function () {
-                if (!estConnecte()) {
-                    arreter();
-                    retirerEcouteur();
-                    return;
-                }
-                if (!estRotationAuto()) return;
-                pages = calculerPages();
-                if (pages.length < 2) {
-                    arreter();
-                    index = 0;
-                    appliquer(0, false);
-                    return;
-                }
-                index = (index + 1) % pages.length;
-                appliquer(pages[index], true);
-                signaler();
-            }, intervalle);
+            var attente = Math.max(0, Number(delai) || 0);
+            echeance = Date.now() + attente;
+            minuteur = setTimeout(passer, attente);
+        }
+
+        function passer() {
+            minuteur = null;
+            if (!estConnecte()) {
+                arreter();
+                retirerEcouteur();
+                return;
+            }
+            if (!estRotationAuto()) return;
+            pages = calculerPages();
+            if (pages.length < 2) {
+                arreter();
+                index = 0;
+                appliquer(0, false);
+                return;
+            }
+            index = (index + 1) % pages.length;
+            appliquer(pages[index], true);
+            programmer(intervalle);
+            signaler();
         }
 
         function rafraichir() {
@@ -170,8 +183,8 @@
             if (index >= pages.length) index = pages.length - 1;
             if (index < 0) index = 0;
             majAttributs();
+            if (minuteur === null && estRotationAuto()) programmer(delaiInitial);
             signaler();
-            if (minuteur === null && estRotationAuto()) lancer();
         }
 
         function reinitialiser() {
@@ -180,8 +193,8 @@
             if (container.isConnected) appliquer(0, false);
             pages = calculerPages();
             majAttributs();
+            programmer(intervalle);
             signaler();
-            if (estRotationAuto()) lancer();
         }
 
         function surRotation() {
@@ -202,7 +215,8 @@
                 return;
             }
             if (index >= pages.length) index = pages.length - 1;
-            lancer();
+            programmer(intervalle);
+            signaler();
         }
 
         function retirerEcouteur() {
@@ -237,7 +251,8 @@
             index = 0;
         }
         majAttributs();
-        if (pages.length >= 2 && estRotationAuto()) lancer();
+        if (pages.length >= 2 && estRotationAuto()) programmer(delaiInitial);
+        signaler();
         return api;
     }
 
