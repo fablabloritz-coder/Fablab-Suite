@@ -165,17 +165,20 @@ class PundusRessourcesTest(unittest.TestCase):
 
     def _palette_missions(self, selecteur):
         bloc = self.css.split(selecteur, 1)[1].split('}', 1)[0]
-        valeurs = dict(re.findall(r'--p-(panel|ink|tile):\s*(#[0-9a-fA-F]{6})', bloc))
-        self.assertEqual(set(valeurs), {'panel', 'ink', 'tile'}, selecteur)
+        valeurs = dict(re.findall(r'--p-(panel|ink|tile|track):\s*(#[0-9a-fA-F]{6})', bloc))
+        self.assertEqual(set(valeurs), {'panel', 'ink', 'tile', 'track'}, selecteur)
         return valeurs
 
     def test_missions_suivent_l_accent_de_categorie(self):
-        base = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
-                '[data-widget-code="fabtrack_missions"]')
-        clair = ('body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget'
-                 '[data-widget-code="fabtrack_missions"]')
-        self.assertIn(base + ':not([data-tone])', self.css)
-        self.assertIn(clair + ':not([data-tone])', self.css)
+        base = 'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+        clair = 'body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget'
+        missions = base + '[data-widget-code="fabtrack_missions"]'
+        missions_clair = clair + '[data-widget-code="fabtrack_missions"]'
+        # Le panneau neutre ne reste que pour Missions sans accent ; les
+        # palettes d'accent s'appliquent à tout widget Pundus (data-tone).
+        self.assertIn(missions + ':not([data-tone])', self.css)
+        self.assertIn(missions_clair + ':not([data-tone])', self.css)
+        self.assertNotIn('[data-widget-code="fabtrack_missions"][data-tone="', self.css)
         tons = ('production', 'planning', 'parc', 'accueil',
                 'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise')
         for mode, prefixe in (('sombre', base), ('clair', clair)):
@@ -190,7 +193,11 @@ class PundusRessourcesTest(unittest.TestCase):
                                         f'{mode} {ton} encre/panneau')
                 self.assertGreaterEqual(self._contraste(p['ink'], p['tile']), 4.5,
                                         f'{mode} {ton} encre/tuile')
-            neutre = self._palette_missions(prefixe + ':not([data-tone])')
+                # Piste de barre (non textuelle) : reste distincte du panneau.
+                self.assertNotEqual(p['ink'], p['panel'])
+                self.assertNotEqual(p['track'], p['panel'], f'{mode} {ton} piste/panneau')
+            neutre = self._palette_missions(
+                (missions if mode == 'sombre' else missions_clair) + ':not([data-tone])')
             self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['panel']), 4.5)
             self.assertGreaterEqual(self._contraste(neutre['ink'], neutre['tile']), 4.5)
             # Chaque accent donne une couleur de panneau distincte.
@@ -209,7 +216,7 @@ class PundusRessourcesTest(unittest.TestCase):
         for selecteur in (
             [base + f'[data-tone="{ton}"]' for ton in tons]
             + [clair + f'[data-tone="{ton}"]' for ton in tons]
-            + [base + ':not([data-tone])', clair + ':not([data-tone])']
+            + [missions + ':not([data-tone])', missions_clair + ':not([data-tone])']
         ):
             bloc = self.css.split(selecteur, 1)[1].split('}', 1)[0]
             for jeton in ('--vh-text: var(--p-ink)', '--vh-muted: var(--p-ink)',
@@ -262,9 +269,45 @@ class PundusRessourcesTest(unittest.TestCase):
         # Le plein écran garde sa grille de cartes et son tableau (hors :not).
         self.assertIn(
             'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
-            '[data-widget-code="fabtrack_missions"][data-tone="planning"]',
+            '[data-tone="planning"]',
             self.css,
         )
+
+    def test_accent_fond_tous_les_widgets_pundus(self):
+        # Toute cellule Pundus porteuse de data-tone prend la palette ;
+        # sans data-tone, chaque widget garde sa couleur Pundus d'origine.
+        base = 'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+        self.assertIn(base + '[data-tone] {', self.css)
+        # Les widgets à couleur figée dans leurs règles internes (barres des
+        # stats et des imprimantes, jour PretGo) suivent aussi la palette.
+        self.assertIn(base + '[data-tone] .widget-fabtrack-stats .fabtrack-repartition .type-bar',
+                      self.css)
+        self.assertIn(base + '[data-tone] .widget-imprimantes .printer-progress-bar', self.css)
+        self.assertIn(base + '[data-tone] .widget-pretgo-menus .pm-day.is-today .pm-day-head',
+                      self.css)
+        # Dépendances externes : jetons propres, valeurs d'origine sans accent.
+        for jeton, defaut in (
+            ('--dep-ink', '#1c1b16'), ('--dep-line', 'rgba(28, 27, 22, 0.42)'),
+            ('--dep-tile', '#efe2c4'), ('--dep-hot-bg', '#f8e4ad'),
+        ):
+            bloc_defaut = self.css.split(
+                'body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] {',
+                1,
+            )[1].split('}', 1)[0]
+            self.assertIn(f'{jeton}: {defaut};', bloc_defaut)
+            self.assertIn(f'{jeton}: var(--p-', self.css.split(base + '[data-tone] {', 1)[1].split('}', 1)[0])
+        # Aucun widget Pundus sans accent ne reçoit la palette : les palettes
+        # restent liées à la présence de data-tone.
+        self.assertIn('if (teinte) cell.dataset.tone = teinte;', self.dashboard_js)
+        self.assertIn('else delete cell.dataset.tone;', self.dashboard_js)
+        # Le style Classique garde son accent limité à Missions.
+        verre = (APP / 'static' / 'css' / 'verre-halo.css').read_text(encoding='utf-8')
+        self.assertIn(
+            'body.dashboard-tv:not(.pundus) .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone] .widget {\n    --fs-w-accent: var(--vh-accent);',
+            verre,
+        )
+        self.assertNotIn('body.dashboard-tv:not(.pundus) .dashboard-widget[data-tone="production"]',
+                         verre)
 
 
 class PundusApiTest(unittest.TestCase):

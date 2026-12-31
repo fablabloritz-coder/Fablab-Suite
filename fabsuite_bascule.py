@@ -196,16 +196,35 @@ def _nettoyer_compagnons_crees(base, avant):
 
 
 def _lire_base_sqlite(db_path, operation):
-    """Lit une base en lecture seule sans laisser de -wal/-shm a l'operateur."""
-    avant = _etat_compagnons_sqlite(db_path)
+    """Lit une base via une copie temporaire, sans ecrire dans ses donnees.
+
+    Ouvrir directement une base WAL avec `mode=ro` demande a SQLite de creer
+    ou d'ouvrir le `-shm` a cote de la base : si le dossier ou le fichier
+    n'est pas inscriptible par l'operateur (base creee par un conteneur,
+    autre utilisateur), l'ouverture echoue avec `unable to open database
+    file`. On copie donc la base et ses compagnons WAL/journal dans un
+    dossier temporaire possede par l'operateur, puis on lit la copie. Le
+    dossier de donnees n'est jamais ouvert en ecriture et aucun `-wal`,
+    `-shm` ou `-journal` n'y est cree.
+    """
+    db_path = os.fspath(db_path)
+    dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-lecture-")
+    copie = os.path.join(dossier_tmp, os.path.basename(db_path))
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        shutil.copyfile(db_path, copie)
+        for suffixe in ("-wal", "-journal"):
+            compagnon = db_path + suffixe
+            if os.path.isfile(compagnon):
+                shutil.copyfile(compagnon, copie + suffixe)
+        # La copie est jetable et dans un dossier inscriptible : SQLite peut
+        # y creer son `-shm` et rejouer le WAL pour lire l'etat a jour.
+        conn = sqlite3.connect(copie)
         return operation(conn)
     finally:
         if conn is not None:
             conn.close()
-        _nettoyer_compagnons_crees(db_path, avant)
+        shutil.rmtree(dossier_tmp, ignore_errors=True)
 
 
 def structure_base(db_path):
@@ -420,9 +439,13 @@ def preflight(config):
         integrite_ok = True
         detail_integrite = ""
         for base in bases:
-            version = lire_schema(base, app)
-            versions.append(version)
-            ok, detail = integrite(base)
+            try:
+                version = lire_schema(base, app)
+                versions.append(version)
+                ok, detail = integrite(base)
+            except Exception as exc:
+                versions.append(None)
+                ok, detail = False, str(exc)
             if not ok:
                 integrite_ok = False
                 detail_integrite = detail
@@ -1304,12 +1327,26 @@ def basculer(config, runner=None, verifieur=None):
     donnees_source = dossiers_donnees(config["dossier_source"], config["env_source"])
     compteurs_avant = {}
     fichiers_avant = {}
-    for cle, app_dossier, _defaut, _base in DONNEES:
-        app = app_dossier.lower()
-        if not _base:
-            fichiers_avant[cle] = _liste_fichiers(donnees_source[cle])
-        for base in _bases(donnees_source[cle], app):
-            compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(base)
+    try:
+        for cle, app_dossier, _defaut, _base in DONNEES:
+            app = app_dossier.lower()
+            if not _base:
+                fichiers_avant[cle] = _liste_fichiers(donnees_source[cle])
+            for base in _bases(donnees_source[cle], app):
+                compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(base)
+    except Exception as exc:
+        log(f"lecture des compteurs source impossible: {exc}")
+        relancer_source()
+        return {
+            "ok": False,
+            "etape": "compteurs_source",
+            "message": (
+                "La lecture des compteurs de la source a échoué ; aucune donnée "
+                "n'a été copiée et la version de départ a été relancée."
+            ),
+            "detail": str(exc)[:300],
+            "journal": journal,
+        }
 
     try:
         copier_donnees(config, rollback_dir)
@@ -1373,59 +1410,72 @@ def basculer(config, runner=None, verifieur=None):
     # Fichiers uploads/icônes : chaque fichier attendu (celui de la source
     # avant copie) doit être présent dans la cible. Un fichier déjà présent
     # dans la cible et conservé est signalé, sans annuler la bascule.
-    for cle, attendus in fichiers_avant.items():
-        presents = _liste_fichiers(donnees_cible[cle])
-        manquants = sorted(attendus - presents)
-        if manquants:
-            erreurs.append(
-                f"{cle} : {len(manquants)} fichier(s) attendu(s) absent(s) "
-                f"après copie ({', '.join(manquants[:3])})"
-            )
-        en_plus = sorted(presents - attendus)
-        if en_plus:
-            note = (
-                f"{cle} : {len(en_plus)} fichier(s) en plus dans la cible, "
-                f"conservé(s) ({', '.join(en_plus[:3])})"
-            )
-            avertissements.append(note)
-            log("avertissement: " + note)
-    # Schéma accepté et compteurs conservés.
-    for cle, app_dossier, _defaut, _base in DONNEES:
-        if not _base:
-            continue
-        app = app_dossier.lower()
-        for base in _bases(donnees_cible[cle], app):
-            ok, detail = integrite(base)
-            if not ok:
-                erreurs.append(f"{NOMS[app]} : intégrité en échec après copie ({detail})")
-            # Contrôle structurel systématique dès qu'une base cible d'avant
-            # existe : la structure que la cible savait lire/écrire est la
-            # référence, quel que soit le numéro de schéma. Les migrations de
-            # la cible ont déjà tourné (les apps ont répondu) ; les ajouts
-            # sont acceptés, une disparition/transformation cassante est
-            # refusée et déclenche le rollback.
-            ancienne = os.path.join(rollback_dir, cle, os.path.basename(base))
-            if os.path.isfile(ancienne):
-                raisons = compatibilite_structure(
-                    structure_base(ancienne), structure_base(base)
+    try:
+        for cle, attendus in fichiers_avant.items():
+            presents = _liste_fichiers(donnees_cible[cle])
+            manquants = sorted(attendus - presents)
+            if manquants:
+                erreurs.append(
+                    f"{cle} : {len(manquants)} fichier(s) attendu(s) absent(s) "
+                    f"après copie ({', '.join(manquants[:3])})"
                 )
-                for raison in raisons:
-                    erreurs.append(
-                        f"{NOMS[app]} : la version cible ne peut pas utiliser "
-                        f"la base ({raison})"
+            en_plus = sorted(presents - attendus)
+            if en_plus:
+                note = (
+                    f"{cle} : {len(en_plus)} fichier(s) en plus dans la cible, "
+                    f"conservé(s) ({', '.join(en_plus[:3])})"
+                )
+                avertissements.append(note)
+                log("avertissement: " + note)
+        # Schéma accepté et compteurs conservés.
+        for cle, app_dossier, _defaut, _base in DONNEES:
+            if not _base:
+                continue
+            app = app_dossier.lower()
+            for base in _bases(donnees_cible[cle], app):
+                try:
+                    ok, detail = integrite(base)
+                    if not ok:
+                        erreurs.append(f"{NOMS[app]} : intégrité en échec après copie ({detail})")
+                    # Contrôle structurel systématique dès qu'une base cible d'avant
+                    # existe : la structure que la cible savait lire/écrire est la
+                    # référence, quel que soit le numéro de schéma. Les migrations de
+                    # la cible ont déjà tourné (les apps ont répondu) ; les ajouts
+                    # sont acceptés, une disparition/transformation cassante est
+                    # refusée et déclenche le rollback.
+                    ancienne = os.path.join(rollback_dir, cle, os.path.basename(base))
+                    if os.path.isfile(ancienne):
+                        raisons = compatibilite_structure(
+                            structure_base(ancienne), structure_base(base)
+                        )
+                        for raison in raisons:
+                            erreurs.append(
+                                f"{NOMS[app]} : la version cible ne peut pas utiliser "
+                                f"la base ({raison})"
+                            )
+                    avant = compteurs_avant.get((app, os.path.basename(base)))
+                    if avant is not None:
+                        apres = compteurs_tables(base)
+                        for table, nombre in avant.items():
+                            if table not in apres:
+                                erreurs.append(
+                                    f"{NOMS[app]} : la table {table} a disparu après la bascule"
+                                )
+                            elif apres[table] != nombre:
+                                erreurs.append(
+                                    f"{NOMS[app]} : la table {table} a {apres[table]} lignes au lieu de {nombre}"
+                                )
+                except Exception as exc:
+                    log(
+                        f"verification {app} {os.path.basename(base)} impossible: {exc}"
                     )
-            avant = compteurs_avant.get((app, os.path.basename(base)))
-            if avant is not None:
-                apres = compteurs_tables(base)
-                for table, nombre in avant.items():
-                    if table not in apres:
-                        erreurs.append(
-                            f"{NOMS[app]} : la table {table} a disparu après la bascule"
-                        )
-                    elif apres[table] != nombre:
-                        erreurs.append(
-                            f"{NOMS[app]} : la table {table} a {apres[table]} lignes au lieu de {nombre}"
-                        )
+                    erreurs.append(
+                        f"{NOMS[app]} : vérification de la base "
+                        f"{os.path.basename(base)} impossible ({exc})"
+                    )
+    except Exception as exc:
+        log(f"verification apres demarrage impossible: {exc}")
+        erreurs.append(f"Vérification après démarrage impossible : {exc}")
     if erreurs:
         # Retour arrière : arrêt de la cible, restauration de ses données, source relancée.
         try:

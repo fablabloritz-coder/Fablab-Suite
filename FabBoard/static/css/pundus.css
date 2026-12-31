@@ -2503,70 +2503,70 @@ body.dashboard-tv.pundus { --ws: 1; }
    !important) peint libellés, descriptions et tableau avec ces
    jetons ; sans ce mapping le texte resterait gris clair.
    ============================================================ */
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="production"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="production"] {
     --p-panel: #43b6e6; --p-ink: #0a2530; --p-line: #167b9f; --p-tile: #b3e2f5; --p-track: #258db4;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="planning"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="planning"] {
     --p-panel: #f7c64a; --p-ink: #29200b; --p-line: #bd8d1c; --p-tile: #fce6a6; --p-track: #d2a02a;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="parc"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="parc"] {
     --p-panel: #2cb98a; --p-ink: #07271c; --p-line: #117a5d; --p-tile: #a5e4cf; --p-track: #117a5d;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="accueil"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="accueil"] {
     --p-panel: #35c2b0; --p-ink: #052622; --p-line: #107c6f; --p-tile: #a9e8de; --p-track: #107c6f;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="rouge"] {
     --p-panel: #ee5b57; --p-ink: #2b0d0d; --p-line: #be3735; --p-tile: #f8efd9; --p-track: #be3735;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rose"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="rose"] {
     --p-panel: #ef86b0; --p-ink: #381020; --p-line: #a83262; --p-tile: #fbe1ec; --p-track: #a83262;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="violet"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="violet"] {
     --p-panel: #a98bf2; --p-ink: #1f1338; --p-line: #6143b5; --p-tile: #e9dffb; --p-track: #6143b5;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="orange"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="orange"] {
     --p-panel: #f29a52; --p-ink: #331504; --p-line: #a55217; --p-tile: #fde6c8; --p-track: #a55217;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="brun"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="brun"] {
     --p-panel: #bf8a63; --p-ink: #2a160b; --p-line: #7a4a2c; --p-tile: #f0dfcb; --p-track: #7a4a2c;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="ardoise"] {
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone="ardoise"] {
     --p-panel: #8ea2b8; --p-ink: #14202b; --p-line: #4d6278; --p-tile: #dfe7ef; --p-track: #4d6278;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
@@ -2580,70 +2580,70 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fab
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="production"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="production"] {
     --p-panel: #2f9fca; --p-ink: #06202d; --p-line: #186d90; --p-tile: #9fd6ec; --p-track: #186d90;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="planning"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="planning"] {
     --p-panel: #edb92f; --p-ink: #29200b; --p-line: #b68718; --p-tile: #f8dc8a; --p-track: #b68718;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="parc"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="parc"] {
     --p-panel: #22a67c; --p-ink: #07271c; --p-line: #127256; --p-tile: #95d9c2; --p-track: #127256;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="accueil"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="accueil"] {
     --p-panel: #23a898; --p-ink: #042622; --p-line: #0e7367; --p-tile: #98ded3; --p-track: #0f7b6e;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rouge"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="rouge"] {
     --p-panel: #ea524e; --p-ink: #2c0909; --p-line: #a52725; --p-tile: #fbf3df; --p-track: #a52725;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="rose"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="rose"] {
     --p-panel: #e97ba6; --p-ink: #360d1d; --p-line: #a12a5c; --p-tile: #fbe3ee; --p-track: #a12a5c;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="violet"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="violet"] {
     --p-panel: #9d7fe8; --p-ink: #1b1033; --p-line: #5b3dab; --p-tile: #e7ddfb; --p-track: #5b3dab;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="orange"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="orange"] {
     --p-panel: #e98f47; --p-ink: #301303; --p-line: #9c4a12; --p-tile: #fce4c4; --p-track: #9c4a12;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="brun"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="brun"] {
     --p-panel: #b07a53; --p-ink: #1e0e05; --p-line: #6e4024; --p-tile: #efdcc6; --p-track: #6e4024;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
     --vh-accent: var(--p-ink); --vh-accent-ink: var(--p-ink); --vh-accent-soft: var(--p-tile);
     --vh-card: var(--p-panel); --vh-card-solid: var(--p-panel);
 }
-body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"][data-tone="ardoise"] {
+body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget[data-tone="ardoise"] {
     --p-panel: #8296ab; --p-ink: #101b25; --p-line: #455a70; --p-tile: #dde5ed; --p-track: #455a70;
     --vh-text: var(--p-ink); --vh-muted: var(--p-ink); --vh-inset: var(--p-tile); --vh-inset-2: var(--p-tile);
     --vh-hairline: var(--p-line); --vh-hairline-soft: var(--p-line); --vh-track: var(--p-track);
@@ -3257,7 +3257,25 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     --p-ink: #1c1b16;
     --p-line: #cdbf9d;
     --p-tile: #efe2c4;
-    background-color: #f6ecd4 !important;
+    --dep-ink: #1c1b16;
+    --dep-on-ink: #fbf5e6;
+    --dep-line: rgba(28, 27, 22, 0.42);
+    --dep-tile: #efe2c4;
+    --dep-card: rgba(255, 255, 255, 0.42);
+    --dep-card-border: rgba(28, 27, 22, 0.72);
+    --dep-card-left: #c9b384;
+    --dep-row: rgba(255, 255, 255, 0.58);
+    --dep-row-border: rgba(28, 27, 22, 0.5);
+    --dep-pill: rgba(255, 255, 255, 0.55);
+    --dep-hot-bg: #f8e4ad;
+    --dep-hot-line: #c6433f;
+    --dep-badge-bg: #c6433f;
+    --dep-badge-ink: #fbf5e6;
+    --dep-soft: #4e483b;
+    --dep-count-ink: #ee5b57;
+    --dep-dot: #c7b790;
+    --dep-late: #2b0d0d;
+    background-color: var(--p-panel) !important;
     background-image: var(--p-grain) !important;
     background-size: 256px 256px !important;
 }
@@ -3265,7 +3283,7 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     padding: 12px 15px 11px !important;
     gap: 0 !important;
     overflow: hidden !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances h3 {
     flex: 0 0 auto;
@@ -3275,9 +3293,9 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     margin: 0 !important;
     padding: 0 0 7px !important;
     border: none !important;
-    border-bottom: 2px solid rgba(28, 27, 22, 0.42) !important;
+    border-bottom: 2px solid var(--dep-line) !important;
     background: transparent !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
     font-size: calc(clamp(16px, 2.8cqw, 22px) * var(--ws, 1)) !important;
     font-weight: 400 !important;
@@ -3295,8 +3313,8 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     flex: 0 0 34px !important;
     margin: 0 !important;
     border-radius: 9px 12px 8px 11px !important;
-    background: #1c1b16 !important;
-    color: #fbf5e6 !important;
+    background: var(--dep-ink) !important;
+    color: var(--dep-on-ink) !important;
     font-size: 18px !important;
     line-height: 1 !important;
 }
@@ -3307,9 +3325,9 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     justify-content: center !important;
     min-width: 40px !important;
     padding: 4px 9px 3px !important;
-    background: #1c1b16 !important;
+    background: var(--dep-ink) !important;
     border-radius: 9px 12px 8px 11px / 11px 8px 12px 9px !important;
-    color: #ee5b57 !important;
+    color: var(--dep-count-ink) !important;
     font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
     font-size: 21px !important;
     font-weight: 400 !important;
@@ -3340,10 +3358,10 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     align-items: center !important;
     gap: 5px !important;
     padding: 3px 8px 3px 6px !important;
-    background: #efe2c4 !important;
-    border: 1.8px solid #1c1b16 !important;
+    background: var(--dep-tile) !important;
+    border: 1.8px solid var(--dep-ink) !important;
     border-radius: 6px 8px 5px 7px !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     font-size: calc(clamp(9.5px, 1.35cqh, 12px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
     line-height: 1 !important;
@@ -3352,7 +3370,7 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     white-space: nowrap !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-sous-titre-note {
-    color: #4e483b !important;
+    color: var(--dep-soft) !important;
     font-size: calc(clamp(9.5px, 1.3cqh, 11.5px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
     line-height: 1 !important;
@@ -3365,17 +3383,17 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     flex: 0 0 auto !important;
     margin: 0 !important;
     padding: 6px 9px 7px 10px !important;
-    background-color: rgba(255, 255, 255, 0.42) !important;
-    border: 1.8px solid rgba(28, 27, 22, 0.72) !important;
-    border-left: 6px solid #c9b384 !important;
+    background-color: var(--dep-card) !important;
+    border: 1.8px solid var(--dep-card-border) !important;
+    border-left: 6px solid var(--dep-card-left) !important;
     border-radius: 13px 16px 11px 14px / 14px 11px 16px 13px !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     overflow: hidden !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-groupe.dep-pundus[data-en-avant="1"] {
-    background-color: #f8e4ad !important;
-    border-color: #1c1b16 !important;
-    border-left-color: #c6433f !important;
+    background-color: var(--dep-hot-bg) !important;
+    border-color: var(--dep-ink) !important;
+    border-left-color: var(--dep-hot-line) !important;
     box-shadow: 0 0 0 2px rgba(238, 91, 87, 0.42), 2px 3px 0 rgba(28, 27, 22, 0.2) !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-pundus-entete {
@@ -3386,7 +3404,7 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     padding: 0 !important;
     border: none !important;
     background: transparent !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(12px, 1.7cqh, 15px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
@@ -3402,8 +3420,8 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     height: 23px !important;
     flex: 0 0 23px !important;
     border-radius: 6px 8px 5px 7px !important;
-    background: #1c1b16 !important;
-    color: #fbf5e6 !important;
+    background: var(--dep-ink) !important;
+    color: var(--dep-on-ink) !important;
     font-size: 12px !important;
     line-height: 1 !important;
 }
@@ -3420,9 +3438,9 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     flex: 0 0 auto !important;
     margin-left: auto !important;
     padding: 2px 5px !important;
-    background: #c6433f !important;
+    background: var(--dep-badge-bg) !important;
     border-radius: 5px 7px 4px 6px !important;
-    color: #fbf5e6 !important;
+    color: var(--dep-on-ink) !important;
     font-size: calc(clamp(8px, 1.1cqh, 9.5px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
     line-height: 1 !important;
@@ -3439,8 +3457,8 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     height: 19px !important;
     padding: 0 6px !important;
     border-radius: 5px 7px 4px 6px !important;
-    background: #1c1b16 !important;
-    color: #fbf5e6 !important;
+    background: var(--dep-ink) !important;
+    color: var(--dep-on-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(10px, 1.4cqh, 12px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
@@ -3462,17 +3480,17 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     min-width: 0 !important;
     margin: 0 !important;
     padding: 5px 8px 6px 10px !important;
-    background-color: rgba(255, 255, 255, 0.58) !important;
-    border: 1.5px solid rgba(28, 27, 22, 0.5) !important;
+    background-color: var(--dep-row) !important;
+    border: 1.5px solid var(--dep-row-border) !important;
     border-radius: 9px 12px 8px 11px / 11px 8px 12px 9px !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     overflow: hidden !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-mission-pundus[hidden] {
     display: none !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-titre-pundus {
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(13px, 1.9cqh, 17px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
@@ -3497,10 +3515,10 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     gap: 3px !important;
     height: auto !important;
     padding: 2px 5px !important;
-    background: rgba(255, 255, 255, 0.55) !important;
-    border: 1.4px solid #1c1b16 !important;
+    background: var(--dep-pill) !important;
+    border: 1.4px solid var(--dep-ink) !important;
     border-radius: 5px 7px 4px 6px !important;
-    color: #1c1b16 !important;
+    color: var(--dep-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(9px, 1.2cqh, 11px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
@@ -3516,7 +3534,7 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     height: 6px !important;
     flex: 0 0 6px !important;
     border-radius: 50% !important;
-    background: #c7b790 !important;
+    background: var(--dep-dot) !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-pill-etat.statut-a_faire {
     background: #c8e9f7 !important;
@@ -3531,9 +3549,9 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     margin-left: auto !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-meta-pundus .dep-badge.ech-late {
-    background: #2b0d0d !important;
-    border-color: #2b0d0d !important;
-    color: #fbf5e6 !important;
+    background: var(--dep-late) !important;
+    border-color: var(--dep-late) !important;
+    color: var(--dep-on-ink) !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-meta-pundus .dep-badge.ech-today,
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-meta-pundus .dep-badge.ech-soon {
@@ -3548,7 +3566,7 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     gap: 6px !important;
     margin-top: 4px !important;
     padding-left: 2px !important;
-    color: #4e483b !important;
+    color: var(--dep-soft) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(10px, 1.45cqh, 13px) * var(--ws, 1)) !important;
     font-weight: 700 !important;
@@ -3566,9 +3584,9 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     min-width: 23px !important;
     height: 18px !important;
     padding: 0 5px !important;
-    background: #4e483b !important;
+    background: var(--dep-soft) !important;
     border-radius: 5px 7px 4px 6px !important;
-    color: #fbf5e6 !important;
+    color: var(--dep-on-ink) !important;
     font-size: calc(clamp(9.5px, 1.35cqh, 12px) * var(--ws, 1)) !important;
     font-weight: 800 !important;
     line-height: 1 !important;
@@ -3580,11 +3598,45 @@ body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependance
     word-break: normal !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances .dep-vide {
-    color: #4e483b !important;
+    color: var(--dep-soft) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
     font-size: calc(clamp(12px, 1.7cqh, 15px) * var(--ws, 1)) !important;
     padding: 1.2rem 0.4rem !important;
 }
 body.dashboard-tv.pundus .dashboard-widget[data-widget-code="fabtrack_dependances"] .widget-fabtrack-dependances {
     container-type: size;
+}
+
+/* ============================================================
+   Accent de catégorie sur le fond de tous les panneaux Pundus :
+   compléments (Dépendances, barres, jours PretGo). Les palettes
+   --p-* sont posées plus haut pour tout .dashboard-widget[data-tone] ;
+   sans data-tone, chaque widget garde exactement sa couleur Pundus.
+   ============================================================ */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] {
+    --dep-ink: var(--p-ink);
+    --dep-on-ink: var(--p-tile);
+    --dep-line: var(--p-line);
+    --dep-tile: var(--p-tile);
+    --dep-card: var(--p-tile);
+    --dep-card-border: var(--p-ink);
+    --dep-card-left: var(--p-line);
+    --dep-row: var(--p-tile);
+    --dep-row-border: var(--p-line);
+    --dep-pill: var(--p-tile);
+    --dep-hot-bg: var(--p-tile);
+    --dep-hot-line: var(--p-panel);
+    --dep-badge-bg: var(--p-ink);
+    --dep-badge-ink: var(--p-tile);
+    --dep-soft: var(--p-ink);
+    --dep-count-ink: var(--p-panel);
+    --dep-dot: var(--p-ink);
+    --dep-late: var(--p-ink);
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] .widget-fabtrack-stats .fabtrack-repartition .type-bar,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] .widget-imprimantes .printer-progress-bar {
+    background: var(--p-track) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] .widget-pretgo-menus .pm-day.is-today .pm-day-head {
+    border-bottom-color: var(--p-line) !important;
 }
