@@ -1,8 +1,10 @@
 {% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+{% set titre_brut = (config.get('titre') if config else '') or '' %}
+{% set titre_missions = titre_brut|trim if titre_brut|trim else 'Missions' %}
 <div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}">
     <h3 class="missions-widget-entete">
         <i class="bi bi-check2-square" aria-hidden="true"></i>
-        <span class="missions-widget-titre">Missions</span>
+        <span class="missions-widget-titre">{{ titre_missions|e }}</span>
         <span class="missions-resume js-missions-resume"></span>
     </h3>
     <div class="missions-filtres-services js-missions-filtres" role="group" aria-label="Filtrer les missions par service" hidden></div>

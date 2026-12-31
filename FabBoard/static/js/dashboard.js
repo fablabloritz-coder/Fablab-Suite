@@ -1181,6 +1181,14 @@ function preparerCelluleVerreHalo(cell, widgetCode, cfg) {
     cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
     cell.classList.add('fs-widget-theme-' + theme);
     cell.dataset.widgetTheme = theme;
+    // Choix explicite du thème dans les options du widget : Pundus mural
+    // l'applique (clair = papier de la maquette, sombre = variante encre).
+    // Sans clé `theme` (configs existantes), le rendu de la maquette reste.
+    if (cfg && Object.prototype.hasOwnProperty.call(cfg, 'theme')) {
+        cell.dataset.widgetThemeChoisi = theme;
+    } else {
+        delete cell.dataset.widgetThemeChoisi;
+    }
     const teinte = resoudreTeinteWidget(widgetCode, cfg);
     if (teinte) cell.dataset.tone = teinte;
     else delete cell.dataset.tone;
