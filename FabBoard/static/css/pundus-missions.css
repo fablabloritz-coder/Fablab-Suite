@@ -2016,9 +2016,6 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .widget-horloge[data-time-format="12h"] .horloge-heure {
     font-size: min(calc((100cqw - 22.26cqh) * 0.185), 38cqh) !important;
 }
-body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .anim-horloge-dial {
-    display: none !important;
-}
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-bottom {
     grid-column: 1 / -1 !important;
     grid-row: 4 !important;
@@ -2420,4 +2417,67 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"][data-tone] .meteo-container::after {
     background-color: var(--p-line) !important;
     opacity: 0.55 !important;
+}
+
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli {
+    background-color: var(--p-panel) !important;
+    background-image: var(--p-grain) !important;
+    background-size: 256px 256px !important;
+    background-repeat: repeat !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-corps,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-contenu,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-liste {
+    background-color: transparent !important;
+    background-image: none !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-bandeau-compteurs {
+    background: var(--p-tile) !important;
+    background-image: none !important;
+    border: 2px solid var(--p-ink) !important;
+    border-left: 7px solid var(--p-ink) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-chaudes > .mission-chaud-banniere,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .mission-chaud-banniere.est-active,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table tr.js-mission-ligne {
+    background: var(--p-tile) !important;
+    background-image: none !important;
+    border-color: var(--p-ink) !important;
+    border-left-color: var(--p-ink) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-chaudes > .mission-chaud-banniere:nth-of-type(even),
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table tbody tr.js-mission-ligne:nth-child(even) {
+    background: color-mix(in srgb, var(--p-tile) 84%, var(--p-ink) 16%) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .fs-pill,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .service-chip {
+    border-color: var(--p-ink) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .fs-pill.pill-neutre {
+    background: color-mix(in srgb, var(--p-tile) 82%, var(--p-ink) 18%) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-section--reste,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]
+    .widget.widget-fabtrack-missions.missions-repli .missions-table-corps {
+    background-color: transparent !important;
+    background-image: none !important;
 }

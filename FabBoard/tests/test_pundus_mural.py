@@ -107,7 +107,11 @@ class PundusMuralRetouchesTest(unittest.TestCase):
         ):
             self.assertIn(morceau, css)
         self.assertIn('display: inline !important;', css.split('.horloge-lieu {')[-1].split('}', 1)[0])
-        self.assertIn("data-widget-code=\"horloge\"] .anim-horloge-dial", css)
+        # Plus de cadran analogique en Pundus, ni au mur ni ailleurs.
+        anim_css = lire('static/css/pundus-animations.css')
+        self.assertNotIn('anim-horloge-dial', anim_css)
+        self.assertNotIn('anim-horloge-dial', css)
+        self.assertNotIn('anim-horloge-dial', lire('static/js/pundus-animations.js'))
 
     def test_meteo_fidele_a_la_maquette(self):
         css = self.missions_css

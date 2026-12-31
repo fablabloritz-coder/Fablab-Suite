@@ -56,51 +56,12 @@
     }
 
     /* --------------------------------------------------------------------
-       1. HORLOGE : cadran dessiné + bascule des chiffres à la minute
+       1. HORLOGE : bascule sobre des chiffres à la minute
        Le texte de l'heure est écrit par dashboard.js (updateClock) via
-       PundusAnim.majHorloge : chiffres groupés en trois blocs.
+       PundusAnim.majHorloge : chiffres groupés en trois blocs. Plus aucun
+       cadran analogique n'est injecté en Pundus (présentation numérique
+       validée de la maquette, partout).
        -------------------------------------------------------------------- */
-    function svgDial() {
-        let ticks = '';
-        for (let i = 0; i < 12; i++) {
-            const a = (i * 30) * Math.PI / 180;
-            const r1 = i % 3 === 0 ? 17.5 : 20;
-            const r2 = 23;
-            ticks += '<line x1="' + (30 + Math.sin(a) * r1).toFixed(2) + '" y1="' + (30 - Math.cos(a) * r1).toFixed(2) +
-                '" x2="' + (30 + Math.sin(a) * r2).toFixed(2) + '" y2="' + (30 - Math.cos(a) * r2).toFixed(2) +
-                '" stroke="currentColor" stroke-width="' + (i % 3 === 0 ? 2.2 : 1.2) + '" stroke-linecap="round"/>';
-        }
-        return '<svg viewBox="0 0 60 60" aria-hidden="true">' +
-            '<circle cx="30" cy="30" r="25.5" fill="none" stroke="currentColor" stroke-width="2.2"/>' + ticks +
-            '<line class="anim-aiguille-minute" x1="30" y1="30" x2="30" y2="15" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>' +
-            '<line class="anim-aiguille-seconde" x1="30" y1="33" x2="30" y2="8" stroke-width="1.8" stroke-linecap="round"/>' +
-            '<circle cx="30" cy="30" r="2.4" fill="currentColor"/></svg>';
-    }
-
-    function initHorloge() {
-        document.querySelectorAll('#dashboard-container .widget-horloge').forEach((w) => {
-            if (w.querySelector('.anim-horloge-dial')) return;
-            const dial = document.createElement('div');
-            dial.className = 'anim-horloge-dial';
-            dial.setAttribute('aria-hidden', 'true');
-            dial.innerHTML = svgDial();
-            w.appendChild(dial);
-            const maintenant = (typeof getServerNow === 'function') ? getServerNow() : new Date();
-            const s = maintenant.getSeconds();
-            const m = maintenant.getMinutes();
-            const sec = dial.querySelector('.anim-aiguille-seconde');
-            const min = dial.querySelector('.anim-aiguille-minute');
-            if (sec) {
-                sec.style.transform = 'rotate(' + (s * 6) + 'deg)';
-                sec.style.animationDelay = '-' + s + 's';
-            }
-            if (min) {
-                min.style.transform = 'rotate(' + ((m + s / 60) * 6) + 'deg)';
-                min.style.animationDelay = '-' + (m * 60 + s) + 's';
-            }
-        });
-    }
-
     /** Écrit l'heure dans .horloge-heure (appelé par dashboard.js, chaque seconde). */
     function majHorloge(el, now) {
         if (!el) return;
@@ -487,7 +448,6 @@
         enCours = true;
         try {
             bornerEchelles();
-            initHorloge();
             initTimer();
             majUrgenceTimer();
             initCompteurs();
