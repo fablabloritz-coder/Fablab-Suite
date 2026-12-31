@@ -787,22 +787,168 @@ cmd_prepare() {
 
 # ─── donnees ──────────────────────────────────────────────────────────────
 
-copier_dossier() {
+# Vrai quand le compte courant peut lire tout le contenu de la source.
+# Sur servlefchr, les conteneurs recreent les fichiers de donnees en uid 100,
+# gid 101, mode 600 : ils sont illisibles par l'operateur (uid 1000).
+copie_directe_possible() {
+  local src="$1" blocage
+  [[ -r "$src" && -x "$src" ]] || return 1
+  blocage="$(find "$src" \( -type d \( ! -readable -o ! -executable \) -o -type f ! -readable \) -print -quit 2>/dev/null)" || return 1
+  [[ -z "$blocage" ]]
+}
+
+# Script execute dans un conteneur Jetable en root : il lit les fichiers 0600
+# des conteneurs, la source est montee en lecture seule. Chaque copie est
+# verifiee (existence, taille, PRAGMA integrity_check pour les bases) ; un
+# ecart leve une erreur et fait echouer `docker run`. Les proprietes des
+# fichiers source ne sont jamais modifiees. Les copies appartiennent a
+# l'operateur (proprietaire du dossier cible).
+_SCRIPT_COPIE_BETA_CONTENEUR='import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+source, cible = sys.argv[1], sys.argv[2]
+try:
+    reference = os.stat(cible)
+    uid, gid = reference.st_uid, reference.st_gid
+except OSError:
+    uid, gid = None, None
+
+
+def donner(chemin, mode):
+    try:
+        os.chmod(chemin, mode)
+    except OSError:
+        pass
+    if uid is not None:
+        try:
+            os.chown(chemin, uid, gid)
+        except OSError:
+            pass
+
+
+def copier_fichier(src, dst):
+    dossier = os.path.dirname(dst)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    if os.path.lexists(dst) and not os.path.isdir(dst):
+        os.remove(dst)
+    shutil.copyfile(src, dst)
+    donner(dst, 0o600)
+
+
+def copier_sqlite(src, dst):
+    dossier = os.path.dirname(dst)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    temporaire = dst + ".beta-tmp"
+    if os.path.exists(temporaire):
+        os.remove(temporaire)
+    with tempfile.TemporaryDirectory(prefix="beta-sqlite-") as tmp:
+        copie = os.path.join(tmp, "source.db")
+        shutil.copyfile(src, copie)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            compagnon = src + suffixe
+            if os.path.isfile(compagnon):
+                shutil.copyfile(compagnon, copie + suffixe)
+        s = sqlite3.connect(copie)
+        d = sqlite3.connect(temporaire)
+        try:
+            s.backup(d)
+            mode = d.execute("PRAGMA journal_mode=DELETE").fetchone()
+            if mode and str(mode[0]).lower() != "delete":
+                raise RuntimeError("copie SQLite non autonome (%r)" % (mode[0],))
+            integrite = d.execute("PRAGMA integrity_check").fetchone()
+            if not integrite or str(integrite[0]).lower() != "ok":
+                raise RuntimeError("copie SQLite invalide (%r)" % (integrite,))
+        finally:
+            d.close()
+            s.close()
+    os.replace(temporaire, dst)
+    donner(dst, 0o600)
+    for suffixe in ("-wal", "-shm", "-journal"):
+        compagnon = dst + suffixe
+        if os.path.exists(compagnon):
+            os.remove(compagnon)
+
+
+def copier_arbre(src, dst):
+    os.makedirs(dst, exist_ok=True)
+    donner(dst, 0o700)
+    for racine, dossiers, fichiers in os.walk(src):
+        relatif = os.path.relpath(racine, src)
+        dossier_cible = dst if relatif == "." else os.path.join(dst, relatif)
+        os.makedirs(dossier_cible, exist_ok=True)
+        donner(dossier_cible, 0o700)
+        dossiers[:] = [
+            nom
+            for nom in dossiers
+            if not os.path.islink(os.path.join(racine, nom))
+        ]
+        for nom in fichiers:
+            if nom.endswith(("-wal", "-shm", "-journal")):
+                continue
+            chemin_source = os.path.join(racine, nom)
+            if os.path.islink(chemin_source) or not os.path.isfile(chemin_source):
+                continue
+            chemin_cible = os.path.join(dossier_cible, nom)
+            if nom.endswith((".db", ".sqlite", ".sqlite3")):
+                copier_sqlite(chemin_source, chemin_cible)
+            else:
+                copier_fichier(chemin_source, chemin_cible)
+
+
+attendus = []
+os.makedirs(cible, exist_ok=True)
+for nom in sorted(os.listdir(source)):
+    if nom.endswith(("-wal", "-shm", "-journal")):
+        continue
+    chemin_source = os.path.join(source, nom)
+    chemin_cible = os.path.join(cible, nom)
+    if os.path.islink(chemin_source):
+        continue
+    if os.path.isdir(chemin_source):
+        copier_arbre(chemin_source, chemin_cible)
+        for racine, _dossiers, fichiers in os.walk(chemin_source):
+            relatif = os.path.relpath(racine, chemin_source)
+            for fichier in fichiers:
+                if fichier.endswith(("-wal", "-shm", "-journal")):
+                    continue
+                attendus.append(
+                    (
+                        os.path.join(racine, fichier),
+                        os.path.join(chemin_cible, relatif, fichier),
+                    )
+                )
+    elif nom.endswith((".db", ".sqlite", ".sqlite3")):
+        copier_sqlite(chemin_source, chemin_cible)
+        attendus.append((chemin_source, chemin_cible))
+    else:
+        copier_fichier(chemin_source, chemin_cible)
+        attendus.append((chemin_source, chemin_cible))
+
+for src, dst in attendus:
+    if not os.path.isfile(dst):
+        raise SystemExit("fichier manquant apres copie : %s" % dst)
+    if dst.endswith((".db", ".sqlite", ".sqlite3")):
+        conn = sqlite3.connect(dst)
+        try:
+            lignes = [str(r[0]) for r in conn.execute("PRAGMA integrity_check").fetchall()]
+        finally:
+            conn.close()
+        if not lignes or lignes[0].lower() != "ok":
+            raise SystemExit("base invalide apres copie : %s" % dst)
+    elif os.path.getsize(src) != os.path.getsize(dst):
+        raise SystemExit(
+            "taille differente apres copie : %s (%s au lieu de %s)"
+            % (dst, os.path.getsize(dst), os.path.getsize(src))
+        )
+'
+
+copier_dossier_direct() {
   local src="$1" dst="$2" fichier nom
-  [[ -n "$src" && -n "$dst" ]] || return 0
-  if [[ "$src" == "$dst" ]]; then
-    log "donnees: REFUS (chemin identique au stable: $src)"
-    return 2
-  fi
-  if [[ ! -d "$src" ]]; then
-    log "donnees: source absente ($src), ignoree"
-    return 0
-  fi
-  if [[ -d "$dst" ]] && [[ -n "$(find "$dst" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
-    log "donnees: conservees ($dst)"
-    return 0
-  fi
-  mkdir -p "$dst" || { echec "impossible de creer $dst."; return 2; }
   while IFS= read -r fichier; do
     [[ -e "$fichier" ]] || continue
     nom="$(basename "$fichier")"
@@ -830,16 +976,150 @@ PY
           fi
         fi
         # Repli : la base et ses journaux, copies ensemble ou pas du tout.
-        cp -a "$fichier" "$dst/$nom"
+        if ! cp -a "$fichier" "$dst/$nom"; then
+          echec "copie impossible : $fichier -> $dst/$nom"
+          return 2
+        fi
         for suffixe in -wal -shm; do
-          [[ -e "$fichier$suffixe" ]] && cp -a "$fichier$suffixe" "$dst/$nom$suffixe"
+          if [[ -e "$fichier$suffixe" ]]; then
+            if ! cp -a "$fichier$suffixe" "$dst/$nom$suffixe"; then
+              echec "copie impossible : $fichier$suffixe -> $dst/$nom$suffixe"
+              return 2
+            fi
+          fi
         done
         ;;
       *)
-        cp -a "$fichier" "$dst/$nom"
+        if ! cp -a "$fichier" "$dst/$nom"; then
+          echec "copie impossible : $fichier -> $dst/$nom"
+          return 2
+        fi
         ;;
     esac
   done < <(find "$src" -mindepth 1 -maxdepth 1 -print 2>/dev/null)
+  return 0
+}
+
+copier_dossier_docker() {
+  local src="$1" dst="$2" image sortie
+  if ! command -v docker >/dev/null 2>&1; then
+    echec "copie des donnees impossible : $src n'est pas lisible par $(id -un) et Docker est absent. Rien n'est copie. ACTION: rendre les fichiers lisibles ou installer Docker, puis relancer « Installer la beta »."
+    return 2
+  fi
+  if ! moteur_docker_repond; then
+    echec "copie des donnees impossible : $src n'est pas lisible par $(id -un) et le moteur Docker ne repond pas. Rien n'est copie. ACTION: demarrer Docker puis relancer « Installer la beta »."
+    return 2
+  fi
+  image="$(beta_suite_admin_image || true)"
+  if [[ -z "$image" ]]; then
+    echec "copie des donnees impossible : $src n'est pas lisible par $(id -un) et aucune image de la suite n'est disponible pour une copie par conteneur. ACTION: installer ou mettre a jour la suite, puis relancer « Installer la beta »."
+    return 2
+  fi
+  log "donnees: copie par conteneur Docker, source en lecture seule, image $image ($src -> $dst)"
+  if ! sortie="$(printf '%s\n' "$_SCRIPT_COPIE_BETA_CONTENEUR" | docker run --rm -i --network none --user 0:0 \
+      --entrypoint python3 \
+      -v "$src:/beta/src:ro" -v "$dst:/beta/dst" \
+      "$image" - /beta/src /beta/dst 2>&1)"; then
+    echec "copie des donnees par conteneur impossible ($src -> $dst) : $(printf '%s' "$sortie" | tail -n 1)"
+    return 2
+  fi
+  return 0
+}
+
+verifier_base_copie() {
+  local copie="$1" resultat
+  if command -v python3 >/dev/null 2>&1; then
+    resultat="$(python3 - "$copie" <<'PY' 2>/dev/null
+import sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+try:
+    lignes = [str(r[0]) for r in conn.execute("PRAGMA integrity_check").fetchall()]
+finally:
+    conn.close()
+print("ok" if lignes and lignes[0].lower() == "ok" else "; ".join(lignes[:3]))
+PY
+)" || resultat=""
+    [[ "$resultat" == "ok" ]]
+    return $?
+  fi
+  if command -v sqlite3 >/dev/null 2>&1; then
+    [[ "$(sqlite3 "$copie" 'PRAGMA integrity_check;' 2>/dev/null | head -n 1)" == "ok" ]]
+    return $?
+  fi
+  return 0
+}
+
+# Chaque fichier source attendu doit exister dans la copie, avec la meme
+# taille (hors bases), et chaque base doit passer PRAGMA integrity_check.
+verifier_copie_dossier() {
+  local src="$1" dst="$2" fichier relatif cible base taille_src taille_dst
+  if copie_directe_possible "$src"; then
+    while IFS= read -r -d '' fichier; do
+      relatif="${fichier#"$src"/}"
+      base="$(basename "$relatif")"
+      case "$base" in
+        *-wal|*-shm|*-journal) continue ;;
+      esac
+      cible="$dst/$relatif"
+      if [[ ! -f "$cible" ]]; then
+        echec "copie incomplete : fichier manquant $cible (source $fichier)"
+        return 2
+      fi
+      case "$base" in
+        *.db|*.sqlite|*.sqlite3)
+          if ! verifier_base_copie "$cible"; then
+            echec "copie invalide : PRAGMA integrity_check en echec sur $cible"
+            return 2
+          fi
+          ;;
+        *)
+          taille_src="$(stat -c '%s' "$fichier" 2>/dev/null || true)"
+          taille_dst="$(stat -c '%s' "$cible" 2>/dev/null || true)"
+          if [[ -z "$taille_src" || "$taille_src" != "$taille_dst" ]]; then
+            echec "copie incomplete : taille differente pour $cible (${taille_dst:-?} octets au lieu de ${taille_src:-?})"
+            return 2
+          fi
+          ;;
+      esac
+    done < <(find "$src" -type f -print0 2>/dev/null)
+  else
+    # Source illisible par l'operateur (copie par conteneur deja verifiee
+    # dans le conteneur) : la copie doit au moins etre lisible par lui.
+    if [[ -n "$(find "$dst" -type f ! -readable -print -quit 2>/dev/null)" ]]; then
+      echec "copie invalide : fichiers non lisibles par $(id -un) dans $dst"
+      return 2
+    fi
+  fi
+  return 0
+}
+
+copier_dossier() {
+  local src="$1" dst="$2"
+  [[ -n "$src" && -n "$dst" ]] || return 0
+  if [[ "$src" == "$dst" ]]; then
+    log "donnees: REFUS (chemin identique au stable: $src)"
+    return 2
+  fi
+  if [[ ! -d "$src" ]]; then
+    log "donnees: source absente ($src), ignoree"
+    return 0
+  fi
+  if [[ -d "$dst" ]] && [[ -n "$(find "$dst" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+    log "donnees: conservees ($dst)"
+    return 0
+  fi
+  mkdir -p "$dst" || { echec "impossible de creer $dst."; return 2; }
+  if copie_directe_possible "$src"; then
+    copier_dossier_direct "$src" "$dst" || return 2
+  else
+    copier_dossier_docker "$src" "$dst" || return 2
+  fi
+  if ! verifier_copie_dossier "$src" "$dst"; then
+    # Ne pas laisser une copie partielle qui ferait dire « conservees » au
+    # prochain essai.
+    find "$dst" -mindepth 1 -delete 2>/dev/null || true
+    return 2
+  fi
   log "donnees: copiees ($src -> $dst)"
 }
 
