@@ -206,7 +206,16 @@
             iconEl.textContent = icone;
             tempEl.textContent = temperature + suffixe;
             descEl.textContent = phraseCase(m.description || 'N/A');
-            villeEl.textContent = String(m.ville || '') + (m.pays ? ', ' + m.pays : '');
+            const paysBrut = String(m.pays || '').trim();
+            // Pundus mural uniquement : libellé pays en toutes lettres
+            // (maquette « NANCY, FRANCE »). Les autres slides Pundus et le
+            // skin Classique gardent le libellé d'origine.
+            const cellule = villeEl.closest ? villeEl.closest('.dashboard-widget') : null;
+            const estMuralPundus = !!(cellule && cellule.closest('#dashboard-container.slide-mural-pundus')
+                && document.body && document.body.classList
+                && document.body.classList.contains('pundus'));
+            const paysAffiche = (paysBrut.toUpperCase() === 'FR' && estMuralPundus) ? 'France' : paysBrut;
+            villeEl.textContent = String(m.ville || '') + (paysAffiche ? ', ' + paysAffiche : '');
             detailsEl.innerHTML = '<span>💧 ' + esc(String(m.humidity)) + '%</span>'
                 + '<span>💨 ' + esc(String(m.wind_speed)) + ' km/h</span>';
 

@@ -17,7 +17,7 @@
 >
     <div class="horloge-bg horloge-bg-{{ fond_type }}"{% if fond_type == 'image' and fond_image %} style="background-image:url('{{ fond_image }}');background-size:cover;background-position:center;"{% endif %}></div>
     <div class="horloge-container">
-        <div class="horloge-badge"><i class="bi bi-clock-fill"></i> Heure actuelle</div>
+        <div class="horloge-badge"><i class="bi bi-clock-fill"></i> <span class="horloge-libelle">Heure actuelle</span></div>
         <div class="horloge-top">
             <div class="horloge-date {% if not afficher_date %}d-none{% endif %}" id="horloge-date-{{ widget_id }}">-- --- ----</div>
         </div>
@@ -25,6 +25,7 @@
         <div class="horloge-bottom">
             <div class="horloge-separator"></div>
             <div class="horloge-info">Loritz'Lab</div>
+            <span class="horloge-lieu" style="display:none;">Nancy</span>
         </div>
     </div>
 </div>

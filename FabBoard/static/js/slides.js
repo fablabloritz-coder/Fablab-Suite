@@ -985,10 +985,10 @@ function genererJetonSoumission() {
 // jamais modifier les slides déjà présentes.
 const MURAL_PUNDUS_CONFIG = { cols: [0.73, 0.27], rows: [0.22, 0.20, 0.58] };
 const MURAL_PUNDUS_WIDGETS = [
-    { code: 'fabtrack_missions', config: { filtre_dependances: 'sans_externe', groupement: 'echeance', rotation: true, defilement: true } },
-    { code: 'horloge', config: {} },
-    { code: 'meteo', config: {} },
-    { code: 'fabtrack_dependances', config: {} },
+    { code: 'fabtrack_missions', config: { filtre_dependances: 'sans_externe', groupement: 'echeance', rotation: true, defilement: true, theme: 'clair' } },
+    { code: 'horloge', config: { theme: 'clair' } },
+    { code: 'meteo', config: { theme: 'clair' } },
+    { code: 'fabtrack_dependances', config: { theme: 'clair' } },
 ];
 
 async function ajouterSlideMuralPundus() {
@@ -1707,6 +1707,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
     fabtrack_missions: {
         titre: 'Missions FabTrack',
         fields: [
+            { key: 'titre', label: 'Intitulé du widget', type: 'text', default: 'Missions', placeholder: 'Missions' },
             { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
