@@ -6,6 +6,7 @@ synthétiques : aucune connexion SSH, aucun conteneur, aucune donnée réelle.
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -429,6 +430,21 @@ class CopieTest(BasculeBase):
         self.assertEqual(commande[-3], "fabhome-fabhome:latest")
         self.assertEqual(run.call_args.kwargs["input"], bascule._SCRIPT_COPIE_CONTENEUR)
 
+    def test_executeur_docker_prefere_l_image_de_lapp_demandee(self):
+        with mock.patch.object(
+            bascule, "_hote_docker", return_value="unix:///snap.sock"
+        ), mock.patch.object(
+            bascule,
+            "_executer_docker",
+            return_value="fabhome-fabhome:latest\npretgo-pretgo:latest\n",
+        ):
+            executeur = bascule._executeur_docker(self.config, app="pretgo")
+            self.assertTrue(callable(executeur))
+            with mock.patch.object(bascule.subprocess, "run") as run:
+                run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+                executeur({"actions": [], "montages": []})
+        self.assertEqual(run.call_args.args[0][-3], "pretgo-pretgo:latest")
+
     def test_sans_image_de_la_suite_pas_de_copie_conteneur(self):
         with mock.patch.object(bascule, "_hote_docker", return_value=""), \
                 mock.patch.object(
@@ -567,6 +583,216 @@ class LectureSqliteHoteTest(BasculeBase):
             conn.close()
 
 
+class LectureBaseConteneurTest(BasculeBase):
+    """Base 0600 d'un conteneur (autre uid) lisible via un conteneur Docker.
+
+    Les conteneurs recreent leurs bases en uid 100 / mode 600 : l'operateur
+    (uid 1000) ne peut pas les lire directement. La lecture passe alors par
+    une copie conteneur root dans un dossier temporaire, sans aucun sidecar
+    ni changement de proprietaire dans le dossier de donnees.
+    """
+
+    def _config_lecture(self, plans):
+        def executeur(plan):
+            plans.append(plan)
+            _executeur_conteneur_local(plan)
+
+        self.config["executeur_lecture"] = executeur
+
+    def _simuler_autre_proprietaire(self, dossier_protege):
+        # Simule un fichier 0600 possede par un autre uid : la copie directe
+        # par l'operateur echoue, comme sous un compte non root.
+        reel = bascule._copier_fichiers_lecture_hote
+        racine = os.path.abspath(dossier_protege) + os.sep
+
+        def copie(db_path, cible):
+            if os.path.abspath(os.fspath(db_path)).startswith(racine):
+                raise PermissionError(13, "Permission denied", os.fspath(db_path))
+            return reel(db_path, cible)
+
+        return mock.patch.object(
+            bascule, "_copier_fichiers_lecture_hote", side_effect=copie
+        )
+
+    def _suivre_dossiers_temporaires(self):
+        dossiers = []
+        reel = bascule.tempfile.mkdtemp
+
+        def mkdtemp(*args, **kwargs):
+            dossier = reel(*args, **kwargs)
+            dossiers.append(dossier)
+            return dossier
+
+        return dossiers, mock.patch.object(
+            bascule.tempfile, "mkdtemp", side_effect=mkdtemp
+        )
+
+    def _base_wal_sans_sidecar(self, app="fabhome"):
+        rel, nom = DATA_DIRS[app]
+        chemin = Path(self.stable, rel, nom)
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('wal')")
+            conn.commit()
+        finally:
+            conn.close()
+        for suffixe in ("-wal", "-shm"):
+            Path(str(chemin) + suffixe).unlink(missing_ok=True)
+        os.chmod(chemin, 0o600)
+        return chemin
+
+    def _base_wal_persistante(self, app="fabhome"):
+        rel, nom = DATA_DIRS[app]
+        chemin = Path(self.stable, rel, nom)
+        tmp = self.root / "wal-source"
+        tmp.mkdir(exist_ok=True)
+        source = tmp / "source.db"
+        _creer_base(source, ["a", "b", "c"], 5, app)
+        conn = sqlite3.connect(source)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('wal')")
+            conn.commit()
+            shutil.copyfile(source, chemin)
+            wal = Path(str(source) + "-wal")
+            self.assertTrue(wal.is_file() and wal.stat().st_size > 0)
+            shutil.copyfile(wal, str(chemin) + "-wal")
+        finally:
+            conn.close()
+        Path(str(chemin) + "-shm").unlink(missing_ok=True)
+        os.chmod(chemin, 0o600)
+        os.chmod(str(chemin) + "-wal", 0o600)
+        return chemin
+
+    def test_base_0600_autre_uid_lue_par_conteneur_sans_sidecar(self):
+        chemin = self._base_wal_sans_sidecar()
+        dossier = chemin.parent
+        avant = sorted(os.listdir(dossier))
+        plans = []
+        self._config_lecture(plans)
+        dossiers, patch_tmp = self._suivre_dossiers_temporaires()
+        with patch_tmp, self._simuler_autre_proprietaire(self.stable):
+            self.assertEqual(
+                bascule.compteurs_tables(
+                    str(chemin), config=self.config, app="fabhome"
+                ),
+                {"fiches": 4},
+            )
+            self.assertIn(
+                "fiches",
+                bascule.structure_base(str(chemin), config=self.config, app="fabhome"),
+            )
+            self.assertEqual(
+                bascule.integrite(str(chemin), config=self.config, app="fabhome"),
+                (True, ""),
+            )
+            self.assertEqual(
+                bascule.lire_schema(str(chemin), "fabhome", config=self.config), 5
+            )
+            etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        self.assertEqual(etat["apps"]["fabhome"]["schema_source"], 5)
+        self.assertTrue(plans)
+        action = plans[0]["actions"][0]
+        self.assertEqual(action["op"], "copier_lecture")
+        self.assertEqual(action["src"], "/bascule/src/fabhome.db")
+        self.assertEqual(action["dst"], "/bascule/lecture/fabhome.db")
+        source = next(
+            m for m in plans[0]["montages"] if m["conteneur"] == "/bascule/src"
+        )
+        self.assertEqual(source["mode"], "ro")
+        self.assertEqual(source["hote"], str(dossier))
+        # Copie temporaire sous le dossier de travail (visible du demon
+        # Docker snap), nettoyee apres chaque lecture.
+        self.assertTrue(dossiers)
+        racine_etat = os.path.abspath(self.config["racine_etat"]) + os.sep
+        for d in dossiers:
+            self.assertTrue(os.path.abspath(d).startswith(racine_etat), d)
+            self.assertFalse(os.path.exists(d))
+        # Aucun sidecar ni fichier nouveau dans le dossier de donnees.
+        self.assertEqual(sorted(os.listdir(dossier)), avant)
+        self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o600)
+
+    def test_base_0600_avec_wal_lue_par_conteneur(self):
+        chemin = self._base_wal_persistante()
+        dossier = chemin.parent
+        avant = sorted(os.listdir(dossier))
+        self.assertEqual(avant, ["fabhome.db", "fabhome.db-wal"])
+        plans = []
+        self._config_lecture(plans)
+        dossiers, patch_tmp = self._suivre_dossiers_temporaires()
+        with patch_tmp, self._simuler_autre_proprietaire(self.stable):
+            self.assertEqual(
+                bascule.compteurs_tables(
+                    str(chemin), config=self.config, app="fabhome"
+                ),
+                {"fiches": 4},
+            )
+            self.assertIn(
+                "fiches",
+                bascule.structure_base(str(chemin), config=self.config, app="fabhome"),
+            )
+        self.assertTrue(plans)
+        for d in dossiers:
+            self.assertFalse(os.path.exists(d))
+        self.assertEqual(sorted(os.listdir(dossier)), avant)
+        self.assertEqual(os.stat(chemin).st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(str(chemin) + "-wal").st_mode & 0o777, 0o600)
+
+    def test_sans_docker_message_clair_et_copie_nettoyee(self):
+        chemin = self._base_wal_sans_sidecar()
+        self.config["executeur_lecture"] = None
+        dossiers, patch_tmp = self._suivre_dossiers_temporaires()
+        with patch_tmp, self._simuler_autre_proprietaire(self.stable):
+            with self.assertRaises(RuntimeError) as ctx:
+                bascule.compteurs_tables(
+                    str(chemin), config=self.config, app="fabhome"
+                )
+        message = str(ctx.exception)
+        self.assertIn("conteneur", message)
+        self.assertIn("Docker", message)
+        self.assertTrue(dossiers)
+        for d in dossiers:
+            self.assertFalse(os.path.exists(d))
+        for suffixe in ("-wal", "-shm", "-journal"):
+            self.assertFalse(Path(str(chemin) + suffixe).exists())
+
+    def test_preflight_sans_docker_message_clair(self):
+        self._base_wal_sans_sidecar()
+        self.config["executeur_lecture"] = None
+        with self._simuler_autre_proprietaire(self.stable):
+            etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"])
+        self.assertTrue(
+            any(
+                "lecture de la base source impossible" in e and "Docker" in e
+                for e in etat["errors"]
+            ),
+            etat["errors"],
+        )
+        self.assertFalse(
+            any("abîmée" in e for e in etat["errors"]), etat["errors"]
+        )
+
+    def test_executeur_lecture_mis_en_cache_par_app(self):
+        config = {"_executeurs_lecture": {}}
+        appels = []
+
+        def faux(_config, app=None):
+            appels.append(app)
+            return object()
+
+        with mock.patch.object(bascule, "_executeur_docker", side_effect=faux):
+            premier = bascule._executeur_lecture(config, "fabhome")
+            second = bascule._executeur_lecture(config, "fabhome")
+            autre = bascule._executeur_lecture(config, "pretgo")
+        self.assertIs(premier, second)
+        self.assertIsNot(premier, autre)
+        self.assertEqual(appels, ["fabhome", "pretgo"])
+
+
 class BasculerTest(BasculeBase):
     def _runner(self, journal, code=0):
         def runner(commande):
@@ -610,6 +836,55 @@ class BasculerTest(BasculeBase):
         arret = next(i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh stop" in t)
         demarrage = next(i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t)
         self.assertLess(arret, demarrage)
+
+    def test_bascule_reussie_bases_cibles_du_conteneur_non_lisibles(self):
+        # Apres demarrage, les conteneurs recreent leurs bases en uid 100 /
+        # mode 600 : la verification hote echoue en PermissionError et doit
+        # passer par la copie conteneur sans annuler la bascule.
+        plans = []
+        self.config["executeur_lecture"] = lambda plan: (
+            plans.append(plan),
+            _executeur_conteneur_local(plan),
+        )
+
+        def verifieur(_dossier, _env):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel, nom)
+                conn = sqlite3.connect(chemin)
+                try:
+                    if app == "fabinventory":
+                        conn.execute("UPDATE schema_version SET version = 7")
+                    else:
+                        conn.execute("PRAGMA user_version = 7")
+                    conn.commit()
+                finally:
+                    conn.close()
+                os.chmod(chemin, 0o600)
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        reel = bascule._copier_fichiers_lecture_hote
+        racine = os.path.abspath(self.beta) + os.sep
+
+        def copie(db_path, cible):
+            if os.path.abspath(os.fspath(db_path)).startswith(racine):
+                raise PermissionError(13, "Permission denied", os.fspath(db_path))
+            return reel(db_path, cible)
+
+        journal = []
+        with mock.patch.object(
+            bascule, "_copier_fichiers_lecture_hote", side_effect=copie
+        ):
+            resultat = bascule.basculer(
+                self.config, runner=self._runner(journal), verifieur=verifieur
+            )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "beta")
+        self.assertTrue(plans)
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.beta, rel, nom)
+            with self.subTest(app=app):
+                for suffixe in ("-wal", "-shm", "-journal"):
+                    self.assertFalse(Path(str(chemin) + suffixe).exists())
 
     def test_bascule_conserve_les_outils_declares(self):
         outils = [
@@ -842,10 +1117,10 @@ class BasculerTest(BasculeBase):
         original = bascule.compteurs_tables
         cible = os.path.abspath(self.beta) + os.sep
 
-        def faux_compteurs(chemin):
+        def faux_compteurs(chemin, config=None, app=None):
             if os.path.abspath(chemin).startswith(cible):
                 raise PermissionError("Permission denied")
-            return original(chemin)
+            return original(chemin, config=config, app=app)
 
         journal = []
         with mock.patch.object(
