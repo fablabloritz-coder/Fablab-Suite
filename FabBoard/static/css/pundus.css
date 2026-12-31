@@ -3640,3 +3640,171 @@ body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] .widget-im
 body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-tone] .widget-pretgo-menus .pm-day.is-today .pm-day-head {
     border-bottom-color: var(--p-line) !important;
 }
+
+/* ============================================================
+   Timer Pundus : reprise sur la charte des panneaux validés.
+   En-tête identique aux autres widgets (Luckiest Guy, tache d'encre
+   du sablier, trait de feutre), chiffres, libellés, dates et marges
+   dimensionnés par requêtes de conteneur (.widget-timer est la zone
+   de requête « timer ») : tout reste proportionné dans le cadre de la
+   tuile minimale au plein écran, à l'échelle x1 comme au slider.
+   Le fond reste la palette du panneau : --p-tile pour les cellules,
+   --p-ink pour l'encre ; avec data-tone le panneau passe en --p-panel
+   (palettes d'accent déjà posées plus haut), sans accent il garde son
+   jaune Pundus d'origine.
+   ============================================================ */
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer {
+    container-type: size !important;
+    container-name: timer !important;
+    background: transparent !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-content {
+    align-items: stretch !important;
+    justify-content: space-between !important;
+    gap: calc(clamp(4px, 1.4cqh, 8px) * var(--ws, 1)) !important;
+    padding: calc(clamp(10px, 2.6cqh, 15px) * var(--ws, 1)) calc(clamp(12px, 3.4cqw, 20px) * var(--ws, 1)) calc(clamp(8px, 2.4cqh, 14px) * var(--ws, 1)) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer h3 {
+    gap: calc(clamp(8px, 2.2cqw, 11px) * var(--ws, 1)) !important;
+    margin: 0 !important;
+    padding: 0 0 calc(clamp(7px, 2cqh, 11px)) !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--p-ink) !important;
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: calc(clamp(16px, 2.3cqh, 21px) * var(--ws, 1)) !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.02em !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer h3::after {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer h3 > .anim-sablier,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer h3 > .bi {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: calc(clamp(26px, 7.4cqh, 34px) * var(--ws, 1)) !important;
+    height: calc(clamp(26px, 7.4cqh, 34px) * var(--ws, 1)) !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    border-radius: 46% 54% 48% 52% / 54% 46% 54% 46% !important;
+    background: var(--p-ink) !important;
+    background-image: none !important;
+    color: var(--p-panel) !important;
+    font-size: calc(clamp(14px, 3.8cqh, 18px) * var(--ws, 1)) !important;
+    transform: rotate(-5deg);
+    overflow: hidden !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .anim-sablier svg {
+    width: 70% !important;
+    height: 70% !important;
+    transform: rotate(5deg);
+    overflow: visible;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-display,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-display.timer-display--compact {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    justify-content: center !important;
+    gap: calc(clamp(6px, 1.6cqw, 11px) * var(--ws, 1)) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-unit {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    container-type: inline-size;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: calc(clamp(4px, 1.2cqh, 8px) * var(--ws, 1)) calc(clamp(6px, 1.8cqw, 12px) * var(--ws, 1)) !important;
+    background-color: var(--p-tile) !important;
+    background-image: var(--p-grain) !important;
+    background-size: 256px 256px !important;
+    border: 3px solid var(--p-ink) !important;
+    border-radius: 17px 21px 15px 19px / 19px 15px 21px 17px !important;
+    box-shadow: 3px 4px 0 var(--p-line) !important;
+    color: var(--p-ink) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-value,
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-display.timer-display--compact .timer-value {
+    color: var(--p-ink) !important;
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: calc(min(58cqw, 34cqh) * var(--ws, 1)) !important;
+    font-weight: 400 !important;
+    line-height: 0.95 !important;
+    letter-spacing: 0 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    max-width: 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-label {
+    margin: calc(1px * var(--ws, 1)) 0 0 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(clamp(8px, min(12cqw, 2.3cqh), 12px) * var(--ws, 1)) !important;
+    font-weight: 800 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.12em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+    max-width: 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-target-date {
+    margin: 0 !important;
+    padding: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
+    font-size: calc(clamp(12px, min(1.8cqw, 2.1cqh), 22px) * var(--ws, 1)) !important;
+    font-weight: 400 !important;
+    line-height: 1.05 !important;
+    letter-spacing: 0.02em !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .timer-termine {
+    color: var(--p-ink) !important;
+    font-family: "Luckiest Guy", "Shantell Sans", "Patrick Hand" !important;
+    font-size: calc(clamp(16px, 3.4cqh, 28px) * var(--ws, 1)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .widget-empty {
+    padding: 0 !important;
+    gap: calc(clamp(2px, 0.8cqh, 6px)) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .widget-empty .bi {
+    font-size: calc(clamp(20px, 5cqh, 36px) * var(--ws, 1)) !important;
+    color: var(--p-ink) !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .widget-empty p {
+    margin: 0 !important;
+    color: var(--p-ink) !important;
+    font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
+    font-size: calc(clamp(14px, 2.8cqh, 20px) * var(--ws, 1)) !important;
+    line-height: 1.1 !important;
+}
+body.dashboard-tv.pundus .dashboard-grid .dashboard-widget[data-widget-code="timer"] .widget-timer .widget-empty small {
+    color: var(--p-ink) !important;
+    font-family: "Patrick Hand", "Shantell Sans", "Luckiest Guy" !important;
+    font-size: calc(clamp(10px, 1.9cqh, 13px) * var(--ws, 1)) !important;
+    line-height: 1.1 !important;
+}

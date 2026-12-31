@@ -46,25 +46,9 @@ body.dashboard-tv.pundus .dashboard-grid.anim-calque-sortie::after {
     transition: none !important;
 }
 
-/* ---------- 1. HORLOGE : cadran dessiné (trotteuse + aiguille des minutes) ---------- */
-body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial {
-    position: absolute;
-    right: calc(18px * var(--anim-k, 1));
-    bottom: calc(12px * var(--anim-k, 1));
-    width: calc(54px * var(--anim-k, 1));
-    height: calc(54px * var(--anim-k, 1));
-    z-index: 2;
-    color: var(--p-ink);
-    opacity: 0.88;
-    pointer-events: none;
-}
-body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial svg { width: 100%; height: 100%; overflow: visible; }
-body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial .anim-aiguille-minute,
-body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial .anim-aiguille-seconde {
-    transform-box: view-box;
-    transform-origin: 30px 30px;
-}
-body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial .anim-aiguille-seconde { stroke: #b32f2d; }
+/* ---------- 1. HORLOGE : chiffres groupés, bascule des minutes ----------
+   Le cadran analogique a été retiré en Pundus : partout, l'Horloge garde la
+   présentation numérique validée de la maquette murale. */
 body.dashboard-tv.pundus .widget-horloge .horloge-heure { white-space: nowrap; }
 body.dashboard-tv.pundus .widget-horloge .anim-horloge-groupe { display: inline-block; }
 body.dashboard-tv.pundus .widget-horloge .anim-horloge-sep { display: inline-block; }
@@ -753,14 +737,6 @@ body.dashboard-tv.pundus .widget-activites .activite-item.anim-nouvelle .activit
    Mouvements — uniquement si l'utilisateur accepte les animations
    ========================================================================== */
 @media (prefers-reduced-motion: no-preference) {
-    /* 1. Horloge */
-    body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial .anim-aiguille-seconde {
-        animation: anim-rotation 60s steps(60) infinite;
-    }
-    body.dashboard-tv.pundus .widget-horloge .anim-horloge-dial .anim-aiguille-minute {
-        animation: anim-rotation 3600s linear infinite;
-    }
-
     /* 2. Timer */
     body.dashboard-tv.pundus .widget-timer .anim-sablier .anim-sable-grain {
         animation: anim-sable-grain 1.7s linear infinite;
