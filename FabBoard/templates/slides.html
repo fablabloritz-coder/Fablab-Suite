@@ -5,6 +5,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/slides.css') }}?v={{ app_version }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/widgets-theme.css') }}?v={{ app_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/refonte.css') }}?v={{ app_version }}">
 {% endblock %}
 
 {% block content %}
@@ -17,9 +18,9 @@
                 <button class="btn btn-sm btn-outline-danger" id="btnDeleteAllSlides" title="Supprimer toutes les slides">
                     <i class="bi bi-trash3"></i>
                 </button>
-                <button class="btn btn-sm btn-outline-primary" id="btnAddMuralPundus"
-                        title="Ajouter une slide avec le gabarit Mural Pundus (Missions, heure, météo, dépendances externes)">
-                    <i class="bi bi-easel2"></i> Mural Pundus
+                <button class="btn btn-sm btn-outline-primary" id="btnAddMural"
+                        title="Ajouter une slide avec le gabarit Mural (Missions, heure, météo, dépendances externes)">
+                    <i class="bi bi-easel2"></i> Mural
                 </button>
                 <button class="btn btn-sm btn-primary" id="btnAddSlide">
                     <i class="bi bi-plus-lg"></i> Ajouter

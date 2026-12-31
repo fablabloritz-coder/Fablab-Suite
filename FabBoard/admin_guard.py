@@ -47,7 +47,6 @@ PUBLIC_ENDPOINTS = frozenset({
     "api_slides.render_widget",
     "api_sources.fabtrack_summary",
     "api_sources.fabtrack_consommations",
-    "api_pretgo.pretgo_tournee",
     "api_pretgo.pretgo_menus",
     # Flux d'accès communs (confirmation de mot de passe, préflight)
     "fabsuite_acces.api_verifier",

@@ -1,54 +1,28 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-video fs-widget-theme-{{ theme }}" id="widget-video-{{ widget_id }}" data-widget-code="video" data-widget-theme="{{ theme }}">
-    {% set video_type = config.get('video_type', 'local') %}
-    {% set video_src = config.get('video_src', '') %}
-    {% set autoplay = config.get('autoplay', true) %}
-    {% set loop = config.get('boucle', true) %}
-    {% set muted = config.get('muet', true) %}
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Vidéo') %}
+{% set video_type = config.get('video_type', 'local') %}
+{% set video_src = config.get('video_src', '') %}
+{% set autoplay = config.get('autoplay', true) %}
+{% set loop = config.get('boucle', true) %}
+{% set muted = config.get('muet', true) %}
 
-    {% if video_type == 'local' and video_src %}
-    <video
-        {% if autoplay %}autoplay{% endif %}
-        {% if loop %}loop{% endif %}
-        {% if muted %}muted{% endif %}
-        playsinline
-    >
-        <source src="{{ video_src }}" type="video/{{ video_src.rsplit('.', 1)[-1] if '.' in video_src else 'mp4' }}">
-    </video>
-
-    {% elif video_type == 'youtube' and video_src %}
-    {% set yt_id = video_src %}
-    <iframe
-        src="https://www.youtube-nocookie.com/embed/{{ yt_id }}?autoplay={{ '1' if autoplay else '0' }}&mute={{ '1' if muted else '0' }}&loop={{ '1' if loop else '0' }}&playlist={{ yt_id }}&controls=0&modestbranding=1&rel=0"
-        frameborder="0"
-        allow="autoplay; encrypted-media"
-        allowfullscreen
-    ></iframe>
-
-    {% elif video_type == 'dailymotion' and video_src %}
-    {% set dm_id = video_src %}
-    <iframe
-        src="https://www.dailymotion.com/embed/video/{{ dm_id }}?autoplay={{ '1' if autoplay else '0' }}&mute={{ '1' if muted else '0' }}&controls=0&sharing-enable=false"
-        frameborder="0"
-        allow="autoplay; encrypted-media"
-        allowfullscreen
-    ></iframe>
-
-    {% elif video_type == 'url' and video_src %}
-    <video
-        {% if autoplay %}autoplay{% endif %}
-        {% if loop %}loop{% endif %}
-        {% if muted %}muted{% endif %}
-        playsinline
-    >
-        <source src="{{ video_src }}">
-    </video>
-
-    {% else %}
-    <div class="widget-empty">
-        <i class="bi bi-camera-video"></i>
-        <p>Aucune vidéo configurée</p>
-        <small>Configurez la source dans les options du widget</small>
+{% call carte('video', intitule, 'bi-camera-video-fill', theme=theme, pied='<span>Vidéo</span><span>' ~ (video_type|capitalize) ~ '</span>') %}
+    <div class="fb-media-cadre">
+        {% if video_type == 'local' and video_src %}
+        <video {% if autoplay %}autoplay{% endif %} {% if loop %}loop{% endif %} {% if muted %}muted{% endif %} playsinline>
+            <source src="{{ video_src }}" type="video/{{ video_src.rsplit('.', 1)[-1] if '.' in video_src else 'mp4' }}">
+        </video>
+        {% elif video_type == 'youtube' and video_src %}
+        <iframe src="https://www.youtube-nocookie.com/embed/{{ video_src }}?autoplay={{ '1' if autoplay else '0' }}&mute={{ '1' if muted else '0' }}&loop={{ '1' if loop else '0' }}&playlist={{ video_src }}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        {% elif video_type == 'dailymotion' and video_src %}
+        <iframe src="https://www.dailymotion.com/embed/video/{{ video_src }}?autoplay={{ '1' if autoplay else '0' }}&mute={{ '1' if muted else '0' }}&controls=0&sharing-enable=false" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        {% elif video_type == 'url' and video_src %}
+        <video {% if autoplay %}autoplay{% endif %} {% if loop %}loop{% endif %} {% if muted %}muted{% endif %} playsinline>
+            <source src="{{ video_src }}">
+        </video>
+        {% else %}
+        <div class="fb-vide"><i class="bi bi-camera-video" aria-hidden="true"></i><p>Aucune vidéo configurée</p><small>Configurez la source dans les options du widget</small></div>
+        {% endif %}
     </div>
-    {% endif %}
-</div>
+{% endcall %}

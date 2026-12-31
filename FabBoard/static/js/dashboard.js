@@ -266,12 +266,6 @@ function formatHorlogeDate(now) {
 }
 
 function appliquerHeureHorloge(el, now) {
-    // Pundus : chiffres groupés + bascule de la minute (couche pundus-animations.js).
-    // Le style Classique garde exactement l'écriture d'origine ci-dessous.
-    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.majHorloge) {
-        window.PundusAnim.majHorloge(el, now);
-        return;
-    }
     const root = el.closest ? el.closest('.widget-horloge') : null;
     const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
     const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
@@ -313,32 +307,8 @@ const PUNDUS_LARGEUR = 1600;
 const PUNDUS_HAUTEUR = 900;
 
 function appliquerEchellePundus() {
-    const body = document.body;
-    if (!body) return null;
-    const styleBody = body.style;
-    if (!body.classList.contains('pundus')) {
-        styleBody.removeProperty('--p-scale');
-        styleBody.removeProperty('--p-offx');
-        styleBody.removeProperty('--p-offy');
-        return null;
-    }
-    const largeur = window.innerWidth || document.documentElement.clientWidth || PUNDUS_LARGEUR;
-    const hauteur = window.innerHeight || document.documentElement.clientHeight || PUNDUS_HAUTEUR;
-    // Le bandeau d'état non bloquant reste au-dessus du plateau : on lui
-    // réserve sa hauteur pour ne pas recouvrir les widgets.
-    let bandeau = 0;
-    if (body.classList.contains('status-banner-active')) {
-        const banner = document.getElementById('status-banner');
-        if (banner && !banner.hidden) bandeau = banner.offsetHeight || 0;
-    }
-    const hauteurDispo = Math.max(1, hauteur - bandeau);
-    const echelle = Math.min(largeur / PUNDUS_LARGEUR, hauteurDispo / PUNDUS_HAUTEUR);
-    const offx = (largeur - PUNDUS_LARGEUR * echelle) / 2;
-    const offy = bandeau + (hauteurDispo - PUNDUS_HAUTEUR * echelle) / 2;
-    styleBody.setProperty('--p-scale', String(echelle));
-    styleBody.setProperty('--p-offx', offx.toFixed(2) + 'px');
-    styleBody.setProperty('--p-offy', offy.toFixed(2) + 'px');
-    return { echelle, offx, offy, bandeau };
+    // Refonte 3.49.0 : plus de plateau Pundus ; la grille occupe l'écran.
+    return null;
 }
 
 window.addEventListener('resize', () => {
@@ -350,16 +320,12 @@ async function loadThemeSettings() {
     try {
         const response = await apiCall('/api/theme');
         const theme = response.data || {};
-        const stylePundus = theme.style !== 'classique';
 
-        // Style global : Pundus (défaut) ou Classique (stable).
-        document.body.classList.toggle('pundus', stylePundus);
-        appliquerEchellePundus();
-
-        // Appliquer le mode (clair/sombre) à tout le tableau de bord.
+        // Un seul skin. Le mode global reste disponible ; chaque widget choisit
+        // ensuite clair ou sombre dans ses propres réglages.
         document.body.classList.toggle('light-mode', theme.mode === 'light');
-        // Verre & halo et Pundus : le fond de page suit le thème global.
         document.body.classList.toggle('vh-clair', theme.mode === 'light');
+        document.body.classList.toggle('fb-theme-sombre', theme.mode !== 'light');
         
         // Appliquer les couleurs personnalisées
         const root = document.documentElement;
@@ -379,26 +345,9 @@ async function loadThemeSettings() {
     // Charger les paramètres (police, etc.)
     try {
         const params = await fetch('/api/display/config').then(r => r.json());
-        const police = params.police_dashboard || params.font_family || 'inter';
-        const FONT_MAP = {
-            inter: "'Inter', sans-serif",
-            roboto: "'Roboto', sans-serif",
-            poppins: "'Poppins', sans-serif",
-            montserrat: "'Montserrat', sans-serif",
-            opensans: "'Open Sans', sans-serif",
-            sourcesans: "'Source Sans 3', sans-serif",
-            orbitron: "'Orbitron', sans-serif",
-            rajdhani: "'Rajdhani', sans-serif",
-        };
-        const fontValue = FONT_MAP[police] || FONT_MAP.inter;
-        document.documentElement.style.setProperty('--app-font-family', fontValue);
-        // Pundus impose ses trois polices locales ; la police Classique ne
-        // s'applique qu'au style Classique.
-        if (document.body.classList.contains('pundus')) {
-            document.body.style.removeProperty('font-family');
-        } else {
-            document.body.style.fontFamily = fontValue;
-        }
+        // Polices embarquées de la charte : Inter Tight (titres, chiffres clés)
+        // et Inter (corps). Aucun chargement réseau.
+        document.documentElement.style.setProperty('--app-font-family', "'Inter', sans-serif");
 
         applyScreenOrientation(params[`ecran_${currentEcran}_orientation`] || 'paysage');
 
@@ -586,16 +535,7 @@ async function nextSlide() {
         }, currentSlide.temps_affichage * 1000);
     };
 
-    // Pundus : transition choisie dans les paramètres (fondu par défaut, glisse,
-    // papier tourné ou aucune), par calque + opacité/translation/rotation.
-    if (window.PundusAnim && window.PundusAnim.actif() && window.PundusAnim.transitionner) {
-        window.PundusAnim.transitionner(document.body.dataset.transitionSlides || 'fondu', async () => {
-            await displayCurrentSlide();
-        }).then(programmerSuivante, programmerSuivante);
-        return;
-    }
-
-    // Classique : fondu d'origine (inchangé).
+    // Transition : fondu simple.
     container.classList.add('slide-transition');
 
     setTimeout(async () => {
@@ -695,17 +635,15 @@ async function displayCurrentSlide() {
             `).join('')}
         </div>
     `;
-    // Pundus : si une transition de diapo est en cours, le calque de sortie
-    // (ancienne grille) revient sur le plateau au-dessus des chargements.
-    if (window.PundusAnim && window.PundusAnim.restaurerCalque) window.PundusAnim.restaurerCalque();
     
     // Rendre tous les widgets en parallèle
     const renderPromises = [];
     for (const {index, widgetData} of casesAffichees) {
         const widgetElement = container.querySelector(`[data-position="${index}"]`);
         const cfg = JSON.parse(widgetData.config_json || '{}');
-        preparerCelluleVerreHalo(widgetElement, widgetData.widget_code, cfg);
+        preparerCelluleWidget(widgetElement, widgetData.widget_code, cfg);
         appliquerEchelleWidget(widgetElement, cfg);
+        programmerRafraichissementWidget(widgetElement, widgetData, slide.id, index, cfg);
 
         if (widgetData.widget_code === 'webpage') {
             showWebpageFrame(slide.id, index, cfg, widgetElement);
@@ -722,14 +660,10 @@ async function displayCurrentSlide() {
     if (FabBoardStore.dashboardError && !FabBoardStore.data) {
         afficherErreurChargementWidgets();
     }
-    poserAmbiantsVerreHalo(container.querySelector('.dashboard-grid'));
     
     // Mettre à jour l'horloge immédiatement
     updateClock();
 
-    // Pundus : décors animés (cadran, sablier, buse, rayons, bornes
-    // d'échelle) et arrivée des tuiles et des cadres.
-    if (window.PundusAnim && window.PundusAnim.actif()) window.PundusAnim.rejouerArrivee();
 }
 
 // ========== WIDGET PAGE WEB (iframes persistantes) ==========
@@ -787,9 +721,11 @@ function placeVisibleWebpageFrames() {
  *  Les widgets masqués (ex. Menu de la semaine tant que Pronote est clos) sont
  *  déjà retirés par le serveur : on compacte les suivants pour qu'ils remontent
  *  dans les premières cases du gabarit, sans trou ni panneau vide. */
+const WIDGETS_RETIRES = new Set(['pretgo_tournee']);
 function widgetsVisiblesOrdonnes(slide) {
     return (slide.widgets || [])
         .filter(w => w && Number.isFinite(Number(w.position)))
+        .filter(w => !WIDGETS_RETIRES.has(String(w.widget_code || '')))
         .slice()
         .sort((a, b) => Number(a.position) - Number(b.position));
 }
@@ -860,7 +796,7 @@ function showWebpageFrame(slideId, position, cfg, cell) {
     const refresh = Math.max(0, parseInt(cfg.rafraichir_secondes, 10) || 0);
     const refreshSec = refresh > 0 ? Math.max(5, refresh) : 0;
 
-    const theme = (cfg.theme === 'clair' || cfg.theme === 'light') ? 'clair' : 'sombre';
+    const theme = (cfg.theme === 'sombre' || cfg.theme === 'dark') ? 'sombre' : 'clair';
     cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
     cell.classList.add('fs-widget-theme-' + theme);
     cell.dataset.widgetTheme = theme;
@@ -1151,83 +1087,78 @@ function renderEmptyWidget(position) {
     `;
 }
 
-// ========== VERRE & HALO (direction retenue) ==========
-const TONS_PAR_DEFAUT = {
+// ========== FOND, THÈME ET TAILLE DE LA CARTE (refonte 3.49.0) ==========
+// Accents de catégorie qui peuvent devenir le fond d'une carte.
+const FONDS_ACCENT = [
+    'production', 'planning', 'parc', 'accueil',
+    'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
+];
+// « Automatique » : la teinte de catégorie du widget, sinon neutre.
+const FONDS_AUTO = {
     compteurs: 'production',
     fabtrack_stats: 'production',
     imprimantes: 'parc',
     fabtrack_missions: 'planning',
 };
-const TONS_ACCENT = [
-    'production', 'planning', 'parc', 'accueil',
-    'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
-];
 
 /**
- * Teinte d'un widget : le mapping par type par défaut, ou le choix explicite
- * de la modale (`accent` = auto, aucun, une des teintes de TONS_ACCENT).
+ * Fond de la carte d'un widget :
+ * - `fond` (nouveau réglage) : neutre, auto, ou une des dix teintes ;
+ * - repli sur l'ancien réglage `accent` (auto, aucun, une des dix teintes).
+ * Retourne '' pour le fond neutre (aucun attribut data-fond).
  */
-function resoudreTeinteWidget(widgetCode, cfg) {
-    const choix = String((cfg && cfg.accent) || 'auto').trim().toLowerCase();
-    if (choix === 'aucun' || choix === 'none') return '';
-    if (TONS_ACCENT.includes(choix)) return choix;
-    return TONS_PAR_DEFAUT[widgetCode] || '';
+function resoudreFondWidget(widgetCode, cfg) {
+    const brut = cfg && cfg.fond !== undefined ? cfg.fond : (cfg ? cfg.accent : 'auto');
+    const choix = String(brut === null || brut === undefined ? 'auto' : brut).trim().toLowerCase();
+    if (choix === 'neutre' || choix === 'aucun' || choix === 'none') return '';
+    if (FONDS_ACCENT.includes(choix)) return choix;
+    return FONDS_AUTO[widgetCode] || '';
 }
 
-/** Pose thème de carte, code widget et teinte avant le rendu du widget. */
-function preparerCelluleVerreHalo(cell, widgetCode, cfg) {
+/** Applique thème (clair par défaut), fond et taille de case avant le rendu. */
+function preparerCelluleWidget(cell, widgetCode, cfg) {
     cell.dataset.widgetCode = widgetCode || '';
-    const theme = (cfg && (cfg.theme === 'clair' || cfg.theme === 'light')) ? 'clair' : 'sombre';
+    const theme = (cfg && (cfg.theme === 'sombre' || cfg.theme === 'dark')) ? 'sombre' : 'clair';
     cell.classList.remove('fs-widget-theme-clair', 'fs-widget-theme-sombre');
     cell.classList.add('fs-widget-theme-' + theme);
     cell.dataset.widgetTheme = theme;
-    // Choix explicite du thème dans les options du widget : Pundus mural
-    // l'applique (clair = papier de la maquette, sombre = variante encre).
-    // Sans clé `theme` (configs existantes), le rendu de la maquette reste.
-    if (cfg && Object.prototype.hasOwnProperty.call(cfg, 'theme')) {
-        cell.dataset.widgetThemeChoisi = theme;
-    } else {
-        delete cell.dataset.widgetThemeChoisi;
+    const fond = resoudreFondWidget(widgetCode, cfg);
+    if (fond) cell.dataset.fond = fond;
+    else delete cell.dataset.fond;
+    majTailleCellule(cell);
+    if (typeof ResizeObserver === 'function' && !cell._fbTailleObs) {
+        const grille = cell.parentElement;
+        if (grille) {
+            cell._fbTailleObs = new ResizeObserver(function () { majTailleCellule(cell); });
+            cell._fbTailleObs.observe(cell);
+            cell._fbTailleObs.observe(grille);
+        }
     }
-    const teinte = resoudreTeinteWidget(widgetCode, cfg);
-    if (teinte) cell.dataset.tone = teinte;
-    else delete cell.dataset.tone;
 }
 
-/**
- * Halos ambiants derrière les cartes : au plus trois, un par teinte présente
- * (complété par le bleu Production si la slide n'a qu'une seule teinte).
- */
-function poserAmbiantsVerreHalo(grid) {
-    if (!grid) return;
-    grid.querySelectorAll('.ambient').forEach(el => el.remove());
-    const cellules = Array.from(grid.querySelectorAll('.dashboard-widget'))
-        .filter(cell => !cell.classList.contains('widget-slot-empty'));
-    const vus = [];
-    cellules.forEach(cell => {
-        const teinte = cell.dataset.tone;
-        if (teinte && !vus.includes(teinte)) vus.push(teinte);
-    });
-    const ordre = [
-        'production', 'parc', 'planning', 'accueil',
-        'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
-    ];
-    vus.sort((a, b) => {
-        const ia = ordre.indexOf(a), ib = ordre.indexOf(b);
-        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-    });
-    if (vus.length === 1 && vus[0] !== 'production') vus.push('production');
-    if (!vus.length && cellules.length) vus.push('production');
-    const limites = vus.slice(0, 3);
-    limites.forEach(teinte => {
-        const halo = document.createElement('div');
-        halo.className = 'ambient ambient--' + teinte;
-        halo.setAttribute('aria-hidden', 'true');
-        grid.appendChild(halo);
-    });
-    const unique = cellules.length === 1 && cellules[0].dataset.widgetCode === 'fabtrack_missions'
-        && cellules[0].dataset.vhVariant === 'plein';
-    document.body.dataset.vhScene = unique ? 'missions' : 'atelier';
+/** Taille de la carte : tuile, large ou plein écran. */
+function majTailleCellule(cell) {
+    if (!cell || !cell.dataset) return;
+    const grille = cell.parentElement;
+    if (!grille) return;
+    const gW = grille.clientWidth || 0;
+    const gH = grille.clientHeight || 0;
+    let taille = 'tuile';
+    if (cell.dataset.vhVariant === 'plein') taille = 'plein';
+    else if (gW > 0 && gH > 0 && (cell.offsetWidth >= gW * 0.55 || cell.offsetHeight >= gH * 0.55)) taille = 'large';
+    cell.dataset.taille = taille;
+}
+
+/** Rafraîchissement propre au widget (secondes ; 0 = celui de la page). */
+function programmerRafraichissementWidget(cell, widgetData, slideId, position, cfg) {
+    if (cell._fbRefreshTimer) clearInterval(cell._fbRefreshTimer);
+    const secondes = Math.max(0, parseInt(cfg && (cfg.rafraichissement_secondes !== undefined ? cfg.rafraichissement_secondes : cfg.rafraichissement), 10) || 0);
+    if (!secondes || secondes < 5) return;
+    cell._fbRefreshTimer = setInterval(async function () {
+        if (!cell.isConnected) { clearInterval(cell._fbRefreshTimer); return; }
+        const html = await renderWidget(widgetData, slideId, position);
+        if (cell.isConnected) injectWidgetHtml(cell, html);
+    }, secondes * 1000);
 }
 
 // ========== ÉCHELLE D'AFFICHAGE DES WIDGETS ==========

@@ -199,8 +199,6 @@ def clear_pretgo_cache():
 
 def _json_result(result):
     body = result.to_dict()
-    if body.get("data") is not None:
-        body["data"] = annuaire_noms.enrichir_tournee(body["data"])
     body["success"] = result.state != STATE_UNAVAILABLE
     response = jsonify(body)
     response.headers["Cache-Control"] = "no-store"
@@ -256,58 +254,6 @@ def _menus_for_current_week(payload, today=None):
     data["today"] = today.isoformat()
     data["days"] = days
     return data, "", ""
-
-
-@bp.route("/api/pretgo/tournee", methods=["GET"])
-def pretgo_tournee():
-    if not _pronote_enabled():
-        return _disabled_response()
-    requested = request.args.get("date", "").strip()
-    day = _parse_civil_date(requested) if requested else date.today()
-    if day is None:
-        return (
-            jsonify(
-                {
-                    "success": False,
-                    "state": STATE_UNAVAILABLE,
-                    "code": "invalid_date",
-                    "error": "Date invalide, format attendu AAAA-MM-JJ.",
-                    "data": None,
-                }
-            ),
-            400,
-        )
-
-    requested_time = request.args.get("time", "").strip()
-    if requested_time:
-        try:
-            parts = requested_time.split(":")
-            if len(parts) != 2:
-                raise ValueError
-            hour, minute = (int(part) for part in parts)
-            if not (0 <= hour <= 23 and 0 <= minute <= 59):
-                raise ValueError
-            requested_time = f"{hour:02d}:{minute:02d}"
-        except (TypeError, ValueError):
-            return (
-                jsonify(
-                    {
-                        "success": False,
-                        "state": STATE_UNAVAILABLE,
-                        "code": "invalid_time",
-                        "error": "Heure invalide, format attendu HH:MM.",
-                        "data": None,
-                    }
-                ),
-                400,
-            )
-
-    result = _get_client().get_tournee(
-        date=day.isoformat(),
-        time=requested_time or None,
-        tri=request.args.get("tri", "").strip() or None,
-    )
-    return _json_result(result)
 
 
 @bp.route("/api/pretgo/menus", methods=["GET"])

@@ -1,11 +1,10 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
 <div class="widget widget-pretgo-menus fs-widget-theme-{{ theme }}" id="widget-pretgo-menus-{{ widget_id }}" data-widget-code="pretgo_menus" data-widget-theme="{{ theme }}">
-    <header class="pm-head">
-        <div>
-            <h3><i class="bi bi-egg-fried"></i> Menu de la semaine</h3>
-            <div class="pm-week js-week">Chargement…</div>
-        </div>
-        <div class="pm-today-badge js-today-badge" hidden>Aujourd'hui</div>
+    <header class="fb-entete pm-head">
+        <span class="fb-picto" aria-hidden="true"><i class="bi bi-egg-fried"></i></span>
+        <h3 class="fb-titre">{{ config.get('intitule') or 'Menu' }}</h3>
+        <span class="fb-badge js-week">Chargement…</span>
+        <span class="fb-badge pm-today-badge js-today-badge" hidden>Aujourd'hui</span>
     </header>
 
     <div class="pm-grid js-grid">

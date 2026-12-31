@@ -1,280 +1,62 @@
-<!-- Widget Horloge : Affiche l'heure et la date en temps réel (Pro Design) -->
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
 {% set format_horaire = config.get('format', '24h') %}
 {% set afficher_secondes = config.get('afficher_secondes', true) %}
 {% set afficher_date = config.get('afficher_date', true) %}
 {% set style_horloge = config.get('style_horloge', 'classic') %}
-{% set fond_type = config.get('fond_type', 'gradient_night') %}
 {% set fond_image = config.get('fond_image', '') %}
+{% set intitule = (config.get('intitule') or config.get('titre') or 'Horloge') %}
+{% set badge %}{{ '24 H' if format_horaire != '12h' else '12 H' }}{% endset %}
+{% set pied %}<span>Heure actuelle</span><span>Loritz'Lab</span>{% endset %}
 
-<div
-    class="widget widget-horloge horloge-style-{{ style_horloge }} fs-widget-theme-{{ theme }}{% if not afficher_date %} horloge-sans-date{% endif %}"
-    data-widget-code="horloge"
-    data-widget-theme="{{ theme }}"
-    data-time-format="{{ format_horaire }}"
-    data-show-seconds="{{ '1' if afficher_secondes else '0' }}"
-    data-show-date="{{ '1' if afficher_date else '0' }}"
->
-    <div class="horloge-bg horloge-bg-{{ fond_type }}"{% if fond_type == 'image' and fond_image %} style="background-image:url('{{ fond_image }}');background-size:cover;background-position:center;"{% endif %}></div>
-    <div class="horloge-container">
-        <div class="horloge-badge"><i class="bi bi-clock-fill"></i> <span class="horloge-libelle">Heure actuelle</span></div>
-        <div class="horloge-top">
-            <div class="horloge-date {% if not afficher_date %}d-none{% endif %}" id="horloge-date-{{ widget_id }}">-- --- ----</div>
-        </div>
-        <div class="horloge-heure" id="horloge-heure-{{ widget_id }}">--:--:--</div>
-        <div class="horloge-bottom">
-            <div class="horloge-separator"></div>
-            <div class="horloge-info">Loritz'Lab</div>
-            <span class="horloge-lieu" style="display:none;">Nancy</span>
-        </div>
-    </div>
-</div>
-
-<style>
-/* Le widget est une zone de requête de conteneur (taille) : toutes les tailles
-   suivent la tuile réelle (cqw/cqh), jamais la largeur du viewport. Le texte
-   reste lisible et sans débordement de la tuile minimale aux grands écrans. */
-.widget-horloge {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    width: 100%;
-    position: relative;
-    overflow: hidden;
-    background: #0b1120;
-    container-type: size;
-    container-name: horloge;
-}
-
-.horloge-bg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: linear-gradient(135deg, #111827 0%, #1e293b 50%, #0f172a 100%);
-}
-
-.horloge-bg-gradient_night {
-    background: linear-gradient(135deg, #111827 0%, #1e293b 50%, #0f172a 100%);
-}
-
-.horloge-bg-gradient_day {
-    background: linear-gradient(135deg, #0f172a 0%, #0b4a6f 45%, #155e75 100%);
-}
-
-.horloge-bg-tech {
-    background:
-        radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.22), transparent 30%),
-        radial-gradient(circle at 80% 75%, rgba(45, 212, 191, 0.18), transparent 28%),
-        linear-gradient(160deg, #020617 0%, #0f172a 55%, #1e293b 100%);
-}
-
-.horloge-bg-image::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(140deg, rgba(2, 6, 23, 0.66), rgba(15, 23, 42, 0.55));
-}
-
-.horloge-container {
-    text-align: center;
-    color: #e2e8f0;
-    z-index: 1;
-    padding: clamp(0.3rem, 3cqh, 1.8rem) clamp(0.5rem, 4cqw, 1.4rem);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: clamp(0.15rem, 1.2cqh, 0.75rem);
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    box-sizing: border-box;
-}
-
-.horloge-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35em;
-    max-width: 100%;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    border-radius: 999px;
-    padding: 0.15em 0.7em;
-    font-size: clamp(9px, min(2.2cqw, 5.5cqh), 13px);
-    letter-spacing: 0.06em;
-    color: #cbd5e1;
-    background: rgba(15, 23, 42, 0.36);
-    text-transform: uppercase;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.horloge-top {
-    max-width: 100%;
-    min-width: 0;
-}
-
-.horloge-date {
-    font-size: clamp(11px, min(3.4cqw, 8.5cqh), 20px);
-    font-weight: 500;
-    color: #94a3b8;
-    letter-spacing: 0.04em;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-}
-
-/* Date masquée : on retire aussi son conteneur pour ne laisser aucun trou
-   dans l'empilement vertical (l'espace de la tuile reste au repos). */
-.widget-horloge.horloge-sans-date .horloge-top {
-    display: none;
-}
-
-.horloge-period {
-    font-size: 0.36em;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    margin-left: 0.35em;
-    opacity: 0.72;
-    vertical-align: 0.35em;
-    font-variant-numeric: normal;
-}
-
-.horloge-heure {
-    font-size: clamp(16px, min(18.5cqw, 40cqh, calc(120px * var(--ws, 1))), calc(120px * var(--ws, 1)));
-    font-weight: 300;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    font-family: var(--app-font-family, 'SF Mono', 'Fira Code', 'Courier New', monospace);
-    color: #e2e8f0;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    max-width: 100%;
-}
-
-/* Format 12 h : AM/PM allonge l'heure, on réduit un peu pour garder une ligne. */
-.widget-horloge[data-time-format="12h"] .horloge-heure {
-    font-size: clamp(13px, min(14cqw, 34cqh, calc(120px * var(--ws, 1))), calc(120px * var(--ws, 1)));
-}
-
-.horloge-bottom {
-    width: 100%;
-    max-width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: clamp(0.1rem, 1cqh, 0.4rem);
-    min-width: 0;
-}
-
-.horloge-separator {
-    width: clamp(16px, 8cqw, 32px);
-    height: 1px;
-    background: #1e293b;
-}
-
-.horloge-info {
-    font-size: clamp(9px, min(2.2cqw, 5cqh), 14px);
-    font-weight: 600;
-    color: #475569;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    line-height: 1.2;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.widget-horloge.horloge-style-focus .horloge-heure {
-    font-weight: 500;
-    text-shadow: 0 0 18px rgba(148, 163, 184, 0.2);
-}
-
-.widget-horloge.horloge-style-focus .horloge-badge {
-    border-color: rgba(56, 189, 248, 0.38);
-    color: #7dd3fc;
-}
-
-/* Tuile basse ou étroite : on retire le badge et la signature pour laisser
-   toute la place à la date et à l'heure. */
-@container horloge (max-height: 190px) {
-    .horloge-badge,
-    .horloge-bottom {
-        display: none;
-    }
-
-    .horloge-container {
-        gap: 0.15rem;
-        padding: 0.3rem 0.5rem;
-    }
-
-    .horloge-heure {
-        font-size: clamp(14px, min(18.5cqw, 46cqh, calc(120px * var(--ws, 1))), calc(120px * var(--ws, 1)));
-    }
-}
-
-@container horloge (max-width: 260px) {
-    .horloge-badge,
-    .horloge-bottom {
-        display: none;
-    }
-}
-</style>
+{% call carte('horloge', intitule, 'bi-clock-fill', theme=theme, badge=badge, pied=pied,
+              classe='widget-horloge horloge-style-' ~ style_horloge ~ (' horloge-sans-date' if not afficher_date else ''),
+              attrs='data-time-format="' ~ format_horaire ~ '" data-show-seconds="' ~ ('1' if afficher_secondes else '0') ~ '" data-show-date="' ~ ('1' if afficher_date else '0') ~ '"') %}
+    {% if fond_image %}
+    <img class="fb-fond-image" src="{{ fond_image }}" alt="" aria-hidden="true">
+    {% endif %}
+    <div class="horloge-date{% if not afficher_date %} d-none{% endif %}" id="horloge-date-{{ widget_id }}">-- --- ----</div>
+    <div class="horloge-heure" id="horloge-heure-{{ widget_id }}">--:--:--</div>
+    <div class="horloge-info">Heure actuelle</div>
+{% endcall %}
 
 <script>
 (function() {
     const widgetId = '{{ widget_id }}';
     const heureEl = document.getElementById('horloge-heure-' + widgetId);
     const dateEl = document.getElementById('horloge-date-' + widgetId);
-    
     if (!heureEl || !dateEl) return;
-    
-    // Affichage initial seulement — la mise à jour est gérée
-    // globalement par updateClock() dans dashboard.js (heure serveur synchronisée).
-    // Ne PAS créer de setInterval ici pour éviter un conflit d'écriture.
+    // Affichage initial seulement : la mise à jour est faite par updateClock()
+    // dans dashboard.js (heure serveur synchronisée).
     var now = (typeof getServerNow === 'function') ? getServerNow() : new Date();
-    
     const root = heureEl.closest('.widget-horloge');
     const formatHoraire = (root?.dataset.timeFormat || '24h').toLowerCase();
     const showSeconds = (root?.dataset.showSeconds || '1') !== '0';
     const showDate = (root?.dataset.showDate || '1') !== '0';
-
     if (window.FabBoardClock && typeof window.FabBoardClock.appliquerHeure === 'function') {
         window.FabBoardClock.appliquerHeure(heureEl, now);
         window.FabBoardClock.appliquerDate(dateEl, now);
+        return;
+    }
+    const h24 = now.getHours();
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const secondes = String(now.getSeconds()).padStart(2, '0');
+    if (formatHoraire === '12h') {
+        const h12 = h24 % 12 || 12;
+        heureEl.textContent = String(h12).padStart(2, '0') + ':' + minutes + (showSeconds ? ':' + secondes : '');
+        const periode = document.createElement('span');
+        periode.className = 'horloge-period';
+        periode.textContent = h24 < 12 ? 'AM' : 'PM';
+        heureEl.appendChild(periode);
     } else {
-        // Repli identique hors tableau de bord (test isolé du template).
-        const h24 = now.getHours();
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const secondes = String(now.getSeconds()).padStart(2, '0');
-        if (formatHoraire === '12h') {
-            const h12 = h24 % 12 || 12;
-            heureEl.textContent = String(h12).padStart(2, '0') + ':' + minutes
-                + (showSeconds ? ':' + secondes : '');
-            const periode = document.createElement('span');
-            periode.className = 'horloge-period';
-            periode.textContent = h24 < 12 ? 'AM' : 'PM';
-            heureEl.appendChild(periode);
-        } else {
-            heureEl.textContent = String(h24).padStart(2, '0') + ':' + minutes
-                + (showSeconds ? ':' + secondes : '');
-        }
-        if (showDate) {
-            dateEl.classList.remove('d-none');
-            root?.classList.remove('horloge-sans-date');
-            dateEl.textContent = now.toLocaleDateString('fr-FR', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long'
-            }).toLocaleLowerCase('fr-FR');
-        } else {
-            dateEl.classList.add('d-none');
-            root?.classList.add('horloge-sans-date');
-        }
+        heureEl.textContent = String(h24).padStart(2, '0') + ':' + minutes + (showSeconds ? ':' + secondes : '');
+    }
+    if (showDate) {
+        dateEl.classList.remove('d-none');
+        dateEl.textContent = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleLowerCase('fr-FR');
+    } else {
+        dateEl.classList.add('d-none');
+        root?.classList.add('horloge-sans-date');
     }
 })();
 </script>

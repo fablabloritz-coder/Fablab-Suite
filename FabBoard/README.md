@@ -36,7 +36,7 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 ## ✨ Fonctionnalités
 
 ### Système de slides
-- Éditeur visuel de slides avec 18 gabarits (grilles jusqu'à 4×2 ou 3×3, blocs asymétriques, barre latérale et gabarit « Mural Pundus » : grand panneau Missions à gauche, Heure, Météo et Dépendances externes à droite, décor de feuilles vertes en skin Pundus ; bouton « Mural Pundus » dans l'éditeur pour l'ajouter en un clic, slide par défaut des nouvelles installations)
+- Éditeur visuel de slides avec 18 gabarits (grilles jusqu'à 4×2 ou 3×3, blocs asymétriques, barre latérale et gabarit « Mural » : grand panneau Missions à gauche, Heure, Météo et Dépendances externes à droite ; bouton « Mural » dans l'éditeur pour l'ajouter en un clic, slide par défaut des nouvelles installations)
 - Largeur des colonnes et hauteur des lignes ajustables à la souris dans l'aperçu, par slide, avec réinitialisation en un clic
 - Widgets assignables par glisser-déposer
 - Durée d'affichage individuelle par slide (5s à 5min)
@@ -60,12 +60,12 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Texte libre** | Texte HTML personnalisé |
 
 ### Personnalisation TV
-- **Style du tableau de bord** (réglage global, Paramètres → Configuration Générale) : **Pundus** (dessiné, par défaut) ou **Classique** (rendu de la stable, conservé en secours)
-- **Pundus** : plateau 1600×900 mis à l'échelle d'un bloc (×1,2 en 1920 et 4K TV, ×2,4 en 4K natif) ; polices Luckiest Guy, Shantell Sans et Patrick Hand servies localement (`static/pundus/`, licences jointes) ; pictos SVG, cadres au trait de feutre, grain et motifs dessinés ; thème sombre et thème clair « papier »
-- **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes, par-dessus l'échelle du plateau en Pundus
-- **Police personnalisable** parmi 8 Google Fonts (Inter, Roboto, Poppins, Montserrat, Open Sans, Source Sans, Orbitron, Rajdhani) — style Classique uniquement
-- **Accent de catégorie** par widget : Automatique, Production (bleu), Planning (ambre), Parc (menthe), Accueil (sarcelle), Rouge (maquette Pundus), Rose, Violet, Orange, Brun, Ardoise, puis Aucun (neutre). En style Pundus, tout le panneau Missions (fond, cadre, pastilles, cartes chaudes et tableau) suit l'accent choisi ; en style Classique, l'accent colore le liseré, le halo, les pastilles et les icônes du widget ; les autres panneaux Pundus gardent leur couleur
-- **Missions en Pundus** : disposition stable du widget — les missions chaudes (1 à 3 selon la charge) sont toutes affichées en haut et le tableau « Le reste des missions » en dessous, dans une tuile de grille comme en plein écran, avec le rendu dessiné Pundus ; la tuile s'adapte à sa taille sans débordement ni texte tronqué
+- **Un seul skin** (refonte 3.49.0) : la feuille `static/css/refonte.css`, chargée en dernier, porte la charte des widgets (papier #f3ecd7, encre #1f1e19, tuile #e8dfc5, trait #cdbf9d, jaune #f6c445, bleu #3cb5e4, vert #2db98c, rouge #ee5b57 ; bordure encre 2 px, coins 14 px, ombre dure 4 px 4 px, grain léger). Les variantes Pundus/Classique et Verre halo sont retirées.
+- **Polices embarquées** : Inter Tight (titres) et Inter (texte), fichiers woff2 locaux dans `static/fonts/` avec leurs licences OFL — aucun appel à Google Fonts. **Thème clair ou sombre par widget** (clair par défaut pour tout nouveau widget, sombre réglable widget par widget avec fond #1a1914, panneau #24221b, tuile #302d24, encre #f3ecd8).
+- **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes et des composants de la carte, quelle que soit la taille de la tuile.
+- **Couleur de fond par widget** : Neutre (papier) ou l'un des dix accents — production (bleu #43b6e6), planning (ambre #f7c64a), parc (menthe #2cb98a), accueil (sarcelle #35c2b0), rouge (#ee5b57), rose (#ef86b0), violet (#a98bf2), orange (#f29a52), brun (#bf8a63), ardoise (#8ea2b8). Sur un fond accent, texte, icônes et filets passent à l'encre foncée dans un voile clair 35 % ; contrastes vérifiés ≥ 4,5:1 (WCAG AA).
+- **Réglages communs à tous les widgets** dans un ordre fixe : Intitulé, Couleur de fond, Affichage (Clair/Sombre), Échelle, Source de données (si le widget lit une appli), Rafraîchissement en secondes (0 = celui de la page).
+- **Missions** : bandeau des missions chaudes (1 à 3) et tableau du reste, panneau de détail en rotation (8 s par mission, compteur « DÉTAIL · MISSION n SUR x »), rotation non réinitialisée si la liste n'a pas changé, détail masqué si la tuile est trop étroite. Le réglage propre « Fond du widget » de l'Horloge et du Timer est retiré (leurs images de fond sont conservées).
 - **Mode sombre ou clair** global, optimisé pour écran TV
 - **Orientation par écran** : paysage, portrait (rotation 90°) ou portrait inversé (-90°), réglable dans *Paramètres → Écrans*. La rotation est faite par FabBoard, l'écran reste en paysage côté système ; elle s'applique aussi à l'écran de pause et aux widgets « page web ». Le changement prend effet au rechargement de l'écran.
 - Les emplacements non assignés sont automatiquement transparents
@@ -498,7 +498,7 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/pretgo/tournee` | Proxy lecture seule de la tournée PretGo (`tri`, `date`, `time` optionnels) |
+| — | La route `/api/pretgo/tournee` et le widget « Tournée du jour » sont retirés (3.49.0) |
 | `GET` | `/api/pretgo/menus` | Proxy des menus de la semaine en cours uniquement |
 
 ### Sources de données
@@ -529,9 +529,9 @@ Le `sync_worker.py` tourne en tâche de fond (daemon thread) et :
 |---|---|---|
 | Intervalle de rafraîchissement | Fréquence de mise à jour des données | 30s |
 | Nom du Fablab | Affiché dans l'interface | Fablab |
-| Style du tableau de bord | Pundus (dessiné) ou Classique (stable, secours) — global à tous les écrans | Pundus |
+| Skin du tableau de bord | Un seul skin (refonte 3.49.0, `refonte.css`) — plus de variante Pundus/Classique | — |
 | Mode (thème du tableau de bord) | Sombre ou clair — global à tous les écrans | Sombre |
-| Police du dashboard | Police Google Fonts pour l'affichage TV (style Classique) | System |
+| Thème d'un widget | Clair (défaut) ou sombre, réglable widget par widget | Clair |
 
 ### Configuration des sources (Paramètres → Sources)
 
@@ -565,14 +565,14 @@ panneau vide), en Pundus comme en Classique.
 
 FabBoard ne se connecte **jamais à Pronote** et ne stocke aucun identifiant Pronote. Les deux widgets lisent les endpoints de PretGo via un proxy FabBoard :
 
-- `GET /api/pretgo/tournee` : proxy du `GET /api/fabsuite/tournee` de PretGo ;
+- `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus` de PretGo (la Tournée du jour est retirée en 3.49.0) ;
 - `GET /api/pretgo/menus` : proxy du `GET /api/fabsuite/menus`, borné à la semaine en cours.
 
 Le jeton est envoyé uniquement côté serveur, dans `Authorization: Bearer`. Il n'apparaît ni dans le HTML, ni dans les réponses des widgets, ni dans les journaux. Le navigateur appelle toujours FabBoard en même origine : `PRETGO_URL` n'a pas besoin d'être joignable depuis le poste TV. En l'absence de variable d'environnement, la clé `pretgo_url` de la table `parametres` sert de repli pour l'URL ; le jeton reste exclusivement en variable d'environnement (ou configuration serveur). `/api/parametres` est réservé aux administrateurs et `/api/display/config`, public, ne renvoie que les réglages d'affichage.
 
 | Widget | Options |
 |---|---|
-| **Tournée du jour** (`pretgo_tournee`) | `nombre_max_arrets` (10), `afficher_eleves` (oui), `tri` (`heure_salle`, `salle`, `urgence`, `etablissement`), `intervalle_rafraichissement` (120 s, min 30), échelle TV |
+| **Menu de la semaine** (`pretgo_menus`) | `service` (midi/soir), `mode_compact`, `afficher_weekend`, `afficher_allergenes`, `afficher_labels`, échelle TV |
 | **Menu de la semaine** (`pretgo_menus`) | `afficher_weekend` (non), `afficher_allergenes` (oui), `afficher_labels` (oui), `intervalle_rafraichissement` (300 s, min 30), échelle TV |
 
 Quand `afficher_weekend` est désactivé, le jour courant reste affiché s'il tombe un samedi ou un dimanche, pour conserver la mise en avant.
@@ -707,6 +707,19 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 > la release 3.8.12, et la 3.8.13 sera livrée avec la release 3.9.0.
 
 <!-- changelog:start -->
+
+### v3.49.0 — 2026-12-31
+
+#### Refonte des widgets — un seul skin
+
+- Refonte complète des 18 widgets FabBoard sur un seul skin : nouveau squelette de carte (en-tête 40 px, titre 20 px en majuscules, filet, pied 12 px), charte papier/encre et suppression des variantes Pundus/Classique et Verre halo.
+- Thème clair (défaut) ou sombre par widget, couleur de fond par widget parmi dix accents (Neutre reste le papier) avec encre foncée et voile clair 35 % ; contrastes 4,5:1 vérifiés sur les deux thèmes et les dix accents.
+- Polices Inter Tight et Inter embarquées (woff2 + licences OFL, static/fonts), plus aucun appel Google Fonts.
+- Bloc de réglages commun à tous les widgets dans un ordre fixe : Intitulé, Couleur de fond, Affichage, Échelle, Source de données (si appli), Rafraîchissement en secondes (0 = page). Réglage « Fond du widget » de l'Horloge et du Timer retiré, images de fond conservées.
+- Widget Tournée du jour retiré (template, route /api/pretgo/tournee, enrichissement annuaire, registre) avec migration de suppression ; une slide qui en contient s'affiche sans erreur. Anciens codes fabtrack, graph_conso, machines et missions remappés.
+- Captures avant/après 1920×1080 (clair, sombre, accents, slide avec widget retiré) dans docs/captures/2026-12-31-fabboard-refonte-widgets, note de vérification et limites jointes.
+
+---
 
 ### v3.48.1 — 2026-12-31
 
