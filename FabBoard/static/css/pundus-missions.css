@@ -1841,9 +1841,12 @@ body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashb
 body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_dependances"]:not([data-widget-theme-choisi="sombre"]) {
     --mur-paper: #fbf3e2;
 }
+/* Météo : le bleu de la maquette (#43b6e7) reste celui de la carte en mode
+   de page clair, pour que le nuage (#2a9bc9, opacité 0,8) reste visible
+   comme sur la maquette. */
 body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"]:not([data-widget-theme-choisi="sombre"]) {
-    --mur-paper: #35a9d8;
-    --mur-ink: #08222c;
+    --mur-paper: #43b6e7;
+    --mur-ink: #062430;
 }
 
 /* Variante sombre explicite (option « Affichage : Sombre » du widget). */
@@ -1876,38 +1879,19 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-bg {
     display: none !important;
 }
-body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] > .widget::before {
-    content: "" !important;
-    display: block !important;
-    position: absolute !important;
-    right: -10% !important;
-    bottom: -20% !important;
-    left: auto !important;
-    top: auto !important;
-    width: 62% !important;
-    height: 92% !important;
-    background-color: var(--p-line) !important;
-    opacity: 0.34 !important;
-    -webkit-mask: var(--p-motif, url("../pundus/icones/horloge.svg")) center / contain no-repeat !important;
-    mask: var(--p-motif, url("../pundus/icones/horloge.svg")) center / contain no-repeat !important;
-    transform: rotate(-9deg) !important;
-    filter: none !important;
-    z-index: 0 !important;
-    pointer-events: none !important;
-}
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-container {
     position: relative !important;
     z-index: 1 !important;
     display: grid !important;
     grid-template-columns: auto minmax(0, 1fr) !important;
     grid-template-rows: auto auto minmax(0, 1fr) auto !important;
-    column-gap: 3.1cqw !important;
+    column-gap: 6.03cqh !important;
     row-gap: 0 !important;
     align-items: stretch !important;
     justify-items: stretch !important;
     width: 100% !important;
     height: 100% !important;
-    padding: 9.4cqh 5.5cqw 7.2cqh !important;
+    padding: 9.28cqh 11.13cqh 7.42cqh !important;
     box-sizing: border-box !important;
     text-align: left !important;
     color: var(--mur-ink) !important;
@@ -1923,9 +1907,9 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 20.7cqh !important;
-    height: 20.7cqh !important;
-    min-width: 20.7cqh !important;
+    width: 21.34cqh !important;
+    height: 21.34cqh !important;
+    min-width: 21.34cqh !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
@@ -1953,7 +1937,7 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     min-width: 0 !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 9cqh !important;
+    font-size: 9.28cqh !important;
     font-weight: 800 !important;
     line-height: 1 !important;
     letter-spacing: 0.07em !important;
@@ -1967,20 +1951,24 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     min-width: 0 !important;
 }
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-date {
-    margin: 1.2cqh 0 0 0 !important;
+    margin: 1.86cqh 0 0 0 !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 8.3cqh !important;
+    font-size: 8.58cqh !important;
     font-weight: 600 !important;
     line-height: 1.05 !important;
-    letter-spacing: 0.01em !important;
+    letter-spacing: normal !important;
     text-transform: none !important;
     opacity: 1 !important;
     white-space: normal !important;
     overflow-wrap: break-word !important;
 }
-body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-heure,
-body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-heure[data-format="12h"] {
+/* Heure : agrandie pour occuper la largeur utile de la carte (proportion
+   de la maquette : 82 px pour 384 px utiles). La formule tient compte des
+   marges de 24 px ; la borne en cqh évite le débordement vertical si la
+   carte devient plus large sans grandir. HH:MM:SS est la forme la plus
+   longue en 24 h ; la forme 12 h (AM/PM) reçoit un facteur plus petit. */
+body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-heure {
     grid-column: 1 / -1 !important;
     grid-row: 3 !important;
     align-self: center !important;
@@ -1990,7 +1978,7 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     max-width: 100% !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 37cqh !important;
+    font-size: min(calc((100cqw - 22.26cqh) * 0.2135), 46cqh) !important;
     font-weight: 800 !important;
     line-height: 0.82 !important;
     letter-spacing: -0.045em !important;
@@ -2000,6 +1988,9 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     text-align: left !important;
     transform: none !important;
     text-shadow: none !important;
+}
+body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .widget-horloge[data-time-format="12h"] .horloge-heure {
+    font-size: min(calc((100cqw - 22.26cqh) * 0.185), 38cqh) !important;
 }
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .anim-horloge-dial {
     display: none !important;
@@ -2023,7 +2014,7 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"] .horloge-lieu {
     color: var(--mur-ink-soft) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 5.4cqh !important;
+    font-size: 5.57cqh !important;
     font-weight: 800 !important;
     letter-spacing: 0.14em !important;
     text-transform: uppercase !important;
@@ -2058,10 +2049,10 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-container::after {
     content: "" !important;
     position: absolute !important;
-    right: -5.9cqw !important;
-    bottom: -13.6cqh !important;
-    width: 52.7cqw !important;
-    height: 75.7cqh !important;
+    right: -5.22cqw !important;
+    bottom: -14.33cqh !important;
+    width: 46.62cqw !important;
+    height: 79.84cqh !important;
     z-index: 0 !important;
     pointer-events: none !important;
     background-color: #2a9bc9 !important;
@@ -2076,12 +2067,12 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-container::before {
     content: "Météo" !important;
     position: absolute !important;
-    top: 15.5cqh !important;
-    left: calc(7.95cqw + 21.8cqh) !important;
+    top: 16.38cqh !important;
+    left: 40.94cqh !important;
     z-index: 2 !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 10.2cqh !important;
+    font-size: 10.75cqh !important;
     font-weight: 800 !important;
     line-height: 1 !important;
     letter-spacing: 0.08em !important;
@@ -2092,24 +2083,27 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     z-index: 1 !important;
     display: grid !important;
     grid-template-columns: max-content minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, 1fr) auto auto !important;
-    column-gap: 4cqw !important;
+    /* 3e rangée = hauteur de la ville + sa marge basse : la température
+       (rangées 2 à 3) reste calée en bas sans étirer l'écart
+       description / ville. */
+    grid-template-rows: minmax(0, 1fr) auto minmax(9.14cqh, max-content) !important;
+    column-gap: 9.21cqh !important;
     row-gap: 0 !important;
     align-items: end !important;
     align-content: stretch !important;
     width: 100% !important;
     height: 100% !important;
     margin: 0 !important;
-    padding: 0 5.5cqw 8.7cqh !important;
+    padding: 0 12.28cqh 9.21cqh !important;
     box-sizing: border-box !important;
     text-align: left !important;
 }
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-icon {
     position: absolute !important;
-    top: 9.7cqh !important;
-    left: 5.45cqw !important;
-    width: 21.8cqh !important;
-    height: 21.8cqh !important;
+    top: 10.24cqh !important;
+    left: 12.28cqh !important;
+    width: 23.03cqh !important;
+    height: 23.03cqh !important;
     margin: 0 !important;
     padding: 0 !important;
     background: transparent !important;
@@ -2140,7 +2134,10 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     margin: 0 !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 47.6cqh !important;
+    /* 98 px sur la maquette (carte de 440 px) : proportionnel à la largeur
+       de la carte sur le gabarit mural (colonne de droite plus large),
+       borné par la hauteur pour ne jamais déborder. */
+    font-size: min(22.6cqw, 57.5cqh) !important;
     font-weight: 800 !important;
     line-height: 0.76 !important;
     letter-spacing: -0.055em !important;
@@ -2152,10 +2149,10 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
     grid-column: 2 !important;
     grid-row: 2 !important;
     align-self: end !important;
-    margin: 0 0 1.5cqh 0 !important;
+    margin: 0 0 1.54cqh 0 !important;
     color: var(--mur-ink) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 12.1cqh !important;
+    font-size: 12.79cqh !important;
     font-weight: 800 !important;
     line-height: 1 !important;
     white-space: normal !important;
@@ -2164,16 +2161,17 @@ body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-ville {
     grid-column: 2 !important;
     grid-row: 3 !important;
-    align-self: start !important;
-    margin: 0 !important;
+    align-self: end !important;
+    margin: 0 0 1.54cqh 0 !important;
     color: var(--mur-ink-soft) !important;
     font-family: "Shantell Sans", "Patrick Hand", "Luckiest Guy" !important;
-    font-size: 6.55cqh !important;
+    font-size: 6.91cqh !important;
     font-weight: 800 !important;
     letter-spacing: 0.11em !important;
     text-transform: uppercase !important;
     line-height: 1.1 !important;
     white-space: normal !important;
+    overflow-wrap: break-word !important;
 }
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-details,
 body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"] .meteo-loading,
