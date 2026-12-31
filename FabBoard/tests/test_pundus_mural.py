@@ -196,6 +196,58 @@ class PundusMuralRetouchesTest(unittest.TestCase):
         self.assertIn("Object.prototype.hasOwnProperty.call(cfg, 'theme')", self.dashboard_js)
         self.assertIn('delete cell.dataset.widgetThemeChoisi;', self.dashboard_js)
 
+    def test_accent_categorie_sur_le_fond_des_panneaux_muraux(self):
+        css = self.missions_css
+        # Le gabarit mural (jetons --mur-*) suit la palette --p-* dès qu'un
+        # accent est posé sur la cellule ; sans accent, rien ne change.
+        base = ('body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus '
+                '.dashboard-grid .dashboard-widget[data-tone]')
+        self.assertIn(base + ' {', css)
+        bloc = css.split(base + ' {', 1)[1].split('}', 1)[0]
+        for jeton in (
+            '--mur-paper: var(--p-panel)',
+            '--mur-ink: var(--p-ink)',
+            '--mur-tile: var(--p-tile)',
+            '--mur-line: var(--p-line)',
+            '--mur-on-ink: var(--p-tile)',
+            'background-color: var(--p-panel) !important',
+            'border-color: var(--p-border) !important',
+        ):
+            self.assertIn(jeton, bloc, jeton)
+        # Valeurs d'origine conservées sans accent.
+        for defaut in (
+            '--mur-paper: #f3ebd4;',
+            '--mur-ink: #1c1b16;',
+            '--mur-on-ink: #fbf5e6;',
+            '--mur-red: #c6433f;',
+        ):
+            self.assertIn(defaut, css)
+        # Missions applique l'accent au fond même dans le gabarit mural.
+        self.assertIn(
+            'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+            '[data-widget-code="fabtrack_missions"][data-tone] {',
+            css,
+        )
+        # Dépendances externes et nuage Météo suivent la palette sous accent.
+        for jeton in (
+            '[data-widget-code="fabtrack_dependances"][data-tone] '
+            '.widget-fabtrack-dependances .dep-groupe.dep-pundus {',
+            '[data-widget-code="fabtrack_dependances"][data-tone] '
+            '.widget-fabtrack-dependances .dep-mission-pundus {',
+            '[data-widget-code="fabtrack_dependances"][data-tone] '
+            '.widget-fabtrack-dependances .dep-count {',
+            '[data-widget-code="meteo"][data-tone] .meteo-container::after {',
+        ):
+            self.assertIn(jeton, css, jeton)
+        # Les sélecteurs d'accent restent limités au skin Pundus.
+        bloc_accent = css[css.rindex(base + ' {'):]
+        for selecteur in re.findall(r'([^{}]+)\{', bloc_accent):
+            for partie in selecteur.split(','):
+                sel = partie.strip()
+                if not sel:
+                    continue
+                self.assertIn('body.dashboard-tv.pundus', sel, sel[:120])
+
 
 class PundusMuralGabaritTest(unittest.TestCase):
     @classmethod

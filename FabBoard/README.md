@@ -708,6 +708,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.47.2 — 2026-12-31
+
+#### Accent de catégorie sur le fond des widgets Pundus
+
+- Accent de catégorie sur le fond de tous les widgets Pundus : le panneau, le cadre, les encadrés internes, les pastilles et le tableau prennent la palette choisie (dix teintes, contraste encre/fond >= 4,5 en thème clair et sombre), y compris dans le gabarit mural (Missions, Horloge, Météo, Dépendances externes) ; sans accent, chaque widget garde sa couleur Pundus d'origine et « Aucun » conserve la teinte neutre.
+- Dépendances externes, barres des stats et des imprimantes, jour en cours PretGo et Missions murale : les couleurs figées passent par des jetons qui suivent l'accent, avec les mêmes valeurs par défaut sans accent.
+- Style Classique inchangé (captures avant/après identiques octet pour octet) ; captures Playwright 1920×1080 et note de vérification dans docs/captures/2026-12-31-fabboard-pundus-accent-fond-widgets.
+
+---
+
 ### v3.47.1 — 2026-12-31
 
 #### Rendu final de l'horloge et de la météo murales Pundus
