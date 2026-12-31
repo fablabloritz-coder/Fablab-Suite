@@ -708,6 +708,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.47.0 — 2026-12-31
+
+#### Retouches du tableau de bord mural Pundus
+
+- Widget Missions du tableau de bord mural : suppression de l'onglet qui dépassait de la carte ; icône et titre intégrés dans le flux de la carte, titre sur une ou plusieurs lignes sans chevauchement ni débordement.
+- Intitulé du widget Missions personnalisable dans l'éditeur de slides (défaut « Missions », vide = « Missions »), conservé dans la configuration du widget sans migration. Le titre est échappé au rendu.
+- Horloge et Météo fidèles à la maquette validée : icône dans un carré sombre arrondi, « HEURE ACTUELLE », date, très grande heure, pied « LORITZ'LAB » / « NANCY » et filigrane ; carte bleue, icône en trait, « MÉTÉO », très grand « 7°C », « Couvert / NANCY, FRANCE » et nuage en fond.
+- Charte commune aux quatre widgets du tableau de bord mural (cartes papier grainées, bord franc, liseré intérieur, coins dessinés, ombre, espacements et polices de la maquette), accent personnalisable conservé et choix « Affichage : Clair / Sombre » par widget ; un widget choisi « Sombre » reste sombre même en mode de page clair.
+- Classique et autres slides Pundus inchangés : la charte murale est limitée à la slide Mural Pundus du skin Pundus ; captures avant/après 1920×1080 et note de vérification dans docs/captures/2026-12-31-fabboard-mural-pundus-retouches.
+
+---
+
 ### v3.46.0 — 2026-12-30
 
 #### Tableau de bord mural Pundus
