@@ -195,7 +195,99 @@ def _nettoyer_compagnons_crees(base, avant):
             pass
 
 
-def _lire_base_sqlite(db_path, operation):
+def _copier_fichiers_lecture_hote(db_path, copie):
+    """Copie directe par l'operateur de la base et de ses compagnons."""
+    shutil.copyfile(db_path, copie)
+    for suffixe in ("-wal", "-journal"):
+        compagnon = db_path + suffixe
+        if os.path.isfile(compagnon):
+            shutil.copyfile(compagnon, copie + suffixe)
+
+
+def _executeur_lecture(config, app):
+    """Executeur conteneur pour relire une base illisible par l'operateur."""
+    if config is not None:
+        if "executeur_lecture" in config:
+            return config["executeur_lecture"]
+        if "executeur_copie" in config:
+            return config["executeur_copie"]
+        cache = config.get("_executeurs_lecture")
+        if isinstance(cache, dict) and app in cache:
+            return cache[app]
+        executeur = _executeur_docker(config, app=app)
+        if isinstance(cache, dict):
+            cache[app] = executeur
+        return executeur
+    return _executeur_docker({}, app=app)
+
+
+def _dossier_temporaire_lecture(config):
+    """Dossier temporaire de lecture, sous un chemin visible du demon Docker.
+
+    Sur un demon Docker snap, `/tmp` n'est pas forcement partage avec
+    l'hote. Le dossier de travail de la bascule (`racine_etat`) est deja
+    monte par les copies par conteneur : on cree la copie de lecture a cote.
+    """
+    parent = ""
+    if config:
+        parent = str(
+            config.get("racine_etat") or config.get("scripts_dir") or ""
+        ).strip()
+    if parent:
+        try:
+            os.makedirs(parent, exist_ok=True)
+        except OSError:
+            parent = ""
+    return tempfile.mkdtemp(
+        prefix="fabsuite-bascule-lecture-", dir=parent or None
+    )
+
+
+def _copier_base_par_conteneur(db_path, dossier_tmp, config, app):
+    """Copie base et compagnons via un conteneur root, dans un dossier temporaire.
+
+    Le dossier de donnees est monte en lecture seule : aucun `-wal`, `-shm`
+    ou `-journal` n'y est cree et aucun proprietaire n'est modifie sur
+    l'hote. Le script du conteneur rend les fichiers copies a l'operateur
+    (proprietaire du dossier temporaire).
+    """
+    db_path = os.path.abspath(os.fspath(db_path))
+    nom = os.path.basename(db_path)
+    executeur = _executeur_lecture(config, app)
+    if executeur is None:
+        raise RuntimeError(
+            "base illisible par l'operateur et copie par conteneur "
+            "indisponible (Docker ou image de la suite absente)"
+        )
+    plan = {
+        "actions": [
+            {
+                "op": "copier_lecture",
+                "src": f"/bascule/src/{nom}",
+                "dst": f"/bascule/lecture/{nom}",
+            }
+        ],
+        "montages": [
+            {
+                "hote": os.path.dirname(db_path),
+                "conteneur": "/bascule/src",
+                "mode": "ro",
+            },
+            {
+                "hote": dossier_tmp,
+                "conteneur": "/bascule/lecture",
+                "mode": "rw",
+            },
+        ],
+    }
+    executeur(plan)
+    if not os.path.isfile(os.path.join(dossier_tmp, nom)):
+        raise RuntimeError(
+            f"copie par conteneur terminee sans base lisible ({nom})"
+        )
+
+
+def _lire_base_sqlite(db_path, operation, config=None, app=None):
     """Lit une base via une copie temporaire, sans ecrire dans ses donnees.
 
     Ouvrir directement une base WAL avec `mode=ro` demande a SQLite de creer
@@ -206,17 +298,27 @@ def _lire_base_sqlite(db_path, operation):
     dossier temporaire possede par l'operateur, puis on lit la copie. Le
     dossier de donnees n'est jamais ouvert en ecriture et aucun `-wal`,
     `-shm` ou `-journal` n'y est cree.
+
+    Si la copie directe echoue (base 0600 d'un conteneur, autre uid), la
+    base et ses compagnons sont copies par un conteneur Docker en root,
+    dans le meme dossier temporaire, avant la lecture.
     """
     db_path = os.fspath(db_path)
-    dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-lecture-")
+    dossier_tmp = _dossier_temporaire_lecture(config)
     copie = os.path.join(dossier_tmp, os.path.basename(db_path))
     conn = None
     try:
-        shutil.copyfile(db_path, copie)
-        for suffixe in ("-wal", "-journal"):
-            compagnon = db_path + suffixe
-            if os.path.isfile(compagnon):
-                shutil.copyfile(compagnon, copie + suffixe)
+        try:
+            _copier_fichiers_lecture_hote(db_path, copie)
+        except PermissionError:
+            for suffixe in ("", "-wal", "-journal"):
+                restant = copie + suffixe
+                if os.path.isfile(restant):
+                    try:
+                        os.remove(restant)
+                    except OSError:
+                        pass
+            _copier_base_par_conteneur(db_path, dossier_tmp, config, app)
         # La copie est jetable et dans un dossier inscriptible : SQLite peut
         # y creer son `-shm` et rejouer le WAL pour lire l'etat a jour.
         conn = sqlite3.connect(copie)
@@ -227,7 +329,7 @@ def _lire_base_sqlite(db_path, operation):
         shutil.rmtree(dossier_tmp, ignore_errors=True)
 
 
-def structure_base(db_path):
+def structure_base(db_path, config=None, app=None):
     """Tables et colonnes d'une base : {table: {colonne: infos}}."""
     if not db_path or not os.path.isfile(db_path):
         return {}
@@ -254,7 +356,7 @@ def structure_base(db_path):
             structure[table] = colonnes
         return structure
 
-    return _lire_base_sqlite(db_path, _lire)
+    return _lire_base_sqlite(db_path, _lire, config=config, app=app)
 
 
 def compatibilite_structure(structure_cible, structure_source):
@@ -324,7 +426,7 @@ def schema_attendu(dossier_code, app):
     return int(trouve.group(1)) if trouve else None
 
 
-def lire_schema(db_path, app):
+def lire_schema(db_path, app, config=None):
     if not db_path or not os.path.isfile(db_path):
         return None
 
@@ -339,10 +441,10 @@ def lire_schema(db_path, app):
                 return 0
         return int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
 
-    return _lire_base_sqlite(db_path, _lire)
+    return _lire_base_sqlite(db_path, _lire, config=config, app=app)
 
 
-def integrite(db_path):
+def integrite(db_path, config=None, app=None):
     if not db_path or not os.path.isfile(db_path):
         return True, ""
 
@@ -353,7 +455,7 @@ def integrite(db_path):
         ]
 
     try:
-        lignes = _lire_base_sqlite(db_path, _lire)
+        lignes = _lire_base_sqlite(db_path, _lire, config=config, app=app)
     except sqlite3.Error as exc:
         return False, str(exc)
     if lignes and lignes[0].lower() == "ok":
@@ -361,7 +463,7 @@ def integrite(db_path):
     return False, "; ".join(lignes[:3])
 
 
-def compteurs_tables(db_path):
+def compteurs_tables(db_path, config=None, app=None):
     """Nombre de lignes par table métier (les tables techniques sont ignorées)."""
     if not db_path or not os.path.isfile(db_path):
         return {}
@@ -384,15 +486,21 @@ def compteurs_tables(db_path):
             compteurs[table] = int(n)
         return compteurs
 
-    return _lire_base_sqlite(db_path, _lire)
+    return _lire_base_sqlite(db_path, _lire, config=config, app=app)
 
 
 def _bases(dossier_donnees, app):
     """Toutes les bases SQLite d'une application (nom connu + fichiers .db)."""
     if not os.path.isdir(dossier_donnees):
         return []
+    try:
+        noms = sorted(os.listdir(dossier_donnees))
+    except OSError as exc:
+        raise RuntimeError(
+            f"dossier de donnees illisible : {dossier_donnees} ({exc})"
+        ) from None
     trouvees = []
-    for nom in sorted(os.listdir(dossier_donnees)):
+    for nom in noms:
         bas = os.path.join(dossier_donnees, nom)
         if not os.path.isfile(bas):
             continue
@@ -403,6 +511,8 @@ def _bases(dossier_donnees, app):
 
 def preflight(config):
     """Contrôles en lecture seule avant toute action. Ne modifie rien."""
+    config = dict(config)
+    config.setdefault("_executeurs_lecture", {})
     source = config["source"]
     cible = config["cible"]
     env_source = config["env_source"]
@@ -433,19 +543,25 @@ def preflight(config):
             continue  # icônes et uploads : pas de base à contrôler ici
         app = app_dossier.lower()
         dossier = posixpath.join(dossier_source, app_dossier)
-        bases = _bases(source_donnees[cle], app)
+        try:
+            bases = _bases(source_donnees[cle], app)
+        except RuntimeError as exc:
+            erreurs.append(f"{NOMS[app]} : {exc}.")
+            continue
         attendu = schema_attendu(dossier_cible, app)
         versions = []
         integrite_ok = True
         detail_integrite = ""
+        erreurs_lecture = []
         for base in bases:
             try:
-                version = lire_schema(base, app)
+                version = lire_schema(base, app, config=config)
                 versions.append(version)
-                ok, detail = integrite(base)
+                ok, detail = integrite(base, config=config, app=app)
             except Exception as exc:
                 versions.append(None)
                 ok, detail = False, str(exc)
+                erreurs_lecture.append(str(exc))
             if not ok:
                 integrite_ok = False
                 detail_integrite = detail
@@ -459,6 +575,12 @@ def preflight(config):
             "integrite_detail": detail_integrite,
         }
         apps[app] = app_info
+        if erreurs_lecture:
+            erreurs.append(
+                f"{NOMS[app]} : lecture de la base source impossible "
+                f"({erreurs_lecture[0]})."
+            )
+            continue
         if not integrite_ok:
             erreurs.append(f"{NOMS[app]} : base source abîmée ({detail_integrite or 'intégrité en échec'}).")
             continue
@@ -702,6 +824,8 @@ def chown_vers(chemin):
         if len(parties) < 4 or not parties[3]:
             return
         racine = "/".join(parties[:4])
+    elif chemin == "/bascule/lecture" or chemin.startswith("/bascule/lecture/"):
+        racine = "/bascule/lecture"
     else:
         return
     try:
@@ -744,6 +868,15 @@ def copier_arbre(source, cible, fusionner=False):
             copier_fichier(
                 os.path.join(racine, nom), os.path.join(dossier_cible, nom)
             )
+
+
+def copier_fichier_lecture(source, cible):
+    """Copie une base et ses compagnons WAL/journal pour une lecture hote."""
+    copier_fichier(source, cible)
+    for suffixe in ("-wal", "-journal"):
+        compagnon = source + suffixe
+        if os.path.isfile(compagnon):
+            copier_fichier(compagnon, cible + suffixe)
 
 
 def copier_sqlite(source, cible):
@@ -805,6 +938,8 @@ for action in actions:
         copier_arbre(action["src"], action["dst"])
     elif operation == "copier_donnees":
         copier_donnees(action["src"], action["dst"])
+    elif operation == "copier_lecture":
+        copier_fichier_lecture(action["src"], action["dst"])
     elif operation == "supprimer":
         supprimer(action["path"])
     else:
@@ -812,11 +947,12 @@ for action in actions:
 '''
 
 
-def _executeur_docker(config):
+def _executeur_docker(config, app=None):
     """Retourne la fonction qui execute un plan de copie dans un conteneur.
 
     None si Docker ne repond pas ou si aucune image de la suite n'est
-    disponible : la copie hote sans metadonnees sert alors de repli.
+    disponible : la copie hote sans metadonnees sert alors de repli. Quand
+    `app` est fourni, l'image de cette application est preferee.
     """
     hote = _hote_docker(config)
     sortie = _executer_docker(
@@ -830,9 +966,10 @@ def _executeur_docker(config):
         if ligne.strip() and "<none>" not in ligne
     ]
     image = ""
-    for app in APPS:
+    apps_cherchees = (app,) if app else APPS
+    for nom_app in apps_cherchees:
         for candidat in images:
-            if app in candidat:
+            if nom_app in candidat:
                 image = candidat
                 break
         if image:
@@ -1200,8 +1337,10 @@ def _commande_backup(source, scripts_dir, source_script_beta=False):
 def basculer(config, runner=None, verifieur=None):
     """Exécute la bascule complète. Retourne un dict JSON-able."""
     runner = runner or _runner_par_defaut
+    config = dict(config)
+    config.setdefault("_executeurs_lecture", {})
     if verifieur is not None:
-        config = dict(config, verifieur=verifieur)
+        config["verifieur"] = verifieur
     horodatage = datetime.now().strftime("%Y%m%d-%H%M%S")
     source = config["source"]
     cible = config["cible"]
@@ -1333,7 +1472,9 @@ def basculer(config, runner=None, verifieur=None):
             if not _base:
                 fichiers_avant[cle] = _liste_fichiers(donnees_source[cle])
             for base in _bases(donnees_source[cle], app):
-                compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(base)
+                compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(
+                    base, config=config, app=app
+                )
     except Exception as exc:
         log(f"lecture des compteurs source impossible: {exc}")
         relancer_source()
@@ -1434,7 +1575,7 @@ def basculer(config, runner=None, verifieur=None):
             app = app_dossier.lower()
             for base in _bases(donnees_cible[cle], app):
                 try:
-                    ok, detail = integrite(base)
+                    ok, detail = integrite(base, config=config, app=app)
                     if not ok:
                         erreurs.append(f"{NOMS[app]} : intégrité en échec après copie ({detail})")
                     # Contrôle structurel systématique dès qu'une base cible d'avant
@@ -1446,7 +1587,8 @@ def basculer(config, runner=None, verifieur=None):
                     ancienne = os.path.join(rollback_dir, cle, os.path.basename(base))
                     if os.path.isfile(ancienne):
                         raisons = compatibilite_structure(
-                            structure_base(ancienne), structure_base(base)
+                            structure_base(ancienne, config=config, app=app),
+                            structure_base(base, config=config, app=app),
                         )
                         for raison in raisons:
                             erreurs.append(
@@ -1455,7 +1597,7 @@ def basculer(config, runner=None, verifieur=None):
                             )
                     avant = compteurs_avant.get((app, os.path.basename(base)))
                     if avant is not None:
-                        apres = compteurs_tables(base)
+                        apres = compteurs_tables(base, config=config, app=app)
                         for table, nombre in avant.items():
                             if table not in apres:
                                 erreurs.append(
