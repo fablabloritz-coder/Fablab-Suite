@@ -127,6 +127,45 @@ class PundusMuralRetouchesTest(unittest.TestCase):
         self.assertIn("closest('#dashboard-container.slide-mural-pundus')", self.meteo)
         self.assertIn("'France'", self.meteo)
 
+    def test_horloge_heure_occupe_la_largeur_sans_filigrane(self):
+        css = self.missions_css
+        # Le grand soleil en filigrane derrière l'heure a disparu.
+        self.assertNotIn('data-widget-code="horloge"] > .widget::before', css)
+        # L'heure est dimensionnée sur la largeur utile de la carte (forme la
+        # plus longue HH:MM:SS comprise) et bornée par la hauteur.
+        self.assertIn(
+            'font-size: min(calc((100cqw - 22.26cqh) * 0.2135), 46cqh) !important;',
+            css,
+        )
+        self.assertIn('.widget-horloge[data-time-format="12h"] .horloge-heure', css)
+        self.assertIn('* 0.185', css)
+        # Tailles et espacements de la maquette (46, 20, 18,5, 12 px).
+        for taille in ('21.34cqh', '9.28cqh', '8.58cqh', '5.57cqh'):
+            self.assertIn(taille, css)
+
+    def test_meteo_temp_et_nuage_de_la_maquette(self):
+        css = self.missions_css
+        # Température proportionnée à la largeur de la carte (98 px pour
+        # 440 px sur la maquette) et bornée par la hauteur.
+        self.assertIn('font-size: min(22.6cqw, 57.5cqh) !important;', css)
+        # Peau de la maquette conservée aussi en mode de page clair, sinon le
+        # nuage (#2a9bc9, 0,8) devient presque invisible.
+        self.assertIn('background-color: #2a9bc9 !important;', css)
+        self.assertIn('opacity: 0.8 !important;', css)
+        bloc = css.split(
+            'data-widget-code="meteo"]:not([data-widget-theme-choisi="sombre"]) {', 1
+        )[1].split('}', 1)[0]
+        self.assertIn('--mur-paper: #43b6e7;', bloc)
+        self.assertIn('--mur-ink: #062430;', bloc)
+        self.assertNotIn('#35a9d8', css)
+        for taille in ('46.62cqw', '79.84cqh', '23.03cqh', '10.75cqh', '12.79cqh', '6.91cqh'):
+            self.assertIn(taille, css)
+        # La température et le bloc description/ville restent calés en bas.
+        self.assertIn(
+            'grid-template-rows: minmax(0, 1fr) auto minmax(9.14cqh, max-content) !important;',
+            css,
+        )
+
     def test_charte_commune_et_themes_des_quatre_widgets(self):
         css = self.missions_css
         base = 'body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus'

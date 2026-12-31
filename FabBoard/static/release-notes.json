@@ -1,6 +1,17 @@
 {
   "history": [
     {
+      "version": "3.47.1",
+      "date": "2026-12-31",
+      "title": "Rendu final de l'horloge et de la météo murales Pundus",
+      "notes": [
+        "Horloge du tableau de bord mural Pundus : heure agrandie pour occuper la largeur utile de la carte (forme la plus longue HH:MM:SS comprise, forme 12 h adaptée), grand soleil en filigrane supprimé, tailles et espacements de la maquette (icône 46 px, libellé 20 px, date 18,5 px, pied 12 px).",
+        "Météo du tableau de bord mural Pundus : température agrandie et proportionnée à la largeur de la carte (98 px pour 440 px sur la maquette), blocs « Couvert » (25 px) et « NANCY, FRANCE » (13,5 px) collés à droite et alignés en bas, icône 45 px et titre « MÉTÉO » 21 px ; fond bleu de la maquette (#43b6e7) conservé en mode de page clair pour que le nuage (#2a9bc9, opacité 0,8, 232×156 px, -26 px à droite, -28 px en bas) reste visible, thème sombre conservé.",
+        "Cas chargés et thèmes : heure HH:MM:SS, température négative « -12°C », description longue et date la plus longue sans débordement ni chevauchement ; captures Playwright 1920×1080 dans docs/captures/2026-12-31-fabboard-mural-pundus-horloge-meteo ; skin Classique et autres slides Pundus inchangés."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.47.1"
+    },
+    {
       "version": "3.47.0",
       "date": "2026-12-31",
       "title": "Retouches du tableau de bord mural Pundus",
