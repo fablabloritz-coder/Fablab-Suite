@@ -32,16 +32,21 @@ function dispatcher(type) {
 
 const minuteurs = new Map();
 let prochainId = 0;
-global.setInterval = function (fn) {
+const delais = [];
+global.setTimeout = function (fn, ms) {
     const id = ++prochainId;
-    minuteurs.set(id, fn);
+    delais.push(Number(ms) || 0);
+    minuteurs.set(id, { fn: fn, unique: true });
     return id;
 };
-global.clearInterval = function (id) {
+global.clearTimeout = function (id) {
     minuteurs.delete(id);
 };
 function tic() {
-    Array.from(minuteurs.values()).forEach(function (fn) { fn(); });
+    Array.from(minuteurs.entries()).forEach(function (entree) {
+        if (entree[1].unique) minuteurs.delete(entree[0]);
+        entree[1].fn();
+    });
 }
 
 require(chemin.startsWith('/') || /^[A-Za-z]:/.test(chemin)
@@ -111,5 +116,54 @@ resultat.onglet_visible = api.estRotationAuto();
 
 attache.detruire();
 resultat.detruit_minuteurs = minuteurs.size;
+
+// Reprise : position initiale conservee, re-appliquee et signalee.
+const c2 = conteneur([0, 300, 600]);
+const changements = [];
+const attache2 = api.attacher(c2, {
+    elements: '.element',
+    intervalleMs: 1000,
+    indexInitial: 2,
+    onChangement: function (rang) { changements.push(rang); },
+});
+const pages2 = attache2.pages();
+resultat.reprise_derniere = pages2[pages2.length - 1];
+resultat.reprise_scroll = c2.scrollTop;
+attache2.rafraichir();
+resultat.reprise_apres_rafraichir = c2.scrollTop;
+tic();
+resultat.reprise_retour = c2.scrollTop;
+resultat.reprise_changements = changements;
+attache2.detruire();
+
+// Position enregistree hors limites : bornee a la derniere page.
+const c3 = conteneur([0, 300, 600]);
+const attache3 = api.attacher(c3, { elements: '.element', intervalleMs: 1000, indexInitial: 99 });
+const pages3 = attache3.pages();
+resultat.bornee_derniere = pages3[pages3.length - 1];
+resultat.bornee_scroll = c3.scrollTop;
+attache3.rafraichir();
+resultat.bornee_apres_rafraichir = c3.scrollTop;
+attache3.detruire();
+
+// Delai initial fourni par l'appelant (temps restant mémorisé) : un widget
+// reconstruit avant la fin du délai termine quand même son tour.
+const c4 = conteneur([0, 300, 600]);
+delais.length = 0;
+const reprises4 = [];
+const attache4 = api.attacher(c4, {
+    elements: '.element',
+    intervalleMs: 9000,
+    indexInitial: 1,
+    delaiInitialMs: 250,
+    onChangement: function (rang, prochaine) { reprises4.push({ rang: rang, prochaine: prochaine }); },
+});
+resultat.delai_reprise = delais.slice();
+resultat.reprise_rang = reprises4.length ? reprises4[reprises4.length - 1].rang : -1;
+resultat.reprise_echeance = reprises4.length && reprises4[reprises4.length - 1].prochaine > Date.now() - 1000;
+tic();
+resultat.reprise_apres_delai = c4.scrollTop;
+resultat.delai_suivant = delais.slice();
+attache4.detruire();
 
 process.stdout.write(JSON.stringify(resultat));

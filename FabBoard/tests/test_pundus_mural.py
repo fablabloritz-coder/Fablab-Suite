@@ -445,6 +445,20 @@ class PundusMuralJsTest(unittest.TestCase):
         # Plus tard : datée d'abord, puis urgentes, puis sans échéance en fin.
         self.assertEqual(groupes[2]['ids'], [5, 6, 7])
 
+    def test_rotation_detail_ne_recule_jamais_avant_la_fin_du_tour(self):
+        # Garde-fou : la rotation reprend la mission courante (refresh ou
+        # remontée), avance d'un rang, et se replace proprement si une mission
+        # disparaît ou si l'ordre change, sans repartir sur la première.
+        rotation = self._pundus()['rotation']
+        self.assertEqual(rotation['reprise'], 2)
+        self.assertEqual(rotation['suivant'], 3)
+        self.assertEqual(rotation['disparue'], 2)
+        self.assertEqual(rotation['disparue_premiere'], 0)
+        self.assertEqual(rotation['reordonnee'], 1)
+        self.assertEqual(rotation['fin_tour'], 0)
+        self.assertEqual(rotation['disparue_derniere'], 2)
+        self.assertEqual(rotation['vide'], -1)
+
     def test_missions_chaudes_urgentes_ou_en_retard(self):
         pundus = self._pundus()
         self.assertEqual(pundus['chaudes'], [2, 1, 6])
