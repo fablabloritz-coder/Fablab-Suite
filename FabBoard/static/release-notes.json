@@ -1,6 +1,18 @@
 {
   "history": [
     {
+      "version": "3.48.1",
+      "date": "2026-12-31",
+      "title": "Missions : rotation du détail conservée au rafraîchissement",
+      "notes": [
+        "Widget Missions (gabarit mural Pundus à deux panneaux) : la mission mise en avant, son rang et l'échéance du passage suivant sont conservés par widget ; un rafraîchissement des données, de la slide ou de la page reprend la rotation là où elle s'était arrêtée au lieu de revenir à la première mission, et le tour va au bout même si le rafraîchissement est plus court qu'un cycle complet.",
+        "Si une mission disparaît ou si l'ordre change, la rotation reprend proprement au rang courant (sans saut, sans blocage et sans recul avant la fin du tour) ; les missions chaudes en tête et les trois groupes Aujourd'hui / Cette semaine / Plus tard gardent le même tri et le même design.",
+        "Style Classique et missions chaudes : la page de défilement et la bannière active sont mémorisées de la même façon, et une page enregistrée hors limites est bornée à la dernière page au lieu de revenir à la première.",
+        "Garde-fous ajoutés (tests Node de la rotation et du défilement automatique) ; aucun changement de rendu, donc aucune capture avant/après nécessaire."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.48.1"
+    },
+    {
       "version": "3.48.0",
       "date": "2026-12-31",
       "title": "Reprise des widgets Pundus hors maquette murale",
@@ -312,19 +324,6 @@
         "Tests de régression et captures Playwright avant/après dans tools/bug_hunter/captures/2026-12-17-missions-filtre-service/."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.28.1"
-    },
-    {
-      "version": "3.28.0",
-      "date": "2026-12-17",
-      "title": "Widgets FabBoard : Horloge, Timer, Missions et défilement TV",
-      "notes": [
-        "Horloge : date sobre « jeudi 17 décembre » en minuscules sans année, option date masquée sans trou, heure serveur unique getServerNow() dès le premier affichage, 12 h avec AM/PM discret.",
-        "Timer : affichage compact automatique débrayable (jours + heures au-delà de 24 h, heures + minutes entre 1 h et 24 h, minutes + secondes sous 1 h), chiffres agrandis, échéance « Terminé depuis … » ou message personnalisé au lieu des zéros.",
-        "Missions : bannière chaude unique colorée par service avec « En retard X j » et auteur, rotation des missions chaudes (nombre 1 à 3 conservé), filtre par service en pastilles défilantes, filtre externe et thème clair/sombre conservés.",
-        "Listes TV : défilement doux par pages toutes les 9 s avec pause sur slide fixe pour Activités, Consommations, Stats, Imprimantes, Missions, Dépendances et Menus PrêtGo ; page conservée au rafraîchissement, zones débordantes vérifiées.",
-        "PrêtGo reste masqué par défaut ; tests et captures Playwright avant/après."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.28.0"
     }
   ],
   "_source": "manuel"

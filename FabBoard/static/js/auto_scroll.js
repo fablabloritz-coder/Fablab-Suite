@@ -62,6 +62,11 @@
         var pages = [0];
         var detruit = false;
 
+        function signaler() {
+            if (typeof options.onChangement !== 'function') return;
+            try { options.onChangement(index); } catch (e) { /* rappel optionnel */ }
+        }
+
         function estConnecte() {
             return !detruit && Boolean(container.isConnected);
         }
@@ -142,6 +147,7 @@
                 }
                 index = (index + 1) % pages.length;
                 appliquer(pages[index], true);
+                signaler();
             }, intervalle);
         }
 
@@ -159,8 +165,12 @@
                 majAttributs();
                 return;
             }
-            if (index >= pages.length) index = 0;
+            // Liste raccourcie : on reste sur la dernière page au lieu de
+            // revenir à la première avant la fin du tour.
+            if (index >= pages.length) index = pages.length - 1;
+            if (index < 0) index = 0;
             majAttributs();
+            signaler();
             if (minuteur === null && estRotationAuto()) lancer();
         }
 
@@ -170,6 +180,7 @@
             if (container.isConnected) appliquer(0, false);
             pages = calculerPages();
             majAttributs();
+            signaler();
             if (estRotationAuto()) lancer();
         }
 
@@ -190,6 +201,7 @@
                 appliquer(0, false);
                 return;
             }
+            if (index >= pages.length) index = pages.length - 1;
             lancer();
         }
 
@@ -216,6 +228,14 @@
         };
 
         pages = calculerPages();
+        if (pages.length >= 2) {
+            // Reprise à la page mémorisée par l'appelant (rafraîchissement ou
+            // remontée du widget) : la position est réappliquée aussitôt.
+            index = Math.max(0, Math.min(parseInt(options.indexInitial, 10) || 0, pages.length - 1));
+            if (index > 0) appliquer(pages[index], false);
+        } else {
+            index = 0;
+        }
         majAttributs();
         if (pages.length >= 2 && estRotationAuto()) lancer();
         return api;

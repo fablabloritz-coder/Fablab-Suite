@@ -708,6 +708,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.48.1 — 2026-12-31
+
+#### Missions : rotation du détail conservée au rafraîchissement
+
+- Widget Missions (gabarit mural Pundus à deux panneaux) : la mission mise en avant, son rang et l'échéance du passage suivant sont conservés par widget ; un rafraîchissement des données, de la slide ou de la page reprend la rotation là où elle s'était arrêtée au lieu de revenir à la première mission, et le tour va au bout même si le rafraîchissement est plus court qu'un cycle complet.
+- Si une mission disparaît ou si l'ordre change, la rotation reprend proprement au rang courant (sans saut, sans blocage et sans recul avant la fin du tour) ; les missions chaudes en tête et les trois groupes Aujourd'hui / Cette semaine / Plus tard gardent le même tri et le même design.
+- Style Classique et missions chaudes : la page de défilement et la bannière active sont mémorisées de la même façon, et une page enregistrée hors limites est bornée à la dernière page au lieu de revenir à la première.
+- Garde-fous ajoutés (tests Node de la rotation et du défilement automatique) ; aucun changement de rendu, donc aucune capture avant/après nécessaire.
+
+---
+
 ### v3.48.0 — 2026-12-31
 
 #### Reprise des widgets Pundus hors maquette murale

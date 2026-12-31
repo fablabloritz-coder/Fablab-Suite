@@ -70,6 +70,17 @@ class AutoScrollTest(unittest.TestCase):
     def test_destruction_arrete_le_minuteur(self):
         self.assertEqual(self.res['detruit_minuteurs'], 0)
 
+    def test_reprise_de_page_sans_repartir_de_zero(self):
+        # La page mémorisée est réappliquée au montage et au rafraîchissement ;
+        # le tour se termine avant de revenir à la première page.
+        self.assertEqual(self.res['reprise_scroll'], self.res['reprise_derniere'])
+        self.assertEqual(self.res['reprise_apres_rafraichir'], self.res['reprise_derniere'])
+        self.assertEqual(self.res['reprise_retour'], 0)
+        self.assertIn(0, self.res['reprise_changements'])
+        # Une page enregistrée hors limites est bornée à la dernière page.
+        self.assertEqual(self.res['bornee_scroll'], self.res['bornee_derniere'])
+        self.assertEqual(self.res['bornee_apres_rafraichir'], self.res['bornee_derniere'])
+
     def test_helper_charge_avant_dashboard_et_present_dans_les_templates(self):
         dashboard = DASHBOARD_HTML.read_text(encoding='utf-8')
         self.assertIn('js/auto_scroll.js', dashboard)

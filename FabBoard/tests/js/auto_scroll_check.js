@@ -112,4 +112,33 @@ resultat.onglet_visible = api.estRotationAuto();
 attache.detruire();
 resultat.detruit_minuteurs = minuteurs.size;
 
+// Reprise : position initiale conservee, re-appliquee et signalee.
+const c2 = conteneur([0, 300, 600]);
+const changements = [];
+const attache2 = api.attacher(c2, {
+    elements: '.element',
+    intervalleMs: 1000,
+    indexInitial: 2,
+    onChangement: function (rang) { changements.push(rang); },
+});
+const pages2 = attache2.pages();
+resultat.reprise_derniere = pages2[pages2.length - 1];
+resultat.reprise_scroll = c2.scrollTop;
+attache2.rafraichir();
+resultat.reprise_apres_rafraichir = c2.scrollTop;
+tic();
+resultat.reprise_retour = c2.scrollTop;
+resultat.reprise_changements = changements;
+attache2.detruire();
+
+// Position enregistree hors limites : bornee a la derniere page.
+const c3 = conteneur([0, 300, 600]);
+const attache3 = api.attacher(c3, { elements: '.element', intervalleMs: 1000, indexInitial: 99 });
+const pages3 = attache3.pages();
+resultat.bornee_derniere = pages3[pages3.length - 1];
+resultat.bornee_scroll = c3.scrollTop;
+attache3.rafraichir();
+resultat.bornee_apres_rafraichir = c3.scrollTop;
+attache3.detruire();
+
 process.stdout.write(JSON.stringify(resultat));

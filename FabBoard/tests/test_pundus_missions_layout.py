@@ -102,7 +102,7 @@ class PundusMissionsLayoutTest(unittest.TestCase):
             "if (!detail || !root.classList || !root.classList.contains('missions-deux-panneaux')) {",
             self.template,
         )
-        self.assertIn('clearInterval(minuteurDetail);', self.template)
+        self.assertIn('clearTimeout(minuteurDetail);', self.template)
         self.assertIn("root.classList.contains('missions-repli')", self.template)
         self.assertIn('missions-deux-panneaux .missions-detail', self.css)
         self.assertIn('missions-repli .missions-detail', self.css)
@@ -121,6 +121,41 @@ class PundusMissionsLayoutTest(unittest.TestCase):
         self.assertIn('--m-titre: calc(clamp(', self.css)
         self.assertIn('--m-detail-titre: calc(clamp(', self.css)
         self.assertIn('font-size: calc(clamp(15px, 3.6cqh, 25px) * var(--ws, 1))', self.css)
+
+    def test_rotation_detail_conserve_sa_position_et_son_rythme(self):
+        # Le detail garde la mission courante, son rang et l'echeance du
+        # prochain passage dans une memoire par widget (page, donnees, slide) :
+        # un rafraichissement ne repart pas sur la premiere mission.
+        for marqueur in (
+            'chargerMemoireRotation',
+            'enregistrerMemoireRotation',
+            'CLE_MEMOIRE_ROTATION',
+            'memo.detail',
+            'prochaineValide',
+            'rangCourantRotation(ids, detailMissionId, detailRang)',
+            'rangSuivantRotation(ids, detailMissionId, detailRang)',
+            'detailProchain = Date.now() + DUREE_DETAIL_MS',
+        ):
+            self.assertIn(marqueur, self.template)
+        # Ancien retour force sur la premiere mission supprime.
+        self.assertNotIn('if (index < 0) index = 0;', self.template)
+        self.assertNotIn('if (rang < 0) rang = -1;', self.template)
+        # Un refresh ne recree pas le minuteur en cours.
+        self.assertIn('if (minuteurDetail === null) programmerDetail();', self.template)
+        configurer = self.template.split('function configurerDetail() {')[1]
+        configurer = configurer.split('function ajusterListe()')[0]
+        self.assertNotIn('clearTimeout(minuteurDetail);', configurer)
+        self.assertNotIn('setInterval(', configurer)
+        # Les bandeaux chauds et le defilement Classique reprennent aussi leur
+        # position au lieu de revenir a la premiere mission.
+        self.assertIn('memo.bannieres[cle]', self.template)
+        self.assertIn('memo.banniereProchaine', self.template)
+        self.assertIn('indexInitial: parseInt(etatListe.rang, 10) || 0', self.template)
+        self.assertIn('onChangement: function (rang)', self.template)
+        auto_scroll = lire('static/js/auto_scroll.js')
+        self.assertIn('options.indexInitial', auto_scroll)
+        self.assertIn('if (index >= pages.length) index = pages.length - 1;', auto_scroll)
+        self.assertIn('signaler();', auto_scroll)
 
     def test_notes_coupent_aux_espaces_uniquement(self):
         for bloc in re.findall(r'overflow-wrap:\s*([^;]+);', self.css):
