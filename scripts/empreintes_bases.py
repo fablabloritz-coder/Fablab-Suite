@@ -10,6 +10,13 @@ une colonne est signalee comme ajout, jamais comme perte.
 
 Bibliotheque standard uniquement (python3 sur le serveur ou le poste).
 
+Les bases et les fichiers sont toujours lus sur une copie temporaire, jamais
+directement dans le dossier de donnees : aucune ouverture SQLite n'y cree de
+`-wal`/`-shm`, aucun proprietaire n'y est modifie. Si un fichier appartient
+au conteneur (uid 100, mode 600) et n'est pas lisible par l'operateur, la
+copie passe par un conteneur Docker jetable en root, avec le dossier de
+donnees monte en lecture seule.
+
 Exemples :
     python3 scripts/empreintes_bases.py relever \\
         --install-dir ~/fablab-suite \\
@@ -29,12 +36,16 @@ Codes de sortie :
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import posixpath
+import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,6 +67,236 @@ TABLES_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
 BASE_EXTENSIONS = (".db", ".sqlite", ".sqlite3")
 GENRE = "empreintes-bases-fabsuite"
 
+APPS_IMAGES = ("fabhome", "fabtrack", "pretgo", "fabboard", "fabinventory")
+SOCKETS_DOCKER = (
+    "unix:///run/snap.docker/docker.sock",
+    "unix:///var/snap/docker/current/run/docker.sock",
+    "unix:///var/run/docker.sock",
+    "unix:///run/docker.sock",
+)
+
+
+class ErreurLecture(Exception):
+    """Lecture d'un fichier de donnees impossible, avec une cause lisible."""
+
+
+# Copie brute de l'arborescence par un conteneur root. Le dossier de donnees
+# est monte en lecture seule : aucun sidecar n'y est cree et aucun proprietaire
+# n'y est modifie. Les copies sont rendues au proprietaire du dossier cible
+# (celui de l'operateur) pour rester lisibles par le script.
+_SCRIPT_COPIE_CONTENEUR = r'''
+import os
+import shutil
+import sys
+
+source, cible = sys.argv[1], sys.argv[2]
+try:
+    reference = os.stat(cible)
+    uid, gid = reference.st_uid, reference.st_gid
+except OSError:
+    uid, gid = None, None
+
+
+def donner(chemin, mode):
+    try:
+        os.chmod(chemin, mode)
+    except OSError:
+        pass
+    if uid is not None:
+        try:
+            os.chown(chemin, uid, gid)
+        except OSError:
+            pass
+
+
+for racine, dossiers, fichiers in os.walk(source):
+    relatif = os.path.relpath(racine, source)
+    dossier_cible = cible if relatif == "." else os.path.join(cible, relatif)
+    os.makedirs(dossier_cible, exist_ok=True)
+    donner(dossier_cible, 0o700)
+    dossiers[:] = [
+        nom
+        for nom in dossiers
+        if not os.path.islink(os.path.join(racine, nom))
+    ]
+    for nom in fichiers:
+        # Le -shm est transitoire : SQLite le recree autour de la copie.
+        if nom.endswith("-shm"):
+            continue
+        chemin_source = os.path.join(racine, nom)
+        if os.path.islink(chemin_source) or not os.path.isfile(chemin_source):
+            continue
+        chemin_cible = os.path.join(dossier_cible, nom)
+        shutil.copyfile(chemin_source, chemin_cible)
+        donner(chemin_cible, 0o600)
+'''
+
+
+def _erreur_droits(exc):
+    if isinstance(exc, PermissionError):
+        return True
+    return isinstance(exc, OSError) and getattr(exc, "errno", None) in (
+        errno.EACCES,
+        errno.EPERM,
+    )
+
+
+def _executer_docker(arguments, hote, timeout=15):
+    """Lance `docker` sur un demon donne. Retourne stdout, ou None si echec."""
+    env = os.environ.copy()
+    if hote:
+        env["DOCKER_HOST"] = hote
+    try:
+        processus = subprocess.run(
+            ["docker", *arguments],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if processus.returncode != 0:
+        return None
+    return processus.stdout or ""
+
+
+def _hote_docker():
+    """Demon Docker joignable, comme le lanceur (snap ou apt). None si absent."""
+    if shutil.which("docker") is None:
+        return None
+    candidats = []
+    for cle in ("FABSUITE_DOCKER_HOST", "DOCKER_HOST"):
+        valeur = str(os.environ.get(cle) or "").strip()
+        if valeur and valeur not in candidats:
+            candidats.append(valeur)
+    for hote in SOCKETS_DOCKER:
+        if hote not in candidats:
+            candidats.append(hote)
+    candidats.append("")
+    repli = None
+    noms_apps = set(APPS_IMAGES) | {app + "-beta" for app in APPS_IMAGES}
+    for hote in candidats:
+        if hote.startswith("unix://") and not os.path.exists(
+            hote[len("unix://"):]
+        ):
+            continue
+        sortie = _executer_docker(
+            ["ps", "--format", "{{.Names}}"], hote, timeout=8
+        )
+        if sortie is None:
+            continue
+        noms = set(sortie.split())
+        if "fabsuite-keycloak" in noms or noms & noms_apps:
+            return hote
+        if repli is None:
+            repli = hote
+    return repli
+
+
+def _parent_temporaire():
+    """Dossier de travail visible du demon Docker (evite /tmp sous snap)."""
+    courant = os.environ.get("FABSUITE_EMPLACEMENT_TEMPORAIRE") or os.getcwd()
+    try:
+        if os.path.isdir(courant) and os.access(courant, os.W_OK | os.X_OK):
+            return courant
+    except OSError:
+        pass
+    return None
+
+
+def _copier_arbre_par_conteneur(source, destination, app):
+    """Copie un dossier de donnees via un conteneur root, source en lecture seule."""
+    source = os.path.abspath(os.fspath(source))
+    destination = os.path.abspath(os.fspath(destination))
+    if shutil.which("docker") is None:
+        raise ErreurLecture(
+            f"lecture de {source} impossible (droits du compte courant) et "
+            "Docker est introuvable : lance le releve avec un compte qui peut "
+            "lire les fichiers, ou installe Docker."
+        )
+    hote = _hote_docker()
+    if hote is None:
+        raise ErreurLecture(
+            f"lecture de {source} impossible (droits du compte courant) et "
+            "Docker ne repond pas : demarre Docker ou verifie l'acces au "
+            "socket, puis relance le releve."
+        )
+    sortie = _executer_docker(
+        ["images", "--format", "{{.Repository}}:{{.Tag}}"], hote, timeout=20
+    )
+    if sortie is None:
+        raise ErreurLecture(
+            f"lecture de {source} impossible (droits du compte courant) et "
+            "la liste des images Docker n'a pas pu etre lue : verifie l'acces "
+            "au demon Docker, puis relance le releve."
+        )
+    images = [
+        ligne.strip()
+        for ligne in sortie.splitlines()
+        if ligne.strip() and "<none>" not in ligne
+    ]
+    image = ""
+    for candidat in images:
+        if app.lower() in candidat.lower():
+            image = candidat
+            break
+    if not image:
+        raise ErreurLecture(
+            f"lecture de {source} impossible (droits du compte courant) et "
+            f"aucune image Docker de « {app} » n'est disponible pour une copie "
+            "par conteneur (images presentes : "
+            + (", ".join(images) if images else "aucune")
+            + "). Installe ou mets a jour la suite, puis relance le releve."
+        )
+    commande = [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--user",
+        "0:0",
+        "--entrypoint",
+        "python3",
+        "-v",
+        f"{source}:/empreintes/src:ro",
+        "-v",
+        f"{destination}:/empreintes/copie",
+        image,
+        "-",
+        "/empreintes/src",
+        "/empreintes/copie",
+    ]
+    env = os.environ.copy()
+    if hote:
+        env["DOCKER_HOST"] = hote
+    try:
+        processus = subprocess.run(
+            commande,
+            input=_SCRIPT_COPIE_CONTENEUR,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=900,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ErreurLecture(
+            f"copie par conteneur de {source} impossible ({exc})."
+        ) from None
+    if processus.returncode != 0:
+        lignes = (processus.stderr or processus.stdout or "").strip().splitlines()
+        raise ErreurLecture(
+            f"copie par conteneur de {source} impossible"
+            + (
+                f" ({lignes[-1][:300]})"
+                if lignes
+                else f" (code {processus.returncode})"
+            )
+        )
+
 
 def lire_env(chemin):
     """Valeurs CLE=valeur d'un fichier d'environnement, sans l'executer."""
@@ -73,7 +314,7 @@ def lire_env(chemin):
         if cle.startswith("export "):
             cle = cle[len("export ") :].strip()
         valeur = valeur.strip()
-        if len(valeur) >= 2 and valeur[0] == valeur[-1] and valeur[0] in ("'", '"'):
+        if len(valeur) >= 2 and valeur[0] == valeur[-1] and valeur[0] in ("'", '\"'):
             valeur = valeur[1:-1]
         if cle:
             valeurs[cle] = valeur
@@ -96,16 +337,26 @@ def hash_fichier(chemin):
 
 
 def liste_fichiers(dossier):
-    """{chemin relatif posix: sha256} des fichiers d'un dossier."""
+    """{chemin relatif posix: sha256} des fichiers d'un dossier.
+
+    Un dossier ou un fichier illisible leve OSError (jamais ignore en
+    silence) : l'appelant bascule alors sur la copie par conteneur.
+    """
     resultat = {}
     racine = Path(dossier)
     if not racine.is_dir():
         return resultat
-    for chemin in sorted(racine.rglob("*")):
-        if not chemin.is_file():
-            continue
-        relatif = chemin.relative_to(racine).as_posix()
-        resultat[relatif] = hash_fichier(chemin)
+
+    def lever_erreur(exc):
+        raise exc
+
+    for courant, _dossiers, noms in os.walk(racine, onerror=lever_erreur):
+        for nom in noms:
+            chemin = Path(courant) / nom
+            if not chemin.is_file():
+                continue
+            relatif = chemin.relative_to(racine).as_posix()
+            resultat[relatif] = hash_fichier(chemin)
     return resultat
 
 
@@ -129,138 +380,101 @@ def _digest_colonne(valeurs):
     return empreinte.hexdigest()
 
 
-def _sidecars_operateur_bloquants(base_uid, euid, etats):
-    """Suffixes a retirer quand l'operateur bloque une base du conteneur."""
-    if base_uid is None or euid is None or base_uid == euid:
-        return set()
-    wal = etats.get("-wal")
-    shm = etats.get("-shm")
-    if wal is not None:
-        uid_wal, taille_wal = wal
-        if uid_wal != euid or taille_wal != 0:
-            # Ne jamais effacer des pages ecrites par un autre processus.
-            return set()
-        retires = {"-wal"}
-        if shm is not None and shm[0] == euid:
-            retires.add("-shm")
-        return retires
-    if shm is not None and shm[0] == euid:
-        return {"-shm"}
-    return set()
+def _copier_fichiers_lecture(base, copie):
+    """Copie directe par l'operateur de la base et de ses compagnons."""
+    shutil.copyfile(base, copie)
+    for suffixe in ("-wal", "-journal"):
+        compagnon = os.fspath(base) + suffixe
+        if os.path.isfile(compagnon):
+            shutil.copyfile(compagnon, os.fspath(copie) + suffixe)
 
 
-def _nettoyer_compagnons_sqlite(base, avant):
-    """Retire les `-wal`/`-shm` crees par la lecture et repare un blocage."""
-    base = Path(base)
+def empreinte_base(chemin, app, dossier_travail, obtenir_copie_conteneur):
+    """Details d'une base SQLite, lus sur une copie temporaire uniquement.
+
+    La base et ses compagnons `-wal`/`-journal` sont copies dans un dossier
+    temporaire possede par l'operateur, puis la copie est ouverte. Le dossier
+    de donnees n'est jamais ouvert en ecriture : aucun sidecar n'y est cree ni
+    supprime, aucun proprietaire n'y est change. Si la copie directe est
+    refusee (base 0600 d'un conteneur, autre uid), la base est relue depuis
+    une copie d'arborescence faite par un conteneur root.
+    """
+    chemin = Path(chemin)
+    dossier = Path(tempfile.mkdtemp(prefix="base-", dir=dossier_travail))
     try:
-        uid = os.geteuid()
-    except AttributeError:
-        uid = None
-    wal = Path(str(base) + "-wal")
-    cree_wal = not avant.get("-wal") and wal.exists()
-    try:
-        wal_non_vide = cree_wal and wal.stat().st_size > 0
-    except OSError:
-        wal_non_vide = True
-    for suffixe in ("-wal", "-shm", "-journal"):
-        if avant.get(suffixe):
-            continue
-        chemin = Path(str(base) + suffixe)
-        if not chemin.exists():
-            continue
-        if suffixe in ("-wal", "-shm") and wal_non_vide:
-            continue
-        if uid is not None:
-            try:
-                if chemin.stat().st_uid != uid:
+        copie = dossier / chemin.name
+        try:
+            _copier_fichiers_lecture(chemin, copie)
+        except OSError as exc:
+            if not _erreur_droits(exc):
+                raise
+            copie = Path(obtenir_copie_conteneur()) / chemin.name
+            if not copie.is_file():
+                raise ErreurLecture(
+                    f"copie par conteneur terminee sans la base {chemin.name} "
+                    f"({chemin})."
+                ) from None
+        conn = sqlite3.connect(str(copie))
+        try:
+            if app == "fabinventory":
+                try:
+                    ligne = conn.execute(
+                        "SELECT MAX(version) FROM schema_version"
+                    ).fetchone()
+                    schema = int(ligne[0]) if ligne and ligne[0] is not None else 0
+                except sqlite3.Error:
+                    schema = 0
+            else:
+                schema = int(
+                    conn.execute("PRAGMA user_version").fetchone()[0] or 0
+                )
+            integrite = [
+                str(r[0])
+                for r in conn.execute("PRAGMA integrity_check").fetchall()
+            ]
+            tables = {}
+            noms = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+                ).fetchall()
+            ]
+            for table in noms:
+                if any(table.startswith(prefixe) for prefixe in TABLES_IGNOREES):
                     continue
-            except OSError:
-                continue
-        try:
-            chemin.unlink(missing_ok=True)
-        except OSError:
-            pass
-    if uid is None:
-        return
-    try:
-        base_uid = base.stat().st_uid
-    except OSError:
-        return
-    etats = {}
-    for suffixe in ("-wal", "-shm"):
-        try:
-            info = Path(str(base) + suffixe).stat()
-        except OSError:
-            continue
-        etats[suffixe] = (info.st_uid, info.st_size)
-    for suffixe in _sidecars_operateur_bloquants(base_uid, uid, etats):
-        try:
-            Path(str(base) + suffixe).unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
-def empreinte_base(chemin, app):
-    """Details d'une base SQLite : schema, integrite, tables et colonnes."""
-    chemin_posix = Path(chemin).as_posix()
-    avant = {
-        suffixe: Path(str(chemin_posix) + suffixe).exists()
-        for suffixe in ("-wal", "-shm", "-journal")
-    }
-    conn = sqlite3.connect(f"file:{chemin_posix}?mode=ro", uri=True)
-    try:
-        if app == "fabinventory":
-            try:
-                ligne = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
-                schema = int(ligne[0]) if ligne and ligne[0] is not None else 0
-            except sqlite3.Error:
-                schema = 0
-        else:
-            schema = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
-        integrite = [
-            str(r[0]) for r in conn.execute("PRAGMA integrity_check").fetchall()
-        ]
-        tables = {}
-        noms = [
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-            ).fetchall()
-        ]
-        for table in noms:
-            if any(table.startswith(prefixe) for prefixe in TABLES_IGNOREES):
-                continue
-            colonnes = [
-                str(r[1]) for r in conn.execute(f'PRAGMA table_info("{table}")')
-            ]
-            if not colonnes:
-                continue
-            lignes = [
-                tuple(_valeur_canonique(v) for v in ligne)
-                for ligne in conn.execute(f'SELECT * FROM "{table}"').fetchall()
-            ]
-            # Ordre independant de l'ordre d'insertion : contenu identique =
-            # meme empreinte, quelle que soit la facon dont les lignes sont rangees.
-            lignes.sort()
-            tables[table] = {
-                "lignes": len(lignes),
-                "colonnes": {
-                    nom: _digest_colonne(ligne[idx] for ligne in lignes)
-                    for idx, nom in enumerate(colonnes)
-                },
-            }
+                colonnes = [
+                    str(r[1])
+                    for r in conn.execute(f'PRAGMA table_info("{table}")')
+                ]
+                if not colonnes:
+                    continue
+                lignes = [
+                    tuple(_valeur_canonique(v) for v in ligne)
+                    for ligne in conn.execute(f'SELECT * FROM "{table}"').fetchall()
+                ]
+                # Ordre independant de l'ordre d'insertion : contenu identique =
+                # meme empreinte, quelle que soit la facon dont les lignes sont rangees.
+                lignes.sort()
+                tables[table] = {
+                    "lignes": len(lignes),
+                    "colonnes": {
+                        nom: _digest_colonne(ligne[idx] for ligne in lignes)
+                        for idx, nom in enumerate(colonnes)
+                    },
+                }
+        finally:
+            conn.close()
+        return {
+            "fichier": chemin.name,
+            "chemin": str(chemin),
+            "schema": schema,
+            "integrite": "ok"
+            if integrite and integrite[0].lower() == "ok"
+            else "; ".join(integrite[:3]),
+            "tables": tables,
+        }
     finally:
-        conn.close()
-        _nettoyer_compagnons_sqlite(chemin_posix, avant)
-    return {
-        "fichier": Path(chemin).name,
-        "chemin": str(chemin),
-        "schema": schema,
-        "integrite": "ok"
-        if integrite and integrite[0].lower() == "ok"
-        else "; ".join(integrite[:3]),
-        "tables": tables,
-    }
+        shutil.rmtree(dossier, ignore_errors=True)
 
 
 def bases_du_dossier(dossier):
@@ -317,12 +531,62 @@ def relever(install_dir, env_file=None, sources_cli=None):
                 entree["bases"] = []
             else:
                 entree["bases"] = []
-                for base in bases_du_dossier(chemin):
-                    details = empreinte_base(base, app.lower())
-                    entree["bases"].append(details["fichier"])
-                    donnees["bases"][f"{app}/{details['fichier']}"] = details
+                with tempfile.TemporaryDirectory(
+                    prefix="fabsuite-empreintes-", dir=_parent_temporaire()
+                ) as tmp:
+                    copie_conteneur = {}
+
+                    def obtenir_copie_conteneur():
+                        if "chemin" not in copie_conteneur:
+                            destination = Path(tmp) / "conteneur"
+                            destination.mkdir()
+                            _copier_arbre_par_conteneur(
+                                chemin, destination, app.lower()
+                            )
+                            copie_conteneur["chemin"] = destination
+                        return copie_conteneur["chemin"]
+
+                    try:
+                        noms = [p.name for p in bases_du_dossier(chemin)]
+                    except OSError as exc:
+                        if not _erreur_droits(exc):
+                            raise
+                        copie = obtenir_copie_conteneur()
+                        noms = [p.name for p in bases_du_dossier(copie)]
+                    for nom in noms:
+                        details = empreinte_base(
+                            chemin / nom,
+                            app.lower(),
+                            tmp,
+                            obtenir_copie_conteneur,
+                        )
+                        entree["bases"].append(details["fichier"])
+                        donnees["bases"][f"{app}/{details['fichier']}"] = details
         else:
-            fichiers = liste_fichiers(chemin) if entree["existe"] else {}
+            if entree["existe"]:
+                with tempfile.TemporaryDirectory(
+                    prefix="fabsuite-empreintes-", dir=_parent_temporaire()
+                ) as tmp:
+                    copie_conteneur = []
+
+                    def obtenir_copie_fichiers():
+                        if not copie_conteneur:
+                            destination = Path(tmp) / "conteneur"
+                            destination.mkdir()
+                            _copier_arbre_par_conteneur(
+                                chemin, destination, app.lower()
+                            )
+                            copie_conteneur.append(destination)
+                        return copie_conteneur[0]
+
+                    try:
+                        fichiers = liste_fichiers(chemin)
+                    except OSError as exc:
+                        if not _erreur_droits(exc):
+                            raise
+                        fichiers = liste_fichiers(obtenir_copie_fichiers())
+            else:
+                fichiers = {}
             entree["fichiers"] = len(fichiers)
             entree["empreintes"] = fichiers
         donnees["sources"].append(entree)
@@ -468,7 +732,14 @@ def main(argv=None):
     args = parseur.parse_args(argv)
 
     if args.action == "relever":
-        donnees = relever(args.install_dir, args.env_file, args.source or None)
+        try:
+            donnees = relever(args.install_dir, args.env_file, args.source or None)
+        except ErreurLecture as exc:
+            print(f"ERREUR: {exc}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"ERREUR: lecture des donnees impossible ({exc}).", file=sys.stderr)
+            return 2
         Path(args.sortie).write_text(
             json.dumps(donnees, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
             encoding="utf-8",
