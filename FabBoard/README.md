@@ -708,6 +708,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.48.0 — 2026-12-31
+
+#### Reprise des widgets Pundus hors maquette murale
+
+- Widget Timer Pundus : en-tête aligné sur les autres panneaux (Luckiest Guy, sablier en tache d'encre, trait de feutre), chiffres, libellés et date proportionnés au cadre par requêtes de conteneur (petite tuile, tuile large, plein écran) et cellules en --p-tile/--p-ink ; le panneau suit la palette d'accent --p-panel sous data-tone (dix teintes, clair et sombre) et garde le jaune Pundus d'origine sans accent.
+- Widget Horloge Pundus : le cadran analogique .anim-horloge-dial est retiré partout (plus seulement dans le gabarit mural) ; la présentation numérique de la maquette et l'animation sobre de bascule des minutes sont conservées.
+- Missions Pundus en mode repli : le widget porte un fond de panneau opaque (--p-panel + grain) et toutes les surfaces internes (bandeau, cartes, lignes, pastilles) redeviennent solides en --p-tile/--p-ink avec contraste >= 4,5 sur les dix accents en clair et sombre ; aucune discontinuité au passage deux panneaux vers repli.
+- Style Classique inchangé (captures avant/après identiques) ; captures Playwright 1920×1080 et note de vérification dans docs/captures/2026-12-31-fabboard-pundus-widgets-reprise.
+
+---
+
 ### v3.47.2 — 2026-12-31
 
 #### Accent de catégorie sur le fond des widgets Pundus
