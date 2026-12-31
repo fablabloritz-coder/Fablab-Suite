@@ -295,7 +295,7 @@ function setupEventListeners() {
     // Boutons principaux - avec protection contre les éléments manquants
     const buttons = {
         'btnAddSlide': openAddSlideModal,
-        'btnAddMuralPundus': ajouterSlideMuralPundus,
+        'btnAddMural': ajouterSlideMural,
         'btnSaveSlide': saveSlide,
         'btnDeleteSlide': deleteCurrentSlide,
         'btnDeleteAllSlides': deleteAllSlides,
@@ -980,7 +980,7 @@ function genererJetonSoumission() {
     return 'slide-' + Date.now() + '-' + Math.random().toString(36).slice(2, 14);
 }
 
-// Gabarit « Mural Pundus » : bouton d'ajout rapide pour une installation
+// Gabarit « Mural » : bouton d'ajout rapide pour une installation
 // existante. Crée une slide complète (gabarit + 4 widgets réglés), sans
 // jamais modifier les slides déjà présentes.
 const MURAL_PUNDUS_CONFIG = { cols: [0.73, 0.27], rows: [0.22, 0.20, 0.58] };
@@ -991,10 +991,10 @@ const MURAL_PUNDUS_WIDGETS = [
     { code: 'fabtrack_dependances', config: { theme: 'clair' } },
 ];
 
-async function ajouterSlideMuralPundus() {
+async function ajouterSlideMural() {
     const layout = currentLayouts.find(l => l.code === 'mural_pundus');
     if (!layout) {
-        showToast('Gabarit Mural Pundus introuvable (redémarrez FabBoard pour appliquer les migrations)', 'error');
+        showToast('Gabarit Mural introuvable (redémarrez FabBoard pour appliquer les migrations)', 'error');
         return;
     }
     const widgets = [];
@@ -1004,7 +1004,7 @@ async function ajouterSlideMuralPundus() {
     });
     try {
         const result = await apiCall('/api/slides', 'POST', {
-            nom: 'Mural Pundus',
+            nom: 'Mural',
             layout_id: layout.id,
             layout_config: MURAL_PUNDUS_CONFIG,
             temps_affichage: 30,
@@ -1020,9 +1020,9 @@ async function ajouterSlideMuralPundus() {
         else currentSlides.push(nouvelle);
         renderSlidesList();
         selectSlide(nouvelle.id);
-        showToast(result.deja_creee ? 'Cette slide était déjà enregistrée' : 'Slide Mural Pundus créée', 'success');
+        showToast(result.deja_creee ? 'Cette slide était déjà enregistrée' : 'Slide Mural créée', 'success');
     } catch (error) {
-        showToast(error.message || 'Erreur lors de la création de la slide Mural Pundus', 'error');
+        showToast(error.message || 'Erreur lors de la création de la slide Mural', 'error');
         console.error(error);
     }
 }
@@ -1484,26 +1484,6 @@ const ECHELLE_FIELD = {
     step: ECHELLE_WIDGET_PAS, default: '1'
 };
 
-// Réglage simple (même logique que l'Affichage Clair/Sombre) : la teinte de
-// catégorie du widget. « Automatique » applique le mapping Verre & halo
-// (Compteurs/Répartition = Production, Imprimantes = Parc, Missions = Planning).
-const ACCENT_FIELD = {
-    key: 'accent', label: 'Accent de catégorie', type: 'select', options: [
-        { value: 'auto', label: 'Automatique (selon le widget)' },
-        { value: 'production', label: 'Production — bleu' },
-        { value: 'planning', label: 'Planning — ambre' },
-        { value: 'parc', label: 'Parc — menthe' },
-        { value: 'accueil', label: 'Accueil — sarcelle' },
-        { value: 'rouge', label: 'Rouge' },
-        { value: 'rose', label: 'Rose' },
-        { value: 'violet', label: 'Violet' },
-        { value: 'orange', label: 'Orange' },
-        { value: 'brun', label: 'Brun' },
-        { value: 'ardoise', label: 'Ardoise' },
-        { value: 'aucun', label: 'Aucun (accent neutre)' }
-    ], default: 'auto'
-};
-
 /** Met à jour la valeur affichée d'un champ échelle (« 1,10× »). */
 function majChampEchelle(input, valeur) {
     if (!input) return;
@@ -1532,14 +1512,65 @@ const PERIODE_FIELD = {
     ], default: 'annee_scolaire'
 };
 
-const WIDGET_CONFIG_DEFINITIONS = {
+// Réglages communs à TOUS les widgets, dans un ordre fixe. Chaque widget ne
+// déclare plus que ses propres champs ; le bloc commun est ajouté une seule
+// fois à la construction des définitions (voir plus bas).
+const INTITULE_FIELD = function (defaut) {
+    return { key: 'intitule', label: 'Intitulé', type: 'text', default: defaut, placeholder: defaut };
+};
+
+const FOND_FIELD = {
+    key: 'fond', label: 'Couleur de fond', type: 'select', options: [
+        { value: 'neutre', label: 'Neutre (papier)' },
+        { value: 'production', label: 'Production — bleu' },
+        { value: 'planning', label: 'Planning — ambre' },
+        { value: 'parc', label: 'Parc — menthe' },
+        { value: 'accueil', label: 'Accueil — sarcelle' },
+        { value: 'rouge', label: 'Rouge' },
+        { value: 'rose', label: 'Rose' },
+        { value: 'violet', label: 'Violet' },
+        { value: 'orange', label: 'Orange' },
+        { value: 'brun', label: 'Brun' },
+        { value: 'ardoise', label: 'Ardoise' }
+    ], default: 'neutre'
+};
+
+const THEME_FIELD = {
+    key: 'theme', label: 'Affichage', type: 'select', options: [
+        { value: 'clair', label: 'Clair (par défaut)' },
+        { value: 'sombre', label: 'Sombre' }
+    ], default: 'clair'
+};
+
+const RAFRAICHISSEMENT_FIELD = {
+    key: 'rafraichissement_secondes',
+    label: 'Rafraîchissement (secondes, 0 = celui de la page)',
+    type: 'number', default: 0, min: 0, max: 3600
+};
+
+/** Bloc commun, ordre fixe : Intitulé, Couleur de fond, Clair/Sombre, Échelle,
+ *  Source de données (si le widget lit une appli), Rafraîchissement. */
+function champsCommunsWidget(def) {
+    const fields = [
+        INTITULE_FIELD(def.titre),
+        FOND_FIELD,
+        THEME_FIELD,
+        ECHELLE_FIELD
+    ];
+    if (def.source_types && def.source_types.length) {
+        fields.push({
+            key: 'source_id', label: def.source_label || 'Source de données',
+            type: 'source_select', source_types: def.source_types, default: ''
+        });
+    }
+    fields.push(RAFRAICHISSEMENT_FIELD);
+    return fields;
+}
+
+const CHAMPS_PROPRES_WIDGETS = {
     horloge: {
         titre: 'Horloge',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'format', label: 'Format horaire', type: 'select', options: [
                 { value: '24h', label: '24 heures' },
                 { value: '12h', label: '12 heures (AM/PM)' }
@@ -1547,27 +1578,15 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'afficher_secondes', label: 'Afficher les secondes', type: 'checkbox', default: true },
             { key: 'afficher_date', label: 'Afficher la date', type: 'checkbox', default: true },
             { key: 'style_horloge', label: 'Style visuel', type: 'select', options: [
-                { value: 'classic', label: 'Classique' },
+                { value: 'classic', label: 'Simple' },
                 { value: 'focus', label: 'Focus horaire' }
             ], default: 'classic' },
-            { key: 'fond_type', label: 'Fond du widget', type: 'select', options: [
-                { value: 'gradient_night', label: 'Gradient nuit' },
-                { value: 'gradient_day', label: 'Gradient jour' },
-                { value: 'tech', label: 'Style techno' },
-                { value: 'image', label: 'Image personnalisée' }
-            ], default: 'gradient_night' },
-            { key: 'fond_image', label: 'Image de fond (si activée)', type: 'image_upload', default: '' },
-            ECHELLE_FIELD
+            { key: 'fond_image', label: 'Image de fond (optionnelle)', type: 'image_upload', default: '' }
         ]
     },
     texte_libre: {
         titre: 'Texte libre',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'titre', label: 'Titre', type: 'text', default: 'Information', placeholder: 'Titre du bloc' },
             { key: 'contenu', label: 'Contenu', type: 'textarea', default: '', placeholder: 'Texte à afficher...' },
             { key: 'taille_texte', label: 'Taille du texte', type: 'select', options: [
                 { value: 'small', label: 'Petit' },
@@ -1579,64 +1598,30 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'left', label: 'Gauche' },
                 { value: 'center', label: 'Centré' },
                 { value: 'right', label: 'Droite' }
-            ], default: 'left' },
-            ECHELLE_FIELD
+            ], default: 'center' }
         ]
     },
     compteurs: {
         titre: 'Compteurs FabTrack',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
             { key: 'afficher_en_attente', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
-            { key: 'afficher_termines', label: 'Afficher "Terminées"', type: 'checkbox', default: true },
-            ECHELLE_FIELD
+            { key: 'afficher_termines', label: 'Afficher "Terminées"', type: 'checkbox', default: true }
         ]
     },
     activites: {
         titre: 'Activités FabTrack',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
-            { key: 'nombre_max', label: "Nombre max d'activités", type: 'number', default: 5, min: 1, max: 20 },
-            ECHELLE_FIELD
-        ]
-    },
-    pretgo_tournee: {
-        titre: 'Tournée du jour',
-        fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'nombre_max_arrets', label: "Nombre max d'arrêts affichés", type: 'number', default: 10, min: 1, max: 30 },
-            { key: 'afficher_eleves', label: 'Afficher le nom des élèves', type: 'checkbox', default: true },
-            { key: 'tri', label: 'Ordre de la tournée', type: 'select', options: [
-                { value: 'heure_salle', label: 'Heure puis salle' },
-                { value: 'salle', label: 'Salle' },
-                { value: 'urgence', label: 'Urgence (retard)' },
-                { value: 'etablissement', label: "Ordre de l'établissement" }
-            ], default: 'heure_salle' },
-            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 120, min: 30, max: 3600 },
-            ECHELLE_FIELD
+            { key: 'nombre_max', label: "Nombre max d'activités", type: 'number', default: 5, min: 1, max: 20 }
         ]
     },
     pretgo_menus: {
         titre: 'Menu de la semaine',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'service', label: 'Service affiché', type: 'select', options: [
                 { value: 'midi', label: 'Midi seul' },
                 { value: 'soir', label: 'Soir seul' },
@@ -1645,70 +1630,47 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'mode_compact', label: 'Mode compact : masquer les lignes identiques chaque jour', type: 'checkbox', default: true },
             { key: 'afficher_weekend', label: 'Afficher samedi et dimanche', type: 'checkbox', default: false },
             { key: 'afficher_allergenes', label: 'Afficher les allergènes', type: 'checkbox', default: true },
-            { key: 'afficher_labels', label: 'Afficher les labels qualité', type: 'checkbox', default: true },
-            { key: 'intervalle_rafraichissement', label: 'Rafraîchir toutes les N secondes (min 30)', type: 'number', default: 300, min: 30, max: 3600 },
-            ECHELLE_FIELD
+            { key: 'afficher_labels', label: 'Afficher les labels qualité', type: 'checkbox', default: true }
         ]
     },
     meteo: {
         titre: 'Météo',
+        source_types: ['openweathermap'], source_label: 'Source OpenWeatherMap',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source OpenWeatherMap', type: 'source_select', source_type: 'openweathermap', default: '' },
             { key: 'ville', label: 'Ville (override)', type: 'text', default: '', placeholder: 'Ex: Nancy, FR' },
             { key: 'unite', label: 'Unité', type: 'select', options: [
                 { value: 'celsius', label: 'Celsius (°C)' },
                 { value: 'fahrenheit', label: 'Fahrenheit (°F)' }
-            ], default: 'celsius' },
-            ECHELLE_FIELD
+            ], default: 'celsius' }
         ]
     },
     fabtrack_stats: {
         titre: 'Stats FabTrack',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
-            { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
-            ECHELLE_FIELD
+            { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 }
         ]
     },
     fabtrack_conso: {
         titre: 'Consommations FabTrack',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             PERIODE_FIELD,
-            { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
-            ECHELLE_FIELD
+            { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 }
         ]
     },
     fabtrack_machines: {
         titre: 'État machines',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
-            ECHELLE_FIELD
+            { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false }
         ]
     },
     fabtrack_missions: {
         titre: 'Missions FabTrack',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'titre', label: 'Intitulé du widget', type: 'text', default: 'Missions', placeholder: 'Missions' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
             { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
             { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
@@ -1719,67 +1681,43 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'externes', label: 'Uniquement avec service externe' },
                 { value: 'sans_externe', label: 'Masquer celles avec service externe' }
             ], default: 'toutes' },
-            { key: 'groupement', label: 'Groupement des missions (style Pundus)', type: 'select', options: [
+            { key: 'groupement', label: 'Groupement des missions', type: 'select', options: [
                 { value: 'chaudes', label: 'Missions chaudes puis le reste' },
                 { value: 'echeance', label: "Par échéance : Aujourd'hui, Cette semaine, Plus tard" }
             ], default: 'chaudes' },
-            { key: 'rotation', label: 'Rotation du détail des missions (9 s, style Pundus)', type: 'checkbox', default: true },
-            { key: 'defilement', label: 'Défilement vertical automatique de la liste (style Pundus, si elle dépasse)', type: 'checkbox', default: true },
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            ECHELLE_FIELD
+            { key: 'rotation', label: 'Rotation du détail des missions (8 s par mission)', type: 'checkbox', default: true },
+            { key: 'defilement', label: 'Défilement vertical automatique de la liste (si elle dépasse)', type: 'checkbox', default: true }
         ]
     },
     fabtrack_dependances: {
         titre: 'Dépendances externes',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
             { key: 'services', label: 'Services à surveiller (noms séparés par des virgules, vide = tous ; saisie partielle acceptée)', type: 'text', default: '', placeholder: 'Ex: CMIL, Rectorat' },
             { key: 'nombre_max', label: 'Nombre max de missions', type: 'number', default: 12, min: 1, max: 50 },
             { key: 'inclure_terminees', label: 'Inclure les missions terminées', type: 'checkbox', default: false },
-            { key: 'afficher_etape', label: 'Afficher la dernière étape', type: 'checkbox', default: true },
-            ECHELLE_FIELD
+            { key: 'afficher_etape', label: 'Afficher la dernière étape', type: 'checkbox', default: true }
         ]
     },
     fabtrack_depassements: {
         titre: 'Dépassements de seuil',
+        source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'max_items', label: 'Nombre max de dépassements', type: 'number', default: 8, min: 1, max: 50 },
-            ECHELLE_FIELD
+            { key: 'max_items', label: 'Nombre max de dépassements', type: 'number', default: 8, min: 1, max: 50 }
         ]
     },
     imprimantes: {
         titre: 'Imprimantes 3D',
+        source_types: ['repetier', 'prusalink'], source_label: 'Source imprimantes (Repetier / PrusaLink)',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source imprimantes (Repetier / PrusaLink)', type: 'source_select', source_types: ['repetier', 'prusalink'], default: '' },
-            { key: 'afficher_inactives', label: 'Afficher les imprimantes hors-ligne', type: 'checkbox', default: false },
-            ECHELLE_FIELD
+            { key: 'afficher_inactives', label: 'Afficher les imprimantes hors-ligne', type: 'checkbox', default: false }
         ]
     },
     image: {
         titre: 'Image',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'image_url', label: 'Image', type: 'image_upload', default: '' },
-            { key: 'titre_image', label: 'Titre (optionnel)', type: 'text', default: '', placeholder: 'Légende sous l\'image' },
+            { key: 'titre_image', label: 'Légende (optionnelle)', type: 'text', default: '', placeholder: 'Légende sous l\'image' },
             { key: 'object_fit', label: 'Ajustement', type: 'select', options: [
                 { value: 'contain', label: 'Contenir (proportions gardées)' },
                 { value: 'cover', label: 'Couvrir (recadré)' },
@@ -1790,10 +1728,6 @@ const WIDGET_CONFIG_DEFINITIONS = {
     video: {
         titre: 'Vidéo',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'video_type', label: 'Type de source', type: 'select', options: [
                 { value: 'local', label: 'Vidéo locale (uploadée)' },
                 { value: 'youtube', label: 'YouTube (ID de la vidéo)' },
@@ -1801,7 +1735,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'url', label: 'URL directe (mp4, webm)' }
             ], default: 'local' },
             { key: 'video_src', label: 'Source vidéo', type: 'video_upload', default: '',
-              placeholder: 'Upload une vidéo ou saisissez l\'ID YouTube / Dailymotion' },
+              placeholder: "Upload une vidéo ou saisissez l'ID YouTube / Dailymotion" },
             { key: 'autoplay', label: 'Lecture automatique', type: 'checkbox', default: true },
             { key: 'boucle', label: 'Boucle', type: 'checkbox', default: true },
             { key: 'muet', label: 'Muet (obligatoire pour autoplay)', type: 'checkbox', default: true }
@@ -1810,43 +1744,24 @@ const WIDGET_CONFIG_DEFINITIONS = {
     webpage: {
         titre: 'Page web',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'page_url', label: 'URL de la page', type: 'text', default: '', placeholder: 'https://exemple.fr' },
-            { key: 'rafraichir_secondes', label: 'Rafraîchir toutes les N secondes (0 = jamais, min 5)', type: 'number', default: 0, min: 0, max: 3600 }
+            { key: 'rafraichir_secondes', label: 'Rafraîchir la page toutes les N secondes (0 = jamais, min 5)', type: 'number', default: 0, min: 0, max: 3600 }
         ]
     },
     timer: {
         titre: 'Timer',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'titre', label: 'Titre', type: 'text', default: 'Compte à rebours', placeholder: 'Ex: Portes ouvertes' },
             { key: 'date_cible', label: 'Date cible', type: 'date', default: '' },
             { key: 'heure_cible', label: 'Heure cible', type: 'time', default: '00:00' },
             { key: 'afficher_secondes', label: 'Afficher les secondes', type: 'checkbox', default: true },
             { key: 'affichage_compact', label: 'Affichage compact automatique (jours + heures au-delà de 24 h, secondes seulement sous 1 h)', type: 'checkbox', default: true },
-            { key: 'message_fin', label: 'Message à l\'échéance (vide = « Terminé depuis … »)', type: 'text', default: '', placeholder: 'Ex: C\'est l\'heure !' },
-            { key: 'fond_type', label: 'Fond du widget', type: 'select', options: [
-                { value: 'countdown', label: 'Compte à rebours (chaud)' },
-                { value: 'alert', label: 'Alerte événement' },
-                { value: 'image', label: 'Image personnalisée' }
-            ], default: 'countdown' },
-            { key: 'fond_image', label: 'Image de fond (si activée)', type: 'image_upload', default: '' },
-            ECHELLE_FIELD
+            { key: 'message_fin', label: "Message à l'échéance (vide = « Terminé depuis … »)", type: 'text', default: '', placeholder: "Ex: C'est l'heure !" },
+            { key: 'fond_image', label: 'Image de fond (optionnelle)', type: 'image_upload', default: '' }
         ]
     },
     gif: {
         titre: 'GIF',
         fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
             { key: 'gif_type', label: 'Source du GIF', type: 'select', options: [
                 { value: 'local', label: 'GIF local (uploadé)' },
                 { value: 'url', label: 'URL directe' }
@@ -1854,7 +1769,7 @@ const WIDGET_CONFIG_DEFINITIONS = {
             { key: 'gif_url', label: 'GIF local', type: 'image_upload', default: '' },
             { key: 'gif_direct_url', label: 'URL du GIF (.gif)', type: 'text', default: '', placeholder: 'https://media.tenor.com/.../tenor.gif' },
             { key: 'gif_object_fit', label: 'Ajustement', type: 'select', options: [
-                { value: 'none', label: 'Taille d\'origine' },
+                { value: 'none', label: "Taille d'origine" },
                 { value: 'contain', label: 'Centré (contenir)' },
                 { value: 'cover', label: 'Couvrir' },
                 { value: 'fill', label: 'Étendu (étirer)' },
@@ -1870,82 +1785,31 @@ const WIDGET_CONFIG_DEFINITIONS = {
                 { value: 'top right', label: 'Haut droite' },
                 { value: 'bottom left', label: 'Bas gauche' },
                 { value: 'bottom right', label: 'Bas droite' }
-            ], default: 'center' },
-            ECHELLE_FIELD
-        ]
-    },
-    // Alias legacy conservés pour ouvrir la configuration même si un ancien code subsiste.
-    fabtrack: {
-        titre: 'Stats FabTrack',
-        fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            PERIODE_FIELD,
-            { key: 'nombre_max', label: "Nombre max de types affichés (0 = tous)", type: 'number', default: 0, min: 0, max: 50 },
-            ECHELLE_FIELD
-        ]
-    },
-    graph_conso: {
-        titre: 'Consommations FabTrack',
-        fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            PERIODE_FIELD,
-            { key: 'nombre_max', label: 'Nombre max de consommations', type: 'number', default: 10, min: 1, max: 100 },
-            ECHELLE_FIELD
-        ]
-    },
-    machines: {
-        titre: 'État machines',
-        fields: [
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'afficher_inactives', label: 'Afficher les machines inactives', type: 'checkbox', default: false },
-            ECHELLE_FIELD
-        ]
-    },
-    missions: {
-        titre: 'Missions FabTrack',
-        fields: [
-            { key: 'source_id', label: 'Source FabTrack', type: 'source_select', source_type: 'fabtrack', default: '' },
-            { key: 'nombre_max', label: 'Nombre max de missions dans le tableau', type: 'number', default: 10, min: 1, max: 50 },
-            { key: 'nombre_chaudes', label: 'Nombre de missions chaudes (1 à 3)', type: 'number', default: 3, min: 1, max: 3 },
-            { key: 'afficher_a_faire', label: 'Afficher "À faire"', type: 'checkbox', default: true },
-            { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
-            { key: 'afficher_termine', label: 'Afficher "Terminé"', type: 'checkbox', default: false },
-            { key: 'filtre_dependances', label: 'Missions avec service externe', type: 'select', options: [
-                { value: 'toutes', label: 'Toutes les missions' },
-                { value: 'externes', label: 'Uniquement avec service externe' },
-                { value: 'sans_externe', label: 'Masquer celles avec service externe' }
-            ], default: 'toutes' },
-            { key: 'theme', label: 'Affichage', type: 'select', options: [
-                { value: 'sombre', label: 'Sombre (par défaut)' },
-                { value: 'clair', label: 'Clair' }
-            ], default: 'sombre' },
-            ECHELLE_FIELD
+            ], default: 'center' }
         ]
     }
 };
 
-// Ajoute le réglage d'accent à chaque widget qui a déjà un thème d'affichage.
-Object.keys(WIDGET_CONFIG_DEFINITIONS).forEach(function(code) {
-    const def = WIDGET_CONFIG_DEFINITIONS[code];
-    if (!def || !Array.isArray(def.fields)) return;
-    if (def.fields.some(function(f) { return f.key === 'accent'; })) return;
-    if (!def.fields.some(function(f) { return f.key === 'theme'; })) return;
-    const indexEchelle = def.fields.findIndex(function(f) { return f.key === 'echelle'; });
-    if (indexEchelle >= 0) def.fields.splice(indexEchelle, 0, ACCENT_FIELD);
-    else def.fields.push(ACCENT_FIELD);
+// Définitions finales : champs propres du widget + bloc commun (une seule fois).
+const WIDGET_CONFIG_DEFINITIONS = {};
+Object.keys(CHAMPS_PROPRES_WIDGETS).forEach(function (code) {
+    const def = CHAMPS_PROPRES_WIDGETS[code];
+    WIDGET_CONFIG_DEFINITIONS[code] = {
+        titre: def.titre,
+        fields: champsCommunsWidget(def).concat(def.fields || [])
+    };
 });
+// Anciens codes : même définition que le widget canonique (ouverture de la config).
+({
+    fabtrack: 'fabtrack_stats',
+    graph_conso: 'fabtrack_conso',
+    machines: 'fabtrack_machines',
+    missions: 'fabtrack_missions'
+});
+WIDGET_CONFIG_DEFINITIONS.fabtrack = WIDGET_CONFIG_DEFINITIONS.fabtrack_stats;
+WIDGET_CONFIG_DEFINITIONS.graph_conso = WIDGET_CONFIG_DEFINITIONS.fabtrack_conso;
+WIDGET_CONFIG_DEFINITIONS.machines = WIDGET_CONFIG_DEFINITIONS.fabtrack_machines;
+WIDGET_CONFIG_DEFINITIONS.missions = WIDGET_CONFIG_DEFINITIONS.fabtrack_missions;
 
 function configureWidget(slideId, position) {
     const slide = currentSlides.find(s => s.id === slideId);

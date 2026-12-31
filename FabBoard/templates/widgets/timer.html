@@ -1,63 +1,71 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-timer fs-widget-theme-{{ theme }}" id="widget-timer-{{ widget_id }}" data-widget-code="timer" data-widget-theme="{{ theme }}" data-affichage-compact="{{ '1' if affichage_compact else '0' }}">
-    {% set titre = config.get('titre', 'Compte à rebours') %}
-    {% set date_cible = config.get('date_cible', '') %}
-    {% set heure_cible = config.get('heure_cible', '00:00') %}
-    {% set datetime_cible = date_cible ~ 'T' ~ heure_cible if date_cible else '' %}
-    {% set afficher_secondes = config.get('afficher_secondes', true) %}
-    {% set affichage_compact = config.get('affichage_compact', true) %}
-    {% set message_fin = config.get('message_fin', '') %}
-    {% set fond_type = config.get('fond_type', 'countdown') %}
-    {% set fond_image = config.get('fond_image', '') %}
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or config.get('titre') or 'Compte à rebours') %}
+{% set date_cible = config.get('date_cible', '') %}
+{% set heure_cible = config.get('heure_cible', '00:00') %}
+{% set datetime_cible = date_cible ~ 'T' ~ heure_cible if date_cible else '' %}
+{% set afficher_secondes = config.get('afficher_secondes', true) %}
+{% set affichage_compact = config.get('affichage_compact', true) %}
+{% set message_fin = config.get('message_fin', '') %}
+{% set fond_image = config.get('fond_image', '') %}
+{% set cible_lisible = (date_cible[8:10] ~ '/' ~ date_cible[5:7] ~ '/' ~ date_cible[:4] ~ ' à ' ~ heure_cible) if date_cible else '' %}
 
-    <div class="timer-bg timer-bg-{{ fond_type }}"{% if fond_type == 'image' and fond_image %} style="background-image:url('{{ fond_image }}');background-size:cover;background-position:center;"{% endif %}></div>
+{% call carte('timer', intitule, 'bi-hourglass-split', theme=theme,
+              badge='<span class="js-timer-jours">—</span>',
+              pied='<span>Cible</span><span class="js-timer-cible">' ~ (cible_lisible or '—') ~ '</span>',
+              classe='widget-timer',
+              attrs='data-affichage-compact="' ~ ('1' if affichage_compact else '0') ~ '"') %}
+    {% if fond_image %}
+    <img class="fb-fond-image" src="{{ fond_image }}" alt="" aria-hidden="true">
+    {% endif %}
     <div class="timer-content">
-        <div class="timer-chip"><i class="bi bi-hourglass-split"></i> Compte à rebours</div>
-
-        <h3><i class="bi bi-flag"></i> {{ titre }}</h3>
-
         {% if date_cible %}
         <div class="timer-display" data-target="{{ datetime_cible }}">
-            <div class="timer-unit">
-                <span class="timer-value timer-jours">--</span>
-                <span class="timer-label">jours</span>
-            </div>
+            <div class="timer-unit"><span class="timer-value timer-jours">--</span><span class="timer-label">jours</span></div>
             <div class="timer-sep">:</div>
-            <div class="timer-unit">
-                <span class="timer-value timer-heures">--</span>
-                <span class="timer-label">heures</span>
-            </div>
+            <div class="timer-unit"><span class="timer-value timer-heures">--</span><span class="timer-label">heures</span></div>
             <div class="timer-sep">:</div>
-            <div class="timer-unit">
-                <span class="timer-value timer-minutes">--</span>
-                <span class="timer-label">min</span>
-            </div>
+            <div class="timer-unit"><span class="timer-value timer-minutes">--</span><span class="timer-label">min</span></div>
             {% if afficher_secondes %}
             <div class="timer-sep">:</div>
-            <div class="timer-unit">
-                <span class="timer-value timer-secondes">--</span>
-                <span class="timer-label">sec</span>
-            </div>
+            <div class="timer-unit"><span class="timer-value timer-secondes">--</span><span class="timer-label">sec</span></div>
             {% endif %}
         </div>
         <div class="timer-termine" hidden>
             <i class="bi bi-flag-fill" aria-hidden="true"></i>
             <span class="timer-termine-texte"></span>
         </div>
-        <div class="timer-target-date">
-            {% if date_cible %}{{ date_cible[8:10] ~ '/' ~ date_cible[5:7] ~ '/' ~ date_cible[:4] ~ ' à ' ~ heure_cible }}{% endif %}
-        </div>
+        <div class="timer-target-date">{{ cible_lisible }}</div>
         {% else %}
-        <div class="widget-empty">
-            <i class="bi bi-hourglass"></i>
+        <div class="fb-vide">
+            <i class="bi bi-hourglass" aria-hidden="true"></i>
             <p>Aucune date cible</p>
             <small>Configurez la date dans les options du widget</small>
         </div>
         {% endif %}
     </div>
+{% endcall %}
 
-    {% if date_cible %}
-    <script>
+<script>
+(function () {
+    const root = document.getElementById('widget-timer-{{ widget_id }}');
+    if (!root) return;
+    const badge = root.querySelector('.js-timer-jours');
+    const display = root.querySelector('.timer-display');
+    if (!badge || !display) return;
+    const cible = String(display.dataset.target || '');
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(cible);
+    if (!m) { badge.textContent = '—'; return; }
+    const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+    const now = (typeof getServerNow === 'function') ? getServerNow() : new Date();
+    const jours = Math.ceil((date.getTime() - now.getTime()) / 86400000);
+    if (jours > 0) badge.textContent = 'J-' + jours;
+    else if (jours === 0) badge.textContent = "Aujourd'hui";
+    else badge.textContent = 'J+' + Math.abs(jours);
+})();
+</script>
+
+<script>
     (function() {
         const el = document.getElementById('widget-timer-{{ widget_id }}');
         if (!el) return;
@@ -208,8 +216,6 @@
         }
     })();
     </script>
-    {% endif %}
-</div>
 
 <style>
 /* Le widget est une zone de requête de conteneur (taille) : l'échelle des

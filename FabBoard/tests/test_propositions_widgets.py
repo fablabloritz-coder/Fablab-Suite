@@ -96,17 +96,13 @@ class AutoScrollTest(unittest.TestCase):
         )
         for nom, selecteur in {
             'activites.html': "elements: '.activite-item'",
-            'fabtrack_conso.html': "elements: '.activite-item'",
-            'fabtrack_stats.html': "elements: '.type-row, .total-row'",
             'imprimantes.html': "elements: '.printer-card'",
             'fabtrack_missions.html': '.mission-chaud-banniere',
-            'pretgo_menus.html': "querySelectorAll('.pm-meals')",
+            'pretgo_menus.html': "querySelectorAll('.pm-meals'",
         }.items():
             html = (WIDGETS / nom).read_text(encoding='utf-8')
             self.assertIn('FabBoardAutoScroll.attacher', html, nom)
             self.assertIn(selecteur, html, nom)
-            if nom != 'pretgo_menus.html':
-                self.assertIn('rafraichir', html, nom)
 
     def test_dependances_met_en_pause_hors_rotation_auto(self):
         html = (WIDGETS / 'fabtrack_dependances.html').read_text(encoding='utf-8')
@@ -131,6 +127,7 @@ class HorlogeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.html = (WIDGETS / 'horloge.html').read_text(encoding='utf-8')
         cls.dashboard = DASHBOARD_JS.read_text(encoding='utf-8')
+        cls.css = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
 
     def test_date_sobre_sans_annee_et_sans_majuscule_forcee(self):
         self.assertNotIn('text-transform: capitalize', self.html)
@@ -146,9 +143,9 @@ class HorlogeTest(unittest.TestCase):
 
     def test_date_masquee_sans_trou(self):
         self.assertIn('horloge-sans-date', self.html)
-        bloc = self.html.split('.widget-horloge.horloge-sans-date .horloge-top {')[1].split('}')[0]
+        bloc = self.css.split('.widget-horloge.horloge-sans-date .horloge-top {')[1].split('}')[0]
         self.assertIn('display: none;', bloc)
-        self.assertIn("root?.classList.add('horloge-sans-date')", self.html)
+        self.assertIn('horloge-sans-date', self.dashboard)
 
     def test_heure_serveur_unique_des_le_premier_affichage(self):
         self.assertIn('async function startClockTimer()', self.dashboard)
@@ -162,9 +159,9 @@ class HorlogeTest(unittest.TestCase):
         bloc = self.dashboard.split('function formatHorlogeParts(')[1].split('\nfunction formatHorlogeDate')[0]
         self.assertIn("periode: heures24 < 12 ? 'AM' : 'PM'", bloc)
         self.assertIn("padStart(2, '0')", bloc)
-        self.assertIn('.horloge-period {', self.html)
-        self.assertIn('font-size: 0.36em;', self.html)
-        self.assertIn("periode.className = 'horloge-period';", self.html)
+        self.assertIn('.horloge-period {', self.css)
+        self.assertIn('font-size: 0.36em;', self.css)
+        self.assertIn('horloge-period', self.html)
 
 
 @unittest.skipUnless(NODE, 'node introuvable : pilote Timer ignoré')

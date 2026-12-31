@@ -1,12 +1,12 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-{% set titre_brut = (config.get('titre') if config else '') or '' %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set titre_brut = (config.get('intitule') or config.get('titre') if config else '') or '' %}
 {% set titre_missions = titre_brut|trim if titre_brut|trim else 'Missions' %}
 <div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}">
-    <h3 class="missions-widget-entete">
-        <i class="bi bi-check2-square" aria-hidden="true"></i>
-        <span class="missions-widget-titre">{{ titre_missions|e }}</span>
-        <span class="missions-resume js-missions-resume"></span>
-    </h3>
+    <header class="fb-entete missions-widget-entete">
+        <span class="fb-picto" aria-hidden="true"><i class="bi bi-check2-square"></i></span>
+        <h3 class="fb-titre missions-widget-titre">{{ titre_missions|e }}</h3>
+        <span class="fb-badge missions-resume js-missions-resume"></span>
+    </header>
     <div class="missions-filtres-services js-missions-filtres" role="group" aria-label="Filtrer les missions par service" hidden></div>
     <div class="missions-corps js-missions-corps">
         <div class="missions-chargement">Chargement...</div>
@@ -40,7 +40,7 @@
     border-radius: inherit;
 }
 
-.widget.widget-fabtrack-missions h3.missions-widget-entete {
+.widget.widget-fabtrack-missions header.missions-widget-entete {
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -56,7 +56,7 @@
     text-transform: uppercase;
 }
 
-.widget.widget-fabtrack-missions h3.missions-widget-entete > .bi {
+.widget.widget-fabtrack-missions header.missions-widget-entete > .bi {
     color: var(--fs-w-accent);
     font-size: calc(0.95rem * var(--ws, 1));
 }
@@ -780,8 +780,8 @@
     if (!corps) return;
 
     function estPundus() {
-        return !!(document.body && document.body.classList
-            && document.body.classList.contains('pundus'));
+        // Refonte 3.49.0 : un seul skin, la mise en page complète s'applique partout.
+        return true;
     }
 
     function majDisposition() {
@@ -844,7 +844,7 @@
     let detailProchain = 0;
     let detailDernierRendu = null;
     let detailRenduNoeud = null;
-    const DUREE_DETAIL_MS = 9000;
+    const DUREE_DETAIL_MS = 8000;
 
     // ── Mémoire de rotation (rafraîchissement des données, de la slide ou de
     // la page) : la mission mise en avant, son rang et l'échéance du prochain
@@ -1460,7 +1460,7 @@
             + (dateEtapeFr ? '<span class="missions-detail-date"><i class="bi bi-calendar3" aria-hidden="true"></i> '
                 + dateEtapeFr + '</span>' : '') + '</div></div>';
         return '<div class="missions-detail-entete">'
-            + '<span class="missions-detail-eyebrow"><i class="bi bi-easel2" aria-hidden="true"></i> Mission mise en avant</span>'
+            + '<span class="missions-detail-eyebrow"><i class="bi bi-easel2" aria-hidden="true"></i> DÉTAIL · MISSION ' + (index + 1) + ' SUR ' + total + '</span>'
             + '<span class="missions-detail-compteur">' + (index + 1) + ' / ' + total + '</span></div>'
             + '<div class="missions-detail-titre">' + esc(m.titre) + epingleHtml(m, true) + '</div>'
             + '<div class="missions-detail-meta">' + serviceChip + pillCategorie(m) + pillEtat(m)

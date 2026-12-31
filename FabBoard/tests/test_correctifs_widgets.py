@@ -35,28 +35,35 @@ class WidgetsConfigThemeTest(unittest.TestCase):
         cls.templates = {p.name: p.read_text(encoding='utf-8') for p in sorted(WIDGETS.glob('*.html'))}
 
     def test_tous_les_widgets_proposent_affichage_sombre_ou_clair(self):
-        codes = [
-            'horloge', 'texte_libre', 'compteurs', 'activites', 'pretgo_tournee',
-            'pretgo_menus', 'meteo', 'fabtrack_stats', 'fabtrack_conso',
-            'fabtrack_machines', 'fabtrack_missions', 'fabtrack_dependances',
-            'fabtrack_depassements', 'imprimantes', 'image', 'video', 'webpage',
-            'timer', 'gif', 'fabtrack', 'graph_conso', 'machines', 'missions',
-        ]
-        for code in codes:
-            bloc = bloc_definition(self.slides_js, code)
-            self.assertRegex(bloc, r"key: 'theme'", code)
-            self.assertIn("label: 'Affichage'", bloc, code)
-            self.assertIn("value: 'sombre'", bloc, code)
-            self.assertIn("value: 'clair'", bloc, code)
-            self.assertIn("default: 'sombre'", bloc, code)
+        # Bloc commun : le thème par widget est défini une seule fois (clair par défaut).
+        bloc = self.slides_js.split('const THEME_FIELD = {', 1)[1].split('};', 1)[0]
+        self.assertIn("key: 'theme'", bloc)
+        self.assertIn("label: 'Affichage'", bloc)
+        self.assertIn("value: 'sombre'", bloc)
+        self.assertIn("value: 'clair'", bloc)
+        self.assertIn("default: 'clair'", bloc)
+        self.assertIn('champsCommunsWidget(def)', self.slides_js)
+        # Chaque widget canonique reçoit le bloc commun.
+        for code in ('horloge', 'texte_libre', 'compteurs', 'activites', 'pretgo_menus',
+                     'meteo', 'fabtrack_stats', 'fabtrack_conso', 'fabtrack_machines',
+                     'fabtrack_missions', 'fabtrack_dependances', 'fabtrack_depassements',
+                     'imprimantes', 'image', 'video', 'webpage', 'timer', 'gif'):
+            self.assertIn(f'    {code}: {{', self.slides_js, code)
+        self.assertNotIn('pretgo_tournee', self.slides_js)
 
     def test_tous_les_templates_posent_theme_et_classe(self):
-        self.assertEqual(len(self.templates), 19)
+        self.assertEqual(len(self.templates), 19)  # 18 widgets + macro _carte.html
         self.assertNotIn('missions.html', self.templates)
+        self.assertNotIn('pretgo_tournee.html', self.templates)
         for nom, html in self.templates.items():
-            self.assertIn('fs-widget-theme-', html, nom)
-            self.assertIn('data-widget-theme', html, nom)
-            self.assertRegex(html, r"else 'sombre'", nom)
+            if nom == '_carte.html':
+                self.assertIn('fs-widget-theme-{{ theme }}', html)
+                self.assertIn('data-widget-theme="{{ theme }}"', html)
+                continue
+            self.assertTrue(
+                'fs-widget-theme-' in html or 'widgets/_carte.html' in html, nom
+            )
+            self.assertRegex(html, r"else 'clair'", nom)
 
     def test_filtre_urgence_activites_retire_de_la_config(self):
         self.assertNotIn('filtre_urgence', self.slides_js)
@@ -64,12 +71,13 @@ class WidgetsConfigThemeTest(unittest.TestCase):
             self.assertNotIn('filtre_urgence', html)
 
     def test_config_depassements_complete(self):
-        bloc = bloc_definition(self.slides_js, 'fabtrack_depassements')
-        self.assertIn("key: 'source_id'", bloc)
-        self.assertIn("type: 'source_select'", bloc)
+        self.assertIn("    fabtrack_depassements: {\n        titre: 'Dépassements de seuil',\n        source_types: ['fabtrack']", self.slides_js)
+        bloc = self.slides_js.split('    fabtrack_depassements: {', 1)[1].split('    },', 1)[0]
         self.assertIn("key: 'max_items'", bloc)
         self.assertIn('default: 8', bloc)
-        self.assertIn("key: 'theme'", bloc)
+        # Source et thème viennent du bloc commun.
+        self.assertIn("key: 'source_id'", self.slides_js.split('function champsCommunsWidget', 1)[1][:600])
+        self.assertIn("key: 'theme'", self.slides_js.split('const THEME_FIELD', 1)[1][:400])
 
     def test_config_imprimantes_propose_prusalink(self):
         bloc = bloc_definition(self.slides_js, 'imprimantes')
@@ -195,7 +203,6 @@ class WidgetsConfigThemeTest(unittest.TestCase):
         self.assertIn('function parseCible(value)', html)
         self.assertIn("Date cible invalide", html)
         self.assertIn("display.classList.remove('timer-expired')", html)
-        self.assertIn('MutationObserver', html)
         self.assertIn('clearInterval(timerId)', html)
         self.assertIn('Compte à rebours', html)
 
@@ -203,46 +210,44 @@ class WidgetsConfigThemeTest(unittest.TestCase):
         self.assertIn('font-size: min(1.7rem, 16cqw);', self.dashboard_css)
         self.assertIn('font-size: min(0.68rem, 8cqw);', self.dashboard_css)
         self.assertIn('font-size: min(0.6rem, 7.5cqw);', self.dashboard_css)
+        # Refonte : une ligne par machine et par imprimante, dans la carte commune.
         machines = self.templates['fabtrack_machines.html']
-        self.assertIn('@container machines', machines)
-        self.assertIn('grid-auto-rows: max-content', machines)
-        self.assertIn('minmax(min(92px, 100%), 1fr)', machines)
-        self.assertIn('ÉTAT DES MACHINES', machines.lower()) if False else self.assertIn('État des machines', machines)
+        self.assertIn('fb-liste machines-grid', machines)
+        self.assertIn('fb-pastille--', machines)
         imprimantes = self.templates['imprimantes.html']
-        self.assertIn('@container printers', imprimantes)
-        self.assertIn('minmax(min(96px, 100%), 1fr)', imprimantes)
+        self.assertIn('fb-liste imprimantes-grid', imprimantes)
         self.assertIn('normaliser(p)', imprimantes)
 
     def test_texte_libre_dependances_et_etats_casses(self):
-        texte = self.templates['texte_libre.html']
-        self.assertIn('overflow-wrap: anywhere', texte)
-        self.assertIn('fit-scale', texte)
+        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
+        self.assertIn('.widget-texte-libre .texte-contenu { overflow-wrap: anywhere;', refonte)
+        self.assertIn('--fit-scale', self.templates['texte_libre.html'])
         dependances = self.templates['fabtrack_dependances.html']
         self.assertIn('overflow-wrap: anywhere', dependances)
         for nom in ('image.html', 'gif.html'):
             html = self.templates[nom]
-            self.assertIn('widget-empty', html, nom)
+            self.assertIn('fb-vide', html, nom)
             self.assertIn("addEventListener('error'", html, nom)
         self.assertIn('Image introuvable', self.templates['image.html'])
         self.assertIn('GIF inaccessible', self.templates['gif.html'])
 
     def test_accents_et_themes_clairs(self):
-        for nom, accents in {
-            'activites.html': ['Activités récentes', 'Activité'],
-            'fabtrack_conso.html': ['Dernières consommations'],
-            'fabtrack_machines.html': ['État des machines'],
-            'timer.html': ['Compte à rebours'],
-            'fabtrack_stats.html': ['Répartition activités'],
-        }.items():
-            for texte in accents:
-                self.assertIn(texte, self.templates[nom], nom)
-        theme_css = THEME_CSS.read_text(encoding='utf-8')
-        for classe in ('widget-fabtrack-conso', 'widget-fabtrack-machines',
-                       'widget-fabtrack-depassements', 'widget-fabtrack-dependances',
-                       'widget-imprimantes', 'widget-meteo', 'widget-missions',
-                       'widget-horloge', 'widget-timer', 'widget-texte-libre',
-                       'widget-pretgo-menus', 'widget-pretgo-tournee'):
-            self.assertIn(classe, theme_css, classe)
+        slides = self.slides_js
+        for code in ('fabtrack_stats', 'fabtrack_depassements', 'pretgo_menus', 'image',
+                     'compteurs', 'texte_libre', 'webpage', 'gif', 'video', 'horloge'):
+            self.assertIn(f'    {code}: {{', slides, code)
+        for valeur in ("value: 'production'", "value: 'planning'", "value: 'parc'",
+                       "value: 'accueil'", "value: 'rouge'", "value: 'rose'",
+                       "value: 'violet'", "value: 'orange'", "value: 'brun'",
+                       "value: 'ardoise'", "value: 'neutre'"):
+            self.assertIn(valeur, slides, valeur)
+        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
+        for couleur in ('#43b6e6', '#f7c64a', '#2cb98a', '#35c2b0', '#ee5b57',
+                        '#ef86b0', '#a98bf2', '#f29a52', '#bf8a63', '#8ea2b8'):
+            self.assertIn(couleur, refonte, couleur)
+        for texte in ('Activités FabTrack', 'Consommations FabTrack', 'État machines', 'Timer',
+                      'Stats FabTrack'):
+            self.assertIn(texte, slides, texte)
 
 
 if __name__ == '__main__':

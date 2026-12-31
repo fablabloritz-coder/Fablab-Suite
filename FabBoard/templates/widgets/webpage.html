@@ -1,32 +1,26 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-webpage fs-widget-theme-{{ theme }}" id="widget-webpage-{{ widget_id }}" data-widget-code="webpage" data-widget-theme="{{ theme }}">
-    {% set page_url = (config.get('page_url', '') or '').strip() %}
-    {% set refresh = config.get('rafraichir_secondes', 0) | int(0) %}
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Page web') %}
+{% set page_url = (config.get('page_url', '') or '').strip() %}
+{% set refresh = config.get('rafraichir_secondes', 0) | int(0) %}
+{% set url_valide = page_url.lower().startswith(('http://', 'https://')) %}
 
-    {% if page_url.lower().startswith(('http://', 'https://')) %}
-    <iframe
-        id="webpage-frame-{{ widget_id }}"
-        src="{{ page_url }}"
-        referrerpolicy="no-referrer"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        allowfullscreen
-    ></iframe>
+{% call carte('webpage', intitule, 'bi-globe2', theme=theme, pied='<span>Adresse</span><span>' ~ (page_url if url_valide else '—') ~ '</span>') %}
+    {% if url_valide %}
+    <div class="fb-media-cadre fb-webpage-cadre">
+        <iframe id="webpage-frame-{{ widget_id }}" src="{{ page_url }}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" allowfullscreen></iframe>
+    </div>
     {% if refresh > 0 %}
     <script>
         (function () {
             const frame = document.getElementById('webpage-frame-{{ widget_id }}');
+            if (!frame) return;
             const url = frame.getAttribute('src');
-            setInterval(function () {
-                if (frame.isConnected) frame.src = url;
-            }, {{ [refresh, 5] | max * 1000 }});
+            setInterval(function () { if (frame.isConnected) frame.src = url; }, {{ [refresh, 5] | max * 1000 }});
         })();
     </script>
     {% endif %}
     {% else %}
-    <div class="widget-empty">
-        <i class="bi bi-globe"></i>
-        <p>Aucune page web configurée</p>
-        <small>Saisissez une URL http(s) dans les options du widget</small>
-    </div>
+    <div class="fb-vide"><i class="bi bi-globe" aria-hidden="true"></i><p>Aucune page web configurée</p><small>Saisissez une URL http(s) dans les options du widget</small></div>
     {% endif %}
-</div>
+{% endcall %}
