@@ -65,6 +65,21 @@ class PundusAnimationsCssTest(unittest.TestCase):
         self.assertNotIn('diapo-missions', self.css)
         self.assertNotIn('#dashboard-container', self.css)
 
+    def test_horloge_sans_cadran_analogique_en_pundus(self):
+        # Le cadran .anim-horloge-dial a disparu du CSS et du JS : l'Horloge
+        # garde partout la présentation numérique de la maquette Pundus.
+        self.assertNotIn('anim-horloge-dial', self.css)
+        js = ANIM_JS.read_text(encoding='utf-8')
+        self.assertNotIn('anim-horloge-dial', js)
+        self.assertNotIn('anim-aiguille', js)
+        self.assertNotIn('svgDial', js)
+        # L'animation sobre des chiffres (bascule des minutes) est conservée.
+        self.assertIn("minutes.animate([", js)
+        self.assertIn('majHorloge', js)
+        self.assertIn('.anim-horloge-groupe { display: inline-block; }', self.css)
+        for regle in ('.anim-aiguille-seconde', '.anim-aiguille-minute'):
+            self.assertNotIn(regle, self.css)
+
     def test_echelle_slider_sans_plafond_par_widget(self):
         self.assertIn('--anim-ws-min: 0.5', self.css)
         self.assertIn(
