@@ -477,6 +477,51 @@ class LectureSqliteHoteTest(BasculeBase):
         finally:
             conn.close()
 
+    def test_base_wal_dossier_non_inscriptible_lisible_sans_sidecar(self):
+        chemin = self._base_wal()
+        dossier = chemin.parent
+        dossier.chmod(0o555)
+        try:
+            self.assertEqual(bascule.compteurs_tables(str(chemin)), {"fiches": 4})
+            self.assertIn("fiches", bascule.structure_base(str(chemin)))
+            self.assertEqual(bascule.integrite(str(chemin)), (True, ""))
+            self.assertEqual(bascule.lire_schema(str(chemin), "fabinventory"), 5)
+            for suffixe in ("-wal", "-shm", "-journal"):
+                self.assertFalse(Path(str(chemin) + suffixe).exists())
+        finally:
+            dossier.chmod(0o755)
+
+    def test_base_autre_utilisateur_sans_sidecar_cree(self):
+        # L'operateur (uid simule different du proprietaire de la base) ne peut
+        # pas ecrire a cote de la base creee par les conteneurs : la lecture
+        # doit passer par une copie temporaire et ne rien laisser sur place.
+        chemin = self._base_wal()
+        proprietaire = os.stat(chemin).st_uid
+        with mock.patch.object(
+            bascule.os, "geteuid", return_value=proprietaire + 1
+        ):
+            self.assertEqual(bascule.compteurs_tables(str(chemin)), {"fiches": 4})
+            self.assertIn("fiches", bascule.structure_base(str(chemin)))
+        for suffixe in ("-wal", "-shm", "-journal"):
+            self.assertFalse(Path(str(chemin) + suffixe).exists())
+
+    def test_lecture_ne_cree_aucun_compagnon_dans_le_dossier_donnees(self):
+        chemin = self._base_wal()
+        vus = []
+
+        def operation(conn):
+            vus.append(sorted(os.listdir(chemin.parent)))
+            return conn.execute("SELECT COUNT(*) FROM fiches").fetchone()[0]
+
+        self.assertEqual(bascule._lire_base_sqlite(str(chemin), operation), 4)
+        self.assertEqual(len(vus), 1)
+        self.assertFalse(
+            any(nom.endswith(("-wal", "-shm", "-journal")) for nom in vus[0]),
+            vus[0],
+        )
+        for suffixe in ("-wal", "-shm", "-journal"):
+            self.assertFalse(Path(str(chemin) + suffixe).exists())
+
     def test_sidecars_operateur_vides_sont_reparables(self):
         self.assertEqual(
             bascule._sidecars_operateur_bloquants(
@@ -760,6 +805,63 @@ class BasculerTest(BasculeBase):
         self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
         # La source est intacte et redémarrée.
         self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+
+    def test_exception_structure_pendant_verification_declenche_rollback(self):
+        journal = []
+        with mock.patch.object(
+            bascule,
+            "structure_base",
+            side_effect=sqlite3.OperationalError("unable to open database file"),
+        ):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner(journal),
+                verifieur=lambda _d, _e: {
+                    app: {"ok": True, "version": "1"} for app in bascule.APPS
+                },
+            )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertIn("La bascule a été annulée", resultat["message"])
+        self.assertIn("unable to open database file", resultat["message"])
+        self.assertTrue(
+            any("impossible" in e for e in resultat["errors"]), resultat["errors"]
+        )
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+
+    def test_exception_compteurs_pendant_verification_declenche_rollback(self):
+        original = bascule.compteurs_tables
+        cible = os.path.abspath(self.beta) + os.sep
+
+        def faux_compteurs(chemin):
+            if os.path.abspath(chemin).startswith(cible):
+                raise PermissionError("Permission denied")
+            return original(chemin)
+
+        journal = []
+        with mock.patch.object(
+            bascule, "compteurs_tables", side_effect=faux_compteurs
+        ):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner(journal),
+                verifieur=lambda _d, _e: {
+                    app: {"ok": True, "version": "1"} for app in bascule.APPS
+                },
+            )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertIn("Permission denied", resultat["message"])
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
         textes = [" ".join(c) for c in journal]
         self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
         self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
