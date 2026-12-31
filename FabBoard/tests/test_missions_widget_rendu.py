@@ -57,11 +57,11 @@ class MissionsWidgetRenduThemeTest(unittest.TestCase):
     def _racine(html):
         return html.split('>', 1)[0]
 
-    def test_defaut_sombre_sans_theme(self):
+    def test_defaut_clair_sans_theme(self):
         racine = self._racine(self._render({}))
-        self.assertIn('fs-widget-theme-sombre', racine)
-        self.assertIn('data-widget-theme="sombre"', racine)
-        self.assertNotIn('fs-widget-theme-clair', racine)
+        self.assertIn('fs-widget-theme-clair', racine)
+        self.assertIn('data-widget-theme="clair"', racine)
+        self.assertNotIn('fs-widget-theme-sombre', racine)
 
     def test_theme_clair(self):
         racine = self._racine(self._render({'theme': 'clair'}))
@@ -73,14 +73,14 @@ class MissionsWidgetRenduThemeTest(unittest.TestCase):
         racine = self._racine(self._render({'theme': 'light'}))
         self.assertIn('fs-widget-theme-clair', racine)
 
-    def test_theme_inconnu_retombe_sur_sombre(self):
+    def test_theme_inconnu_retombe_sur_clair(self):
         racine = self._racine(self._render({'theme': 'fluo'}))
-        self.assertIn('fs-widget-theme-sombre', racine)
+        self.assertIn('fs-widget-theme-clair', racine)
 
     def test_config_echappee_dans_le_script(self):
         charge = 'clair</script><script>alert(1)</script>'
         html = self._render({'theme': charge})
-        self.assertIn('fs-widget-theme-sombre', self._racine(html))
+        self.assertIn('fs-widget-theme-clair', self._racine(html))
         self.assertNotIn('</script><script>alert(1)', html)
 
 

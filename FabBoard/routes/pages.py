@@ -6,19 +6,7 @@ Pages HTML : dashboard, slides, paramètres, médias, test-api
 from flask import Blueprint, render_template, abort
 
 from admin_guard import admin_required
-from models import get_theme
-
 bp = Blueprint('pages', __name__)
-
-
-def _style_dashboard():
-    """Style global enregistré : 'pundus' par défaut, 'classique' en secours."""
-    try:
-        theme = get_theme() or {}
-    except Exception:
-        theme = {}
-    style = theme.get('style')
-    return 'classique' if style == 'classique' else 'pundus'
 
 
 @bp.route('/')
@@ -26,7 +14,6 @@ def dashboard():
     """Page principale : dashboard TV plein écran."""
     return render_template(
         'dashboard.html', page='dashboard',
-        pundus_style=(_style_dashboard() == 'pundus'),
     )
 
 
@@ -41,7 +28,6 @@ def dashboard_ecran(ecran):
         abort(404)
     return render_template(
         'dashboard.html', page='dashboard', ecran=ecran,
-        pundus_style=(_style_dashboard() == 'pundus'),
     )
 
 

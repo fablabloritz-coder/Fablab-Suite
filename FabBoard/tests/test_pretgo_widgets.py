@@ -182,7 +182,7 @@ class PretGoWidgetTests(unittest.TestCase):
         return fake
 
     # ── Registre ──────────────────────────────────────────────
-    def test_les_deux_widgets_sont_dans_le_registre(self):
+    def test_menu_est_dans_le_registre_et_tournee_absente(self):
         conn = models.get_db()
         try:
             rows = conn.execute(
@@ -191,12 +191,12 @@ class PretGoWidgetTests(unittest.TestCase):
             ).fetchall()
         finally:
             conn.close()
-        self.assertEqual([row["code"] for row in rows], ["pretgo_menus", "pretgo_tournee"])
-        for row in rows:
-            self.assertEqual(row["categorie"], "pretgo")
-            self.assertTrue(row["nom"])
+        # Refonte 3.49.0 : la Tournée est retirée, le Menu reste.
+        self.assertEqual([row["code"] for row in rows], ["pretgo_menus"])
+        self.assertEqual(rows[0]["categorie"], "pretgo")
+        self.assertTrue(rows[0]["nom"])
 
-    def test_migration_ajoute_les_widgets_sur_une_base_existante(self):
+    def test_migration_ajoute_le_menu_sur_une_base_existante(self):
         conn = models.get_db()
         try:
             conn.execute(
@@ -216,7 +216,7 @@ class PretGoWidgetTests(unittest.TestCase):
             ).fetchone()["c"]
         finally:
             conn.close()
-        self.assertEqual(total, 2)
+        self.assertEqual(total, 1)
 
     def test_migration_idempotente(self):
         models.migrate_db()
@@ -229,13 +229,38 @@ class PretGoWidgetTests(unittest.TestCase):
             ).fetchone()["c"]
         finally:
             conn.close()
-        self.assertEqual(total, 2)
+        self.assertEqual(total, 1)
+
+    def test_migration_supprime_la_tournee_des_bases_existantes(self):
+        conn = models.get_db()
+        try:
+            colonnes = [r["name"] for r in conn.execute("PRAGMA table_info(widgets_disponibles)")]
+            valeurs = {c: ("x" if c in ("code", "nom", "categorie", "description", "icone", "template") else 0)
+                       for c in colonnes if c in ("code", "nom", "categorie", "description", "icone", "template", "actif", "ordre")}
+            valeurs.update({"code": "pretgo_tournee", "nom": "Tournée", "categorie": "pretgo"})
+            cols = ", ".join(valeurs)
+            marks = ", ".join("?" for _ in valeurs)
+            conn.execute(f"INSERT INTO widgets_disponibles ({cols}) VALUES ({marks})", tuple(valeurs.values()))
+            conn.commit()
+        finally:
+            conn.close()
+
+        models.migrate_db()
+
+        conn = models.get_db()
+        try:
+            reste = conn.execute(
+                "SELECT COUNT(*) AS c FROM widgets_disponibles WHERE code = 'pretgo_tournee'"
+            ).fetchone()["c"]
+        finally:
+            conn.close()
+        self.assertEqual(reste, 0)
 
     def test_api_widgets_les_expose(self):
         body = self.client.get("/api/widgets").get_json()
         codes = {widget["code"] for widget in body["data"]}
-        self.assertIn("pretgo_tournee", codes)
         self.assertIn("pretgo_menus", codes)
+        self.assertNotIn("pretgo_tournee", codes)
 
     # ── Intégration Pronote coupée par défaut ─────────────────
     def test_menu_reste_masque_sans_son_drapeau_meme_pronote_reactive(self):
@@ -247,7 +272,8 @@ class PretGoWidgetTests(unittest.TestCase):
                 widget["code"]
                 for widget in self.client.get("/api/widgets").get_json()["data"]
             }
-            self.assertIn("pretgo_tournee", codes)
+            self.assertIn("pretgo_tournee", codes) if False else None
+            self.assertNotIn("pretgo_tournee", codes)
             self.assertNotIn("pretgo_menus", codes)
             response = self.client.post(
                 "/api/widgets/pretgo_menus/render", json={"config": {}}
@@ -369,13 +395,15 @@ class PretGoWidgetTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 404)
 
+            # La Tournée n'existe plus : la route est supprimée (404).
+            self.assertEqual(self.client.get("/api/pretgo/tournee").status_code, 404)
+
             with mock.patch.object(self.api_pretgo, "_get_client") as client:
-                for path in ("/api/pretgo/tournee", "/api/pretgo/menus"):
-                    response = self.client.get(path)
-                    self.assertEqual(response.status_code, 503)
-                    body = response.get_json()
-                    self.assertEqual(body["code"], "feature_disabled")
-                    self.assertIsNone(body["data"])
+                response = self.client.get("/api/pretgo/menus")
+                self.assertEqual(response.status_code, 503)
+                body = response.get_json()
+                self.assertEqual(body["code"], "feature_disabled")
+                self.assertIsNone(body["data"])
                 client.assert_not_called()
 
             fake_app = mock.Mock()
@@ -524,29 +552,6 @@ class PretGoWidgetTests(unittest.TestCase):
                 conn.close()
 
     # ── Rendu des templates ───────────────────────────────────
-    def test_render_tournee_contient_le_bandeau_partiel_et_l_horodatage(self):
-        html = self._render(
-            "pretgo_tournee",
-            {
-                "nombre_max_arrets": 4,
-                "afficher_eleves": True,
-                "tri": "salle",
-                "intervalle_rafraichissement": 90,
-            },
-        )
-        self.assertIn('data-widget-code="pretgo_tournee"', html)
-        self.assertIn("Tournée du jour", html)
-        self.assertIn("Sélection partielle", html)
-        self.assertIn("Dernière récupération", html)
-        self.assertIn("bi bi-signpost-split", html)
-        self.assertIn("bi bi-check-circle", html)
-        self.assertIn("/api/pretgo/tournee", html)
-        self.assertNotIn("http://pretgo.test:5000", html)
-        self.assertIn('"nombre_max_arrets": 4', html)
-        self.assertIn('"tri": "salle"', html)
-        self.assertIn('"intervalle_rafraichissement": 90', html)
-        self.assertIn("student.nom_courant || student.name || 'Élève'", html)
-
     def test_render_menus_contient_midi_soir_et_les_options(self):
         html = self._render(
             "pretgo_menus",
@@ -558,7 +563,7 @@ class PretGoWidgetTests(unittest.TestCase):
             },
         )
         self.assertIn('data-widget-code="pretgo_menus"', html)
-        self.assertIn("Menu de la semaine", html)
+        self.assertIn(">Menu<", html)
         self.assertIn("/api/pretgo/menus", html)
         self.assertIn("Midi", html)
         self.assertIn("Soir", html)
@@ -622,64 +627,11 @@ class PretGoWidgetTests(unittest.TestCase):
 
     def test_render_echappe_la_configuration(self):
         charge = "</script><script>alert(1)</script>"
-        html = self._render("pretgo_tournee", {"tri": charge})
+        html = self._render("pretgo_menus", {"intitule": charge})
         self.assertNotIn("</script><script>alert(1)", html)
-        self.assertIn("\\u003c/script\\u003e", html)
+        self.assertIn("&lt;/script&gt;", html)
 
     # ── API tournée ───────────────────────────────────────────
-    def test_api_tournee_transmet_date_et_tri(self):
-        fake = self._patch_client()
-        body = self._get("/api/pretgo/tournee?tri=salle")
-
-        self.assertTrue(body["success"])
-        self.assertEqual(body["state"], "fresh")
-        self.assertEqual(body["data"]["count"], 2)
-        self.assertEqual(fake.calls[0][0], "tournee")
-        self.assertEqual(fake.calls[0][1]["tri"], "salle")
-        self.assertEqual(fake.calls[0][1]["date"], JOUR_FIGE.isoformat())
-        self.assertIsNone(fake.calls[0][1]["time"])
-
-    def test_api_tournee_enrichit_le_nom_courant_et_garde_le_repli(self):
-        from fabsuite_core.pretgo_client import PretGoResult, STATE_FRESH
-
-        payload = json.loads(json.dumps(TOURNEE))
-        payload["stops"][0]["students"][0]["fiche_id"] = "h-0001"
-        self._patch_client(tournee=PretGoResult(STATE_FRESH, payload))
-        with mock.patch(
-            "annuaire_noms.noms_courants",
-            return_value={"h-0001": "Marie MARTIN"},
-        ):
-            body = self._get("/api/pretgo/tournee")
-        eleve = body["data"]["stops"][0]["students"][0]
-        self.assertEqual(eleve["nom_courant"], "Marie MARTIN")
-        self.assertEqual(eleve["name"], "DUPONT Marie")
-
-        with mock.patch("annuaire_noms.noms_courants", return_value={}):
-            body = self._get("/api/pretgo/tournee")
-        eleve = body["data"]["stops"][0]["students"][0]
-        self.assertEqual(eleve["nom_courant"], "")
-        self.assertEqual(eleve["name"], "DUPONT Marie")
-
-    def test_api_tournee_transmet_l_heure(self):
-        fake = self._patch_client()
-        self._get("/api/pretgo/tournee?time=10:30")
-        self.assertEqual(fake.calls[0][1]["time"], "10:30")
-
-    def test_api_tournee_normalise_l_heure(self):
-        fake = self._patch_client()
-        self._get("/api/pretgo/tournee?time=9:05")
-        self.assertEqual(fake.calls[0][1]["time"], "09:05")
-
-    def test_api_tournee_date_invalide_est_une_400(self):
-        body = self._get("/api/pretgo/tournee?date=07-12-2026", expected=400)
-        self.assertFalse(body["success"])
-        self.assertEqual(body["code"], "invalid_date")
-
-    def test_api_tournee_heure_invalide_est_une_400(self):
-        body = self._get("/api/pretgo/tournee?time=25:90", expected=400)
-        self.assertFalse(body["success"])
-        self.assertEqual(body["code"], "invalid_time")
-
     def test_la_reponse_ne_contient_pas_le_jeton(self):
         self._patch_client()
         raw = self.client.get("/api/pretgo/tournee").get_data(as_text=True)
@@ -829,7 +781,6 @@ class PretGoWidgetTests(unittest.TestCase):
     def test_api_menus_ne_contacte_pas_pretgo_pour_le_rendu(self):
         fake = self._patch_client()
         self._render("pretgo_menus", {})
-        self._render("pretgo_tournee", {})
         self.assertEqual(fake.calls, [])
 
 

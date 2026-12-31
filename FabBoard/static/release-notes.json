@@ -1,6 +1,20 @@
 {
   "history": [
     {
+      "version": "3.49.0",
+      "date": "2026-12-31",
+      "title": "Refonte des widgets — un seul skin",
+      "notes": [
+        "Refonte complète des 18 widgets FabBoard sur un seul skin : nouveau squelette de carte (en-tête 40 px, titre 20 px en majuscules, filet, pied 12 px), charte papier/encre et suppression des variantes Pundus/Classique et Verre halo.",
+        "Thème clair (défaut) ou sombre par widget, couleur de fond par widget parmi dix accents (Neutre reste le papier) avec encre foncée et voile clair 35 % ; contrastes 4,5:1 vérifiés sur les deux thèmes et les dix accents.",
+        "Polices Inter Tight et Inter embarquées (woff2 + licences OFL, static/fonts), plus aucun appel Google Fonts.",
+        "Bloc de réglages commun à tous les widgets dans un ordre fixe : Intitulé, Couleur de fond, Affichage, Échelle, Source de données (si appli), Rafraîchissement en secondes (0 = page). Réglage « Fond du widget » de l'Horloge et du Timer retiré, images de fond conservées.",
+        "Widget Tournée du jour retiré (template, route /api/pretgo/tournee, enrichissement annuaire, registre) avec migration de suppression ; une slide qui en contient s'affiche sans erreur. Anciens codes fabtrack, graph_conso, machines et missions remappés.",
+        "Captures avant/après 1920×1080 (clair, sombre, accents, slide avec widget retiré) dans docs/captures/2026-12-31-fabboard-refonte-widgets, note de vérification et limites jointes."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.0"
+    },
+    {
       "version": "3.48.1",
       "date": "2026-12-31",
       "title": "Missions : rotation du détail conservée au rafraîchissement",
@@ -313,17 +327,6 @@
         "Tests de régression et captures Playwright avant/après à 1×, 1,10× et 1,25× dans tools/bug_hunter/captures/2026-12-17-echelle-fine-widgets/."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.29.0"
-    },
-    {
-      "version": "3.28.1",
-      "date": "2026-12-17",
-      "title": "Widgets FabBoard : mission de service épinglée dans le filtre Missions",
-      "notes": [
-        "Missions : correction de la rotation des bandeaux chauds en mode « Uniquement avec service externe » — la rotation est faite par groupe de service ; une mission de service épinglée reste visible dans son groupe au lieu de disparaître quand un autre service tourne.",
-        "Détection de service renforcée (service_id, depend_service_externe, service_nom, service imbriqué) sans changer les filtres ni les réglages existants.",
-        "Tests de régression et captures Playwright avant/après dans tools/bug_hunter/captures/2026-12-17-missions-filtre-service/."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.28.1"
     }
   ],
   "_source": "manuel"

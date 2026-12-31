@@ -1,95 +1,64 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-fabtrack-conso fs-widget-theme-{{ theme }}" id="widget-fabtrack-conso-{{ widget_id }}" data-widget-code="fabtrack_conso" data-widget-theme="{{ theme }}" data-max-items="{{ config.get('nombre_max', config.get('max_items', 6)) }}">
-    <h3><i class="bi bi-receipt"></i> Dernières consommations <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
-    <div class="conso-list js-conso-list">
-        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
-    </div>
-</div>
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Consommations') %}
+{% set max_items = config.get('nombre_max', config.get('max_items', 6)) %}
+{% set pied %}<span>Période</span><span class="js-periode"></span>{% endset %}
+
+{% call carte('fabtrack_conso', intitule, 'bi-receipt', theme=theme, pied=pied,
+              attrs='data-max-items="' ~ max_items ~ '" data-page-id="' ~ widget_id ~ '"') %}
+    <table class="fb-table">
+        <thead><tr><th scope="col">Poste</th><th scope="col" class="fb-num">Conso</th></tr></thead>
+        <tbody class="js-conso-corps">
+            <tr><td colspan="2">Chargement...</td></tr>
+        </tbody>
+    </table>
+    <div class="conso-list js-conso-list" hidden></div>
+{% endcall %}
 
 <script>
 (function () {
     const root = document.getElementById('widget-fabtrack-conso-{{ widget_id }}');
     if (!root) return;
-
+    const tbody = root.querySelector('.js-conso-corps');
     const list = root.querySelector('.js-conso-list');
-    let autoScroll = null;
     const maxItems = Number(root.dataset.maxItems || 6) || 6;
 
     function esc(value) {
         const div = document.createElement('div');
-        div.textContent = value || '';
+        div.textContent = value == null ? '' : String(value);
         return div.innerHTML;
     }
-
-    function n(value) {
-        if (value === null || value === undefined || value === '') return '';
-        return Number(value).toLocaleString('fr-FR');
+    function n(v) {
+        if (v === null || v === undefined || v === '') return '';
+        return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
     }
 
-    function fmtDate(value) {
-        if (!value) return '--';
-        const dt = new Date(value.replace(' ', 'T'));
-        if (Number.isNaN(dt.getTime())) return value;
-        return dt.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    }
-
-    function line(item) {
-        const typeNom = item.type_activite_nom || item.nom_type_activite || 'Activité';
-        const machine = item.machine_nom || item.nom_machine || 'Machine n/a';
-        const mat = item.materiau_nom || item.nom_materiau || '';
-        const projet = item.projet_nom || item.nom_projet || '';
-        const qty = item.poids_grammes || item.surface_m2 || item.nb_feuilles || '';
-        const qtyTxt = qty !== '' ? `${n(qty)} ${mat ? mat : ''}`.trim() : mat;
-
-        return `
-            <div class="activite-item">
-                <div class="activite-titre">${esc(typeNom)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
-                <div class="activite-meta">
-                    <span class="badge activite-badge">${esc(machine)}</span>
-                    <span>${esc(item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || '')}</span>
-                    ${qtyTxt ? `<span class="conso-qty">${esc(qtyTxt)}</span>` : ''}
-                    <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
-                </div>
-            </div>
-        `;
-    }
-
-    function appliquerListe(html) {
-        if (list.innerHTML === html) {
-            if (autoScroll) autoScroll.rafraichir();
+    function render(items, errorMsg, indisponible) {
+        if (errorMsg && !items.length) {
+            tbody.parentElement.hidden = true; list.hidden = false;
+            list.innerHTML = '<div class="fb-vide"><i class="bi bi-receipt" aria-hidden="true"></i>'
+                + '<p>' + esc(indisponible ? 'Source indisponible' : 'FabTrack non connecté') + '</p>'
+                + '<small>' + esc(indisponible ? 'La source sélectionnée ne répond pas.' : 'Configurez l’URL dans Paramètres → Sources') + '</small></div>';
             return;
         }
-        list.innerHTML = html;
-        if (autoScroll) autoScroll.detruire();
-        autoScroll = null;
-        if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
-            autoScroll = window.FabBoardAutoScroll.attacher(list, {
-                elements: '.activite-item',
-                intervalleMs: 9000,
-            });
-        }
-    }
-
-    function render(items, fabtrackError, indisponibleSource) {
-        if (fabtrackError && !items.length) {
-            const titre = indisponibleSource ? 'Source indisponible' : 'FabTrack non connecté';
-            const detail = indisponibleSource
-                ? 'La source sélectionnée ne répond pas.'
-                : 'Configurez l’URL dans Paramètres → Sources';
-            appliquerListe(`<div class="widget-empty widget-empty--inline">
-                <i class="bi bi-receipt-cutoff" aria-hidden="true"></i>
-                <p>${esc(titre)}</p>
-                <small>${esc(detail)}</small>
-            </div>`);
-            return;
-        }
-
         if (!items.length) {
-            appliquerListe('<div class="widget-empty widget-empty--inline"><p>Aucune consommation récente.</p></div>');
+            tbody.parentElement.hidden = true; list.hidden = false;
+            list.innerHTML = '<div class="fb-vide"><p>Aucune consommation récente.</p></div>';
             return;
         }
-
-        appliquerListe(items.slice(0, maxItems).map(line).join(''));
+        tbody.parentElement.hidden = false; list.hidden = true;
+        tbody.innerHTML = items.slice(0, maxItems).map(function (item) {
+            const typeNom = item.type_activite_nom || item.nom_type_activite || 'Activité';
+            const machine = item.machine_nom || item.nom_machine || '';
+            const mat = item.materiau_nom || item.nom_materiau || '';
+            const qty = item.poids_grammes || item.surface_m2 || item.nb_feuilles || '';
+            const qtyTxt = (qty !== '' ? n(qty) + ' ' : '') + (mat || '');
+            const poste = typeNom + (machine ? ' · ' + machine : '');
+            const auteur = item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || '';
+            return '<tr><td>' + esc(poste)
+                + (auteur ? ' <span class="fb-meta">' + esc(auteur) + '</span>' : '')
+                + '</td><td class="fb-num"><strong>' + esc(qtyTxt || '—') + '</strong></td></tr>';
+        }).join('');
     }
 
     const config = {{ config | tojson | safe }};
@@ -97,38 +66,23 @@
     const periode = config.periode || 'annee_scolaire';
 
     async function refresh() {
-        let items = [];
-        let errorMsg = '';
-        let periodeLabel = '';
-
+        let items = [], errorMsg = '', periodeLabel = '';
         try {
             const qs = new URLSearchParams({ periode, limit: String(maxItems) });
             if (sourceId) qs.set('source_id', sourceId);
-            const resp = await fetch(`/api/fabtrack/consommations?${qs}`);
+            const resp = await fetch('/api/fabtrack/consommations?' + qs);
             const body = await resp.json();
-            if (body.success) {
-                items = body.data || [];
-                periodeLabel = body.periode_label || '';
-            } else {
-                errorMsg = body.error || 'FabTrack indisponible';
-            }
-        } catch (e) {
-            errorMsg = 'Erreur réseau';
-        }
-
+            if (body.success) { items = body.data || []; periodeLabel = body.periode_label || ''; }
+            else errorMsg = body.error || 'FabTrack indisponible';
+        } catch (e) { errorMsg = 'Erreur réseau'; }
         const periodeEl = root.querySelector('.js-periode');
-        if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
+        if (periodeEl && periodeLabel) periodeEl.textContent = periodeLabel;
         render(items, errorMsg, Boolean(sourceId));
     }
-
     function onDashboardRefresh() {
-        if (!root.isConnected) {
-            document.removeEventListener('fabboard:refresh', onDashboardRefresh);
-            return;
-        }
+        if (!root.isConnected) { document.removeEventListener('fabboard:refresh', onDashboardRefresh); return; }
         refresh();
     }
-
     document.addEventListener('fabboard:refresh', onDashboardRefresh);
     refresh();
 })();
