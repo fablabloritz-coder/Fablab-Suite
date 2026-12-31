@@ -253,10 +253,23 @@ function executer(config, missions, options) {
         const trouve = intervalles.find(function (i) { return i.id === id; });
         if (trouve) trouve.actif = false;
     }
+    function fauxSetTimeout(fn, ms) {
+        const id = prochainId++;
+        intervalles.push({ id: id, fn: fn, ms: ms, actif: true, unique: true });
+        return id;
+    }
+    function fauxClearTimeout(id) {
+        fauxClearInterval(id);
+    }
 
     // eslint-disable-next-line no-new-func
-    new Function('document', 'window', 'console', 'setInterval', 'clearInterval', script)(
-        fauxDocument, fauxWindow, console, fauxSetInterval, fauxClearInterval
+    new Function(
+        'document', 'window', 'console',
+        'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+        script
+    )(
+        fauxDocument, fauxWindow, console,
+        fauxSetInterval, fauxClearInterval, fauxSetTimeout, fauxClearTimeout
     );
 
     // Simule un clic sur une pastille de filtre par service (filtre actif).
@@ -273,7 +286,10 @@ function executer(config, missions, options) {
     for (let t = 0; t < ticks; t += 1) {
         intervalles
             .filter(function (i) { return i.actif && i.ms === 9000; })
-            .forEach(function (i) { i.fn(); });
+            .forEach(function (i) {
+                if (i.unique) i.actif = false;
+                i.fn();
+            });
     }
 
     let rapport = '';
@@ -303,6 +319,16 @@ function rapportPundus(api, missions) {
         cycle_541: api.calculerCycleDefilement(541, 30, 2000),
         cycle_8: api.calculerCycleDefilement(8, 30, 2000),
         cycle_0: api.calculerCycleDefilement(0, 30, 2000),
+        rotation: {
+            reprise: api.rangCourantRotation(['a', 'b', 'c', 'd'], 'c', 2),
+            suivant: api.rangSuivantRotation(['a', 'b', 'c', 'd'], 'c', 2),
+            disparue: api.rangSuivantRotation(['a', 'b', 'd'], 'c', 2),
+            disparue_premiere: api.rangSuivantRotation(['b', 'c', 'd'], 'a', 0),
+            reordonnee: api.rangSuivantRotation(['c', 'a', 'b', 'd'], 'c', 2),
+            fin_tour: api.rangSuivantRotation(['a', 'b', 'c', 'd'], 'd', 3),
+            disparue_derniere: api.rangSuivantRotation(['a', 'b', 'c'], 'd', 3),
+            vide: api.rangSuivantRotation([], 'a', 0),
+        },
     };
 }
 
