@@ -37,6 +37,7 @@ class PundusRessourcesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.css = CSS.read_text(encoding='utf-8')
+        cls.missions_css = (APP / 'static' / 'css' / 'pundus-missions.css').read_text(encoding='utf-8')
         cls.dashboard_html = DASHBOARD_HTML.read_text(encoding='utf-8')
         cls.base_html = BASE_HTML.read_text(encoding='utf-8')
         cls.params_html = PARAMS_HTML.read_text(encoding='utf-8')
@@ -308,6 +309,69 @@ class PundusRessourcesTest(unittest.TestCase):
         )
         self.assertNotIn('body.dashboard-tv:not(.pundus) .dashboard-widget[data-tone="production"]',
                          verre)
+
+
+    def test_timer_pundus_refonte_sur_la_charte(self):
+        base = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+                '[data-widget-code="timer"]')
+        bloc = self.css.split(base + ' .widget-timer .timer-content {', 1)[1].split('}', 1)[0]
+        self.assertIn('padding:', bloc)
+        self.assertIn('overflow: hidden !important;', bloc)
+        entete = self.css.split(base + ' .widget-timer h3 {', 1)[1].split('}', 1)[0]
+        self.assertIn('"Luckiest Guy"', entete)
+        self.assertIn('color: var(--p-ink) !important;', entete)
+        # Chiffres proportionnés au cadre par requêtes de conteneur (cqw/cqh)
+        # et non plus par une taille fixe en px.
+        valeur = self.css.split(
+            base + ' .widget-timer .timer-value,\n' + base
+            + ' .widget-timer .timer-display.timer-display--compact .timer-value {',
+            1,
+        )[1].split('}', 1)[0]
+        self.assertIn('font-size: calc(min(58cqw, 34cqh) * var(--ws, 1)) !important;', valeur)
+        self.assertIn('color: var(--p-ink) !important;', valeur)
+        # Le panneau reste en palette Pundus : jaune sans accent, palette
+        # d'accent (--p-panel) quand data-tone est posé.
+        self.assertIn(base + ' .widget-timer {', self.css)
+        self.assertNotIn('background: #f7c64a', self.css)
+        for ton in ('production', 'planning', 'parc', 'accueil', 'rouge',
+                    'rose', 'violet', 'orange', 'brun', 'ardoise'):
+            for prefixe in ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget',
+                            'body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget'):
+                self.assertIn(f'{prefixe}[data-tone="{ton}"]', self.css)
+        # Automatique : aucun mapping par défaut pour Timer, il garde son jaune.
+        self.assertNotIn("timer: '", self.dashboard_js)
+
+    def test_missions_repli_fond_opaque_et_surfaces_solides(self):
+        base = ('body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+                '[data-widget-code="fabtrack_missions"]\n'
+                '    .widget.widget-fabtrack-missions.missions-repli')
+        racine = self.missions_css.split(base + ' {', 1)[1].split('}', 1)[0]
+        self.assertIn('background-color: var(--p-panel) !important;', racine)
+        self.assertIn('background-image: var(--p-grain) !important;', racine)
+        self.assertIn('color: var(--p-ink) !important;', racine)
+        repli = self.missions_css.split(
+            '.widget.widget-fabtrack-missions.missions-repli {', 1)[1]
+        for morceau in (
+            'missions-repli .missions-bandeau-compteurs {',
+            'missions-repli .missions-table tr.js-mission-ligne {',
+            'missions-repli .mission-chaud-banniere.est-active,',
+        ):
+            bloc = repli.split(morceau, 1)[1].split('}', 1)[0]
+            self.assertIn('background: var(--p-tile) !important;', bloc, morceau)
+            self.assertIn('color: var(--p-ink) !important;', bloc, morceau)
+        # Bandeau et lignes : fond tuile opaque, encre sur tuile >= 4,5 pour
+        # les dix accents, en thème clair comme en sombre.
+        base_pal = 'body.dashboard-tv.pundus .dashboard-grid .dashboard-widget'
+        clair_pal = 'body.dashboard-tv.pundus.vh-clair .dashboard-grid .dashboard-widget'
+        for prefixe in (base_pal, clair_pal):
+            for ton in ('production', 'planning', 'parc', 'accueil', 'rouge',
+                        'rose', 'violet', 'orange', 'brun', 'ardoise'):
+                p = self._palette_missions(f'{prefixe}[data-tone="{ton}"]')
+                self.assertGreaterEqual(self._contraste(p['ink'], p['tile']), 4.5,
+                                        f'repli {ton}')
+        # Le repli ne laisse plus de surface translucide (color-mix ... transparent)
+        # sur le bandeau, les cartes et les lignes.
+        self.assertNotIn('transparent) !important;', repli)
 
 
 class PundusApiTest(unittest.TestCase):
