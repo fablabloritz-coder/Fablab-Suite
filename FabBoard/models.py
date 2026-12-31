@@ -125,10 +125,11 @@ MURAL_PUNDUS_WIDGETS = [
         'groupement': 'echeance',
         'rotation': True,
         'defilement': True,
+        'theme': 'clair',
     }),
-    ('horloge', {}),
-    ('meteo', {}),
-    ('fabtrack_dependances', {}),
+    ('horloge', {'theme': 'clair'}),
+    ('meteo', {'theme': 'clair'}),
+    ('fabtrack_dependances', {'theme': 'clair'}),
 ]
 
 

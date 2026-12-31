@@ -49,6 +49,115 @@ def lancer_pilote(driver, template):
     return json.loads(proc.stdout)
 
 
+class PundusMuralRetouchesTest(unittest.TestCase):
+    """Retouches demandées après la 3.46.0 (31/12/2026).
+
+    - Missions : plus d'onglet, titre intégré dans la carte et personnalisable
+      (défaut « Missions », sans migration cassante) ;
+    - Horloge et Météo : structure et styles fidèles à la maquette validée ;
+    - Charte commune aux quatre widgets du tableau de bord mural, thème clair
+      par défaut (maquette) et variante sombre explicite ;
+    - skin Classique et autres slides Pundus inchangés.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.models = __import__('models')
+        cls.missions = lire('templates/widgets/fabtrack_missions.html')
+        cls.horloge = lire('templates/widgets/horloge.html')
+        cls.meteo = lire('templates/widgets/meteo.html')
+        cls.missions_css = lire('static/css/pundus-missions.css')
+        cls.dashboard_js = lire('static/js/dashboard.js')
+        cls.slides_js = lire('static/js/slides.js')
+
+    def test_titre_missions_personnalisable_et_defaut(self):
+        self.assertIn("config.get('titre')", self.missions)
+        self.assertIn("else 'Missions'", self.missions)
+        self.assertIn('{{ titre_missions|e }}', self.missions)
+        self.assertIn("key: 'titre', label: 'Intitulé du widget', type: 'text', default: 'Missions'", self.slides_js)
+        self.assertIn("placeholder: 'Missions'", self.slides_js)
+        # Anciennes configs sans clé `titre` : le libellé par défaut s'applique.
+        self.assertIn("or ''", self.missions.split("config.get('titre')", 1)[1].split('{%', 1)[0])
+
+    def test_onglet_missions_supprime_et_titre_dans_la_carte(self):
+        self.assertNotRegex(self.missions, r'\bmessions-tab\b')
+        self.assertNotRegex(self.missions_css, r'\bmessions-tab\b')
+        entete = self.missions_css.split('.missions-murale .missions-widget-entete {', 1)[1].split('}', 1)[0]
+        self.assertIn('position: relative !important', entete)
+        self.assertIn('width: auto !important', entete)
+        self.assertNotIn('position: absolute', entete)
+        self.assertIn('white-space: normal !important', self.missions_css)
+        self.assertIn('overflow-wrap: break-word !important', self.missions_css)
+        # Le titre peut revenir à la ligne sans être coupé.
+        titre = self.missions_css.split('.missions-murale .missions-widget-titre {', 1)[1].split('}', 1)[0]
+        self.assertIn('white-space: normal !important', titre)
+        self.assertIn('overflow: hidden !important', self.missions_css.split('.missions-murale .missions-widget-entete {', 1)[1].split('}', 1)[0])
+
+    def test_horloge_fidele_a_la_maquette(self):
+        self.assertIn('<span class="horloge-libelle">Heure actuelle</span>', self.horloge)
+        self.assertIn('<span class="horloge-lieu" style="display:none;">Nancy</span>', self.horloge)
+        css = self.missions_css
+        for morceau in (
+            'data-widget-code="horloge"] .horloge-container',
+            'data-widget-code="horloge"] .horloge-badge > .bi',
+            'data-widget-code="horloge"] .horloge-libelle',
+            'data-widget-code="horloge"] .horloge-date',
+            'data-widget-code="horloge"] .horloge-heure',
+            'data-widget-code="horloge"] .horloge-lieu',
+        ):
+            self.assertIn(morceau, css)
+        self.assertIn('display: inline !important;', css.split('.horloge-lieu {')[-1].split('}', 1)[0])
+        self.assertIn("data-widget-code=\"horloge\"] .anim-horloge-dial", css)
+
+    def test_meteo_fidele_a_la_maquette(self):
+        css = self.missions_css
+        self.assertTrue((ROOT / 'static' / 'img' / 'pundus-nuage.svg').is_file())
+        self.assertIn('url("../img/pundus-nuage.svg")', css)
+        for morceau in (
+            'data-widget-code="meteo"] .meteo-container::after',
+            'data-widget-code="meteo"] .meteo-icon::before',
+            'data-widget-code="meteo"] .meteo-temp',
+            'data-widget-code="meteo"] .meteo-description',
+            'data-widget-code="meteo"] .meteo-ville',
+        ):
+            self.assertIn(morceau, css)
+        # Pays « FR » affiché « France » sur la seule slide murale Pundus
+        # (autres slides Pundus et Classique intacts).
+        self.assertIn("classList.contains('pundus')", self.meteo)
+        self.assertIn("closest('#dashboard-container.slide-mural-pundus')", self.meteo)
+        self.assertIn("'France'", self.meteo)
+
+    def test_charte_commune_et_themes_des_quatre_widgets(self):
+        css = self.missions_css
+        base = 'body.dashboard-tv.pundus #dashboard-container.slide-mural-pundus'
+        for marqueur in (
+            base + ' .dashboard-grid .dashboard-widget {',
+            base + ' .dashboard-grid .dashboard-widget::before {',
+            '--mur-paper:', '--mur-ink:', '--mur-border:', '--mur-inner:',
+            base + ' .dashboard-grid .dashboard-widget[data-widget-theme-choisi="sombre"] {',
+            base + ' .dashboard-grid .dashboard-widget[data-widget-code="meteo"][data-widget-theme-choisi="sombre"] {',
+            # En mode de page clair, un widget choisi « Sombre » garde son fond sombre.
+            'body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_missions"]:not([data-widget-theme-choisi="sombre"])',
+            'body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="horloge"]:not([data-widget-theme-choisi="sombre"])',
+            'body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="meteo"]:not([data-widget-theme-choisi="sombre"])',
+            'body.dashboard-tv.pundus.vh-clair #dashboard-container.slide-mural-pundus .dashboard-grid .dashboard-widget[data-widget-code="fabtrack_dependances"]:not([data-widget-theme-choisi="sombre"])',
+        ):
+            self.assertIn(marqueur, css)
+        # Horloge hérite de la variante sombre commune ; Missions, Météo et
+        # Dépendances ont en plus leurs surcharges propres.
+        for code in ('fabtrack_missions', 'meteo', 'fabtrack_dependances'):
+            self.assertIn(f'data-widget-code="{code}"][data-widget-theme-choisi="sombre"]', css.replace(' ', ''))
+        # Les 4 widgets du nouveau gabarit mural démarrent en thème clair.
+        for code, config in self.models.MURAL_PUNDUS_WIDGETS:
+            self.assertEqual(config.get('theme'), 'clair', code)
+        self.assertIn("theme: 'clair'", self.slides_js)
+
+    def test_theme_choisi_pose_cote_client(self):
+        self.assertIn('cell.dataset.widgetThemeChoisi = theme;', self.dashboard_js)
+        self.assertIn("Object.prototype.hasOwnProperty.call(cfg, 'theme')", self.dashboard_js)
+        self.assertIn('delete cell.dataset.widgetThemeChoisi;', self.dashboard_js)
+
+
 class PundusMuralGabaritTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
