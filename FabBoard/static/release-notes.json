@@ -9,7 +9,8 @@
         "Page web : le réglage « Intitulé » est rétabli ; seuls les champs de carte sans effet (fond, affichage, échelle) restent retirés, et le rafraîchissement propre reste disponible.",
         "Gabarits par défaut : la clé supprimée « groupement » est retirée des configurations Mural (nouvelle installation et bouton Mural) ; les anciennes slides qui la contiennent s'affichent toujours sans erreur.",
         "Contrôle de non-régression 3.49.4 : Compteurs 0/1/2/3 cases, Missions grand et petit format, Dépendances avec et sans étape, Horloge/Timer avec et sans image, Météo ville/source/aucune, Page web, thème sombre et page de réglages vérifiés ; aucun autre écart trouvé."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.5"
     },
     {
       "version": "3.49.4",
