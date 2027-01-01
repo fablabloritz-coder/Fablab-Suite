@@ -1,6 +1,26 @@
 {
   "history": [
     {
+      "version": "3.49.3",
+      "date": "2027-01-01",
+      "title": "Missions : retour du volet détails, rotation et défilement automatique",
+      "notes": [
+        "Le widget Missions retrouve son volet détails dans le skin unique de la refonte : mission mise en avant (titre, pastilles, service), note/commentaire, dernière étape, auteur, date et barre de progression. Il s'affiche à droite de la liste quand le widget fait au moins 900 × 520 px ; en plus petit format la liste reste seule comme avant.",
+        "La rotation du détail (une mission toutes les 8 s, réglable dans les options du widget) et le défilement vertical automatique de la liste (option « Défilement vertical automatique ») sont rétablis ; ils reprennent là où ils s'étaient arrêtés après un rafraîchissement, et se mettent en pause si le mouvement est réduit.",
+        "Dans la vue à deux panneaux, le tableau garde Service, Mission, État et Retard ; la catégorie et la dernière étape restent lisibles dans le volet détails. Aucun changement du dashboard public ni des droits d'accès."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.3"
+    },
+    {
+      "version": "3.49.2",
+      "date": "2027-01-01",
+      "title": "Connexion : retour à la page demandée (paramètres et liens profonds)",
+      "notes": [
+        "Après une connexion depuis FabHome vers les paramètres FabBoard, on arrive sur la page des paramètres demandée et non plus sur le tableau de bord. La page et ses paramètres d'URL sont conservés jusqu'à la connexion, en mode Keycloak comme en compte local de secours, pour les paramètres et tous les liens profonds de FabBoard (/slides, /medias, /test-api). Les règles d'accès existantes ne changent pas : dashboard public sans compte, droits des profils admin, compte local de secours et parcours Keycloak."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.2"
+    },
+    {
       "version": "3.49.1",
       "date": "2027-01-01",
       "title": "Correctifs d'affichage après la refonte des widgets",
