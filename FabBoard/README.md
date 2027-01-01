@@ -708,6 +708,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.49.1 — 2027-01-01
+
+#### Correctifs d'affichage après la refonte des widgets
+
+- L'ancien réglage « accent de catégorie » n'est plus transformé en couleur de fond : seul le réglage « Couleur de fond » s'applique, par défaut Neutre (papier).
+- Grand widget Missions FabTrack : la branche murale Pundus orpheline est retirée ; le grand format utilise la disposition standard de la charte (en-tête, missions chaudes, reste en tableau).
+- Horloge et Météo : le pied des cartes n'est plus écrasé par le pied de page de 44 px des pages (collision de classe .fb-pied) ; le corps (heure, température, vent) reste visible.
+- Lignes de grille : hauteur minimale de 110 px pour les rangées enregistrées très basses ; échelle des widgets bornée par la taille de la carte.
+- Fond accent : pastilles de sens claires à encre foncée (plus de pastilles noires) ; anciens styles dashboard.css !important et animations Météo neutralisés.
+
+---
+
 ### v3.49.0 — 2026-12-31
 
 #### Refonte des widgets — un seul skin
