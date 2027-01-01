@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "3.49.1",
+      "date": "2027-01-01",
+      "title": "Correctifs d'affichage après la refonte des widgets",
+      "notes": [
+        "L'ancien réglage « accent de catégorie » n'est plus transformé en couleur de fond : seul le réglage « Couleur de fond » s'applique, par défaut Neutre (papier).",
+        "Grand widget Missions FabTrack : la branche murale Pundus orpheline est retirée ; le grand format utilise la disposition standard de la charte (en-tête, missions chaudes, reste en tableau).",
+        "Horloge et Météo : le pied des cartes n'est plus écrasé par le pied de page de 44 px des pages (collision de classe .fb-pied) ; le corps (heure, température, vent) reste visible.",
+        "Lignes de grille : hauteur minimale de 110 px pour les rangées enregistrées très basses ; échelle des widgets bornée par la taille de la carte.",
+        "Fond accent : pastilles de sens claires à encre foncée (plus de pastilles noires) ; anciens styles dashboard.css !important et animations Météo neutralisés."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.1"
+    },
+    {
       "version": "3.49.0",
       "date": "2026-12-31",
       "title": "Refonte des widgets — un seul skin",
@@ -315,18 +328,6 @@
         "Socle partagé fabsuite_core/auth.py (cinq copies alignées), tests serveur et navigateur (Node) et vérification sur serveur réel."
       ],
       "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.30.0"
-    },
-    {
-      "version": "3.29.0",
-      "date": "2026-12-17",
-      "title": "Widgets FabBoard : échelle d'affichage fine des widgets",
-      "notes": [
-        "Échelle TV : le réglage « Échelle d'affichage (TV) » devient un curseur de 0,50× à 4× par pas de 0,05× avec boutons − / + et valeur en clair (« 1,10× »), pour choisir par exemple 1,05 / 1,10 / 1,15 / 1,20 entre 1× et 1,25×.",
-        "Rendu TV : la valeur fine est appliquée par la variable --ws en style inline, avec la classe widget-scale-* et le sélecteur existant conservés ; défaut 1× et anciennes valeurs 1, 1.25, 1.5, 2, 2.5, 3, 4 inchangés, tailles en cqw et thèmes clair/sombre préservés.",
-        "Éditeur /slides : l'aperçu reflète l'échelle avec un badge ; la valeur est validée côté client et serveur (0,5 à 4, nombre fini, valeur invalide retombée sur 1).",
-        "Tests de régression et captures Playwright avant/après à 1×, 1,10× et 1,25× dans tools/bug_hunter/captures/2026-12-17-echelle-fine-widgets/."
-      ],
-      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.29.0"
     }
   ],
   "_source": "manuel"
