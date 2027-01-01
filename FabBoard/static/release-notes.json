@@ -1,6 +1,15 @@
 {
   "history": [
     {
+      "version": "3.49.2",
+      "date": "2027-01-01",
+      "title": "Connexion : retour à la page demandée (paramètres et liens profonds)",
+      "notes": [
+        "Après une connexion depuis FabHome vers les paramètres FabBoard, on arrive sur la page des paramètres demandée et non plus sur le tableau de bord. La page et ses paramètres d'URL sont conservés jusqu'à la connexion, en mode Keycloak comme en compte local de secours, pour les paramètres et tous les liens profonds de FabBoard (/slides, /medias, /test-api). Les règles d'accès existantes ne changent pas : dashboard public sans compte, droits des profils admin, compte local de secours et parcours Keycloak."
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.2"
+    },
+    {
       "version": "3.49.1",
       "date": "2027-01-01",
       "title": "Correctifs d'affichage après la refonte des widgets",

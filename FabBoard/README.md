@@ -708,6 +708,14 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.49.2 — 2027-01-01
+
+#### Connexion : retour à la page demandée (paramètres et liens profonds)
+
+- Après une connexion depuis FabHome vers les paramètres FabBoard, on arrive sur la page des paramètres demandée et non plus sur le tableau de bord. La page et ses paramètres d'URL sont conservés jusqu'à la connexion, en mode Keycloak comme en compte local de secours, pour les paramètres et tous les liens profonds de FabBoard (/slides, /medias, /test-api). Les règles d'accès existantes ne changent pas : dashboard public sans compte, droits des profils admin, compte local de secours et parcours Keycloak.
+
+---
+
 ### v3.49.1 — 2027-01-01
 
 #### Correctifs d'affichage après la refonte des widgets

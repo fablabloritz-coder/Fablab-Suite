@@ -182,7 +182,14 @@ def _require_admin_for_settings():
     if not session.get('admin_logged_in'):
         if is_api:
             return jsonify(error='Authentification administrateur requise'), 401
-        return redirect(url_for('fabsuite_admin.login'))
+        # Conserver la page demandee et ses parametres d'URL jusqu'a la
+        # connexion : sans "next", la personne atterrit sur le tableau de bord.
+        next_url = (
+            request.full_path.rstrip('?')
+            if request.method == 'GET' and request.query_string
+            else request.path
+        )
+        return redirect(url_for('fabsuite_admin.login', next=next_url))
     if not peut_acceder_endpoint(request.endpoint):
         return refuser_endpoint(request.endpoint)
     return None
