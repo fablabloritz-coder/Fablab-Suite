@@ -204,7 +204,7 @@ class WidgetsConfigThemeTest(unittest.TestCase):
         self.assertIn("Date cible invalide", html)
         self.assertIn("display.classList.remove('timer-expired')", html)
         self.assertIn('clearInterval(timerId)', html)
-        self.assertIn('Compte à rebours', html)
+        self.assertIn("or 'Timer'", html)
 
     def test_compteurs_plafond_cqw_et_machines_imprimantes_adaptatifs(self):
         self.assertIn('font-size: min(1.7rem, 16cqw);', self.dashboard_css)

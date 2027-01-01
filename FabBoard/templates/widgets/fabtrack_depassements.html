@@ -1,6 +1,6 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or 'Dépassements') %}
+{% set intitule = (config.get('intitule') or 'Dépassements de seuil') %}
 
 {% call carte('fabtrack_depassements', intitule, 'bi-exclamation-triangle-fill', theme=theme, badge='<span class="js-dep-badge">0</span>') %}
     <div class="fb-liste js-depassements-liste">
