@@ -5,8 +5,10 @@
     <header class="fb-entete missions-widget-entete">
         <span class="fb-picto" aria-hidden="true"><i class="bi bi-check2-square"></i></span>
         <h3 class="fb-titre missions-widget-titre">{{ titre_missions|e }}</h3>
-        <span class="fb-badge missions-resume js-missions-resume"></span>
     </header>
+    <div class="missions-compteurs-zone">
+        <div class="missions-resume js-missions-resume" role="status"></div>
+    </div>
     <div class="missions-filtres-services js-missions-filtres" role="group" aria-label="Filtrer les missions par service" hidden></div>
     <div class="missions-corps js-missions-corps">
         <div class="missions-chargement">Chargement...</div>
@@ -59,20 +61,43 @@
 }
 
 .widget.widget-fabtrack-missions .missions-widget-titre {
+    min-width: 0;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
+/* Bandeau de compteurs À faire / En cours / En retard : une zone dédiée sous
+   l'en-tête, qui passe à la ligne et ne dépasse jamais la carte, même dans
+   la plus petite tuile. */
+.widget.widget-fabtrack-missions .missions-compteurs-zone {
+    flex-shrink: 0;
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    padding: calc(0.4rem * var(--ws, 1)) calc(0.55rem * var(--ws, 1));
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--fs-w-border);
+}
 .widget.widget-fabtrack-missions .missions-resume {
-    margin-left: auto;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: calc(0.3rem * var(--ws, 1));
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+}
+.widget.widget-fabtrack-missions .missions-resume .fs-pill {
+    max-width: 100%;
+    min-width: 0;
 }
 
 .widget.widget-fabtrack-missions .missions-corps {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
@@ -82,6 +107,43 @@
     padding: calc(0.55rem * var(--ws, 1));
     scrollbar-width: thin;
     scrollbar-color: var(--fs-w-border-strong) transparent;
+}
+
+/* Grand chiffre manuscrit et libellé : le bandeau tient dans la largeur et
+   replie proprement ses deux morceaux sur les tuiles étroites. */
+.widget-fabtrack-missions .hero {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: calc(0.55rem * var(--ws, 1));
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    padding: calc(0.5rem * var(--ws, 1)) calc(0.65rem * var(--ws, 1));
+    box-sizing: border-box;
+    background: var(--fs-w-bg);
+    border: 2px solid var(--fs-w-border-strong);
+    border-radius: 12px 9px 14px 10px / 10px 14px 9px 12px;
+    color: var(--fs-w-text);
+}
+.widget-fabtrack-missions .hero-value {
+    flex: 0 0 auto;
+    font-family: var(--fb-police-titre);
+    font-size: min(calc(52px * var(--ws, 1)), 18cqw, 32cqh);
+    font-weight: 400;
+    line-height: 0.95;
+    color: var(--fs-w-text);
+}
+.widget-fabtrack-missions .hero-meta {
+    min-width: 0;
+    flex: 1 1 7rem;
+}
+.widget-fabtrack-missions .hero-label {
+    font-size: calc(14px * var(--ws, 1));
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--fs-w-text);
+    overflow-wrap: anywhere;
 }
 
 .widget-fabtrack-missions .missions-chargement {
@@ -127,16 +189,29 @@
 
 .widget-fabtrack-missions .fs-pill .bi {
     font-size: calc(12px * var(--ws, 1));
+    color: var(--pill-dot, var(--pill-fg, var(--fs-w-text)));
 }
 
-.widget-fabtrack-missions .pill-blue { --pill-bg: var(--fs-w-pill-blue-bg); --pill-fg: var(--fs-w-pill-blue-fg); }
-.widget-fabtrack-missions .pill-violet { --pill-bg: var(--fs-w-pill-violet-bg); --pill-fg: var(--fs-w-pill-violet-fg); }
-.widget-fabtrack-missions .pill-coral { --pill-bg: var(--fs-w-pill-coral-bg); --pill-fg: var(--fs-w-pill-coral-fg); }
-.widget-fabtrack-missions .pill-yellow { --pill-bg: var(--fs-w-pill-yellow-bg); --pill-fg: var(--fs-w-pill-yellow-fg); }
-.widget-fabtrack-missions .pill-neutre { --pill-bg: var(--fs-w-pill-neutre-bg); --pill-fg: var(--fs-w-pill-neutre-fg); }
+/* Point de couleur des pastilles pâles : un petit rond teinté devant le
+   symbole et le libellé ; la pastille catégorie garde son propre point. */
+.widget-fabtrack-missions .fs-pill:not(.pill-cat):not(.pill-service)::before {
+    content: '';
+    flex: 0 0 0.45em;
+    width: 0.45em;
+    height: 0.45em;
+    border-radius: 50%;
+    background: var(--pill-dot, var(--pill-fg, currentColor));
+}
+
+.widget-fabtrack-missions .pill-blue { --pill-bg: var(--fs-w-pill-blue-bg); --pill-fg: var(--fs-w-pill-blue-fg); --pill-dot: var(--fs-w-pill-blue-dot); }
+.widget-fabtrack-missions .pill-violet { --pill-bg: var(--fs-w-pill-violet-bg); --pill-fg: var(--fs-w-pill-violet-fg); --pill-dot: var(--fs-w-pill-violet-dot); }
+.widget-fabtrack-missions .pill-coral { --pill-bg: var(--fs-w-pill-coral-bg); --pill-fg: var(--fs-w-pill-coral-fg); --pill-dot: var(--fs-w-pill-coral-dot); }
+.widget-fabtrack-missions .pill-yellow { --pill-bg: var(--fs-w-pill-yellow-bg); --pill-fg: var(--fs-w-pill-yellow-fg); --pill-dot: var(--fs-w-pill-yellow-dot); }
+.widget-fabtrack-missions .pill-neutre { --pill-bg: var(--fs-w-pill-neutre-bg); --pill-fg: var(--fs-w-pill-neutre-fg); --pill-dot: var(--fs-w-pill-neutre-dot); }
 .widget-fabtrack-missions .pill-red {
     --pill-bg: var(--fs-w-pill-red-bg);
     --pill-fg: var(--fs-w-pill-red-fg);
+    --pill-dot: var(--fs-w-pill-red-dot);
     box-shadow: inset 0 0 0 1px var(--fs-w-pill-red-ring);
 }
 .widget-fabtrack-missions .fs-pill.pill-cat {
@@ -294,8 +369,8 @@
 }
 .widget-fabtrack-missions .missions-filtre-pastille[aria-pressed="true"],
 .widget-fabtrack-missions .missions-filtre-pastille.est-active {
-    background: var(--fs-w-accent);
-    border-color: var(--fs-w-accent);
+    background: var(--fs-w-border-strong);
+    border-color: var(--fs-w-border-strong);
     color: var(--fs-w-surface);
 }
 .widget-fabtrack-missions .missions-filtre-pastille .mission-service-dot {
@@ -809,12 +884,17 @@
 .widget.widget-fabtrack-missions.missions-avec-detail.sans-defilement .missions-liste-scroll {
     overflow-y: auto;
 }
-/* Liste plus étroite à côté du détail : on garde Service, Mission, État et
-   Retard ; la catégorie et la dernière étape restent dans le volet détails. */
+/* Pleine page (deux panneaux) : la colonne Service et son libellé sont
+   retirés ; il reste le titre, la note, l'état et l'échéance. La catégorie
+   et la dernière étape restent dans le volet détails. */
 .widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(3),
 .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(3),
 .widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(5),
-.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5) {
+.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5),
+.widget-fabtrack-missions.missions-avec-detail .missions-table th.service-head,
+.widget-fabtrack-missions.missions-avec-detail .missions-table td.service-cell,
+.widget-fabtrack-missions.missions-avec-detail .mission-chaud-service,
+.widget-fabtrack-missions.missions-avec-detail .missions-detail-service {
     display: none;
 }
 .widget.widget-fabtrack-missions.missions-avec-detail .missions-detail {
@@ -1637,12 +1717,6 @@
         const dateEtape = m.derniere_etape_at ? String(m.derniere_etape_at).slice(0, 10) : '';
         const dateEtapeFr = /^\d{4}-\d{2}-\d{2}$/.test(dateEtape)
             ? dateEtape.slice(8, 10) + '/' + dateEtape.slice(5, 7) + '/' + dateEtape.slice(0, 4) : '';
-        const serviceAffiche = estService(m) ? nomService(m) : '';
-        const serviceIdentiqueCategorie = serviceAffiche && m.categorie_nom
-            && normaliserNom(serviceAffiche) === normaliserNom(m.categorie_nom);
-        const serviceChip = serviceAffiche && !serviceIdentiqueCategorie
-            ? '<span class="missions-detail-service"><span class="mission-service-dot" aria-hidden="true"></span>'
-              + esc(serviceAffiche) + '</span>' : '';
         const auteurHtml = auteurNom
             ? avatarHtml(auteurNom, m.derniere_etape_auteur_image || '')
               + '<span class="missions-detail-auteur-nom">' + esc(auteurNom) + '</span>'
@@ -1669,24 +1743,22 @@
             + '<span class="missions-detail-eyebrow"><i class="bi bi-easel2" aria-hidden="true"></i> Mission mise en avant</span>'
             + '<span class="missions-detail-compteur">' + (index + 1) + ' / ' + total + '</span></div>'
             + '<div class="missions-detail-titre">' + esc(m.titre) + epingleHtml(m, true) + '</div>'
-            + '<div class="missions-detail-meta">' + serviceChip + pillCategorie(m) + pillEtat(m)
+            + '<div class="missions-detail-meta">' + pillCategorie(m) + pillEtat(m)
             + pillUrgence(m) + badgeEcheance(m, '') + '</div>'
             + noteHtml + etapesHtml
             + '<div class="missions-detail-progression" aria-hidden="true"><span class="missions-detail-barre"></span></div>';
     }
 
-    // Héros figé : une grande valeur mise en avant, un libellé court et l'état.
+    // Héros figé : une grande valeur mise en avant et un libellé court. Le
+    // détail des compteurs (À faire, En cours, En retard) vit dans la zone
+    // dédiée sous l'en-tête, qui se replie sans jamais dépasser la carte.
     function heroHtml(retenues) {
         const c = compteursResume(retenues);
         const valeur = showTodo ? c.aFaire : c.enCours;
         const label = showTodo ? 'missions à faire' : 'missions en cours';
-        const morceaux = [];
-        if (showDoing) morceaux.push(c.enCours + ' en cours');
-        morceaux.push(c.enRetard + ' en retard');
         return '<div class="hero hero--missions">'
             + '<div class="hero-value">' + valeur + '</div>'
-            + '<div class="hero-meta"><div class="hero-label">' + label + '</div>'
-            + '<div class="hero-tag">' + morceaux.join(' · ') + '</div></div></div>';
+            + '<div class="hero-meta"><div class="hero-label">' + label + '</div></div></div>';
     }
 
     function separerChaud(retenues) {
