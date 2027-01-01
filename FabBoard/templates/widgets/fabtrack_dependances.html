@@ -351,17 +351,20 @@
         return { texte: 'À faire', classe: 'statut-a_faire' };
     }
 
+    function etapeHtml(mission) {
+        if (!afficherEtape || !mission.derniere_etape_texte) return '';
+        const auteurEtape = mission.derniere_etape_auteur_nom || '';
+        return '<div class="dep-etape">' + avatarHtml(auteurEtape)
+            + '<span class="dep-etape-texte">'
+            + (auteurEtape ? '<span class="dep-auteur">' + esc(auteurEtape) + '</span> — ' : '')
+            + '<strong>Étape :</strong> ' + esc(mission.derniere_etape_texte)
+            + '</span></div>';
+    }
+
     function missionHtml(mission) {
         const terminee = estTerminee(mission);
         const statut = statutDeMission(mission);
-        const auteurEtape = mission.derniere_etape_auteur_nom || '';
-        const etape = afficherEtape && mission.derniere_etape_texte
-            ? '<div class="dep-etape">' + avatarHtml(auteurEtape)
-                + '<span class="dep-etape-texte">'
-                + (auteurEtape ? '<span class="dep-auteur">' + esc(auteurEtape) + '</span> — ' : '')
-                + '<strong>Étape :</strong> ' + esc(mission.derniere_etape_texte)
-                + '</span></div>'
-            : '';
+        const etape = etapeHtml(mission);
         const echeance = echeanceHtml(mission, terminee);
         return '<div class="dep-mission">'
             + '<div class="dep-titre">' + esc(mission.titre || 'Mission') + '</div>'
@@ -452,6 +455,7 @@
             : '';
         return '<li class="dep-mission dep-mission-pundus js-dep-row">'
             + '<div class="dep-titre-pundus">' + esc(mission.titre || 'Mission') + '</div>'
+            + etapeHtml(mission)
             + '<div class="dep-meta-pundus">' + cat
             + '<span class="fs-pill dep-pill-etat ' + statut.classe + '"><i class="bi bi-circle-fill" aria-hidden="true"></i> '
             + esc(statut.texte) + '</span>'

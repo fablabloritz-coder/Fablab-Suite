@@ -86,10 +86,16 @@
         try {
             const sourceId = config.source_id || null;
             const unite = config.unite === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+            const ville = String(config.ville || '').trim();
+            const store = window.FabBoardStore;
             let m = null;
 
-            if (sourceId) {
-                const store = window.FabBoardStore;
+            if (ville) {
+                // La ville saisie est une surcharge explicite : elle passe
+                // avant la source sélectionnée.
+                if (store) m = store.getMeteo(ville);
+                if (!m) throw new Error('Données météo non disponibles');
+            } else if (sourceId) {
                 const source = store && store.getSource(sourceId);
                 const weather = source && source.weather;
                 if (!weather || typeof weather !== 'object') {
@@ -97,14 +103,8 @@
                 }
                 m = owmToMeteo(weather);
             } else {
-                const ville = config.ville || 'Nancy, FR';
-                const store = window.FabBoardStore;
-                if (store) {
-                    m = store.getMeteo(ville);
-                }
-                if (!m) {
-                    throw new Error('Données météo non disponibles');
-                }
+                if (store) m = store.getMeteo('Nancy, FR');
+                if (!m) throw new Error('Données météo non disponibles');
             }
 
             const wc = m.weather_code || 0;

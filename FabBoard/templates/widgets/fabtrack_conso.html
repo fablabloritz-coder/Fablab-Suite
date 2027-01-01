@@ -1,7 +1,7 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or 'Consommations') %}
-{% set max_items = config.get('nombre_max', config.get('max_items', 6)) %}
+{% set intitule = (config.get('intitule') or 'Consommations FabTrack') %}
+{% set max_items = config.get('nombre_max', config.get('max_items', 10)) %}
 {% set pied %}<span>Période</span><span class="js-periode"></span>{% endset %}
 
 {% call carte('fabtrack_conso', intitule, 'bi-receipt', theme=theme, pied=pied,
@@ -21,7 +21,7 @@
     if (!root) return;
     const tbody = root.querySelector('.js-conso-corps');
     const list = root.querySelector('.js-conso-list');
-    const maxItems = Number(root.dataset.maxItems || 6) || 6;
+    const maxItems = Number(root.dataset.maxItems || 10) || 10;
 
     function esc(value) {
         const div = document.createElement('div');
