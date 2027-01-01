@@ -110,6 +110,26 @@ class AdminOnlyTests(unittest.TestCase):
                     self.assertEqual(reponse.status_code, 302, chemin)
                     self.assertIn("/admin/login", reponse.headers["Location"])
 
+    def test_page_de_reglages_anonyme_conserve_la_destination_demandee(self):
+        """Un lien profond (/parametres?...) survit jusqu'a la connexion."""
+        from urllib.parse import parse_qs, urlparse
+
+        anonyme = self._client()
+        for chemin in (
+            "/parametres",
+            "/parametres?onglet=widgets",
+            "/slides",
+            "/medias",
+            "/test-api",
+        ):
+            with self.subTest(chemin=chemin):
+                reponse = anonyme.get(chemin)
+                self.assertEqual(reponse.status_code, 302)
+                location = reponse.headers["Location"]
+                self.assertIn("/admin/login", location)
+                cible = parse_qs(urlparse(location).query).get("next", [""])[0]
+                self.assertEqual(cible, chemin)
+
     def test_chaque_route_de_reglages_refusee_role_non_admin(self):
         staff = self._client(logged_in=True, role="staff")
         for rule, endpoint, methode in self._routes_de_reglages():
