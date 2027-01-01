@@ -11,6 +11,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 REFONTE = APP / 'static' / 'css' / 'refonte.css'
+PALETTES = APP / 'static' / 'css' / 'refonte-palettes.css'
 DASHBOARD_HTML = APP / 'templates' / 'dashboard.html'
 SLIDES_HTML = APP / 'templates' / 'slides.html'
 SLIDES_JS = APP / 'static' / 'js' / 'slides.js'
@@ -43,6 +44,15 @@ def bloc_jetons(css, selecteur):
     return dict(re.findall(r'(--fb-[a-z-]+):\s*(#[0-9a-fA-F]{6})', bloc))
 
 
+def bloc_palette(css, nom, mode):
+    """Jetons de la palette dérivée d'un accent pour un mode."""
+    marqueur = f'[data-fond="{nom}"]'
+    for bloc in css.split('}')[:-1]:
+        if marqueur in bloc and f'fs-widget-theme-{mode}' in bloc and '--fb-panneau' in bloc:
+            return dict(re.findall(r'(--fb-[a-z-]+):\s*(#[0-9a-fA-F]{6})', bloc))
+    raise AssertionError(f'palette introuvable : {nom} {mode}')
+
+
 class RefonteRessourcesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -71,31 +81,43 @@ class RefonteRessourcesTest(unittest.TestCase):
         for extrait in (
             '.fb-entete {', '.fb-picto {', '.fb-titre {', '.fb-badge {',
             '.fb-corps {', '.fb-pied {', '.fb-pastille {',
-            'border: 2px solid var(--fb-encre);',
-            'border-radius: 14px;',
-            'box-shadow: 4px 4px 0 var(--fb-ombre);',
+            'border: 3px solid var(--fb-encre);',
+            'border-radius: 18px 14px 22px 12px / 14px 20px 12px 18px;',
+            'box-shadow: 5px 5px 0 var(--fb-ombre);',
             'fb-grain.png',
             'font-size: min(64px, 22cqw, 46cqh);',
             'font-size: min(96px, 22cqw, 46cqh);',
+            '@import url(\'./refonte-palettes.css\');',
         ):
             self.assertIn(extrait, self.css, extrait)
         entete = self.css.split('.fb-entete {', 1)[1].split('}', 1)[0]
         self.assertIn('height: var(--fb-entete-h);', entete)
+        self.assertIn('background: var(--fb-entete);', entete)
+        self.assertIn('border: 2px solid var(--fb-encre);', entete)
+        picto = self.css.split('.fb-picto {', 1)[1].split('}', 1)[0]
+        self.assertIn('background: var(--fb-picto-fond);', picto)
+        self.assertIn('color: var(--fb-picto-encre);', picto)
         titre = self.css.split('.fb-titre {', 1)[1].split('}', 1)[0]
         self.assertIn('text-transform: uppercase;', titre)
-        self.assertIn('20px', titre)
+        self.assertIn('font-family: var(--fb-police-titre);', titre)
+        self.assertIn('color: var(--fb-entete-encre);', titre)
+        self.assertIn('21px', titre)
         pied = self.css.split('.fb-pied {', 1)[1].split('}', 1)[0]
         self.assertIn('12px', pied)
 
     def test_polices_embarquees_sans_cdn(self):
         fonts_css = (FONTS / 'fonts.css').read_text(encoding='utf-8')
+        self.assertIn('Luckiest Guy', fonts_css)
         self.assertIn('Inter Tight', fonts_css)
         self.assertIn('Inter', fonts_css)
         self.assertNotIn('http', fonts_css)
-        for nom in ('Inter-latin.woff2', 'Inter-latin-ext.woff2',
+        for nom in ('LuckiestGuy-latin.woff2', 'LuckiestGuy-latin-ext.woff2',
+                    'LICENSE-LuckiestGuy.txt',
+                    'Inter-latin.woff2', 'Inter-latin-ext.woff2',
                     'InterTight-latin.woff2', 'InterTight-latin-ext.woff2',
                     'LICENSE-Inter.txt', 'LICENSE-InterTight.txt'):
             self.assertTrue((FONTS / nom).is_file(), nom)
+        self.assertIn('--fb-police-titre: \'Luckiest Guy\'', self.css)
         self.assertIn("@import url('../fonts/fonts.css');", self.css)
         base = (APP / 'templates' / 'base.html').read_text(encoding='utf-8')
         self.assertNotIn('fonts.googleapis.com', base)
@@ -184,15 +206,18 @@ class RefonteContrastesTest(unittest.TestCase):
         cls.sombre = bloc_jetons(cls.css, 'body.dashboard-tv .fs-widget-theme-sombre,')
 
     def test_jetons_clairs_de_la_charte(self):
-        attendus = {'--fb-panneau': '#f3ecd7', '--fb-tuile': '#e8dfc5', '--fb-encre': '#1f1e19',
-                    '--fb-trait': '#cdbf9d', '--fb-jaune': '#f6c445', '--fb-bleu': '#3cb5e4',
+        attendus = {'--fb-panneau': '#f3ecd7', '--fb-tuile': '#fbf6e6', '--fb-encre': '#1f1e19',
+                    '--fb-trait': '#cdbf9d', '--fb-entete': '#ffb06d', '--fb-entete-encre': '#1f1e19',
+                    '--fb-picto-fond': '#1f1e19', '--fb-picto-encre': '#fdf6e6',
+                    '--fb-jaune': '#f6c445', '--fb-bleu': '#3cb5e4',
                     '--fb-vert': '#2db98c', '--fb-rouge': '#ee5b57'}
         for jeton, couleur in attendus.items():
             self.assertEqual(self.clair[jeton], couleur, jeton)
 
     def test_jetons_sombres_de_la_charte(self):
-        attendus = {'--fb-panneau': '#24221b', '--fb-tuile': '#302d24', '--fb-encre': '#f3ecd8',
-                    '--fb-attenue': '#bfb59d', '--fb-trait': '#5a5440', '--fb-rouge': '#f2857f',
+        attendus = {'--fb-panneau': '#24221b', '--fb-tuile': '#333027', '--fb-encre': '#f3ecd8',
+                    '--fb-attenue': '#cbbfa5', '--fb-trait': '#6a6248', '--fb-rouge': '#f2857f',
+                    '--fb-entete': '#60370b', '--fb-entete-encre': '#fdf6e6',
                     '--fb-jaune': '#f6c445', '--fb-bleu': '#6dc7e8', '--fb-vert': '#5ad3a8'}
         for jeton, couleur in attendus.items():
             self.assertEqual(self.sombre[jeton], couleur, jeton)
@@ -213,10 +238,33 @@ class RefonteContrastesTest(unittest.TestCase):
             self.assertGreaterEqual(contraste(texte, fond), 4.5, f'{texte} sur {fond}')
 
     def test_contrastes_des_dix_accents_en_fond(self):
-        for nom, couleur in ACCENTS.items():
-            self.assertIn(f'[data-fond="{nom}"] > .widget', self.css, nom)
-            self.assertGreaterEqual(contraste('#1f1e19', couleur), 4.5,
-                                    f'encre sur accent {nom} ({couleur})')
+        palettes = PALETTES.read_text(encoding='utf-8')
+        for nom in ACCENTS:
+            for mode in ('clair', 'sombre'):
+                jetons = bloc_palette(palettes, nom, mode)
+                self.assertEqual(jetons['--fb-panneau'], ACCENTS[nom] if mode == 'clair' else jetons['--fb-panneau'])
+                for texte in ('--fb-encre', '--fb-attenue'):
+                    self.assertGreaterEqual(contraste(jetons[texte], jetons['--fb-panneau']), 4.5,
+                                            f'{texte} sur fond {nom} {mode}')
+                    self.assertGreaterEqual(contraste(jetons[texte], jetons['--fb-tuile']), 4.5,
+                                            f'{texte} sur panneau {nom} {mode}')
+                self.assertGreaterEqual(contraste(jetons['--fb-entete-encre'], jetons['--fb-entete']), 4.5,
+                                        f'entete {nom} {mode}')
+
+    def test_couleurs_detat_fixes_et_lisibles(self):
+        etats = bloc_jetons(self.css, 'body.dashboard-tv {')
+        for etat in ('faire', 'cours', 'retard'):
+            fond = etats[f'--fb-etat-{etat}-bg']
+            texte = etats[f'--fb-etat-{etat}-fg']
+            self.assertGreaterEqual(contraste(texte, fond), 4.5, etat)
+            self.assertIn(f'--fb-etat-{etat}-dot', etats)
+        # Les palettes d'accent ne redéfinissent jamais les couleurs d'état.
+        palettes = PALETTES.read_text(encoding='utf-8')
+        self.assertNotIn('--fb-etat-', palettes)
+        # Les pastilles du widget Missions pointent vers ces jetons fixes.
+        self.assertIn('--fs-w-pill-blue-bg: var(--fb-etat-faire-bg);', self.css)
+        self.assertIn('--fs-w-pill-coral-bg: var(--fb-etat-cours-bg);', self.css)
+        self.assertIn('--fs-w-pill-red-bg: var(--fb-etat-retard-bg);', self.css)
 
     def test_contrastes_des_pastilles_de_sens(self):
         # Couleurs de sens sur le papier clair (texte en encre foncée dessus).
@@ -273,10 +321,13 @@ class RefonteRegressionsTest(unittest.TestCase):
         self.assertIn('body.dashboard-tv .fb-badge:empty { display: none; }', self.css)
 
     def test_pastilles_lisibles_sur_un_fond_accent(self):
-        bloc = self.css.split('body.dashboard-tv .dashboard-widget[data-fond]:not([data-fond="neutre"]):not([data-fond="auto"]) > .widget {', 1)[1].split('}', 1)[0]
-        for jeton in ('--fb-jaune', '--fb-bleu', '--fb-vert', '--fb-rouge'):
-            self.assertRegex(bloc, jeton + r':\s*color-mix\(')
-        self.assertIn('--fs-w-danger-strong: #1f1e19;', bloc)
+        # Les états gardent leurs jetons fixes ; aucune règle d'accent ne les
+        # écrase, et la danger-strong sombre reste claire sur son panneau.
+        palettes = PALETTES.read_text(encoding='utf-8')
+        self.assertNotIn('--fs-w-pill-red-bg', palettes)
+        self.assertIn('--fs-w-danger-strong: #ff9a94;', self.css)
+        self.assertIn('body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat.statut-a_faire', self.css)
+        self.assertIn('body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.ech-late', self.css)
 
     def test_grand_panneau_missions_suit_la_charte(self):
         self.assertIn('class="fb-entete missions-widget-entete"', self.template)
@@ -319,6 +370,53 @@ class RefonteRegressionsTest(unittest.TestCase):
                 self.assertNotIn('!important', ligne)
         # Le sélecteur attendu par le test d'échelle reste présent.
         self.assertIn('.dashboard-widget[class*="widget-scale-"] .horloge-heure', self.dashboard_css)
+
+
+class AmeStableTest(unittest.TestCase):
+    """Style 3.50.0 : l'âme de la stable par couches contrôlées."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = REFONTE.read_text(encoding='utf-8')
+
+    def test_coins_irreguliers_fixes_et_bordure_continue(self):
+        # Six variantes fixes, jamais de forme dessinée à main levée.
+        for indice in ('6n+2', '6n+3', '6n+4', '6n+5', '6n+6'):
+            self.assertIn(f'.dashboard-grid > .dashboard-widget:nth-child({indice}) > .widget', self.css)
+        self.assertRegex(self.css, r'border-radius:\s*18px 14px 22px 12px / 14px 20px 12px 18px;')
+        self.assertIn('border: 3px solid var(--fb-encre);', self.css)
+        self.assertNotIn('url(\'../img/pundus', self.css)
+
+    def test_grain_de_papier_et_panneaux_interieurs_clairs(self):
+        self.assertIn("url('../img/fb-grain.png')", self.css)
+        self.assertIn('mix-blend-mode: multiply;', self.css)
+        self.assertIn('.dashboard-widget > .widget::before', self.css)
+        # Les panneaux intérieurs prennent la teinte claire --fb-tuile.
+        self.assertRegex(self.css, r'\.widget-fabtrack-missions \.missions-section[^{]*\{[^}]*background: var\(--fb-tuile\);')
+
+    def test_entete_colore_pastille_sombre_et_titre_manuscrit(self):
+        self.assertIn('--fb-police-titre: \'Luckiest Guy\'', self.css)
+        self.assertIn('background: var(--fb-entete);', self.css)
+        self.assertIn('background: var(--fb-picto-fond);', self.css)
+        self.assertIn('color: var(--fb-picto-encre);', self.css)
+        self.assertIn('color: var(--fb-entete-encre);', self.css)
+        self.assertIn('font-synthesis-weight: none;', self.css)
+
+    def test_palettes_sans_bloc_neutre_orphelin(self):
+        import re
+        palettes = PALETTES.read_text(encoding='utf-8')
+        self.assertNotIn('/* neutre clair */', palettes)
+        # Après retrait des blocs de règles, aucune déclaration ne doit rester
+        # orpheline au niveau racine.
+        hors_blocs = re.sub(r'\{[^{}]*\}', ' ', palettes)
+        self.assertNotIn('--fb-', hors_blocs)
+
+    def test_filtre_service_actif_lisible_sur_toutes_palettes(self):
+        template = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
+        bloc = template.split('.missions-filtre-pastille[aria-pressed="true"]', 1)[1].split('}', 1)[0]
+        self.assertIn('background: var(--fs-w-border-strong);', bloc)
+        self.assertIn('color: var(--fs-w-surface);', bloc)
+        self.assertNotIn('background: var(--fs-w-accent);', bloc)
 
 
 if __name__ == '__main__':

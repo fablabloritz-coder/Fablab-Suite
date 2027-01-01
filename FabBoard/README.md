@@ -708,6 +708,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.50.0 — 2027-01-01
+
+#### Âme de la stable, palettes dérivées et Missions sans Service
+
+- Missions en pleine page : la colonne et le libellé « Service » sont retirés du tableau, des missions chaudes et du volet détails ; il reste titre, note, état et échéance, avec l'étape et l'auteur dans le volet détails.
+- Missions en petite taille : le bandeau À faire / En cours / En retard passe sous l'en-tête et se replie sur plusieurs lignes sans jamais dépasser la carte ; en tuile très petite, le filtre par service est masqué et la mission chaude tient entière.
+- Style : la structure de la bêta est conservée et l'âme de la stable revient par couches contrôlées — Luckiest Guy embarquée pour les titres et grands chiffres, Inter pour le texte courant, bordure épaisse à coins irréguliers, grain de papier, en-têtes colorés à picto sombre, panneaux intérieurs plus clairs et badges pâles à point.
+- Couleurs : chaque couleur de fond personnalisable dérive sa palette complète (fond, panneaux, bordures, textes, en-tête, accent) par la roue des couleurs, en clair comme en sombre ; les états gardent leurs couleurs fixes bleu à faire, orange en cours, rouge en retard avec leur symbole.
+- Vérification : captures Playwright avant/après des 18 widgets dans les tailles du mur, en clair et en sombre, dans docs/captures/2026-01-01-fabboard-style-betha ; aucune carte ni zone de compteurs ne dépasse.
+
+---
+
 ### v3.49.5 — 2027-01-01
 
 #### Deuxième passe : échelle complète et titre de la Page web
