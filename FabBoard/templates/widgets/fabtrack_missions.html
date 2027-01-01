@@ -764,6 +764,219 @@
 .widget-fabtrack-missions.missions-etroit .missions-table .etape {
     max-width: none;
 }
+
+/* ── Volet détails (refonte 3.49.3) : la liste et le détail d'une mission en
+   rotation, dans le skin unique. Le volet n'apparaît que sur un widget assez
+   grand (classe missions-avec-detail posée par le script) ; en petit format
+   la liste reste seule comme avant. ── */
+.widget-fabtrack-missions .missions-liste-scroll,
+.widget-fabtrack-missions .missions-liste-piste { display: contents; }
+.widget-fabtrack-missions .missions-resume-plus,
+.widget-fabtrack-missions .missions-detail { display: none; }
+
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-corps {
+    overflow: hidden;
+}
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-contenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    align-items: stretch;
+    gap: calc(0.55rem * var(--ws, 1));
+}
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-liste {
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.4rem * var(--ws, 1));
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-liste-scroll {
+    display: block;
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-liste-piste {
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.4rem * var(--ws, 1));
+    will-change: transform;
+}
+.widget.widget-fabtrack-missions.missions-avec-detail.sans-defilement .missions-liste-scroll {
+    overflow-y: auto;
+}
+/* Liste plus étroite à côté du détail : on garde Service, Mission, État et
+   Retard ; la catégorie et la dernière étape restent dans le volet détails. */
+.widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(3),
+.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(3),
+.widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(5),
+.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5) {
+    display: none;
+}
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-detail {
+    display: flex;
+    flex-direction: column;
+    gap: calc(0.4rem * var(--ws, 1));
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: calc(0.65rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
+    background: var(--fs-w-card);
+    border: 2px solid var(--fs-w-border-strong);
+    border-radius: 12px;
+    color: var(--fs-w-text);
+    --detail-fit: 1;
+}
+.widget-fabtrack-missions .missions-detail-entete {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4em;
+    padding-bottom: calc(0.3rem * var(--ws, 1));
+    border-bottom: 1px dashed var(--fs-w-border);
+}
+.widget-fabtrack-missions .missions-detail-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    color: var(--fs-w-muted);
+    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.widget-fabtrack-missions .missions-detail-compteur {
+    padding: 0.1em 0.55em;
+    border-radius: 999px;
+    background: var(--fs-w-text);
+    color: var(--fs-w-surface);
+    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.widget-fabtrack-missions .missions-detail-titre {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4em;
+    font-size: calc(18px * var(--ws, 1) * var(--detail-fit, 1));
+    font-weight: 700;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+}
+.widget-fabtrack-missions .missions-detail-meta {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: calc(0.3rem * var(--ws, 1));
+}
+.widget-fabtrack-missions .missions-detail-service {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    color: var(--fs-w-muted);
+    font-size: calc(11px * var(--ws, 1));
+    font-weight: 600;
+}
+.widget-fabtrack-missions .missions-detail-bloc {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: calc(0.35rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
+    border-radius: 8px;
+    background: var(--fs-w-bg);
+    border: 1px solid var(--fs-w-border);
+}
+.widget-fabtrack-missions .missions-detail-label {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    color: var(--fs-w-muted);
+    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.widget-fabtrack-missions .missions-detail-nb {
+    margin-left: auto;
+    font-weight: 600;
+}
+.widget-fabtrack-missions .missions-detail-note p,
+.widget-fabtrack-missions .missions-detail-etape-texte {
+    margin: calc(0.2rem * var(--ws, 1)) 0 0;
+    color: var(--fs-w-text);
+    font-size: calc(12px * var(--ws, 1) * var(--detail-fit, 1));
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.widget-fabtrack-missions .missions-detail-note--vide p {
+    color: var(--fs-w-muted);
+    font-style: italic;
+}
+.widget-fabtrack-missions .missions-detail-auteur {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: calc(0.3rem * var(--ws, 1));
+    color: var(--fs-w-muted);
+    font-size: calc(11px * var(--ws, 1) * var(--detail-fit, 1));
+}
+.widget-fabtrack-missions .missions-detail-auteur-nom {
+    color: var(--fs-w-text);
+    font-weight: 600;
+}
+.widget-fabtrack-missions .missions-detail-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+}
+.widget-fabtrack-missions .missions-detail-progression {
+    flex: 0 0 auto;
+    margin-top: auto;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--fs-w-bg);
+    border: 2px solid var(--fs-w-border-strong);
+    overflow: hidden;
+}
+.widget-fabtrack-missions .missions-detail-barre {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--fs-w-accent);
+}
+.widget-fabtrack-missions.missions-avec-detail.rotation-active .missions-detail-barre {
+    animation: missions-detail-progression 8s linear forwards;
+}
+@keyframes missions-detail-progression { from { width: 0; } to { width: 100%; } }
+.widget-fabtrack-missions .missions-detail-vide {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: var(--fs-w-muted);
+    font-size: calc(12px * var(--ws, 1));
+}
+.widget-fabtrack-missions .missions-detail-vide .bi {
+    font-size: calc(1.3rem * var(--ws, 1));
+    color: var(--fs-w-accent);
+}
+.widget-fabtrack-missions.missions-avec-detail .js-mission-ligne.est-mise-en-avant {
+    outline: 2px solid var(--fs-w-accent);
+    outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .widget-fabtrack-missions .missions-detail-barre { animation: none !important; width: 100%; }
+}
 </style>
 
 <script>
@@ -776,17 +989,29 @@
     const filtresEl = root.querySelector('.js-missions-filtres');
     if (!corps) return;
 
+    function optionActive(valeur) {
+        return !(valeur === false || valeur === 0 || valeur === '0' || valeur === 'false');
+    }
+
     function majDisposition() {
         if (!root.classList) return;
         const largeur = root.clientWidth || 0;
+        const hauteur = root.clientHeight || 0;
+        // Volet détails : deux panneaux seulement quand le widget est assez
+        // grand ; en petit format la liste reste seule.
+        const avecDetail = largeur >= 900 && hauteur >= 520;
+        root.classList.toggle('missions-avec-detail', avecDetail);
         root.classList.toggle('missions-etroit', largeur > 0 && largeur < 760);
-    }
-    majDisposition();
-    if (typeof ResizeObserver === 'function') {
-        new ResizeObserver(function () {
-            majDisposition();
-            planifierAjustement();
-        }).observe(root);
+        root.classList.toggle('rotation-active', avecDetail && rotationDetail);
+        root.classList.toggle('sans-rotation', avecDetail && !rotationDetail);
+        if (avecDetail) {
+            configurerDetail();
+            demarrerDefilementMural();
+        } else {
+            arreterDetailMinuteur();
+            arreterDefilementMural();
+            retirerMiseEnAvant();
+        }
     }
 
     const config = {{ config | tojson | safe }};
@@ -796,14 +1021,35 @@
     const showDoing = config.afficher_en_cours !== false;
     const showDone = config.afficher_termine === true;
     const sourceId = config.source_id || null;
+    const rotationDetail = optionActive(config.rotation);
+    const defilementListe = optionActive(config.defilement);
     let serviceFiltre = 'all';
     let dernieresMissions = [];
+    let missionsParId = {};
     let dernierHtml = null;
     let dernierFiltresHtml = '';
     let autoScrollFiltres = null;
     let minuteurBanniere = null;
     let banniereProchaine = 0;
+    let minuteurDetail = null;
+    let detailMissionId = null;
+    let detailRang = 0;
+    let detailProchain = 0;
+    let detailDernierRendu = null;
+    let detailRenduNoeud = null;
+    let rafDefilement = null;
+    let pisteDefilement = null;
     const DUREE_ROTATION_MS = 8000;
+    const DEFILEMENT_VITESSE = 30;
+    const DEFILEMENT_PAUSE_MS = 2000;
+
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(function () {
+            majDisposition();
+            planifierAjustement();
+        }).observe(root);
+    }
+    majDisposition();
 
     // ── Mémoire de rotation (rafraîchissement des données, de la slide ou de
     // la page) : la mission mise en avant, son rang et l'échéance du prochain
@@ -1381,6 +1627,54 @@
             + c.enRetard + ' en retard</span></div></div>';
     }
 
+    // Détail complet d'une mission, affiché tour à tour dans le volet droit :
+    // commentaire (note), dernière étape, auteur et date, échéance.
+    function detailHtml(m, index, total) {
+        const note = String(m.description || '').trim();
+        const etapeTexte = String(m.derniere_etape_texte || '').trim();
+        const auteurNom = String(m.derniere_etape_auteur_nom || '').trim();
+        const nbEtapes = Number(m.nb_etapes) || 0;
+        const dateEtape = m.derniere_etape_at ? String(m.derniere_etape_at).slice(0, 10) : '';
+        const dateEtapeFr = /^\d{4}-\d{2}-\d{2}$/.test(dateEtape)
+            ? dateEtape.slice(8, 10) + '/' + dateEtape.slice(5, 7) + '/' + dateEtape.slice(0, 4) : '';
+        const serviceAffiche = estService(m) ? nomService(m) : '';
+        const serviceIdentiqueCategorie = serviceAffiche && m.categorie_nom
+            && normaliserNom(serviceAffiche) === normaliserNom(m.categorie_nom);
+        const serviceChip = serviceAffiche && !serviceIdentiqueCategorie
+            ? '<span class="missions-detail-service"><span class="mission-service-dot" aria-hidden="true"></span>'
+              + esc(serviceAffiche) + '</span>' : '';
+        const auteurHtml = auteurNom
+            ? avatarHtml(auteurNom, m.derniere_etape_auteur_image || '')
+              + '<span class="missions-detail-auteur-nom">' + esc(auteurNom) + '</span>'
+            : '<span class="missions-detail-auteur-nom">Sans auteur</span>';
+        const noteHtml = note
+            ? '<div class="missions-detail-bloc missions-detail-note">'
+              + '<div class="missions-detail-label"><i class="bi bi-sticky" aria-hidden="true"></i> Note</div>'
+              + '<p>' + esc(note) + '</p></div>'
+            : '<div class="missions-detail-bloc missions-detail-note missions-detail-note--vide">'
+              + '<div class="missions-detail-label"><i class="bi bi-sticky" aria-hidden="true"></i> Note</div>'
+              + '<p>Aucune note pour cette mission.</p></div>';
+        const etapesHtml = '<div class="missions-detail-bloc missions-detail-etapes">'
+            + '<div class="missions-detail-label"><i class="bi bi-list-check" aria-hidden="true"></i> '
+            + (nbEtapes > 0 ? 'Dernière étape' : 'Étape')
+            + (nbEtapes > 1 ? '<span class="missions-detail-nb">' + nbEtapes + ' étapes</span>' : '')
+            + '</div>'
+            + (etapeTexte
+                ? '<p class="missions-detail-etape-texte">' + esc(etapeTexte) + '</p>'
+                : '<p class="missions-detail-etape-texte missions-vide">Aucune étape enregistrée pour l\'instant.</p>')
+            + '<div class="missions-detail-auteur">' + auteurHtml
+            + (dateEtapeFr ? '<span class="missions-detail-date"><i class="bi bi-calendar3" aria-hidden="true"></i> '
+                + dateEtapeFr + '</span>' : '') + '</div></div>';
+        return '<div class="missions-detail-entete">'
+            + '<span class="missions-detail-eyebrow"><i class="bi bi-easel2" aria-hidden="true"></i> Mission mise en avant</span>'
+            + '<span class="missions-detail-compteur">' + (index + 1) + ' / ' + total + '</span></div>'
+            + '<div class="missions-detail-titre">' + esc(m.titre) + epingleHtml(m, true) + '</div>'
+            + '<div class="missions-detail-meta">' + serviceChip + pillCategorie(m) + pillEtat(m)
+            + pillUrgence(m) + badgeEcheance(m, '') + '</div>'
+            + noteHtml + etapesHtml
+            + '<div class="missions-detail-progression" aria-hidden="true"><span class="missions-detail-barre"></span></div>';
+    }
+
     // Héros figé : une grande valeur mise en avant, un libellé court et l'état.
     function heroHtml(retenues) {
         const c = compteursResume(retenues);
@@ -1724,6 +2018,252 @@
         programmer();
     }
 
+    function animationsReduites() {
+        try {
+            if (document.body && document.body.classList
+                && document.body.classList.contains('anim-reduit')) return true;
+            if (typeof window.matchMedia === 'function'
+                && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+        } catch (e) { /* option absente */ }
+        return false;
+    }
+
+    function arreterDefilementMural() {
+        if (rafDefilement !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(rafDefilement);
+        }
+        rafDefilement = null;
+        pisteDefilement = null;
+    }
+
+    // Défilement vertical automatique de la liste (option « defilement ») :
+    // 30 px/s avec pause en haut et en bas, en boucle. Désactivé si l'option
+    // est décochée, si le mouvement est réduit ou si tout tient à l'écran.
+    function demarrerDefilementMural() {
+        if (typeof corps.querySelector !== 'function') return;
+        const vp = corps.querySelector('.js-missions-scroll');
+        const piste = corps.querySelector('.js-missions-piste');
+        if (!vp || !piste || !piste.style) return;
+        const avecDetail = !!(root.classList && root.classList.contains('missions-avec-detail'));
+        const statique = !avecDetail || !defilementListe || animationsReduites();
+        if (root.classList) {
+            root.classList.toggle('sans-defilement', statique);
+            root.classList.toggle('avec-defilement', !statique);
+        }
+        if (statique) {
+            arreterDefilementMural();
+            piste.style.transform = '';
+            return;
+        }
+        if (rafDefilement !== null && piste === pisteDefilement) return;
+        arreterDefilementMural();
+        piste.style.transform = 'translate3d(0,0,0)';
+        function mesurer() {
+            return Math.max(0, (piste.scrollHeight || 0) - (vp.clientHeight || 0));
+        }
+        let travel = mesurer();
+        let cycle = calculerCycleDefilement(travel, DEFILEMENT_VITESSE, DEFILEMENT_PAUSE_MS);
+        if (!cycle.actif || typeof requestAnimationFrame !== 'function') {
+            piste.style.transform = '';
+            return;
+        }
+        let debut = null;
+        function frame(now) {
+            if (!root.isConnected) {
+                rafDefilement = null;
+                return;
+            }
+            if (debut === null) debut = now;
+            travel = mesurer();
+            cycle = calculerCycleDefilement(travel, DEFILEMENT_VITESSE, DEFILEMENT_PAUSE_MS);
+            if (!cycle.actif) {
+                piste.style.transform = 'translate3d(0,0,0)';
+                rafDefilement = null;
+                return;
+            }
+            const t = ((now - debut) % cycle.cycleMs + cycle.cycleMs) % cycle.cycleMs;
+            let y;
+            if (t < DEFILEMENT_PAUSE_MS) y = 0;
+            else if (t < DEFILEMENT_PAUSE_MS + cycle.descenteMs) {
+                y = (t - DEFILEMENT_PAUSE_MS) / cycle.descenteMs * travel;
+            } else y = travel;
+            piste.style.transform = 'translate3d(0,' + (-y).toFixed(2) + 'px,0)';
+            rafDefilement = requestAnimationFrame(frame);
+        }
+        pisteDefilement = piste;
+        rafDefilement = requestAnimationFrame(frame);
+    }
+
+    function retirerMiseEnAvant() {
+        if (typeof corps.querySelectorAll !== 'function') return;
+        Array.prototype.forEach.call(corps.querySelectorAll('.js-mission-ligne'), function (ligne) {
+            if (ligne.classList) ligne.classList.remove('est-mise-en-avant');
+            if (typeof ligne.removeAttribute === 'function') ligne.removeAttribute('aria-current');
+        });
+    }
+
+    // Ordre de la rotation du détail : missions chaudes d'abord, puis les
+    // autres en retard avant les autres.
+    function missionsDetailOrdre() {
+        if (typeof corps.querySelectorAll !== 'function') return [];
+        const lignes = Array.prototype.slice.call(corps.querySelectorAll('.js-mission-ligne'));
+        const lignesChaudes = Array.prototype.slice.call(
+            corps.querySelectorAll('.missions-section--chaudes .js-mission-ligne')
+        );
+        const idsChauds = {};
+        lignesChaudes.forEach(function (ligne) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            if (id !== null && id !== undefined) idsChauds[String(id)] = true;
+        });
+        const vus = {};
+        const chaudes = [];
+        const autres = [];
+        lignes.forEach(function (ligne, ordre) {
+            const id = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            if (id === null || id === undefined || vus[String(id)]) return;
+            const mission = missionsParId[String(id)];
+            if (!mission) return;
+            vus[String(id)] = true;
+            if (idsChauds[String(id)]) chaudes.push(mission);
+            else autres.push({ mission: mission, ordre: ordre });
+        });
+        autres.sort(function (a, b) {
+            const ra = retardJours(a.mission);
+            const rb = retardJours(b.mission);
+            if (ra !== rb) return rb - ra;
+            const pa = Number(a.mission.priorite) || 0;
+            const pb = Number(b.mission.priorite) || 0;
+            if (pa !== pb) return pb - pa;
+            return a.ordre - b.ordre;
+        });
+        return chaudes.concat(autres.map(function (entree) { return entree.mission; }));
+    }
+
+    // Réduit seulement la typographie du détail quand une note très longue
+    // dépasse la hauteur du volet (jamais celle de la liste).
+    function ajusterDetail(detail) {
+        if (!detail || !detail.style || !detail.classList) return;
+        detail.style.removeProperty('--detail-fit');
+        if (typeof detail.scrollHeight !== 'number' || typeof detail.clientHeight !== 'number') return;
+        if (!detail.clientHeight || detail.scrollHeight <= detail.clientHeight + 1) return;
+        let fit = 1;
+        while (detail.scrollHeight > detail.clientHeight + 1 && fit > 0.56) {
+            fit = Math.round((fit - 0.08) * 100) / 100;
+            detail.style.setProperty('--detail-fit', String(fit));
+        }
+    }
+
+    function afficherDetail(mission, index, total, force) {
+        if (typeof corps.querySelector !== 'function') return;
+        const detail = corps.querySelector('.js-missions-detail');
+        if (!detail) return;
+        const id = mission && mission.id !== undefined && mission.id !== null
+            ? String(mission.id) : null;
+        const html = detailHtml(mission, index, total);
+        detailMissionId = id;
+        detailRang = index;
+        if (force || detailRenduNoeud !== detail || detailDernierRendu !== html) {
+            detailDernierRendu = html;
+            detailRenduNoeud = detail;
+            detail.innerHTML = html;
+        }
+        ajusterDetail(detail);
+        Array.prototype.forEach.call(corps.querySelectorAll('.js-mission-ligne'), function (ligne) {
+            const idLigne = typeof ligne.getAttribute === 'function' ? ligne.getAttribute('data-id') : '';
+            const actif = detailMissionId !== null && String(idLigne) === detailMissionId;
+            if (ligne.classList) ligne.classList.toggle('est-mise-en-avant', actif);
+            if (actif) {
+                if (typeof ligne.setAttribute === 'function') ligne.setAttribute('aria-current', 'true');
+            } else if (typeof ligne.removeAttribute === 'function') {
+                ligne.removeAttribute('aria-current');
+            }
+        });
+    }
+
+    function arreterDetailMinuteur() {
+        if (minuteurDetail !== null) {
+            clearTimeout(minuteurDetail);
+            minuteurDetail = null;
+        }
+    }
+
+    function enregistrerEtatDetail() {
+        const memo = chargerMemoireRotation();
+        memo.detail = { id: detailMissionId, rang: detailRang, prochain: detailProchain };
+        enregistrerMemoireRotation();
+    }
+
+    function programmerDetail() {
+        arreterDetailMinuteur();
+        if (!rotationDetail) return;
+        const maintenant = Date.now();
+        if (!detailProchain || detailProchain > maintenant + DUREE_ROTATION_MS) {
+            detailProchain = maintenant + DUREE_ROTATION_MS;
+        }
+        minuteurDetail = setTimeout(passerDetailSuivant, Math.max(0, detailProchain - maintenant));
+    }
+
+    function passerDetailSuivant() {
+        minuteurDetail = null;
+        if (!root.isConnected) return;
+        if (!root.classList || !root.classList.contains('missions-avec-detail')) return;
+        if (typeof document !== 'undefined' && document.hidden) {
+            minuteurDetail = setTimeout(passerDetailSuivant, 1000);
+            return;
+        }
+        const courant = missionsDetailOrdre();
+        if (!courant.length) return;
+        const ids = courant.map(function (m) { return String(m.id); });
+        const suivant = rangSuivantRotation(ids, detailMissionId, detailRang);
+        if (suivant < 0) return;
+        afficherDetail(courant[suivant], suivant, courant.length, true);
+        detailMissionId = String(courant[suivant].id);
+        detailRang = suivant;
+        detailProchain = Date.now() + DUREE_ROTATION_MS;
+        enregistrerEtatDetail();
+        programmerDetail();
+    }
+
+    function configurerDetail() {
+        const detail = typeof corps.querySelector === 'function'
+            ? corps.querySelector('.js-missions-detail') : null;
+        if (!detail || !root.classList || !root.classList.contains('missions-avec-detail')) {
+            arreterDetailMinuteur();
+            retirerMiseEnAvant();
+            return;
+        }
+        const ordre = missionsDetailOrdre();
+        if (!ordre.length) {
+            arreterDetailMinuteur();
+            detail.innerHTML = '<div class="missions-detail-vide"><i class="bi bi-inbox" aria-hidden="true"></i>'
+                + '<span>Aucune mission à afficher</span></div>';
+            detailDernierRendu = null;
+            detailRenduNoeud = null;
+            retirerMiseEnAvant();
+            return;
+        }
+        const memo = chargerMemoireRotation();
+        if (detailMissionId === null && memo.detail && typeof memo.detail === 'object') {
+            detailMissionId = memo.detail.id !== undefined && memo.detail.id !== null
+                ? String(memo.detail.id) : null;
+            detailRang = Math.max(0, parseInt(memo.detail.rang, 10) || 0);
+            detailProchain = prochaineValide(memo.detail.prochain);
+        }
+        const ids = ordre.map(function (m) { return String(m.id); });
+        const index = rangCourantRotation(ids, detailMissionId, detailRang);
+        if (index < 0) return;
+        afficherDetail(ordre[index], index, ordre.length);
+        detailMissionId = String(ordre[index].id);
+        detailRang = index;
+        if (!detailProchain) detailProchain = Date.now() + DUREE_ROTATION_MS;
+        enregistrerEtatDetail();
+        if (!rotationDetail) {
+            arreterDetailMinuteur();
+            return;
+        }
+        if (minuteurDetail === null) programmerDetail();
+    }
+
     function planifierAjustement() {
         if (typeof requestAnimationFrame === 'function') {
             requestAnimationFrame(function () { requestAnimationFrame(majDisposition); });
@@ -1733,10 +2273,12 @@
     }
 
     function appliquerContenu(html) {
-        if (html === dernierHtml) return;
-        dernierHtml = html;
-        corps.innerHTML = html;
-        configurerBanniere();
+        if (html !== dernierHtml) {
+            dernierHtml = html;
+            arreterDefilementMural();
+            corps.innerHTML = html;
+            configurerBanniere();
+        }
         majDisposition();
     }
 
@@ -1764,8 +2306,12 @@
         const liste = Array.isArray(missions) ? missions : [];
         dernieresMissions = liste;
         ordreListe = {};
+        missionsParId = {};
         liste.forEach(function (m, index) {
-            if (m && m.id !== undefined && m.id !== null) ordreListe[m.id] = index;
+            if (m && m.id !== undefined && m.id !== null) {
+                ordreListe[m.id] = index;
+                missionsParId[String(m.id)] = m;
+            }
         });
 
         const retenuesBase = liste.filter(function (m) {
@@ -1793,9 +2339,7 @@
             return;
         }
 
-        let html = heroHtml(retenues)
-            + '<div class="missions-contenu"><div class="missions-liste js-missions-liste">'
-            + bandeauCompteursHtml(retenues);
+        let sections = '';
         if (modeDependances === 'externes') {
             // Un groupe par service ; chaque groupe garde la logique complète
             // du widget (missions chaudes puis tableau) et le quota global de
@@ -1805,7 +2349,7 @@
                 const sep = separerChaud(groupe.missions);
                 const resteAffiche = sep.resteTrie.slice(0, restant);
                 restant -= resteAffiche.length;
-                html += '<section class="missions-groupe" data-service="' + escAttr(groupe.nom) + '">'
+                sections += '<section class="missions-groupe" data-service="' + escAttr(groupe.nom) + '">'
                     + '<div class="missions-groupe-entete">'
                     + '<span class="fs-pill pill-service" style="--service-color:' + escAttr(groupe.couleur) + '">'
                     + '<span class="mission-service-dot" aria-hidden="true"></span>'
@@ -1817,9 +2361,15 @@
             });
         } else {
             const sep = separerChaud(retenues);
-            html += htmlChaudes(sep.chaud) + htmlReste(sep.resteTrie.slice(0, maxItems));
+            sections = htmlChaudes(sep.chaud) + htmlReste(sep.resteTrie.slice(0, maxItems));
         }
-        html += '</div>';
+        const html = heroHtml(retenues)
+            + '<div class="missions-contenu"><div class="missions-liste js-missions-liste">'
+            + bandeauCompteursHtml(retenues)
+            + '<div class="missions-liste-scroll js-missions-scroll"><div class="missions-liste-piste js-missions-piste">'
+            + sections
+            + '</div></div><div class="missions-resume-plus js-missions-resume-plus" role="note" hidden></div></div>'
+            + '<aside class="missions-detail js-missions-detail" aria-live="off" aria-label="Détail de la mission mise en avant"></aside></div>';
 
         appliquerContenu(html);
         majDisposition();
@@ -1873,6 +2423,8 @@
             document.removeEventListener('fabboard:refresh', onDashboardRefresh);
             if (autoScrollFiltres) autoScrollFiltres.detruire();
             arreterBanniereMinuteur();
+            arreterDetailMinuteur();
+            arreterDefilementMural();
             return;
         }
         refresh();

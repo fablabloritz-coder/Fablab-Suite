@@ -197,6 +197,21 @@ class SsoModeTests(unittest.TestCase):
         self.assertEqual(reponse.status_code, 302)
         self.assertTrue(reponse.headers["Location"].startswith("/oidc/login"))
 
+    def test_lien_profond_parametres_conserve_next_jusqu_a_keycloak(self):
+        """GET /parametres?x=1 : la destination arrive jusqu'au bouton FabDesk."""
+        from urllib.parse import parse_qs, urlparse
+
+        self._mode()
+        reponse = self.client.get("/parametres?onglet=widgets")
+        self.assertEqual(reponse.status_code, 302)
+        location = reponse.headers["Location"]
+        self.assertIn("/admin/login", location)
+        cible = parse_qs(urlparse(location).query).get("next", [""])[0]
+        self.assertEqual(cible, "/parametres?onglet=widgets")
+        html = self.client.get(location).get_data(as_text=True)
+        self.assertIn("/oidc/login?next=", html)
+        self.assertIn("onglet%3Dwidgets", html)
+
     def test_sso_ne_change_aucune_autre_page(self):
         self._mode()
         self.assertEqual(self.client.get("/").status_code, 200)
