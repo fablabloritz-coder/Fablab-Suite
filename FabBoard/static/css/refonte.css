@@ -88,10 +88,13 @@ body.dashboard-tv .dashboard-widget[data-fond]:not([data-fond="neutre"]):not([da
     --fb-ombre: #1f1e19;
     --fb-tuile: color-mix(in srgb, var(--fb-accent) 65%, #ffffff);
     --fb-voile: rgba(255, 255, 255, 0.35);
-    --fb-jaune: #1f1e19;
-    --fb-bleu: #1f1e19;
-    --fb-vert: #1f1e19;
-    --fb-rouge: #1f1e19;
+    /* Sur un fond accent, les teintes de sens restent des pastilles claires
+       à encre foncée : jamais d'encre sur encre (pastilles noires). */
+    --fb-jaune: color-mix(in srgb, #f6c445 55%, #ffffff);
+    --fb-bleu: color-mix(in srgb, #3cb5e4 55%, #ffffff);
+    --fb-vert: color-mix(in srgb, #2db98c 55%, #ffffff);
+    --fb-rouge: color-mix(in srgb, #ee5b57 45%, #ffffff);
+    --fs-w-danger-strong: #1f1e19;
 }
 
 /* ========== 2. LA CARTE (squelette commun) ========== */
@@ -103,6 +106,8 @@ body.dashboard-tv .dashboard-widget {
     container-type: size;
     container-name: fb-carte;
     background: transparent;
+    border: 0;
+    border-radius: 0;
     padding: 6px;
 }
 
@@ -187,6 +192,9 @@ body.dashboard-tv .fb-titre {
     flex: 1 1 auto;
     min-width: 0;
     margin: 0;
+    padding: 0;
+    border: 0;
+    display: block;
     font-family: var(--fb-police-titre);
     font-size: 20px;
     font-weight: 700;
@@ -198,6 +206,7 @@ body.dashboard-tv .fb-titre {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+body.dashboard-tv .fb-badge:empty { display: none; }
 body.dashboard-tv .fb-badge {
     flex: 0 0 auto;
     display: inline-flex;
@@ -232,6 +241,7 @@ body.dashboard-tv .fb-corps {
 body.dashboard-tv .fb-pied {
     flex: 0 0 auto;
     display: flex;
+    min-height: 0;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -433,16 +443,16 @@ body.dashboard-tv .widget-horloge .horloge-date {
 body.dashboard-tv .widget-horloge .horloge-heure {
     font-family: var(--fb-police-titre);
     font-weight: 800;
-    font-size: min(72px, 24cqw, 50cqh);
+    font-size: min(calc(72px * var(--ws, 1)), 24cqw, 50cqh);
     line-height: 0.95;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     color: var(--fb-encre);
     white-space: nowrap;
 }
-body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-horloge .horloge-heure { font-size: min(84px, 24cqw, 50cqh); }
-body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-horloge .horloge-heure { font-size: min(96px, 24cqw, 50cqh); }
-body.dashboard-tv .widget-horloge[data-time-format="12h"] .horloge-heure { font-size: min(64px, 20cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-horloge .horloge-heure { font-size: min(calc(84px * var(--ws, 1)), 24cqw, 50cqh); }
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-horloge .horloge-heure { font-size: min(calc(96px * var(--ws, 1)), 24cqw, 50cqh); }
+body.dashboard-tv .widget-horloge[data-time-format="12h"] .horloge-heure { font-size: min(calc(64px * var(--ws, 1)), 20cqw, 46cqh); }
 body.dashboard-tv .widget-horloge .horloge-period {
     font-size: 0.36em;
     font-weight: 700;
@@ -580,15 +590,15 @@ body.dashboard-tv .widget-meteo .meteo-content {
 body.dashboard-tv .widget-meteo .meteo-temp {
     font-family: var(--fb-police-titre);
     font-weight: 800;
-    font-size: min(64px, 22cqw, 46cqh);
+    font-size: min(calc(64px * var(--ws, 1)), 22cqw, 46cqh);
     line-height: 0.95;
     letter-spacing: -0.02em;
     color: var(--fb-encre);
     white-space: nowrap;
 }
-body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-meteo .meteo-temp { font-size: min(80px, 22cqw, 46cqh); }
-body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-meteo .meteo-temp { font-size: min(96px, 22cqw, 46cqh); }
-body.dashboard-tv .widget-meteo .meteo-icon { font-size: 32px; line-height: 1; margin: 0; }
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-meteo .meteo-temp { font-size: min(calc(80px * var(--ws, 1)), 22cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-meteo .meteo-temp { font-size: min(calc(96px * var(--ws, 1)), 22cqw, 46cqh); }
+body.dashboard-tv .widget-meteo .meteo-icon { font-size: min(calc(32px * var(--ws, 1)), 12cqw, 22cqh); line-height: 1; margin: 0; }
 body.dashboard-tv .widget-meteo .meteo-description { font-size: 16px; font-weight: 700; color: var(--fb-encre); }
 body.dashboard-tv .widget-meteo .meteo-details {
     display: flex;
@@ -1016,6 +1026,12 @@ body.dashboard-tv .dashboard-widget .spinner-border { display: none; }
 .widget-texte-libre .texte-contenu { overflow-wrap: anywhere; word-break: break-word; }
 
 /* ========== 9. CORRECTIFS DE RECOUVREMENT (anciens cadres) ========== */
+/* Météo : les animations et voiles du thème sombre d'avant la refonte sont retirés. */
+body.dashboard-tv .widget-meteo,
+body.dashboard-tv .widget-meteo::before {
+    animation: none !important;
+}
+
 /* Le pied est sur le panneau : aucun fond propre (ni blanc Bootstrap/anciennes feuilles). */
 body.dashboard-tv .widget .fb-pied,
 body.dashboard-tv .fb-pied {
@@ -1076,4 +1092,81 @@ body.dashboard-tv .dashboard-widget > .widget > .fb-entete {
 body.dashboard-tv .dashboard-widget > .widget[class*="fs-widget-theme-"] .fb-titre {
     text-align: left !important;
     margin: 0 !important;
+}
+
+/* ========== 10. CARTES BASSES (hauteurs enregistrées avant la refonte) ==========
+   Une tuile Horloge ou Météo peut garder une ligne courte héritée des anciens
+   réglages de la slide. La carte s'adapte alors à sa hauteur : le pied
+   disparaît, l'en-tête et les marges se resserrent, et le corps (heure,
+   température, vent) reste visible au lieu d'être coupé sous l'en-tête. */
+@container fb-carte (max-height: 220px) {
+    body.dashboard-tv .dashboard-widget > .widget { --fb-pad: 10px !important; }
+    body.dashboard-tv .dashboard-widget .fb-entete {
+        height: 28px !important;
+        margin-bottom: 4px !important;
+        padding-bottom: 2px !important;
+        gap: 6px;
+    }
+    body.dashboard-tv .dashboard-widget .fb-picto {
+        flex-basis: 20px;
+        width: 20px;
+        height: 20px;
+        font-size: 18px;
+    }
+    body.dashboard-tv .dashboard-widget .fb-titre { font-size: 16px !important; }
+    body.dashboard-tv .dashboard-widget .fb-badge {
+        padding: 2px 8px;
+        font-size: 11px;
+    }
+    body.dashboard-tv .dashboard-widget .fb-pied {
+        margin-top: 2px;
+        padding-top: 2px;
+        border-top-width: 1px;
+        font-size: 11px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-horloge .fb-pied { display: none !important; }
+    body.dashboard-tv .dashboard-widget .widget-horloge .horloge-date { font-size: 12px; }
+    body.dashboard-tv .dashboard-widget .widget-horloge .horloge-heure {
+        font-size: min(calc(64px * var(--ws, 1)), 24cqw, 40cqh) !important;
+    }
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-icon {
+        font-size: min(calc(26px * var(--ws, 1)), 10cqw, 18cqh);
+    }
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-temp {
+        font-size: min(calc(52px * var(--ws, 1)), 22cqw, 34cqh) !important;
+    }
+}
+
+@container fb-carte (max-height: 140px) {
+    body.dashboard-tv .dashboard-widget > .widget { --fb-pad: 8px !important; }
+    body.dashboard-tv .dashboard-widget .fb-entete {
+        height: 24px !important;
+        margin-bottom: 2px !important;
+        padding-bottom: 0 !important;
+    }
+    body.dashboard-tv .dashboard-widget .fb-picto {
+        flex-basis: 18px;
+        width: 18px;
+        height: 18px;
+        font-size: 16px;
+    }
+    body.dashboard-tv .dashboard-widget .fb-titre { font-size: 14px !important; }
+    body.dashboard-tv .dashboard-widget .fb-badge {
+        padding: 1px 7px;
+        font-size: 10px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-horloge .horloge-date,
+    body.dashboard-tv .dashboard-widget .widget-horloge .horloge-info,
+    body.dashboard-tv .dashboard-widget .widget-horloge .fb-pied,
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-icon,
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-description,
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-ville { display: none !important; }
+    body.dashboard-tv .dashboard-widget .widget-horloge .horloge-heure {
+        font-size: min(calc(44px * var(--ws, 1)), 22cqw, 42cqh) !important;
+    }
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-content { gap: 0 !important; }
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-temp {
+        font-size: min(calc(34px * var(--ws, 1)), 20cqw, 30cqh) !important;
+    }
+    body.dashboard-tv .dashboard-widget .widget-meteo .meteo-details { font-size: 11px !important; }
 }

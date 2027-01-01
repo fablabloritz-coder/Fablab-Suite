@@ -584,17 +584,21 @@ async function displayCurrentSlide() {
     // le ratio historique des gabarits large_top_*.
     const colTracks = getLayoutTracksAffichees(slide, 'cols', slide.colonnes);
     const rowTracks = getLayoutTracksAffichees(slide, 'rows', slide.lignes);
+    // Une ligne enregistrée très basse avant la refonte (ex. 12 %) ne doit pas
+    // écraser une carte sous l'en-tête : chaque rangée garde 110 px au minimum.
+    const rowTracksGrille = rowTracks
+        .map(track => `minmax(110px, ${Number(track).toFixed(4)}fr)`).join(' ');
 
     const gridStyle = estMuralPundus
         ? `
         grid-template-columns: ${layoutTracksToGrid(colTracks)};
-        grid-template-rows: ${layoutTracksToGrid(rowTracks)};
+        grid-template-rows: ${rowTracksGrille};
         gap: 14px;
         padding: 54px 22px 20px 26px;
     `
         : `
         grid-template-columns: ${layoutTracksToGrid(colTracks)};
-        grid-template-rows: ${layoutTracksToGrid(rowTracks)};
+        grid-template-rows: ${rowTracksGrille};
         gap: 0.8rem;
         padding: 0.8rem;
     `;
@@ -1093,26 +1097,15 @@ const FONDS_ACCENT = [
     'production', 'planning', 'parc', 'accueil',
     'rouge', 'rose', 'violet', 'orange', 'brun', 'ardoise'
 ];
-// « Automatique » : la teinte de catégorie du widget, sinon neutre.
-const FONDS_AUTO = {
-    compteurs: 'production',
-    fabtrack_stats: 'production',
-    imprimantes: 'parc',
-    fabtrack_missions: 'planning',
-};
-
 /**
- * Fond de la carte d'un widget :
- * - `fond` (nouveau réglage) : neutre, auto, ou une des dix teintes ;
- * - repli sur l'ancien réglage `accent` (auto, aucun, une des dix teintes).
+ * Fond de la carte d'un widget : seul le réglage `fond` de la refonte compte.
+ * L'ancien réglage `accent` (accent de catégorie des widgets d'avant 3.49)
+ * ne devient jamais un fond de carte : sans `fond`, la carte reste neutre.
  * Retourne '' pour le fond neutre (aucun attribut data-fond).
  */
 function resoudreFondWidget(widgetCode, cfg) {
-    const brut = cfg && cfg.fond !== undefined ? cfg.fond : (cfg ? cfg.accent : 'auto');
-    const choix = String(brut === null || brut === undefined ? 'auto' : brut).trim().toLowerCase();
-    if (choix === 'neutre' || choix === 'aucun' || choix === 'none') return '';
-    if (FONDS_ACCENT.includes(choix)) return choix;
-    return FONDS_AUTO[widgetCode] || '';
+    const choix = String((cfg && cfg.fond) || 'neutre').trim().toLowerCase();
+    return FONDS_ACCENT.includes(choix) ? choix : '';
 }
 
 /** Applique thème (clair par défaut), fond et taille de case avant le rendu. */
