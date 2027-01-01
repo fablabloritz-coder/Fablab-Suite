@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "3.49.4",
+      "date": "2027-01-01",
+      "title": "Cohérence des réglages et de l'affichage des 18 widgets",
+      "notes": [
+        "Audit des 18 widgets : suppression des réglages sans effet (Période des compteurs, groupement des missions) et des champs de carte du widget Page web, qui n'a pas de carte ; son titre et son rafraîchissement propre restent disponibles.",
+        "Échelle d'affichage : les règles en pixels fixes de la refonte l'emportaient sur le calcul d'échelle ; titres, textes, tableaux, chiffres, timer, texte libre et missions suivent désormais l'échelle choisie, bornés par la taille de la carte.",
+        "Horloge et Timer : l'image de fond couvre la carte entière derrière le contenu au lieu de s'insérer comme une image dans le corps.",
+        "Météo : la ville saisie dans le widget passe avant la source de données. Dépendances : « Afficher la dernière étape » agit aussi en mode groupé par service.",
+        "Rafraîchissement : toute valeur positive est honorée (5 s minimum au lieu d'ignorer 1 à 4 s) ; Page web recharge son iframe au lieu de réinjecter le gabarit.",
+        "Compteurs : tous les compteurs décochés affichent un message clair au lieu d'un repli « À faire ». Titres par défaut et nombre maximal de consommations (10) alignés entre réglages et rendu ; rotation du détail et défilement automatique des missions indiqués comme réservés au grand format."
+      ]
+    },
+    {
       "version": "3.49.3",
       "date": "2027-01-01",
       "title": "Missions : retour du volet détails, rotation et défilement automatique",

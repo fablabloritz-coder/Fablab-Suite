@@ -563,7 +563,7 @@ class PretGoWidgetTests(unittest.TestCase):
             },
         )
         self.assertIn('data-widget-code="pretgo_menus"', html)
-        self.assertIn(">Menu<", html)
+        self.assertIn(">Menu de la semaine<", html)
         self.assertIn("/api/pretgo/menus", html)
         self.assertIn("Midi", html)
         self.assertIn("Soir", html)

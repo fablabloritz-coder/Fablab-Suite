@@ -1,6 +1,6 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or 'État des machines') %}
+{% set intitule = (config.get('intitule') or 'État machines') %}
 
 {% call carte('fabtrack_machines', intitule, 'bi-tools', theme=theme, badge='<span class="js-machines-badge">0 actives</span>') %}
     <div class="fb-liste machines-grid js-machines-grid">

@@ -1,6 +1,6 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or config.get('titre') or 'Compte à rebours') %}
+{% set intitule = (config.get('intitule') or config.get('titre') or 'Timer') %}
 {% set date_cible = config.get('date_cible', '') %}
 {% set heure_cible = config.get('heure_cible', '00:00') %}
 {% set datetime_cible = date_cible ~ 'T' ~ heure_cible if date_cible else '' %}
