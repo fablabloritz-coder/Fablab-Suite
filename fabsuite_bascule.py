@@ -389,6 +389,89 @@ def _copier_base_par_conteneur(db_path, dossier_tmp, config, app):
         )
 
 
+def _executeur_ecriture(config, app=None):
+    """Executeur conteneur pour ecrire dans une base possedee par l'app."""
+    if config is not None and "executeur_copie" in config:
+        return config["executeur_copie"]
+    return _executeur_docker(config or {}, app=app or "fabhome")
+
+
+def _executer_sql_direct(db_path, requetes):
+    conn = sqlite3.connect(db_path)
+    try:
+        for sql, params in requetes:
+            conn.execute(sql, params)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _ecriture_refusee(exc):
+    """Vrai quand SQLite refuse l'ecriture faute de droits."""
+    if isinstance(exc, PermissionError):
+        return True
+    if isinstance(exc, sqlite3.OperationalError):
+        message = str(exc).lower()
+        return any(
+            motif in message
+            for motif in ("readonly", "read-only", "unable to open", "permission")
+        )
+    return False
+
+
+def _executer_sql_conteneur(db_path, requetes, config, app):
+    """Applique des ecritures SQL via un conteneur root monte sur le dossier."""
+    db_path = os.path.abspath(os.fspath(db_path))
+    nom = os.path.basename(db_path)
+    executeur = _executeur_ecriture(config, app)
+    if executeur is None:
+        raise RuntimeError(
+            "base non inscriptible par l'operateur et ecriture par conteneur "
+            "indisponible (Docker ou image de la suite absente)"
+        )
+    plan = {
+        "actions": [
+            {
+                "op": "executer_sql",
+                "db": f"/bascule/dst/0/{nom}",
+                "requetes": requetes,
+            }
+        ],
+        "montages": [
+            {
+                "hote": os.path.dirname(db_path),
+                "conteneur": "/bascule/dst/0",
+                "mode": "rw",
+            }
+        ],
+    }
+    executeur(plan)
+
+
+def ecrire_base_sqlite(db_path, requetes, config=None, app=None):
+    """Applique des ecritures SQL a une base, quel que soit son proprietaire.
+
+    Les bases copiees appartiennent a l'utilisateur `app` des conteneurs
+    (0600) : l'operateur ne peut pas y ecrire et SQLite repond `attempt to
+    write a readonly database`. On essaie d'abord en direct, puis on passe par
+    le meme conteneur root que la copie, qui rend le fichier a son
+    proprietaire de montage.
+    """
+    if not requetes:
+        return 0
+    try:
+        _executer_sql_direct(db_path, requetes)
+        return len(requetes)
+    except Exception as exc:
+        if not _ecriture_refusee(exc):
+            raise
+    _executer_sql_conteneur(db_path, requetes, config, app)
+    return len(requetes)
+
+
 def _lire_base_sqlite(db_path, operation, config=None, app=None):
     """Lit une base via une copie temporaire, sans ecrire dans ses donnees.
 
@@ -1068,6 +1151,22 @@ for action in actions:
         copier_donnees(action["src"], action["dst"])
     elif operation == "copier_lecture":
         copier_fichier_lecture(action["src"], action["dst"])
+    elif operation == "executer_sql":
+        base = action["db"]
+        conn = sqlite3.connect(base)
+        try:
+            for requete in action["requetes"]:
+                conn.execute(requete[0], requete[1])
+            conn.commit()
+            conn.execute("PRAGMA journal_mode=DELETE")
+        finally:
+            conn.close()
+        os.chmod(base, 0o600)
+        chown_vers(base)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            compagnon = base + suffixe
+            if os.path.exists(compagnon):
+                os.remove(compagnon)
     elif operation == "marquer":
         marquer(action["path"])
     elif operation == "supprimer":
@@ -1391,30 +1490,45 @@ def _taille_octets(dossier):
     return total
 
 
-def reecrire_urls_fabhome(db_path, ports_source, ports_cible):
+def reecrire_urls_fabhome(db_path, ports_source, ports_cible, config=None, app="fabhome"):
     if not os.path.isfile(db_path):
         return 0
     avant = _etat_compagnons_sqlite(db_path)
-    conn = sqlite3.connect(db_path)
-    modifies = 0
-    try:
+
+    def _preparer(conn):
         try:
             lignes = conn.execute("SELECT id, url FROM suite_apps").fetchall()
         except sqlite3.Error:
-            return 0
+            return []
+        requetes = []
         for identifiant, url in lignes:
             neuf = url or ""
-            for app in APPS:
-                if app in ports_source and app in ports_cible:
-                    neuf = neuf.replace(f":{ports_source[app]}", f":{ports_cible[app]}")
+            for nom_app in APPS:
+                if nom_app in ports_source and nom_app in ports_cible:
+                    neuf = neuf.replace(
+                        f":{ports_source[nom_app]}", f":{ports_cible[nom_app]}"
+                    )
             if neuf != (url or ""):
-                conn.execute("UPDATE suite_apps SET url=? WHERE id=?", (neuf, identifiant))
-                modifies += 1
-        conn.commit()
+                requetes.append(
+                    (
+                        "UPDATE suite_apps SET url=? WHERE id=?",
+                        (neuf, identifiant),
+                    )
+                )
+        return requetes
+
+    try:
+        try:
+            requetes = _lire_base_sqlite(
+                db_path, _preparer, config=config, app=app
+            )
+        except sqlite3.Error:
+            return 0
+        if not requetes:
+            return 0
+        return ecrire_base_sqlite(db_path, requetes, config=config, app=app)
     finally:
-        conn.close()
         _nettoyer_compagnons_crees(db_path, avant)
-    return modifies
 
 
 def _version_apps(dossier_code, app):
@@ -1777,7 +1891,9 @@ def _executer_bascule(config, runner=None, verifieur=None):
     ports_cible = ports_de(config["env_cible"])
     base_fabhome = os.path.join(donnees_cible["FABHOME_DATA_PATH"], "fabhome.db")
     try:
-        reecrire_urls_fabhome(base_fabhome, ports_source, ports_cible)
+        reecrire_urls_fabhome(
+            base_fabhome, ports_source, ports_cible, config=config, app="fabhome"
+        )
     except Exception as exc:
         log(f"urls FabHome non ajustees: {exc}")
 
@@ -1873,10 +1989,22 @@ def _executer_bascule(config, runner=None, verifieur=None):
                                 erreurs.append(
                                     f"{NOMS[app]} : la table {table} a disparu après la bascule"
                                 )
-                            elif apres[table] != nombre:
+                            elif apres[table] < nombre:
                                 erreurs.append(
-                                    f"{NOMS[app]} : la table {table} a {apres[table]} lignes au lieu de {nombre}"
+                                    f"{NOMS[app]} : la table {table} a {apres[table]} "
+                                    f"lignes au lieu de {nombre}"
                                 )
+                            elif apres[table] > nombre:
+                                # Une migration de la version cible peut ajouter
+                                # des lignes de reference (ex. widgets FabBoard) :
+                                # on compare a la source et on accepte l'ajout.
+                                note = (
+                                    f"{NOMS[app]} : la table {table} a "
+                                    f"{apres[table]} lignes contre {nombre} dans "
+                                    "la source (lignes ajoutées par la version cible)"
+                                )
+                                avertissements.append(note)
+                                log("avertissement: " + note)
                 except Exception as exc:
                     log(
                         f"verification {app} {os.path.basename(base)} impossible: {exc}"

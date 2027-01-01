@@ -89,7 +89,7 @@ def _executeur_conteneur_local(plan):
     actions = []
     for action in plan["actions"]:
         copie = dict(action)
-        for cle in ("src", "dst", "path"):
+        for cle in ("src", "dst", "path", "db"):
             if cle in copie:
                 copie[cle] = traduire(copie[cle])
         actions.append(copie)
@@ -307,6 +307,80 @@ class CopieTest(BasculeBase):
         finally:
             conn.close()
         self.assertEqual(urls, ["http://127.0.0.1:3101", "http://127.0.0.1:5690"])
+
+    def test_reecriture_urls_base_cible_en_lecture_seule_passe_par_conteneur(self):
+        # Cas reel : la base cible copiee appartient a l'utilisateur app (0600)
+        # et SQLite repond `attempt to write a readonly database` a l'operateur.
+        # L'ecriture doit passer par le conteneur root de la bascule.
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        db = Path(self.beta, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("CREATE TABLE suite_apps (id INTEGER PRIMARY KEY, url TEXT)")
+            conn.execute("INSERT INTO suite_apps (url) VALUES ('http://127.0.0.1:3001')")
+            conn.execute("INSERT INTO suite_apps (url) VALUES ('http://127.0.0.1:5590')")
+            conn.commit()
+        finally:
+            conn.close()
+        plans = []
+
+        def executeur(plan):
+            plans.append(plan)
+            _executeur_conteneur_local(plan)
+
+        self.config["executeur_copie"] = executeur
+        with mock.patch.object(
+            bascule,
+            "_executer_sql_direct",
+            side_effect=sqlite3.OperationalError("attempt to write a readonly database"),
+        ):
+            modifies = bascule.reecrire_urls_fabhome(
+                str(db),
+                bascule.ports_de({"FABHOME_PORT": "3001", "FABINVENTORY_PORT": "5590"}),
+                bascule.ports_de({"FABHOME_PORT": "3101", "FABINVENTORY_PORT": "5690"}),
+                config=self.config,
+                app="fabhome",
+            )
+        self.assertEqual(modifies, 2)
+        actions = [action for plan in plans for action in plan["actions"]]
+        self.assertIn("executer_sql", [action["op"] for action in actions])
+        conn = sqlite3.connect(db)
+        try:
+            urls = sorted(r[0] for r in conn.execute("SELECT url FROM suite_apps"))
+        finally:
+            conn.close()
+        self.assertEqual(urls, ["http://127.0.0.1:3101", "http://127.0.0.1:5690"])
+        self.assertEqual(os.stat(db).st_mode & 0o777, 0o600)
+        for suffixe in ("-wal", "-shm", "-journal"):
+            self.assertFalse(Path(str(db) + suffixe).exists())
+
+    def test_reecriture_urls_base_lecture_seule_sans_conteneur_erreur_claire(self):
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        db = Path(self.beta, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("CREATE TABLE suite_apps (id INTEGER PRIMARY KEY, url TEXT)")
+            conn.execute("INSERT INTO suite_apps (url) VALUES ('http://127.0.0.1:3001')")
+            conn.commit()
+        finally:
+            conn.close()
+        self.config["executeur_copie"] = None
+        with mock.patch.object(
+            bascule,
+            "_executer_sql_direct",
+            side_effect=sqlite3.OperationalError("attempt to write a readonly database"),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                bascule.reecrire_urls_fabhome(
+                    str(db),
+                    {"fabhome": 3001},
+                    {"fabhome": 3101},
+                    config=self.config,
+                    app="fabhome",
+                )
+        self.assertIn("conteneur", str(ctx.exception))
 
     def test_copie_hote_sans_copystat_et_ecrase_un_fichier_en_lecture_seule(self):
         source = Path(self.stable, "FabHome/data/notes.txt")
@@ -879,6 +953,95 @@ class BasculerTest(BasculeBase):
         arret = next(i for i, t in enumerate(textes) if "fabsuite-ubuntu.sh stop" in t)
         demarrage = next(i for i, t in enumerate(textes) if "fabsuite_beta.sh start" in t)
         self.assertLess(arret, demarrage)
+
+    def test_widgets_ajoutes_par_migration_cible_acceptes(self):
+        # La stable a 18 widgets FabBoard ; la beta 3.50.0 en ajoute un au
+        # demarrage (19). La verification compare source et cible : un ajout
+        # est signale sans annuler la bascule, une perte reste refusee.
+        rel, nom = DATA_DIRS["fabboard"]
+        for dossier, nombre in ((self.stable, 18), (self.beta, 18)):
+            conn = sqlite3.connect(Path(dossier, rel, nom))
+            try:
+                conn.execute(
+                    "CREATE TABLE widgets_disponibles "
+                    "(id INTEGER PRIMARY KEY, code TEXT)"
+                )
+                conn.executemany(
+                    "INSERT INTO widgets_disponibles (code) VALUES (?)",
+                    [(f"widget-{i}",) for i in range(nombre)],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+        def verifieur(_dossier, _env):
+            for app, (rel_app, nom_app) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel_app, nom_app)
+                conn = sqlite3.connect(chemin)
+                try:
+                    if app == "fabinventory":
+                        conn.execute("UPDATE schema_version SET version = 7")
+                    else:
+                        conn.execute("PRAGMA user_version = 7")
+                    conn.commit()
+                finally:
+                    conn.close()
+            conn = sqlite3.connect(Path(self.beta, rel, nom))
+            try:
+                conn.execute(
+                    "INSERT INTO widgets_disponibles (code) VALUES ('nouveau')"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        journal = []
+        resultat = bascule.basculer(
+            self.config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "beta")
+        self.assertEqual(
+            self._compteurs(self.beta, "fabboard")["widgets_disponibles"], 19
+        )
+        avertissements = " ".join(resultat.get("avertissements", []))
+        self.assertIn("widgets_disponibles", avertissements)
+        self.assertIn("19", avertissements)
+
+    def test_ligne_perdue_apres_bascule_rollback(self):
+        # Une table qui perd des lignes dans la cible reste refusee.
+        rel, nom = DATA_DIRS["fabboard"]
+        conn = sqlite3.connect(Path(self.stable, rel, nom))
+        try:
+            conn.execute(
+                "CREATE TABLE widgets_disponibles (id INTEGER PRIMARY KEY, code TEXT)"
+            )
+            conn.executemany(
+                "INSERT INTO widgets_disponibles (code) VALUES (?)",
+                [(f"widget-{i}",) for i in range(18)],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        def verifieur(_dossier, _env):
+            conn = sqlite3.connect(Path(self.beta, rel, nom))
+            try:
+                conn.execute("DELETE FROM widgets_disponibles WHERE id = 1")
+                conn.commit()
+            finally:
+                conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        journal = []
+        resultat = bascule.basculer(
+            self.config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("widgets_disponibles", resultat["message"])
+        self.assertIn("17 lignes au lieu de 18", resultat["message"])
+        self.assertEqual(self._compteurs(self.beta, "fabboard").get("widgets_disponibles"), None)
 
     def test_bascule_reussie_bases_cibles_du_conteneur_non_lisibles(self):
         # Apres demarrage, les conteneurs recreent leurs bases en uid 100 /
