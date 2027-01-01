@@ -504,6 +504,20 @@ etat_beta_vs_main() {
     ETAT_BETA="beta_en_avance_fusions"
     RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
     AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
+  elif arbres_beta_main_identiques "$tmp" "$beta" "$main"; then
+    # Meme contenu livre des deux cotes, meme quand les commits different
+    # (squash-merge sur main, synchro de contenu sur beta) : avancer depuis
+    # beta n'ecrase rien et beta contient deja tout main.
+    ETAT_BETA="beta_en_avance_identique"
+    RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+    AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
+  elif delta_main_est_deja_dans_beta "$tmp" "$beta" "$main"; then
+    # Chaque commit de main absent de beta a son contenu deja present dans
+    # beta, y compris les squash-merges a un seul parent : rien de main ne
+    # manque.
+    ETAT_BETA="beta_en_avance_contenu"
+    RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
+    AVANCE_BETA="$(git -C "$tmp" rev-list --count "$main..$beta")"
   else
     ETAT_BETA="divergente"
     RETARD_BETA="$(git -C "$tmp" rev-list --count "$beta..$main")"
@@ -531,6 +545,46 @@ delta_main_est_fusions() {
   return 0
 }
 
+# Vrai quand beta et main ont exactement le meme arbre (meme contenu, tous
+# fichiers confondus), quel que soit leur historique.
+arbres_beta_main_identiques() {
+  local depot="$1" beta="$2" main="$3" arbre_beta arbre_main
+  arbre_beta="$(git -C "$depot" rev-parse --verify "${beta}^{tree}" 2>/dev/null)" || return 1
+  arbre_main="$(git -C "$depot" rev-parse --verify "${main}^{tree}" 2>/dev/null)" || return 1
+  [[ -n "$arbre_beta" && "$arbre_beta" == "$arbre_main" ]]
+}
+
+# Vrai quand beta contient deja le contenu de chaque commit de main absent
+# d'elle : pour chaque fichier touche par un de ces commits, beta a le meme
+# contenu que main. Reconnait les squash-merges a un seul parent dont le
+# contenu a ete porte dans beta par un autre commit. Un fichier modifie,
+# ajoute ou supprime differemment dans beta renvoie faux : rien n'est ecrase.
+delta_main_est_deja_dans_beta() {
+  local depot="$1" beta="$2" main="$3" commit chemin blob_beta blob_main commits liste
+  # Un git qui ne sait pas repondre ne vaut pas un accord : on refuse.
+  commits="$(git -C "$depot" rev-list "$beta..$main" 2>/dev/null)" || return 1
+  [[ -n "$commits" ]] || return 1
+  for commit in $commits; do
+    # Liste des fichiers modifies par le commit (vs son premier parent).
+    liste="$(git -C "$depot" -c core.quotepath=false diff-tree --no-commit-id \
+      --name-only -r --root -m --first-parent "$commit" 2>/dev/null)" || return 1
+    while IFS= read -r chemin; do
+      [[ -n "$chemin" ]] || continue
+      if ! blob_main="$(git -C "$depot" rev-parse --verify -q \
+          "$main:$chemin" 2>/dev/null)"; then
+        # Absent de main (suppression) : beta doit l'avoir supprime aussi.
+        git -C "$depot" rev-parse --verify -q "$beta:$chemin" \
+          >/dev/null 2>&1 && return 1
+        continue
+      fi
+      blob_beta="$(git -C "$depot" rev-parse --verify -q \
+        "$beta:$chemin" 2>/dev/null)" || return 1
+      [[ "$blob_main" == "$blob_beta" ]] || return 1
+    done <<< "$liste"
+  done
+  return 0
+}
+
 # Garde-fou : la beta n'installe que si `beta` est a jour ou en avance sur
 # `main`. En retard ou divergente, rien n'est copie, construit ni demarre.
 refuser_si_beta_decalee() {
@@ -540,6 +594,12 @@ refuser_si_beta_decalee() {
     a_jour|beta_en_avance) return 0 ;;
     beta_en_avance_fusions)
       log "garde-fou: beta est en avance de ${AVANCE_BETA:-?} commit(s) sur main ; les ${RETARD_BETA:-?} commit(s) de main absents de beta sont des fusions deja presentes dans beta. La mise a jour avance sans rien ecraser."
+      return 0 ;;
+    beta_en_avance_identique)
+      log "garde-fou: beta est en avance de ${AVANCE_BETA:-?} commit(s) sur main et son arbre est identique a celui de main (${RETARD_BETA:-?} commit(s) de main sans changement de contenu). La mise a jour avance sans rien ecraser."
+      return 0 ;;
+    beta_en_avance_contenu)
+      log "garde-fou: beta est en avance de ${AVANCE_BETA:-?} commit(s) sur main et contient deja le contenu des ${RETARD_BETA:-?} commit(s) de main absents d'elle (squash-merges compris). La mise a jour avance sans rien ecraser."
       return 0 ;;
     en_retard)
       echec "la branche beta est en retard de ${RETARD_BETA:-?} commit(s) sur main. Rien n'a ete modifie. Sur GitHub, ouvre une PR de main vers beta et fusionne-la, puis relance « Installer la beta »."

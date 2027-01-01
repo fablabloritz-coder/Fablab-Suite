@@ -329,6 +329,9 @@ def refus(faits):
             "ACTION : choisis un autre dossier dans « Dossiers ». Ce dossier "
             "ne fait pas partie de la suite : la bêta ne le modifiera pas.",
         )
+    # Etats acceptes sans refus : a_jour, beta_en_avance,
+    # beta_en_avance_fusions, beta_en_avance_identique et
+    # beta_en_avance_contenu (contenu de main deja present dans beta).
     etat_branche = faits.get("beta_branche_etat", "")
     if etat_branche in ("en_retard", "divergente", "beta_absente"):
         retard = faits.get("beta_retard_commits") or "?"
