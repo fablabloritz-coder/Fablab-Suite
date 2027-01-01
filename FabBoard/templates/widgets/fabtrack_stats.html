@@ -1,6 +1,6 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or 'Répartition activités') %}
+{% set intitule = (config.get('intitule') or 'Stats FabTrack') %}
 {% set max_items = config.get('nombre_max', config.get('max_items', 0)) %}
 {% set pied %}<span>Période</span><span class="js-periode"></span>{% endset %}
 

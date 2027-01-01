@@ -1544,13 +1544,16 @@ const THEME_FIELD = {
 
 const RAFRAICHISSEMENT_FIELD = {
     key: 'rafraichissement_secondes',
-    label: 'Rafraîchissement (secondes, 0 = celui de la page)',
+    label: 'Rafraîchissement (secondes ; 0 = celui de la page, sinon 5 s minimum)',
     type: 'number', default: 0, min: 0, max: 3600
 };
 
 /** Bloc commun, ordre fixe : Intitulé, Couleur de fond, Clair/Sombre, Échelle,
  *  Source de données (si le widget lit une appli), Rafraîchissement. */
 function champsCommunsWidget(def) {
+    // La page web est une iframe plein cadre, sans carte : les réglages
+    // d'intitulé, de fond, d'affichage et d'échelle n'auraient aucun effet.
+    if (def && def.sans_carte) return [];
     const fields = [
         INTITULE_FIELD(def.titre),
         FOND_FIELD,
@@ -1605,7 +1608,6 @@ const CHAMPS_PROPRES_WIDGETS = {
         titre: 'Compteurs FabTrack',
         source_types: ['fabtrack'], source_label: 'Source FabTrack',
         fields: [
-            PERIODE_FIELD,
             { key: 'afficher_en_attente', label: 'Afficher "À faire"', type: 'checkbox', default: true },
             { key: 'afficher_en_cours', label: 'Afficher "En cours"', type: 'checkbox', default: true },
             { key: 'afficher_termines', label: 'Afficher "Terminées"', type: 'checkbox', default: true }
@@ -1681,12 +1683,8 @@ const CHAMPS_PROPRES_WIDGETS = {
                 { value: 'externes', label: 'Uniquement avec service externe' },
                 { value: 'sans_externe', label: 'Masquer celles avec service externe' }
             ], default: 'toutes' },
-            { key: 'groupement', label: 'Groupement des missions', type: 'select', options: [
-                { value: 'chaudes', label: 'Missions chaudes puis le reste' },
-                { value: 'echeance', label: "Par échéance : Aujourd'hui, Cette semaine, Plus tard" }
-            ], default: 'chaudes' },
-            { key: 'rotation', label: 'Rotation du détail des missions (8 s par mission)', type: 'checkbox', default: true },
-            { key: 'defilement', label: 'Défilement vertical automatique de la liste (si elle dépasse)', type: 'checkbox', default: true }
+            { key: 'rotation', label: 'Rotation du détail des missions (grand format, 8 s par mission)', type: 'checkbox', default: true },
+            { key: 'defilement', label: 'Défilement vertical automatique de la liste (grand format, si elle dépasse)', type: 'checkbox', default: true }
         ]
     },
     fabtrack_dependances: {
@@ -1743,6 +1741,7 @@ const CHAMPS_PROPRES_WIDGETS = {
     },
     webpage: {
         titre: 'Page web',
+        sans_carte: true,
         fields: [
             { key: 'page_url', label: 'URL de la page', type: 'text', default: '', placeholder: 'https://exemple.fr' },
             { key: 'rafraichir_secondes', label: 'Rafraîchir la page toutes les N secondes (0 = jamais, min 5)', type: 'number', default: 0, min: 0, max: 3600 }

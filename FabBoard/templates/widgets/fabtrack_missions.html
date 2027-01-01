@@ -1,6 +1,6 @@
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
 {% set titre_brut = (config.get('intitule') or config.get('titre') if config else '') or '' %}
-{% set titre_missions = titre_brut|trim if titre_brut|trim else 'Missions' %}
+{% set titre_missions = titre_brut|trim if titre_brut|trim else 'Missions FabTrack' %}
 <div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}">
     <header class="fb-entete missions-widget-entete">
         <span class="fb-picto" aria-hidden="true"><i class="bi bi-check2-square"></i></span>

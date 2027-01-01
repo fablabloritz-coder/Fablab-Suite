@@ -1175,3 +1175,86 @@ body.dashboard-tv .dashboard-widget > .widget[class*="fs-widget-theme-"] .fb-tit
     }
     body.dashboard-tv .dashboard-widget .widget-meteo .meteo-details { font-size: 11px !important; }
 }
+
+/* ========== 11. IMAGE DE FOND, LÉGENDE ET CADRES MÉDIA ========== */
+/* Image de fond optionnelle (Horloge, Timer) : derrière le contenu de la carte. */
+body.dashboard-tv .widget:has(.fb-fond-image) > .fb-corps { position: static; }
+body.dashboard-tv .widget .fb-fond-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    opacity: 0.22;
+    z-index: 0;
+    pointer-events: none;
+}
+body.dashboard-tv .widget-image .fb-image-cadre,
+body.dashboard-tv .widget-gif .fb-image-cadre {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+body.dashboard-tv .widget-image .fb-image-cadre img.js-widget-image,
+body.dashboard-tv .widget-gif .fb-image-cadre .gif-display {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+body.dashboard-tv .widget-image .fb-image-cadre.fb-media--legende img.js-widget-image {
+    height: auto;
+}
+body.dashboard-tv .widget-image .fb-legende {
+    flex: 0 0 auto;
+    padding-top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fb-attenue);
+    text-align: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv .widget-compteurs .fb-grille--compteurs > .fb-vide { grid-column: 1 / -1; }
+
+/* ========== 12. ÉCHELLE D'AFFICHAGE (--ws posé par dashboard.js) ==========
+   La charte utilise des tailles fixes ; ces règles les multiplient pour que
+   le réglage « Échelle d'affichage » agisse sur tous les widgets à carte. */
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] > .widget {
+    --fb-entete-h: calc(40px * var(--ws, 1));
+}
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-titre { font-size: calc(20px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-missions h3.missions-widget-entete { font-size: calc(20px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-badge { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-texte { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-libelle { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-meta,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-sous { font-size: calc(13px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-pied { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-sens { font-size: calc(13px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-table { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-table th { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-vide,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-empty { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-legende { font-size: calc(13px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-chiffre { font-size: min(calc(64px * var(--ws, 1)), 22cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="large"] .fb-chiffre { font-size: min(calc(80px * var(--ws, 1)), 22cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"] .fb-chiffre { font-size: min(calc(96px * var(--ws, 1)), 22cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-compteurs .fb-bloc .fb-chiffre { font-size: min(calc(32px * var(--ws, 1)), 9cqw, 18cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-compteurs .fb-bloc .fb-chiffre,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"] .widget-compteurs .fb-bloc .fb-chiffre { font-size: min(calc(64px * var(--ws, 1)), 9cqw, 34cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-value { font-size: min(calc(64px * var(--ws, 1)), 20cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-timer .timer-value { font-size: min(calc(80px * var(--ws, 1)), 20cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"] .widget-timer .timer-value { font-size: min(calc(96px * var(--ws, 1)), 20cqw, 46cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-label,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre .texte-contenu { font-size: calc(20px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-small .texte-contenu { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-large .texte-contenu { font-size: calc(28px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-xlarge .texte-contenu { font-size: calc(40px * var(--ws, 1)); }

@@ -63,8 +63,10 @@ const FabBoardStore = {
             for (const w of (slide.widgets || [])) {
                 const cfg = JSON.parse(w.config_json || '{}');
                 if (cfg.source_id) this._sourceIds.add(cfg.source_id);
-                if (w.widget_code === 'meteo' && !cfg.source_id) {
-                    this._meteoVilles.add(cfg.ville || 'Nancy, FR');
+                if (w.widget_code === 'meteo') {
+                    const ville = String(cfg.ville || '').trim();
+                    if (ville) this._meteoVilles.add(ville);
+                    else if (!cfg.source_id) this._meteoVilles.add('Nancy, FR');
                 }
             }
         }
@@ -1145,10 +1147,19 @@ function majTailleCellule(cell) {
 /** Rafraîchissement propre au widget (secondes ; 0 = celui de la page). */
 function programmerRafraichissementWidget(cell, widgetData, slideId, position, cfg) {
     if (cell._fbRefreshTimer) clearInterval(cell._fbRefreshTimer);
-    const secondes = Math.max(0, parseInt(cfg && (cfg.rafraichissement_secondes !== undefined ? cfg.rafraichissement_secondes : cfg.rafraichissement), 10) || 0);
-    if (!secondes || secondes < 5) return;
+    const secondesBrutes = Math.max(0, parseInt(cfg && (cfg.rafraichissement_secondes !== undefined ? cfg.rafraichissement_secondes : cfg.rafraichissement), 10) || 0);
+    if (!secondesBrutes) return;
+    // Toute valeur positive est honorée ; le minimum pratique est 5 s.
+    const secondes = Math.max(5, secondesBrutes);
     cell._fbRefreshTimer = setInterval(async function () {
         if (!cell.isConnected) { clearInterval(cell._fbRefreshTimer); return; }
+        if (widgetData.widget_code === 'webpage') {
+            // L'iframe de page web vit dans son calque : la recharger au lieu
+            // de réinjecter le template dans la cellule.
+            const entry = webpageFrames.get(slideId + ':' + position);
+            if (entry && entry.iframe) entry.iframe.src = entry.url;
+            return;
+        }
         const html = await renderWidget(widgetData, slideId, position);
         if (cell.isConnected) injectWidgetHtml(cell, html);
     }, secondes * 1000);

@@ -1,12 +1,11 @@
 {% from "widgets/_carte.html" import carte with context %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
-{% set intitule = (config.get('intitule') or 'Compteurs') %}
+{% set intitule = (config.get('intitule') or 'Compteurs FabTrack') %}
 {% set afficher_attente = config.get('afficher_en_attente', true) %}
 {% set afficher_cours = config.get('afficher_en_cours', true) %}
 {% set afficher_termines = config.get('afficher_termines', true) %}
-{% set pied %}<span>Période</span><span class="js-periode"></span>{% endset %}
 
-{% call carte('compteurs', intitule, 'bi-bar-chart-fill', theme=theme, pied=pied,
+{% call carte('compteurs', intitule, 'bi-bar-chart-fill', theme=theme,
               attrs='data-page-id="' ~ widget_id ~ '"') %}
     <div class="fb-grille fb-grille--compteurs js-compteurs-grid">
         <div class="fb-vide"><p>Chargement...</p></div>
@@ -20,7 +19,6 @@
     const grid = root.querySelector('.js-compteurs-grid');
     const config = {{ config | tojson | safe }};
     const sourceId = config.source_id || null;
-    const periode = config.periode || 'annee_scolaire';
     const showTodo = config.afficher_en_attente !== false;
     const showDoing = config.afficher_en_cours !== false;
     const showDone = config.afficher_termines !== false;
@@ -38,7 +36,11 @@
         if (showTodo) lignes.push(['bleu', 'À faire', compte.aFaire]);
         if (showDoing) lignes.push(['jaune', 'En cours', compte.enCours]);
         if (showDone) lignes.push(['vert', 'Terminées', compte.termine]);
-        if (!lignes.length) lignes.push(['bleu', 'À faire', compte.aFaire]);
+        if (!lignes.length) {
+            grid.innerHTML = '<div class="fb-vide"><p>Aucun compteur affiché</p>'
+                + '<small>Activez au moins un compteur dans les options du widget.</small></div>';
+            return;
+        }
         grid.innerHTML = lignes.map(function (l) {
             return '<div class="fb-bloc fb-bloc--' + l[0] + '">'
                 + '<span class="fb-pastille fb-pastille--' + l[0] + '" aria-hidden="true"></span>'
@@ -51,7 +53,6 @@
         const store = window.FabBoardStore;
         let missions = [];
         let errorMsg = '';
-        let periodeLabel = '';
         try {
             if (sourceId && store) {
                 const source = store.getSource(sourceId);
@@ -70,14 +71,10 @@
                 else if (s === 'en_cours' || s === 'en cours') compte.enCours += 1;
                 else compte.aFaire += 1;
             });
-            periodeLabel = '';
             render(compte, errorMsg, false);
         } catch (e) {
             render({ total: 0 }, 'Erreur réseau', false);
-            return;
         }
-        const periodeEl = root.querySelector('.js-periode');
-        if (periodeEl && periodeLabel) periodeEl.textContent = periodeLabel;
     }
 
     function onDashboardRefresh() {
