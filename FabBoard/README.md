@@ -708,6 +708,16 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.49.3 — 2027-01-01
+
+#### Missions : retour du volet détails, rotation et défilement automatique
+
+- Le widget Missions retrouve son volet détails dans le skin unique de la refonte : mission mise en avant (titre, pastilles, service), note/commentaire, dernière étape, auteur, date et barre de progression. Il s'affiche à droite de la liste quand le widget fait au moins 900 × 520 px ; en plus petit format la liste reste seule comme avant.
+- La rotation du détail (une mission toutes les 8 s, réglable dans les options du widget) et le défilement vertical automatique de la liste (option « Défilement vertical automatique ») sont rétablis ; ils reprennent là où ils s'étaient arrêtés après un rafraîchissement, et se mettent en pause si le mouvement est réduit.
+- Dans la vue à deux panneaux, le tableau garde Service, Mission, État et Retard ; la catégorie et la dernière étape restent lisibles dans le volet détails. Aucun changement du dashboard public ni des droits d'accès.
+
+---
+
 ### v3.49.2 — 2027-01-01
 
 #### Connexion : retour à la page demandée (paramètres et liens profonds)

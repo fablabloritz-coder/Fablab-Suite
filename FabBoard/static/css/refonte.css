@@ -748,7 +748,12 @@ body.dashboard-tv .widget-fabtrack-missions .missions-detail-barre {
     height: 100%;
     width: 0;
     background: var(--fb-encre);
+}
+body.dashboard-tv .widget-fabtrack-missions.missions-avec-detail.rotation-active .missions-detail-barre {
     animation: fb-progression 8s linear forwards;
+}
+body.dashboard-tv .widget-fabtrack-missions.missions-avec-detail.sans-rotation .missions-detail-barre {
+    width: 100%;
 }
 @keyframes fb-progression { from { width: 0; } to { width: 100%; } }
 body.dashboard-tv .widget-fabtrack-missions h3.missions-widget-entete {
