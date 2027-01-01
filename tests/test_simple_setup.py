@@ -131,7 +131,7 @@ class MiseEnRouteMarkupTest(unittest.TestCase):
         self.assertIn("@media (max-width: 700px)", self.css)
 
     def test_version_gui(self):
-        self.assertIn("interface v2.73", self.html)
+        self.assertIn("interface v2.74", self.html)
 
 
 @unittest.skipUnless(NODE, "node introuvable : test de la mise en route ignore")
@@ -1135,6 +1135,122 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             "service de connexion",
             classer(RuntimeError("Le service de connexion n'est pas prêt."))[0].lower(),
         )
+
+    def test_delai_depasse_dit_quoi_faire_sans_jargon(self):
+        classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure
+        message, action = classer(
+            fabsuite_ssh_gui.DelaiDepasse(1800)
+        )
+        self.assertIn("délai", message.lower())
+        self.assertIn("arrêtée", message)
+        self.assertIn("Relance l'action", action)
+        self.assertIn("répare la bascule", action)
+        self.assertNotIn("timeout", message.lower())
+
+    def test_progression_bascule_met_a_jour_la_barre(self):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        recus = []
+        backend._simple_progress = lambda pct, texte, etape="": recus.append(
+            (pct, texte, etape)
+        )
+        backend._maj_progression_bascule(
+            "[bascule] progression: 55|copie|Copie des données…\n"
+            "[bascule] autre ligne\n"
+            "[bascule] progression: 80|verification|Vérification…\n"
+        )
+        self.assertEqual(
+            recus,
+            [
+                (55, "Copie des données…", "copie"),
+                (80, "Vérification…", "verification"),
+            ],
+        )
+
+    def test_commande_distante_encadree_par_timeout(self):
+        commande = fabsuite_ssh_gui.FabSuiteBackend._commande_avec_delai(
+            "echo ok", 1800
+        )
+        self.assertTrue(commande.startswith("timeout --signal=TERM"))
+        self.assertIn("bash -lc 'echo ok'", commande)
+
+    def _backend_bascule(self, captures, reponses):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        backend.state = {"run_mode": "ssh"}
+        backend._action_running = False
+        backend._require_connection = lambda: None
+        backend._exec_remote_simple = lambda commande: "/home/fablab\n"
+        backend._beta_remote_script = lambda: "/home/fablab/fabsuite-installer/fabsuite_beta.sh"
+        backend._ensure_remote_helper_ready = lambda: "/home/fablab/fabsuite-installer"
+        backend._upload_bascule_modules = lambda remote_dir: captures.append(
+            ("upload", remote_dir)
+        )
+        backend._simple_env_path = lambda canal, etat: (
+            f"/home/fablab/fablab-suite{'-beta' if canal == 'beta' else ''}/.env"
+        )
+        backend._mot_de_passe_sudo = lambda: ("", "")
+        backend._docker_distant = lambda commande: commande
+        backend.simple_plan = lambda cible: {"addresses": []}
+        backend._simple_progress = lambda *a, **k: None
+        backend.fins = []
+        backend._simple_done = lambda ok, titre, message, action="", compte=None: (
+            backend.fins.append((ok, titre, message, action))
+        )
+        backend._log = lambda texte: None
+
+        def executer(commande, timeout_sec=20, log_output=False, **kwargs):
+            captures.append(("cmd", commande, timeout_sec))
+            if len(reponses) > 1:
+                return reponses.pop(0)
+            return reponses[0]
+
+        backend._exec_remote_capture = executer
+        return backend
+
+    def test_worker_repare_une_bascule_interrompue_avant_de_relire_canal(self):
+        etat = self._etat(active_channel="stable")
+        captures = []
+        reponses = [
+            (0, ""),  # le fichier d'etat existe
+            (
+                0,
+                '[bascule] JSON: {"ok": true, "repaired": true, '
+                '"message": "Une bascule interrompue a été annulée."}\n',
+            ),
+            (
+                0,
+                '[bascule] JSON: {"ok": true, "message": "La bêta est active."}\n',
+            ),
+        ]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: etat
+        backend._simple_switch_worker("beta")
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertTrue(any("bascule-etat.json" in c for c in commandes))
+        self.assertTrue(any(" reparer " in c for c in commandes), commandes)
+        self.assertTrue(any(" basculer " in c for c in commandes), commandes)
+        self.assertLess(
+            next(i for i, c in enumerate(commandes) if " reparer " in c),
+            next(i for i, c in enumerate(commandes) if " basculer " in c),
+        )
+        self.assertTrue(backend.fins[-1][0], backend.fins)
+
+    def test_worker_repare_echec_n_efface_rien_et_le_dit(self):
+        captures = []
+        reponses = [
+            (0, ""),
+            (
+                0,
+                '[bascule] JSON: {"ok": false, '
+                '"message": "La bascule interrompue n\'a pas pu être annulée."}\n',
+            ),
+        ]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self.fail("ne doit pas relire le canal")
+        with self.assertRaises(RuntimeError):
+            backend._simple_switch_worker("beta")
+        self.assertFalse(backend.fins[-1][0])
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 
     def test_fichier_local_manquant_dit_quoi_faire(self):
         classer = fabsuite_ssh_gui.FabSuiteBackend._simple_failure

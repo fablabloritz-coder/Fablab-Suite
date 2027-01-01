@@ -412,6 +412,27 @@ class CopieTest(BasculeBase):
         rb = next(m for m in plan["montages"] if m["conteneur"] == "/bascule/rb")
         self.assertEqual(rb["mode"], "ro")
 
+    def test_executeur_docker_supprime_le_conteneur_apres_timeout(self):
+        config = {k: v for k, v in self.config.items() if k != "executeur_copie"}
+        with mock.patch.object(
+            bascule, "_hote_docker", return_value="unix:///snap.sock"
+        ), mock.patch.object(
+            bascule,
+            "_executer_docker",
+            return_value="fabhome-fabhome:latest\n",
+        ):
+            executeur = bascule._executeur_docker(config)
+            with mock.patch.object(
+                bascule.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired("docker", 600),
+            ) as run:
+                with self.assertRaises(RuntimeError) as contexte:
+                    executeur({"actions": [], "montages": []})
+        self.assertIn("copie par conteneur impossible", str(contexte.exception))
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[1].args[0][:3], ["docker", "rm", "-f"])
+
     def test_executeur_docker_construit_le_montage_et_l_image(self):
         config = {k: v for k, v in self.config.items() if k != "executeur_copie"}
         with mock.patch.object(
@@ -1359,6 +1380,309 @@ class BasculerTest(BasculeBase):
         textes = [" ".join(c) for c in journal]
         self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
         self.assertFalse(Path(self.config["marqueur"]).exists())
+
+
+class BasculeInterrompueTest(BasculeBase):
+    def _runner(self, journal, code=0):
+        def runner(commande):
+            journal.append(commande)
+            return code, "ok"
+        return runner
+
+    def _chemin_etat(self):
+        return Path(self.config["racine_etat"]) / bascule.ETAT_BASCULE_NOM
+
+    def _verifieur_ok(self):
+        return lambda _d, _e: {
+            app: {"ok": True, "version": "1"} for app in bascule.APPS
+        }
+
+    def test_etat_ecrit_pendant_bascule_et_efface_apres_succes(self):
+        vus = []
+        chemin = self._chemin_etat()
+
+        def runner(commande):
+            if chemin.exists():
+                vus.append(json.loads(chemin.read_text(encoding="utf-8")))
+            return 0, "ok"
+
+        resultat = bascule.basculer(
+            self.config, runner=runner, verifieur=self._verifieur_ok()
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(vus)
+        self.assertIn("arret", [e.get("etape") for e in vus])
+        self.assertFalse(chemin.exists())
+
+    def test_verrou_bascule_occupe_refuse_sans_modifier(self):
+        import fcntl
+
+        racine = Path(self.config["racine_etat"])
+        racine.mkdir(parents=True, exist_ok=True)
+        verrou = open(racine / bascule.VERROU_BASCULE_NOM, "a+")
+        fcntl.flock(verrou.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner([]),
+                verifieur=self._verifieur_ok(),
+            )
+        finally:
+            fcntl.flock(verrou.fileno(), fcntl.LOCK_UN)
+            verrou.close()
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verrou")
+        self.assertIn("déjà en cours", resultat["message"])
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertFalse(self._chemin_etat().exists())
+
+    def test_interruption_brutale_puis_reparer_restaure_et_relance_source(self):
+        original = bascule.copier_donnees
+
+        def copie_puis_coupe(config, rollback_dir):
+            original(config, rollback_dir)
+            raise KeyboardInterrupt("GUI ferme pendant la copie")
+
+        with self.assertRaises(KeyboardInterrupt):
+            with mock.patch.object(
+                bascule, "copier_donnees", side_effect=copie_puis_coupe
+            ):
+                bascule.basculer(
+                    self.config,
+                    runner=self._runner([]),
+                    verifieur=self._verifieur_ok(),
+                )
+        self.assertTrue(self._chemin_etat().is_file())
+        # La cible a ete ecrasee avant la coupure : la reparation doit la
+        # remettre dans son etat d'avant et relancer la source.
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 3})
+        journal = []
+        with mock.patch.object(bascule, "_nettoyer_conteneurs_bascule"):
+            resultat = bascule.reparer(
+                self.config, runner=self._runner(journal)
+            )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(resultat.get("repaired"))
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        self.assertFalse(self._chemin_etat().exists())
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+
+    def test_reparer_sans_etat_ne_fait_rien(self):
+        journal = []
+        resultat = bascule.reparer(self.config, runner=self._runner(journal))
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertFalse(resultat.get("repaired"))
+        self.assertEqual(journal, [])
+
+    def test_reparer_si_marqueur_deja_cible_efface_seulement_etat(self):
+        etat = {
+            "source": "stable",
+            "cible": "beta",
+            "dossier_source": self.stable,
+            "dossier_cible": self.beta,
+            "scripts_dir": self.scripts,
+            "marqueur": self.config["marqueur"],
+            "fiche": "",
+            "rollback_dir": str(self.root / "rollback"),
+            "etape": "finalisation",
+        }
+        bascule._ecrire_etat_bascule(str(self._chemin_etat()), etat)
+        Path(self.config["marqueur"]).write_text("beta\n", encoding="utf-8")
+        journal = []
+        resultat = bascule.reparer(self.config, runner=self._runner(journal))
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(resultat.get("repaired"))
+        self.assertEqual(journal, [])
+        self.assertFalse(self._chemin_etat().exists())
+
+    def test_basculer_repare_un_etat_residuel_avant_de_continuer(self):
+        etat = {
+            "source": "stable",
+            "cible": "beta",
+            "dossier_source": self.stable,
+            "dossier_cible": self.beta,
+            "scripts_dir": self.scripts,
+            "marqueur": self.config["marqueur"],
+            "fiche": "",
+            "rollback_dir": str(self.root / "rollback"),
+            "etape": "copie",
+        }
+        bascule._ecrire_etat_bascule(str(self._chemin_etat()), etat)
+        journal = []
+        with mock.patch.object(bascule, "_nettoyer_conteneurs_bascule"):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner(journal),
+                verifieur=self._verifieur_ok(),
+            )
+        self.assertTrue(resultat["ok"], resultat)
+        textes = [" ".join(c) for c in journal]
+        # La reparation a relance la source avant la nouvelle bascule.
+        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertGreaterEqual(
+            sum("fabsuite_beta.sh stop" in t for t in textes), 2
+        )
+        self.assertFalse(self._chemin_etat().exists())
+
+    def test_etat_residuel_deja_sur_cible_ne_relance_pas_de_copie(self):
+        etat = {
+            "source": "stable",
+            "cible": "beta",
+            "dossier_source": self.stable,
+            "dossier_cible": self.beta,
+            "scripts_dir": self.scripts,
+            "marqueur": self.config["marqueur"],
+            "fiche": "",
+            "rollback_dir": str(self.root / "rollback"),
+            "etape": "finalisation",
+        }
+        bascule._ecrire_etat_bascule(str(self._chemin_etat()), etat)
+        Path(self.config["marqueur"]).write_text("beta\n", encoding="utf-8")
+        db = Path(self.beta, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("INSERT INTO fiches (nom) VALUES ('recente')")
+            conn.commit()
+        finally:
+            conn.close()
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=self._verifieur_ok(),
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(resultat.get("repaired"))
+        self.assertEqual(journal, [])
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 2})
+        self.assertFalse(self._chemin_etat().exists())
+
+    def test_interruption_beta_vers_stable_restaure_la_stable(self):
+        config = dict(
+            self.config,
+            source="beta",
+            cible="stable",
+            dossier_source=self.beta,
+            dossier_cible=self.stable,
+            env_source={"FABSUITE_EXPOSITION": "local"},
+            env_cible={"FABSUITE_EXPOSITION": "local"},
+            env_source_path=self.env_beta,
+            env_cible_path=self.env_stable,
+        )
+        original = bascule.copier_donnees
+
+        def copie_puis_coupe(cfg, rollback_dir):
+            original(cfg, rollback_dir)
+            raise KeyboardInterrupt("GUI ferme pendant la copie")
+
+        with self.assertRaises(KeyboardInterrupt):
+            with mock.patch.object(
+                bascule, "copier_donnees", side_effect=copie_puis_coupe
+            ):
+                bascule.basculer(
+                    config,
+                    runner=self._runner([]),
+                    verifieur=self._verifieur_ok(),
+                )
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 1})
+        journal = []
+        with mock.patch.object(bascule, "_nettoyer_conteneurs_bascule"):
+            resultat = bascule.reparer(config, runner=self._runner(journal))
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        textes = [" ".join(c) for c in journal]
+        self.assertTrue(any("fabsuite-ubuntu.sh stop" in t for t in textes))
+        self.assertTrue(any("fabsuite_beta.sh start" in t for t in textes))
+        self.assertFalse(self._chemin_etat().exists())
+
+    def test_echec_copie_nettrie_avant_de_restaurer(self):
+        ordre = []
+        with mock.patch.object(
+            bascule, "copier_donnees", side_effect=RuntimeError("copie bloquee")
+        ), mock.patch.object(
+            bascule,
+            "_nettoyer_conteneurs_bascule",
+            side_effect=lambda _cfg: ordre.append("nettoyage"),
+        ), mock.patch.object(
+            bascule,
+            "restaurer_cible",
+            side_effect=lambda _cfg, _rb: ordre.append("restauration"),
+        ):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner([]),
+                verifieur=self._verifieur_ok(),
+            )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "copie")
+        self.assertEqual(ordre, ["nettoyage", "restauration"])
+
+    def test_reparer_garde_etat_si_arret_cible_echoue(self):
+        etat = {
+            "source": "stable",
+            "cible": "beta",
+            "dossier_source": self.stable,
+            "dossier_cible": self.beta,
+            "scripts_dir": self.scripts,
+            "marqueur": self.config["marqueur"],
+            "fiche": "",
+            "rollback_dir": str(self.root / "rollback"),
+            "etape": "copie",
+        }
+        bascule._ecrire_etat_bascule(str(self._chemin_etat()), etat)
+        resultat = bascule.reparer(
+            self.config, runner=lambda _c: (1, "docker indisponible")
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "reparer")
+        self.assertTrue(self._chemin_etat().is_file())
+
+    def test_sauvegarde_cible_incomplete_non_restauree(self):
+        rollback = str(self.root / "rollback")
+        bascule.copier_donnees(self.config, rollback)
+        self.assertTrue(
+            Path(rollback, "FABHOME_DATA_PATH.ok").is_file()
+        )
+        # Une sauvegarde sans marqueur de fin (interrompue) ne doit jamais
+        # ecraser la cible lors d'un retour arriere.
+        Path(rollback, "FABHOME_DATA_PATH.ok").unlink()
+        db = Path(self.beta, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("DELETE FROM fiches")
+            conn.execute("INSERT INTO fiches (nom) VALUES ('apres')")
+            conn.commit()
+        finally:
+            conn.close()
+        bascule.restaurer_cible(self.config, rollback)
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        conn = sqlite3.connect(db)
+        try:
+            nom = conn.execute("SELECT nom FROM fiches").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(nom, "apres")
+
+    def test_marqueur_de_progression_emis_pendant_bascule(self):
+        import io
+        from contextlib import redirect_stdout
+
+        flux = io.StringIO()
+        with redirect_stdout(flux):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner([]),
+                verifieur=self._verifieur_ok(),
+            )
+        self.assertTrue(resultat["ok"], resultat)
+        sortie = flux.getvalue()
+        self.assertIn("[bascule] progression: 55|copie|", sortie)
+        self.assertIn("[bascule] progression: 95|finalisation|", sortie)
 
 
 class VerifierAppsTest(unittest.TestCase):
