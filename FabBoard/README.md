@@ -708,6 +708,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.49.5 — 2027-01-01
+
+#### Deuxième passe : échelle complète et titre de la Page web
+
+- Échelle d'affichage : les tailles encore fixes pendant la première passe suivent maintenant le réglage, bornées par la carte — date et info de l'Horloge, séparateur, date cible et message de fin du Timer, icône et description de la Météo, résumé des Missions, titres, sous-titre, métadonnées et « +N » des Dépendances, type et métadonnées des Dépassements, texte de progression des Imprimantes et petits textes des états vides.
+- Page web : le réglage « Intitulé » est rétabli ; seuls les champs de carte sans effet (fond, affichage, échelle) restent retirés, et le rafraîchissement propre reste disponible.
+- Gabarits par défaut : la clé supprimée « groupement » est retirée des configurations Mural (nouvelle installation et bouton Mural) ; les anciennes slides qui la contiennent s'affichent toujours sans erreur.
+- Contrôle de non-régression 3.49.4 : Compteurs 0/1/2/3 cases, Missions grand et petit format, Dépendances avec et sans étape, Horloge/Timer avec et sans image, Météo ville/source/aucune, Page web, thème sombre et page de réglages vérifiés ; aucun autre écart trouvé.
+
+---
+
 ### v3.49.4 — 2027-01-01
 
 #### Cohérence des réglages et de l'affichage des 18 widgets

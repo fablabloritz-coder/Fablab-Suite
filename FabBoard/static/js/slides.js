@@ -985,7 +985,7 @@ function genererJetonSoumission() {
 // jamais modifier les slides déjà présentes.
 const MURAL_PUNDUS_CONFIG = { cols: [0.73, 0.27], rows: [0.22, 0.20, 0.58] };
 const MURAL_PUNDUS_WIDGETS = [
-    { code: 'fabtrack_missions', config: { filtre_dependances: 'sans_externe', groupement: 'echeance', rotation: true, defilement: true, theme: 'clair' } },
+    { code: 'fabtrack_missions', config: { filtre_dependances: 'sans_externe', rotation: true, defilement: true, theme: 'clair' } },
     { code: 'horloge', config: { theme: 'clair' } },
     { code: 'meteo', config: { theme: 'clair' } },
     { code: 'fabtrack_dependances', config: { theme: 'clair' } },
@@ -1552,8 +1552,9 @@ const RAFRAICHISSEMENT_FIELD = {
  *  Source de données (si le widget lit une appli), Rafraîchissement. */
 function champsCommunsWidget(def) {
     // La page web est une iframe plein cadre, sans carte : les réglages
-    // d'intitulé, de fond, d'affichage et d'échelle n'auraient aucun effet.
-    if (def && def.sans_carte) return [];
+    // de fond, d'affichage et d'échelle n'auraient aucun effet ; l'intitulé
+    // reste disponible.
+    if (def && def.sans_carte) return [INTITULE_FIELD(def.titre)];
     const fields = [
         INTITULE_FIELD(def.titre),
         FOND_FIELD,

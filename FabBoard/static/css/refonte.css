@@ -1252,9 +1252,29 @@ body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"]
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-value { font-size: min(calc(64px * var(--ws, 1)), 20cqw, 46cqh); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-timer .timer-value { font-size: min(calc(80px * var(--ws, 1)), 20cqw, 46cqh); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"] .widget-timer .timer-value { font-size: min(calc(96px * var(--ws, 1)), 20cqw, 46cqh); }
-body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-label,
-body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-label { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-sep { font-size: min(calc(48px * var(--ws, 1)), 14cqw, 36cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-termine { font-size: min(calc(40px * var(--ws, 1)), 12cqw, 26cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-date { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-info { font-size: calc(12px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre .texte-contenu { font-size: calc(20px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-small .texte-contenu { font-size: calc(14px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-large .texte-contenu { font-size: calc(28px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre.text-size-xlarge .texte-contenu { font-size: calc(40px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-description { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-details { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-loading,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-error { font-size: calc(14px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-meteo .meteo-icon,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"] .widget-meteo .meteo-icon { font-size: min(calc(44px * var(--ws, 1)), 12cqw, 22cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-sous-titre { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-titre-pundus { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-meta-pundus { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-plus-pundus { font-size: calc(16px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-depassements .dep-item { font-size: calc(15px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-depassements .dep-meta { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-imprimantes .printer-progress-text { font-size: calc(13px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-vide small,
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-empty small { font-size: calc(12px * var(--ws, 1)); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-missions .hero { font-size: calc(16px * var(--ws, 1)); }
