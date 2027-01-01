@@ -663,41 +663,35 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         ]
 
     def test_option_filtre_dependances_presente_pour_les_deux_codes(self):
-        for code in ('fabtrack_missions', 'missions'):
-            bloc = bloc_definition(self.source, code)
-            self.assertRegex(
-                bloc, r"key: 'filtre_dependances'[^\n]*type: 'select'"
-            )
-            for valeur in (
-                "value: 'toutes'",
-                "value: 'externes'",
-                "value: 'sans_externe'",
-            ):
-                self.assertIn(valeur, bloc)
-            self.assertIn("default: 'toutes'", bloc)
-            # L'ancienne case à cocher est remplacée par le filtre à 3 choix.
-            self.assertNotIn("key: 'afficher_dependances'", bloc)
+        bloc = self.source.split('    fabtrack_missions: {', 1)[1].split('    },', 1)[0]
+        self.assertRegex(bloc, r"key: 'filtre_dependances'[^\n]*type: 'select'")
+        for valeur in ("value: 'toutes'", "value: 'externes'", "value: 'sans_externe'"):
+            self.assertIn(valeur, bloc)
+        self.assertIn("default: 'toutes'", bloc)
+        self.assertNotIn("key: 'afficher_dependances'", bloc)
+        # Alias historique : même définition que le widget canonique.
+        self.assertIn('WIDGET_CONFIG_DEFINITIONS.missions = WIDGET_CONFIG_DEFINITIONS.fabtrack_missions', self.source)
 
     def test_option_theme_presente_pour_les_deux_codes(self):
-        for code in ('fabtrack_missions', 'missions'):
-            bloc = bloc_definition(self.source, code)
-            self.assertIn("key: 'theme'", bloc)
-            self.assertIn("type: 'select'", bloc)
-            self.assertIn("value: 'clair'", bloc)
-            self.assertIn("value: 'sombre'", bloc)
-            self.assertIn("default: 'sombre'", bloc)
-            self.assertIn('label: \'Affichage\'', bloc)
+        bloc = self.source.split('const THEME_FIELD = {', 1)[1].split('};', 1)[0]
+        self.assertIn("key: 'theme'", bloc)
+        self.assertIn("type: 'select'", bloc)
+        self.assertIn("value: 'clair'", bloc)
+        self.assertIn("value: 'sombre'", bloc)
+        self.assertIn("default: 'clair'", bloc)
+        self.assertIn("label: 'Affichage'", bloc)
+        self.assertIn('champsCommunsWidget(def)', self.source)
 
     def test_template_lit_le_theme_et_pose_la_classe_attendue(self):
         self.assertIn('config.afficher_dependances', self.template)
         self.assertIn('config.filtre_dependances', self.template)
-        self.assertIn("config.get('theme') in ('clair', 'light') else 'sombre'", self.template)
+        self.assertIn("config.get('theme') in ('sombre', 'dark') else 'clair'", self.template)
         self.assertIn('fs-widget-theme-{{ theme }}', self.template)
         self.assertIn('data-widget-theme="{{ theme }}"', self.template)
 
     def test_theme_par_defaut_sombre_et_tokens_de_contraste(self):
-        # Défaut : sombre (thème actuel du tableau de bord TV).
-        self.assertIn("else 'sombre'", self.template)
+        # Refonte 3.49.0 : défaut clair pour un nouveau widget.
+        self.assertIn("else 'clair'", self.template)
         self.assertIn('.fs-widget-theme-clair {', self.theme_css)
         self.assertIn('.fs-widget-theme-sombre {', self.theme_css)
         # Contrastes du thème sombre de la maquette G.
@@ -714,11 +708,15 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
     def test_tous_les_widgets_posent_la_classe_de_theme(self):
         # Décision du 17/12 : chaque widget propose Sombre (défaut) / Clair.
         widgets = TEMPLATE.parent
-        manquants = [
-            chemin.name
-            for chemin in sorted(widgets.glob('*.html'))
-            if 'fs-widget-theme-' not in chemin.read_text(encoding='utf-8')
-        ]
+        manquants = []
+        for chemin in sorted(widgets.glob('*.html')):
+            texte = chemin.read_text(encoding='utf-8')
+            if chemin.name == '_carte.html':
+                ok = 'fs-widget-theme-{{ theme }}' in texte
+            else:
+                ok = 'fs-widget-theme-' in texte or 'widgets/_carte.html' in texte
+            if not ok:
+                manquants.append(chemin.name)
         self.assertEqual(manquants, [])
 
     def test_template_utilise_les_jetons_du_theme(self):
@@ -776,12 +774,11 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         self.assertIn('pill-service', self.template)
 
     def test_option_nombre_chaudes_presente_pour_les_deux_codes(self):
-        for code in ('fabtrack_missions', 'missions'):
-            bloc = bloc_definition(self.source, code)
-            self.assertRegex(
-                bloc,
-                r"key: 'nombre_chaudes'[^\n]*type: 'number'[^\n]*default: 3[^\n]*min: 1[^\n]*max: 3",
-            )
+        bloc = self.source.split('    fabtrack_missions: {', 1)[1].split('    },', 1)[0]
+        self.assertRegex(
+            bloc,
+            r"key: 'nombre_chaudes'[^\n]*type: 'number'[^\n]*default: 3[^\n]*min: 1[^\n]*max: 3",
+        )
 
     def test_styles_banniere_unique_et_pastilles(self):
         style = self.template.split('<style>')[1].split('</style>')[0]

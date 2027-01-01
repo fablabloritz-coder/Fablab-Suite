@@ -10,6 +10,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1729,3 +1730,313 @@ class ReseauxBetaTest(unittest.TestCase):
                     encoding="utf-8"
                 )
                 self.assertIn("subnet: %s" % attendu, texte)
+
+
+class CopieDonneesBetaTest(unittest.TestCase):
+    """Copie des donnees stable -> beta quels que soient les proprietaires.
+
+    Sur servlefchr, les conteneurs recreent les bases en uid 100, gid 101,
+    mode 600 : l'operateur (uid 1000) ne peut pas les lire. La copie doit
+    alors passer par un conteneur Docker root, source montee en lecture
+    seule, et un echec doit remonter en code non nul (jamais « copiees »).
+    Sans Docker, ou quand tout est lisible, le chemin direct reste utilise.
+    """
+
+    FONCTIONS = (
+        "moteur_docker_repond",
+        "beta_suite_admin_image",
+        "copie_directe_possible",
+        "copier_dossier_direct",
+        "copier_dossier_docker",
+        "verifier_base_copie",
+        "verifier_copie_dossier",
+        "copier_dossier",
+    )
+
+    FAUX_DOCKER = '''#!/usr/bin/env python3
+import os
+import subprocess
+import sys
+
+args = sys.argv[1:]
+journal = os.environ.get("DOCKER_LOG")
+if journal:
+    with open(journal, "a", encoding="utf-8") as handle:
+        handle.write(" ".join(args) + "\\n")
+if not args:
+    sys.exit(0)
+commande = args[0]
+if commande == "info":
+    print("28.0.0")
+    sys.exit(0)
+if commande == "inspect":
+    print("fabhome-fabhome:latest")
+    sys.exit(0)
+if commande == "image":
+    if args[1:2] == ["ls"]:
+        print("fabhome-fabhome:latest")
+    sys.exit(0)
+if commande != "run":
+    sys.exit(0)
+if os.environ.get("FAUX_DOCKER_ECHEC"):
+    sys.stderr.write("simulation echec copie\\n")
+    sys.exit(3)
+montages = []
+i = 0
+while i < len(args):
+    if args[i] == "-v" and i + 1 < len(args):
+        montages.append(args[i + 1])
+        i += 2
+    else:
+        i += 1
+correspondance = []
+for montage in montages:
+    morceaux = montage.split(":")
+    if len(morceaux) >= 2:
+        correspondance.append((morceaux[1], morceaux[0]))
+correspondance.sort(key=lambda paire: len(paire[0]), reverse=True)
+script = sys.stdin.read()
+if "-" not in args:
+    sys.stderr.write("script absent de la commande docker\\n")
+    sys.exit(2)
+idx = args.index("-")
+argv = []
+for valeur in args[idx + 1 :]:
+    traduit = valeur
+    for conteneur, hote in correspondance:
+        if valeur == conteneur:
+            traduit = hote
+            break
+        if valeur.startswith(conteneur.rstrip("/") + "/"):
+            traduit = os.path.join(hote, valeur[len(conteneur.rstrip("/")) + 1 :])
+            break
+    argv.append(traduit)
+resultat = subprocess.run(
+    [sys.executable, "-c", script, *argv],
+    capture_output=True,
+    text=True,
+)
+sys.stdout.write(resultat.stdout)
+sys.stderr.write(resultat.stderr)
+sys.exit(resultat.returncode)
+'''
+
+    FAUX_FIND = '''#!/bin/sh
+if [ -n "${FAUX_NON_LISIBLE:-}" ] && [ "$1" = "${FAUX_FIND_CIBLE:-}" ]; then
+  case " $* " in
+    *" -readable "*)
+      printf '%s\\n' "$FAUX_NON_LISIBLE"
+      exit 0 ;;
+  esac
+fi
+exec __REAL_FIND__ "$@"
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("bash"):
+            raise unittest.SkipTest("bash absent")
+        script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        debut = script.index("_SCRIPT_COPIE_BETA_CONTENEUR='")
+        marque = "_SCRIPT_COPIE_BETA_CONTENEUR='"
+        fin = script.index("'\n", debut + len(marque))
+        cls.script_conteneur = script[debut + len(marque) : fin]
+        cls.bloc_script = script[debut : fin + 2]
+        cls.fonctions = "\n".join(
+            _corps_fonction(script, nom) for nom in cls.FONCTIONS
+        )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.docker_log = self.root / "docker.log"
+        docker = self.bin / "docker"
+        docker.write_text(self.FAUX_DOCKER, encoding="utf-8")
+        docker.chmod(0o755)
+        find = self.bin / "find"
+        find.write_text(
+            self.FAUX_FIND.replace(
+                "__REAL_FIND__", shutil.which("find") or "/usr/bin/find"
+            ),
+            encoding="utf-8",
+        )
+        find.chmod(0o755)
+        self.src = self.root / "stable" / "data"
+        self.dst = self.root / "beta" / "data"
+        self.src.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _base(self, chemin, lignes=("a", "b")):
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("CREATE TABLE fiches (id INTEGER PRIMARY KEY, nom TEXT)")
+            conn.executemany(
+                "INSERT INTO fiches (nom) VALUES (?)", [(n,) for n in lignes]
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _lancer(self, appel='copier_dossier "$SRC" "$DST"', **extra):
+        script = self.root / "copie.sh"
+        script.write_text(
+            "#!/bin/bash\n"
+            "set -u\n"
+            'log() { echo "[beta] $*"; }\n'
+            'echec() { echo "[beta] ECHEC: $*"; return 1; }\n'
+            + self.bloc_script
+            + "\n"
+            + self.fonctions
+            + "\n"
+            + appel
+            + "\n",
+            encoding="utf-8",
+        )
+        environ = dict(os.environ)
+        environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
+        environ["SRC"] = str(self.src)
+        environ["DST"] = str(self.dst)
+        environ["DOCKER_LOG"] = str(self.docker_log)
+        environ.pop("FAUX_NON_LISIBLE", None)
+        environ.pop("FAUX_FIND_CIBLE", None)
+        environ.pop("FAUX_DOCKER_ECHEC", None)
+        environ.pop("FABSUITE_ADMIN_IMAGE", None)
+        environ.pop("DOCKER_HOST", None)
+        environ.pop("FABSUITE_DOCKER_HOST", None)
+        environ.update(extra)
+        return subprocess.run(
+            ["bash", str(script)],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=120,
+        )
+
+    def _journal_docker(self):
+        if not self.docker_log.exists():
+            return ""
+        return self.docker_log.read_text(encoding="utf-8")
+
+    def test_chemin_direct_conserve_quand_les_fichiers_sont_lisibles(self):
+        (self.src / "notes.txt").write_text("bonjour\n", encoding="utf-8")
+        self._base(self.src / "fabhome.db")
+        (self.src / "uploads").mkdir()
+        (self.src / "uploads" / "photo.png").write_bytes(b"image")
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("donnees: copiees", resultat.stdout)
+        self.assertEqual(self._journal_docker(), "")
+        self.assertEqual(
+            (self.dst / "notes.txt").read_text(encoding="utf-8"), "bonjour\n"
+        )
+        self.assertEqual(
+            (self.dst / "uploads" / "photo.png").read_bytes(), b"image"
+        )
+        conn = sqlite3.connect(self.dst / "fabhome.db")
+        try:
+            lignes = [r[0] for r in conn.execute("SELECT nom FROM fiches")]
+        finally:
+            conn.close()
+        self.assertEqual(sorted(lignes), ["a", "b"])
+
+    def test_fichier_0600_d_un_autre_uid_copie_par_docker(self):
+        # Simule un fichier 0600 appartenant a un autre uid : find le declare
+        # illisible pour l'operateur, le faux conteneur (root) peut le lire.
+        db = self.src / "fabhome.db"
+        self._base(db)
+        (self.src / "secret.txt").write_text("donnees\n", encoding="utf-8")
+        if os.name == "posix":
+            os.chmod(db, 0o600)
+            os.chmod(self.src / "secret.txt", 0o600)
+        resultat = self._lancer(
+            FAUX_NON_LISIBLE=str(db), FAUX_FIND_CIBLE=str(self.src)
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("donnees: copiees", resultat.stdout)
+        journal = self._journal_docker()
+        self.assertTrue(
+            any(ligne.startswith("run ") for ligne in journal.splitlines()),
+            journal,
+        )
+        self.assertIn("--user 0:0", journal)
+        self.assertIn(f"{self.src}:/beta/src:ro", journal)
+        self.assertIn(f"{self.dst}:/beta/dst", journal)
+        self.assertEqual(
+            (self.dst / "secret.txt").read_text(encoding="utf-8"), "donnees\n"
+        )
+        # La source garde ses droits.
+        if os.name == "posix":
+            self.assertEqual(db.stat().st_mode & 0o777, 0o600)
+        conn = sqlite3.connect(self.dst / "fabhome.db")
+        try:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM fiches").fetchone()[0], 2
+            )
+        finally:
+            conn.close()
+
+    def test_echec_copie_conteneur_remonte_en_erreur(self):
+        db = self.src / "fabhome.db"
+        self._base(db)
+        resultat = self._lancer(
+            FAUX_NON_LISIBLE=str(db),
+            FAUX_FIND_CIBLE=str(self.src),
+            FAUX_DOCKER_ECHEC="1",
+        )
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("ECHEC", resultat.stdout)
+        self.assertIn("simulation echec copie", resultat.stdout)
+        self.assertNotIn("donnees: copiees", resultat.stdout)
+        self.assertEqual(list(self.dst.iterdir()), [])
+
+    def test_echec_copie_directe_remonte_en_erreur(self):
+        (self.src / "notes.txt").write_text("bonjour\n", encoding="utf-8")
+        cp = self.bin / "cp"
+        cp.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        cp.chmod(0o755)
+        resultat = self._lancer()
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("ECHEC", resultat.stdout)
+        self.assertIn("copie impossible", resultat.stdout)
+        self.assertNotIn("donnees: copiees", resultat.stdout)
+        self.assertEqual(list(self.dst.iterdir()), [])
+
+    def test_verification_refuse_fichier_manquant_taille_differente_et_base_corrompue(self):
+        (self.src / "notes.txt").write_text("bonjour\n", encoding="utf-8")
+        db = self.src / "fabhome.db"
+        self._base(db)
+        appel = 'verifier_copie_dossier "$SRC" "$DST"'
+
+        self.dst.mkdir(parents=True)
+        self._base(self.dst / "fabhome.db")
+        manquant = self._lancer(appel)
+        self.assertNotEqual(manquant.returncode, 0)
+        self.assertIn("fichier manquant", manquant.stdout)
+
+        (self.dst / "notes.txt").write_text("court\n", encoding="utf-8")
+        taille = self._lancer(appel)
+        self.assertNotEqual(taille.returncode, 0)
+        self.assertIn("taille differente", taille.stdout)
+
+        (self.dst / "notes.txt").write_text("bonjour\n", encoding="utf-8")
+        (self.dst / "fabhome.db").write_bytes(b"pas une base sqlite")
+        corrompue = self._lancer(appel)
+        self.assertNotEqual(corrompue.returncode, 0)
+        self.assertIn("integrity_check", corrompue.stdout)
+
+    def test_script_verifie_avant_d_annoncer_copiees(self):
+        self.assertIn("PRAGMA integrity_check", self.script_conteneur)
+        self.assertIn("/beta/src:ro", self.fonctions)
+        corps = _corps_fonction(
+            (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8"),
+            "copier_dossier",
+        )
+        self.assertLess(
+            corps.index("verifier_copie_dossier"),
+            corps.index("donnees: copiees"),
+        )
+        self.assertIn("copie_directe_possible", corps)

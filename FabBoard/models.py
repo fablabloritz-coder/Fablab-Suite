@@ -12,7 +12,7 @@ from fabsuite_core.schema import stamp_schema_version, assert_min_schema_version
 from fabsuite_core.pronote import enabled as pronote_enabled
 from planning import lire_planning
 
-PRONOTE_WIDGET_CODES = frozenset({"pretgo_tournee", "pretgo_menus"})
+PRONOTE_WIDGET_CODES = frozenset({"pretgo_menus"})
 # Le Menu de la semaine dépendait des menus Pronote, clos le 16/12/2026 : il
 # reste mis de côté même si l'intégration Pronote est réactivée pour d'autres
 # usages. Pour le faire revenir : FABSUITE_PRONOTE_ENABLED=1 et
@@ -449,7 +449,6 @@ def init_db():
             ('fabtrack_missions', 'Missions FabTrack', 'Tableau missions depuis FabTrack (lecture seule)', '✅', 'fabtrack'),
             ('fabtrack_dependances', 'Dépendances externes', 'Missions rattachées à un service externe (lecture seule)', '🔗', 'fabtrack'),
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack'),
-            ('pretgo_tournee', 'Tournée du jour', 'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
             ('pretgo_menus', 'Menu de la semaine', 'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
             ('imprimantes', 'Imprimantes 3D', 'État des imprimantes 3D', '🖨️', 'imprimantes'),
             ('meteo', 'Météo', 'Météo locale', '🌤️', 'general'),
@@ -651,10 +650,8 @@ def migrate_db():
         )
         print('[FabBoard] Migration : widget fabtrack_dependances ajouté')
 
-    # Migration : widgets PretGo (tournée et menus de la semaine en cours).
+    # Migration : widget PretGo « Menu de la semaine ».
     pretgo_widgets = (
-        ('pretgo_tournee', 'Tournée du jour',
-         'Tournée Pronote du jour exposée par PretGo (lecture seule)', '🚶', 'pretgo'),
         ('pretgo_menus', 'Menu de la semaine',
          'Menus de la semaine en cours exposés par PretGo (lecture seule)', '🍽️', 'pretgo'),
     )
@@ -683,6 +680,15 @@ def migrate_db():
             ('fabtrack_depassements', 'Dépassements de seuil', 'Saisies au-dessus du seuil de leur catégorie (lecture seule)', '⚠️', 'fabtrack')
         )
         print('[FabBoard] Migration : widget fabtrack_depassements ajouté')
+
+    # Migration : retrait définitif du widget Tournée du jour (refonte 3.49.0).
+    tournee_widget = c.execute(
+        "SELECT id FROM widgets_disponibles WHERE code = 'pretgo_tournee'"
+    ).fetchone()
+    if tournee_widget:
+        c.execute('DELETE FROM slide_widgets WHERE widget_id = ?', (tournee_widget['id'],))
+        c.execute('DELETE FROM widgets_disponibles WHERE id = ?', (tournee_widget['id'],))
+        print('[FabBoard] Migration : widget pretgo_tournee retiré')
 
     # Migration : remapper les anciens codes de widgets vers les codes canoniques.
     legacy_map = {

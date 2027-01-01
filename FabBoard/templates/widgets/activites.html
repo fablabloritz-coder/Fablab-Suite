@@ -1,67 +1,51 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<div class="widget widget-activites fs-widget-theme-{{ theme }}" id="widget-activites-{{ widget_id }}" data-widget-code="activites" data-widget-theme="{{ theme }}" data-max-items="{{ config.get('nombre_max', config.get('max_items', 5)) }}">
-    <h3><i class="bi bi-list-check"></i> Activités récentes <small class="js-periode" style="font-size:0.62em;opacity:0.7;font-weight:500;"></small></h3>
-    <div class="activites-list js-activites-list">
-        <div class="widget-empty widget-empty--inline"><p>Chargement...</p></div>
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Activités') %}
+{% set max_items = config.get('nombre_max', config.get('max_items', 5)) %}
+{% set pied %}<span>Période</span><span class="js-periode"></span>{% endset %}
+
+{% call carte('activites', intitule, 'bi-list-check', theme=theme, pied=pied,
+              attrs='data-max-items="' ~ max_items ~ '" data-page-id="' ~ widget_id ~ '"') %}
+    <div class="fb-liste activites-list js-activites-list">
+        <div class="fb-vide"><p>Chargement...</p></div>
     </div>
-</div>
+{% endcall %}
 
 <script>
 (function () {
     const root = document.getElementById('widget-activites-{{ widget_id }}');
     if (!root) return;
-
     const list = root.querySelector('.js-activites-list');
     let autoScroll = null;
     const maxItems = Number(root.dataset.maxItems || 5) || 5;
 
     function esc(value) {
         const div = document.createElement('div');
-        div.textContent = value || '';
+        div.textContent = value == null ? '' : String(value);
         return div.innerHTML;
     }
-
     function fmtDate(value) {
         if (!value) return '--';
-        const dt = new Date(value.replace(' ', 'T'));
+        const dt = new Date(String(value).replace(' ', 'T'));
         if (Number.isNaN(dt.getTime())) return value;
         return dt.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     }
-
-    // Palette d'information de la Suite. Le symbole devant le libellé porte
-    // la même couleur : la couleur ne porte jamais l'information seule.
-    const TYPE_COLORS = {
-        'impression 3d': '#75c4ed',
-        'decoupe laser': '#fea087',
-        'impression papier': '#f9dd70',
-        'atelier bois': '#caade5',
+    // Couleur de sens + symbole (pastille) pour chaque type d'activité.
+    const COULEURS = {
+        'impression 3d': '#3cb5e4',
+        'decoupe laser': '#f29a52',
+        'impression papier': '#f6c445',
+        'atelier bois': '#a98bf2',
     };
-    const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
-    // En thème clair, les teintes pastel manquent de contraste sur fond blanc.
-    const LIGHT_COLORS = {
-        'impression 3d': '#0369a1',
-        'decoupe laser': '#9a3412',
-        'impression papier': '#a16207',
-        'atelier bois': '#6b21a8',
-    };
-    const LIGHT_FALLBACK = ['#0369a1', '#9a3412', '#a16207', '#6b21a8'];
-    const estClair = root.dataset.widgetTheme === 'clair';
-
-    function normaliserNom(value) {
-        return String(value || '').trim().toLocaleLowerCase('fr-FR')
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    function normaliser(v) {
+        return String(v || '').trim().toLocaleLowerCase('fr-FR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     }
-
     function typeColor(name) {
-        const cle = normaliserNom(name);
-        const base = estClair ? LIGHT_COLORS : TYPE_COLORS;
-        if (base[cle]) return base[cle];
-        let hash = 0;
-        for (let i = 0; i < cle.length; i += 1) {
-            hash = ((hash << 5) - hash + cle.charCodeAt(i)) | 0;
-        }
-        const fallback = estClair ? LIGHT_FALLBACK : FALLBACK_COLORS;
-        return fallback[Math.abs(hash) % fallback.length];
+        const cle = normaliser(name);
+        if (COULEURS[cle]) return COULEURS[cle];
+        let h = 0;
+        for (let i = 0; i < cle.length; i += 1) h = ((h << 5) - h + cle.charCodeAt(i)) | 0;
+        return ['#3cb5e4', '#f29a52', '#f6c445', '#a98bf2'][Math.abs(h) % 4];
     }
 
     function appliquerListe(html) {
@@ -73,45 +57,34 @@
         if (autoScroll) autoScroll.detruire();
         autoScroll = null;
         if (window.FabBoardAutoScroll && typeof window.FabBoardAutoScroll.attacher === 'function') {
-            autoScroll = window.FabBoardAutoScroll.attacher(list, {
-                elements: '.activite-item',
-                intervalleMs: 9000,
-            });
+            autoScroll = window.FabBoardAutoScroll.attacher(list, { elements: '.activite-item', intervalleMs: 9000 });
         }
     }
 
-    function render(items, fabtrackError, indisponibleSource) {
-        if (fabtrackError && !items.length) {
-            const titre = indisponibleSource ? 'Source indisponible' : 'FabTrack non connecté';
-            const detail = indisponibleSource
-                ? 'La source sélectionnée ne répond pas.'
-                : 'Configurez l’URL dans Paramètres → Sources';
-            appliquerListe(`<div class="widget-empty widget-empty--inline">
-                <i class="bi bi-clipboard-x" aria-hidden="true"></i>
-                <p>${esc(titre)}</p>
-                <small>${esc(detail)}</small>
-            </div>`);
+    function render(items, errorMsg, indisponible) {
+        if (errorMsg && !items.length) {
+            appliquerListe('<div class="fb-vide"><i class="bi bi-clipboard-x" aria-hidden="true"></i>'
+                + '<p>' + esc(indisponible ? 'Source indisponible' : 'FabTrack non connecté') + '</p>'
+                + '<small>' + esc(indisponible ? 'La source sélectionnée ne répond pas.' : 'Configurez l’URL dans Paramètres → Sources') + '</small></div>');
             return;
         }
-
         if (!items.length) {
-            appliquerListe('<div class="widget-empty widget-empty--inline"><p>Aucune activité récente.</p></div>');
+            appliquerListe('<div class="fb-vide"><p>Aucune activité récente.</p></div>');
             return;
         }
-
-        appliquerListe(items.slice(0, maxItems).map((item) => {
+        const limite = root.closest('.dashboard-widget')?.dataset.taille === 'tuile' ? Math.min(2, maxItems) : maxItems;
+        appliquerListe(items.slice(0, limite).map(function (item) {
             const typeName = item.type_activite_nom || item.nom_type_activite || 'Activité';
-            const couleur = typeColor(typeName);
             const projet = item.projet_nom || item.nom_projet || '';
-            return `
-            <div class="activite-item" style="--activite-color:${couleur};">
-                <div class="activite-titre"><span class="activite-type-dot" style="background:${couleur};" aria-hidden="true"></span>${esc(typeName)}${projet ? ` <span class="activite-projet">${esc(projet)}</span>` : ''}</div>
-                <div class="activite-meta">
-                    <span class="badge activite-badge" style="background:${couleur}22; color:${couleur};">${esc(item.machine_nom || item.nom_machine || 'Machine n/a')}</span>
-                    <span>${esc(item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || 'Préparateur n/a')}</span>
-                    <span class="activite-date">${esc(fmtDate(item.date_saisie || ''))}</span>
-                </div>
-            </div>`;
+            const auteur = item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur || '';
+            const couleur = typeColor(typeName);
+            return '<div class="fb-ligne activite-item">'
+                + '<span class="fb-pastille activite-type-dot" style="background:' + couleur + ';" aria-hidden="true"></span>'
+                + '<span class="fb-texte activite-titre">' + esc(typeName)
+                + (projet ? ' <span class="activite-projet">' + esc(projet) + '</span>' : '') + '</span>'
+                + (auteur ? '<span class="fb-meta activite-auteur">' + esc(auteur) + '</span>' : '')
+                + '<span class="fb-meta activite-date">' + esc(fmtDate(item.date_saisie || '')) + '</span>'
+                + '</div>';
         }).join(''));
     }
 
@@ -120,38 +93,23 @@
     const periode = config.periode || 'annee_scolaire';
 
     async function refresh() {
-        let items = [];
-        let errorMsg = '';
-        let periodeLabel = '';
-
+        let items = [], errorMsg = '', periodeLabel = '';
         try {
             const qs = new URLSearchParams({ periode, limit: String(maxItems) });
             if (sourceId) qs.set('source_id', sourceId);
-            const resp = await fetch(`/api/fabtrack/consommations?${qs}`);
+            const resp = await fetch('/api/fabtrack/consommations?' + qs);
             const body = await resp.json();
-            if (body.success) {
-                items = body.data || [];
-                periodeLabel = body.periode_label || '';
-            } else {
-                errorMsg = body.error || 'FabTrack indisponible';
-            }
-        } catch (e) {
-            errorMsg = 'Erreur réseau';
-        }
-
+            if (body.success) { items = body.data || []; periodeLabel = body.periode_label || ''; }
+            else errorMsg = body.error || 'FabTrack indisponible';
+        } catch (e) { errorMsg = 'Erreur réseau'; }
         const periodeEl = root.querySelector('.js-periode');
-        if (periodeEl) periodeEl.textContent = periodeLabel ? `— ${periodeLabel}` : '';
+        if (periodeEl && periodeLabel) periodeEl.textContent = periodeLabel;
         render(items, errorMsg, Boolean(sourceId));
     }
-
     function onDashboardRefresh() {
-        if (!root.isConnected) {
-            document.removeEventListener('fabboard:refresh', onDashboardRefresh);
-            return;
-        }
+        if (!root.isConnected) { document.removeEventListener('fabboard:refresh', onDashboardRefresh); return; }
         refresh();
     }
-
     document.addEventListener('fabboard:refresh', onDashboardRefresh);
     refresh();
 })();

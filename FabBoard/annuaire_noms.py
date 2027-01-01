@@ -203,37 +203,3 @@ def enrichir_consommations(items, noms=None):
     return resultat
 
 
-def enrichir_tournee(data, noms=None):
-    """Copie la tournée en ajoutant ``nom_courant`` à chaque élève lié."""
-    if not isinstance(data, dict):
-        return data
-    noms = noms_courants() if noms is None else noms
-    copie = dict(data)
-    stops = data.get("stops")
-    if not isinstance(stops, list):
-        return copie
-    stops_copies = []
-    for stop in stops:
-        if not isinstance(stop, dict):
-            stops_copies.append(stop)
-            continue
-        stop_copie = dict(stop)
-        eleves = stop.get("students")
-        if isinstance(eleves, list):
-            eleves_copies = []
-            for eleve in eleves:
-                if not isinstance(eleve, dict):
-                    eleves_copies.append(eleve)
-                    continue
-                eleve_copie = dict(eleve)
-                eleve_copie["nom_courant"] = _nom_courant_pour(
-                    eleve,
-                    noms,
-                    ("fiche_id", "annuaire_id"),
-                    "nom_courant",
-                )
-                eleves_copies.append(eleve_copie)
-            stop_copie["students"] = eleves_copies
-        stops_copies.append(stop_copie)
-    copie["stops"] = stops_copies
-    return copie

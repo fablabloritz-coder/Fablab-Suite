@@ -28,17 +28,6 @@
                         </div>
                         
                         <div class="mb-3">
-                            <label for="param-style" class="form-label">Style du tableau de bord</label>
-                            <select class="form-select" id="param-style">
-                                <option value="pundus">Pundus (dessiné, par défaut)</option>
-                                <option value="classique">Classique (stable, secours)</option>
-                            </select>
-                            <div class="form-text">
-                                S'applique à tout le tableau de bord, sur tous les écrans. Le style Classique rend le FabBoard de la stable.
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
                             <label for="param-theme" class="form-label">Mode (thème du tableau de bord)</label>
                             <select class="form-select" id="param-theme">
                                 <option value="dark">Sombre</option>
@@ -50,7 +39,7 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="param-transition-slides" class="form-label">Transition entre slides (style Pundus)</label>
+                            <label for="param-transition-slides" class="form-label">Transition entre slides</label>
                             <select class="form-select" id="param-transition-slides">
                                 <option value="fondu">Fondu enchaîné (par défaut)</option>
                                 <option value="glisse">Glissement</option>
@@ -58,13 +47,12 @@
                                 <option value="aucune">Aucune</option>
                             </select>
                             <div class="form-text">
-                                S'applique au style Pundus ; le style Classique garde son fondu d'origine.
                             </div>
                         </div>
 
                         <div class="mb-3 form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="param-animations-reduites">
-                            <label class="form-check-label" for="param-animations-reduites">Animations réduites (style Pundus)</label>
+                            <label class="form-check-label" for="param-animations-reduites">Animations réduites</label>
                             <div class="form-text">
                                 Fige les animations des widgets Pundus : sablier, cadran et buse restent visibles, sans mouvement. La préférence système « réduire les animations » est toujours respectée.
                             </div>

@@ -86,7 +86,7 @@ class AnnuaireNomsTests(unittest.TestCase):
                 {},
             )
 
-    def test_enrichit_consommations_et_tournee_sans_modifier_la_source(self):
+    def test_enrichit_consommations_sans_modifier_la_source(self):
         noms = {"h-2953": "Benjamin HIRTZ", "h-0002": "Paul MARTIN"}
         lignes = [
             {
@@ -103,28 +103,6 @@ class AnnuaireNomsTests(unittest.TestCase):
         self.assertEqual(enrichies[0]["preparateur_nom"], "HIRTZ Benjamin")
         self.assertNotIn("preparateur_nom_courant", lignes[0])
 
-        tournee = {
-            "stops": [
-                {
-                    "room": "L120",
-                    "students": [
-                        {
-                            "name": "MARTIN Paul",
-                            "class": "506",
-                            "fiche_id": "h-0002",
-                        },
-                        {"name": "SANS FICHE", "class": "506"},
-                    ],
-                }
-            ]
-        }
-        enrichie = annuaire_noms.enrichir_tournee(tournee, noms=noms)
-        eleves = enrichie["stops"][0]["students"]
-        self.assertEqual(eleves[0]["nom_courant"], "Paul MARTIN")
-        self.assertEqual(eleves[0]["name"], "MARTIN Paul")
-        self.assertEqual(eleves[1]["nom_courant"], "")
-        self.assertEqual(eleves[1]["name"], "SANS FICHE")
-        self.assertNotIn("nom_courant", tournee["stops"][0]["students"][0])
 
     def test_repli_vide_garde_le_nom_d_origine_dans_les_gabarits(self):
         lignes = annuaire_noms.enrichir_consommations(
@@ -133,15 +111,9 @@ class AnnuaireNomsTests(unittest.TestCase):
         )
         self.assertEqual(lignes[0]["preparateur_nom_courant"], "")
         self.assertEqual(lignes[0]["preparateur_nom"], "Ancien Nom")
-        tournee = annuaire_noms.enrichir_tournee(
-            {"stops": [{"students": [{"name": "Ancien Nom", "fiche_id": "h-1"}]}]},
-            noms={},
-        )
-        self.assertEqual(tournee["stops"][0]["students"][0]["nom_courant"], "")
         widgets = Path(_APP_DIR) / "templates" / "widgets"
         activites = (widgets / "activites.html").read_text(encoding="utf-8")
         conso = (widgets / "fabtrack_conso.html").read_text(encoding="utf-8")
-        tournee_html = (widgets / "pretgo_tournee.html").read_text(encoding="utf-8")
         self.assertIn(
             "item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur",
             activites,
@@ -149,9 +121,6 @@ class AnnuaireNomsTests(unittest.TestCase):
         self.assertIn(
             "item.preparateur_nom_courant || item.preparateur_nom || item.nom_preparateur",
             conso,
-        )
-        self.assertIn(
-            "student.nom_courant || student.name || 'Élève'", tournee_html
         )
 
 

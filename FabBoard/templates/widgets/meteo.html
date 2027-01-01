@@ -1,115 +1,28 @@
-{% set theme = 'clair' if config and config.get('theme') in ('clair', 'light') else 'sombre' %}
-<!-- Widget Météo : Open-Meteo (sans clé) ou source OpenWeatherMap sélectionnée -->
-<div class="widget widget-meteo fs-widget-theme-{{ theme }}" data-widget-code="meteo" data-widget-theme="{{ theme }}" id="widget-meteo-{{ widget_id }}">
+{% from "widgets/_carte.html" import carte with context %}
+{% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set intitule = (config.get('intitule') or 'Météo') %}
+
+{% call carte('meteo', intitule, 'bi-cloud-sun-fill', theme=theme, badge='<span id="meteo-ville-' ~ widget_id ~ '">--</span>',
+              pied='<span>Météo</span><span id="meteo-details-' ~ widget_id ~ '"></span>',
+              id='widget-meteo-' ~ widget_id) %}
     <div class="meteo-container">
         <div class="meteo-loading" id="meteo-loading-{{ widget_id }}">
             <div class="spinner"></div>
             <div>Chargement météo...</div>
         </div>
-        
         <div class="meteo-content" id="meteo-content-{{ widget_id }}" style="display: none;">
             <div class="meteo-icon" id="meteo-icon-{{ widget_id }}">🌤️</div>
             <div class="meteo-temp" id="meteo-temp-{{ widget_id }}">--°</div>
             <div class="meteo-description" id="meteo-desc-{{ widget_id }}">--</div>
-            <div class="meteo-ville" id="meteo-ville-{{ widget_id }}">--</div>
-            <div class="meteo-details" id="meteo-details-{{ widget_id }}">
-                <span>💧 --%</span>
-                <span>💨 -- km/h</span>
-            </div>
+            <div class="meteo-ville" id="meteo-ville-old-{{ widget_id }}">--</div>
+            <div class="meteo-details" id="meteo-details-old-{{ widget_id }}"></div>
         </div>
-        
         <div class="meteo-error" id="meteo-error-{{ widget_id }}" style="display: none;">
             <div class="error-icon">⚠️</div>
             <div class="error-text">Météo indisponible</div>
         </div>
     </div>
-</div>
-
-<style>
-.widget-meteo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    background: #111827;
-    border-radius: 0;
-    overflow: hidden;
-    position: relative;
-}
-
-.meteo-container {
-    text-align: center;
-    color: #e2e8f0;
-    z-index: 1;
-    padding: 20px;
-}
-
-.meteo-icon {
-    font-size: clamp(40px, calc(5 * var(--lw, 1vw)), 64px);
-    margin-bottom: 8px;
-}
-
-.meteo-temp {
-    font-size: clamp(32px, calc(5 * var(--lw, 1vw)), 60px);
-    font-weight: 700;
-    /* line-height: 1 laissait la boîte de ligne plus courte que le glyphe
-       (scrollHeight > clientHeight) ; 1.2 contient le chiffre et son unité. */
-    line-height: 1.2;
-    margin-bottom: 8px;
-    color: #e2e8f0;
-}
-
-.meteo-description {
-    font-size: clamp(14px, calc(2 * var(--lw, 1vw)), 22px);
-    font-weight: 500;
-    margin-bottom: 6px;
-    color: #94a3b8;
-}
-
-.meteo-ville {
-    font-size: clamp(12px, calc(1.6 * var(--lw, 1vw)), 16px);
-    color: #64748b;
-    margin-bottom: 12px;
-}
-
-.meteo-details {
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-    font-size: clamp(11px, calc(1.5 * var(--lw, 1vw)), 15px);
-    color: #64748b;
-}
-
-.meteo-loading, .meteo-error {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    font-size: clamp(13px, calc(1.8 * var(--lw, 1vw)), 18px);
-    color: #475569;
-}
-
-.spinner {
-    width: 32px;
-    height: 32px;
-    border: 3px solid #1e293b;
-    border-top-color: #818cf8;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-.error-icon {
-    font-size: 40px;
-}
-
-.error-text {
-    color: #64748b;
-}
-</style>
+{% endcall %}
 
 <script>
 (function() {
@@ -207,14 +120,7 @@
             tempEl.textContent = temperature + suffixe;
             descEl.textContent = phraseCase(m.description || 'N/A');
             const paysBrut = String(m.pays || '').trim();
-            // Pundus mural uniquement : libellé pays en toutes lettres
-            // (maquette « NANCY, FRANCE »). Les autres slides Pundus et le
-            // skin Classique gardent le libellé d'origine.
-            const cellule = villeEl.closest ? villeEl.closest('.dashboard-widget') : null;
-            const estMuralPundus = !!(cellule && cellule.closest('#dashboard-container.slide-mural-pundus')
-                && document.body && document.body.classList
-                && document.body.classList.contains('pundus'));
-            const paysAffiche = (paysBrut.toUpperCase() === 'FR' && estMuralPundus) ? 'France' : paysBrut;
+            const paysAffiche = paysBrut;
             villeEl.textContent = String(m.ville || '') + (paysAffiche ? ', ' + paysAffiche : '');
             detailsEl.innerHTML = '<span>💧 ' + esc(String(m.humidity)) + '%</span>'
                 + '<span>💨 ' + esc(String(m.wind_speed)) + ' km/h</span>';
@@ -232,7 +138,7 @@
             }
 
             loadingEl.style.display = 'none';
-            contentEl.style.display = 'block';
+            contentEl.style.display = 'flex';
             errorEl.style.display = 'none';
         } catch (error) {
             console.error('Erreur météo:', error);

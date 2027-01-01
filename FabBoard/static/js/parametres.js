@@ -225,14 +225,12 @@ async function loadParametres() {
         document.getElementById('param-fablab-name').value = params.fablab_name || "Loritz'Lab";
         document.getElementById('param-refresh').value = params.refresh_interval || 30;
         // Mode et style globaux du tableau de bord vivent dans /api/theme.
-        let theme = { mode: params.theme || 'light', style: 'pundus' };
+        let theme = { mode: params.theme || 'light' };
         try {
             const reponseTheme = await apiCall('/api/theme');
             if (reponseTheme && reponseTheme.data) theme = { ...theme, ...reponseTheme.data };
         } catch (e) { /* valeurs par défaut */ }
         document.getElementById('param-theme').value = theme.mode === 'light' ? 'light' : 'dark';
-        const styleSelect = document.getElementById('param-style');
-        if (styleSelect) styleSelect.value = theme.style === 'classique' ? 'classique' : 'pundus';
 
         // Animations Pundus : transition des diapos et mode réduit.
         const transitionSelect = document.getElementById('param-transition-slides');
@@ -427,7 +425,6 @@ async function saveParametres() {
         theme: document.getElementById('param-theme').value,
         transition_slides: document.getElementById('param-transition-slides')?.value || 'fondu',
         animations_reduites: document.getElementById('param-animations-reduites')?.checked ? '1' : '0',
-        style: (document.getElementById('param-style')?.value === 'classique') ? 'classique' : 'pundus',
         police_dashboard: (document.getElementById('param-police')?.value
             || document.getElementById('param-font-family')?.value
             || 'inter'),
@@ -475,7 +472,7 @@ async function saveParametres() {
             }),
             apiCall('/api/theme', {
                 method: 'PUT',
-                body: JSON.stringify({ mode: params.theme, style: params.style }),
+                body: JSON.stringify({ mode: params.theme }),
             }),
             apiCall('/api/parametres/theme', {
                 method: 'PUT',
