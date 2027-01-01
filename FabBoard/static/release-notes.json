@@ -11,7 +11,8 @@
         "Météo : la ville saisie dans le widget passe avant la source de données. Dépendances : « Afficher la dernière étape » agit aussi en mode groupé par service.",
         "Rafraîchissement : toute valeur positive est honorée (5 s minimum au lieu d'ignorer 1 à 4 s) ; Page web recharge son iframe au lieu de réinjecter le gabarit.",
         "Compteurs : tous les compteurs décochés affichent un message clair au lieu d'un repli « À faire ». Titres par défaut et nombre maximal de consommations (10) alignés entre réglages et rendu ; rotation du détail et défilement automatique des missions indiqués comme réservés au grand format."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.49.4"
     },
     {
       "version": "3.49.3",
