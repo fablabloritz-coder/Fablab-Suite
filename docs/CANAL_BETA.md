@@ -99,10 +99,17 @@ sur le depot :
 | Etat | Effet |
 |---|---|
 | `beta` egale `main`, ou `beta` en avance (commits d'integration) | installation autorisee |
+| `beta` en avance et arbre identique a celui de `main` (squash-merges sur `main`) | installation autorisee : beta contient deja tout `main` |
+| `beta` en avance et contenu de chaque commit de `main` absent d'elle deja present (squash-merges a un seul parent compris) | installation autorisee : rien de `main` ne manque |
+| `beta` en avance dont les commits de `main` absents sont des fusions deja presentes dans `beta` | installation autorisee |
 | `beta` en retard sur `main` | refus, rien n'est copie, construit ni demarre |
 | `beta` divergente (commits des deux cotes) | refus, rien n'est installe |
 | `beta` absente | refus, creation de la branche demandee |
 | depot injoignable | refus, verification de la connexion demandee |
+
+Un fichier modifie, ajoute ou supprime differemment dans `beta` reste un
+cas divergent : rien n'est ecrase. Le journal dit pourquoi un cas est
+accepte (arbre identique, contenu deja present ou fusions deja presentes).
 
 Le GUI affiche la cause en francais et l'action : mettre `beta` a jour sur
 GitHub (ouvrir une PR de `main` vers `beta` et la fusionner), puis relancer

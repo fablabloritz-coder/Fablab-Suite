@@ -333,6 +333,22 @@ class RefusBetaTest(unittest.TestCase):
         )
         self.assertIsNone(beta.refus(faits))
 
+    def test_beta_en_avance_par_arbre_ou_contenu_est_acceptee(self):
+        # Meme contenu livre des deux cotes malgre un historique divergent
+        # (squash-merges sur main) : le script publie ces etats, le GUI
+        # n'affiche aucun refus.
+        for etat in (
+            "beta_en_avance_fusions",
+            "beta_en_avance_identique",
+            "beta_en_avance_contenu",
+        ):
+            with self.subTest(etat=etat):
+                faits = dict(
+                    self.PRET, beta_branche_etat=etat,
+                    beta_avance_commits="2", beta_retard_commits="3",
+                )
+                self.assertIsNone(beta.refus(faits))
+
     def test_beta_arretee_n_est_pas_deja_a_jour(self):
         faits = dict(
             self.PRET,
@@ -461,6 +477,20 @@ class ScriptBetaTest(unittest.TestCase):
         for nom in ("fabhome-beta", "fabtrack-beta", "pretgo-beta",
                     "fabboard-beta", "fabinventory-beta"):
             self.assertIn(nom, self.script)
+
+    def test_garde_fou_accepte_arbre_identique_ou_contenu_deja_present(self):
+        modele = (
+            ROOT / "scripts" / "modeles" / "fabsuite_beta.sh.in"
+        ).read_text(encoding="utf-8")
+        for nom in (
+            "arbres_beta_main_identiques",
+            "delta_main_est_deja_dans_beta",
+            "beta_en_avance_identique",
+            "beta_en_avance_contenu",
+        ):
+            with self.subTest(nom=nom):
+                self.assertIn(nom, self.script)
+                self.assertIn(nom, modele)
 
 
 class DemonDockerTest(unittest.TestCase):
@@ -1262,9 +1292,13 @@ class PrepareSourceMainTest(unittest.TestCase):
         self.assertFalse(self.beta_dir.exists())
 
     def test_beta_divergente_est_refusee_sans_installation(self):
-        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "main avance")
+        (self.origine / "main.txt").write_text("main\n", encoding="utf-8")
+        self._git("-C", str(self.origine), "add", "main.txt")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", "main avance")
         self._git("-C", str(self.origine), "checkout", "-q", "beta")
-        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "beta avance")
+        (self.origine / "beta.txt").write_text("beta\n", encoding="utf-8")
+        self._git("-C", str(self.origine), "add", "beta.txt")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", "beta avance")
         resultat = self._preparer()
         self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
         self.assertIn("a diverge de main", resultat.stdout)
@@ -1341,7 +1375,173 @@ class PrepareFusionsMainTest(unittest.TestCase):
 
     def test_commit_ordinaire_dans_main_reste_refuse(self):
         self._git("-C", str(self.origine), "checkout", "-q", "main")
-        self._git("-C", str(self.origine), "commit", "-q", "--allow-empty", "-m", "main avance")
+        (self.origine / "main.txt").write_text("main\n", encoding="utf-8")
+        self._git("-C", str(self.origine), "add", "main.txt")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", "main avance")
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
+        self.assertIn("a diverge de main", resultat.stdout)
+        self.assertFalse(self.beta_dir.exists())
+
+
+class PrepareContenuDejaPresentTest(unittest.TestCase):
+    """`prepare` accepte une beta qui contient deja tout le contenu de main.
+
+    Cas de servlefchr le 1er janvier 2027 : sur main, les PR sont
+    squash-mergees (un seul parent) et une PR de synchro porte le meme
+    contenu dans beta. L'arbre de beta est identique a celui de main, mais
+    aucun commit de main n'est ancetre de beta : l'ancien garde-fou refusait.
+    """
+
+    def setUp(self):
+        if not shutil.which("git"):
+            self.skipTest("git indisponible")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.origine = self.home / "origine"
+        self._git("init", "-q", "-b", "main", str(self.origine))
+        (self.origine / "contrat.txt").write_text("base\n", encoding="utf-8")
+        (self.origine / "notes.txt").write_text("base\n", encoding="utf-8")
+        self._git("-C", str(self.origine), "add", ".")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", "base")
+        self._git("-C", str(self.origine), "checkout", "-q", "-b", "beta")
+        self.beta_dir = self.home / "fablab-suite-beta"
+        self.stable_env = self.home / "fabsuite-ubuntu.env"
+        self.stable_env.write_text(
+            f"GIT_REPO_URL={self.origine}\n", encoding="utf-8"
+        )
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        subprocess.run(
+            ["git", "-c", "user.name=test",
+             "-c", "user.email=test@example.invalid", *args],
+            check=True, capture_output=True, text=True,
+        )
+
+    def _sha(self, ref):
+        return subprocess.run(
+            ["git", "-C", str(self.origine), "rev-parse", ref],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def _committer(self, branche, fichiers, message):
+        self._git("-C", str(self.origine), "checkout", "-q", branche)
+        for nom, contenu in fichiers.items():
+            chemin = self.origine / nom
+            if contenu is None:
+                chemin.unlink()
+            else:
+                chemin.write_text(contenu, encoding="utf-8")
+        self._git("-C", str(self.origine), "add", "-A")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", message)
+
+    def _preparer(self):
+        environ = dict(os.environ)
+        environ["HOME"] = str(self.home)
+        environ["FABSUITE_STABLE_ENV"] = str(self.stable_env)
+        environ["FABSUITE_BETA_DIR"] = str(self.beta_dir)
+        return subprocess.run(
+            ["bash", str(ROOT / "fabsuite_beta.sh"), "prepare"],
+            capture_output=True, text=True, env=environ, timeout=120,
+        )
+
+    def _head_beta(self):
+        return subprocess.run(
+            ["git", "-C", str(self.beta_dir), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    def test_arbre_identique_accepte_meme_sans_ancetre(self):
+        contenu = {"contrat.txt": "main\n", "ajout.txt": "nouveau\n"}
+        self._committer("main", contenu, "squash PR sur main")
+        self._committer("beta", contenu, "contenu porte dans beta")
+        self.assertNotEqual(self._sha("main"), self._sha("beta"))
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("arbre est identique a celui de main", resultat.stdout)
+        self.assertEqual(self._head_beta(), self._sha("beta"))
+
+    def test_squash_deja_dans_beta_avec_fichier_propre_accepte(self):
+        self._committer(
+            "main",
+            {"contrat.txt": "main\n", "ajout.txt": "nouveau\n"},
+            "squash PR sur main",
+        )
+        self._committer(
+            "beta",
+            {"contrat.txt": "main\n", "ajout.txt": "nouveau\n",
+             "beta.txt": "propre\n"},
+            "contenu beta plus avance",
+        )
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("contient deja le contenu des", resultat.stdout)
+        self.assertEqual(self._head_beta(), self._sha("beta"))
+
+    def test_merge_dont_le_second_parent_n_est_pas_dans_beta_accepte(self):
+        # Forme de la PR #650 : un commit de topic puis une fusion sur main,
+        # dont le second parent (topic) n'est pas dans beta. Le contenu est
+        # deja porte dans beta : l'installation doit passer.
+        contenu = {"contrat.txt": "main\n", "ajout.txt": "nouveau\n"}
+        self._git("-C", str(self.origine), "checkout", "-q", "-b", "topic", "beta")
+        for nom, valeur in contenu.items():
+            (self.origine / nom).write_text(valeur, encoding="utf-8")
+        self._git("-C", str(self.origine), "add", "-A")
+        self._git("-C", str(self.origine), "commit", "-q", "-m", "topic PR")
+        self._git("-C", str(self.origine), "checkout", "-q", "main")
+        self._git(
+            "-C", str(self.origine), "merge", "-q", "--no-ff", "topic",
+            "-m", "Merge pull request #650",
+        )
+        self._committer(
+            "beta", {**contenu, "beta.txt": "propre\n"},
+            "contenu porte dans beta",
+        )
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("contient deja le contenu des", resultat.stdout)
+        self.assertEqual(self._head_beta(), self._sha("beta"))
+
+    def test_suppression_reproduite_dans_beta_acceptee(self):
+        self._committer("main", {"notes.txt": None}, "suppression sur main")
+        self._committer(
+            "beta", {"notes.txt": None, "beta.txt": "propre\n"},
+            "suppression reproduite dans beta",
+        )
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("contient deja le contenu des", resultat.stdout)
+
+    def test_fichier_de_main_modifie_differemment_reste_refuse(self):
+        self._committer(
+            "main",
+            {"contrat.txt": "main\n", "ajout.txt": "nouveau\n"},
+            "squash PR sur main",
+        )
+        self._committer(
+            "beta",
+            {"contrat.txt": "autre\n", "ajout.txt": "nouveau\n"},
+            "contenu different dans beta",
+        )
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
+        self.assertIn("a diverge de main", resultat.stdout)
+        self.assertFalse(self.beta_dir.exists())
+
+    def test_fichier_ajoute_dans_main_absent_de_beta_reste_refuse(self):
+        self._committer("main", {"ajout.txt": "nouveau\n"}, "ajout sur main")
+        self._committer("beta", {"beta.txt": "propre\n"}, "beta propre")
+        resultat = self._preparer()
+        self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
+        self.assertIn("a diverge de main", resultat.stdout)
+        self.assertFalse(self.beta_dir.exists())
+
+    def test_suppression_non_reproduite_dans_beta_reste_refusee(self):
+        self._committer("main", {"notes.txt": None}, "suppression sur main")
+        self._committer("beta", {"beta.txt": "propre\n"}, "beta propre")
         resultat = self._preparer()
         self.assertEqual(resultat.returncode, 6, resultat.stdout + resultat.stderr)
         self.assertIn("a diverge de main", resultat.stdout)
