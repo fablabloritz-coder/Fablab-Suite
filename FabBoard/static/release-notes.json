@@ -10,7 +10,8 @@
         "Style : la structure de la bêta est conservée et l'âme de la stable revient par couches contrôlées — Luckiest Guy embarquée pour les titres et grands chiffres, Inter pour le texte courant, bordure épaisse à coins irréguliers, grain de papier, en-têtes colorés à picto sombre, panneaux intérieurs plus clairs et badges pâles à point.",
         "Couleurs : chaque couleur de fond personnalisable dérive sa palette complète (fond, panneaux, bordures, textes, en-tête, accent) par la roue des couleurs, en clair comme en sombre ; les états gardent leurs couleurs fixes bleu à faire, orange en cours, rouge en retard avec leur symbole.",
         "Vérification : captures Playwright avant/après des 18 widgets dans les tailles du mur, en clair et en sombre, dans docs/captures/2026-01-01-fabboard-style-betha ; aucune carte ni zone de compteurs ne dépasse."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.50.0"
     },
     {
       "version": "3.49.5",
