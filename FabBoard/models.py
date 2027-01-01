@@ -122,7 +122,6 @@ MURAL_PUNDUS_TRACKS = {
 MURAL_PUNDUS_WIDGETS = [
     ('fabtrack_missions', {
         'filtre_dependances': 'sans_externe',
-        'groupement': 'echeance',
         'rotation': True,
         'defilement': True,
         'theme': 'clair',
