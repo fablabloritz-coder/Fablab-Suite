@@ -285,6 +285,34 @@ class RefonteRegressionsTest(unittest.TestCase):
         # Anciennes animations Météo désactivées par la charte.
         self.assertIn('animation: none !important;', self.css)
 
+    def test_volet_details_missions_restaure_dans_le_skin_unique(self):
+        # Refonte 3.49.3 : le volet détails (note, dernière étape, auteur),
+        # sa rotation et le défilement automatique reviennent dans la charte.
+        for extrait in (
+            'class="missions-detail js-missions-detail"',
+            'function detailHtml(m, index, total)',
+            'missions-detail-note', 'missions-detail-etapes',
+            'missions-detail-auteur-nom', 'missions-detail-barre',
+            'missions-detail-progression',
+            'missions-avec-detail', 'configurerDetail',
+            'passerDetailSuivant', 'rotationDetail',
+            'demarrerDefilementMural', 'defilementListe',
+            'js-missions-scroll', 'js-missions-piste',
+        ):
+            self.assertIn(extrait, self.template, extrait)
+        detail = self.template.split('function detailHtml(m, index, total)', 1)[1]
+        detail = detail.split('// Héros figé')[0]
+        for champ in ('m.description', 'm.derniere_etape_texte',
+                      'm.derniere_etape_auteur_nom'):
+            self.assertIn(champ, detail, champ)
+        # Options de rotation et de défilement toujours offertes dans les réglages.
+        slides_js = SLIDES_JS.read_text(encoding='utf-8')
+        bloc = slides_js.split('    fabtrack_missions: {', 1)[1].split('\n    },', 1)[0]
+        self.assertIn("key: 'rotation'", bloc)
+        self.assertIn("key: 'defilement'", bloc)
+        # La progression du détail n'anime que si la rotation est active.
+        self.assertIn('.missions-avec-detail.rotation-active .missions-detail-barre', self.css)
+
     def test_anciennes_regles_echelle_sans_important(self):
         for ligne in self.dashboard_css.splitlines():
             if 'horloge-heure' in ligne or 'meteo-temp' in ligne:
