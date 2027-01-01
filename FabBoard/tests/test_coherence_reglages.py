@@ -41,12 +41,18 @@ class CoherenceReglagesTest(unittest.TestCase):
         # Les deux options qui dépendent du grand format le disent.
         self.assertIn('Rotation du détail des missions (grand format', bloc)
         self.assertIn('Défilement vertical automatique de la liste (grand format', bloc)
+        # Les configurations par défaut ne gardent pas le réglage supprimé.
+        self.assertNotIn("'groupement'", self.slides)
+        modele = (APP / 'models.py').read_text(encoding='utf-8')
+        self.assertNotIn("'groupement'", modele)
 
-    def test_webpage_sans_champs_de_carte_inutiles(self):
+    def test_webpage_garde_son_titre_sans_champs_de_carte(self):
         self.assertIn('sans_carte: true', self._bloc(self.slides, 'webpage'))
         fonction = self.slides.split('function champsCommunsWidget(def) {', 1)[1].split('\n}', 1)[0]
-        self.assertIn('if (def && def.sans_carte) return [];', fonction)
-        # Le rafraîchissement propre à la page web reste offert.
+        self.assertIn('if (def && def.sans_carte) return [INTITULE_FIELD(def.titre)];', fonction)
+        self.assertNotIn('return [];', fonction)
+        # Le titre et le rafraîchissement propre à la page web restent offerts.
+        self.assertIn("key: 'intitule'", self.slides.split('const INTITULE_FIELD', 1)[1].split('};', 1)[0])
         self.assertIn("key: 'rafraichir_secondes'", self._bloc(self.slides, 'webpage'))
 
     def test_echelle_et_image_de_fond_ont_un_effet_dans_la_charte(self):
@@ -59,6 +65,21 @@ class CoherenceReglagesTest(unittest.TestCase):
             '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-value {',
             '.dashboard-widget[class*="widget-scale-"] .widget-texte-libre .texte-contenu {',
             '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-missions h3.missions-widget-entete {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-missions .hero {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-date {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-info {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-sep {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-termine {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(14px * var(--ws, 1)); }',
+            '.dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-description {',
+            '.dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-meteo .meteo-icon,',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-titre-pundus {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-meta-pundus {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-plus-pundus {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-depassements .dep-item {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-depassements .dep-meta {',
+            '.dashboard-widget[class*="widget-scale-"] .widget-imprimantes .printer-progress-text {',
+            '.dashboard-widget[class*="widget-scale-"] .fb-vide small,',
         ):
             self.assertIn(selecteur, self.css, selecteur)
         for nom in ('horloge.html', 'timer.html'):
