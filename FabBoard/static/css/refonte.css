@@ -7,23 +7,39 @@
    La structure (placement, gabarits, réglages) reste hors de cette feuille. */
 
 @import url('../fonts/fonts.css');
+@import url('./refonte-palettes.css');
 
 /* ========== 1. JETONS ========== */
 body.dashboard-tv {
     --fb-panneau: #f3ecd7;
-    --fb-tuile: #e8dfc5;
+    --fb-tuile: #fbf6e6;
     --fb-encre: #1f1e19;
     --fb-attenue: #5a5342;
     --fb-trait: #cdbf9d;
+    --fb-entete: #ffb06d;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #6375bb;
+    --fb-picto-fond: #1f1e19;
+    --fb-picto-encre: #fdf6e6;
     --fb-jaune: #f6c445;
     --fb-bleu: #3cb5e4;
     --fb-vert: #2db98c;
     --fb-rouge: #ee5b57;
+    /* Couleurs d'état fixes, indépendantes du fond du widget. */
+    --fb-etat-faire-bg: #d7eefb;
+    --fb-etat-faire-fg: #103a50;
+    --fb-etat-faire-dot: #1c86bb;
+    --fb-etat-cours-bg: #fde3cc;
+    --fb-etat-cours-fg: #4a2608;
+    --fb-etat-cours-dot: #c96812;
+    --fb-etat-retard-bg: #fbd9d6;
+    --fb-etat-retard-fg: #551410;
+    --fb-etat-retard-dot: #c9352e;
     --fb-fond-page: #e6dcc3;
     --fb-ombre: #1f1e19;
-    --fb-voile: rgba(255, 255, 255, 0.35);
+    --fb-voile: rgba(255, 255, 255, 0.40);
     --fb-entete-h: 40px;
-    --fb-police-titre: 'Inter Tight', 'Inter', sans-serif;
+    --fb-police-titre: 'Luckiest Guy', 'Inter Tight', 'Inter', sans-serif;
     --fb-police-texte: 'Inter', sans-serif;
     --fb-mono: 'SF Mono', 'Fira Code', 'Courier New', monospace;
 
@@ -34,27 +50,37 @@ body.dashboard-tv {
 body.dashboard-tv .fs-widget-theme-clair,
 body.dashboard-tv .dashboard-widget.fs-widget-theme-clair {
     --fb-panneau: #f3ecd7;
-    --fb-tuile: #e8dfc5;
+    --fb-tuile: #fbf6e6;
     --fb-encre: #1f1e19;
     --fb-attenue: #5a5342;
     --fb-trait: #cdbf9d;
+    --fb-entete: #ffb06d;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #6375bb;
+    --fb-picto-fond: #1f1e19;
+    --fb-picto-encre: #fdf6e6;
     --fb-jaune: #f6c445;
     --fb-bleu: #3cb5e4;
     --fb-vert: #2db98c;
     --fb-rouge: #ee5b57;
     --fb-fond-page: #e6dcc3;
     --fb-ombre: #1f1e19;
-    --fb-voile: rgba(255, 255, 255, 0.35);
+    --fb-voile: rgba(255, 255, 255, 0.40);
 }
 
 /* Thème sombre, réglable par widget : mêmes dessin et mesures. */
 body.dashboard-tv .fs-widget-theme-sombre,
 body.dashboard-tv .dashboard-widget.fs-widget-theme-sombre {
     --fb-panneau: #24221b;
-    --fb-tuile: #302d24;
+    --fb-tuile: #333027;
     --fb-encre: #f3ecd8;
-    --fb-attenue: #bfb59d;
-    --fb-trait: #5a5440;
+    --fb-attenue: #cbbfa5;
+    --fb-trait: #6a6248;
+    --fb-entete: #60370b;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #8f9fea;
+    --fb-picto-fond: #1f1e19;
+    --fb-picto-encre: #fdf6e6;
     --fb-jaune: #f6c445;
     --fb-bleu: #6dc7e8;
     --fb-vert: #5ad3a8;
@@ -68,34 +94,11 @@ body.dashboard-tv:has(.dashboard-widget.fs-widget-theme-sombre):not(:has(.fs-wid
     background-color: #1a1914;
 }
 
-/* Dix accents de catégorie. Un accent devient le fond de la carte : texte,
-   icônes et symboles à l'encre foncée, encadrés en voile clair, filets encre. */
-body.dashboard-tv .dashboard-widget[data-fond="production"] > .widget { --fb-panneau: #43b6e6; --fb-accent: #43b6e6; }
-body.dashboard-tv .dashboard-widget[data-fond="planning"] > .widget { --fb-panneau: #f7c64a; --fb-accent: #f7c64a; }
-body.dashboard-tv .dashboard-widget[data-fond="parc"] > .widget { --fb-panneau: #2cb98a; --fb-accent: #2cb98a; }
-body.dashboard-tv .dashboard-widget[data-fond="accueil"] > .widget { --fb-panneau: #35c2b0; --fb-accent: #35c2b0; }
-body.dashboard-tv .dashboard-widget[data-fond="rouge"] > .widget { --fb-panneau: #ee5b57; --fb-accent: #ee5b57; }
-body.dashboard-tv .dashboard-widget[data-fond="rose"] > .widget { --fb-panneau: #ef86b0; --fb-accent: #ef86b0; }
-body.dashboard-tv .dashboard-widget[data-fond="violet"] > .widget { --fb-panneau: #a98bf2; --fb-accent: #a98bf2; }
-body.dashboard-tv .dashboard-widget[data-fond="orange"] > .widget { --fb-panneau: #f29a52; --fb-accent: #f29a52; }
-body.dashboard-tv .dashboard-widget[data-fond="brun"] > .widget { --fb-panneau: #bf8a63; --fb-accent: #bf8a63; }
-body.dashboard-tv .dashboard-widget[data-fond="ardoise"] > .widget { --fb-panneau: #8ea2b8; --fb-accent: #8ea2b8; }
-
-body.dashboard-tv .dashboard-widget[data-fond]:not([data-fond="neutre"]):not([data-fond="auto"]) > .widget {
-    --fb-encre: #1f1e19;
-    --fb-attenue: #1f1e19;
-    --fb-trait: #1f1e19;
-    --fb-ombre: #1f1e19;
-    --fb-tuile: color-mix(in srgb, var(--fb-accent) 65%, #ffffff);
-    --fb-voile: rgba(255, 255, 255, 0.35);
-    /* Sur un fond accent, les teintes de sens restent des pastilles claires
-       à encre foncée : jamais d'encre sur encre (pastilles noires). */
-    --fb-jaune: color-mix(in srgb, #f6c445 55%, #ffffff);
-    --fb-bleu: color-mix(in srgb, #3cb5e4 55%, #ffffff);
-    --fb-vert: color-mix(in srgb, #2db98c 55%, #ffffff);
-    --fb-rouge: color-mix(in srgb, #ee5b57 45%, #ffffff);
-    --fs-w-danger-strong: #1f1e19;
-}
+/* Dix accents de fond : la palette complète de chaque accent (fond,
+   panneaux plus clairs, bordures, textes, en-tête, accent complémentaire)
+   est dérivée par la roue des couleurs dans `refonte-palettes.css`, en clair
+   comme en sombre. Les couleurs d'état restent fixes dans les jetons
+   --fb-etat-* ci-dessus. */
 
 /* ========== 2. LA CARTE (squelette commun) ========== */
 body.dashboard-tv .dashboard-grid {
@@ -125,10 +128,11 @@ body.dashboard-tv .dashboard-widget > .widget {
     overflow: hidden;
     color: var(--fb-encre);
     background-color: var(--fb-panneau);
-    border: 2px solid var(--fb-encre);
-    border-radius: 14px;
-    box-shadow: 4px 4px 0 var(--fb-ombre);
+    border: 3px solid var(--fb-encre);
+    border-radius: 18px 14px 22px 12px / 14px 20px 12px 18px;
+    box-shadow: 5px 5px 0 var(--fb-ombre);
     font-family: var(--fb-police-texte);
+    font-synthesis-weight: none;
     font-size: 16px;
     line-height: 1.3;
     text-align: left;
@@ -143,7 +147,7 @@ body.dashboard-tv .dashboard-widget > .widget::before {
     inset: 0;
     background-image: url('../img/fb-grain.png');
     background-size: 180px 180px;
-    opacity: 0.16;
+    opacity: 0.24;
     mix-blend-mode: multiply;
     pointer-events: none;
     border-radius: inherit;
@@ -151,7 +155,25 @@ body.dashboard-tv .dashboard-widget > .widget::before {
 }
 body.dashboard-tv .dashboard-widget.fs-widget-theme-sombre > .widget::before {
     mix-blend-mode: screen;
-    opacity: 0.06;
+    opacity: 0.07;
+}
+
+/* Jeu fixe de coins irréguliers : l'irrégularité reste un style maîtrisé,
+   appliqué par variantes selon la place de la carte dans la grille. */
+body.dashboard-tv .dashboard-grid > .dashboard-widget:nth-child(6n+2) > .widget {
+    border-radius: 14px 22px 12px 20px / 20px 12px 22px 14px;
+}
+body.dashboard-tv .dashboard-grid > .dashboard-widget:nth-child(6n+3) > .widget {
+    border-radius: 22px 12px 18px 15px / 12px 18px 14px 22px;
+}
+body.dashboard-tv .dashboard-grid > .dashboard-widget:nth-child(6n+4) > .widget {
+    border-radius: 12px 19px 15px 23px / 22px 14px 20px 12px;
+}
+body.dashboard-tv .dashboard-grid > .dashboard-widget:nth-child(6n+5) > .widget {
+    border-radius: 20px 15px 23px 13px / 13px 21px 14px 19px;
+}
+body.dashboard-tv .dashboard-grid > .dashboard-widget:nth-child(6n+6) > .widget {
+    border-radius: 16px 23px 13px 19px / 18px 13px 21px 16px;
 }
 
 body.dashboard-tv .dashboard-widget > .widget > * {
@@ -164,7 +186,8 @@ body.dashboard-tv .dashboard-widget[data-taille="tuile"] > .widget { --fb-pad: 1
 body.dashboard-tv .dashboard-widget[data-taille="large"] > .widget { --fb-pad: 20px; }
 body.dashboard-tv .dashboard-widget[data-taille="plein"] > .widget { --fb-pad: 24px; }
 
-/* En-tête : pictogramme 24 px + titre 20 px en majuscules, 40 px de haut. */
+/* En-tête : bandeau coloré, pictogramme dans une pastille sombre, titre
+   manuscrit, 40 px de haut. */
 body.dashboard-tv .fb-entete {
     flex: 0 0 auto;
     display: flex;
@@ -172,21 +195,28 @@ body.dashboard-tv .fb-entete {
     gap: 8px;
     height: var(--fb-entete-h);
     margin: 0 0 12px 0;
-    padding: 0 0 4px 0;
+    padding: 4px 10px 4px 6px;
     box-sizing: border-box;
-    border-bottom: 2px solid var(--fb-trait);
+    background: var(--fb-entete);
+    border: 2px solid var(--fb-encre);
+    border-radius: 13px 10px 14px 9px / 10px 14px 9px 13px;
+    color: var(--fb-entete-encre);
     min-width: 0;
 }
 body.dashboard-tv .fb-picto {
-    flex: 0 0 24px;
-    width: 24px;
-    height: 24px;
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 22px;
+    font-size: 15px;
     line-height: 1;
-    color: var(--fb-encre);
+    color: var(--fb-picto-encre);
+    background: var(--fb-picto-fond);
+    border: 2px solid var(--fb-encre);
+    border-radius: 9px 7px 8px 6px;
+    box-sizing: border-box;
 }
 body.dashboard-tv .fb-titre {
     flex: 1 1 auto;
@@ -196,12 +226,12 @@ body.dashboard-tv .fb-titre {
     border: 0;
     display: block;
     font-family: var(--fb-police-titre);
-    font-size: 20px;
-    font-weight: 700;
+    font-size: 21px;
+    font-weight: 400;
     line-height: 1.05;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
-    color: var(--fb-encre);
+    color: var(--fb-entete-encre);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -215,8 +245,8 @@ body.dashboard-tv .fb-badge {
     max-width: 55%;
     padding: 3px 10px;
     border: 2px solid var(--fb-encre);
-    border-radius: 999px;
-    background: var(--fb-voile);
+    border-radius: 12px 9px 13px 8px / 9px 13px 8px 12px;
+    background: var(--fb-tuile);
     color: var(--fb-encre);
     font-family: var(--fb-police-texte);
     font-size: 12px;
@@ -226,6 +256,14 @@ body.dashboard-tv .fb-badge {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+body.dashboard-tv .fb-badge::before {
+    content: '';
+    flex: 0 0 7px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fb-accent);
 }
 
 /* Corps et pied. */
@@ -651,44 +689,7 @@ body.dashboard-tv .fb-ligne .fb-sens { margin-left: auto; }
 
 /* Widgets à jetons historiques (Missions, Dépendances, Menu) : les jetons
    --fs-w-* sont ramenés sur la palette de la charte. */
-body.dashboard-tv .fs-widget-theme-clair {
-    --fs-w-surface: var(--fb-panneau);
-    --fs-w-bg: var(--fb-tuile);
-    --fs-w-card: var(--fb-tuile);
-    --fs-w-hover: var(--fb-tuile);
-    --fs-w-text: var(--fb-encre);
-    --fs-w-muted: var(--fb-attenue);
-    --fs-w-border: var(--fb-trait);
-    --fs-w-border-strong: var(--fb-encre);
-    --fs-w-accent: var(--fb-encre);
-    --fs-w-blue-strong: #1f1e19;
-    --fs-w-blue-bg: var(--fb-bleu);
-    --fs-w-violet-strong: #1f1e19;
-    --fs-w-violet-bg: #a98bf2;
-    --fs-w-coral-strong: #1f1e19;
-    --fs-w-coral-bg: #f29a52;
-    --fs-w-yellow-strong: #1f1e19;
-    --fs-w-yellow-bg: var(--fb-jaune);
-    --fs-w-danger-strong: #1f1e19;
-    --fs-w-pill-blue-bg: var(--fb-bleu);
-    --fs-w-pill-blue-fg: #1f1e19;
-    --fs-w-pill-violet-bg: #a98bf2;
-    --fs-w-pill-violet-fg: #1f1e19;
-    --fs-w-pill-coral-bg: #f29a52;
-    --fs-w-pill-coral-fg: #1f1e19;
-    --fs-w-pill-yellow-bg: var(--fb-jaune);
-    --fs-w-pill-yellow-fg: #1f1e19;
-    --fs-w-pill-neutre-bg: var(--fb-tuile);
-    --fs-w-pill-neutre-fg: var(--fb-encre);
-    --fs-w-pill-red-bg: var(--fb-rouge);
-    --fs-w-pill-red-fg: #1f1e19;
-    --fs-w-pill-red-ring: #1f1e19;
-    --fs-w-pin-bg: var(--fb-jaune);
-    --fs-w-pin-fg: #1f1e19;
-    --fs-w-pin-border: #1f1e19;
-    --fs-w-avatar-bg: var(--fb-tuile);
-    --fs-w-avatar-fg: var(--fb-encre);
-}
+body.dashboard-tv .fs-widget-theme-clair,
 body.dashboard-tv .fs-widget-theme-sombre {
     --fs-w-surface: var(--fb-panneau);
     --fs-w-bg: var(--fb-tuile);
@@ -698,34 +699,45 @@ body.dashboard-tv .fs-widget-theme-sombre {
     --fs-w-muted: var(--fb-attenue);
     --fs-w-border: var(--fb-trait);
     --fs-w-border-strong: var(--fb-encre);
-    --fs-w-accent: var(--fb-encre);
-    --fs-w-blue-strong: #1f1e19;
-    --fs-w-blue-bg: var(--fb-bleu);
-    --fs-w-violet-strong: #1f1e19;
-    --fs-w-violet-bg: #a98bf2;
-    --fs-w-coral-strong: #1f1e19;
-    --fs-w-coral-bg: #f29a52;
-    --fs-w-yellow-strong: #1f1e19;
-    --fs-w-yellow-bg: var(--fb-jaune);
-    --fs-w-danger-strong: #f2857f;
-    --fs-w-pill-blue-bg: var(--fb-bleu);
-    --fs-w-pill-blue-fg: #1f1e19;
-    --fs-w-pill-violet-bg: #a98bf2;
-    --fs-w-pill-violet-fg: #1f1e19;
-    --fs-w-pill-coral-bg: #f29a52;
-    --fs-w-pill-coral-fg: #1f1e19;
-    --fs-w-pill-yellow-bg: #f6c445;
-    --fs-w-pill-yellow-fg: #1f1e19;
+    --fs-w-accent: var(--fb-accent);
+    /* Pastilles pâles teintées + point de couleur ; les états gardent leur
+       couleur fixe (bleu, orange, rouge) quel que soit le fond du widget. */
+    --fs-w-blue-strong: var(--fb-etat-faire-fg);
+    --fs-w-blue-bg: var(--fb-etat-faire-bg);
+    --fs-w-violet-strong: #35205e;
+    --fs-w-violet-bg: #ebe2ff;
+    --fs-w-coral-strong: var(--fb-etat-cours-fg);
+    --fs-w-coral-bg: var(--fb-etat-cours-bg);
+    --fs-w-yellow-strong: #4a3505;
+    --fs-w-yellow-bg: #fbecc4;
+    --fs-w-danger-strong: #8f1f19;
+    --fs-w-pill-blue-bg: var(--fb-etat-faire-bg);
+    --fs-w-pill-blue-fg: var(--fb-etat-faire-fg);
+    --fs-w-pill-blue-dot: var(--fb-etat-faire-dot);
+    --fs-w-pill-violet-bg: #ebe2ff;
+    --fs-w-pill-violet-fg: #35205e;
+    --fs-w-pill-violet-dot: #7f5bd1;
+    --fs-w-pill-coral-bg: var(--fb-etat-cours-bg);
+    --fs-w-pill-coral-fg: var(--fb-etat-cours-fg);
+    --fs-w-pill-coral-dot: var(--fb-etat-cours-dot);
+    --fs-w-pill-yellow-bg: #fbecc4;
+    --fs-w-pill-yellow-fg: #4a3505;
+    --fs-w-pill-yellow-dot: #b88712;
     --fs-w-pill-neutre-bg: var(--fb-tuile);
     --fs-w-pill-neutre-fg: var(--fb-encre);
-    --fs-w-pill-red-bg: var(--fb-rouge);
-    --fs-w-pill-red-fg: #1f1e19;
-    --fs-w-pill-red-ring: #1f1e19;
+    --fs-w-pill-neutre-dot: var(--fb-accent);
+    --fs-w-pill-red-bg: var(--fb-etat-retard-bg);
+    --fs-w-pill-red-fg: var(--fb-etat-retard-fg);
+    --fs-w-pill-red-dot: var(--fb-etat-retard-dot);
+    --fs-w-pill-red-ring: var(--fb-etat-retard-dot);
     --fs-w-pin-bg: #f6c445;
     --fs-w-pin-fg: #1f1e19;
     --fs-w-pin-border: #1f1e19;
     --fs-w-avatar-bg: var(--fb-tuile);
     --fs-w-avatar-fg: var(--fb-encre);
+}
+body.dashboard-tv .fs-widget-theme-sombre {
+    --fs-w-danger-strong: #ff9a94;
 }
 
 /* Missions : le panneau de détail et la liste sont toujours actifs (plus de
@@ -1278,3 +1290,447 @@ body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-imprimantes 
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .fb-vide small,
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-empty small { font-size: calc(12px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-fabtrack-missions .hero { font-size: calc(16px * var(--ws, 1)); }
+
+/* ========== 13. ÂME DE LA STABLE (couches contrôlées) ==========
+   La structure reste celle de la refonte ; ces couches ajoutent le style
+   manuscrit, les bordures épaisses irrégulières, les en-têtes colorés à
+   pastille sombre et les panneaux intérieurs plus clairs, sans maquette
+   dessinée par-dessus la mise en page. */
+
+/* Titres et grands chiffres en Luckiest Guy, sans graisse synthétique. */
+body.dashboard-tv .fb-chiffre,
+body.dashboard-tv .widget-horloge .horloge-heure,
+body.dashboard-tv .widget-timer .timer-value,
+body.dashboard-tv .widget-timer .timer-sep,
+body.dashboard-tv .widget-timer .timer-termine,
+body.dashboard-tv .widget-meteo .meteo-temp,
+body.dashboard-tv .widget-fabtrack-missions .hero-value,
+body.dashboard-tv .widget-texte-libre .texte-titre {
+    font-family: var(--fb-police-titre);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+}
+
+/* Panneaux intérieurs : teinte plus claire du fond, bordure continue et
+   coins irréguliers du même jeu que la carte. */
+body.dashboard-tv .widget-fabtrack-missions .missions-section,
+body.dashboard-tv .widget-fabtrack-missions .missions-detail,
+body.dashboard-tv .widget-fabtrack-missions .missions-detail-bloc,
+body.dashboard-tv .widget-fabtrack-missions .mission-chaud-banniere,
+body.dashboard-tv .widget-pretgo-menus .pm-day,
+body.dashboard-tv .widget-fabtrack-dependances .dep-groupe,
+body.dashboard-tv .widget-fabtrack-depassements .dep-item,
+body.dashboard-tv .widget-compteurs .fb-bloc {
+    border: 2px solid var(--fb-encre);
+    border-radius: 12px 9px 14px 10px / 10px 14px 9px 12px;
+    background: var(--fb-tuile);
+    color: var(--fb-encre);
+}
+
+/* ========== 14. MISSIONS : EN-TÊTE, COMPTEURS ET PLEINE PAGE ========== */
+body.dashboard-tv .dashboard-widget .widget.widget-fabtrack-missions {
+    background: var(--fb-panneau);
+    color: var(--fb-encre);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+    height: auto;
+    min-height: calc(40px * var(--ws, 1));
+    margin: calc(7px * var(--ws, 1)) calc(7px * var(--ws, 1)) 0;
+    padding: calc(4px * var(--ws, 1)) calc(10px * var(--ws, 1)) calc(4px * var(--ws, 1)) calc(6px * var(--ws, 1));
+    border: 2px solid var(--fb-encre);
+    border-radius: 13px 10px 14px 9px / 10px 14px 9px 13px;
+    background: var(--fb-entete);
+    color: var(--fb-entete-encre);
+    font-family: var(--fb-police-titre);
+    font-size: calc(21px * var(--ws, 1));
+    font-weight: 400;
+    letter-spacing: 0.03em;
+    gap: calc(0.45rem * var(--ws, 1));
+    min-width: 0;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete .fb-picto {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    background: var(--fb-picto-fond);
+    color: var(--fb-picto-encre);
+    border: 2px solid var(--fb-encre);
+    border-radius: 9px 7px 8px 6px;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-widget-titre {
+    color: var(--fb-entete-encre);
+    font-size: calc(21px * var(--ws, 1));
+    font-weight: 400;
+    letter-spacing: 0.03em;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-compteurs-zone {
+    border-bottom: 1px solid var(--fb-trait);
+}
+
+/* Pastilles pâles teintées + point coloré ; les états gardent bleu, orange et
+   rouge fixes, avec leur symbole, sur tous les fonds et les deux thèmes. */
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .fs-pill {
+    border: 1px solid color-mix(in srgb, var(--pill-dot, var(--pill-fg, var(--fb-encre))) 45%, transparent);
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .fs-pill.pill-cat {
+    border-color: color-mix(in srgb, var(--cat-strong, var(--fs-w-muted)) 40%, transparent);
+}
+
+/* Bandeau des missions chaudes et tableau du reste : panneaux plus clairs,
+   en-têtes teintés, pas de débordement. */
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-section {
+    flex: 0 0 auto;
+    overflow: hidden;
+    min-width: 0;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-section-entete {
+    color: var(--fb-encre);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-section-entete--neutre {
+    color: var(--fb-attenue);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--mission-couleur) 16%, var(--fb-tuile)), var(--fb-tuile));
+    border-left: 5px solid var(--mission-couleur);
+    min-width: 0;
+    max-width: 100%;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-titre,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-detail-titre {
+    font-family: var(--fb-police-titre);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 1.12;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-detail-titre {
+    font-size: calc(20px * var(--ws, 1) * var(--detail-fit, 1));
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table .titre {
+    font-size: calc(13px * var(--ws, 1));
+    font-weight: 700;
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table th {
+    color: var(--fb-attenue);
+    border-bottom: 2px solid var(--fb-trait);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table td {
+    border-bottom: 1px solid var(--fb-trait);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--fb-tuile) 72%, var(--fb-panneau));
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table tbody tr:hover {
+    background: color-mix(in srgb, var(--fb-accent) 18%, var(--fb-tuile));
+}
+
+/* Pleine page : colonne Service et libellé « Service » retirés (titre, note,
+   état, échéance), y compris dans le volet détails et les missions chaudes. */
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table th.service-head,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td.service-cell,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .mission-chaud-service,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-detail-service {
+    display: none;
+}
+
+/* Petites tuiles : compteurs compacts et repliés, sans jamais dépasser. */
+@container fb-carte (max-width: 560px) {
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-filtres-services {
+        flex-wrap: wrap;
+        overflow-x: hidden;
+        row-gap: 4px;
+    }
+}
+@container fb-carte (max-width: 380px) {
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+        min-height: 32px;
+        margin: 5px 5px 0;
+        padding: 3px 7px 3px 4px;
+        gap: 5px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete .fb-picto {
+        flex-basis: 22px;
+        width: 22px;
+        height: 22px;
+        font-size: 13px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-widget-titre,
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+        font-size: calc(17px * var(--ws, 1));
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-compteurs-zone {
+        padding: 5px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-resume {
+        gap: 4px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-resume .fs-pill {
+        height: calc(20px * var(--ws, 1));
+        padding: 0 calc(7px * var(--ws, 1));
+        font-size: calc(10px * var(--ws, 1));
+        gap: 0.25em;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-resume .fs-pill .bi {
+        font-size: calc(10px * var(--ws, 1));
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-corps {
+        padding: 5px;
+        gap: 5px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .hero {
+        padding: 5px 6px;
+        gap: 6px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .hero-value {
+        font-size: min(calc(36px * var(--ws, 1)), 18cqw, 24cqh);
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .hero-label {
+        font-size: calc(12px * var(--ws, 1));
+    }
+}
+@container fb-carte (max-height: 390px) {
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .hero {
+        display: none;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+        min-height: 30px;
+        margin-top: 4px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-compteurs-zone {
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-corps {
+        padding-top: 5px;
+    }
+}
+/* Très petite tuile : on garde l'en-tête, les compteurs et la mission mise en
+   avant ; le filtre par service et le bandeau « missions à faire » sont
+   masqués pour que la carte chaude tienne entière, sans coupure. */
+@container fb-carte (max-height: 390px) and (max-width: 400px) {
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-filtres-services {
+        display: none;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-corps {
+        padding: 4px;
+        gap: 4px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-section {
+        padding: 4px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere {
+        padding: 5px 6px;
+        gap: 2px;
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-titre {
+        font-size: calc(16px * var(--ws, 1));
+    }
+    body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .fs-pill {
+        height: calc(18px * var(--ws, 1));
+        padding: 0 calc(6px * var(--ws, 1));
+        font-size: calc(9.5px * var(--ws, 1));
+    }
+}
+
+/* Dépendances : groupes par service, ligne par mission. Les classes du rendu
+   groupé doivent rester stylées après le retrait de l'ancienne variante. */
+body.dashboard-tv .widget-fabtrack-dependances .dep-sous-titre {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--fb-attenue);
+    flex-shrink: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-badge-services {
+    font-weight: 700;
+    color: var(--fb-encre);
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-groupe {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    border-left: 5px solid var(--service-color, var(--fb-accent));
+    min-width: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-groupe-titre {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fb-encre);
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-service-icone {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--fb-encre);
+    border-radius: 6px;
+    background: var(--fb-picto-fond);
+    color: var(--fb-picto-encre);
+    font-size: 11px;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-en-avant {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border: 1px solid var(--fb-encre);
+    border-radius: 999px;
+    background: var(--fb-jaune);
+    color: #1f1e19;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-groupe-count {
+    margin-left: auto;
+    padding: 0 6px;
+    border: 1px solid var(--fb-trait);
+    border-radius: 999px;
+    background: var(--fb-panneau);
+    font-size: 11px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-liste-pundus {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-mission-pundus {
+    padding: 4px 0 2px 9px;
+    border: 0;
+    border-left: 3px solid color-mix(in srgb, var(--service-color, var(--fb-accent)) 70%, var(--fb-encre));
+    border-radius: 0;
+    background: transparent;
+    min-width: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-titre-pundus {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-meta-pundus {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    min-width: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-meta-pundus .dep-pill-etat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-meta-pundus .dep-pill-cat {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--fb-trait);
+    border-radius: 999px;
+    background: var(--fb-panneau);
+    color: var(--fb-encre);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-plus-pundus {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 0;
+    font-size: 12px;
+    color: var(--fb-attenue);
+    min-width: 0;
+}
+body.dashboard-tv .widget-fabtrack-dependances .dep-plus-pundus[hidden] { display: none; }
+body.dashboard-tv .widget-fabtrack-dependances .dep-plus-titre {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Dépendances : badges d'état alignés sur les mêmes couleurs fixes. */
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat.statut-a_faire,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.statut-a_faire {
+    background: var(--fb-etat-faire-bg);
+    color: var(--fb-etat-faire-fg);
+    border: 1px solid var(--fb-etat-faire-dot);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat.statut-en_cours,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.statut-en_cours {
+    background: var(--fb-etat-cours-bg);
+    color: var(--fb-etat-cours-fg);
+    border: 1px solid var(--fb-etat-cours-dot);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat.statut-termine,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.statut-termine {
+    background: var(--fb-tuile);
+    color: var(--fb-encre);
+    border: 1px solid var(--fb-trait);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.ech-late {
+    background: var(--fb-etat-retard-bg);
+    color: var(--fb-etat-retard-fg);
+    border: 1px solid var(--fb-etat-retard-dot);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.ech-today,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.ech-soon {
+    background: var(--fs-w-pill-yellow-bg);
+    color: var(--fs-w-pill-yellow-fg);
+    border: 1px solid var(--fs-w-pill-yellow-dot);
+}
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat .bi,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge .bi {
+    color: inherit;
+}
+
+/* Compteurs : les tuiles colorées s'accordent au fond choisi au lieu de
+   garder trois aplats fixes, avec un texte lisible sur chaque palette. */
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc,
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc {
+    border: 2px solid var(--fb-encre);
+    color: var(--fb-encre);
+    border-radius: 12px 9px 14px 10px / 10px 14px 9px 12px;
+}
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc--bleu,
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc--bleu {
+    background: color-mix(in srgb, var(--fb-bleu) 48%, var(--fb-tuile));
+}
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc--jaune,
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc--jaune {
+    background: color-mix(in srgb, var(--fb-jaune) 52%, var(--fb-tuile));
+}
+body.dashboard-tv .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc--vert,
+body.dashboard-tv .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc--vert {
+    background: color-mix(in srgb, var(--fb-vert) 48%, var(--fb-tuile));
+}

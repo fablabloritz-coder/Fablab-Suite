@@ -1,0 +1,267 @@
+/* FabBoard 3.50.0 — palettes dérivées des fonds personnalisables (10 accents
+   + neutre), en clair et en sombre. Chaque palette est calculée sur la roue
+   des couleurs (OKLCH) : fond, panneaux intérieurs plus clairs, bordures,
+   textes, en-tête complémentaire et accent complémentaire. Les contrastes
+   texte/fond et en-tête sont contrôlés >= 4,5:1 par tests/test_refonte_widgets.py. */
+/* Palette derivee — mode clair */
+body.dashboard-tv .dashboard-widget[data-fond="production"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="production"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #43b6e6;
+    --fb-tuile: #bff0ff;
+    --fb-encre: #281c16;
+    --fb-attenue: #4d3b32;
+    --fb-trait: #4e372a;
+    --fb-entete: #e5b9a2;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #a66947;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="planning"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="planning"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #f7c64a;
+    --fb-tuile: #fde5b0;
+    --fb-encre: #353a46;
+    --fb-attenue: #4e5566;
+    --fb-trait: #505a71;
+    --fb-entete: #b1c4f0;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #5c77bc;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="parc"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="parc"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #2cb98a;
+    --fb-tuile: #b5eed4;
+    --fb-encre: #20141b;
+    --fb-attenue: #46343e;
+    --fb-trait: #442d3a;
+    --fb-entete: #e2b5cd;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #a56188;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="accueil"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="accueil"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #35c2b0;
+    --fb-tuile: #bcf6eb;
+    --fb-encre: #2d2023;
+    --fb-attenue: #503c41;
+    --fb-trait: #553a41;
+    --fb-entete: #e7b5c1;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #a66376;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="rouge"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="rouge"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #ee5b57;
+    --fb-tuile: #ffbbb4;
+    --fb-encre: #000102;
+    --fb-attenue: #11282b;
+    --fb-trait: #00171b;
+    --fb-entete: #81d4dd;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #0090a0;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="rose"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="rose"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #ef86b0;
+    --fb-tuile: #ffd6ea;
+    --fb-encre: #0f1e1a;
+    --fb-attenue: #2a403a;
+    --fb-trait: #203f37;
+    --fb-entete: #9ad2c2;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #1c8e77;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="violet"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="violet"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #a98bf2;
+    --fb-tuile: #e4d7ff;
+    --fb-encre: #0d0e04;
+    --fb-attenue: #323523;
+    --fb-trait: #282b13;
+    --fb-entete: #c2ca98;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #78822a;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="orange"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="orange"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #f29a52;
+    --fb-tuile: #ffddbb;
+    --fb-encre: #18232b;
+    --fb-attenue: #334551;
+    --fb-trait: #2b4352;
+    --fb-entete: #9fcbe8;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #3482b0;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="brun"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="brun"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #bf8a63;
+    --fb-tuile: #edd0bc;
+    --fb-encre: #000004;
+    --fb-attenue: #1f303b;
+    --fb-trait: #00111e;
+    --fb-entete: #a0cbe7;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #4082a9;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+body.dashboard-tv .dashboard-widget[data-fond="ardoise"].fs-widget-theme-clair,
+body.dashboard-tv .dashboard-widget[data-fond="ardoise"] > .widget.fs-widget-theme-clair {
+    --fb-panneau: #8ea2b8;
+    --fb-tuile: #d6e1ec;
+    --fb-encre: #1a1209;
+    --fb-attenue: #423527;
+    --fb-trait: #3d2d19;
+    --fb-entete: #ddbe9a;
+    --fb-entete-encre: #1f1e19;
+    --fb-accent: #9c713a;
+    --fb-ombre: #1f1e19;
+    --fb-voile: rgba(255, 255, 255, 0.40);
+}
+/* Palette derivee — mode sombre */
+body.dashboard-tv .dashboard-widget[data-fond="production"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="production"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #003c54;
+    --fb-tuile: #184e65;
+    --fb-encre: #f4e4dc;
+    --fb-attenue: #c9b6ad;
+    --fb-trait: #886e60;
+    --fb-entete: #6b422a;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #d49470;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="planning"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="planning"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #493000;
+    --fb-tuile: #5b4401;
+    --fb-encre: #e2e8f6;
+    --fb-attenue: #b3bbcb;
+    --fb-trait: #6a748d;
+    --fb-entete: #394b79;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #85a2ea;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="parc"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="parc"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #00422a;
+    --fb-tuile: #13543e;
+    --fb-encre: #f2e3eb;
+    --fb-attenue: #c7b4be;
+    --fb-trait: #866b7a;
+    --fb-entete: #6a3c56;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #d38ab3;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="accueil"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="accueil"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #004138;
+    --fb-tuile: #0f534b;
+    --fb-encre: #f4e3e7;
+    --fb-attenue: #c9b4b9;
+    --fb-trait: #896b72;
+    --fb-entete: #6b3d4a;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #d48da0;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="rouge"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="rouge"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #621516;
+    --fb-tuile: #742e2b;
+    --fb-encre: #d9ecee;
+    --fb-attenue: #a9c0c2;
+    --fb-trait: #597c80;
+    --fb-entete: #005962;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #00bccd;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="rose"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="rose"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #552037;
+    --fb-tuile: #673549;
+    --fb-encre: #dbede7;
+    --fb-attenue: #abc0ba;
+    --fb-trait: #5c7c73;
+    --fb-entete: #0c5a4b;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #53baa2;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="violet"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="violet"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #3a295f;
+    --fb-tuile: #4c3e6f;
+    --fb-encre: #e7eadb;
+    --fb-attenue: #b9bdab;
+    --fb-trait: #73785d;
+    --fb-entete: #4b5218;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #a1ad57;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="orange"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="orange"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #542800;
+    --fb-tuile: #663c1a;
+    --fb-encre: #dceaf4;
+    --fb-attenue: #acbdc9;
+    --fb-trait: #5f788a;
+    --fb-entete: #1d5271;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #62aedd;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="brun"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="brun"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #4a2e19;
+    --fb-tuile: #5b412f;
+    --fb-encre: #dceaf4;
+    --fb-attenue: #acbdc9;
+    --fb-trait: #5f7889;
+    --fb-entete: #325165;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #6badd6;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}
+body.dashboard-tv .dashboard-widget[data-fond="ardoise"].fs-widget-theme-sombre,
+body.dashboard-tv .dashboard-widget[data-fond="ardoise"] > .widget.fs-widget-theme-sombre {
+    --fb-panneau: #2c3642;
+    --fb-tuile: #3f4953;
+    --fb-encre: #f1e6da;
+    --fb-attenue: #c5b8aa;
+    --fb-trait: #84715b;
+    --fb-entete: #5f482e;
+    --fb-entete-encre: #fdf6e6;
+    --fb-accent: #c89b64;
+    --fb-ombre: #000000;
+    --fb-voile: rgba(255, 255, 255, 0.10);
+}

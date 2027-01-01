@@ -780,6 +780,56 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
             r"key: 'nombre_chaudes'[^\n]*type: 'number'[^\n]*default: 3[^\n]*min: 1[^\n]*max: 3",
         )
 
+    def test_pleine_page_sans_colonne_ni_libelle_service(self):
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
+        for source in (style, refonte):
+            self.assertIn('.missions-avec-detail .missions-table th.service-head', source)
+            self.assertIn('.missions-avec-detail .missions-table td.service-cell', source)
+            self.assertIn('.missions-avec-detail .mission-chaud-service', source)
+            self.assertIn('.missions-avec-detail .missions-detail-service', source)
+        detail = self.template.split('function detailHtml(m, index, total)', 1)[1]
+        detail = detail.split('// Héros figé')[0]
+        self.assertNotIn('missions-detail-service', detail)
+        self.assertNotIn('service-chip', detail)
+        # Les colonnes utiles restent : Mission, État, Retard (et Catégorie /
+        # Dernière étape hors pleine page).
+        for entete in ('Mission', 'État', 'Retard'):
+            self.assertIn(entete, self.template)
+
+    def test_compteurs_dans_une_zone_qui_se_replie(self):
+        self.assertIn('class="missions-compteurs-zone"', self.template)
+        self.assertIn('js-missions-resume', self.template)
+        # Le résumé n'est plus dans l'en-tête : il vit dans sa propre zone.
+        entete = self.template.split('<header', 1)[1].split('</header>', 1)[0]
+        self.assertNotIn('js-missions-resume', entete)
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        bloc = style.split('.widget.widget-fabtrack-missions .missions-resume {', 1)[1].split('}', 1)[0]
+        self.assertIn('flex-wrap: wrap;', bloc)
+        self.assertIn('min-width: 0;', bloc)
+        self.assertIn('max-width: 100%;', bloc)
+        self.assertIn('.missions-compteurs-zone {', style)
+        self.assertNotIn('margin-left: auto;', bloc)
+        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
+        self.assertIn('@container fb-carte (max-width: 380px)', refonte)
+        self.assertIn('.missions-resume .fs-pill', refonte)
+        # Le héros ne répète plus les compteurs : une seule zone de compteurs.
+        hero = self.template.split('function heroHtml(retenues)', 1)[1].split('\n    }', 1)[0]
+        self.assertNotIn('hero-tag', hero)
+        self.assertNotIn('c.enRetard', hero)
+        self.assertNotIn('morceaux', hero)
+
+    def test_pastilles_pales_avec_point_et_couleurs_detat_fixes(self):
+        style = self.template.split('<style>')[1].split('</style>')[0]
+        self.assertIn('--pill-dot: var(--fs-w-pill-blue-dot)', style)
+        self.assertIn('--pill-dot: var(--fs-w-pill-coral-dot)', style)
+        self.assertIn('--pill-dot: var(--fs-w-pill-red-dot)', style)
+        self.assertIn('.fs-pill:not(.pill-cat):not(.pill-service)::before', style)
+        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
+        for jeton in ('--fb-etat-faire-bg: #d7eefb;', '--fb-etat-cours-bg: #fde3cc;',
+                      '--fb-etat-retard-bg: #fbd9d6;'):
+            self.assertIn(jeton, refonte)
+
     def test_styles_banniere_unique_et_pastilles(self):
         style = self.template.split('<style>')[1].split('</style>')[0]
         self.assertIn('.mission-chaud-banniere {', style)

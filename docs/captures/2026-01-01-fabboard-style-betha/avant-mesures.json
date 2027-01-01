@@ -1,0 +1,682 @@
+{
+  "mural-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 348,
+          "droite": 1342,
+          "parentDroite": 1376
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "mural-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 348,
+          "droite": 1342,
+          "parentDroite": 1376
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "grille1-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_conso",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_machines",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_depassements",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": []
+    },
+    "erreurs": []
+  },
+  "grille1-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_conso",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_machines",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_depassements",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": []
+    },
+    "erreurs": []
+  },
+  "grille2-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "pretgo_menus",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "texte_libre",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "image",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "gif",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "video",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 303,
+          "droite": 600,
+          "parentDroite": 630
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "grille2-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "pretgo_menus",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "texte_libre",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "image",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "gif",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "video",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 303,
+          "droite": 600,
+          "parentDroite": 630
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "accents-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_conso",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_machines",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_depassements",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 303,
+          "droite": 600,
+          "parentDroite": 630
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "accents-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_conso",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_machines",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_depassements",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 303,
+          "droite": 600,
+          "parentDroite": 630
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "ardoise-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 211,
+          "droite": 437,
+          "parentDroite": 471
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "ardoise-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 211,
+          "droite": 437,
+          "parentDroite": 471
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "petite-clair": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 144,
+          "droite": 311,
+          "parentDroite": 341
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "petite-sombre": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "fb-badge missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 144,
+          "droite": 311,
+          "parentDroite": 341
+        }
+      ]
+    },
+    "erreurs": []
+  }
+}
