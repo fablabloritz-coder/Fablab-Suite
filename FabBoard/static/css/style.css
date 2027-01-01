@@ -439,7 +439,9 @@ body.light-mode.fb-page .card {
 }
 
 /* ── Pied de page : 44 px, deux zones ────────────────────── */
-.fb-pied {
+/* Limité aux pages .fb-page : l'écran TV utilise aussi `.fb-pied` pour le
+   pied des cartes de widgets (refonte.css). */
+.fb-page .fb-pied {
     min-height: 44px;
     margin-top: 24px;
     border-top: 1px solid var(--fb-border-clair);
@@ -448,7 +450,7 @@ body.light-mode.fb-page .card {
     font-size: 0.78rem;
 }
 
-.fb-pied-boite {
+.fb-page .fb-pied-boite {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -460,18 +462,18 @@ body.light-mode.fb-page .card {
     padding: 0 32px;
 }
 
-.fb-pied-marque {
+.fb-page .fb-pied-marque {
     color: #1f2328;
     font-weight: 600;
 }
 
-.fb-pied-lien {
+.fb-page .fb-pied-lien {
     color: var(--fb-text-muted);
     text-decoration: none;
 }
 
-.fb-pied-lien:hover,
-.fb-pied-lien:focus {
+.fb-page .fb-pied-lien:hover,
+.fb-page .fb-pied-lien:focus {
     color: var(--fb-accent-fort);
     text-decoration: none;
 }
@@ -511,7 +513,7 @@ body.light-mode.fb-page .card {
     }
 
     .fb-contenu,
-    .fb-pied-boite {
+    .fb-page .fb-pied-boite {
         padding-left: 26px;
         padding-right: 26px;
     }

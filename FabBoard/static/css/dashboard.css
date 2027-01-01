@@ -5,8 +5,9 @@
 
 /* ========== FORCER LE MODE SOMBRE SUR LE DASHBOARD ========== */
 .dashboard-tv {
-    background: #0b1120 !important;
-    color: #e2e8f0 !important;
+    /* Repli sombre ; la charte (refonte.css, chargée après) impose le fond de page. */
+    background: #0b1120;
+    color: #e2e8f0;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -838,33 +839,16 @@ html {
     padding: calc(0.5rem * var(--ws));
 }
 
-/* --- Horloge : tailles adaptées à la tuile (cqw/cqh), plafonnées pour ne jamais déborder --- */
-.dashboard-widget[class*="widget-scale-"] .horloge-heure {
-    font-size: clamp(16px, min(calc(18.5cqw), calc(40cqh), calc(120px * var(--ws, 1))), calc(120px * var(--ws, 1))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .horloge-date {
-    font-size: clamp(11px, min(calc(3.4cqw), calc(8.5cqh), calc(20px * var(--ws, 1))), calc(20px * var(--ws, 1))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .horloge-info {
-    font-size: clamp(9px, min(calc(2.2cqw), calc(5cqh), calc(14px * var(--ws, 1))), calc(14px * var(--ws, 1))) !important;
-}
-
-/* --- Météo : multiplier les clamp() --- */
-.dashboard-widget[class*="widget-scale-"] .meteo-icon {
-    font-size: clamp(calc(40px * var(--ws)), calc(5 * var(--lw, 1vw) * var(--ws)), calc(64px * var(--ws))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .meteo-temp {
-    font-size: clamp(calc(32px * var(--ws)), calc(5 * var(--lw, 1vw) * var(--ws)), calc(60px * var(--ws))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .meteo-description {
-    font-size: clamp(calc(14px * var(--ws)), calc(2 * var(--lw, 1vw) * var(--ws)), calc(22px * var(--ws))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .meteo-ville {
-    font-size: clamp(calc(12px * var(--ws)), calc(1.6 * var(--lw, 1vw) * var(--ws)), calc(16px * var(--ws))) !important;
-}
-.dashboard-widget[class*="widget-scale-"] .meteo-details {
-    font-size: clamp(calc(11px * var(--ws)), calc(1.5 * var(--lw, 1vw) * var(--ws)), calc(15px * var(--ws))) !important;
-}
+/* --- Horloge et météo : l'échelle est portée par la charte (refonte.css) et
+   bornée par la taille de la carte (cqw/cqh). Aucune règle !important ici :
+   elle écrasait les tailles de la refonte et faisait déborder le texte. --- */
+.dashboard-widget[class*="widget-scale-"] .horloge-heure { font-size: min(calc(72px * var(--ws, 1)), 24cqw, 50cqh); }
+.dashboard-widget[class*="widget-scale-"] .horloge-date { font-size: calc(14px * var(--ws, 1)); }
+.dashboard-widget[class*="widget-scale-"] .horloge-info { font-size: calc(12px * var(--ws, 1)); }
+.dashboard-widget[class*="widget-scale-"] .meteo-icon { font-size: min(calc(32px * var(--ws, 1)), 12cqw, 22cqh); }
+.dashboard-widget[class*="widget-scale-"] .meteo-temp { font-size: min(calc(64px * var(--ws, 1)), 22cqw, 46cqh); }
+.dashboard-widget[class*="widget-scale-"] .meteo-description { font-size: calc(16px * var(--ws, 1)); }
+.dashboard-widget[class*="widget-scale-"] .meteo-details { font-size: calc(12px * var(--ws, 1)); }
 
 /* ========== ANIMATIONS MÉTÉO ========== */
 .widget-meteo.meteo-sunny {

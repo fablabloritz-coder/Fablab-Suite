@@ -228,5 +228,70 @@ class RefonteContrastesTest(unittest.TestCase):
                                     f'{nom} sombre sur tuile sombre')
 
 
+class RefonteRegressionsTest(unittest.TestCase):
+    """Garde-fous des régressions visuelles de la 3.49.0.
+
+    Anciens réglages (accent de catégorie, échelle), collision de classes avec
+    la coquille des pages, grand panneau mural Pundus et lignes de grille trop
+    basses ne doivent plus casser la charte.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = REFONTE.read_text(encoding='utf-8')
+        cls.dashboard_css = (APP / 'static' / 'css' / 'dashboard.css').read_text(encoding='utf-8')
+        cls.style_css = (APP / 'static' / 'css' / 'style.css').read_text(encoding='utf-8')
+        cls.dashboard_js = DASHBOARD_JS.read_text(encoding='utf-8')
+        cls.template = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
+
+    def test_ancien_accent_de_categorie_ignore(self):
+        bloc = self.dashboard_js.split('function resoudreFondWidget', 1)[1].split('\n}', 1)[0]
+        self.assertIn('cfg.fond', bloc)
+        self.assertNotIn('cfg.accent', bloc)
+        self.assertNotIn('FONDS_AUTO', self.dashboard_js)
+        self.assertIn("'neutre'", bloc)
+
+    def test_lignes_de_grille_gardent_une_hauteur_minimale(self):
+        self.assertIn('minmax(110px, ${Number(track).toFixed(4)}fr)', self.dashboard_js)
+        self.assertGreaterEqual(self.dashboard_js.count('${rowTracksGrille}'), 2)
+
+    def test_pied_de_page_ne_collisionne_plus_avec_le_pied_des_cartes(self):
+        # style.css est chargée avant refonte.css : son ancien `.fb-pied`
+        # (44 px de haut) écrasait le pied des widgets Horloge et Météo.
+        self.assertNotRegex(self.style_css, r'(?m)^\.fb-pied\s*\{')
+        self.assertIn('.fb-page .fb-pied {', self.style_css)
+        pied = self.css.split('body.dashboard-tv .fb-pied {', 1)[1].split('}', 1)[0]
+        self.assertIn('min-height: 0;', pied)
+
+    def test_entete_titre_et_carte_neutres_contre_les_anciens_styles(self):
+        titre = self.css.split('body.dashboard-tv .fb-titre {', 1)[1].split('}', 1)[0]
+        self.assertIn('padding: 0;', titre)
+        self.assertIn('border: 0;', titre)
+        carte = self.css.split('body.dashboard-tv .dashboard-widget {', 1)[1].split('}', 1)[0]
+        self.assertIn('border: 0;', carte)
+        self.assertIn('border-radius: 0;', carte)
+        self.assertIn('body.dashboard-tv .fb-badge:empty { display: none; }', self.css)
+
+    def test_pastilles_lisibles_sur_un_fond_accent(self):
+        bloc = self.css.split('body.dashboard-tv .dashboard-widget[data-fond]:not([data-fond="neutre"]):not([data-fond="auto"]) > .widget {', 1)[1].split('}', 1)[0]
+        for jeton in ('--fb-jaune', '--fb-bleu', '--fb-vert', '--fb-rouge'):
+            self.assertRegex(bloc, jeton + r':\s*color-mix\(')
+        self.assertIn('--fs-w-danger-strong: #1f1e19;', bloc)
+
+    def test_grand_panneau_missions_suit_la_charte(self):
+        self.assertIn('class="fb-entete missions-widget-entete"', self.template)
+        for ancien in ('missions-murale', 'missions-deux-panneaux', 'pundus-missions', 'sectionMurale'):
+            self.assertNotIn(ancien, self.template)
+        # Anciennes animations Météo désactivées par la charte.
+        self.assertIn('animation: none !important;', self.css)
+
+    def test_anciennes_regles_echelle_sans_important(self):
+        for ligne in self.dashboard_css.splitlines():
+            if 'horloge-heure' in ligne or 'meteo-temp' in ligne:
+                self.assertNotIn('!important', ligne)
+        # Le sélecteur attendu par le test d'échelle reste présent.
+        self.assertIn('.dashboard-widget[class*="widget-scale-"] .horloge-heure', self.dashboard_css)
+
+
 if __name__ == '__main__':
     unittest.main()
