@@ -48,6 +48,108 @@ VERSION_FICHIER = {
 }
 PORTS = dict(modes.PORTS_PAR_APP)
 TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
+ETAT_BASCULE_NOM = "bascule-etat.json"
+VERROU_BASCULE_NOM = "bascule.lock"
+
+
+def _racine_etat_bascule(config):
+    """Dossier de travail de la bascule : etat, verrou et sauvegardes."""
+    return str(
+        config.get("racine_etat") or config.get("scripts_dir") or "."
+    ).strip() or "."
+
+
+def _etat_bascule_chemin(config):
+    return os.path.join(_racine_etat_bascule(config), ETAT_BASCULE_NOM)
+
+
+def _ecrire_etat_bascule(chemin, etat):
+    """Ecrit l'etat de facon atomique (fichier 0600, remplacement complet)."""
+    dossier = os.path.dirname(chemin) or "."
+    os.makedirs(dossier, exist_ok=True)
+    temporaire = chemin + ".tmp"
+    with open(temporaire, "w", encoding="utf-8") as handle:
+        json.dump(etat, handle, ensure_ascii=False, sort_keys=True)
+        handle.flush()
+        try:
+            os.fsync(handle.fileno())
+        except OSError:
+            pass
+    try:
+        os.chmod(temporaire, 0o600)
+    except OSError:
+        pass
+    os.replace(temporaire, chemin)
+
+
+def _lire_etat_bascule(chemin):
+    try:
+        with open(chemin, encoding="utf-8") as handle:
+            etat = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return etat if isinstance(etat, dict) else None
+
+
+def _supprimer_etat_bascule(chemin):
+    for chemin_a_retirer in (chemin, chemin + ".tmp"):
+        try:
+            os.remove(chemin_a_retirer)
+        except OSError:
+            pass
+
+
+def _prendre_verrou_bascule(racine):
+    """Verrou exclusif non bloquant, libere automatiquement a la fin du processus."""
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover - serveur Ubuntu uniquement
+        return None, False
+    try:
+        os.makedirs(racine, exist_ok=True)
+        handle = open(os.path.join(racine, VERROU_BASCULE_NOM), "a+")
+    except OSError:
+        return None, False
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None, True
+    try:
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"{os.getpid()}\n")
+        handle.flush()
+    except OSError:
+        pass
+    return handle, False
+
+
+def _relacher_verrou_bascule(handle):
+    if handle is None:
+        return
+    try:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except (ImportError, OSError):
+        pass
+    try:
+        handle.close()
+    except OSError:
+        pass
+
+
+def _resultat_verrou_occupe():
+    return {
+        "ok": False,
+        "etape": "verrou",
+        "message": (
+            "Une bascule est déjà en cours sur le serveur. "
+            "Attends sa fin avant de relancer : rien n'a été modifié."
+        ),
+        "journal": [],
+    }
 
 
 def parse_env(texte):
@@ -776,6 +878,19 @@ def _copier_base_sqlite(source, cible):
                 pass
 
 
+def marquer(chemin):
+    """Marque une sauvegarde cible comme complete (restauration sure)."""
+    dossier = os.path.dirname(chemin)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as handle:
+        handle.write("ok\n")
+    try:
+        os.chmod(chemin, 0o600)
+    except OSError:
+        pass
+
+
 def _copier_element(source, cible):
     nom = os.path.basename(source)
     if nom.endswith(("-wal", "-shm")):
@@ -915,6 +1030,19 @@ def copier_sqlite(source, cible):
             os.remove(compagnon)
 
 
+def marquer(chemin):
+    dossier = os.path.dirname(chemin)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as handle:
+        handle.write("ok\n")
+    try:
+        os.chmod(chemin, 0o600)
+    except OSError:
+        pass
+    chown_vers(chemin)
+
+
 def copier_donnees(source, cible):
     os.makedirs(cible, exist_ok=True)
     for nom in sorted(os.listdir(source)):
@@ -940,6 +1068,8 @@ for action in actions:
         copier_donnees(action["src"], action["dst"])
     elif operation == "copier_lecture":
         copier_fichier_lecture(action["src"], action["dst"])
+    elif operation == "marquer":
+        marquer(action["path"])
     elif operation == "supprimer":
         supprimer(action["path"])
     else:
@@ -981,10 +1111,15 @@ def _executeur_docker(config, app=None):
         env["DOCKER_HOST"] = hote
 
     def executer(plan):
+        nom_conteneur = (
+            f"fabsuite-bascule-copie-{os.getpid()}-{int(time.time() * 1000)}"
+        )
         commande = [
             "docker",
             "run",
             "--rm",
+            "--name",
+            nom_conteneur,
             "-i",
             "--network",
             "none",
@@ -1011,6 +1146,9 @@ def _executeur_docker(config, app=None):
                 env=env,
             )
         except (OSError, subprocess.SubprocessError) as exc:
+            # Le client Docker peut etre tue sans que le conteneur s'arrete :
+            # on supprime le conteneur nomme avant de rendre la main.
+            _supprimer_conteneur_docker(nom_conteneur, hote)
             raise RuntimeError(f"copie par conteneur impossible ({exc})") from None
         if processus.returncode != 0:
             detail = (processus.stderr or processus.stdout or "").strip()
@@ -1025,6 +1163,24 @@ def _executeur_docker(config, app=None):
             )
 
     return executer
+
+
+def _supprimer_conteneur_docker(nom, hote):
+    """Supprime un conteneur de copie nomme, sans jamais lever."""
+    if not nom:
+        return
+    env = os.environ.copy()
+    if hote:
+        env["DOCKER_HOST"] = hote
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", nom],
+            capture_output=True,
+            timeout=30,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _executeur_copie(config):
@@ -1083,6 +1239,9 @@ def _plan_copie(config, rollback_dir):
                     "dst": f"/bascule/rb/{cle}",
                 }
             )
+            actions.append(
+                {"op": "marquer", "path": f"/bascule/rb/{cle}.ok"}
+            )
         else:
             absents.append(cle)
         actions.append(
@@ -1130,6 +1289,7 @@ def copier_donnees(config, rollback_dir):
             ancien = os.path.join(rollback_dir, cle)
             os.makedirs(os.path.dirname(ancien), exist_ok=True)
             _copier_arbre_hote(dst, ancien)
+            marquer(os.path.join(rollback_dir, cle + ".ok"))
         else:
             os.makedirs(rollback_dir, exist_ok=True)
             open(os.path.join(rollback_dir, cle + ".absent"), "w").close()
@@ -1148,8 +1308,11 @@ def _plan_restauration(config, rollback_dir):
     for cle, _app, _defaut, _base in DONNEES:
         dst = cible[cle]
         absent = os.path.isfile(os.path.join(rollback_dir, cle + ".absent"))
+        sauvegarde_complete = os.path.isfile(
+            os.path.join(rollback_dir, cle + ".ok")
+        )
         ancien = os.path.join(rollback_dir, cle)
-        if not absent and not os.path.isdir(ancien):
+        if not absent and not sauvegarde_complete:
             continue
         parent = os.path.dirname(dst.rstrip("/")) or "/"
         os.makedirs(parent, exist_ok=True)
@@ -1191,6 +1354,8 @@ def restaurer_cible(config, rollback_dir):
         if os.path.isfile(os.path.join(rollback_dir, cle + ".absent")):
             if os.path.isdir(dst):
                 shutil.rmtree(dst)
+            continue
+        if not os.path.isfile(os.path.join(rollback_dir, cle + ".ok")):
             continue
         if not os.path.isdir(ancien):
             continue
@@ -1335,7 +1500,63 @@ def _commande_backup(source, scripts_dir, source_script_beta=False):
 
 
 def basculer(config, runner=None, verifieur=None):
-    """Exécute la bascule complète. Retourne un dict JSON-able."""
+    """Bascule protegee par un verrou et un etat reparable au relancement."""
+    config = dict(config)
+    racine = _racine_etat_bascule(config)
+    verrou, occupe = _prendre_verrou_bascule(racine)
+    if occupe:
+        return _resultat_verrou_occupe()
+    if verrou is None:
+        return {
+            "ok": False,
+            "etape": "verrou",
+            "message": "Verrou de bascule indisponible : rien n'a été modifié.",
+            "journal": [],
+        }
+    try:
+        chemin_etat = _etat_bascule_chemin(config)
+        if os.path.isfile(chemin_etat):
+            # Etat residuel (CLI ou relance) : annuler proprement la bascule
+            # interrompue avant d'en demarrer une nouvelle.
+            _relacher_verrou_bascule(verrou)
+            verrou = None
+            reparation = reparer(config, runner=runner)
+            if not reparation.get("ok"):
+                return reparation
+            if (
+                reparation.get("repaired")
+                and reparation.get("canal") == config.get("cible")
+            ):
+                # La bascule precedente etait deja terminee : ne pas ecraser
+                # la cible avec une nouvelle copie de la source.
+                return reparation
+            verrou, occupe = _prendre_verrou_bascule(racine)
+            if occupe:
+                return _resultat_verrou_occupe()
+            if verrou is None:
+                return {
+                    "ok": False,
+                    "etape": "verrou",
+                    "message": "Verrou de bascule indisponible : rien n'a été modifié.",
+                    "journal": [],
+                }
+        resultat = _executer_bascule(config, runner=runner, verifieur=verifieur)
+    except BaseException:
+        # Interruption brutale : l'etat reste sur le disque pour `reparer`.
+        raise
+    else:
+        # Un preflight refuse ne doit pas effacer l'etat d'une bascule
+        # precedente restee a moitie faite : il sera repare au relancement.
+        if resultat.get("etape") != "preflight":
+            _supprimer_etat_bascule(_etat_bascule_chemin(config))
+        return resultat
+    finally:
+        if verrou is not None:
+            _relacher_verrou_bascule(verrou)
+
+
+def _executer_bascule(config, runner=None, verifieur=None):
+    """Execute la bascule complete. Retourne un dict JSON-able."""
     runner = runner or _runner_par_defaut
     config = dict(config)
     config.setdefault("_executeurs_lecture", {})
@@ -1355,7 +1576,13 @@ def basculer(config, runner=None, verifieur=None):
 
     def log(texte):
         journal.append(texte)
+        print(f"[bascule] {texte}", flush=True)
 
+    print(
+        "[bascule] progression: 24|preflight|Contrôles avant bascule en cours…",
+        flush=True,
+    )
+    log("Contrôles avant bascule en cours…")
     etat_pre = preflight(config)
     if not etat_pre["ok"]:
         return {
@@ -1366,6 +1593,42 @@ def basculer(config, runner=None, verifieur=None):
             "journal": journal,
         }
 
+    etat_bascule = {
+        "version": 1,
+        "source": source,
+        "cible": cible,
+        "dossier_source": config["dossier_source"],
+        "dossier_cible": config["dossier_cible"],
+        "env_source_path": config.get("env_source_path", ""),
+        "env_cible_path": config.get("env_cible_path", ""),
+        "scripts_dir": scripts_dir,
+        "marqueur": config.get("marqueur", ""),
+        "fiche": config.get("fiche", ""),
+        "racine_etat": _racine_etat_bascule(config),
+        "rollback_dir": rollback_dir,
+        "etape": "preflight",
+        "pid": os.getpid(),
+        "debut": datetime.now().isoformat(timespec="seconds"),
+        "maj": datetime.now().isoformat(timespec="seconds"),
+    }
+    chemin_etat = _etat_bascule_chemin(config)
+
+    def marquer(etape, pourcentage=None, texte=""):
+        etat_bascule["etape"] = etape
+        etat_bascule["maj"] = datetime.now().isoformat(timespec="seconds")
+        try:
+            _ecrire_etat_bascule(chemin_etat, etat_bascule)
+        except OSError:
+            pass
+        if pourcentage is not None:
+            print(
+                f"[bascule] progression: {pourcentage}|{etape}|{texte}",
+                flush=True,
+            )
+            if texte:
+                log(texte)
+
+    marquer("preflight", 26, "Contrôles avant bascule terminés.")
     def arreter(nom, beta_cote):
         if beta_cote:
             cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_BETA), "stop"]
@@ -1387,6 +1650,7 @@ def basculer(config, runner=None, verifieur=None):
     # rien n'a été modifié.
     etat_conteneurs = config.get("etat_conteneurs") or conteneurs_en_marche
     auto_demarrees = []
+    marquer("sauvegarde", 32, "Sauvegarde automatique des deux versions…")
     for nom, beta_cote in ((source, source_beta), (cible, cible_beta)):
         try:
             deja_en_marche = etat_conteneurs(config, nom)
@@ -1425,6 +1689,7 @@ def basculer(config, runner=None, verifieur=None):
                 "journal": journal,
             }
 
+    marquer("arret", 45, "Sauvegardes terminées. Arrêt de la version de départ…")
     # 2. Arrêt de la source.
     code, sortie = arreter(source, source_beta)
     log(f"arret {source}: code {code}")
@@ -1462,6 +1727,7 @@ def basculer(config, runner=None, verifieur=None):
         except Exception as exc:  # pragma: no cover - filet
             log(f"retour source impossible: {exc}")
 
+    marquer("preparation_copie", 50, "Version de départ arrêtée. Préparation de la copie…")
     # 3. Compteurs de la source avant copie.
     donnees_source = dossiers_donnees(config["dossier_source"], config["env_source"])
     compteurs_avant = {}
@@ -1489,10 +1755,12 @@ def basculer(config, runner=None, verifieur=None):
             "journal": journal,
         }
 
+    marquer("copie", 55, "Copie des données et sauvegarde de la cible…")
     try:
         copier_donnees(config, rollback_dir)
         log("copie des donnees terminee")
     except Exception as exc:
+        _nettoyer_conteneurs_bascule(config)
         restaurer_cible(config, rollback_dir)
         relancer_source()
         return {
@@ -1513,6 +1781,7 @@ def basculer(config, runner=None, verifieur=None):
     except Exception as exc:
         log(f"urls FabHome non ajustees: {exc}")
 
+    marquer("demarrage", 70, "Données copiées. Démarrage de la version cible…")
     # 4. Démarrage de la cible.
     code, sortie = demarrer(cible, cible_beta)
     log(f"demarrage {cible}: code {code}")
@@ -1532,6 +1801,7 @@ def basculer(config, runner=None, verifieur=None):
             "journal": journal,
         }
 
+    marquer("verification", 80, "Version cible démarrée. Vérification des applications et des données…")
     # 5. Vérifications après démarrage. Les applications attendues d'abord :
     # leurs migrations doivent avoir fini avant de lire les schémas.
     verifieur = config.get("verifieur") or verifier_apps
@@ -1625,6 +1895,7 @@ def basculer(config, runner=None, verifieur=None):
             log(f"rollback: arret {cible}")
         except Exception as exc:
             log(f"rollback: arret cible impossible {exc}")
+        _nettoyer_conteneurs_bascule(config)
         restaurer_cible(config, rollback_dir)
         relancer_source()
         raison = erreurs[0]
@@ -1641,6 +1912,7 @@ def basculer(config, runner=None, verifieur=None):
             "journal": journal,
         }
 
+    marquer("finalisation", 95, "Vérifications réussies. Enregistrement de la version active…")
     marqueur = config.get("marqueur")
     if marqueur:
         try:
@@ -1700,6 +1972,185 @@ def basculer(config, runner=None, verifieur=None):
 NOM_CHANNEL = {"stable": "la stable", "beta": "la bêta"}
 
 
+def _commande_service(scripts_dir, action, beta_cote):
+    if beta_cote:
+        script = os.path.join(scripts_dir, modes.SCRIPT_BETA)
+    else:
+        script = os.path.join(scripts_dir, modes.SCRIPT_HELPER)
+    return ["bash", script, action]
+
+
+def _nettoyer_conteneurs_bascule(config):
+    """Retire un eventuel conteneur de copie reste apres une interruption."""
+    hote = _hote_docker(config)
+    sortie = _executer_docker(
+        ["ps", "-aq", "--filter", "name=fabsuite-bascule-copie-"],
+        hote,
+        timeout=10,
+    )
+    if not sortie:
+        return
+    for identifiant in sortie.split():
+        if identifiant:
+            _executer_docker(["rm", "-f", identifiant], hote, timeout=60)
+
+
+def _canal_actif_marqueur(etat):
+    marqueur = str(etat.get("marqueur") or "").strip()
+    if marqueur:
+        try:
+            with open(marqueur, encoding="utf-8", errors="replace") as handle:
+                canal = handle.read().strip().lower()
+            if canal in ("stable", "beta"):
+                return canal
+        except OSError:
+            pass
+    fiche = str(etat.get("fiche") or "").strip()
+    if fiche:
+        try:
+            with open(fiche, encoding="utf-8", errors="replace") as handle:
+                canal = str(json.load(handle).get("channel") or "").strip().lower()
+            if canal in ("stable", "beta"):
+                return canal
+        except (OSError, ValueError, AttributeError):
+            pass
+    return ""
+
+
+def reparer(config, runner=None):
+    """Annule proprement une bascule interrompue et relance la source.
+
+    Sans etat de bascule, ne fait rien. Si le marqueur indique deja la cible,
+    la bascule etait terminee : seul l'etat residuel est efface. Sinon, la
+    cible est arretee, ses donnees sont restaurees depuis les sauvegardes
+    completes, puis la source est relancee.
+    """
+    runner = runner or _runner_par_defaut
+    config = dict(config)
+    racine = _racine_etat_bascule(config)
+    verrou, occupe = _prendre_verrou_bascule(racine)
+    if occupe:
+        return _resultat_verrou_occupe()
+    if verrou is None:
+        return {
+            "ok": False,
+            "etape": "verrou",
+            "message": "Verrou de bascule indisponible : rien n'a été modifié.",
+            "journal": [],
+        }
+    chemin_etat = _etat_bascule_chemin(config)
+    try:
+        etat = _lire_etat_bascule(chemin_etat)
+        if not etat:
+            return {
+                "ok": True,
+                "etape": "rien_a_reparer",
+                "repaired": False,
+                "message": "Aucune bascule interrompue à réparer.",
+            }
+        source = str(etat.get("source") or "")
+        cible = str(etat.get("cible") or "")
+        if source not in ("stable", "beta") or cible not in ("stable", "beta"):
+            return {
+                "ok": False,
+                "etape": "reparer",
+                "message": "État de bascule illisible : réparation impossible.",
+                "journal": [],
+            }
+        actif = _canal_actif_marqueur(etat)
+        if actif == cible:
+            _supprimer_etat_bascule(chemin_etat)
+            return {
+                "ok": True,
+                "etape": "reparer",
+                "repaired": True,
+                "canal": cible,
+                "message": "La bascule était déjà terminée : l'état résiduel a été nettoyé.",
+                "journal": [],
+            }
+
+        def lire_env(chemin):
+            try:
+                with open(chemin, encoding="utf-8", errors="replace") as handle:
+                    return parse_env(handle.read())
+            except OSError:
+                return {}
+
+        config_reparation = {
+            "source": source,
+            "cible": cible,
+            "dossier_source": etat.get("dossier_source", ""),
+            "dossier_cible": etat.get("dossier_cible", ""),
+            "env_source": lire_env(str(etat.get("env_source_path") or "")),
+            "env_cible": lire_env(str(etat.get("env_cible_path") or "")),
+            "scripts_dir": etat.get("scripts_dir") or config.get("scripts_dir", ""),
+            "marqueur": etat.get("marqueur", ""),
+            "fiche": etat.get("fiche", ""),
+            "racine_etat": racine,
+            "rollback_dir": etat.get("rollback_dir", ""),
+        }
+        journal = []
+
+        def log(texte):
+            journal.append(texte)
+            print(f"[bascule] {texte}", flush=True)
+
+        log(f"Bascule interrompue détectée (étape {etat.get('etape', 'inconnue')}) : retour à {NOM_CHANNEL[source]}.")
+        scripts_dir = str(config_reparation["scripts_dir"] or "")
+        rollback_dir = str(config_reparation["rollback_dir"] or "")
+        try:
+            code, sortie = runner(
+                _commande_service(scripts_dir, "stop", cible == "beta")
+            )
+            log(f"reparation: arret {cible}: code {code}")
+            if code != 0:
+                raise RuntimeError(
+                    (sortie or "").strip().splitlines()[-1][:300]
+                    if (sortie or "").strip()
+                    else f"arrêt de {NOM_CHANNEL[cible]} impossible (code {code})"
+                )
+            _nettoyer_conteneurs_bascule(config_reparation)
+            if rollback_dir:
+                restaurer_cible(config_reparation, rollback_dir)
+                log("reparation: donnees de la cible restaurees")
+            code, sortie = runner(
+                _commande_service(scripts_dir, "start", source == "beta")
+            )
+            log(f"reparation: demarrage {source}: code {code}")
+            if code != 0:
+                raise RuntimeError(
+                    (sortie or "").strip().splitlines()[-1][:300]
+                    if (sortie or "").strip()
+                    else f"démarrage de {NOM_CHANNEL[source]} impossible (code {code})"
+                )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "etape": "reparer",
+                "message": (
+                    "La bascule interrompue n'a pas pu être annulée. "
+                    "L'état est conservé pour réessayer ; vérifie le journal."
+                ),
+                "detail": str(exc)[:300],
+                "journal": journal,
+            }
+        _supprimer_etat_bascule(chemin_etat)
+        return {
+            "ok": True,
+            "etape": "reparer",
+            "repaired": True,
+            "canal": source,
+            "message": (
+                f"Une bascule interrompue a été annulée : {NOM_CHANNEL[cible]} "
+                f"a été arrêtée et ses données d'avant restaurées, puis "
+                f"{NOM_CHANNEL[source]} a été relancée."
+            ),
+            "journal": journal,
+        }
+    finally:
+        _relacher_verrou_bascule(verrou)
+
+
 def _sortie(resultat):
     print("[bascule] JSON: " + json.dumps(resultat, ensure_ascii=False))
     return 0 if resultat.get("ok") else 1
@@ -1707,19 +2158,36 @@ def _sortie(resultat):
 
 def main(argv=None):
     parseur = argparse.ArgumentParser(description="Bascule stable <-> bêta FabLab Suite")
-    parseur.add_argument("action", choices=["preflight", "basculer"])
-    parseur.add_argument("--source", required=True, choices=["stable", "beta"])
-    parseur.add_argument("--cible", required=True, choices=["stable", "beta"])
-    parseur.add_argument("--dossier-source", required=True)
-    parseur.add_argument("--dossier-cible", required=True)
-    parseur.add_argument("--env-source", required=True)
-    parseur.add_argument("--env-cible", required=True)
-    parseur.add_argument("--scripts-dir", required=True)
+    parseur.add_argument("action", choices=["preflight", "basculer", "reparer"])
+    parseur.add_argument("--source", choices=["stable", "beta"], default="")
+    parseur.add_argument("--cible", choices=["stable", "beta"], default="")
+    parseur.add_argument("--dossier-source", default="")
+    parseur.add_argument("--dossier-cible", default="")
+    parseur.add_argument("--env-source", default="")
+    parseur.add_argument("--env-cible", default="")
+    parseur.add_argument("--scripts-dir", default="")
     parseur.add_argument("--marqueur", default="")
     parseur.add_argument("--fiche", default="")
     parseur.add_argument("--racine-etat", default="")
     parseur.add_argument("--sans-http", action="store_true")
     args = parseur.parse_args(argv)
+
+    if args.action in ("preflight", "basculer"):
+        manquants = [
+            option
+            for option, valeur in (
+                ("--source", args.source),
+                ("--cible", args.cible),
+                ("--dossier-source", args.dossier_source),
+                ("--dossier-cible", args.dossier_cible),
+                ("--env-source", args.env_source),
+                ("--env-cible", args.env_cible),
+                ("--scripts-dir", args.scripts_dir),
+            )
+            if not valeur
+        ]
+        if manquants:
+            parseur.error("arguments requis : " + ", ".join(manquants))
 
     def lire(chemin):
         try:
@@ -1742,6 +2210,8 @@ def main(argv=None):
         "fiche": args.fiche,
         "racine_etat": args.racine_etat,
     }
+    if args.action == "reparer":
+        return _sortie(reparer(config))
     if args.action == "preflight":
         etat = preflight(config)
         etat["message"] = " ".join(etat.get("errors") or [])[:400]

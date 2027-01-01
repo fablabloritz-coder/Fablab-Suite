@@ -3036,6 +3036,23 @@ class ExecRemoteCaptureTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sortie, "[backup] destination: /srv\nstatut: ok\n")
         self.assertIn("bash -lc", canal.commande)
+        self.assertIn("timeout --signal=TERM", canal.commande)
+        self.assertTrue(canal.ferme)
+
+    def test_capture_garde_le_delai_court_sans_marge_cachee(self):
+        canal = self._brancher(_FauxCanalExecution([], 0))
+
+        self.backend._exec_remote_capture("echo ok", timeout_sec=10)
+
+        self.assertIn("10s bash -lc", canal.commande)
+
+    def test_capture_code_timeout_distant_leve_un_delai_clair(self):
+        canal = self._brancher(_FauxCanalExecution([], 124))
+
+        with self.assertRaises(fabsuite_ssh_gui.DelaiDepasse) as contexte:
+            self.backend._exec_remote_capture("backup", timeout_sec=5)
+
+        self.assertIn("timeout", str(contexte.exception))
         self.assertTrue(canal.ferme)
 
     def test_capture_timeout_leve_et_ferme_le_canal(self):
