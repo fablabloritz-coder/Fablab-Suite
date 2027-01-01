@@ -3793,6 +3793,9 @@ function renderSimpleSetup() {
   } else {
     libelle = "Tout est à jour";
   }
+  if (plan && plan.ok && plan.bascule_incomplete) {
+    texteHint = "Une bascule a été interrompue. Clique sur « Changer de version » pour la réparer.";
+  }
   if (bouton) {
     bouton.textContent = libelle;
     bouton.disabled = !actif || simpleRunning;

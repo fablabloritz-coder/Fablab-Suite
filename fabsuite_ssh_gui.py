@@ -920,6 +920,11 @@ BETA_SCRIPT_NAME = modes.SCRIPT_BETA
 BETA_PREPARE_TIMEOUT = 900
 BETA_INSTALL_TIMEOUT = 1800
 BETA_STOP_TIMEOUT = 300
+# La bascule enchaîne sauvegardes, arrêts, copie, démarrage et vérifications :
+# chaque étape interne a son propre timeout, le délai global les couvre.
+BASCULE_TIMEOUT = 3600
+BASCULE_REPARATION_TIMEOUT = 600
+BASCULE_ETAT_NOM = "bascule-etat.json"
 
 
 def _entier_ou_zero(valeur):
@@ -1349,6 +1354,17 @@ class ConnexionSSHPerdue(RuntimeError):
         self.detail = str(detail)
         super().__init__(
             message or f"connexion SSH perdue pendant la commande ({self.detail})"
+        )
+
+
+class DelaiDepasse(RuntimeError):
+    """Commande distante arretee apres le delai maximal."""
+
+    def __init__(self, secondes):
+        self.secondes = secondes
+        super().__init__(
+            f"timeout: le serveur n'a pas terminé la commande en "
+            f"{secondes} s ; elle a été arrêtée."
         )
 
 def message_helper_ancien(capacite):
@@ -3086,9 +3102,18 @@ class FabSuiteBackend:
             remote_dir = f"{self.remote_home}/{remote_dir[2:]}"
         return remote_dir
 
+    @staticmethod
+    def _commande_avec_delai(command, delai):
+        """Encadre une commande distante par `timeout` (Tue le processus)."""
+        secondes = max(1, int(delai))
+        return (
+            f"timeout --signal=TERM --kill-after=5 {secondes}s "
+            f"bash -lc {shlex.quote(command)}"
+        )
+
     def _exec_remote_simple(self, command):
         self._require_connection()
-        wrapped = f"bash -lc {shlex.quote(command)}"
+        wrapped = self._commande_avec_delai(command, 30)
         # `_require_connection` a deja valide le transport ; ce controle couvre
         # une coupure entre les deux appels.
         transport = self.client.get_transport()
@@ -3117,6 +3142,8 @@ class FabSuiteBackend:
             raise self._connexion_perdue(exc) from exc
         finally:
             channel.close()
+        if code == 124:
+            raise DelaiDepasse(30)
         if code != 0:
             raise RuntimeError(err.strip() or out.strip() or f"command failed with code {code}")
         return out
@@ -3193,7 +3220,13 @@ class FabSuiteBackend:
         contenir ce secret (mot de passe temporaire).
         """
         self._require_connection()
-        wrapped = f"bash -lc {shlex.quote(command)}"
+        # Marge de 5 s seulement pour les longs delais : un appel de 10 ou
+        # 15 s garde exactement le delai demande par l'appelant.
+        if timeout_sec >= 60:
+            delai_distant = max(1, int(timeout_sec) - 5)
+        else:
+            delai_distant = max(1, int(timeout_sec))
+        wrapped = self._commande_avec_delai(command, delai_distant)
         # `_require_connection` a deja valide le transport ; ce controle couvre
         # une coupure entre les deux appels, avant qu'un canal existe.
         transport = self.client.get_transport()
@@ -3241,6 +3274,7 @@ class FabSuiteBackend:
                             morceaux.append(chunk)
                             if log_output:
                                 self._log(chunk.rstrip())
+                                self._maj_progression_bascule(chunk)
                             had_data = True
 
                     if channel.recv_stderr_ready():
@@ -3249,6 +3283,7 @@ class FabSuiteBackend:
                             morceaux.append(chunk)
                             if log_output:
                                 self._log(chunk.rstrip())
+                                self._maj_progression_bascule(chunk)
                             had_data = True
                 # `socket.timeout` herite d'OSError : doit rester avant.
                 except (socket.timeout, TimeoutError):
@@ -3263,9 +3298,7 @@ class FabSuiteBackend:
                     break
 
                 if (time.time() - start) > timeout_sec:
-                    raise RuntimeError(
-                        f"Remote command timeout ({timeout_sec}s). Possible prompt waiting (sudo/password) or command stuck."
-                    )
+                    raise DelaiDepasse(timeout_sec)
 
                 if not had_data:
                     time.sleep(0.1)
@@ -3281,6 +3314,8 @@ class FabSuiteBackend:
         # commandes journalisees laissent une trace.
         if log_output:
             self._log(f"Exit code: {code}")
+        if code == 124:
+            raise DelaiDepasse(timeout_sec)
         self._verifier_refus_sudo(command, code, sortie)
         return code, sortie
 
@@ -3700,9 +3735,17 @@ class FabSuiteBackend:
         Un transport tombe fait lever `OSError`/`EOFError`/`SSHException` a
         l'ouverture : on les convertit comme le reste des appels SSH, sinon le
         worker affiche « upload impossible » au lieu de « Connexion perdue ».
+        Un delai borne aussi les lectures et ecritures SFTP bloquees.
         """
         try:
-            return self.client.open_sftp()
+            sftp = self.client.open_sftp()
+            try:
+                canal = sftp.get_channel()
+                if canal is not None:
+                    canal.settimeout(60)
+            except Exception:
+                pass
+            return sftp
         except _erreurs_transport() as exc:
             raise self._connexion_perdue(exc) from exc
 
@@ -5321,6 +5364,24 @@ exit 0
         except Exception:
             pass
 
+    def _maj_progression_bascule(self, sortie):
+        """Met la barre du mode simple a jour depuis les lignes de la bascule."""
+        for ligne in (sortie or "").splitlines():
+            texte = ligne.strip()
+            if not texte.startswith("[bascule] progression:"):
+                continue
+            charge = texte[len("[bascule] progression:") :].strip()
+            morceaux = charge.split("|", 2)
+            if len(morceaux) < 2:
+                continue
+            try:
+                pourcentage = int(morceaux[0])
+            except ValueError:
+                continue
+            etape = morceaux[1].strip() or "bascule"
+            libelle = morceaux[2].strip() if len(morceaux) > 2 else etape
+            self._simple_progress(pourcentage, libelle, etape)
+
     @staticmethod
     def _simple_done(ok, titre, message, action="", compte=None):
         """Resultat final, en une phrase et une action. Jamais un code brut.
@@ -5346,6 +5407,19 @@ exit 0
     def _simple_failure(exc):
         """Traduit un echec en une phrase simple et l'action a faire."""
         texte = str(exc or "").lower()
+        if isinstance(exc, DelaiDepasse) or "timeout" in texte or "délai dépassé" in texte:
+            return (
+                "Le serveur n'a pas terminé dans le délai prévu. La commande a été arrêtée.",
+                "Relance l'action : le lanceur vérifie et répare la bascule interrompue "
+                "avant de recommencer. Si le message revient, ouvre le journal et vérifie "
+                "que le serveur n'est pas surchargé.",
+            )
+        if "bascule" in texte and ("déjà en cours" in texte or "deja en cours" in texte):
+            return (
+                "Une bascule est déjà en cours sur le serveur.",
+                "Attends qu'elle se termine, puis relance « Changer de version ». "
+                "Rien n'a été modifié par cette tentative.",
+            )
         if OPERATION_LOCK_BUSY_MARKER.lower() in texte:
             return (
                 "Une autre installation ou mise à jour est déjà en cours sur ce serveur.",
@@ -6398,6 +6472,7 @@ exit 0
             "beta_running": beta_tourne,
             "state_mismatch": state_mismatch,
             "state_mismatch_message": state_mismatch_message,
+            "bascule_incomplete": bool(etat.get("bascule_incomplete")),
             "update_available": bool(
                 installe
                 and remote_commit
@@ -7331,10 +7406,114 @@ exit 0
             self._simple_done(False, "L'action n'a pas abouti", message, action)
             raise
 
+    def _upload_bascule_modules(self, remote_dir):
+        """Envoie les trois modules necessaires a la bascule."""
+        for local_name, label in (
+            (modes.SCRIPT_BASCULE, "Module de bascule"),
+            (modes.SCRIPT_MODES, "Module des modes"),
+            (modes.SCRIPT_FICHE, "Fiche d'état"),
+        ):
+            local_module = self._resolve_local_installer_file(local_name)
+            if not local_module.exists():
+                raise RuntimeError(
+                    f"{local_name} est absent de l'installation locale."
+                )
+            self._upload_module(
+                local_name,
+                f"{remote_dir}/{local_name}",
+                label,
+            )
+
+    @staticmethod
+    def _resultat_bascule(sortie, code=0):
+        """Lit la ligne JSON finale de la bascule, ou rend un echec lisible."""
+        resultat = {}
+        for ligne in (sortie or "").splitlines():
+            if ligne.strip().startswith("[bascule] JSON: "):
+                try:
+                    resultat = json.loads(
+                        ligne.strip()[len("[bascule] JSON: ") :]
+                    )
+                except ValueError:
+                    resultat = {}
+        if not resultat:
+            resultat = {
+                "ok": False,
+                "message": (
+                    "La bascule n'a pas rendu de résultat lisible. "
+                    "Vérifie le journal avant de continuer."
+                ),
+                "detail": "\n".join((sortie or "").splitlines()[-4:]),
+            }
+        if code != 0 and resultat.get("ok"):
+            resultat["ok"] = False
+        return resultat
+
     def _simple_switch_worker(self, cible):
         """Exécute la bascule sur le serveur via `fabsuite_bascule.py`."""
         try:
             self._require_connection()
+            home = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+            racine_etat = f"{home}/.fabsuite-bascule"
+            marqueur = f"{home}/{modes.FICHIER_MARQUEUR_CANAL}"
+            fiche = f"{home}/{modes.FICHIER_FICHE_INSTALLATION}"
+            code_etat, _ = self._exec_remote_capture(
+                f"test -f {shlex.quote(racine_etat + '/' + BASCULE_ETAT_NOM)}",
+                timeout_sec=15,
+                log_output=False,
+            )
+            modules_prets = False
+            remote_dir = ""
+            if code_etat == 0:
+                self._log(
+                    "Une bascule interrompue a été trouvée : réparation "
+                    "avant de continuer..."
+                )
+                self._simple_progress(
+                    20,
+                    "On répare la bascule interrompue avant de continuer…",
+                    "reparation",
+                )
+                self._beta_remote_script()
+                remote_dir = self._ensure_remote_helper_ready()
+                self._upload_bascule_modules(remote_dir)
+                modules_prets = True
+                commande_reparer = (
+                    f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
+                    f"python3 {shlex.quote(remote_dir + '/' + modes.SCRIPT_BASCULE)} reparer "
+                    f"--racine-etat {shlex.quote(racine_etat)} "
+                    f"--scripts-dir {shlex.quote(remote_dir)} "
+                    f"--marqueur {shlex.quote(marqueur)} "
+                    f"--fiche {shlex.quote(fiche)}"
+                )
+                sudo_pass, sudo_source = self._mot_de_passe_sudo()
+                if sudo_pass:
+                    commande_reparer = (
+                        f"SUDO_PASSWORD={shlex.quote(sudo_pass)} "
+                        + ("FABSUITE_SUDO_SOURCE=compte " if sudo_source == "compte" else "")
+                        + commande_reparer
+                    )
+                commande_reparer = self._docker_distant(commande_reparer)
+                code_rep, sortie_rep = self._exec_remote_capture(
+                    commande_reparer,
+                    timeout_sec=BASCULE_REPARATION_TIMEOUT,
+                    log_output=True,
+                )
+                resultat_rep = self._resultat_bascule(sortie_rep, code_rep)
+                if not resultat_rep.get("ok"):
+                    raise RuntimeError(
+                        str(
+                            resultat_rep.get("message")
+                            or "La réparation de la bascule interrompue a échoué."
+                        )
+                    )
+                self._log(
+                    str(
+                        resultat_rep.get("message")
+                        or "Bascule interrompue réparée."
+                    )
+                )
+
             etat = self.beta_status()
             if etat.get("error"):
                 raise RuntimeError(etat["error"])
@@ -7354,37 +7533,14 @@ exit 0
             dossier_beta = str(etat.get("beta_dir") or "").strip()
             if not dossier_stable or not dossier_beta:
                 raise RuntimeError("Les dossiers stable et bêta n'ont pas pu être lus.")
-            self._beta_remote_script()
-            remote_dir = self._ensure_remote_helper_ready()
-            local_bascule = self._resolve_local_installer_file(
-                modes.SCRIPT_BASCULE
-            )
-            if not local_bascule.exists():
-                raise RuntimeError(
-                    f"{modes.SCRIPT_BASCULE} est absent de l'installation locale."
-                )
-            for local_name, label in (
-                (modes.SCRIPT_BASCULE, "Module de bascule"),
-                (modes.SCRIPT_MODES, "Module des modes"),
-                (modes.SCRIPT_FICHE, "Fiche d'état"),
-            ):
-                local_module = self._resolve_local_installer_file(local_name)
-                if not local_module.exists():
-                    raise RuntimeError(
-                        f"{local_name} est absent de l'installation locale."
-                    )
-                self._upload_module(
-                    local_name,
-                    f"{remote_dir}/{local_name}",
-                    label,
-                )
+            if not modules_prets:
+                self._beta_remote_script()
+                remote_dir = self._ensure_remote_helper_ready()
+                self._upload_bascule_modules(remote_dir)
             env_stable = self._simple_env_path("stable", etat)
             env_beta = self._simple_env_path("beta", etat)
             dossiers = {"stable": dossier_stable, "beta": dossier_beta}
             envs = {"stable": env_stable, "beta": env_beta}
-            home = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
-            marqueur = f"{home}/fabsuite-active-channel"
-            racine_etat = f"{home}/.fabsuite-bascule"
             commande = (
                 f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
                 f"python3 {shlex.quote(remote_dir + '/' + modes.SCRIPT_BASCULE)} basculer "
@@ -7395,7 +7551,7 @@ exit 0
                 f"--env-cible {shlex.quote(envs[cible])} "
                 f"--scripts-dir {shlex.quote(remote_dir)} "
                 f"--marqueur {shlex.quote(marqueur)} "
-                f"--fiche {shlex.quote(home + '/' + modes.FICHIER_FICHE_INSTALLATION)} "
+                f"--fiche {shlex.quote(fiche)} "
                 f"--racine-etat {shlex.quote(racine_etat)}"
             )
             sudo_pass, sudo_source = self._mot_de_passe_sudo()
@@ -7415,28 +7571,9 @@ exit 0
                 "bascule",
             )
             code, sortie = self._exec_remote_capture(
-                commande, timeout_sec=1800, log_output=True
+                commande, timeout_sec=BASCULE_TIMEOUT, log_output=True
             )
-            resultat = {}
-            for ligne in (sortie or "").splitlines():
-                if ligne.strip().startswith("[bascule] JSON: "):
-                    try:
-                        resultat = json.loads(
-                            ligne.strip()[len("[bascule] JSON: ") :]
-                        )
-                    except ValueError:
-                        resultat = {}
-            if not resultat:
-                resultat = {
-                    "ok": False,
-                    "message": (
-                        "La bascule n'a pas rendu de résultat lisible. "
-                        "Vérifie le journal avant de continuer."
-                    ),
-                    "detail": "\n".join((sortie or "").splitlines()[-4:]),
-                }
-            if code != 0 and resultat.get("ok"):
-                resultat["ok"] = False
+            resultat = self._resultat_bascule(sortie, code)
             if resultat.get("ok"):
                 resume = str(resultat.get("message") or "La bascule est terminée.")
                 try:
@@ -7471,6 +7608,7 @@ exit 0
                 )
         except Exception as exc:
             message, action = self._simple_failure(exc)
+            self._simple_progress(100, "La bascule n'a pas abouti.", "fin")
             self._simple_done(False, "La bascule n'a pas abouti", message, action)
             raise
 
@@ -7793,6 +7931,8 @@ exit 0
             'actif="$fiche_canal"; '
             'else actif=""; fi; '
             'printf "active_channel=%s\\n" "$actif"; '
+            'printf "bascule_incomplete=%s\\n" '
+            '"$([ -f "$HOME/.fabsuite-bascule/bascule-etat.json" ] && echo 1 || echo 0)"; '
             'true'
         )
         try:
@@ -7854,6 +7994,7 @@ exit 0
             ),
             "beta_containers": _entier_ou_zero(valeurs.get("beta_containers")),
             "active_channel": valeurs.get("active_channel", "").strip().lower(),
+            "bascule_incomplete": valeurs.get("bascule_incomplete") == "1",
             "docker_ok": valeurs.get("docker_ok", "1") == "1",
             "error": "",
         }
