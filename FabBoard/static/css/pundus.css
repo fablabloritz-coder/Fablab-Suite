@@ -103,7 +103,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     height: var(--fb-w-header-h) !important;
     min-height: var(--fb-w-header-h) !important;
     margin: 0 0 var(--fb-w-header-mb) !important;
-    padding: calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 4) calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 2.5) !important;
+    padding: calc(var(--fb-space-1) * 1.5) var(--fb-ribbon-pad-right) calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 2.5) !important;
     box-sizing: border-box;
     background: var(--fb-skin-ribbon-bg) !important;
     color: var(--fb-skin-ribbon-ink) !important;
@@ -121,8 +121,8 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     position: absolute;
     top: calc(-1 * var(--fb-skin-border-w-inner));
     right: calc(-1 * var(--fb-skin-border-w-inner));
-    width: var(--fb-space-5);
-    height: var(--fb-space-5);
+    width: var(--fb-ribbon-notch-size);
+    height: var(--fb-ribbon-notch-size);
     background: var(--fb-p-card);
     border-left: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border);
     border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border);
@@ -638,21 +638,21 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table td:has(> .missions-vide) {
     display: none !important;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table {
     display: block;
     border-collapse: separate;
     border-spacing: 0;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table thead {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table thead {
     display: none !important;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table tbody {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table tbody {
     display: flex;
     flex-direction: column;
     gap: var(--fb-space-2);
     width: 100%;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table tr.js-mission-ligne {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table tr.js-mission-ligne {
     display: grid !important;
     grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas: "titre titre titre" "cat etat retard";
@@ -670,22 +670,25 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     box-shadow: var(--fb-w-row-shadow);
     min-width: 0;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit):where(:not(.missions-avec-detail)) .missions-table tr.js-mission-ligne {
+    padding: calc(var(--fb-w-row-pad) * 0.75) var(--fb-w-row-pad) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td {
     display: block !important;
     padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
     min-width: 0;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(1),
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5) {
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(1),
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(5) {
     display: none !important;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(2) { grid-area: titre; }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(3) { grid-area: cat; display: block !important; }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(4) { grid-area: etat; }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(6) { grid-area: retard; justify-self: end; text-align: right; }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:has(> .missions-vide) { display: none !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(2) { grid-area: titre; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(3) { grid-area: cat; display: block !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(4) { grid-area: etat; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:nth-child(6) { grid-area: retard; justify-self: end; text-align: right; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table td:has(> .missions-vide) { display: none !important; }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .desc {
     font-family: var(--fb-skin-font-body) !important;
     font-size: var(--fb-w-meta-size) !important;
@@ -981,6 +984,45 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
     box-shadow: var(--fb-w-shadow), inset 0 0 0 var(--fb-skin-border-w-inner) var(--fb-skin-ribbon-bg) !important;
 }
 
+/* Carte large trop basse pour huit missions en lignes normales (1366×768,
+   1920×900, etc.) : deux lignes compactes par mission (titre entier puis
+   pastilles), section chaude vide et grand chiffre masqués, pour que les huit
+   missions tiennent sans ligne coupée ni défilement. À 1920×1080 (carte
+   1054 px) la densité normale reste utilisée. */
+@container fb-carte (max-height: 1040px) {
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-section--chaudes:has(.missions-chaud-vide) {
+        display: none !important;
+    }
+    /* Le grand chiffre décoratif laisse la place aux huit missions complètes. */
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .hero {
+        display: none !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table tbody {
+        gap: calc(var(--fb-space-1) * 0.75);
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table tr.js-mission-ligne {
+        grid-template-columns: auto auto minmax(0, 1fr);
+        grid-template-areas: "titre titre titre" "cat etat retard";
+        gap: var(--fb-space-0) var(--fb-space-2);
+        padding: var(--fb-space-1) var(--fb-w-row-pad) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table .titre {
+        font-size: var(--fb-size-5) !important;
+        line-height: var(--fb-line-tight);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table .fs-pill {
+        height: var(--fb-size-6) !important;
+        padding: 0 var(--fb-space-1) !important;
+        font-size: var(--fb-size-2) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions:not(.missions-etroit) .missions-table .desc {
+        display: none !important;
+    }
+}
+
 /* ========== DÉGRADATION PROPRE : ÉTROIT ET BAS ========== */
 @container fb-carte (max-width: 420px) {
     body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-widget-theme-"] {
@@ -990,7 +1032,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
     body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
         height: auto !important;
         min-height: var(--fb-size-9) !important;
-        padding: calc(var(--fb-space-1) * 1.25) calc(var(--fb-space-1) * 2) !important;
+        padding: calc(var(--fb-space-1) * 1.25) var(--fb-ribbon-pad-right) calc(var(--fb-space-1) * 1.25) calc(var(--fb-space-1) * 2) !important;
         gap: calc(var(--fb-space-1) * 1.25) !important;
     }
     body.dashboard-tv[data-fb-skin="pundus"] .fb-titre,
@@ -1022,7 +1064,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
         height: auto !important;
         min-height: var(--fb-size-9) !important;
         margin-bottom: var(--fb-space-1) !important;
-        padding: calc(var(--fb-space-1) * 1) calc(var(--fb-space-1) * 2) !important;
+        padding: var(--fb-space-1) var(--fb-ribbon-pad-right) var(--fb-space-1) calc(var(--fb-space-1) * 2) !important;
     }
     body.dashboard-tv[data-fb-skin="pundus"] .fb-picto {
         flex-basis: var(--fb-size-7) !important;

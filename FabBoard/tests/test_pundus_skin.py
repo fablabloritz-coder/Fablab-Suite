@@ -1,4 +1,4 @@
-"""Contrats du skin Pundus FabBoard 3.51.1.
+"""Contrats du skin Pundus FabBoard 3.51.2.
 
 Variables à trois niveaux (thème global, skin, widget), thèmes clair et sombre
 sur les mêmes jetons, tailles tuile/large/plein/murale, accents de catégorie,
@@ -105,6 +105,7 @@ class PundusTokensTest(unittest.TestCase):
             '--fb-font-hand', '--fb-skin-font-hand',
             '--fb-c-outline', '--fb-c-outline-d',
             '--fb-z-mascot', '--fb-w-row-title-size',
+            '--fb-ribbon-notch-size', '--fb-ribbon-pad-right',
         )
         for jeton in attendus:
             self.assertIn(jeton, self.vars, jeton)
@@ -141,6 +142,18 @@ class PundusTokensTest(unittest.TestCase):
                     encre_p, attenue_p = encre, attenue
                 for texte, nom in ((encre_p, 'encre'), (attenue_p, 'atténué')):
                     self.assertGreaterEqual(contraste(texte, panneau), 4.5, f'{cat} {mode} {nom}/panneau')
+        # Textes secondaires vraiment lisibles de loin : un cran plus contrastés
+        # qu'avant (5,14 mini en clair, 5,16 sur fond sombre, 9,17 sur panneau sombre).
+        for cat in CATEGORIES:
+            self.assertGreaterEqual(
+                contraste(self.vars[f'--fb-cat-{cat}-muted'], self.vars[f'--fb-cat-{cat}-bg']),
+                5.0, f'{cat} clair atténué/fond renforcé')
+            self.assertGreaterEqual(
+                contraste(self.vars[f'--fb-cat-{cat}-muted-d'], self.vars[f'--fb-cat-{cat}-bg-d']),
+                5.0, f'{cat} sombre atténué/fond renforcé')
+            self.assertGreaterEqual(
+                contraste(self.vars[f'--fb-cat-{cat}-inner-muted-d'], self.vars[f'--fb-cat-{cat}-inner-d']),
+                8.5, f'{cat} sombre atténué/panneau renforcé')
         ruban = self.vars['--fb-c-ribbon']
         encre_ruban = self.vars['--fb-c-ribbon-ink']
         self.assertGreaterEqual(contraste(encre_ruban, ruban), 4.5)
@@ -302,6 +315,78 @@ class PundusTokensTest(unittest.TestCase):
         self.assertIn('align-self: flex-start;', self.pundus)
         self.assertIn('header.missions-widget-entete::after', self.pundus)
         self.assertIn('box-shadow: var(--fb-shadow-ribbon) !important;', self.pundus)
+
+
+    def test_ruban_ne_chevauche_jamais_son_texte(self):
+        # Géométrie : le losange écorné (carré tourné à 45°) dépasse du bord
+        # droit du ruban ; la réserve droite doit couvrir toute sa portée
+        # horizontale plus une marge, sinon il mange la fin du titre.
+        notch = float(re.match(r'([0-9.]+)px', self.vars['--fb-ribbon-notch-size']).group(1))
+        pad = float(re.match(r'([0-9.]+)px', self.vars['--fb-ribbon-pad-right']).group(1))
+        portee_losange = notch * (2 ** 0.5) / 2
+        marge_bordure_max = 4.0
+        self.assertGreaterEqual(
+            pad, portee_losange + marge_bordure_max + 6,
+            'la réserve droite du ruban doit dépasser la portée du losange')
+        # Tous les blocs d'en-tête (base et requêtes conteneur) utilisent le jeton.
+        blocs = re.findall(r'([^{}]*\.fb-entete[^{}]*)\{([^{}]*)\}', self.pundus)
+        self.assertGreaterEqual(len(blocs), 3)
+        vus = 0
+        for selecteur, corps in blocs:
+            for padding in re.findall(r'padding\s*:\s*([^;]+);', corps):
+                vus += 1
+                self.assertIn('var(--fb-ribbon-pad-right)', padding, selecteur.strip())
+        self.assertEqual(vus, 3, 'base + requêtes 420px et 220px doivent passer par le jeton')
+        # L'écornure elle-même est dimensionnée par jeton, jamais en dur ;
+        # c'est bien un carré posé au coin droit et tourné à 45°.
+        after = self.pundus.split('header.missions-widget-entete::after', 1)[1].split('}', 1)[0]
+        self.assertIn('width: var(--fb-ribbon-notch-size);', after)
+        self.assertIn('height: var(--fb-ribbon-notch-size);', after)
+        self.assertIn('right: calc(-1 * var(--fb-skin-border-w-inner));', after)
+        self.assertIn('top: calc(-1 * var(--fb-skin-border-w-inner));', after)
+        self.assertIn('transform: rotate(45deg);', after)
+        # Le titre peut se réduire (ellipse) dans la largeur restante : même à
+        # 130 px de carte, le losange reste dans la réserve droite.
+        entete = self.pundus.split('header.missions-widget-entete {', 1)[1].split('}', 1)[0]
+        self.assertIn('width: fit-content;', entete)
+        self.assertIn('max-width: 100%;', entete)
+        self.assertIn('min-width: 0;', entete)
+        self.assertIn('overflow: hidden;', self.pundus.split('.fb-titre,', 1)[1].split('}', 1)[0])
+
+    def test_missions_densite_adaptative_sans_ligne_coupee(self):
+        # Toutes les cartes larges (avec ou sans volet détail) partagent la liste
+        # dense en cartes ; seule la description reste masquée en mode détail.
+        self.assertGreaterEqual(
+            self.pundus.count('.widget-fabtrack-missions:not(.missions-etroit) .missions-table'), 10)
+        self.assertEqual(
+            self.pundus.count('.missions-avec-detail .missions-table'), 1,
+            'seule la règle desc du mode détail garde .missions-avec-detail')
+        self.assertIn('.missions-avec-detail .missions-table .desc', self.pundus)
+        # En dessous de la hauteur où la liste dense tient juste (carte
+        # 1920×1080 = 1054 px), hero et section chaude vide s'effacent, chaque
+        # mission tient sur deux lignes compactes (titre entier puis pastilles)
+        # et les huit tiennent sans défilement.
+        bloc = self.pundus.split('@container fb-carte (max-height: 1040px)', 1)[1].split('\n}\n', 1)[0]
+        for attendu in (
+            '.missions-section--chaudes:has(.missions-chaud-vide)',
+            '.hero {',
+            'grid-template-areas: "titre titre titre" "cat etat retard";',
+            'padding: var(--fb-space-1) var(--fb-w-row-pad) !important;',
+            'white-space: nowrap;',
+            'text-overflow: ellipsis;',
+            '.missions-table .desc {',
+        ):
+            self.assertIn(attendu, bloc, attendu)
+        # Aucune valeur en dur : la densité reste pilotée par les jetons.
+        self.assertIn('gap: calc(var(--fb-space-1) * 0.75);', bloc)
+        self.assertIn('font-size: var(--fb-size-5) !important;', bloc)
+        # Carte large sans volet détail : rembourrage vertical réduit pour que
+        # service + titre + description + pastilles tiennent en huit lignes.
+        self.assertIn(
+            'padding: calc(var(--fb-w-row-pad) * 0.75) var(--fb-w-row-pad) !important;', self.pundus)
+        self.assertIn(
+            '.widget-fabtrack-missions:not(.missions-etroit):where(:not(.missions-avec-detail)) .missions-table tr.js-mission-ligne',
+            self.pundus)
 
 
 class PundusReglagesTest(unittest.TestCase):
