@@ -1201,36 +1201,46 @@ copier_donnees() {
 }
 
 # La base FabHome copiee garde les URLs des applications du stable. Sans ce
-# reglage, une tuile de la beta ouvrirait le stable.
+# reglage, une tuile de la beta ouvrirait le stable. La base appartient au
+# compte de l'application dans le conteneur : l'operateur de l'hote ne peut
+# pas l'ouvrir. Le SQL tourne donc dans le conteneur beta avec le compte app
+# (jamais en root, jamais de chmod sur les donnees hote).
 corriger_urls_fabhome() {
-  local db="$BETA_DIR/FabHome/data/fabhome.db"
-  local app beta_p paires=""
-  [[ -f "$db" ]] || return 0
-  if ! command -v python3 >/dev/null 2>&1; then
-    log "urls: python3 absent, tuiles FabHome de la beta non ajustees"
-    return 0
-  fi
+  local conteneur app beta_p paires="" cibles="" sortie
+  conteneur="$(container_beta FabHome)" || return 2
   for app in "${APPS[@]}"; do
-    beta_p="$(port_beta "$app")"
+    beta_p="$(port_beta "$app")" || return 2
     paires="$paires $((beta_p - 100)):$beta_p"
+    [[ "$app" == "FabHome" ]] || cibles="$cibles ${app}:${beta_p}"
   done
   # shellcheck disable=SC2086
-  python3 - "$db" $paires <<'PY' || log "urls: ajustement FabHome incomplet"
-import sqlite3, sys
-base = sqlite3.connect(sys.argv[1])
+  if ! sortie="$(docker exec -i --user app "$conteneur" python - "/app/data/fabhome.db" $paires 2>&1 <<'PY'
+import os, sqlite3, sys
+base_path = sys.argv[1]
+if not os.path.exists(base_path):
+    print("base FabHome absente, aucune URL a ajuster")
+    raise SystemExit(0)
 paires = [tuple(int(v) for v in arg.split(":", 1)) for arg in sys.argv[2:]]
-modifies = 0
-for identifiant, url in base.execute("SELECT id, url FROM suite_apps").fetchall():
-    neuf = url or ""
-    for stable, beta in paires:
-        neuf = neuf.replace(":" + str(stable), ":" + str(beta))
-    if neuf != (url or ""):
-        base.execute("UPDATE suite_apps SET url=? WHERE id=?", (neuf, identifiant))
-        modifies += 1
-base.commit()
-base.close()
-print("[beta] urls: %d application(s) FabHome pointent vers la beta" % modifies)
+base = sqlite3.connect(base_path)
+try:
+    modifies = 0
+    for identifiant, url in base.execute("SELECT id, url FROM suite_apps").fetchall():
+        neuf = url or ""
+        for stable, beta in paires:
+            neuf = neuf.replace(":" + str(stable), ":" + str(beta))
+        if neuf != (url or ""):
+            base.execute("UPDATE suite_apps SET url=? WHERE id=?", (neuf, identifiant))
+            modifies += 1
+    base.commit()
+finally:
+    base.close()
+print("%d application(s) FabHome pointent vers la beta" % modifies)
 PY
+  )"; then
+    echec "urls: ajustement FabHome impossible dans $conteneur : $(printf '%s' "$sortie" | tail -n 1). Les URL de FabHome beta n'ont pas ete ajustees ; elles doivent pointer vers ${cibles# }."
+    return 1
+  fi
+  log "urls: $sortie"
 }
 
 # ─── agent des mots de passe ──────────────────────────────────────────────
@@ -1769,6 +1779,7 @@ cmd_install() {
   fi
 
   attendre_ports || return 4
+  corriger_urls_fabhome || return 5
   demarrer_agent_beta
   ecrire_fiche_beta
   log "etat: actif"
