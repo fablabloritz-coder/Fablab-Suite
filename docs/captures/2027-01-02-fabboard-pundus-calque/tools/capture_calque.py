@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from jinja2 import Environment, FileSystemLoader
 
 BASE = 'https://fabboard.mawheart.fr/'
 ROOT = Path(__file__).resolve().parents[4]
@@ -106,8 +107,9 @@ MESURES_JS = """() => {
           : null,
         lignes: lignes.length, hauteurLigne: lignes.length ? lignes[0].h : 0,
         premiere: lignes[0] || null,
-        derniereCoupee: (() => { if (!lr || !rows.length) return null;
-          return Math.max(0, Math.round(rows[rows.length - 1].getBoundingClientRect().bottom - lr.getBoundingClientRect().bottom)); })(),
+        derniereCoupee: (() => { if (!rows.length) return null;
+          const zone = (lr && lr.getBoundingClientRect().height > 0) ? lr : (w.querySelector('.missions-corps') || w);
+          return Math.max(0, Math.round(rows[rows.length - 1].getBoundingClientRect().bottom - zone.getBoundingClientRect().bottom)); })(),
         volet: (() => { const d = w.querySelector('.missions-detail'); if (!d) return null;
           const dr = d.getBoundingClientRect(); const ds = getComputedStyle(d);
           return {present: ds.display !== 'none' && dr.width > 0, largeur: Math.round(dr.width),
@@ -166,10 +168,9 @@ def main():
     def texte_local(rel):
         return (ROOT / rel).read_text(encoding='utf-8')
 
-    nouveau_hero = None
+    env_local = None
     if args.assets == 'local':
-        tpl = texte_local('FabBoard/templates/widgets/fabtrack_missions.html')
-        nouveau_hero = extraire_fonction(tpl, 'heroHtml')
+        env_local = Environment(loader=FileSystemLoader(str(FAB / 'templates')), autoescape=True)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -185,24 +186,16 @@ def main():
                     if url.endswith('/api/display/slides'):
                         route.fulfill(status=200, content_type='application/json', body=json.dumps(payload))
                         return
-                    if args.assets == 'local' and url.endswith('/api/widgets/fabtrack_missions/render'):
-                        data = route.fetch().json()
-
-                        def patch(v):
-                            if isinstance(v, str) and 'function heroHtml' in v:
-                                try:
-                                    return v.replace(extraire_fonction(v, 'heroHtml'), nouveau_hero, 1)
-                                except ValueError:
-                                    return v
-                            if isinstance(v, dict):
-                                return {k: patch(x) for k, x in v.items()}
-                            if isinstance(v, list):
-                                return [patch(x) for x in v]
-                            return v
-
-                        data = patch(data)
+                    if args.assets == 'local' and '/api/widgets/' in url and url.endswith('/render'):
+                        code = url.split('/api/widgets/', 1)[1].rsplit('/render', 1)[0]
+                        post = request.post_data_json or {}
+                        config = post.get('config', {})
+                        widget_id = str(post.get('widget_id') or 'w-local')
+                        html = env_local.get_template(f'widgets/{code}.html').render(
+                            config=config, source_id=post.get('source_id'),
+                            widget_id=widget_id, widget={'code': code}, fb_skin='pundus')
                         route.fulfill(status=200, content_type='application/json; charset=utf-8',
-                                      body=json.dumps(data, ensure_ascii=False))
+                                      body=json.dumps({'success': True, 'html': html}, ensure_ascii=False))
                         return
                     if args.assets == 'local':
                         corresp = {

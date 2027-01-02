@@ -11,7 +11,7 @@
           "hauteur": 1054,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -21,14 +21,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 36,
             "titre": "Missions",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -45,8 +45,8 @@
             "hauteurLigne": 65,
             "premiere": {
               "h": 65,
-              "top": 201,
-              "bottom": 266,
+              "top": 209,
+              "bottom": 274,
               "fond": "rgb(251, 241, 216)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
@@ -56,11 +56,11 @@
             "derniereCoupee": 0,
             "volet": {
               "present": true,
-              "largeur": 462,
+              "largeur": 461,
               "fond": "rgb(251, 241, 216)",
               "titre": "Faire panneau GAZ pour Gymnase"
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         },
         {
@@ -70,7 +70,7 @@
           "hauteur": 143,
           "fond": "rgb(181, 158, 231)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -80,14 +80,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
-            "titre": "Horloge",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px",
+            "titreTaille": "12px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(181, 158, 231)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -97,12 +97,12 @@
             "dateTaille": "15px",
             "dateCouleur": "rgb(27, 23, 18)",
             "dateTransform": "none",
-            "heure": "17:18:16",
+            "heure": "17:56:37",
             "heureTaille": "49.8988px",
             "heureCouleur": "rgb(27, 23, 18)",
-            "titre": "Horloge",
+            "titre": "Heure actuelle",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px"
+            "titreTaille": "12px"
           }
         },
         {
@@ -112,7 +112,7 @@
           "hauteur": 149,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -122,14 +122,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 24,
             "titre": "Compte à rebours",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "15px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -153,7 +153,7 @@
                 "rayon": "14px"
               }
             ],
-            "termine": "none"
+            "termine": null
           }
         },
         {
@@ -163,7 +163,7 @@
           "hauteur": 737,
           "fond": "rgb(185, 122, 93)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -180,7 +180,7 @@
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(185, 122, 93)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -194,25 +194,25 @@
               "badgeVisible": true
             },
             "lignes": 2,
-            "hauteurLigne": 92,
+            "hauteurLigne": 96,
             "premiere": {
-              "h": 92,
-              "top": 661,
-              "bottom": 754,
+              "h": 96,
+              "top": 685,
+              "bottom": 781,
               "fond": "rgb(246, 231, 195)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
               "titrePolice": "Inter, sans-serif",
               "titreTaille": "9.6px"
             },
-            "derniereCoupee": 867,
+            "derniereCoupee": 0,
             "volet": {
               "present": false,
               "largeur": 0,
-              "fond": "rgb(246, 231, 195)",
+              "fond": "rgb(51, 48, 39)",
               "titre": ""
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         }
       ],
@@ -243,7 +243,7 @@
           "hauteur": 1054,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -253,14 +253,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 36,
             "titre": "Missions",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -277,8 +277,8 @@
             "hauteurLigne": 65,
             "premiere": {
               "h": 65,
-              "top": 201,
-              "bottom": 266,
+              "top": 209,
+              "bottom": 274,
               "fond": "rgb(251, 241, 216)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
@@ -288,11 +288,11 @@
             "derniereCoupee": 0,
             "volet": {
               "present": true,
-              "largeur": 462,
+              "largeur": 461,
               "fond": "rgb(251, 241, 216)",
               "titre": "Faire panneau GAZ pour Gymnase"
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         },
         {
@@ -302,7 +302,7 @@
           "hauteur": 143,
           "fond": "rgb(181, 158, 231)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -312,14 +312,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
-            "titre": "Horloge",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px",
+            "titreTaille": "12px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(181, 158, 231)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -329,12 +329,12 @@
             "dateTaille": "15px",
             "dateCouleur": "rgb(27, 23, 18)",
             "dateTransform": "none",
-            "heure": "17:18:22",
+            "heure": "17:56:41",
             "heureTaille": "49.8988px",
             "heureCouleur": "rgb(27, 23, 18)",
-            "titre": "Horloge",
+            "titre": "Heure actuelle",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px"
+            "titreTaille": "12px"
           }
         },
         {
@@ -344,7 +344,7 @@
           "hauteur": 149,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -354,14 +354,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 24,
             "titre": "Compte à rebours",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "15px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -385,7 +385,7 @@
                 "rayon": "14px"
               }
             ],
-            "termine": "none"
+            "termine": null
           }
         },
         {
@@ -395,7 +395,7 @@
           "hauteur": 737,
           "fond": "rgb(185, 122, 93)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -412,7 +412,7 @@
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(185, 122, 93)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -426,25 +426,25 @@
               "badgeVisible": true
             },
             "lignes": 2,
-            "hauteurLigne": 92,
+            "hauteurLigne": 96,
             "premiere": {
-              "h": 92,
-              "top": 661,
-              "bottom": 754,
+              "h": 96,
+              "top": 685,
+              "bottom": 781,
               "fond": "rgb(246, 231, 195)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
               "titrePolice": "Inter, sans-serif",
               "titreTaille": "9.6px"
             },
-            "derniereCoupee": 867,
+            "derniereCoupee": 0,
             "volet": {
               "present": false,
               "largeur": 0,
-              "fond": "rgb(246, 231, 195)",
+              "fond": "rgb(251, 246, 230)",
               "titre": ""
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         }
       ],
@@ -475,7 +475,7 @@
           "hauteur": 601,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -485,14 +485,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 36,
             "titre": "Missions",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -506,11 +506,11 @@
               "badgeVisible": true
             },
             "lignes": 8,
-            "hauteurLigne": 45,
+            "hauteurLigne": 53,
             "premiere": {
-              "h": 45,
-              "top": 156,
-              "bottom": 201,
+              "h": 53,
+              "top": 127,
+              "bottom": 180,
               "fond": "rgb(251, 241, 216)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
@@ -520,11 +520,11 @@
             "derniereCoupee": 0,
             "volet": {
               "present": true,
-              "largeur": 319,
+              "largeur": 318,
               "fond": "rgb(251, 241, 216)",
               "titre": "Faire panneau GAZ pour Gymnase"
             },
-            "compteursZone": "flex"
+            "compteursZone": null
           }
         },
         {
@@ -534,7 +534,7 @@
           "hauteur": 110,
           "fond": "rgb(181, 158, 231)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -544,14 +544,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
-            "titre": "Horloge",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px",
+            "titreTaille": "12px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(181, 158, 231)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -561,12 +561,12 @@
             "dateTaille": "15px",
             "dateCouleur": "rgb(27, 23, 18)",
             "dateTransform": "none",
-            "heure": "17:18:28",
+            "heure": "17:56:46",
             "heureTaille": "37.24px",
             "heureCouleur": "rgb(27, 23, 18)",
-            "titre": "Horloge",
+            "titre": "Heure actuelle",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px"
+            "titreTaille": "12px"
           }
         },
         {
@@ -576,7 +576,7 @@
           "hauteur": 110,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -586,14 +586,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 24,
             "titre": "Compte à rebours",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "15px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -617,7 +617,7 @@
                 "rayon": "14px"
               }
             ],
-            "termine": "none"
+            "termine": null
           }
         },
         {
@@ -627,7 +627,7 @@
           "hauteur": 356,
           "fond": "rgb(185, 122, 93)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
           "grainOpacite": "0.24",
           "grainMix": "multiply",
@@ -637,14 +637,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 36,
+            "hauteur": 30,
             "titre": "Missions (services)",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "15px",
+            "titreTaille": "18px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(185, 122, 93)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -652,31 +652,31 @@
             "hero": {
               "texte": "1mission à faire 2 en cours · 0 en retard",
               "fond": "rgb(246, 231, 195)",
-              "hauteur": 0,
+              "hauteur": 34,
               "check": true,
               "badge": true,
               "badgeVisible": true
             },
             "lignes": 2,
-            "hauteurLigne": 101,
+            "hauteurLigne": 44,
             "premiere": {
-              "h": 101,
-              "top": 452,
-              "bottom": 553,
+              "h": 44,
+              "top": 464,
+              "bottom": 508,
               "fond": "rgb(246, 231, 195)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
               "titrePolice": "Inter, sans-serif",
               "titreTaille": "9.6px"
             },
-            "derniereCoupee": 683,
+            "derniereCoupee": 0,
             "volet": {
               "present": false,
               "largeur": 0,
-              "fond": "rgb(246, 231, 195)",
+              "fond": "rgb(51, 48, 39)",
               "titre": ""
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         }
       ],
@@ -707,7 +707,7 @@
           "hauteur": 601,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -717,14 +717,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 36,
             "titre": "Missions",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "32px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -738,11 +738,11 @@
               "badgeVisible": true
             },
             "lignes": 8,
-            "hauteurLigne": 45,
+            "hauteurLigne": 53,
             "premiere": {
-              "h": 45,
-              "top": 156,
-              "bottom": 201,
+              "h": 53,
+              "top": 127,
+              "bottom": 180,
               "fond": "rgb(251, 241, 216)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
@@ -752,11 +752,11 @@
             "derniereCoupee": 0,
             "volet": {
               "present": true,
-              "largeur": 319,
+              "largeur": 318,
               "fond": "rgb(251, 241, 216)",
               "titre": "Faire panneau GAZ pour Gymnase"
             },
-            "compteursZone": "flex"
+            "compteursZone": null
           }
         },
         {
@@ -766,7 +766,7 @@
           "hauteur": 110,
           "fond": "rgb(181, 158, 231)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -776,14 +776,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
-            "titre": "Horloge",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px",
+            "titreTaille": "12px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(181, 158, 231)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -793,12 +793,12 @@
             "dateTaille": "15px",
             "dateCouleur": "rgb(27, 23, 18)",
             "dateTransform": "none",
-            "heure": "17:18:32",
+            "heure": "17:56:51",
             "heureTaille": "37.24px",
             "heureCouleur": "rgb(27, 23, 18)",
-            "titre": "Horloge",
+            "titre": "Heure actuelle",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "0px"
+            "titreTaille": "12px"
           }
         },
         {
@@ -808,7 +808,7 @@
           "hauteur": 110,
           "fond": "rgb(240, 181, 74)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -818,14 +818,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 32,
+            "hauteur": 24,
             "titre": "Compte à rebours",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
             "titreTaille": "15px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(240, 181, 74)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -849,7 +849,7 @@
                 "rayon": "14px"
               }
             ],
-            "termine": "none"
+            "termine": null
           }
         },
         {
@@ -859,7 +859,7 @@
           "hauteur": 356,
           "fond": "rgb(185, 122, 93)",
           "bordure": "2px rgb(27, 23, 18)",
-          "rayon": "20px",
+          "rayon": "18px",
           "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
           "grainOpacite": "0.22",
           "grainMix": "multiply",
@@ -869,14 +869,14 @@
           "mascotteFond": "106% 108%",
           "entete": {
             "fond": "rgba(0, 0, 0, 0)",
-            "hauteur": 36,
+            "hauteur": 30,
             "titre": "Missions (services)",
             "titreCouleur": "rgb(27, 23, 18)",
             "titrePolice": "\"Inter Tight\", Inter, sans-serif",
-            "titreTaille": "15px",
+            "titreTaille": "18px",
             "rubanAvant": "none",
             "rubanApres": "none",
-            "rubanFond": "rgb(185, 122, 93)",
+            "rubanFond": "rgba(0, 0, 0, 0)",
             "rubanTransform": "none",
             "notch": "20px"
           },
@@ -884,31 +884,31 @@
             "hero": {
               "texte": "1mission à faire 2 en cours · 0 en retard",
               "fond": "rgb(246, 231, 195)",
-              "hauteur": 0,
+              "hauteur": 34,
               "check": true,
               "badge": true,
               "badgeVisible": true
             },
             "lignes": 2,
-            "hauteurLigne": 101,
+            "hauteurLigne": 44,
             "premiere": {
-              "h": 101,
-              "top": 452,
-              "bottom": 553,
+              "h": 44,
+              "top": 464,
+              "bottom": 508,
               "fond": "rgb(246, 231, 195)",
               "bordGauche": "5px rgb(224, 102, 79)",
               "rayon": "14px",
               "titrePolice": "Inter, sans-serif",
               "titreTaille": "9.6px"
             },
-            "derniereCoupee": 683,
+            "derniereCoupee": 0,
             "volet": {
               "present": false,
               "largeur": 0,
-              "fond": "rgb(246, 231, 195)",
+              "fond": "rgb(251, 246, 230)",
               "titre": ""
             },
-            "compteursZone": "none"
+            "compteursZone": null
           }
         }
       ],

@@ -191,7 +191,8 @@ class PundusTokensTest(unittest.TestCase):
         # Les seuls px sont les seuils de requêtes de conteneur (non paramétrables).
         hors_requetes = '\n'.join(l for l in css.splitlines() if '@container' not in l)
         self.assertNotRegex(hors_requetes, r'\b\d+(?:\.\d+)?px\b')
-        self.assertIn('var(--fb-skin-ribbon-bg)', css)
+        self.assertIn('var(--fb-p-card)', css)
+        self.assertIn('var(--fb-w-gap)', css)
         self.assertIn('var(--fb-w-pad)', css)
         self.assertIn('var(--fb-w-shadow)', css)
         self.assertIn('var(--fb-p-grain-opacity)', css)
@@ -295,50 +296,73 @@ class PundusTokensTest(unittest.TestCase):
         # Titres manuscrits Kalam, casse naturelle pour les missions.
         self.assertIn('font-family: var(--fb-skin-font-hand) !important;', self.pundus)
         self.assertIn('.missions-detail-titre {', self.pundus)
-        self.assertIn('text-transform: uppercase !important;', self.pundus)
+        self.assertIn('text-transform: uppercase;', self.pundus)
         # Liste large dense : ni tirets vides, ni descriptions redondantes.
         self.assertIn('.missions-vide', self.pundus)
         self.assertIn('td:has(> .missions-vide)', self.pundus)
         self.assertIn('grid-template-areas: "titre titre titre" "cat etat retard";', self.pundus)
         self.assertIn('.missions-avec-detail .missions-table .desc', self.pundus)
-        # Panneaux intérieurs en sombre : dépendances, dépassements et
-        # tableaux à lignes alternées portent les encres du papier clair.
+        # Panneaux intérieurs : mêmes encres que le papier clair.
         dep = self.pundus.split('/* ========== DÉPENDANCES ========== */', 1)[1]
         dep = dep.split('/* ========== DÉPASSEMENTS', 1)[0]
         self.assertIn('color: var(--fb-p-inner-muted) !important;', dep)
-        self.assertIn('.dep-sous-titre {\n    color: var(--fb-p-muted) !important;', dep)
-        self.assertIn('background: var(--fb-p-outline) !important;\n    color: var(--fb-p-inner) !important;', dep)
         depass = self.pundus.split('/* ========== DÉPASSEMENTS', 1)[1]
         depass = depass.split('/* ========== TEXTES', 1)[0]
         self.assertIn('color: var(--fb-p-inner-muted) !important;', depass)
         self.assertNotIn('color: var(--fb-p-muted) !important;', depass)
         self.assertIn('color: var(--fb-p-inner-ink) !important;', self.pundus.split('.fb-table tbody tr:nth-child(even)', 1)[1].split('}', 1)[0])
-        # Ruban court, bord écorné et ombre.
-        self.assertIn('width: fit-content;', self.pundus)
-        self.assertIn('align-self: flex-start;', self.pundus)
-        self.assertIn('header.missions-widget-entete::after', self.pundus)
-        self.assertIn('box-shadow: var(--fb-shadow-ribbon) !important;', self.pundus)
 
 
-    def test_en_tetes_sans_ruban_ni_coin_ecorne(self):
-        # Calque de référence : les rubans crème à coin écorné sont neutralisés
-        # en Pundus (surcharges en fin de feuille) ; l'en-tête redevient un
-        # simple titre noir en gras avec une pastille d'icône sombre.
-        bloc = self.pundus.split('CALQUE DE RÉFÉRENCE', 1)[1]
-        after = bloc.split('header.missions-widget-entete::after {', 1)[1].split('}', 1)[0]
-        self.assertIn('content: none !important;', after)
-        self.assertIn('display: none !important;', after)
-        entete = bloc.split('body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,', 1)[1].split('}', 1)[0]
-        self.assertIn('padding: 0 !important;', entete)
-        self.assertIn('background: transparent !important;', entete)
-        self.assertIn('border: 0 !important;', entete)
-        # Plus de bandeau crème de compteurs sur grand écran ni de badge d'en-tête.
-        self.assertIn('.fb-badge {\n    display: none !important;', self.pundus)
-        self.assertIn('@container fb-carte (min-height: 1041px)', self.pundus)
-        self.assertIn('.missions-compteurs-zone {\n        display: none !important;', self.pundus)
+    def test_structure_pundus_sans_contournement_ni_ruban(self):
+        # Les contournements de l'ancien calque ont disparu : pas de contenu
+        # neutralisé, pas de [hidden] forcé en flex, pas de pseudo-élément
+        # détourné en libellé, pas de ruban ni de coin écorné en Pundus.
+        for interdit in ('CALQUE DE RÉFÉRENCE', 'content: none', '[hidden]',
+                         'content: "Heure actuelle"',
+                         'header.missions-widget-entete::after',
+                         'fb-ribbon-pad-right', 'fb-skin-ribbon-bg'):
+            self.assertNotIn(interdit, self.pundus, interdit)
+        entete = self.pundus.split('body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,', 1)[1].split('}', 1)[0]
+        self.assertIn('padding: var(--fb-head-pad) !important;', entete)
+        self.assertIn('background: transparent;', entete)
+        self.assertIn('border: 0;', entete)
+        # Gabarits conditionnels : le Pundus ne rend pas ce qu'il ne montre pas.
+        carte = (APP / 'templates' / 'widgets' / '_carte.html').read_text(encoding='utf-8')
+        self.assertIn("{% if badge and skin != 'pundus' %}", carte)
+        self.assertIn("{% if pied and skin != 'pundus' %}", carte)
+        horloge = (APP / 'templates' / 'widgets' / 'horloge.html').read_text(encoding='utf-8')
+        self.assertIn("fb_skin == 'pundus'", horloge)
+        self.assertIn("Heure actuelle", horloge)
+        self.assertIn("{% if fb_skin != 'pundus' %}<div class=\"horloge-info\">", horloge)
+        timer = (APP / 'templates' / 'widgets' / 'timer.html').read_text(encoding='utf-8')
+        self.assertIn("{% if fb_skin != 'pundus' %}<div class=\"timer-sep\">", timer)
+        self.assertIn("{% if afficher_secondes and fb_skin != 'pundus' %}", timer)
+        missions = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
+        self.assertIn('data-fb-skin="{{ fb_skin }}"', missions)
+        self.assertIn("{% if fb_skin != 'pundus' %}\n    <div class=\"missions-compteurs-zone\">", missions)
+        self.assertIn("Boolean(root.dataset && root.dataset.fbSkin === 'pundus')", missions)
+        self.assertNotIn('document.body.dataset.fbSkin', missions)
+        route = (APP / 'routes' / 'api_slides.py').read_text(encoding='utf-8')
+        self.assertIn("fb_skin = 'classique' if theme.get('style') == 'classique' else 'pundus'", route)
+        self.assertIn('fb_skin=fb_skin', route)
+        # Jetons de structure du skin : tout est piloté par variable.
+        for jeton in ('--fb-card-border-w', '--fb-card-filet-w', '--fb-card-radius',
+                      '--fb-head-gap', '--fb-head-pad', '--fb-head-title-size',
+                      '--fb-clock-picto', '--fb-clock-value-size',
+                      '--fb-hero-gap', '--fb-hero-value-size',
+                      '--fb-row-accent-w', '--fb-row-pad-y', '--fb-row-title-size',
+                      '--fb-detail-list-fr', '--fb-detail-side-fr',
+                      '--fb-timer-cell-flex', '--fb-timer-cell-pad-y',
+                      '--fb-timer-value-size'):
+            self.assertIn(jeton, self.vars, jeton)
+        for usage in ('var(--fb-card-radius)', 'var(--fb-head-pad)',
+                      'var(--fb-row-pad-y)', 'var(--fb-detail-list-fr)',
+                      'var(--fb-timer-cell-flex)'):
+            self.assertIn(usage, self.pundus, usage)
+
 
     def test_calque_de_reference_palette_et_structure(self):
-        # Teintes relevées sur la capture de référence, posées en jetons.
+        # Teintes de référence posées en jetons, un jeu par thème.
         attendus = {
             '--fb-ref-navy': '#0d1a2b', '--fb-ref-ochre': '#f0b54a',
             '--fb-ref-lavender': '#b59ee7', '--fb-ref-terracotta': '#b97a5d',
@@ -353,76 +377,76 @@ class PundusTokensTest(unittest.TestCase):
         self.assertIn('--fb-p-card: var(--fb-ref-lavender);', self.tokens)
         self.assertIn('--fb-p-card: var(--fb-ref-terracotta);', self.tokens)
         # Double filet sombre + filet intérieur clair, coins très arrondis, sans ombre dure.
-        bloc = self.pundus.split('CALQUE DE RÉFÉRENCE', 1)[1]
-        self.assertIn('box-shadow: inset 0 0 0 var(--fb-skin-filet-w) var(--fb-p-inner) !important;', bloc)
-        self.assertIn('border-radius: var(--fb-skin-radius-card) !important;', bloc)
-        self.assertIn('--fb-skin-filet-w:', self.tokens)
-        self.assertIn('--fb-skin-radius-card:', self.tokens)
+        self.assertIn('box-shadow: inset 0 0 0 var(--fb-card-filet-w) var(--fb-p-inner) !important;', self.pundus)
+        self.assertIn('border-radius: var(--fb-card-radius) !important;', self.pundus)
+        self.assertIn('--fb-card-filet-w:', self.tokens)
+        self.assertIn('--fb-card-radius:', self.tokens)
         # Volet « mission mise en avant » en fiche crème à droite.
-        self.assertIn('.missions-detail {', bloc)
-        self.assertIn('background: var(--fb-p-inner) !important;', bloc)
-        self.assertIn('grid-template-columns: minmax(0, 1.65fr) minmax(0, 0.95fr) !important;', bloc)
+        self.assertIn('.missions-detail {', self.pundus)
+        self.assertIn('background: var(--fb-p-inner) !important;', self.pundus)
+        self.assertIn('grid-template-columns: minmax(0, var(--fb-detail-list-fr)) minmax(0, var(--fb-detail-side-fr));', self.pundus)
         # Lignes compactes : barre d'accent à gauche et titre manuscrit.
-        self.assertIn('border-left:', bloc)
-        self.assertIn('font-family: var(--fb-skin-font-hand) !important;', bloc)
-        # Compte à rebours : trois cases crème, y compris quand le timer est expiré.
-        self.assertIn('.widget-timer .timer-display[hidden] {', bloc)
-        self.assertIn('display: flex !important;', bloc)
-        self.assertIn('background: var(--fb-p-inner) !important;', bloc)
-        self.assertIn('.widget-timer .timer-termine,', bloc)
-        # Horloge : « Heure actuelle » en petites capitales, date puis heure noire.
-        self.assertIn('content: "Heure actuelle";', bloc)
-        self.assertIn('.widget-horloge .horloge-date {', bloc)
-        self.assertIn('display: block !important;', bloc)
-        self.assertIn('.widget-horloge .horloge-heure {', bloc)
+        self.assertIn('border-left: var(--fb-row-accent-w) solid', self.pundus)
+        self.assertIn('font-family: var(--fb-skin-font-hand) !important;', self.pundus)
+        # Compte à rebours : trois cases crème, pilotées par les jetons de case.
+        self.assertIn('background: var(--fb-p-inner) !important;', self.pundus)
+        self.assertIn('flex: var(--fb-timer-cell-flex) !important;', self.pundus)
+        self.assertIn('border-radius: var(--fb-timer-cell-radius) !important;', self.pundus)
+        self.assertIn("{% if fb_skin != 'pundus' %}<div class=\"timer-sep\">", timer := (APP / 'templates' / 'widgets' / 'timer.html').read_text(encoding='utf-8'))
+        # Horloge : « Heure actuelle » dans le gabarit, date puis heure noire.
+        horloge = (APP / 'templates' / 'widgets' / 'horloge.html').read_text(encoding='utf-8')
+        self.assertIn("if fb_skin == 'pundus' and intitule|trim in ('', 'Horloge') %}{% set intitule = 'Heure actuelle' %}", horloge)
+        self.assertIn('display: block !important;', self.pundus)
+        self.assertIn('.widget-horloge .horloge-heure {', self.pundus)
         # Mascotte au trait visible et grain discret.
-        self.assertIn('opacity: var(--fb-p-mascot-opacity) !important;', bloc)
+        self.assertIn('opacity: var(--fb-p-mascot-opacity);', self.pundus)
         self.assertIn('opacity: var(--fb-p-grain-opacity) !important;', self.pundus)
         # Gabarit Missions : héros Pundus avec coche, libellé singulier et badge,
         # sans toucher au héros Classique.
         missions = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
-        self.assertIn("document.body.dataset.fbSkin === 'pundus'", missions)
+        self.assertIn("Boolean(root.dataset && root.dataset.fbSkin === 'pundus')", missions)
         self.assertIn('hero-check', missions)
         self.assertIn('hero-badge', missions)
         self.assertIn("valeur === 1 ? 'mission à faire' : 'missions à faire'", missions)
-        self.assertIn("' + labelPundus + '</div>'", missions)
-        # Le héros Classique garde son ancien libellé et sa structure.
         self.assertIn("'<div class=\"hero-meta\"><div class=\"hero-label\">' + label + '</div></div></div>';", missions)
+        # Les alias de structure qui dépendent de la taille se résolvent sur le widget.
+        self.assertIn('--fb-row-title-size: var(--fb-w-row-title-size);', self.tokens)
+        self.assertIn('--fb-hero-badge-size: var(--fb-w-meta-size);', self.tokens)
+
 
     def test_missions_densite_adaptative_sans_ligne_coupee(self):
         # Toutes les cartes larges (avec ou sans volet détail) partagent la liste
         # dense en cartes ; seule la description reste masquée en mode détail.
         self.assertGreaterEqual(
-            self.pundus.count('.widget-fabtrack-missions:not(.missions-etroit) .missions-table'), 10)
-        self.assertEqual(
-            self.pundus.count('.missions-avec-detail .missions-table'), 1,
-            'seule la règle desc du mode détail garde .missions-avec-detail')
+            self.pundus.count('.widget-fabtrack-missions:not(.missions-etroit) .missions-table'), 8)
         self.assertIn('.missions-avec-detail .missions-table .desc', self.pundus)
-        # En dessous de la hauteur où la liste dense tient juste (carte
-        # 1920×1080 = 1054 px), hero et section chaude vide s'effacent, chaque
-        # mission tient sur deux lignes compactes (titre entier puis pastilles)
-        # et les huit tiennent sans défilement.
+        # Carte large trop basse (1366×768, 1920×900) : hero et section chaude
+        # vide s'effacent, chaque mission tient sur deux lignes compactes.
         bloc = self.pundus.split('@container fb-carte (max-height: 1040px)', 1)[1].split('\n}\n', 1)[0]
         for attendu in (
             '.missions-section--chaudes:has(.missions-chaud-vide)',
             '.hero {',
             'grid-template-areas: "titre titre titre" "cat etat retard";',
-            'padding: var(--fb-space-1) var(--fb-w-row-pad) !important;',
+            'padding: var(--fb-row-gap-y) var(--fb-row-pad-x);',
             'white-space: nowrap;',
             'text-overflow: ellipsis;',
             '.missions-table .desc {',
+            'gap: calc(var(--fb-list-gap) * 0.5);',
+            'font-size: var(--fb-size-5) !important;',
         ):
             self.assertIn(attendu, bloc, attendu)
-        # Aucune valeur en dur : la densité reste pilotée par les jetons.
-        self.assertIn('gap: calc(var(--fb-space-1) * 0.75);', bloc)
-        self.assertIn('font-size: var(--fb-size-5) !important;', bloc)
-        # Carte large sans volet détail : rembourrage vertical réduit pour que
-        # service + titre + description + pastilles tiennent en huit lignes.
-        self.assertIn(
-            'padding: calc(var(--fb-w-row-pad) * 0.75) var(--fb-w-row-pad) !important;', self.pundus)
-        self.assertIn(
-            '.widget-fabtrack-missions:not(.missions-etroit):where(:not(.missions-avec-detail)) .missions-table tr.js-mission-ligne',
-            self.pundus)
+        # Carte de services basse (1366×768) : compactée pour tenir entière,
+        # sans coupure : lignes courtes, service et étape masqués.
+        services = self.pundus.split('@container fb-carte (max-height: 420px)', 1)[1].split('\n}\n', 1)[0]
+        for attendu in (
+            'padding: calc(var(--fb-space-1) * 2.5) !important;',
+            '.missions-table td:nth-child(1)',
+            '.missions-table td:nth-child(5)',
+            'padding: calc(var(--fb-space-1) * 0.5) var(--fb-space-2) !important;',
+            '.hero-badge',
+            'font-size: var(--fb-size-5) !important;',
+        ):
+            self.assertIn(attendu, services, attendu)
 
 
 class PundusReglagesTest(unittest.TestCase):

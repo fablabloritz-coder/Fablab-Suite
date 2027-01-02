@@ -712,13 +712,13 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 ### v3.51.3 — 2027-01-02
 
-#### Pundus 3.51.3 : calque de la capture de référence
+#### Pundus 3.51.3 : skin reconstruit et piloté par variables
 
-- Palette de la capture posée en jetons --fb-ref-* : bleu nuit #0d1a2b (profond #091421), ochre #f0b54a, lavande #b59ee7, terracotta #b97a5d, crème #f6e7c3 (clair #fbf1d8), encre #1b1712, atténué #33271b, filet #5b4a32, accent corail #e0664f ; en clair comme en sombre. Widgets visibles du vrai tableau : Missions, Timer et Compteurs en ochre, Horloge en lavande, Missions services et Dépendances en terracotta.
-- En-têtes de carte sans ruban crème ni coin écorné : titre noir en gras et pastille d'icône sombre sur le fond du panneau ; le bandeau de compteurs vit dans le cartouche crème du héros sur les grandes cartes et le badge d'en-tête est masqué.
-- Lignes de mission compactes à barre d'accent à gauche, titre manuscrit Kalam et pastilles dessous ; volet « mission mise en avant » en fiche crème à droite (titre énorme, pastilles, note, étape, auteur, barre de progression), héros Pundus avec coche, chiffre, libellé singulier et badge en cours/retard (Classique inchangé).
-- Compte à rebours en trois cases crème jours / heures / minutes, y compris à l'expiration (affichage des « -- », drapeau et texte masqués) ; horloge avec « HEURE ACTUELLE » en petites capitales, la date puis l'heure noire en gros chiffres ; cure de contours : double filet sombre + filet intérieur clair, coins très arrondis, sans ombre dure ; mascotte au trait visible (0,36/0,38) et grain discret (0,22/0,24).
-- Vérification sur le vrai fabboard.mawheart.fr (avant = stable 3.51.1, après = actifs locaux et gabarit Missions local injecté) en mural sombre/clair à 1920×1080 et 1366×768 ; les huit missions du grand panneau restent entières ; captures et mesures dans docs/captures/2027-01-02-fabboard-pundus-calque ; tests du skin adaptés au calque.
+- Skin Pundus reconstruit dans pundus.css en composants et jetons de structure (carte, en-tête, horloge, timer, héros, lignes, proportions du volet détail, cases du compte à rebours) : plus de bloc de surcharges ni de contournements content:none, padding:0, [hidden] forcé ou pseudo-élément de libellé. Un seul jeu de variables par thème clair/sombre, aucune couleur ni taille en dur dans les composants.
+- Gabarits conditionnels fb_skin rendus par le serveur : en Pundus, la carte n'émet ni badge ni pied, l'horloge porte le titre réel « Heure actuelle » et omet son ancien sous-titre, le timer n'émet que trois cases sans séparateurs ni secondes ni date cible, Missions omet le bandeau de compteurs et rend le héros Pundus ; le skin Classique garde sa structure intacte.
+- Palette de la référence posée en jetons --fb-ref-* (bleu nuit #0d1a2b, ochre #f0b54a, lavande #b59ee7, terracotta #b97a5d, crème #f6e7c3 et #fbf1d8, encre #1b1712, accent #e0664f) ; double filet sombre + filet intérieur clair, coins très arrondis, mascotte et grain pilotés par opacités. Ces teintes restent des estimations visuelles : le PNG fabboard PUNDUS.png absent du workspace n'a pas permis le prélèvement au pixel.
+- Horloge : date rétablie sous le titre, heure noire en gros chiffres ; timer : trois cases crème y compris expiré (« -- ») ; carte « Missions (services) » compactée pour tenir entière à 1366×768 sans coupure ni défilement.
+- Vérification sur le vrai fabboard.mawheart.fr (avant = stable 3.51.1, après = actifs et gabarits locaux) en clair et sombre à 1920×1080 et 1366×768 : 8 missions entières dans le grand panneau, services entiers à 1366 (dernière ligne coupée = 0), captures et mesures dans docs/captures/2027-01-02-fabboard-pundus-calque ; tests du skin et des widgets à jour.
 
 ---
 

@@ -194,6 +194,7 @@ function executer(config, missions, options) {
     };
     const root = {
         isConnected: true,
+        dataset: { fbSkin: options.fbSkin || 'classique' },
         querySelector: function (selecteur) {
             if (selecteur === '.js-missions-corps') return corps;
             if (selecteur === '.js-missions-resume') return resume;

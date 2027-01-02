@@ -60,6 +60,63 @@
     --fb-ref-muted: #33271b;
     --fb-ref-rule: #5b4a32;
     --fb-ref-accent: #e0664f;
+    --fb-ref-lavender-muted: #2e263f;
+    --fb-ref-lavender-inner: #f1ebff;
+    --fb-ref-lavender-rule: #5d4f7a;
+    --fb-ref-terracotta-muted: #24160f;
+
+    /* Composants Pundus : structure et proportions pilotées par variables. */
+    --fb-card-border-w: var(--fb-stroke-2);
+    --fb-card-filet-w: var(--fb-stroke-2);
+    --fb-card-radius: var(--fb-radius-lg);
+    --fb-panel-radius: var(--fb-radius-lg);
+    --fb-head-gap: var(--fb-space-2);
+    --fb-head-mb: var(--fb-space-3);
+    --fb-head-pad: var(--fb-space-0);
+    --fb-head-title-size: min(var(--fb-size-9), 6cqw);
+    --fb-head-title-weight: 900;
+    --fb-head-title-track: 0.02em;
+    --fb-picto-box: var(--fb-size-8);
+    --fb-picto-glyph: var(--fb-size-5);
+    --fb-picto-radius: var(--fb-radius-sm);
+    --fb-clock-picto: var(--fb-size-7);
+    --fb-clock-picto-glyph: var(--fb-size-4);
+    --fb-clock-title-size: var(--fb-size-3);
+    --fb-clock-date-size: var(--fb-size-5);
+    --fb-clock-value-size: min(var(--fb-size-10), 15cqw, 34cqh);
+    --fb-clock-head-mb: var(--fb-space-1);
+    --fb-hero-gap: var(--fb-space-3);
+    --fb-hero-pad-y: var(--fb-space-2);
+    --fb-hero-pad-x: var(--fb-space-4);
+    --fb-hero-radius: var(--fb-radius-lg);
+    --fb-hero-value-size: min(var(--fb-size-11), 12cqw, 28cqh);
+    --fb-hero-label-size: min(var(--fb-size-7), 4.2cqw);
+    --fb-row-gap: var(--fb-space-1);
+    --fb-row-gap-y: var(--fb-space-1);
+    --fb-row-border-w: var(--fb-stroke-2);
+    --fb-row-accent-w: var(--fb-stroke-5);
+    --fb-row-pad-y: var(--fb-space-2);
+    --fb-row-pad-x: var(--fb-space-3);
+    --fb-row-radius: var(--fb-radius-md);
+    --fb-list-gap: calc(var(--fb-space-1) * 1.5);
+    --fb-detail-list-fr: 1.65fr;
+    --fb-detail-side-fr: 0.95fr;
+    --fb-detail-pad: var(--fb-space-5);
+    --fb-detail-gap: var(--fb-space-3);
+    --fb-detail-title-size: min(var(--fb-size-11), 4.6cqw);
+    --fb-detail-body-size: var(--fb-size-7);
+    --fb-detail-bar-h: var(--fb-size-2);
+    --fb-timer-gap: var(--fb-space-3);
+    --fb-timer-cell-flex: 1 1 0;
+    --fb-timer-cell-min: 0;
+    --fb-timer-cell-max: none;
+    --fb-timer-cell-pad-y: var(--fb-space-2);
+    --fb-timer-cell-pad-x: var(--fb-space-1);
+    --fb-timer-cell-gap: var(--fb-space-0);
+    --fb-timer-cell-border-w: var(--fb-stroke-2);
+    --fb-timer-cell-radius: var(--fb-radius-md);
+    --fb-timer-value-size: min(var(--fb-size-10), 9cqw, 11cqh);
+    --fb-timer-label-size: var(--fb-size-2);
     --fb-radius-badge: 999px;
     --fb-shadow-step: 2px;
     --fb-shadow-card-clair: 6px 6px 0 #0b111a, inset 0 0 0 2px #f8efd7;
@@ -763,18 +820,18 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-the
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="horloge"] {
     --fb-p-card: var(--fb-ref-lavender);
     --fb-p-ink: var(--fb-ref-ink);
-    --fb-p-muted: #2e263f;
-    --fb-p-inner: #f1ebff;
+    --fb-p-muted: var(--fb-ref-lavender-muted);
+    --fb-p-inner: var(--fb-ref-lavender-inner);
     --fb-p-inner-ink: var(--fb-ref-ink);
     --fb-p-inner-muted: var(--fb-ref-muted);
-    --fb-p-rule: #5d4f7a;
+    --fb-p-rule: var(--fb-ref-lavender-rule);
     --fb-p-outline: var(--fb-ref-ink);
     --fb-p-shadow-color: var(--fb-ref-navy-deep);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"]:has(.widget-fabtrack-missions.missions-etroit) {
     --fb-p-card: var(--fb-ref-terracotta);
     --fb-p-ink: var(--fb-ref-ink);
-    --fb-p-muted: #2b1c14;
+    --fb-p-muted: var(--fb-ref-terracotta-muted);
     --fb-p-inner: var(--fb-ref-cream);
     --fb-p-inner-ink: var(--fb-ref-ink);
     --fb-p-inner-muted: var(--fb-ref-muted);
@@ -785,13 +842,20 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-the
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="fabtrack_dependances"] {
     --fb-p-card: var(--fb-ref-terracotta);
     --fb-p-ink: var(--fb-ref-ink);
-    --fb-p-muted: #2b1c14;
+    --fb-p-muted: var(--fb-ref-terracotta-muted);
     --fb-p-inner: var(--fb-ref-cream);
     --fb-p-inner-ink: var(--fb-ref-ink);
     --fb-p-inner-muted: var(--fb-ref-muted);
     --fb-p-rule: var(--fb-ref-rule);
     --fb-p-outline: var(--fb-ref-ink);
     --fb-p-shadow-color: var(--fb-ref-navy-deep);
+}
+
+/* Les jetons de structure qui dépendent de la taille du widget se résolvent
+   sur le widget lui-même, là où les jetons de taille sont déclarés. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget {
+    --fb-row-title-size: var(--fb-w-row-title-size);
+    --fb-hero-badge-size: var(--fb-w-meta-size);
 }
 
 /* 3c. Tailles de widget : dense (tuile), confortable (large), grand (plein),

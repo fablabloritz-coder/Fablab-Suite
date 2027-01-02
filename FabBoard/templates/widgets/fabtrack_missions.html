@@ -1,14 +1,17 @@
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
+{% set fb_skin = fb_skin|default('pundus') %}
 {% set titre_brut = (config.get('intitule') or config.get('titre') if config else '') or '' %}
 {% set titre_missions = titre_brut|trim if titre_brut|trim else 'Missions FabTrack' %}
-<div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}">
+<div class="widget widget-fabtrack-missions missions-widget fs-widget-theme-{{ theme }}" id="widget-fabtrack-missions-{{ widget_id }}" data-widget-code="fabtrack_missions" data-widget-theme="{{ theme }}" data-fb-skin="{{ fb_skin }}">
     <header class="fb-entete missions-widget-entete">
         <span class="fb-picto" aria-hidden="true"><i class="bi bi-check2-square"></i></span>
         <h3 class="fb-titre missions-widget-titre">{{ titre_missions|e }}</h3>
     </header>
+    {% if fb_skin != 'pundus' %}
     <div class="missions-compteurs-zone">
         <div class="missions-resume js-missions-resume" role="status"></div>
     </div>
+    {% endif %}
     <div class="missions-filtres-services js-missions-filtres" role="group" aria-label="Filtrer les missions par service" hidden></div>
     <div class="missions-corps js-missions-corps">
         <div class="missions-chargement">Chargement...</div>
@@ -1067,6 +1070,7 @@
     const corps = root.querySelector('.js-missions-corps');
     const resumeEl = root.querySelector('.js-missions-resume');
     const filtresEl = root.querySelector('.js-missions-filtres');
+    const SKIN_PUNDUS = Boolean(root.dataset && root.dataset.fbSkin === 'pundus');
     if (!corps) return;
 
     function optionActive(valeur) {
@@ -1759,7 +1763,7 @@
         // Calque Pundus : le bandeau de référence montre la coche, le grand
         // chiffre, le libellé et le rappel « en cours · en retard » dans le
         // même encadré crème. Classique garde son héros d'origine.
-        if (document.body && document.body.dataset.fbSkin === 'pundus') {
+        if (SKIN_PUNDUS) {
             const labelPundus = showTodo
                 ? (valeur === 1 ? 'mission à faire' : 'missions à faire')
                 : (valeur === 1 ? 'mission en cours' : 'missions en cours');
@@ -2455,7 +2459,7 @@
         }
         const html = heroHtml(retenues)
             + '<div class="missions-contenu"><div class="missions-liste js-missions-liste">'
-            + bandeauCompteursHtml(retenues)
+            + (SKIN_PUNDUS ? '' : bandeauCompteursHtml(retenues))
             + '<div class="missions-liste-scroll js-missions-scroll"><div class="missions-liste-piste js-missions-piste">'
             + sections
             + '</div></div><div class="missions-resume-plus js-missions-resume-plus" role="note" hidden></div></div>'
