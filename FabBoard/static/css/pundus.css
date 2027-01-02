@@ -38,7 +38,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-
     background: var(--fb-p-card) !important;
     background-image: none !important;
     color: var(--fb-p-ink) !important;
-    border: var(--fb-w-border) solid var(--fb-p-ink) !important;
+    border: var(--fb-w-border) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-w-radius) !important;
     box-shadow: var(--fb-w-shadow), inset 0 0 0 var(--fb-skin-border-w-inner) var(--fb-skin-ribbon-bg) !important;
     font-family: var(--fb-skin-font-body) !important;
@@ -91,24 +91,43 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget::after {
 /* ========== EN-TÊTE EN RUBAN CRÈME ========== */
 body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+    position: relative;
+    align-self: flex-start;
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: flex-start !important;
     gap: calc(var(--fb-space-1) * 2) !important;
+    width: fit-content;
+    max-width: 100%;
     height: var(--fb-w-header-h) !important;
     min-height: var(--fb-w-header-h) !important;
     margin: 0 0 var(--fb-w-header-mb) !important;
-    padding: calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 2.5) !important;
+    padding: calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 4) calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 2.5) !important;
     box-sizing: border-box;
     background: var(--fb-skin-ribbon-bg) !important;
     color: var(--fb-skin-ribbon-ink) !important;
     border: var(--fb-skin-border-w-inner) solid var(--fb-skin-ribbon-border) !important;
     border-radius: var(--fb-radius-ribbon) !important;
     box-shadow: var(--fb-shadow-ribbon) !important;
-    overflow: hidden;
+    overflow: visible;
     min-width: 0;
     z-index: var(--fb-z-ribbon);
+}
+/* Coin écorné : un losange couleur carte coupe le coin haut droit du ruban. */
+body.dashboard-tv[data-fb-skin="pundus"] .fb-entete::after,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete::after {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--fb-skin-border-w-inner));
+    right: calc(-1 * var(--fb-skin-border-w-inner));
+    width: var(--fb-space-5);
+    height: var(--fb-space-5);
+    background: var(--fb-p-card);
+    border-left: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border);
+    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border);
+    transform: rotate(45deg);
+    pointer-events: none;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .fb-picto {
     flex: 0 0 var(--fb-w-picto) !important;
@@ -299,7 +318,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-item,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-activites .activite-item {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
@@ -324,7 +343,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-meta,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-activites .activite-meta,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .printer-progress-text,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-stats .total-row {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-size: var(--fb-w-meta-size) !important;
 }
@@ -346,6 +365,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .fb-table td {
 }
 body.dashboard-tv[data-fb-skin="pundus"] .fb-table tbody tr:nth-child(even) {
     background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .fb-sens,
 body.dashboard-tv[data-fb-skin="pundus"] .badge,
@@ -353,7 +373,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .fb-pastille {
     border-radius: var(--fb-radius-badge) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .fb-sens {
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
 }
@@ -361,7 +381,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .badge,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-machines .badge,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-badge,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-dependances .dep-badge {
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
 }
@@ -433,7 +453,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"] 
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="murale"] .widget-compteurs .fb-bloc {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
@@ -450,7 +470,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="murale"]
 }
 body.dashboard-tv[data-fb-skin="pundus"] .widget-compteurs .fb-bloc .fb-pastille {
     background: var(--fb-skin-badge-bg) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     width: var(--fb-size-3) !important;
     height: var(--fb-size-3) !important;
     flex-basis: var(--fb-size-3) !important;
@@ -513,16 +533,16 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-section-entete {
     color: var(--fb-p-ink) !important;
-    font-family: var(--fb-skin-font-ui) !important;
-    font-size: var(--fb-w-meta-size) !important;
+    font-family: var(--fb-skin-font-hand) !important;
+    font-size: var(--fb-w-body-size) !important;
     font-weight: var(--fb-weight-bold);
-    letter-spacing: 0.06em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     margin-bottom: calc(var(--fb-space-1) * 1.5) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-section-entete .missions-compte {
-    background: var(--fb-p-ink) !important;
-    color: var(--fb-p-card) !important;
+    background: var(--fb-p-outline) !important;
+    color: var(--fb-p-inner) !important;
     border-radius: var(--fb-radius-badge) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
@@ -537,7 +557,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-groupe-entete .fs-pill.pill-service {
     background: var(--fb-skin-badge-bg) !important;
     color: var(--fb-skin-badge-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-badge) !important;
 }
 
@@ -545,7 +565,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-ribbon) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: calc(var(--fb-space-1) * 2) calc(var(--fb-space-1) * 3) !important;
@@ -556,34 +576,45 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero-label {
     color: var(--fb-p-inner-ink) !important;
-    font-family: var(--fb-skin-font-ui) !important;
-    font-size: var(--fb-w-body-size) !important;
+    font-family: var(--fb-skin-font-hand) !important;
+    font-size: var(--fb-w-detail-title-size) !important;
     font-weight: var(--fb-weight-bold);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
 }
 
 /* Missions chaudes et lignes : cartes crème à contour encre et liseré de service. */
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-chaud-banniere,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere,
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table tr.js-mission-ligne {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
-    border-left: var(--fb-skin-border-w-inner) solid var(--mission-couleur, var(--fb-p-ink)) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--mission-couleur, var(--fb-p-outline)) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
     margin-bottom: calc(var(--fb-space-1) * 1.5);
     min-width: 0;
 }
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-chaud-banniere .mission-titre,
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-titre,
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-titre a {
     color: var(--fb-p-inner-ink) !important;
-    font-family: var(--fb-skin-font-ui) !important;
+    font-family: var(--fb-skin-font-hand) !important;
     font-weight: var(--fb-weight-bold);
-    font-size: var(--fb-w-body-size) !important;
-    line-height: var(--fb-line-snug);
+    font-size: var(--fb-w-detail-title-size) !important;
+    line-height: var(--fb-line-tight);
+    letter-spacing: 0;
+    text-transform: none !important;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .titre {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-hand) !important;
+    font-weight: var(--fb-weight-bold);
+    font-size: var(--fb-w-row-title-size) !important;
+    line-height: var(--fb-line-tight);
+    letter-spacing: 0;
+    text-transform: none !important;
     overflow-wrap: anywhere;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-desc,
@@ -591,7 +622,83 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .desc,
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .etape,
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table td {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-chaud-service,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-chaud-publie,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-chaud-auteur,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .missions-chaud-indicateur {
+    color: var(--fb-p-inner-muted) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-chaud-auteur-nom {
+    color: var(--fb-p-inner-ink) !important;
+}
+/* Lignes de mission : cartes denses, sans colonnes vides ni tirets. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-vide,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table td:has(> .missions-vide) {
+    display: none !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table {
+    display: block;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table thead {
+    display: none !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fb-space-2);
+    width: 100%;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table tr.js-mission-ligne {
+    display: grid !important;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas: "titre titre titre" "cat etat retard";
+    align-items: center;
+    gap: var(--fb-space-1) var(--fb-space-2);
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: var(--fb-w-row-pad) !important;
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--mission-couleur, var(--fb-p-outline)) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td {
+    display: block !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(1),
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5) {
+    display: none !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(2) { grid-area: titre; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(3) { grid-area: cat; display: block !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(4) { grid-area: etat; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(6) { grid-area: retard; justify-self: end; text-align: right; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td:has(> .missions-vide) { display: none !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .desc {
+    font-family: var(--fb-skin-font-body) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    margin-top: var(--fb-space-1);
+    white-space: normal;
+}
+/* Liste large : la note complète reste dans le panneau de détail à droite.
+   Les lignes ne gardent que titre, catégorie et état, comme la référence. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table .desc {
+    display: none !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions.missions-etroit .missions-table .titre {
+    font-size: min(var(--fb-size-6), 5.5cqw) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table {
     border-collapse: separate;
@@ -616,7 +723,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     gap: var(--fb-space-2);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .etape .etape-texte {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
 }
 
 /* Pastilles : contour encre, pastille ronde colorée, texte lisible. */
@@ -628,7 +735,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-depe
     gap: calc(var(--fb-space-1) * 0.75);
     max-width: 100%;
     box-sizing: border-box;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-badge) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
@@ -636,17 +743,17 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-depe
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: var(--fb-stroke-1) var(--fb-stroke-1) var(--fb-space-0) var(--fb-p-ink);
+    box-shadow: var(--fb-stroke-1) var(--fb-stroke-1) var(--fb-space-0) var(--fb-p-outline);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .fs-pill .bi {
-    color: var(--pill-dot, var(--pill-fg, var(--fb-p-ink))) !important;
+    color: var(--pill-dot, var(--pill-fg, var(--fb-p-outline))) !important;
 }
 
 /* Volet détail : grande fiche crème à droite, titre manuscrit, blocs séparés. */
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-ribbon) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
@@ -656,10 +763,10 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-entete {
     border-bottom: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
     padding-bottom: calc(var(--fb-space-1) * 1.5);
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-eyebrow {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-size: var(--fb-w-meta-size) !important;
     font-weight: var(--fb-weight-bold);
@@ -667,7 +774,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     text-transform: uppercase;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-compteur {
-    background: var(--fb-p-ink) !important;
+    background: var(--fb-p-outline) !important;
     color: var(--fb-p-inner) !important;
     border-radius: var(--fb-radius-badge) !important;
     font-family: var(--fb-skin-font-ui) !important;
@@ -676,11 +783,12 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-titre {
     color: var(--fb-p-inner-ink) !important;
-    font-family: var(--fb-skin-font-title) !important;
+    font-family: var(--fb-skin-font-hand) !important;
     font-size: var(--fb-w-detail-title-size) !important;
-    font-weight: var(--fb-weight-regular) !important;
-    line-height: var(--fb-line-snug) !important;
-    letter-spacing: 0.02em;
+    font-weight: var(--fb-weight-bold) !important;
+    line-height: var(--fb-line-tight) !important;
+    letter-spacing: 0;
+    text-transform: uppercase !important;
     overflow-wrap: anywhere;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-meta {
@@ -694,7 +802,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
     padding: 0 !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-label {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-size: var(--fb-w-meta-size) !important;
     font-weight: var(--fb-weight-bold);
@@ -710,17 +818,17 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-progression {
     background: var(--fb-p-card) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-badge) !important;
     height: var(--fb-size-2) !important;
     overflow: hidden;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-barre {
-    background: var(--fb-p-ink) !important;
+    background: var(--fb-p-outline) !important;
     height: 100%;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-vide {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
 }
 
@@ -728,13 +836,13 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-miss
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-filtre-pastille {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-badge) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-filtre-pastille[aria-pressed="true"] {
-    background: var(--fb-p-ink) !important;
+    background: var(--fb-p-outline) !important;
     color: var(--fb-p-inner) !important;
 }
 
@@ -743,8 +851,8 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-depe
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-mission-pundus {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
-    border-left: var(--fb-skin-border-w-inner) solid var(--service-color, var(--fb-p-ink)) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--service-color, var(--fb-p-outline)) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
@@ -762,22 +870,27 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-depe
     font-size: var(--fb-w-body-size) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-meta-pundus,
-body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-plus-pundus,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-plus-pundus {
+    color: var(--fb-p-inner-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+/* Sous-titre de carte (hors panneau papier) : encre atténuée de la carte. */
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-sous-titre {
     color: var(--fb-p-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-size: var(--fb-w-meta-size) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-service-icone {
-    background: var(--fb-p-ink) !important;
+    background: var(--fb-p-outline) !important;
     color: var(--fb-p-inner) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-xs) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-en-avant {
     background: var(--fb-skin-badge-bg) !important;
     color: var(--fb-skin-badge-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-badge) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-weight: var(--fb-weight-bold);
@@ -787,8 +900,8 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-depe
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-item {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
-    border-left: var(--fb-skin-border-w-inner) solid var(--fb-rouge, var(--fb-p-ink)) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--fb-rouge, var(--fb-p-outline)) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     padding: var(--fb-w-row-pad) !important;
@@ -798,10 +911,10 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-item
     min-width: 0;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-item.est-jaune {
-    border-left-color: var(--fb-jaune, var(--fb-p-ink)) !important;
+    border-left-color: var(--fb-jaune, var(--fb-p-outline)) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-meta {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-family: var(--fb-skin-font-ui) !important;
     font-size: var(--fb-w-meta-size) !important;
 }
@@ -812,7 +925,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-grid {
 body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day {
     background: var(--fb-p-inner) !important;
     color: var(--fb-p-inner-ink) !important;
-    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-radius-sm) !important;
     box-shadow: var(--fb-w-row-shadow);
     overflow: hidden !important;
@@ -820,7 +933,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day {
 body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day-head {
     background: var(--fb-p-card) !important;
     color: var(--fb-p-ink) !important;
-    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-p-outline) !important;
 }
 body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day.is-today .pm-day-head {
     background: var(--fb-skin-badge-bg) !important;
@@ -836,7 +949,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-foot {
 }
 body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-date,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-foot {
-    color: var(--fb-p-muted) !important;
+    color: var(--fb-p-inner-muted) !important;
     font-size: var(--fb-w-meta-size) !important;
 }
 
@@ -863,7 +976,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .widget-webpage,
 body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
     background: var(--fb-p-card) !important;
     color: var(--fb-p-ink) !important;
-    border: var(--fb-w-border) solid var(--fb-p-ink) !important;
+    border: var(--fb-w-border) solid var(--fb-p-outline) !important;
     border-radius: var(--fb-w-radius) !important;
     box-shadow: var(--fb-w-shadow), inset 0 0 0 var(--fb-skin-border-w-inner) var(--fb-skin-ribbon-bg) !important;
 }

@@ -1,4 +1,4 @@
-"""Contrats du skin Pundus FabBoard 3.51.0.
+"""Contrats du skin Pundus FabBoard 3.51.1.
 
 Variables à trois niveaux (thème global, skin, widget), thèmes clair et sombre
 sur les mêmes jetons, tailles tuile/large/plein/murale, accents de catégorie,
@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -101,6 +102,9 @@ class PundusTokensTest(unittest.TestCase):
             '--fb-mascot-opacity-clair', '--fb-mascot-opacity-sombre',
             '--fb-skin-page-bg', '--fb-skin-ribbon-bg', '--fb-skin-badge-bg',
             '--fb-skin-font-title', '--fb-skin-font-number',
+            '--fb-font-hand', '--fb-skin-font-hand',
+            '--fb-c-outline', '--fb-c-outline-d',
+            '--fb-z-mascot', '--fb-w-row-title-size',
         )
         for jeton in attendus:
             self.assertIn(jeton, self.vars, jeton)
@@ -127,6 +131,15 @@ class PundusTokensTest(unittest.TestCase):
                 panneau = self.vars[f'--fb-cat-{cat}-inner{suffixe}']
                 for texte, nom in ((encre, 'encre'), (attenue, 'atténué')):
                     self.assertGreaterEqual(contraste(texte, fond), 4.5, f'{cat} {mode} {nom}/fond')
+                if suffixe:
+                    # En sombre, le panneau clair porte ses propres encres.
+                    encre_p = self.vars[f'--fb-cat-{cat}-inner-ink-d']
+                    attenue_p = self.vars[f'--fb-cat-{cat}-inner-muted-d']
+                    self.assertRegex(encre_p, r'^#[0-9a-fA-F]{6}$')
+                    self.assertRegex(attenue_p, r'^#[0-9a-fA-F]{6}$')
+                else:
+                    encre_p, attenue_p = encre, attenue
+                for texte, nom in ((encre_p, 'encre'), (attenue_p, 'atténué')):
                     self.assertGreaterEqual(contraste(texte, panneau), 4.5, f'{cat} {mode} {nom}/panneau')
         ruban = self.vars['--fb-c-ribbon']
         encre_ruban = self.vars['--fb-c-ribbon-ink']
@@ -225,18 +238,70 @@ class PundusTokensTest(unittest.TestCase):
 
     def test_polices_embarquees_et_grains_attendus(self):
         fonts = (APP / 'static' / 'fonts' / 'fonts.css').read_text(encoding='utf-8')
-        for police in ('Luckiest Guy', 'Inter Tight', 'Inter'):
+        for police in ('Luckiest Guy', 'Kalam', 'Inter Tight', 'Inter'):
             self.assertIn(police, fonts)
         self.assertNotIn('http', fonts)
+        self.assertIn("url('./Kalam-Bold-latin.woff2')", fonts)
+        self.assertTrue((APP / 'static' / 'fonts' / 'Kalam-Bold-latin.woff2').is_file())
+        self.assertTrue((APP / 'static' / 'fonts' / 'LICENSE-Kalam.txt').is_file())
         self.assertIn("'Luckiest Guy'", self.vars['--fb-font-display'])
+        self.assertIn("'Kalam'", self.vars['--fb-font-hand'])
         self.assertIn("'Inter Tight'", self.vars['--fb-font-title'])
         self.assertIn("'Inter'", self.vars['--fb-font-body'])
         self.assertIn("url('../img/fb-grain.png')", self.vars['--fb-grain-image'])
         self.assertIn("url('../img/pundus-mascotte.svg')", self.vars['--fb-mascot-image'])
         self.assertTrue((APP / 'static' / 'img' / 'pundus-mascotte.svg').is_file())
+        # La mascotte doit rester un SVG XML valide (pas de « -- » dans un commentaire).
+        mascotte = (APP / 'static' / 'img' / 'pundus-mascotte.svg').read_text(encoding='utf-8')
+        ET.fromstring(mascotte)
+        for commentaire in re.findall(r'<!--(.*?)-->', mascotte, re.S):
+            self.assertNotIn('--', commentaire)
+        # Filigrane visible : encre sombre sur carte sombre et claire, jamais inversé.
         self.assertEqual(self.vars['--fb-mascot-filter-clair'], 'none')
-        self.assertIn('invert(', self.vars['--fb-mascot-filter-sombre'])
+        self.assertEqual(self.vars['--fb-mascot-filter-sombre'], 'none')
+        self.assertGreaterEqual(float(self.vars['--fb-mascot-opacity-clair']), 0.16)
+        self.assertGreaterEqual(float(self.vars['--fb-mascot-opacity-sombre']), 0.20)
+        self.assertGreaterEqual(float(self.vars['--fb-grain-opacity-clair']), 0.85)
+        self.assertGreaterEqual(float(self.vars['--fb-grain-opacity-sombre']), 0.75)
+        self.assertEqual(self.vars['--fb-grain-blend-sombre'], 'multiply')
+        self.assertGreater(int(self.vars['--fb-z-grain']), int(self.vars['--fb-z-mascot']))
         self.assertIn('filter: var(--fb-p-mascot-filter);', self.pundus)
+
+    def test_pundus_contours_titres_manuscrits_et_liste_dense(self):
+        # Contours : l'encre de contour, pas l'encre de texte (crème en sombre).
+        self.assertIn('solid var(--fb-p-outline)', self.pundus)
+        self.assertNotIn('solid var(--fb-p-ink)', self.pundus)
+        self.assertIn('--fb-p-outline: var(--fb-c-outline);', self.tokens)
+        self.assertIn('--fb-p-outline: var(--fb-c-outline-d);', self.tokens)
+        # Bandeau de mission chaude : classe au singulier, réellement stylée.
+        self.assertIn('.mission-chaud-banniere', self.pundus)
+        self.assertNotIn('.missions-chaud-banniere', self.pundus)
+        # Titres manuscrits Kalam, casse naturelle pour les missions.
+        self.assertIn('font-family: var(--fb-skin-font-hand) !important;', self.pundus)
+        self.assertIn('.missions-detail-titre {', self.pundus)
+        self.assertIn('text-transform: uppercase !important;', self.pundus)
+        # Liste large dense : ni tirets vides, ni descriptions redondantes.
+        self.assertIn('.missions-vide', self.pundus)
+        self.assertIn('td:has(> .missions-vide)', self.pundus)
+        self.assertIn('grid-template-areas: "titre titre titre" "cat etat retard";', self.pundus)
+        self.assertIn('.missions-avec-detail .missions-table .desc', self.pundus)
+        # Panneaux intérieurs en sombre : dépendances, dépassements et
+        # tableaux à lignes alternées portent les encres du papier clair.
+        dep = self.pundus.split('/* ========== DÉPENDANCES ========== */', 1)[1]
+        dep = dep.split('/* ========== DÉPASSEMENTS', 1)[0]
+        self.assertIn('color: var(--fb-p-inner-muted) !important;', dep)
+        self.assertIn('.dep-sous-titre {\n    color: var(--fb-p-muted) !important;', dep)
+        self.assertIn('background: var(--fb-p-outline) !important;\n    color: var(--fb-p-inner) !important;', dep)
+        depass = self.pundus.split('/* ========== DÉPASSEMENTS', 1)[1]
+        depass = depass.split('/* ========== TEXTES', 1)[0]
+        self.assertIn('color: var(--fb-p-inner-muted) !important;', depass)
+        self.assertNotIn('color: var(--fb-p-muted) !important;', depass)
+        self.assertIn('color: var(--fb-p-inner-ink) !important;', self.pundus.split('.fb-table tbody tr:nth-child(even)', 1)[1].split('}', 1)[0])
+        # Ruban court, bord écorné et ombre.
+        self.assertIn('width: fit-content;', self.pundus)
+        self.assertIn('align-self: flex-start;', self.pundus)
+        self.assertIn('header.missions-widget-entete::after', self.pundus)
+        self.assertIn('box-shadow: var(--fb-shadow-ribbon) !important;', self.pundus)
 
 
 class PundusReglagesTest(unittest.TestCase):

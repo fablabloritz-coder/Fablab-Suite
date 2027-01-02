@@ -53,10 +53,10 @@
     --fb-shadow-ribbon: 3px 3px 0 #0b111a;
     --fb-shadow-row: 2px 2px 0 #0b111a;
     --fb-z-base: 0;
-    --fb-z-grain: 0;
     --fb-z-content: 1;
     --fb-z-mascot: 0;
-    --fb-z-ribbon: 2;
+    --fb-z-grain: 3;
+    --fb-z-ribbon: 4;
     --fb-z-top: 10;
     --fb-z-overlay: 1000;
     --fb-dur-fast: 120ms;
@@ -88,22 +88,23 @@
     --fb-font-display: 'Luckiest Guy', 'Inter Tight', 'Inter', sans-serif;
     --fb-font-title: 'Inter Tight', 'Inter', sans-serif;
     --fb-font-body: 'Inter', sans-serif;
+    --fb-font-hand: 'Kalam', 'Luckiest Guy', 'Inter Tight', sans-serif;
 
     /* Grain de papier et mascotte en filigrane. */
     --fb-grain-image: url('../img/fb-grain.png');
     --fb-grain-size: 180px 180px;
-    --fb-grain-opacity-clair: 0.26;
-    --fb-grain-opacity-sombre: 0.12;
+    --fb-grain-opacity-clair: 0.85;
+    --fb-grain-opacity-sombre: 0.75;
     --fb-grain-blend-clair: multiply;
-    --fb-grain-blend-sombre: screen;
+    --fb-grain-blend-sombre: multiply;
     --fb-mascot-image: url('../img/pundus-mascotte.svg');
     --fb-mascot-size: 46% 46%;
     --fb-mascot-pos: right -8% bottom -10%;
     --fb-mascot-repeat: no-repeat;
-    --fb-mascot-opacity-clair: 0.10;
-    --fb-mascot-opacity-sombre: 0.07;
+    --fb-mascot-opacity-clair: 0.16;
+    --fb-mascot-opacity-sombre: 0.20;
     --fb-mascot-filter-clair: none;
-    --fb-mascot-filter-sombre: invert(0.92) sepia(0.18) saturate(0.35);
+    --fb-mascot-filter-sombre: none;
 
     /* Rampes de couleur — THÈME CLAIR (papier ochre + cartes crème). */
     --fb-c-night-bg: #14263a;
@@ -122,6 +123,10 @@
     --fb-c-page-light: #f0c65c;
     --fb-c-page-shadow: #0b111a;
     --fb-c-accent: #c6901a;
+    --fb-c-outline: #17120b;
+    --fb-c-outline-d: #0c0905;
+    --fb-c-rule: #2c2214;
+    --fb-c-rule-d: #160f08;
 
     /* Catégories — mode clair : fond, encre, encre atténuée, panneau intérieur. */
     --fb-cat-cream-bg: #f6edcf;
@@ -165,47 +170,67 @@
     --fb-cat-slate-muted: #2b3946;
     --fb-cat-slate-inner: #e7edf3;
 
-    /* Catégories — mode sombre. */
-    --fb-cat-cream-bg-d: #2c2a23;
-    --fb-cat-cream-ink-d: #f7eed9;
-    --fb-cat-cream-muted-d: #d0c2a3;
-    --fb-cat-cream-inner-d: #3a362c;
-    --fb-cat-ochre-bg-d: #5d4716;
-    --fb-cat-ochre-ink-d: #fff2d1;
-    --fb-cat-ochre-muted-d: #f0d69a;
-    --fb-cat-ochre-inner-d: #3a301c;
-    --fb-cat-lav-bg-d: #443872;
-    --fb-cat-lav-ink-d: #f7efff;
-    --fb-cat-lav-muted-d: #d9c9f7;
-    --fb-cat-lav-inner-d: #302850;
-    --fb-cat-brown-bg-d: #5d3d2e;
-    --fb-cat-brown-ink-d: #ffeede;
-    --fb-cat-brown-muted-d: #e7c5ad;
-    --fb-cat-brown-inner-d: #3b281f;
-    --fb-cat-blue-bg-d: #1c4a60;
-    --fb-cat-blue-ink-d: #eefaff;
-    --fb-cat-blue-muted-d: #b7e0ef;
-    --fb-cat-blue-inner-d: #173846;
-    --fb-cat-green-bg-d: #225242;
-    --fb-cat-green-ink-d: #ecfff6;
-    --fb-cat-green-muted-d: #b5e2cd;
-    --fb-cat-green-inner-d: #1b3e32;
-    --fb-cat-coral-bg-d: #6a3a2e;
-    --fb-cat-coral-ink-d: #fff0e8;
-    --fb-cat-coral-muted-d: #f0c5b3;
-    --fb-cat-coral-inner-d: #47271f;
-    --fb-cat-orange-bg-d: #684218;
-    --fb-cat-orange-ink-d: #fff3e0;
-    --fb-cat-orange-muted-d: #f0cca0;
-    --fb-cat-orange-inner-d: #452d14;
-    --fb-cat-rose-bg-d: #623349;
-    --fb-cat-rose-ink-d: #fff0f6;
-    --fb-cat-rose-muted-d: #f0c3d5;
-    --fb-cat-rose-inner-d: #422333;
-    --fb-cat-slate-bg-d: #3b4754;
-    --fb-cat-slate-ink-d: #f4f8fc;
-    --fb-cat-slate-muted-d: #cfdae4;
-    --fb-cat-slate-inner-d: #2b343e;
+    /* Catégories — mode sombre : cartes chaudes franches, panneaux papier ambré. */
+    --fb-cat-cream-bg-d: #6f4a1c;
+    --fb-cat-cream-ink-d: #fff4df;
+    --fb-cat-cream-muted-d: #f6d9ac;
+    --fb-cat-cream-inner-d: #f6e6c2;
+    --fb-cat-cream-inner-ink-d: #261a08;
+    --fb-cat-cream-inner-muted-d: #5a431f;
+    --fb-cat-ochre-bg-d: #8f520c;
+    --fb-cat-ochre-ink-d: #fff7e5;
+    --fb-cat-ochre-muted-d: #ffe6b5;
+    --fb-cat-ochre-inner-d: #f6e4b8;
+    --fb-cat-ochre-inner-ink-d: #261a08;
+    --fb-cat-ochre-inner-muted-d: #5a431f;
+    --fb-cat-lav-bg-d: #5f4bb5;
+    --fb-cat-lav-ink-d: #fbf5ff;
+    --fb-cat-lav-muted-d: #e6d9ff;
+    --fb-cat-lav-inner-d: #e6dcfb;
+    --fb-cat-lav-inner-ink-d: #21183a;
+    --fb-cat-lav-inner-muted-d: #47386e;
+    --fb-cat-brown-bg-d: #8a4f36;
+    --fb-cat-brown-ink-d: #fff4ea;
+    --fb-cat-brown-muted-d: #f7d3bd;
+    --fb-cat-brown-inner-d: #f3dfcf;
+    --fb-cat-brown-inner-ink-d: #2a1710;
+    --fb-cat-brown-inner-muted-d: #5b3a2a;
+    --fb-cat-blue-bg-d: #1c6386;
+    --fb-cat-blue-ink-d: #f1fbff;
+    --fb-cat-blue-muted-d: #c9ecf8;
+    --fb-cat-blue-inner-d: #d9edf5;
+    --fb-cat-blue-inner-ink-d: #0b2834;
+    --fb-cat-blue-inner-muted-d: #24566c;
+    --fb-cat-green-bg-d: #2a7253;
+    --fb-cat-green-ink-d: #f0fff7;
+    --fb-cat-green-muted-d: #d0f2e2;
+    --fb-cat-green-inner-d: #d9efe2;
+    --fb-cat-green-inner-ink-d: #0d2a1e;
+    --fb-cat-green-inner-muted-d: #2c5c48;
+    --fb-cat-coral-bg-d: #9e4431;
+    --fb-cat-coral-ink-d: #fff4ef;
+    --fb-cat-coral-muted-d: #ffd8cd;
+    --fb-cat-coral-inner-d: #f6ddd4;
+    --fb-cat-coral-inner-ink-d: #2e140d;
+    --fb-cat-coral-inner-muted-d: #613327;
+    --fb-cat-orange-bg-d: #975110;
+    --fb-cat-orange-ink-d: #fff8ef;
+    --fb-cat-orange-muted-d: #ffe4c4;
+    --fb-cat-orange-inner-d: #f7e0c4;
+    --fb-cat-orange-inner-ink-d: #2d1807;
+    --fb-cat-orange-inner-muted-d: #5e3d1f;
+    --fb-cat-rose-bg-d: #984268;
+    --fb-cat-rose-ink-d: #fff4fa;
+    --fb-cat-rose-muted-d: #ffd9e8;
+    --fb-cat-rose-inner-d: #f6dce8;
+    --fb-cat-rose-inner-ink-d: #30121f;
+    --fb-cat-rose-inner-muted-d: #5e3045;
+    --fb-cat-slate-bg-d: #4b5d70;
+    --fb-cat-slate-ink-d: #f5faff;
+    --fb-cat-slate-muted-d: #d5e2ee;
+    --fb-cat-slate-inner-d: #e2eaf1;
+    --fb-cat-slate-inner-ink-d: #14212c;
+    --fb-cat-slate-inner-muted-d: #3a4b5c;
 
     /* Pastilles d'état (fixes, indépendantes du fond de catégorie). */
     --fb-pill-blue-bg: #d7eefb;
@@ -227,25 +252,26 @@
     --fb-pill-neutral-fg: #1f1b14;
     --fb-pill-neutral-dot: #6375bb;
 
-    /* Pastilles d'état — mode sombre. */
-    --fb-pill-blue-bg-d: #16384a;
-    --fb-pill-blue-fg-d: #bfe9fb;
-    --fb-pill-blue-dot-d: #6dc7e8;
-    --fb-pill-coral-bg-d: #4b2c16;
-    --fb-pill-coral-fg-d: #ffd7b5;
-    --fb-pill-coral-dot-d: #f0a05a;
-    --fb-pill-red-bg-d: #4f211d;
-    --fb-pill-red-fg-d: #ffd0cb;
-    --fb-pill-red-dot-d: #f2857f;
-    --fb-pill-yellow-bg-d: #463a18;
-    --fb-pill-yellow-fg-d: #ffedb8;
-    --fb-pill-yellow-dot-d: #e0b54a;
-    --fb-pill-violet-bg-d: #382b57;
-    --fb-pill-violet-fg-d: #e6d8ff;
-    --fb-pill-violet-dot-d: #b59cf0;
-    --fb-pill-neutral-bg-d: #3a362c;
-    --fb-pill-neutral-fg-d: #f7eed9;
-    --fb-pill-neutral-dot-d: #d9b24b;
+    /* Pastilles d'état — mode sombre : mêmes pastilles papier que le clair. */
+    --fb-pill-blue-bg-d: #d7eefb;
+    --fb-pill-blue-fg-d: #103a50;
+    --fb-pill-blue-dot-d: #1c86bb;
+    --fb-pill-coral-bg-d: #fde3cc;
+    --fb-pill-coral-fg-d: #4a2608;
+    --fb-pill-coral-dot-d: #c96812;
+    --fb-pill-red-bg-d: #fbd9d6;
+    --fb-pill-red-fg-d: #551410;
+    --fb-pill-red-dot-d: #c9352e;
+    --fb-pill-yellow-bg-d: #fbecc4;
+    --fb-pill-yellow-fg-d: #4a3505;
+    --fb-pill-yellow-dot-d: #b88712;
+    --fb-pill-violet-bg-d: #ebe2ff;
+    --fb-pill-violet-fg-d: #35205e;
+    --fb-pill-violet-dot-d: #7f5bd1;
+    --fb-pill-neutral-bg-d: #f6edcf;
+    --fb-pill-neutral-fg-d: #1f1b14;
+    --fb-pill-neutral-dot-d: #6375bb;
+
 }
 
 
@@ -404,13 +430,15 @@ body.dashboard-tv[data-fb-skin="pundus"] {
     --fb-skin-font-number: var(--fb-font-display);
     --fb-skin-font-ui: var(--fb-font-title);
     --fb-skin-font-body: var(--fb-font-body);
+    --fb-skin-font-hand: var(--fb-font-hand);
     --fb-skin-page-bg: var(--fb-c-night-bg);
     --fb-skin-page-ink: var(--fb-c-cream);
     --fb-skin-page-grain-opacity: var(--fb-grain-opacity-clair);
     --fb-skin-page-grain-blend: var(--fb-grain-blend-clair);
-    --fb-skin-border-w: var(--fb-stroke-4);
-    --fb-skin-border-w-inner: var(--fb-stroke-3);
-    --fb-skin-border-w-thin: var(--fb-stroke-2);
+    --fb-skin-border-w: var(--fb-stroke-5);
+    --fb-skin-border-w-inner: var(--fb-stroke-4);
+    --fb-skin-border-w-thin: var(--fb-stroke-3);
+    --fb-skin-outline: var(--fb-c-outline);
     --fb-skin-ribbon-bg: var(--fb-c-ribbon);
     --fb-skin-ribbon-ink: var(--fb-c-ribbon-ink);
     --fb-skin-ribbon-border: var(--fb-c-ink);
@@ -452,7 +480,9 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-cream-muted);
     --fb-p-inner: var(--fb-cat-cream-inner);
     --fb-p-inner-ink: var(--fb-cat-cream-ink);
+    --fb-p-inner-muted: var(--fb-cat-cream-muted);
     --fb-p-rule: var(--fb-c-cream-line);
+    --fb-p-outline: var(--fb-c-outline);
     --fb-p-shadow-color: var(--fb-c-page-shadow);
     --fb-p-grain-opacity: var(--fb-grain-opacity-clair);
     --fb-p-grain-blend: var(--fb-grain-blend-clair);
@@ -483,8 +513,10 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombr
     --fb-p-ink: var(--fb-cat-cream-ink-d);
     --fb-p-muted: var(--fb-cat-cream-muted-d);
     --fb-p-inner: var(--fb-cat-cream-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-cream-ink-d);
-    --fb-p-rule: var(--fb-cat-cream-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-cream-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-cream-inner-muted-d);
+    --fb-p-rule: var(--fb-c-rule-d);
+    --fb-p-outline: var(--fb-c-outline-d);
     --fb-p-shadow-color: var(--fb-c-night-bg-deep);
     --fb-p-grain-opacity: var(--fb-grain-opacity-sombre);
     --fb-p-grain-blend: var(--fb-grain-blend-sombre);
@@ -520,6 +552,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-ochre-muted);
     --fb-p-inner: var(--fb-cat-ochre-inner);
     --fb-p-inner-ink: var(--fb-cat-ochre-ink);
+    --fb-p-inner-muted: var(--fb-cat-ochre-muted);
     --fb-p-rule: var(--fb-cat-ochre-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="horloge"] {
@@ -528,6 +561,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-lav-muted);
     --fb-p-inner: var(--fb-cat-lav-inner);
     --fb-p-inner-ink: var(--fb-cat-lav-ink);
+    --fb-p-inner-muted: var(--fb-cat-lav-muted);
     --fb-p-rule: var(--fb-cat-lav-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_dependances"] {
@@ -536,6 +570,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-brown-muted);
     --fb-p-inner: var(--fb-cat-brown-inner);
     --fb-p-inner-ink: var(--fb-cat-brown-ink);
+    --fb-p-inner-muted: var(--fb-cat-brown-muted);
     --fb-p-rule: var(--fb-cat-brown-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="meteo"],
@@ -545,6 +580,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-blue-muted);
     --fb-p-inner: var(--fb-cat-blue-inner);
     --fb-p-inner-ink: var(--fb-cat-blue-ink);
+    --fb-p-inner-muted: var(--fb-cat-blue-muted);
     --fb-p-rule: var(--fb-cat-blue-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_stats"],
@@ -554,6 +590,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-green-muted);
     --fb-p-inner: var(--fb-cat-green-inner);
     --fb-p-inner-ink: var(--fb-cat-green-ink);
+    --fb-p-inner-muted: var(--fb-cat-green-muted);
     --fb-p-rule: var(--fb-cat-green-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_depassements"] {
@@ -562,6 +599,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-coral-muted);
     --fb-p-inner: var(--fb-cat-coral-inner);
     --fb-p-inner-ink: var(--fb-cat-coral-ink);
+    --fb-p-inner-muted: var(--fb-cat-coral-muted);
     --fb-p-rule: var(--fb-cat-coral-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="imprimantes"] {
@@ -570,6 +608,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-orange-muted);
     --fb-p-inner: var(--fb-cat-orange-inner);
     --fb-p-inner-ink: var(--fb-cat-orange-ink);
+    --fb-p-inner-muted: var(--fb-cat-orange-muted);
     --fb-p-rule: var(--fb-cat-orange-muted);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="activites"] {
@@ -578,6 +617,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair
     --fb-p-muted: var(--fb-cat-rose-muted);
     --fb-p-inner: var(--fb-cat-rose-inner);
     --fb-p-inner-ink: var(--fb-cat-rose-ink);
+    --fb-p-inner-muted: var(--fb-cat-rose-muted);
     --fb-p-rule: var(--fb-cat-rose-muted);
 }
 
@@ -588,24 +628,30 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombr
     --fb-p-ink: var(--fb-cat-ochre-ink-d);
     --fb-p-muted: var(--fb-cat-ochre-muted-d);
     --fb-p-inner: var(--fb-cat-ochre-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-ochre-ink-d);
-    --fb-p-rule: var(--fb-cat-ochre-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-ochre-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-ochre-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="horloge"] {
     --fb-p-card: var(--fb-cat-lav-bg-d);
     --fb-p-ink: var(--fb-cat-lav-ink-d);
     --fb-p-muted: var(--fb-cat-lav-muted-d);
     --fb-p-inner: var(--fb-cat-lav-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-lav-ink-d);
-    --fb-p-rule: var(--fb-cat-lav-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-lav-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-lav-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_dependances"] {
     --fb-p-card: var(--fb-cat-brown-bg-d);
     --fb-p-ink: var(--fb-cat-brown-ink-d);
     --fb-p-muted: var(--fb-cat-brown-muted-d);
     --fb-p-inner: var(--fb-cat-brown-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-brown-ink-d);
-    --fb-p-rule: var(--fb-cat-brown-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-brown-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-brown-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="meteo"],
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_conso"] {
@@ -613,8 +659,10 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombr
     --fb-p-ink: var(--fb-cat-blue-ink-d);
     --fb-p-muted: var(--fb-cat-blue-muted-d);
     --fb-p-inner: var(--fb-cat-blue-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-blue-ink-d);
-    --fb-p-rule: var(--fb-cat-blue-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-blue-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-blue-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_stats"],
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_machines"] {
@@ -622,32 +670,40 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombr
     --fb-p-ink: var(--fb-cat-green-ink-d);
     --fb-p-muted: var(--fb-cat-green-muted-d);
     --fb-p-inner: var(--fb-cat-green-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-green-ink-d);
-    --fb-p-rule: var(--fb-cat-green-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-green-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-green-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_depassements"] {
     --fb-p-card: var(--fb-cat-coral-bg-d);
     --fb-p-ink: var(--fb-cat-coral-ink-d);
     --fb-p-muted: var(--fb-cat-coral-muted-d);
     --fb-p-inner: var(--fb-cat-coral-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-coral-ink-d);
-    --fb-p-rule: var(--fb-cat-coral-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-coral-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-coral-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="imprimantes"] {
     --fb-p-card: var(--fb-cat-orange-bg-d);
     --fb-p-ink: var(--fb-cat-orange-ink-d);
     --fb-p-muted: var(--fb-cat-orange-muted-d);
     --fb-p-inner: var(--fb-cat-orange-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-orange-ink-d);
-    --fb-p-rule: var(--fb-cat-orange-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-orange-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-orange-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="activites"] {
     --fb-p-card: var(--fb-cat-rose-bg-d);
     --fb-p-ink: var(--fb-cat-rose-ink-d);
     --fb-p-muted: var(--fb-cat-rose-muted-d);
     --fb-p-inner: var(--fb-cat-rose-inner-d);
-    --fb-p-inner-ink: var(--fb-cat-rose-ink-d);
-    --fb-p-rule: var(--fb-cat-rose-muted-d);
+    --fb-p-inner-ink: var(--fb-cat-rose-inner-ink-d);
+    --fb-p-inner-muted: var(--fb-cat-rose-inner-muted-d);
+    --fb-p-outline: var(--fb-c-outline-d);
+    --fb-p-rule: var(--fb-c-rule-d);
 }
 
 /* 3b bis. Accent de catégorie choisi dans les réglages (data-fond) : la
@@ -659,7 +715,9 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-fond][class*="fs
     --fb-p-ink: var(--fb-encre);
     --fb-p-muted: var(--fb-attenue);
     --fb-p-inner-ink: var(--fb-encre);
+    --fb-p-inner-muted: var(--fb-attenue);
     --fb-p-rule: var(--fb-trait);
+    --fb-p-outline: var(--fb-ombre);
     --fb-p-shadow-color: var(--fb-ombre);
     --fs-w-surface: var(--fb-panneau);
     --fs-w-bg: var(--fb-tuile);
@@ -686,6 +744,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="tuile"] 
     --fb-w-meta-size: min(var(--fb-size-3), 4.6cqw);
     --fb-w-number-size: min(var(--fb-size-11), 20cqw, 42cqh);
     --fb-w-detail-title-size: min(var(--fb-size-6), 8cqw);
+    --fb-w-row-title-size: min(var(--fb-size-5), 6.5cqw);
     --fb-w-row-pad: calc(var(--fb-space-1) * 2);
     --fb-w-radius: var(--fb-radius-c);
     --fb-w-border: var(--fb-stroke-3);
@@ -705,9 +764,10 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="large"] 
     --fb-w-meta-size: min(var(--fb-size-4), 3.8cqw);
     --fb-w-number-size: min(var(--fb-size-12), 20cqw, 46cqh);
     --fb-w-detail-title-size: min(var(--fb-size-8), 7cqw);
+    --fb-w-row-title-size: min(var(--fb-size-7), 3.2cqw);
     --fb-w-row-pad: calc(var(--fb-space-1) * 2.5);
     --fb-w-radius: var(--fb-radius-d);
-    --fb-w-border: var(--fb-stroke-4);
+    --fb-w-border: var(--fb-stroke-5);
     --fb-w-shadow: calc(var(--fb-shadow-step) * 3) calc(var(--fb-shadow-step) * 3) var(--fb-space-0) var(--fb-p-shadow-color);
     --fb-w-row-shadow: var(--fb-space-1) var(--fb-space-1) var(--fb-space-0) var(--fb-p-shadow-color);
 }
@@ -724,6 +784,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"] 
     --fb-w-meta-size: min(var(--fb-size-5), 3.4cqw);
     --fb-w-number-size: min(var(--fb-size-12), 20cqw, 46cqh);
     --fb-w-detail-title-size: min(var(--fb-size-9), 6.4cqw);
+    --fb-w-row-title-size: min(var(--fb-size-8), 3.2cqw);
     --fb-w-row-pad: calc(var(--fb-space-1) * 3);
     --fb-w-radius: var(--fb-radius-e);
     --fb-w-border: var(--fb-stroke-4);
@@ -744,6 +805,7 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"]:
     --fb-w-meta-size: min(var(--fb-size-5), 3cqw);
     --fb-w-number-size: min(var(--fb-size-12), 14cqw, 36cqh);
     --fb-w-detail-title-size: min(var(--fb-size-9), 5.6cqw);
+    --fb-w-row-title-size: min(var(--fb-size-8), 3cqw);
     --fb-w-row-pad: calc(var(--fb-space-1) * 4);
     --fb-w-radius: var(--fb-radius-f);
     --fb-w-border: var(--fb-stroke-5);
