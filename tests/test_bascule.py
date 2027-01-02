@@ -623,6 +623,16 @@ class FusionDonneesTest(BasculeBase):
         self.assertEqual(resultat["base_choisie"], "ancienne_cible")
         self.assertGreaterEqual(resultat["ajoutees"], 2)
         self.assertGreaterEqual(resultat["ignorees"], 2)
+        self.assertEqual(resultat["conflits"], 1)
+        self.assertIn("conflit", resultat["message"])
+        self.assertIn("fiches", resultat["message"])
+        self.assertTrue(
+            any(
+                "fiches" in ligne and "1 conflit(s)" in ligne
+                for ligne in resultat["journal"]
+            ),
+            resultat["journal"],
+        )
         fiches = self._lignes(cible, "fiches")
         self.assertEqual(
             fiches,
@@ -680,13 +690,16 @@ class FusionDonneesTest(BasculeBase):
         )
         self.assertEqual(resultat["base_choisie"], "source")
         fiches = self._lignes(cible, "fiches")
-        # L'union des clés : 8 lignes, la ligne source garde sa valeur en conflit.
+        # L'union des clés : 8 lignes ; en conflit, la version de la cible
+        # d'avant la bascule est conservée, même quand la source est la base.
         self.assertEqual(
             [ligne[0] for ligne in fiches], [1, 2, 3, 4, 5, 10, 11, 12]
         )
-        self.assertIn((3, "source-conflit", "C3"), fiches)
+        self.assertIn((3, "cible-conflit", "C3"), fiches)
+        self.assertNotIn((3, "source-conflit", "C3"), fiches)
         self.assertIn((4, "cible-seule", "X4"), fiches)
         self.assertIn((5, "cible-extra", "X5"), fiches)
+        self.assertEqual(resultat["conflits"], 1)
         self.assertEqual(self._hash(source), hash_source)
         self.assertEqual(self._lignes(cible, "schema_version"), [(5,)])
 
@@ -894,14 +907,18 @@ class FusionDonneesTest(BasculeBase):
         )
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(resultat["canal"], "beta")
+        # Conflit sur id 1 : la version de la bêta (cible d'avant) est gardée.
         self.assertEqual(
             [nom for (_id, nom) in self._lignes(beta, "fiches")],
-            ["a", "b", "c", "beta-only"],
+            ["x", "b", "c", "beta-only"],
         )
         texte_journal = "\n".join(resultat["journal"])
         self.assertIn("fusion des donnees terminee", texte_journal)
+        self.assertIn("1 conflit(s)", texte_journal)
         self.assertIn("fiches", texte_journal)
         self.assertIn("ajoutée(s)", texte_journal)
+        self.assertIn("conflit", resultat["message"])
+        self.assertIn("fiches", resultat["message"])
         # Sans l'option fusion, le comportement actuel reste : la source seule.
         beta2 = self._preparer_bascule_avec_ecart()
         resultat_sans = bascule.basculer(
@@ -946,6 +963,544 @@ class FusionDonneesTest(BasculeBase):
         self.assertIn("total attendu après fusion", message)
         # Retour arrière : la cible retrouve exactement ses lignes d'avant.
         self.assertEqual(self._lignes(beta, "fiches"), lignes_avant)
+
+    def test_conflits_identique_different_et_cle_absente(self):
+        dossier = self.root / "fusion-conflits"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE articles (
+                id INTEGER PRIMARY KEY,
+                nom TEXT NOT NULL,
+                valeur TEXT
+            );
+        """
+        self._base(
+            source,
+            sql,
+            {
+                "articles": [
+                    (1, "identique", "v1"),
+                    (2, "source", "s2"),
+                    (3, "source-seul", "s3"),
+                    (4, "source-extra", "s4"),
+                ]
+            },
+        )
+        self._base(
+            ancienne,
+            sql,
+            {
+                "articles": [
+                    (1, "identique", "v1"),
+                    (2, "cible", "c2"),
+                    (5, "cible-seule", "t5"),
+                ]
+            },
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabhome",
+        )
+        # La source est la base (4 lignes contre 3) : le conflit id 2 doit
+        # pourtant garder le contenu de la cible d'avant la bascule.
+        self.assertEqual(resultat["base_choisie"], "source")
+        self.assertEqual(resultat["ajoutees"], 1)
+        self.assertEqual(resultat["ignorees"], 1)
+        self.assertEqual(resultat["conflits"], 1)
+        self.assertEqual(
+            self._lignes(cible, "articles"),
+            [
+                (1, "identique", "v1"),
+                (2, "cible", "c2"),
+                (3, "source-seul", "s3"),
+                (4, "source-extra", "s4"),
+                (5, "cible-seule", "t5"),
+            ],
+        )
+        self.assertEqual(resultat["attendus"]["articles"], 5)
+        self.assertIn("articles (1)", resultat["message"])
+        self.assertIn("conflit", resultat["message"])
+        self.assertIn("version de la cible conservée", resultat["message"])
+        self.assertTrue(
+            any(
+                "articles" in ligne and "1 conflit(s)" in ligne
+                for ligne in resultat["journal"]
+            ),
+            resultat["journal"],
+        )
+
+    def test_fusion_autoincrement_et_index_unique_avec_conflits(self):
+        dossier = self.root / "fusion-unique"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE slides (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                actif INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE layouts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                nom TEXT NOT NULL
+            );
+        """
+        self._base(
+            source,
+            sql,
+            {
+                "slides": [(1, "source-1", 1), (2, "source-2", 1)],
+                "layouts": [(1, "small", "Source small"), (2, "medium", "Source medium")],
+            },
+        )
+        self._base(
+            ancienne,
+            sql,
+            {
+                "slides": [(1, "cible-1", 0)],
+                # id 5 absent de la source mais code 'medium' déjà pris par id 2.
+                "layouts": [(1, "small", "Cible small"), (5, "medium", "Cible medium")],
+            },
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabboard",
+        )
+        self.assertEqual(resultat["base_choisie"], "source")
+        self.assertEqual(resultat["conflits"], 3)
+        self.assertEqual(resultat["ajoutees"], 0)
+        self.assertEqual(
+            self._lignes(cible, "slides"),
+            [(1, "cible-1", 0), (2, "source-2", 1)],
+        )
+        self.assertEqual(
+            self._lignes(cible, "layouts"),
+            [(1, "small", "Cible small"), (5, "medium", "Cible medium")],
+        )
+        self.assertNotIn((2, "medium", "Source medium"), self._lignes(cible, "layouts"))
+        self.assertEqual(resultat["attendus"]["slides"], 2)
+        self.assertEqual(resultat["attendus"]["layouts"], 2)
+        conn = sqlite3.connect(cible)
+        try:
+            conn.execute("INSERT INTO slides (nom) VALUES ('nouvelle')")
+            conn.execute("INSERT INTO layouts (code, nom) VALUES ('nouveau', 'Nouveau')")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertIn((3, "nouvelle", 1), self._lignes(cible, "slides"))
+        self.assertIn((6, "nouveau", "Nouveau"), self._lignes(cible, "layouts"))
+
+    def test_fusion_remplace_parent_et_remappe_les_cles_etrangeres(self):
+        dossier = self.root / "fusion-fk"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+
+        def creer(chemin, schema, layouts, slides):
+            Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(chemin)
+            try:
+                conn.executescript(self._schema_fabboard())
+                conn.executemany(
+                    "INSERT INTO layouts (id, code, nom, colonnes, lignes, "
+                    "grille_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    layouts,
+                )
+                conn.executemany(
+                    "INSERT INTO slides (id, nom, layout_id, ordre) "
+                    "VALUES (?, ?, ?, ?)",
+                    slides,
+                )
+                conn.execute(f"PRAGMA user_version = {int(schema)}")
+                conn.commit()
+            finally:
+                conn.close()
+
+        creer(
+            source,
+            5,
+            [(1, "small", "Small", 1, 1, "[]"), (2, "medium", "Medium", 2, 1, "[]")],
+            [(1, "Slide 1", 1, 1), (2, "Slide 2", 2, 2)],
+        )
+        creer(
+            ancienne,
+            7,
+            [(1, "small", "Small", 1, 1, "[]"), (5, "medium", "Cible medium", 2, 1, "[]")],
+            [],
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabboard",
+        )
+        self.assertEqual(resultat["base_choisie"], "source")
+        self.assertEqual(resultat["conflits"], 1)
+        self.assertEqual(
+            self._lignes(cible, "layouts", "id, code, nom"),
+            [
+                (1, "small", "Small"),
+                (5, "medium", "Cible medium"),
+            ],
+        )
+        # Le slide qui pointait vers layout id 2 pointe maintenant vers id 5.
+        self.assertEqual(
+            self._lignes(cible, "slides", "id, layout_id"), [(1, 1), (2, 5)]
+        )
+        conn = sqlite3.connect(cible)
+        try:
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+        finally:
+            conn.close()
+
+    def test_fusion_compte_les_suppressions_colaterales_multi_index(self):
+        dossier = self.root / "fusion-multi-index"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE contacts (
+                id INTEGER PRIMARY KEY,
+                email TEXT UNIQUE,
+                code TEXT UNIQUE
+            );
+        """
+        self._base(
+            source,
+            sql,
+            {"contacts": [(1, "a@x", "X"), (2, "b@x", "Y")]},
+        )
+        self._base(
+            ancienne,
+            sql,
+            # Même clé 1, mais email déjà porté par id 2 et code déjà porté par id 1.
+            {"contacts": [(1, "b@x", "X")]},
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible), str(source), str(ancienne), config=self.config, app="fabhome"
+        )
+        self.assertEqual(resultat["conflits"], 2)
+        self.assertEqual(resultat["attendus"]["contacts"], 1)
+        self.assertEqual(
+            self._lignes(cible, "contacts"), [(1, "b@x", "X")]
+        )
+
+    def _schema_fabboard(self):
+        return """
+            CREATE TABLE sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                type TEXT NOT NULL,
+                url TEXT NOT NULL,
+                credentials_json TEXT DEFAULT '{}',
+                sync_interval_sec INTEGER DEFAULT 60,
+                actif INTEGER DEFAULT 1,
+                derniere_sync TEXT DEFAULT '',
+                derniere_erreur TEXT DEFAULT ''
+            );
+            CREATE TABLE sources_cache (
+                source_id INTEGER PRIMARY KEY,
+                data_json TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                fetched_at TEXT DEFAULT (datetime('now','localtime')),
+                FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
+            );
+            CREATE TABLE parametres (
+                cle TEXT PRIMARY KEY,
+                valeur TEXT NOT NULL
+            );
+            CREATE INDEX idx_sources_cache_expires ON sources_cache(expires_at);
+            CREATE TABLE layouts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                nom TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                colonnes INTEGER NOT NULL,
+                lignes INTEGER NOT NULL,
+                grille_json TEXT NOT NULL
+            );
+            CREATE TABLE slides (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                layout_id INTEGER NOT NULL,
+                ordre INTEGER NOT NULL,
+                temps_affichage INTEGER DEFAULT 30,
+                actif INTEGER DEFAULT 1,
+                ecran INTEGER NOT NULL DEFAULT 1,
+                fond_type TEXT DEFAULT 'defaut',
+                fond_valeur TEXT DEFAULT '',
+                layout_ratio INTEGER DEFAULT 60,
+                layout_config_json TEXT DEFAULT '{}',
+                planning_json TEXT DEFAULT '{}',
+                created_at TEXT DEFAULT (datetime('now','localtime')),
+                updated_at TEXT DEFAULT (datetime('now','localtime')),
+                FOREIGN KEY(layout_id) REFERENCES layouts(id) ON DELETE RESTRICT
+            );
+            CREATE TABLE widgets_disponibles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT UNIQUE NOT NULL,
+                nom TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                icone TEXT DEFAULT '📊',
+                categorie TEXT DEFAULT 'general'
+            );
+            CREATE TABLE slide_widgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slide_id INTEGER NOT NULL,
+                widget_id INTEGER NOT NULL,
+                position INTEGER NOT NULL,
+                config_json TEXT DEFAULT '{}',
+                FOREIGN KEY(slide_id) REFERENCES slides(id) ON DELETE CASCADE,
+                FOREIGN KEY(widget_id) REFERENCES widgets_disponibles(id) ON DELETE RESTRICT,
+                UNIQUE(slide_id, position)
+            );
+            CREATE TABLE theme (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                mode TEXT DEFAULT 'light',
+                style TEXT DEFAULT 'pundus',
+                couleur_primaire TEXT DEFAULT '#ff6b35',
+                couleur_secondaire TEXT DEFAULT '#004e89',
+                couleur_succes TEXT DEFAULT '#28a745',
+                couleur_danger TEXT DEFAULT '#dc3545',
+                couleur_warning TEXT DEFAULT '#ffc107',
+                couleur_info TEXT DEFAULT '#17a2b8',
+                transition_speed INTEGER DEFAULT 1000
+            );
+            CREATE INDEX idx_slides_ordre ON slides(ordre);
+            CREATE INDEX idx_slides_actif ON slides(actif);
+            CREATE INDEX idx_slide_widgets_slide ON slide_widgets(slide_id);
+            CREATE INDEX idx_sources_cache_source ON sources_cache(source_id);
+            CREATE TABLE idempotence_soumissions (
+                cle TEXT PRIMARY KEY,
+                cible TEXT NOT NULL DEFAULT 'slide',
+                ressource_id INTEGER,
+                cree_le TEXT DEFAULT (datetime('now','localtime'))
+            );
+        """
+
+    def _ecrire_base_fabboard(self, chemin, schema, beta):
+        """Base FabBoard au schéma réel : stable (12 widgets) ou bêta (8)."""
+        Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.executescript(self._schema_fabboard())
+            sources = [
+                (i, f"Source {i}", "fabtrack", f"http://127.0.0.1/source/{i}")
+                for i in range(1, 6)
+            ]
+            conn.executemany(
+                "INSERT INTO sources (id, nom, type, url) VALUES (?, ?, ?, ?)",
+                sources,
+            )
+            parametres = [
+                (f"p{i}", f"valeur-{i}")
+                for i in range(1, 31 if not beta else 25)
+            ]
+            conn.executemany(
+                "INSERT INTO parametres (cle, valeur) VALUES (?, ?)",
+                parametres,
+            )
+            layouts = [
+                (i, f"layout_{i}", f"Layout {i}", "", 1, 1, "[]")
+                for i in range(1, 11 if beta else 5)
+            ]
+            conn.executemany(
+                "INSERT INTO layouts (id, code, nom, description, colonnes, "
+                "lignes, grille_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                layouts,
+            )
+            slides = [
+                (i, f"Slide {i}", 1, i)
+                for i in range(1, 13 if beta else 7)
+            ]
+            conn.executemany(
+                "INSERT INTO slides (id, nom, layout_id, ordre) "
+                "VALUES (?, ?, ?, ?)",
+                slides,
+            )
+            widgets = [
+                (i, f"widget_{i}", f"Widget {i}")
+                for i in range(1, 11 if beta else 5)
+            ]
+            conn.executemany(
+                "INSERT INTO widgets_disponibles (id, code, nom) "
+                "VALUES (?, ?, ?)",
+                widgets,
+            )
+            base_widgets = [
+                (1, 1, 1, 0, '{"b":1}'),
+                (2, 1, 2, 1, '{"b":2}'),
+                (3, 1, 3, 2, '{"b":3}'),
+                (4, 1, 4, 3, '{"b":4}'),
+                (5, 2, 1, 0, '{"b":5}'),
+                (6, 2, 2, 1, '{"b":6}'),
+                (7, 3, 1, 0, '{"b":7}'),
+                (8, 3, 2, 1, '{"b":8}'),
+            ]
+            if beta:
+                slide_widgets = list(base_widgets)
+            else:
+                # Stable : les lignes 1 à 4 sont identiques à la bêta ; les
+                # lignes 5 à 8 ont la même clé mais un autre emplacement ; les
+                # 4 lignes propres à la stable (9 à 12) reprennent les
+                # (slide_id, position) des lignes 5 à 8 de la bêta : collision
+                # d'index unique, en plus des conflits de clé 5 à 8.
+                slide_widgets = [
+                    (1, 1, 1, 0, '{"b":1}'),
+                    (2, 1, 2, 1, '{"b":2}'),
+                    (3, 1, 3, 2, '{"b":3}'),
+                    (4, 1, 4, 3, '{"b":4}'),
+                    (5, 4, 1, 0, '{"s":5}'),
+                    (6, 4, 2, 1, '{"s":6}'),
+                    (7, 4, 3, 2, '{"s":7}'),
+                    (8, 4, 4, 3, '{"s":8}'),
+                    (9, 2, 3, 0, '{"s":9}'),
+                    (10, 2, 4, 1, '{"s":10}'),
+                    (11, 3, 3, 0, '{"s":11}'),
+                    (12, 3, 4, 1, '{"s":12}'),
+                ]
+            conn.executemany(
+                "INSERT INTO slide_widgets (id, slide_id, widget_id, "
+                "position, config_json) VALUES (?, ?, ?, ?, ?)",
+                slide_widgets,
+            )
+            conn.execute(
+                "INSERT INTO theme (id, mode, style) VALUES (1, 'light', 'pundus')"
+            )
+            if not beta:
+                conn.execute(
+                    "INSERT INTO sources_cache (source_id, data_json, expires_at) "
+                    "VALUES (1, '{\"stable\": true}', '2099-01-01 00:00:00')"
+                )
+                conn.execute(
+                    "INSERT INTO idempotence_soumissions "
+                    "(cle, cible, ressource_id, cree_le) "
+                    "VALUES ('jeton-stable', 'slide', 42, '2027-01-02 13:00:00')"
+                )
+            conn.execute(f"PRAGMA user_version = {int(schema)}")
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _bases_fabboard(self):
+        dossier = self.root / "fusion-fabboard"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        self._ecrire_base_fabboard(source, 5, beta=False)
+        self._ecrire_base_fabboard(ancienne, 7, beta=True)
+        shutil.copyfile(source, cible)
+        return source, ancienne, cible
+
+    def test_fusion_fabboard_quatre_slide_widgets_et_idempotence(self):
+        source, ancienne, cible = self._bases_fabboard()
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabboard",
+        )
+        self.assertEqual(resultat["base_choisie"], "ancienne_cible")
+        # 4 conflits de clé (lignes 5 à 8) + 4 conflits d'index unique (les
+        # 4 lignes propres à la stable, 9 à 12).
+        self.assertEqual(resultat["conflits"], 8)
+        slide_widgets = self._lignes(cible, "slide_widgets")
+        self.assertEqual([ligne[0] for ligne in slide_widgets], list(range(1, 9)))
+        # La cible (bêta) garde ses lignes 5 à 8 ; les 4 lignes stable en
+        # collision d'index unique sont des conflits, pas des ajouts.
+        self.assertIn((5, 2, 1, 0, '{"b":5}'), slide_widgets)
+        self.assertNotIn(9, [ligne[0] for ligne in slide_widgets])
+        detail = {
+            d["table"]: d for d in resultat["details"]
+        }["slide_widgets"]
+        self.assertEqual(detail["ajoutees"], 0)
+        self.assertEqual(detail["ignorees"], 4)
+        self.assertEqual(detail["conflits"], 8)
+        self.assertEqual(resultat["attendus"]["slide_widgets"], 8)
+        self.assertEqual(resultat["attendus"]["parametres"], 30)
+        self.assertEqual(len(self._lignes(cible, "parametres")), 30)
+        self.assertEqual(resultat["attendus"]["sources_cache"], 1)
+        self.assertEqual(len(self._lignes(cible, "sources_cache")), 1)
+        self.assertEqual(resultat["attendus"]["idempotence_soumissions"], 1)
+        self.assertEqual(
+            self._lignes(cible, "idempotence_soumissions"),
+            [("jeton-stable", "slide", 42, "2027-01-02 13:00:00")],
+        )
+        self.assertIn("slide_widgets (8)", resultat["message"])
+        self.assertIn("version de la cible conservée", resultat["message"])
+        self.assertTrue(
+            any(
+                "slide_widgets" in ligne and "8 conflit(s)" in ligne
+                for ligne in resultat["journal"]
+            ),
+            resultat["journal"],
+        )
+
+    def test_bascule_fabboard_conflits_union_moins_conflits_sans_rollback(self):
+        rel, nom = DATA_DIRS["fabboard"]
+        stable_db = Path(self.stable, rel, nom)
+        beta_db = Path(self.beta, rel, nom)
+        stable_db.unlink()
+        beta_db.unlink()
+        self._ecrire_base_fabboard(str(stable_db), 5, beta=False)
+        self._ecrire_base_fabboard(str(beta_db), 7, beta=True)
+        verification = self._verifieur_migration()
+
+        def verifieur(dossier, env):
+            # Simule le démarrage FabBoard qui vide le cache volatil.
+            reponses = verification(dossier, env)
+            conn = sqlite3.connect(beta_db)
+            try:
+                conn.execute("DELETE FROM sources_cache")
+                conn.commit()
+            finally:
+                conn.close()
+            return reponses
+
+        config = dict(
+            self.config,
+            fusion_donnees=True,
+            executeur_copie=_executeur_conteneur_local,
+        )
+        resultat = bascule.basculer(
+            config,
+            runner=self._runner_vide(),
+            verifieur=verifieur,
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "beta")
+        # Le contrôle final attend 8 lignes (union 12 moins les conflits) et
+        # n'annule plus la bascule.
+        self.assertEqual(
+            [ligne[0] for ligne in self._lignes(beta_db, "slide_widgets")],
+            list(range(1, 9)),
+        )
+        self.assertEqual(len(self._lignes(beta_db, "parametres")), 30)
+        self.assertEqual(
+            self._lignes(beta_db, "idempotence_soumissions"),
+            [("jeton-stable", "slide", 42, "2027-01-02 13:00:00")],
+        )
+        self.assertEqual(self._lignes(beta_db, "sources_cache"), [])
+        self.assertIn("slide_widgets (8)", resultat["message"])
+        self.assertIn("conflit(s)", resultat["message"])
+        self.assertIn("sources_cache", resultat["message"])
+        self.assertIn("cache volatil", resultat["message"])
+        self.assertIn("slide_widgets : 0 ajoutée(s), 4 ignorée(s), 8 conflit(s)", "\n".join(resultat["journal"]))
 
     def test_worker_gui_transmet_l_option_fusion(self):
         self.assertTrue(
