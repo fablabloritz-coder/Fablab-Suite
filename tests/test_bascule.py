@@ -1841,22 +1841,33 @@ class ControlesPreflightTest(BasculeBase):
 
     def test_droits_donnees_regle_dhcpcd_lxd(self):
         dossier = self.root / "droits"
-        dossier.mkdir()
+        dossier.mkdir(mode=0o700)
         fichier = dossier / "base.db"
         fichier.write_bytes(b"x")
-        os.chmod(dossier, 0o755)
+        os.chmod(dossier, 0o700)
         os.chmod(fichier, 0o600)
+        self.assertEqual(bascule.MODE_DOSSIER_DONNEES_ATTENDU, 0o755)
+        self.assertEqual(bascule.MODE_FICHIER_DONNEES_ATTENDU, 0o600)
         import grp
         import pwd
         proprietaire = f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}"
         attendu = tuple(proprietaire.split(":"))
-        resultat = bascule.controler_droits_donnees(dossier, proprietaire_attendu=attendu)
+        resultat = bascule.controler_droits_donnees(
+            dossier,
+            proprietaire_attendu=attendu,
+            mode_dossier=0o700,
+            mode_fichier=0o600,
+        )
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(resultat["elements"], 1)
-        os.chmod(fichier, 0o644)
-        resultat = bascule.controler_droits_donnees(dossier, proprietaire_attendu=attendu)
+        resultat = bascule.controler_droits_donnees(
+            dossier,
+            proprietaire_attendu=attendu,
+            mode_dossier=0o700,
+            mode_fichier=0o640,
+        )
         self.assertFalse(resultat["ok"])
-        self.assertIn("644 au lieu de 600", " ".join(resultat["details"]))
+        self.assertIn("600 au lieu de 640", " ".join(resultat["details"]))
         etat = bascule.preflight(self.config)
         self.assertTrue(
             any("dhcpcd:lxd" in m and "755 / 600" in m for m in etat["avertissements"]),
