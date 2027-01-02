@@ -1756,6 +1756,24 @@
         const c = compteursResume(retenues);
         const valeur = showTodo ? c.aFaire : c.enCours;
         const label = showTodo ? 'missions à faire' : 'missions en cours';
+        // Calque Pundus : le bandeau de référence montre la coche, le grand
+        // chiffre, le libellé et le rappel « en cours · en retard » dans le
+        // même encadré crème. Classique garde son héros d'origine.
+        if (document.body && document.body.dataset.fbSkin === 'pundus') {
+            const labelPundus = showTodo
+                ? (valeur === 1 ? 'mission à faire' : 'missions à faire')
+                : (valeur === 1 ? 'mission en cours' : 'missions en cours');
+            return '<div class="hero hero--missions">'
+                + '<span class="hero-check" aria-hidden="true"><i class="bi bi-check2-square"></i></span>'
+                + '<div class="hero-value">' + valeur + '</div>'
+                + '<div class="hero-label">' + labelPundus + '</div>'
+                + '<div class="hero-badge">'
+                + '<span class="hero-badge-en-cours"><i class="bi bi-play-circle" aria-hidden="true"></i> '
+                + c.enCours + ' en cours</span>'
+                + '<span class="hero-badge-sep" aria-hidden="true"> · </span>'
+                + '<span class="hero-badge-retard"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> '
+                + c.enRetard + ' en retard</span></div></div>';
+        }
         return '<div class="hero hero--missions">'
             + '<div class="hero-value">' + valeur + '</div>'
             + '<div class="hero-meta"><div class="hero-label">' + label + '</div></div></div>';

@@ -1,0 +1,930 @@
+{
+  "avant-mural-sombre": {
+    "viewport": "1920x1080",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 1327,
+          "hauteur": 1054,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "5px rgb(12, 9, 5)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 21, 36) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire",
+              "fond": "rgb(246, 228, 184)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 8,
+            "hauteurLigne": 71,
+            "premiere": {
+              "h": 71,
+              "top": 335,
+              "bottom": 405,
+              "fond": "rgb(246, 228, 184)",
+              "bordGauche": "4px rgb(12, 9, 5)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 553,
+              "fond": "rgb(246, 228, 184)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": "flex"
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 143,
+          "fond": "rgb(95, 75, 181)",
+          "bordure": "3px rgb(12, 9, 5)",
+          "rayon": "14px 20px",
+          "ombre": "rgb(11, 21, 36) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 41,
+            "titre": "Horloge",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(95, 75, 181)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": false,
+            "dateTaille": "12px",
+            "dateCouleur": "rgb(251, 245, 255)",
+            "dateTransform": "uppercase",
+            "heure": "17:01:01",
+            "heureTaille": "49.8988px",
+            "heureCouleur": "rgb(251, 245, 255)",
+            "titre": "Horloge",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 149,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "3px rgb(12, 9, 5)",
+          "rayon": "22px 12px",
+          "ombre": "rgb(11, 21, 36) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 41,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "timer": {
+            "unites": 3,
+            "display": "none",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              }
+            ],
+            "termine": "flex"
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 737,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "5px rgb(12, 9, 5)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 21, 36) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "1missions à faire",
+              "fond": "rgb(246, 228, 184)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 2,
+            "hauteurLigne": 98,
+            "premiere": {
+              "h": 98,
+              "top": 731,
+              "bottom": 829,
+              "fond": "rgb(246, 228, 184)",
+              "bordGauche": "4px rgb(12, 9, 5)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 955,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(246, 228, 184)",
+              "titre": ""
+            },
+            "compteursZone": "flex"
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "",
+        "--fb-ref-ochre": "",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "18px 14px 22px 12px / 14px 20px 12px 18px"
+      }
+    },
+    "erreurs": []
+  },
+  "avant-mural-clair": {
+    "viewport": "1920x1080",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 1327,
+          "hauteur": 1054,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "5px rgb(23, 18, 11)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 17, 26) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire",
+              "fond": "rgb(251, 242, 216)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 8,
+            "hauteurLigne": 71,
+            "premiere": {
+              "h": 71,
+              "top": 335,
+              "bottom": 405,
+              "fond": "rgb(251, 242, 216)",
+              "bordGauche": "4px rgb(23, 18, 11)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 553,
+              "fond": "rgb(251, 242, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": "flex"
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 143,
+          "fond": "rgb(154, 136, 223)",
+          "bordure": "3px rgb(23, 18, 11)",
+          "rayon": "14px 20px",
+          "ombre": "rgb(11, 17, 26) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 41,
+            "titre": "Horloge",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(154, 136, 223)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": false,
+            "dateTaille": "12px",
+            "dateCouleur": "rgb(28, 21, 48)",
+            "dateTransform": "uppercase",
+            "heure": "17:01:05",
+            "heureTaille": "49.8988px",
+            "heureCouleur": "rgb(28, 21, 48)",
+            "titre": "Horloge",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 149,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "3px rgb(23, 18, 11)",
+          "rayon": "22px 12px",
+          "ombre": "rgb(11, 17, 26) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 41,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "timer": {
+            "unites": 3,
+            "display": "none",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              }
+            ],
+            "termine": "flex"
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 737,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "5px rgb(23, 18, 11)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 17, 26) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "1missions à faire",
+              "fond": "rgb(251, 242, 216)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 2,
+            "hauteurLigne": 98,
+            "premiere": {
+              "h": 98,
+              "top": 731,
+              "bottom": 829,
+              "fond": "rgb(251, 242, 216)",
+              "bordGauche": "4px rgb(23, 18, 11)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 955,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(251, 242, 216)",
+              "titre": ""
+            },
+            "compteursZone": "flex"
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "",
+        "--fb-ref-ochre": "",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "18px 14px 22px 12px / 14px 20px 12px 18px"
+      }
+    },
+    "erreurs": []
+  },
+  "avant-1366-mural-sombre": {
+    "viewport": "1366x768",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 937,
+          "hauteur": 601,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "5px rgb(12, 9, 5)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 21, 36) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire",
+              "fond": "rgb(246, 228, 184)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 8,
+            "hauteurLigne": 71,
+            "premiere": {
+              "h": 71,
+              "top": 335,
+              "bottom": 405,
+              "fond": "rgb(246, 228, 184)",
+              "bordGauche": "4px rgb(12, 9, 5)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 397,
+            "volet": {
+              "present": true,
+              "largeur": 381,
+              "fond": "rgb(246, 228, 184)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": "flex"
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(95, 75, 181)",
+          "bordure": "3px rgb(12, 9, 5)",
+          "rayon": "14px 20px",
+          "ombre": "rgb(11, 21, 36) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Horloge",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(95, 75, 181)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": false,
+            "dateTaille": "12px",
+            "dateCouleur": "rgb(251, 245, 255)",
+            "dateTransform": "uppercase",
+            "heure": "17:01:10",
+            "heureTaille": "37.24px",
+            "heureCouleur": "rgb(251, 245, 255)",
+            "titre": "Horloge",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "3px rgb(12, 9, 5)",
+          "rayon": "22px 12px",
+          "ombre": "rgb(11, 21, 36) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "timer": {
+            "unites": 3,
+            "display": "none",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              }
+            ],
+            "termine": "flex"
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 356,
+          "fond": "rgb(143, 82, 12)",
+          "bordure": "3px rgb(12, 9, 5)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 21, 36) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.75",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.2",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(143, 82, 12)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "1missions à faire",
+              "fond": "rgb(246, 228, 184)",
+              "hauteur": 0,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 2,
+            "hauteurLigne": 103,
+            "premiere": {
+              "h": 103,
+              "top": 524,
+              "bottom": 626,
+              "fond": "rgb(246, 228, 184)",
+              "bordGauche": "4px rgb(12, 9, 5)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 764,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(246, 228, 184)",
+              "titre": ""
+            },
+            "compteursZone": "flex"
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "",
+        "--fb-ref-ochre": "",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "18px 14px 22px 12px / 14px 20px 12px 18px"
+      }
+    },
+    "erreurs": []
+  },
+  "avant-1366-mural-clair": {
+    "viewport": "1366x768",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 937,
+          "hauteur": 601,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "5px rgb(23, 18, 11)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 17, 26) 6px 6px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 44,
+            "titre": "Missions",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "26px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire",
+              "fond": "rgb(251, 242, 216)",
+              "hauteur": 74,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 8,
+            "hauteurLigne": 71,
+            "premiere": {
+              "h": 71,
+              "top": 335,
+              "bottom": 405,
+              "fond": "rgb(251, 242, 216)",
+              "bordGauche": "4px rgb(23, 18, 11)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 397,
+            "volet": {
+              "present": true,
+              "largeur": 381,
+              "fond": "rgb(251, 242, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": "flex"
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(154, 136, 223)",
+          "bordure": "3px rgb(23, 18, 11)",
+          "rayon": "14px 20px",
+          "ombre": "rgb(11, 17, 26) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Horloge",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(154, 136, 223)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": false,
+            "dateTaille": "12px",
+            "dateCouleur": "rgb(28, 21, 48)",
+            "dateTransform": "uppercase",
+            "heure": "17:01:15",
+            "heureTaille": "37.24px",
+            "heureCouleur": "rgb(28, 21, 48)",
+            "titre": "Horloge",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "3px rgb(23, 18, 11)",
+          "rayon": "22px 12px",
+          "ombre": "rgb(11, 17, 26) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "timer": {
+            "unites": 3,
+            "display": "none",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgba(0, 0, 0, 0)",
+                "rayon": "0px"
+              }
+            ],
+            "termine": "flex"
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 356,
+          "fond": "rgb(233, 178, 41)",
+          "bordure": "3px rgb(23, 18, 11)",
+          "rayon": "12px 22px",
+          "ombre": "rgb(11, 17, 26) 4px 4px 0px 0px, rgb(248, 239, 215) 0px 0px 0px 4px inset",
+          "grainOpacite": "0.85",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.16",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "46% 46%",
+          "mascotteFond": "108% 110%",
+          "entete": {
+            "fond": "rgb(248, 239, 215)",
+            "hauteur": 38,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(31, 27, 20)",
+            "titrePolice": "\"Luckiest Guy\", \"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "\"\"",
+            "rubanFond": "rgb(233, 178, 41)",
+            "rubanTransform": "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)",
+            "notch": ""
+          },
+          "missions": {
+            "hero": {
+              "texte": "1missions à faire",
+              "fond": "rgb(251, 242, 216)",
+              "hauteur": 0,
+              "check": false,
+              "badge": false,
+              "badgeVisible": false
+            },
+            "lignes": 2,
+            "hauteurLigne": 103,
+            "premiere": {
+              "h": 103,
+              "top": 524,
+              "bottom": 626,
+              "fond": "rgb(251, 242, 216)",
+              "bordGauche": "4px rgb(23, 18, 11)",
+              "rayon": "10px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 764,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(251, 242, 216)",
+              "titre": ""
+            },
+            "compteursZone": "flex"
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "",
+        "--fb-ref-ochre": "",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "18px 14px 22px 12px / 14px 20px 12px 18px"
+      }
+    },
+    "erreurs": []
+  }
+}

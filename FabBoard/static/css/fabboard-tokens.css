@@ -48,6 +48,18 @@
     --fb-radius-ribbon: 14px 10px 16px 9px / 10px 15px 9px 14px;
     --fb-ribbon-notch-size: 20px;
     --fb-ribbon-pad-right: 30px;
+    /* Calque de référence Pundus : teintes relevées sur la capture de Steven. */
+    --fb-ref-navy: #0d1a2b;
+    --fb-ref-navy-deep: #091421;
+    --fb-ref-ochre: #f0b54a;
+    --fb-ref-lavender: #b59ee7;
+    --fb-ref-terracotta: #b97a5d;
+    --fb-ref-cream: #f6e7c3;
+    --fb-ref-cream-2: #fbf1d8;
+    --fb-ref-ink: #1b1712;
+    --fb-ref-muted: #33271b;
+    --fb-ref-rule: #5b4a32;
+    --fb-ref-accent: #e0664f;
     --fb-radius-badge: 999px;
     --fb-shadow-step: 2px;
     --fb-shadow-card-clair: 6px 6px 0 #0b111a, inset 0 0 0 2px #f8efd7;
@@ -95,164 +107,164 @@
     /* Grain de papier et mascotte en filigrane. */
     --fb-grain-image: url('../img/fb-grain.png');
     --fb-grain-size: 180px 180px;
-    --fb-grain-opacity-clair: 0.85;
-    --fb-grain-opacity-sombre: 0.75;
+    --fb-grain-opacity-clair: 0.22;
+    --fb-grain-opacity-sombre: 0.24;
     --fb-grain-blend-clair: multiply;
     --fb-grain-blend-sombre: multiply;
     --fb-mascot-image: url('../img/pundus-mascotte.svg');
-    --fb-mascot-size: 46% 46%;
-    --fb-mascot-pos: right -8% bottom -10%;
+    --fb-mascot-size: 44% 50%;
+    --fb-mascot-pos: right -6% bottom -8%;
     --fb-mascot-repeat: no-repeat;
-    --fb-mascot-opacity-clair: 0.16;
-    --fb-mascot-opacity-sombre: 0.20;
+    --fb-mascot-opacity-clair: 0.36;
+    --fb-mascot-opacity-sombre: 0.38;
     --fb-mascot-filter-clair: none;
     --fb-mascot-filter-sombre: none;
 
     /* Rampes de couleur — THÈME CLAIR (papier ochre + cartes crème). */
-    --fb-c-night-bg: #14263a;
-    --fb-c-night-bg-deep: #0b1524;
-    --fb-c-ink: #1f1b14;
-    --fb-c-muted: #5a4d37;
-    --fb-c-cream: #f6edcf;
-    --fb-c-cream-2: #fff7e2;
-    --fb-c-cream-line: #d8c8a2;
-    --fb-c-ribbon: #f8efd7;
-    --fb-c-ribbon-ink: #1f1b14;
-    --fb-c-badge: #f3c44f;
-    --fb-c-badge-ink: #20180a;
-    --fb-c-badge-dot: #1f1b14;
-    --fb-c-page-grain: #d9a11e;
-    --fb-c-page-light: #f0c65c;
-    --fb-c-page-shadow: #0b111a;
-    --fb-c-accent: #c6901a;
-    --fb-c-outline: #17120b;
-    --fb-c-outline-d: #0c0905;
-    --fb-c-rule: #2c2214;
-    --fb-c-rule-d: #160f08;
+    --fb-c-night-bg: #0d1a2b;
+    --fb-c-night-bg-deep: #091421;
+    --fb-c-ink: #1b1712;
+    --fb-c-muted: #33271b;
+    --fb-c-cream: #f6e7c3;
+    --fb-c-cream-2: #fbf1d8;
+    --fb-c-cream-line: #c9b68c;
+    --fb-c-ribbon: #f6e7c3;
+    --fb-c-ribbon-ink: #1b1712;
+    --fb-c-badge: #f6e7c3;
+    --fb-c-badge-ink: #1b1712;
+    --fb-c-badge-dot: #1b1712;
+    --fb-c-page-grain: #f0b54a;
+    --fb-c-page-light: #f0b54a;
+    --fb-c-page-shadow: #091421;
+    --fb-c-accent: #e0664f;
+    --fb-c-outline: #1b1712;
+    --fb-c-outline-d: #1b1712;
+    --fb-c-rule: #5b4a32;
+    --fb-c-rule-d: #5b4a32;
 
-    /* Catégories — mode clair : fond, encre, encre atténuée, panneau intérieur. */
-    --fb-cat-cream-bg: #f6edcf;
-    --fb-cat-cream-ink: #1f1b14;
-    --fb-cat-cream-muted: #44361d;
-    --fb-cat-cream-inner: #fff7e2;
-    --fb-cat-ochre-bg: #e9b229;
-    --fb-cat-ochre-ink: #241a07;
-    --fb-cat-ochre-muted: #3a2b09;
-    --fb-cat-ochre-inner: #fbf2d8;
-    --fb-cat-lav-bg: #9a88df;
-    --fb-cat-lav-ink: #1c1530;
-    --fb-cat-lav-muted: #1b1338;
-    --fb-cat-lav-inner: #d7cdf7;
-    --fb-cat-brown-bg: #b77d5f;
-    --fb-cat-brown-ink: #1f140f;
-    --fb-cat-brown-muted: #28130b;
-    --fb-cat-brown-inner: #f5e3d2;
-    --fb-cat-blue-bg: #55b7dc;
-    --fb-cat-blue-ink: #0b2834;
-    --fb-cat-blue-muted: #0a2935;
-    --fb-cat-blue-inner: #d3eff9;
-    --fb-cat-green-bg: #78c2a0;
-    --fb-cat-green-ink: #0e2a1e;
-    --fb-cat-green-muted: #0f3022;
-    --fb-cat-green-inner: #d9f0e3;
-    --fb-cat-coral-bg: #e88d76;
-    --fb-cat-coral-ink: #2d140d;
-    --fb-cat-coral-muted: #3a160e;
-    --fb-cat-coral-inner: #fbe0d6;
-    --fb-cat-orange-bg: #f0a35a;
-    --fb-cat-orange-ink: #2c1707;
-    --fb-cat-orange-muted: #3a1f09;
-    --fb-cat-orange-inner: #fde4c4;
-    --fb-cat-rose-bg: #ee9ab9;
-    --fb-cat-rose-ink: #32121f;
-    --fb-cat-rose-muted: #3a1324;
-    --fb-cat-rose-inner: #fbe0ea;
-    --fb-cat-slate-bg: #b8c4d2;
-    --fb-cat-slate-ink: #17212b;
-    --fb-cat-slate-muted: #1a2732;
-    --fb-cat-slate-inner: #e7edf3;
+    /* Catégories — calque de référence : mêmes teintes en clair et en sombre. */
+    --fb-cat-cream-bg: #f6e7c3;
+    --fb-cat-cream-ink: #1b1712;
+    --fb-cat-cream-muted: #33271b;
+    --fb-cat-cream-inner: #fbf1d8;
+    --fb-cat-ochre-bg: #f0b54a;
+    --fb-cat-ochre-ink: #1b1712;
+    --fb-cat-ochre-muted: #33271b;
+    --fb-cat-ochre-inner: #fbf1d8;
+    --fb-cat-lav-bg: #b59ee7;
+    --fb-cat-lav-ink: #1b1712;
+    --fb-cat-lav-muted: #2e263f;
+    --fb-cat-lav-inner: #f1ebff;
+    --fb-cat-brown-bg: #b97a5d;
+    --fb-cat-brown-ink: #1b1712;
+    --fb-cat-brown-muted: #24160f;
+    --fb-cat-brown-inner: #f6e7c3;
+    --fb-cat-blue-bg: #8db8d0;
+    --fb-cat-blue-ink: #14212c;
+    --fb-cat-blue-muted: #1d3340;
+    --fb-cat-blue-inner: #e6f1f6;
+    --fb-cat-green-bg: #9fbf8f;
+    --fb-cat-green-ink: #14261a;
+    --fb-cat-green-muted: #233a29;
+    --fb-cat-green-inner: #edf4e6;
+    --fb-cat-coral-bg: #e28a6f;
+    --fb-cat-coral-ink: #2a1510;
+    --fb-cat-coral-muted: #3f1f16;
+    --fb-cat-coral-inner: #fbe6dc;
+    --fb-cat-orange-bg: #ecac61;
+    --fb-cat-orange-ink: #2a1a08;
+    --fb-cat-orange-muted: #42290f;
+    --fb-cat-orange-inner: #fbead2;
+    --fb-cat-rose-bg: #d9a0b3;
+    --fb-cat-rose-ink: #2b141e;
+    --fb-cat-rose-muted: #40202c;
+    --fb-cat-rose-inner: #f7e4ec;
+    --fb-cat-slate-bg: #a8b5c6;
+    --fb-cat-slate-ink: #18212c;
+    --fb-cat-slate-muted: #26313e;
+    --fb-cat-slate-inner: #edf1f6;
 
-    /* Catégories — mode sombre : cartes chaudes franches, panneaux papier ambré. */
-    --fb-cat-cream-bg-d: #6f4a1c;
-    --fb-cat-cream-ink-d: #fff4df;
-    --fb-cat-cream-muted-d: #fff1d8;
-    --fb-cat-cream-inner-d: #f6e6c2;
-    --fb-cat-cream-inner-ink-d: #261a08;
-    --fb-cat-cream-inner-muted-d: #3b2a11;
-    --fb-cat-ochre-bg-d: #8f520c;
-    --fb-cat-ochre-ink-d: #fff7e5;
-    --fb-cat-ochre-muted-d: #fff1d1;
-    --fb-cat-ochre-inner-d: #f6e4b8;
-    --fb-cat-ochre-inner-ink-d: #261a08;
-    --fb-cat-ochre-inner-muted-d: #3b2a11;
-    --fb-cat-lav-bg-d: #5f4bb5;
-    --fb-cat-lav-ink-d: #fbf5ff;
-    --fb-cat-lav-muted-d: #f2e9ff;
-    --fb-cat-lav-inner-d: #e6dcfb;
-    --fb-cat-lav-inner-ink-d: #21183a;
-    --fb-cat-lav-inner-muted-d: #2f2255;
-    --fb-cat-brown-bg-d: #8a4f36;
-    --fb-cat-brown-ink-d: #fff4ea;
-    --fb-cat-brown-muted-d: #ffe8d8;
-    --fb-cat-brown-inner-d: #f3dfcf;
-    --fb-cat-brown-inner-ink-d: #2a1710;
-    --fb-cat-brown-inner-muted-d: #3e2418;
-    --fb-cat-blue-bg-d: #1c6386;
-    --fb-cat-blue-ink-d: #f1fbff;
-    --fb-cat-blue-muted-d: #dcf4ff;
-    --fb-cat-blue-inner-d: #d9edf5;
-    --fb-cat-blue-inner-ink-d: #0b2834;
-    --fb-cat-blue-inner-muted-d: #123d4d;
-    --fb-cat-green-bg-d: #2a7253;
-    --fb-cat-green-ink-d: #f0fff7;
-    --fb-cat-green-muted-d: #e1fbee;
-    --fb-cat-green-inner-d: #d9efe2;
-    --fb-cat-green-inner-ink-d: #0d2a1e;
-    --fb-cat-green-inner-muted-d: #1b4333;
-    --fb-cat-coral-bg-d: #9e4431;
-    --fb-cat-coral-ink-d: #fff4ef;
-    --fb-cat-coral-muted-d: #ffe5dc;
-    --fb-cat-coral-inner-d: #f6ddd4;
-    --fb-cat-coral-inner-ink-d: #2e140d;
-    --fb-cat-coral-inner-muted-d: #462017;
-    --fb-cat-orange-bg-d: #975110;
-    --fb-cat-orange-ink-d: #fff8ef;
-    --fb-cat-orange-muted-d: #ffebd3;
-    --fb-cat-orange-inner-d: #f7e0c4;
-    --fb-cat-orange-inner-ink-d: #2d1807;
-    --fb-cat-orange-inner-muted-d: #40280f;
-    --fb-cat-rose-bg-d: #984268;
-    --fb-cat-rose-ink-d: #fff4fa;
-    --fb-cat-rose-muted-d: #ffe4ee;
-    --fb-cat-rose-inner-d: #f6dce8;
-    --fb-cat-rose-inner-ink-d: #30121f;
-    --fb-cat-rose-inner-muted-d: #441f32;
-    --fb-cat-slate-bg-d: #4b5d70;
-    --fb-cat-slate-ink-d: #f5faff;
-    --fb-cat-slate-muted-d: #eaf2fa;
-    --fb-cat-slate-inner-d: #e2eaf1;
-    --fb-cat-slate-inner-ink-d: #14212c;
-    --fb-cat-slate-inner-muted-d: #273747;
+    /* Catégories — mode sombre : mêmes teintes référence. */
+    --fb-cat-cream-bg-d: #f6e7c3;
+    --fb-cat-cream-ink-d: #1b1712;
+    --fb-cat-cream-muted-d: #33271b;
+    --fb-cat-cream-inner-d: #fbf1d8;
+    --fb-cat-cream-inner-ink-d: #1b1712;
+    --fb-cat-cream-inner-muted-d: #33271b;
+    --fb-cat-ochre-bg-d: #f0b54a;
+    --fb-cat-ochre-ink-d: #1b1712;
+    --fb-cat-ochre-muted-d: #33271b;
+    --fb-cat-ochre-inner-d: #fbf1d8;
+    --fb-cat-ochre-inner-ink-d: #1b1712;
+    --fb-cat-ochre-inner-muted-d: #33271b;
+    --fb-cat-lav-bg-d: #b59ee7;
+    --fb-cat-lav-ink-d: #1b1712;
+    --fb-cat-lav-muted-d: #2e263f;
+    --fb-cat-lav-inner-d: #f1ebff;
+    --fb-cat-lav-inner-ink-d: #1b1712;
+    --fb-cat-lav-inner-muted-d: #2e263f;
+    --fb-cat-brown-bg-d: #b97a5d;
+    --fb-cat-brown-ink-d: #1b1712;
+    --fb-cat-brown-muted-d: #24160f;
+    --fb-cat-brown-inner-d: #f6e7c3;
+    --fb-cat-brown-inner-ink-d: #1b1712;
+    --fb-cat-brown-inner-muted-d: #2b1c14;
+    --fb-cat-blue-bg-d: #8db8d0;
+    --fb-cat-blue-ink-d: #14212c;
+    --fb-cat-blue-muted-d: #1d3340;
+    --fb-cat-blue-inner-d: #e6f1f6;
+    --fb-cat-blue-inner-ink-d: #14212c;
+    --fb-cat-blue-inner-muted-d: #1d3340;
+    --fb-cat-green-bg-d: #9fbf8f;
+    --fb-cat-green-ink-d: #14261a;
+    --fb-cat-green-muted-d: #233a29;
+    --fb-cat-green-inner-d: #edf4e6;
+    --fb-cat-green-inner-ink-d: #14261a;
+    --fb-cat-green-inner-muted-d: #233a29;
+    --fb-cat-coral-bg-d: #e28a6f;
+    --fb-cat-coral-ink-d: #2a1510;
+    --fb-cat-coral-muted-d: #3f1f16;
+    --fb-cat-coral-inner-d: #fbe6dc;
+    --fb-cat-coral-inner-ink-d: #2a1510;
+    --fb-cat-coral-inner-muted-d: #3f1f16;
+    --fb-cat-orange-bg-d: #ecac61;
+    --fb-cat-orange-ink-d: #2a1a08;
+    --fb-cat-orange-muted-d: #42290f;
+    --fb-cat-orange-inner-d: #fbead2;
+    --fb-cat-orange-inner-ink-d: #2a1a08;
+    --fb-cat-orange-inner-muted-d: #42290f;
+    --fb-cat-rose-bg-d: #d9a0b3;
+    --fb-cat-rose-ink-d: #2b141e;
+    --fb-cat-rose-muted-d: #40202c;
+    --fb-cat-rose-inner-d: #f7e4ec;
+    --fb-cat-rose-inner-ink-d: #2b141e;
+    --fb-cat-rose-inner-muted-d: #40202c;
+    --fb-cat-slate-bg-d: #a8b5c6;
+    --fb-cat-slate-ink-d: #18212c;
+    --fb-cat-slate-muted-d: #26313e;
+    --fb-cat-slate-inner-d: #edf1f6;
+    --fb-cat-slate-inner-ink-d: #18212c;
+    --fb-cat-slate-inner-muted-d: #26313e;
 
     /* Pastilles d'état (fixes, indépendantes du fond de catégorie). */
-    --fb-pill-blue-bg: #d7eefb;
-    --fb-pill-blue-fg: #103a50;
-    --fb-pill-blue-dot: #1c86bb;
-    --fb-pill-coral-bg: #fde3cc;
-    --fb-pill-coral-fg: #4a2608;
-    --fb-pill-coral-dot: #c96812;
-    --fb-pill-red-bg: #fbd9d6;
-    --fb-pill-red-fg: #551410;
-    --fb-pill-red-dot: #c9352e;
-    --fb-pill-yellow-bg: #fbecc4;
-    --fb-pill-yellow-fg: #4a3505;
-    --fb-pill-yellow-dot: #b88712;
-    --fb-pill-violet-bg: #ebe2ff;
-    --fb-pill-violet-fg: #35205e;
-    --fb-pill-violet-dot: #7f5bd1;
-    --fb-pill-neutral-bg: #f6edcf;
-    --fb-pill-neutral-fg: #1f1b14;
-    --fb-pill-neutral-dot: #6375bb;
+    --fb-pill-blue-bg: #d9e9f2;
+    --fb-pill-blue-fg: #173746;
+    --fb-pill-blue-dot: #3b8fbd;
+    --fb-pill-coral-bg: #f8d6c8;
+    --fb-pill-coral-fg: #4a2114;
+    --fb-pill-coral-dot: #d2694d;
+    --fb-pill-red-bg: #f6d0c8;
+    --fb-pill-red-fg: #4d1712;
+    --fb-pill-red-dot: #cc4b3c;
+    --fb-pill-yellow-bg: #f4e2b0;
+    --fb-pill-yellow-fg: #3c2d0c;
+    --fb-pill-yellow-dot: #b98a2e;
+    --fb-pill-violet-bg: #e7defa;
+    --fb-pill-violet-fg: #2e2148;
+    --fb-pill-violet-dot: #7c5bc0;
+    --fb-pill-neutral-bg: #f6e7c3;
+    --fb-pill-neutral-fg: #1b1712;
+    --fb-pill-neutral-dot: #5b4a32;
 
     /* Pastilles d'état — mode sombre : mêmes pastilles papier que le clair. */
     --fb-pill-blue-bg-d: #d7eefb;
@@ -428,7 +440,7 @@
 
 /* ========== 2. NIVEAU APP / SKIN PUNDUS — RÔLES SÉMANTIQUES ========== */
 body.dashboard-tv[data-fb-skin="pundus"] {
-    --fb-skin-font-title: var(--fb-font-display);
+    --fb-skin-font-title: var(--fb-font-title);
     --fb-skin-font-number: var(--fb-font-display);
     --fb-skin-font-ui: var(--fb-font-title);
     --fb-skin-font-body: var(--fb-font-body);
@@ -437,9 +449,11 @@ body.dashboard-tv[data-fb-skin="pundus"] {
     --fb-skin-page-ink: var(--fb-c-cream);
     --fb-skin-page-grain-opacity: var(--fb-grain-opacity-clair);
     --fb-skin-page-grain-blend: var(--fb-grain-blend-clair);
-    --fb-skin-border-w: var(--fb-stroke-5);
-    --fb-skin-border-w-inner: var(--fb-stroke-4);
-    --fb-skin-border-w-thin: var(--fb-stroke-3);
+    --fb-skin-border-w: var(--fb-stroke-2);
+    --fb-skin-border-w-inner: var(--fb-stroke-1);
+    --fb-skin-border-w-thin: var(--fb-stroke-1);
+    --fb-skin-filet-w: var(--fb-stroke-2);
+    --fb-skin-accent-bar-w: var(--fb-stroke-5);
     --fb-skin-outline: var(--fb-c-outline);
     --fb-skin-ribbon-bg: var(--fb-c-ribbon);
     --fb-skin-ribbon-ink: var(--fb-c-ribbon-ink);
@@ -455,9 +469,9 @@ body.dashboard-tv[data-fb-skin="pundus"] {
     --fb-skin-grain-blend: var(--fb-grain-blend-clair);
     --fb-skin-mascot-opacity: var(--fb-mascot-opacity-clair);
     --fb-skin-mascot-filter: var(--fb-mascot-filter-clair);
-    --fb-skin-radius-card: var(--fb-radius-a);
-    --fb-skin-radius-panel: var(--fb-radius-c);
-    --fb-skin-radius-row: var(--fb-radius-sm);
+    --fb-skin-radius-card: calc(var(--fb-radius-lg) + var(--fb-stroke-2));
+    --fb-skin-radius-panel: var(--fb-radius-lg);
+    --fb-skin-radius-row: var(--fb-radius-md);
 }
 
 body.dashboard-tv[data-fb-skin="pundus"][data-fb-theme="sombre"],
@@ -729,6 +743,55 @@ body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-fond][class*="fs
     --fs-w-border: var(--fb-trait);
     --fs-w-border-strong: var(--fb-encre);
     --fs-w-accent: var(--fb-encre);
+}
+
+/* 3b ter. Calque de référence : les widgets visibles du vrai tableau gardent
+   les teintes exactes de la capture, quel que soit leur accent enregistré. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="fabtrack_missions"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="timer"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="compteurs"] {
+    --fb-p-card: var(--fb-ref-ochre);
+    --fb-p-ink: var(--fb-ref-ink);
+    --fb-p-muted: var(--fb-ref-muted);
+    --fb-p-inner: var(--fb-ref-cream);
+    --fb-p-inner-ink: var(--fb-ref-ink);
+    --fb-p-inner-muted: var(--fb-ref-muted);
+    --fb-p-rule: var(--fb-ref-rule);
+    --fb-p-outline: var(--fb-ref-ink);
+    --fb-p-shadow-color: var(--fb-ref-navy-deep);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="horloge"] {
+    --fb-p-card: var(--fb-ref-lavender);
+    --fb-p-ink: var(--fb-ref-ink);
+    --fb-p-muted: #2e263f;
+    --fb-p-inner: #f1ebff;
+    --fb-p-inner-ink: var(--fb-ref-ink);
+    --fb-p-inner-muted: var(--fb-ref-muted);
+    --fb-p-rule: #5d4f7a;
+    --fb-p-outline: var(--fb-ref-ink);
+    --fb-p-shadow-color: var(--fb-ref-navy-deep);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"]:has(.widget-fabtrack-missions.missions-etroit) {
+    --fb-p-card: var(--fb-ref-terracotta);
+    --fb-p-ink: var(--fb-ref-ink);
+    --fb-p-muted: #2b1c14;
+    --fb-p-inner: var(--fb-ref-cream);
+    --fb-p-inner-ink: var(--fb-ref-ink);
+    --fb-p-inner-muted: var(--fb-ref-muted);
+    --fb-p-rule: var(--fb-ref-rule);
+    --fb-p-outline: var(--fb-ref-ink);
+    --fb-p-shadow-color: var(--fb-ref-navy-deep);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"][data-widget-code="fabtrack_dependances"] {
+    --fb-p-card: var(--fb-ref-terracotta);
+    --fb-p-ink: var(--fb-ref-ink);
+    --fb-p-muted: #2b1c14;
+    --fb-p-inner: var(--fb-ref-cream);
+    --fb-p-inner-ink: var(--fb-ref-ink);
+    --fb-p-inner-muted: var(--fb-ref-muted);
+    --fb-p-rule: var(--fb-ref-rule);
+    --fb-p-outline: var(--fb-ref-ink);
+    --fb-p-shadow-color: var(--fb-ref-navy-deep);
 }
 
 /* 3c. Tailles de widget : dense (tuile), confortable (large), grand (plein),
