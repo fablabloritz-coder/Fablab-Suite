@@ -411,6 +411,23 @@ class AmeStableTest(unittest.TestCase):
         hors_blocs = re.sub(r'\{[^{}]*\}', ' ', palettes)
         self.assertNotIn('--fb-', hors_blocs)
 
+    def test_timer_termine_sadapte_a_la_hauteur_disponible(self):
+        # Le message « Terminé depuis… » ne dépasse plus du corps sous le
+        # bandeau du titre : taille bornée par la hauteur, ligne unique dans
+        # les tuiles basses, texte plafonné par le corps.
+        self.assertIn('@container timer (max-height: 140px)', self.css)
+        bloc = self.css.split('body.dashboard-tv .widget-timer .timer-termine-texte {', 1)[1].split('}', 1)[0]
+        self.assertIn('max-height: 100%;', bloc)
+        self.assertIn('overflow: hidden;', bloc)
+        self.assertIn('min(calc(34px * var(--ws, 1)), 7cqw, 22cqh)', bloc)
+        bas = self.css.split('@container timer (max-height: 140px)', 1)[1].split('/* 03 Compteurs */', 1)[0]
+        self.assertIn('flex-direction: row;', bas)
+        self.assertIn('min(calc(28px * var(--ws, 1)), 6.5cqw, 22cqh)', bas)
+        template = (APP / 'templates' / 'widgets' / 'timer.html').read_text(encoding='utf-8')
+        self.assertIn('@container timer (max-height: 140px)', template)
+        self.assertIn('flex-direction: row;', template.split('@container timer (max-height: 140px)', 1)[1])
+        self.assertNotIn('clamp(16px', template)
+
     def test_filtre_service_actif_lisible_sur_toutes_palettes(self):
         template = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
         bloc = template.split('.missions-filtre-pastille[aria-pressed="true"]', 1)[1].split('}', 1)[0]
