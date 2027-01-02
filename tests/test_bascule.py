@@ -90,7 +90,7 @@ def _executeur_conteneur_local(plan):
     actions = []
     for action in plan["actions"]:
         copie = dict(action)
-        for cle in ("src", "dst", "path", "db"):
+        for cle in ("src", "dst", "path", "db", "dossier"):
             if cle in copie:
                 copie[cle] = traduire(copie[cle])
         actions.append(copie)
@@ -2377,6 +2377,188 @@ class BasculerTest(BasculeBase):
         self.assertIn("17 lignes au lieu de 18", resultat["message"])
         self.assertEqual(self._compteurs(self.beta, "fabboard").get("widgets_disponibles"), None)
 
+    def _verifieur_migration_basculer(self):
+        def verifieur(_dossier, _env):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel, nom)
+                conn = sqlite3.connect(chemin)
+                try:
+                    if app == "fabinventory":
+                        conn.execute("UPDATE schema_version SET version = 7")
+                    else:
+                        conn.execute("PRAGMA user_version = 7")
+                    conn.commit()
+                finally:
+                    conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        return verifieur
+
+    def test_bascule_refuse_base_source_absente_avec_message_clair(self):
+        # Base attendue supprimee avant la bascule : le preflight doit refuser
+        # avant toute action, en disant quelle base, ou, et quoi faire.
+        db = Path(self.stable, "FabHome/data/fabhome.db")
+        db.unlink()
+        journal = []
+        resultat = bascule.basculer(
+            self.config,
+            runner=self._runner(journal),
+            verifieur=self._verifieur_migration_basculer(),
+        )
+        self.assertFalse(resultat["ok"], resultat)
+        self.assertEqual(resultat["etape"], "preflight")
+        texte = " ".join(
+            str(resultat.get(cle) or "")
+            for cle in ("message", "detail", "errors")
+        )
+        self.assertIn("fabhome.db", texte)
+        self.assertIn("FabHome", texte)
+        self.assertIn("absente", texte)
+        self.assertIn("relance la bascule", texte)
+        self.assertEqual(journal, [])
+
+    def test_bascule_refuse_base_source_non_copiable_et_relance(self):
+        # Base reelle lisible par le preflight, mais refusee en copie directe
+        # et copie conteneur vide : la bascule doit echouer clairement, pas
+        # continuer avec un simple avertissement.
+        module = bascule._charger_module_empreintes(self.config)
+
+        def refus(*args, **kwargs):
+            raise PermissionError(13, "Permission denied", str(args[0]))
+
+        journal = []
+        with mock.patch.object(
+            module, "_copier_fichiers_lecture", side_effect=refus
+        ), mock.patch.object(
+            module, "_copier_arbre_par_conteneur", return_value=None
+        ), mock.patch.object(
+            bascule, "_charger_module_empreintes", return_value=module
+        ):
+            resultat = bascule.basculer(
+                self.config,
+                runner=self._runner(journal),
+                verifieur=self._verifieur_migration_basculer(),
+            )
+        self.assertFalse(resultat["ok"], resultat)
+        self.assertEqual(resultat["etape"], "empreintes")
+        texte = str(resultat.get("message") or "") + " " + str(
+            resultat.get("detail") or ""
+        )
+        self.assertIn("fabhome.db", texte)
+        self.assertIn("FabHome/data", texte)
+        self.assertIn("copie par conteneur", texte)
+        self.assertIn("Docker", texte)
+        self.assertIn("relance la bascule", texte)
+        # Les deux canaux sont remis dans leur etat d'avant (source relancee).
+        commandes = [" ".join(c) for c in journal]
+        self.assertTrue(
+            any("fabsuite-ubuntu.sh start" in c for c in commandes), commandes
+        )
+
+    def test_relever_empreintes_force_le_dossier_travail_visible(self):
+        vus = {}
+
+        class Module:
+            def relever(self, dossier, env_file, sources):
+                vus["env"] = os.environ.get("FABSUITE_EMPLACEMENT_TEMPORAIRE")
+                return {"bases": {}}
+
+        with mock.patch.dict(
+            os.environ, {"FABSUITE_EMPLACEMENT_TEMPORAIRE": "/tmp"}
+        ):
+            bascule._relever_empreintes(
+                self.config, Module(), self.stable, self.config["env_source"]
+            )
+            # L'environnement precedent est restaure apres le releve.
+            self.assertEqual(
+                os.environ.get("FABSUITE_EMPLACEMENT_TEMPORAIRE"), "/tmp"
+            )
+        self.assertEqual(
+            Path(vus["env"]).resolve(),
+            Path(self.config["racine_etat"]).resolve(),
+        )
+
+    @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
+    def test_bascule_bases_des_deux_canaux_lisibles_et_inscriptibles(self):
+        config = dict(
+            self.config,
+            executeur_copie=_executeur_conteneur_local,
+        )
+        journal = []
+        resultat = bascule.basculer(
+            config,
+            runner=self._runner(journal),
+            verifieur=self._verifieur_migration_basculer(),
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        gid = os.getgid()
+        for canal, dossier in (("source", self.stable), ("cible", self.beta)):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = os.path.join(dossier, rel, nom)
+                with self.subTest(canal=canal, app=app):
+                    dossier_info = os.stat(os.path.dirname(chemin))
+                    self.assertEqual(dossier_info.st_mode & 0o777, 0o755)
+                    self.assertEqual(dossier_info.st_gid, gid)
+                    info = os.stat(chemin)
+                    # Lisible par le groupe commun de l'operateur.
+                    self.assertEqual(info.st_mode & 0o777, 0o640)
+                    self.assertEqual(info.st_gid, gid)
+                    self.assertTrue(os.access(chemin, os.R_OK))
+                    # Proprietaire inchange : l'application peut toujours ecrire.
+                    self.assertTrue(info.st_mode & 0o200)
+                    self.assertEqual(
+                        bascule.compteurs_tables(chemin).get("fiches"), 3
+                    )
+                    conn = sqlite3.connect(chemin)
+                    try:
+                        conn.execute(
+                            "INSERT INTO fiches (nom) VALUES ('ecriture-conteneur')"
+                        )
+                        conn.execute(
+                            "DELETE FROM fiches WHERE nom = 'ecriture-conteneur'"
+                        )
+                        conn.commit()
+                    finally:
+                        conn.close()
+        # Le canal arrete (stable) reste recomptable par l'operateur.
+        rel, nom = DATA_DIRS["fabhome"]
+        self.assertEqual(
+            bascule.compteurs_tables(os.path.join(self.stable, rel, nom)),
+            {"fiches": 3},
+        )
+
+    @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
+    def test_rollback_fracasse_garde_les_bases_des_deux_canaux_lisibles(self):
+        config = dict(
+            self.config,
+            executeur_copie=_executeur_conteneur_local,
+        )
+
+        def verifieur(_dossier, _env):
+            # Simule les entrypoints qui remettent app:app et 0600.
+            for dossier in (self.stable, self.beta):
+                for rel, nom in DATA_DIRS.values():
+                    os.chmod(os.path.join(dossier, rel, nom), 0o600)
+            return {
+                app: {"ok": False, "error": "application injoignable"}
+                for app in bascule.APPS
+            }
+
+        journal = []
+        resultat = bascule.basculer(
+            config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        gid = os.getgid()
+        for dossier in (self.stable, self.beta):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = os.path.join(dossier, rel, nom)
+                with self.subTest(dossier=dossier, app=app):
+                    info = os.stat(chemin)
+                    self.assertEqual(info.st_mode & 0o777, 0o640)
+                    self.assertEqual(info.st_gid, gid)
+
     def test_bascule_reussie_bases_cibles_du_conteneur_non_lisibles(self):
         # Apres demarrage, les conteneurs recreent leurs bases en uid 100 /
         # mode 600 : la verification hote echoue en PermissionError et doit
@@ -2974,6 +3156,18 @@ class ControlesPreflightTest(BasculeBase):
             any("dhcpcd:lxd" in m and "755 / 600" in m for m in etat["avertissements"]),
             etat["avertissements"],
         )
+        # Un 0640 avec un groupe autre que celui de l'operateur reste refuse.
+        os.chmod(fichier, 0o640)
+        with mock.patch.object(bascule.os, "getgid", return_value=os.getgid() + 1):
+            resultat = bascule.controler_droits_donnees(
+                dossier,
+                proprietaire_attendu=attendu,
+                mode_dossier=0o700,
+                mode_fichier=0o600,
+                accepter_lecture_operateur=True,
+            )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("640 au lieu de 600", " ".join(resultat["details"]))
 
     def _conteneurs_complets(self, ports_source, ports_cible):
         conteneurs = []

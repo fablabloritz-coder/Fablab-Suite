@@ -411,8 +411,12 @@ def empreinte_base(chemin, app, dossier_travail, obtenir_copie_conteneur):
             copie = Path(obtenir_copie_conteneur()) / chemin.name
             if not copie.is_file():
                 raise ErreurLecture(
-                    f"copie par conteneur terminee sans la base {chemin.name} "
-                    f"({chemin})."
+                    f"lecture de la base {chemin.name} de {app} impossible "
+                    f"({chemin}) : la copie par conteneur s'est terminee sans "
+                    "cette base (dossier temporaire non visible par Docker ou "
+                    "copie incomplete). Verifie que Docker voit le dossier de "
+                    "travail et que l'image de l'application est a jour, puis "
+                    "relance la bascule."
                 ) from None
         octets = copie.stat().st_size
         conn = sqlite3.connect(str(copie))
