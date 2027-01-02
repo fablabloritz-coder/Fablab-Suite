@@ -1670,8 +1670,8 @@ class FabSuiteBackend:
             return self.simple_switch_preview(canal)
 
         @eel.expose
-        def simple_switch(canal):
-            return self.simple_switch(canal)
+        def simple_switch(canal, fusionner=False):
+            return self.simple_switch(canal, fusionner)
 
         @eel.expose
         def simple_open_url(url):
@@ -6964,11 +6964,19 @@ exit 0
             )
         espace = changements.get("espace_disque") or {}
         espace_message = str(espace.get("message") or "").strip()
+        fusion_proposee = bool(donnees_info.get("fusion_proposee"))
+        ecarts = []
+        for app_info in (donnees_info.get("apps") or {}).values():
+            for ecart in app_info.get("ecarts") or []:
+                if isinstance(ecart, dict):
+                    ecarts.append(dict(ecart))
         return {
             "versions": versions,
             "bases": bases,
             "donnees": donnees_messages,
-            "donnees_bloquees": bool(donnees_info.get("bascule_refusee")),
+            "ecarts": ecarts,
+            "fusion_proposee": fusion_proposee,
+            "donnees_bloquees": False,
             "messages": [str(m) for m in (resultat.get("errors") or [])]
             + [str(m) for m in (resultat.get("avertissements") or [])],
             "espace_disque": espace_message,
@@ -6976,7 +6984,7 @@ exit 0
             "sauvegarde_prevue": True,
         }
 
-    def simple_switch(self, canal):
+    def simple_switch(self, canal, fusionner=False):
         """Bascule stable <-> bêta depuis le mode simple, sans perte."""
         cible, etat, active, erreur = self._simple_switch_verifier(canal)
         if erreur:
@@ -6984,7 +6992,7 @@ exit 0
         self._simple_flow_active = True
         self._run_async(
             "Changer de version",
-            lambda: self._simple_switch_worker(cible),
+            lambda: self._simple_switch_worker(cible, bool(fusionner)),
         )
         return {"ok": True, "started": True}
 
@@ -7845,7 +7853,7 @@ exit 0
             resultat["ok"] = False
         return resultat
 
-    def _simple_switch_worker(self, cible):
+    def _simple_switch_worker(self, cible, fusionner=False):
         """Exécute la bascule sur le serveur via `fabsuite_bascule.py`."""
         try:
             self._require_connection()
@@ -7949,6 +7957,7 @@ exit 0
                 f"--marqueur {shlex.quote(marqueur)} "
                 f"--fiche {shlex.quote(fiche)} "
                 f"--racine-etat {shlex.quote(racine_etat)}"
+                + (" --fusion-donnees" if fusionner else "")
             )
             sudo_pass, sudo_source = self._mot_de_passe_sudo()
             if sudo_pass:

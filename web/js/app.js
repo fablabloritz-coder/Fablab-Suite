@@ -695,6 +695,35 @@ function confirmDialog(title, msg) {
   });
 }
 
+function choixFusionDialog(title, msg, libelleSource, libelleFusion) {
+  return new Promise(resolve => {
+    const modalEl = document.getElementById("confirmModal");
+    const modal = getModal("confirmModal");
+    const okBtn = document.getElementById("confirmOk");
+    const fusionBtn = document.getElementById("confirmFusion");
+    let choix = null; // "source" | "fusion" | null
+    const onOk = () => { choix = "source"; modal.hide(); };
+    const onFusion = () => { choix = "fusion"; modal.hide(); };
+    const onHidden = () => {
+      okBtn.removeEventListener("click", onOk);
+      fusionBtn.removeEventListener("click", onFusion);
+      modalEl.removeEventListener("hidden.bs.modal", onHidden);
+      okBtn.textContent = "Confirmer";
+      fusionBtn.classList.add("d-none");
+      resolve(choix);
+    };
+    document.getElementById("confirmTitle").textContent = title;
+    document.getElementById("confirmBody").textContent = msg;
+    okBtn.textContent = libelleSource;
+    fusionBtn.textContent = libelleFusion;
+    fusionBtn.classList.remove("d-none");
+    okBtn.addEventListener("click", onOk);
+    fusionBtn.addEventListener("click", onFusion);
+    modalEl.addEventListener("hidden.bs.modal", onHidden);
+    modal.show();
+  });
+}
+
 function promptDialog(title, msg) {
   return new Promise(resolve => {
     const modalEl = document.getElementById("promptModal");
@@ -4347,10 +4376,23 @@ function simpleSwitchApercuTexte(apercu, versBeta) {
       lignes.push("- compatibilité non vérifiée");
     }
     const donneesRemplacees = donnees.donnees || [];
-    if (donneesRemplacees.length) {
+    const fusionProposee = Boolean(donnees.fusion_proposee);
+    if (donneesRemplacees.length || fusionProposee) {
       lignes.push("");
-      lignes.push("Données :");
-      donneesRemplacees.forEach(texte => lignes.push(`- ${texte}`));
+      lignes.push("Écarts de données :");
+      if (donneesRemplacees.length) {
+        donneesRemplacees.forEach(texte => lignes.push(`- ${texte}`));
+      }
+      if (fusionProposee) {
+        lignes.push("");
+        lignes.push("Deux choix sont possibles :");
+        lignes.push(
+          "- Garder les données de la source comme aujourd'hui : la version cible reçoit les données de la source, sans ses lignes en plus."
+        );
+        lignes.push(
+          "- Fusionner les deux données : la base la plus fournie est gardée et les lignes présentes seulement dans l'autre version sont ajoutées. Aucune ligne n'est supprimée ni modifiée."
+        );
+      }
     }
     const messages = donnees.messages || [];
     if (messages.length) {
@@ -4403,14 +4445,28 @@ async function runSimpleSwitch() {
     return;
   }
   const message = simpleSwitchApercuTexte(apercu, versBeta);
-  const ok = await confirmDialog(
-    versBeta ? "Basculer sur la bêta" : "Revenir à la stable",
-    message
-  );
-  if (!ok) {
-    simpleRunning = false;
-    renderSimpleSetup();
-    return;
+  const titre = versBeta ? "Basculer sur la bêta" : "Revenir à la stable";
+  let fusionner = false;
+  if (apercu.fusion_proposee) {
+    const choix = await choixFusionDialog(
+      titre,
+      message,
+      "Garder les données de la source",
+      "Fusionner les deux données"
+    );
+    if (!choix) {
+      simpleRunning = false;
+      renderSimpleSetup();
+      return;
+    }
+    fusionner = choix === "fusion";
+  } else {
+    const ok = await confirmDialog(titre, message);
+    if (!ok) {
+      simpleRunning = false;
+      renderSimpleSetup();
+      return;
+    }
   }
   simpleProgressSeen = [];
   const liste = document.getElementById("simpleProgressSteps");
@@ -4420,7 +4476,9 @@ async function runSimpleSwitch() {
   afficherSimpleProgress({ pourcentage: 0, texte: "Préparation de la bascule…", etape: "depart" });
   renderSimpleSetup();
   try {
-    const reponse = await eel.simple_switch(cible)();
+    const reponse = fusionner
+      ? await eel.simple_switch(cible, true)()
+      : await eel.simple_switch(cible)();
     if (reponse && reponse.ok === false) {
       simpleRunning = false;
       afficherSimpleResultat(reponse);
