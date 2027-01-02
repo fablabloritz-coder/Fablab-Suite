@@ -1101,6 +1101,104 @@ class FusionDonneesTest(BasculeBase):
         self.assertIn((3, "nouvelle", 1), self._lignes(cible, "slides"))
         self.assertIn((6, "nouveau", "Nouveau"), self._lignes(cible, "layouts"))
 
+    def test_fusion_remplace_parent_et_remappe_les_cles_etrangeres(self):
+        dossier = self.root / "fusion-fk"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+
+        def creer(chemin, schema, layouts, slides):
+            Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(chemin)
+            try:
+                conn.executescript(self._schema_fabboard())
+                conn.executemany(
+                    "INSERT INTO layouts (id, code, nom, colonnes, lignes, "
+                    "grille_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    layouts,
+                )
+                conn.executemany(
+                    "INSERT INTO slides (id, nom, layout_id, ordre) "
+                    "VALUES (?, ?, ?, ?)",
+                    slides,
+                )
+                conn.execute(f"PRAGMA user_version = {int(schema)}")
+                conn.commit()
+            finally:
+                conn.close()
+
+        creer(
+            source,
+            5,
+            [(1, "small", "Small", 1, 1, "[]"), (2, "medium", "Medium", 2, 1, "[]")],
+            [(1, "Slide 1", 1, 1), (2, "Slide 2", 2, 2)],
+        )
+        creer(
+            ancienne,
+            7,
+            [(1, "small", "Small", 1, 1, "[]"), (5, "medium", "Cible medium", 2, 1, "[]")],
+            [],
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabboard",
+        )
+        self.assertEqual(resultat["base_choisie"], "source")
+        self.assertEqual(resultat["conflits"], 1)
+        self.assertEqual(
+            self._lignes(cible, "layouts", "id, code, nom"),
+            [
+                (1, "small", "Small"),
+                (5, "medium", "Cible medium"),
+            ],
+        )
+        # Le slide qui pointait vers layout id 2 pointe maintenant vers id 5.
+        self.assertEqual(
+            self._lignes(cible, "slides", "id, layout_id"), [(1, 1), (2, 5)]
+        )
+        conn = sqlite3.connect(cible)
+        try:
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+        finally:
+            conn.close()
+
+    def test_fusion_compte_les_suppressions_colaterales_multi_index(self):
+        dossier = self.root / "fusion-multi-index"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE contacts (
+                id INTEGER PRIMARY KEY,
+                email TEXT UNIQUE,
+                code TEXT UNIQUE
+            );
+        """
+        self._base(
+            source,
+            sql,
+            {"contacts": [(1, "a@x", "X"), (2, "b@x", "Y")]},
+        )
+        self._base(
+            ancienne,
+            sql,
+            # Même clé 1, mais email déjà porté par id 2 et code déjà porté par id 1.
+            {"contacts": [(1, "b@x", "X")]},
+        )
+        shutil.copyfile(source, cible)
+        resultat = bascule.fusionner_base(
+            str(cible), str(source), str(ancienne), config=self.config, app="fabhome"
+        )
+        self.assertEqual(resultat["conflits"], 2)
+        self.assertEqual(resultat["attendus"]["contacts"], 1)
+        self.assertEqual(
+            self._lignes(cible, "contacts"), [(1, "b@x", "X")]
+        )
+
     def _schema_fabboard(self):
         return """
             CREATE TABLE sources (

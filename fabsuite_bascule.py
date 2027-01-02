@@ -1226,6 +1226,73 @@ def _remplacer_base_cible(base_cible, fichier_fusion, config=None, app=None):
         pass
 
 
+def _remapper_references_parent(
+    conn, table, colonnes_communes, ancienne_ligne, nouvelle_ligne
+):
+    """Reporte les clés étrangères des tables enfants vers la ligne cible."""
+    try:
+        tables_enfant = [
+            str(r[0])
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
+    except sqlite3.Error:
+        return
+    cles_parent = None
+    for table_enfant in tables_enfant:
+        if table_enfant.startswith("sqlite_"):
+            continue
+        try:
+            brutes = conn.execute(
+                f"PRAGMA foreign_key_list({_ident_sql(table_enfant)})"
+            ).fetchall()
+        except sqlite3.Error:
+            continue
+        par_id = {}
+        for fk in brutes:
+            if len(fk) < 5:
+                continue
+            par_id.setdefault(fk[0], []).append(fk)
+        for fk_liste in par_id.values():
+            if len(fk_liste) != 1:
+                continue  # clé étrangère composite : non remappée ici
+            fk = fk_liste[0]
+            table_parent = str(fk[2] or "")
+            colonne_enfant = str(fk[3] or "")
+            colonne_parent = fk[4]
+            if not table_parent or not colonne_enfant:
+                continue
+            if table_parent.lower() != table.lower():
+                continue
+            if not colonne_parent:
+                if cles_parent is None:
+                    cles_parent = _colonnes_cles(conn, table)
+                if len(cles_parent) != 1:
+                    continue
+                colonne_parent = cles_parent[0]
+            colonne_parent = str(colonne_parent)
+            if colonne_parent not in colonnes_communes:
+                continue
+            pos = colonnes_communes.index(colonne_parent)
+            ancienne_valeur = ancienne_ligne[pos]
+            nouvelle_valeur = nouvelle_ligne[pos]
+            if ancienne_valeur is None or ancienne_valeur == nouvelle_valeur:
+                continue
+            try:
+                conn.execute(
+                    f"UPDATE {_ident_sql(table_enfant)} SET "
+                    f"{_ident_sql(colonne_enfant)}=? WHERE "
+                    f"{_ident_sql(colonne_enfant)}=?",
+                    (nouvelle_valeur, ancienne_valeur),
+                )
+            except sqlite3.Error as exc:
+                raise RuntimeError(
+                    f"références de {table_enfant}.{colonne_enfant} "
+                    f"non mises à jour : {exc}"
+                ) from exc
+
+
 def fusionner_base(
     base_cible,
     source_base,
@@ -1238,9 +1305,11 @@ def fusionner_base(
     """Fusionne la base cible et la sauvegarde d'avant bascule.
 
     La base la plus fournie (total des lignes métier) sert de base. Les lignes
-    de l'autre jeu qui n'y sont pas sont ajoutées avec INSERT OR IGNORE dans
-    une transaction explicite. Aucune ligne n'est supprimée ni modifiée ; la
-    source n'est lue que par copie temporaire.
+    identiques sont ignorées, les clés absentes ajoutées. En cas de clé ou
+    d'index unique en conflit avec un contenu différent, la version de la
+    cible est conservée et le conflit est compté. Les clés étrangères des
+    lignes parentes remplacées sont reportées vers la ligne cible. La source
+    n'est lue que par copie temporaire.
     """
     nom = os.path.basename(base_cible)
     if not os.path.isfile(base_cible):
@@ -1383,6 +1452,7 @@ def fusionner_base(
                     details.append(detail)
                     continue
                 qtable = _ident_sql(table)
+                nombre_base_initial = compter_table(table)
                 cles_base = _colonnes_cles(conn_fusion, table)
                 cles_communes = [
                     c for c in cles_base if c in set(colonnes_communes)
@@ -1459,29 +1529,50 @@ def fusionner_base(
                     retirer_etat(cle, ligne_base)
 
                 def remplacer_par_ligne_cible(ligne):
+                    ligne = tuple(ligne)
                     cle = valeur_cle(ligne, positions_cles)
-                    a_supprimer = set()
+                    a_supprimer = []
                     if cle in base_par_cle:
-                        a_supprimer.add(cle)
+                        a_supprimer.append(cle)
                     for i, positions in enumerate(index_uniques):
                         valeurs = tuple(ligne[p] for p in positions)
                         if all(v is not None for v in valeurs):
                             existante = base_par_unique[i].get(valeurs)
-                            if existante is not None:
-                                a_supprimer.add(existante)
+                            if existante is not None and existante not in a_supprimer:
+                                a_supprimer.append(existante)
+                    anciennes = [
+                        base_par_cle[c]
+                        for c in a_supprimer
+                        if c in base_par_cle
+                    ]
                     for cle_a_retirer in sorted(a_supprimer, key=repr):
                         supprimer_cle(cle_a_retirer)
                     try:
-                        conn_fusion.execute(requete_stricte, tuple(ligne))
+                        curseur = conn_fusion.execute(requete_stricte, ligne)
                     except sqlite3.Error as exc:
                         raise RuntimeError(
                             f"remplacement impossible dans {table} : {exc}"
                         ) from exc
-                    ajouter_etat(tuple(ligne))
+                    if not curseur.rowcount or curseur.rowcount <= 0:
+                        raise RuntimeError(
+                            f"remplacement non inséré dans {table}"
+                        )
+                    ajouter_etat(ligne)
+                    for ancienne in anciennes:
+                        _remapper_references_parent(
+                            conn_fusion,
+                            table,
+                            colonnes_communes,
+                            ancienne,
+                            ligne,
+                        )
+                    return len(anciennes)
 
                 ajoutees = 0
                 ignorees = 0
                 conflits = 0
+                remplacements = 0
+                supprimees = 0
                 lignes_autre = conn_autre.execute(
                     f"SELECT {expr} FROM {qtable}"
                 ).fetchall()
@@ -1491,11 +1582,15 @@ def fusionner_base(
                     if cle in base_par_cle:
                         if base_par_cle[cle] == ligne:
                             ignorees += 1
-                        else:
-                            # Même clé, contenu différent : conflit déclaré.
+                        elif cible_est_base:
                             conflits += 1
-                            if not cible_est_base:
-                                remplacer_par_ligne_cible(ligne)
+                        else:
+                            # Même clé, contenu différent : conflit déclaré ;
+                            # la cible remplace la ligne de base.
+                            supprimees_table = remplacer_par_ligne_cible(ligne)
+                            conflits += max(1, supprimees_table)
+                            remplacements += 1
+                            supprimees += supprimees_table
                         continue
                     cles_collision = set()
                     for i, positions in enumerate(index_uniques):
@@ -1506,21 +1601,13 @@ def fusionner_base(
                                 cles_collision.add(existante)
                     if cles_collision:
                         # Clé absente mais index unique déjà pris : conflit.
-                        conflits += 1
-                        if not cible_est_base:
-                            for cle_a_retirer in sorted(
-                                cles_collision, key=repr
-                            ):
-                                supprimer_cle(cle_a_retirer)
-                            try:
-                                conn_fusion.execute(
-                                    requete_stricte, ligne
-                                )
-                            except sqlite3.Error as exc:
-                                raise RuntimeError(
-                                    f"remplacement impossible dans {table} : {exc}"
-                                ) from exc
-                            ajouter_etat(ligne)
+                        if cible_est_base:
+                            conflits += 1
+                        else:
+                            supprimees_table = remplacer_par_ligne_cible(ligne)
+                            conflits += max(1, supprimees_table)
+                            remplacements += 1
+                            supprimees += supprimees_table
                         continue
                     curseur = conn_fusion.execute(requete_ignore, ligne)
                     if curseur.rowcount and curseur.rowcount > 0:
@@ -1529,17 +1616,32 @@ def fusionner_base(
                         continue
                     # Refus d'insertion sans collision connue : jamais en silence.
                     try:
-                        conn_fusion.execute(requete_stricte, ligne)
+                        curseur = conn_fusion.execute(
+                            requete_stricte, ligne
+                        )
                     except sqlite3.Error as exc:
                         raise RuntimeError(
                             f"insertion impossible dans {table} : {exc}"
                         ) from exc
+                    if not curseur.rowcount or curseur.rowcount <= 0:
+                        raise RuntimeError(
+                            f"insertion non effectuée dans {table}"
+                        )
                     ajoutees += 1
                     ajouter_etat(ligne)
                 detail["ajoutees"] = ajoutees
                 detail["ignorees"] = ignorees
                 detail["conflits"] = conflits
-                attendus[table] = compter_table(table)
+                attendu_table = (
+                    nombre_base_initial + ajoutees + remplacements - supprimees
+                )
+                reel_table = compter_table(table)
+                if reel_table != attendu_table:
+                    raise RuntimeError(
+                        f"incohérence après fusion de {table} : "
+                        f"{reel_table} ligne(s) au lieu de {attendu_table}"
+                    )
+                attendus[table] = attendu_table
                 details.append(detail)
                 total_ajoutees += ajoutees
                 total_ignorees += ignorees
