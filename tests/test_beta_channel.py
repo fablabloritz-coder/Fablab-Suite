@@ -2338,3 +2338,184 @@ exec __REAL_FIND__ "$@"
             corps.index("donnees: copiees"),
         )
         self.assertIn("copie_directe_possible", corps)
+
+
+class CorrigerUrlsFabHomeTest(unittest.TestCase):
+    """L'ajustement des URL FabHome tourne dans le conteneur beta.
+
+    Sur servlefchr, la base appartient au compte app du conteneur (0600,
+    autre uid) : SQLite depuis l'hote echoue, et l'ancien script continuait
+    avec un simple log. Le SQL passe maintenant par `docker exec --user app`
+    dans fabhome-beta, et un echec bloque l'installation.
+    """
+
+    FONCTIONS = (
+        "env_value",
+        "container_beta",
+        "port_beta",
+        "corriger_urls_fabhome",
+    )
+
+    FAUX_DOCKER = '''#!/usr/bin/env python3
+import os
+import subprocess
+import sys
+
+args = sys.argv[1:]
+journal = os.environ.get("DOCKER_LOG")
+if journal:
+    with open(journal, "a", encoding="utf-8") as handle:
+        handle.write(" ".join(args) + "\\n")
+if not args or args[0] != "exec":
+    sys.stderr.write("commande docker inattendue\\n")
+    sys.exit(2)
+if os.environ.get("FAUX_DOCKER_ECHEC"):
+    sys.stderr.write("Error response from daemon: container is not running\\n")
+    sys.exit(1)
+script = sys.stdin.read()
+try:
+    idx = args.index("python")
+except ValueError:
+    sys.stderr.write("python absent de la commande exec\\n")
+    sys.exit(2)
+argv = []
+for valeur in args[idx + 1 :]:
+    if valeur == "/app/data/fabhome.db":
+        valeur = os.environ["DB_CONTENEUR"]
+    argv.append(valeur)
+if not argv or argv[0] != "-":
+    sys.stderr.write("script python attendu sur l'entree standard\\n")
+    sys.exit(2)
+resultat = subprocess.run(
+    [sys.executable, "-c", script, *argv[1:]],
+    capture_output=True,
+    text=True,
+)
+sys.stdout.write(resultat.stdout)
+sys.stderr.write(resultat.stderr)
+sys.exit(resultat.returncode)
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("bash"):
+            raise unittest.SkipTest("bash absent")
+        script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        cls.script = script
+        cls.fonctions = "\n".join(
+            _corps_fonction(script, nom) for nom in cls.FONCTIONS
+        )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        docker = self.bin / "docker"
+        docker.write_text(self.FAUX_DOCKER, encoding="utf-8")
+        docker.chmod(0o755)
+        self.docker_log = self.root / "docker.log"
+        self.beta_dir = self.root / "fablab-suite-beta"
+        self.db_hote = self.beta_dir / "FabHome" / "data" / "fabhome.db"
+        self.db_hote.parent.mkdir(parents=True)
+        self.db_conteneur = self.root / "fabhome-conteneur.db"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _base(self, chemin):
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute("CREATE TABLE suite_apps (id INTEGER PRIMARY KEY, url TEXT)")
+            conn.executemany(
+                "INSERT INTO suite_apps (id, url) VALUES (?, ?)",
+                [
+                    (1, "http://192.168.1.65:5555"),
+                    (2, "http://192.168.1.65:5000"),
+                    (3, "http://192.168.1.65:5580"),
+                    (4, "http://192.168.1.65:5590"),
+                ],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _urls(self, chemin):
+        conn = sqlite3.connect(chemin)
+        try:
+            return dict(conn.execute("SELECT id, url FROM suite_apps").fetchall())
+        finally:
+            conn.close()
+
+    def _lancer(self, **extra):
+        script = self.root / "urls.sh"
+        script.write_text(
+            "#!/bin/bash\n"
+            "set -u\n"
+            "APPS=(FabHome Fabtrack PretGo FabBoard FabInventory)\n"
+            f"STABLE_ENV={shlex.quote(str(self.root / 'absent.env'))}\n"
+            f"BETA_DIR={shlex.quote(str(self.beta_dir))}\n"
+            'log() { echo "[beta] $*"; }\n'
+            'echec() { echo "[beta] ECHEC: $*"; return 1; }\n'
+            + self.fonctions
+            + "\ncorriger_urls_fabhome\n",
+            encoding="utf-8",
+        )
+        environ = dict(os.environ)
+        environ["PATH"] = f"{self.bin}{os.pathsep}{environ.get('PATH', '')}"
+        environ["DOCKER_LOG"] = str(self.docker_log)
+        environ["DB_CONTENEUR"] = str(self.db_conteneur)
+        environ.pop("FAUX_DOCKER_ECHEC", None)
+        environ.update(extra)
+        return subprocess.run(
+            ["bash", str(script)],
+            capture_output=True,
+            text=True,
+            env=environ,
+            timeout=30,
+        )
+
+    def test_chemin_nominal_ajuste_dans_le_conteneur_avec_le_compte_app(self):
+        self._base(self.db_conteneur)
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertIn("4 application(s) FabHome pointent vers la beta", resultat.stdout)
+        journal = self.docker_log.read_text(encoding="utf-8")
+        self.assertIn("exec -i --user app fabhome-beta python -", journal)
+        self.assertIn("/app/data/fabhome.db", journal)
+        self.assertIn(
+            "3001:3101 5555:5655 5000:5100 5580:5680 5590:5690", journal
+        )
+        self.assertEqual(
+            self._urls(self.db_conteneur),
+            {
+                1: "http://192.168.1.65:5655",
+                2: "http://192.168.1.65:5100",
+                3: "http://192.168.1.65:5680",
+                4: "http://192.168.1.65:5690",
+            },
+        )
+        # La base cote hote n'est jamais ouverte ni modifiee par le script.
+        self.assertFalse(self.db_hote.exists())
+
+    def test_echec_dans_le_conteneur_bloque_avec_un_message_explicite(self):
+        self._base(self.db_conteneur)
+        avant = self._urls(self.db_conteneur)
+        resultat = self._lancer(FAUX_DOCKER_ECHEC="1")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("ECHEC: urls: ajustement FabHome impossible", resultat.stdout)
+        self.assertIn("container is not running", resultat.stdout)
+        self.assertIn("elles doivent pointer vers", resultat.stdout)
+        self.assertIn("Fabtrack:5655", resultat.stdout)
+        self.assertIn("FabInventory:5690", resultat.stdout)
+        self.assertEqual(self._urls(self.db_conteneur), avant)
+
+    def test_install_bloque_si_l_ajustement_echoue(self):
+        install = self.script.split("cmd_install()", 1)[1].split("cmd_start()", 1)[0]
+        self.assertIn("attendre_ports || return 4", install)
+        self.assertIn("corriger_urls_fabhome || return 5", install)
+        self.assertLess(
+            install.index("attendre_ports || return 4"),
+            install.index("corriger_urls_fabhome || return 5"),
+        )
+        self.assertNotIn('|| log "urls: ajustement', self.script)
