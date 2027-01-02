@@ -1703,6 +1703,34 @@ cmd_repair_env() {
 
 ecrire_fiche_beta() {
   # Fiche d'etat commune, ecrite apres chaque installation ou demarrage beta.
+  # Le canal actif reste celui du marqueur, puis de la fiche d'etat : une
+  # beta installee ou demarree a cote d'un stable actif ne doit pas le voler.
+  local marqueur="$HOME_DIR/fabsuite-active-channel"
+  local fiche="${FABSUITE_FICHE_FILE:-$HOME_DIR/fabsuite-install-state.json}"
+  local actif=""
+  if [[ -r "$marqueur" ]]; then
+    actif="$(tr -d '[:space:]' < "$marqueur" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  fi
+  if [[ "$actif" != "stable" && "$actif" != "beta" ]]; then
+    actif=""
+    if [[ -r "$fiche" ]] && command -v python3 >/dev/null 2>&1; then
+      actif="$(python3 - "$fiche" 2>/dev/null <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding='utf-8', errors='replace') as flux:
+        print(str((json.load(flux) or {}).get('channel') or '').strip().lower())
+except Exception:
+    pass
+PY
+)"
+    fi
+  fi
+  if [[ "$actif" == "stable" ]]; then
+    log "canal actif inchangé : stable"
+    return 0
+  fi
   local script="$SCRIPT_DIR/fabsuite_fiche.py"
   if [[ ! -f "$script" ]]; then
     script="$BETA_DIR/fabsuite_fiche.py"
@@ -1715,12 +1743,12 @@ ecrire_fiche_beta() {
     log "ATTENTION: python3 absent, fiche d'etat non ecrite"
     return 0
   fi
-  if ! printf '%s\n' beta > "$HOME_DIR/fabsuite-active-channel" 2>/dev/null; then
+  log "canal actif : beta"
+  if ! printf '%s\n' beta > "$marqueur" 2>/dev/null; then
     log "ATTENTION: marqueur de canal non ecrit"
   fi
-  local fiche="${FABSUITE_FICHE_FILE:-$HOME_DIR/fabsuite-install-state.json}"
   if python3 "$script" regenerer --env-file "$BETA_ENV" --channel beta \
-    --install-dir "$BETA_DIR" --marqueur "$HOME_DIR/fabsuite-active-channel" \
+    --install-dir "$BETA_DIR" --marqueur "$marqueur" \
     --fiche "$fiche" >/dev/null; then
     log "fiche d'etat ecrite: $fiche"
   else
