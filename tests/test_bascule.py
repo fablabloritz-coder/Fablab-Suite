@@ -4,6 +4,7 @@ Tout se passe dans des dossiers temporaires avec des bases SQLite
 synthétiques : aucune connexion SSH, aucun conteneur, aucune donnée réelle.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -397,7 +398,7 @@ class PreflightChangementsTest(BasculeBase):
 
 
 class PreflightDonneesTest(BasculeBase):
-    """La bascule ne doit pas remplacer des données plus fournies que la source."""
+    """Les écarts de données décrivent la fusion proposée, sans refus."""
 
     def _remplir(self, dossier, app, noms):
         rel, nom = DATA_DIRS[app]
@@ -422,9 +423,10 @@ class PreflightDonneesTest(BasculeBase):
         finally:
             conn.close()
 
-    def test_cible_plus_fournie_refusee_avant_toute_action(self):
+    def test_cible_plus_fournie_propose_fusion_sans_refus(self):
         # Cas réel : la bêta (cible) a 1 humain et 6 paramètres FabBoard de
-        # plus que la stable (source). Copier la stable ferait reculer la bêta.
+        # plus que la stable (source). Le préflight le décrit et propose la
+        # fusion au lieu de refuser.
         self._remplir(self.stable, "fabhome", ["a"])
         self._remplir(self.beta, "fabhome", ["x"])
         self._ajouter_table(self.stable, "fabhome", "annuaire_humains", 3029)
@@ -434,54 +436,81 @@ class PreflightDonneesTest(BasculeBase):
         self._ajouter_table(self.stable, "fabboard", "parametres", 24)
         self._ajouter_table(self.beta, "fabboard", "parametres", 30)
         etat = bascule.preflight(self.config)
-        self.assertFalse(etat["ok"], etat)
-        message = " ".join(etat["errors"])
-        self.assertIn(
-            "FabHome : la bêta a 1 humain de plus que la stable "
-            "(3030 contre 3029, table annuaire_humains)",
-            message,
-        )
-        self.assertIn(
-            "FabBoard : la bêta a 6 paramètres de plus que la stable "
-            "(30 contre 24, table parametres)",
-            message,
-        )
-        self.assertIn("Refusée pour ne pas faire reculer la bêta", message)
+        self.assertTrue(etat["ok"], etat)
+        self.assertEqual(etat["errors"], [])
         donnees = etat["changements"]["donnees"]
-        self.assertTrue(donnees["bascule_refusee"])
-        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "cible_plus_fournie")
-        self.assertEqual(
-            donnees["apps"]["fabboard"]["regressions"][0]["table"], "parametres"
+        self.assertFalse(donnees["bascule_refusee"])
+        self.assertTrue(donnees["fusion_proposee"])
+        self.assertTrue(etat["changements"]["compatible"])
+        messages = " ".join(donnees["messages"])
+        self.assertIn("1 humain de plus dans la bêta (annuaire, Annuaire).", messages)
+        self.assertIn(
+            "6 paramètres de plus dans la bêta (tableau de bord, FabBoard).",
+            messages,
         )
-        self.assertEqual(donnees["apps"]["fabboard"]["regressions"][0]["ecart"], 6)
-        self.assertIn("1 humain de plus", " ".join(donnees["messages"]))
-        self.assertFalse(etat["changements"]["compatible"])
-        journal = []
+        self.assertNotIn("annuaire_humains", messages)
+        self.assertNotIn("parametres", messages)
+        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "fusion_proposee")
+        self.assertEqual(donnees["apps"]["fabboard"]["etat"], "fusion_proposee")
+        ecart = donnees["apps"]["fabboard"]["ecarts"][0]
+        self.assertEqual(ecart["table"], "parametres")
+        self.assertEqual(ecart["source"], 24)
+        self.assertEqual(ecart["cible"], 30)
+        self.assertEqual(ecart["cible_seul"], 6)
+        self.assertEqual(ecart["endroit"], "tableau de bord")
+        self.assertEqual(ecart["application"], "FabBoard")
 
-        def runner(commande):
-            journal.append(commande)
-            return 0, "ok"
-
-        resultat = bascule.basculer(self.config, runner=runner)
-        self.assertFalse(resultat["ok"])
-        self.assertEqual(resultat["etape"], "preflight")
-        self.assertEqual(journal, [])
-        self.assertEqual(self._compteurs(self.beta, "fabhome")["fiches"], 1)
+    def test_libelles_et_phrases_exactes_des_exemples(self):
+        cas = (
+            (
+                "fabhome",
+                "annuaire_humains",
+                1,
+                "1 humain de plus dans la stable (annuaire, Annuaire)",
+            ),
+            (
+                "fabboard",
+                "parametres",
+                6,
+                "6 paramètres de plus dans la stable (tableau de bord, FabBoard)",
+            ),
+            (
+                "fabinventory",
+                "logiciels",
+                425,
+                "425 fiches de logiciels de plus dans la stable "
+                "(inventaire, FabInventory)",
+            ),
+        )
+        for app, table, nombre, attendu in cas:
+            ecart = {
+                "table": table,
+                "source": nombre + 1,
+                "cible": 1,
+                "source_seul": nombre,
+                "cible_seul": 0,
+            }
+            phrases = bascule.phrases_ecart_donnees(
+                app, ecart, "la stable", "la bêta"
+            )
+            self.assertEqual(phrases, [attendu], (app, table))
         self.assertEqual(
-            bascule.compteurs_tables(
-                os.path.join(self.beta, DATA_DIRS["fabhome"][0], DATA_DIRS["fabhome"][1])
-            )["annuaire_humains"],
-            3030,
+            bascule.libelle_table("fabinventory", "logiciels")["application"],
+            "FabInventory",
         )
 
-    def test_source_plus_fournie_autorisee(self):
+    def test_source_plus_fournie_propose_aussi_fusion(self):
         # Fixture par défaut : la stable a 3 fiches, la bêta 1.
         etat = bascule.preflight(self.config)
         self.assertTrue(etat["ok"], etat)
         donnees = etat["changements"]["donnees"]
         self.assertFalse(donnees["bascule_refusee"])
-        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "source_plus_fournie")
-        self.assertEqual(donnees["messages"], [])
+        self.assertTrue(donnees["fusion_proposee"])
+        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "fusion_proposee")
+        self.assertIn(
+            "2 fiches de plus dans la stable (fiches, FabHome).",
+            " ".join(donnees["messages"]),
+        )
 
     def test_donnees_egales_autorisees(self):
         for app, (rel, nom) in DATA_DIRS.items():
@@ -492,6 +521,328 @@ class PreflightDonneesTest(BasculeBase):
         self.assertFalse(donnees["bascule_refusee"])
         self.assertEqual(donnees["apps"]["fabhome"]["etat"], "egales")
         self.assertEqual(donnees["messages"], [])
+
+
+class FusionDonneesTest(BasculeBase):
+    """Fusion réelle de deux bases SQLite : union, protection, rollback."""
+
+    def _hash(self, chemin):
+        return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
+
+    def _base(self, chemin, sql, lignes):
+        Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.executescript(sql)
+            for table, valeurs in lignes.items():
+                if not valeurs:
+                    continue
+                marqueurs = ",".join("?" for _ in valeurs[0])
+                conn.executemany(
+                    f'INSERT INTO {table} VALUES ({marqueurs})', valeurs
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _lignes(self, chemin, table, colonnes="*"):
+        conn = sqlite3.connect(chemin)
+        try:
+            return conn.execute(
+                f"SELECT {colonnes} FROM {table} ORDER BY 1"
+            ).fetchall()
+        finally:
+            conn.close()
+
+    def _bases_fusion(self):
+        dossier = self.root / "fusion-test"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE fiches (
+                id INTEGER PRIMARY KEY,
+                nom TEXT NOT NULL,
+                code TEXT UNIQUE
+            );
+            CREATE TABLE logiciels (
+                id INTEGER PRIMARY KEY,
+                nom TEXT UNIQUE
+            );
+            CREATE TABLE app_meta (cle TEXT PRIMARY KEY, valeur TEXT);
+            CREATE TABLE schema_version (version INTEGER);
+        """
+        self._base(
+            source,
+            sql,
+            {
+                "fiches": [
+                    (1, "commune", "C1"),
+                    (2, "source-seule", "S2"),
+                    (3, "source-conflit", "C3"),
+                ],
+                "logiciels": [(1, "A"), (2, "B")],
+                "app_meta": [("source", "oui")],
+                "schema_version": [(5,)],
+            },
+        )
+        self._base(
+            ancienne,
+            sql,
+            {
+                "fiches": [
+                    (1, "commune", "C1"),
+                    (3, "cible-conflit", "C3"),
+                    (4, "cible-seule", "X4"),
+                    (5, "cible-extra", "X5"),
+                ],
+                "logiciels": [(1, "A"), (3, "C")],
+                "app_meta": [("cible", "oui")],
+                "schema_version": [(7,)],
+            },
+        )
+        shutil.copyfile(source, cible)
+        return source, ancienne, cible
+
+    def test_fusion_donnees_reelles_union_exacte_et_source_intacte(self):
+        source, ancienne, cible = self._bases_fusion()
+        hash_source = self._hash(source)
+        hash_ancienne = self._hash(ancienne)
+        journal = []
+        texte_journal = []
+        resultat = bascule.fusionner_base(
+            str(cible),
+            str(source),
+            str(ancienne),
+            config=self.config,
+            app="fabhome",
+            journal=journal,
+            log=texte_journal.append,
+        )
+        # La cible d'avant (3 fiches, dont un conflit de clé) est la plus fournie.
+        self.assertEqual(resultat["base_choisie"], "ancienne_cible")
+        self.assertGreaterEqual(resultat["ajoutees"], 2)
+        self.assertGreaterEqual(resultat["ignorees"], 2)
+        fiches = self._lignes(cible, "fiches")
+        self.assertEqual(
+            fiches,
+            [
+                (1, "commune", "C1"),
+                (2, "source-seule", "S2"),
+                (3, "cible-conflit", "C3"),
+                (4, "cible-seule", "X4"),
+                (5, "cible-extra", "X5"),
+            ],
+        )
+        # Rien n'est supprimé ni modifié : la ligne cible en conflit reste.
+        self.assertNotIn((3, "source-conflit", "C3"), fiches)
+        logiciels = self._lignes(cible, "logiciels")
+        self.assertEqual(logiciels, [(1, "A"), (2, "B"), (3, "C")])
+        # Tables techniques : pas de doublon, celles de la base gardée restent.
+        self.assertEqual(
+            self._lignes(cible, "app_meta"), [("cible", "oui")]
+        )
+        self.assertEqual(
+            self._lignes(cible, "schema_version"), [(7,)]
+        )
+        # La source et la sauvegarde d'avant bascule sont intactes.
+        self.assertEqual(self._hash(source), hash_source)
+        self.assertEqual(self._hash(ancienne), hash_ancienne)
+        self.assertEqual(
+            self._lignes(source, "fiches"),
+            [
+                (1, "commune", "C1"),
+                (2, "source-seule", "S2"),
+                (3, "source-conflit", "C3"),
+            ],
+        )
+        self.assertEqual(journal, [resultat])
+        self.assertTrue(
+            any("fiches" in ligne and "ajoutée" in ligne for ligne in resultat["journal"])
+        )
+        self.assertTrue(any("ligne(s) ajoutée(s)" in t for t in texte_journal))
+
+    def test_fusion_choisit_la_source_quand_elle_est_plus_fournie(self):
+        source, ancienne, cible = self._bases_fusion()
+        # Rendre la source nettement plus fournie.
+        conn = sqlite3.connect(source)
+        try:
+            conn.executemany(
+                "INSERT INTO fiches (id, nom, code) VALUES (?, ?, ?)",
+                [(10, "s10", "S10"), (11, "s11", "S11"), (12, "s12", "S12")],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        hash_source = self._hash(source)
+        resultat = bascule.fusionner_base(
+            str(cible), str(source), str(ancienne), config=self.config, app="fabhome"
+        )
+        self.assertEqual(resultat["base_choisie"], "source")
+        fiches = self._lignes(cible, "fiches")
+        # L'union des clés : 8 lignes, la ligne source garde sa valeur en conflit.
+        self.assertEqual(
+            [ligne[0] for ligne in fiches], [1, 2, 3, 4, 5, 10, 11, 12]
+        )
+        self.assertIn((3, "source-conflit", "C3"), fiches)
+        self.assertIn((4, "cible-seule", "X4"), fiches)
+        self.assertIn((5, "cible-extra", "X5"), fiches)
+        self.assertEqual(self._hash(source), hash_source)
+        self.assertEqual(self._lignes(cible, "schema_version"), [(5,)])
+
+    def test_fusion_echec_annule_toutes_les_insertions(self):
+        dossier = self.root / "fusion-echec"
+        source = dossier / "source.db"
+        ancienne = dossier / "ancienne.db"
+        cible = dossier / "cible.db"
+        sql = """
+            CREATE TABLE table_a (id INTEGER PRIMARY KEY, nom TEXT);
+            CREATE TABLE table_b (id INTEGER PRIMARY KEY, nom TEXT);
+        """
+        self._base(
+            source,
+            sql,
+            {"table_a": [(1, "source-a")], "table_b": [(1, "source-b")]},
+        )
+        self._base(
+            ancienne,
+            sql,
+            {"table_a": [(2, "cible-a")], "table_b": [(2, "cible-b")]},
+        )
+        # Trigger dans la base gardée (la source, à égalité de lignes) qui
+        # fait échouer l'insertion dans table_b après celle de table_a.
+        conn = sqlite3.connect(source)
+        try:
+            conn.execute(
+                "CREATE TRIGGER refus_b BEFORE INSERT ON table_b "
+                "BEGIN SELECT RAISE(ABORT, 'insertion refusee'); END"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        shutil.copyfile(source, cible)
+        hash_avant = self._hash(cible)
+        with self.assertRaises(RuntimeError) as ctx:
+            bascule.fusionner_base(
+                str(cible),
+                str(source),
+                str(ancienne),
+                config=self.config,
+                app="fabhome",
+            )
+        self.assertIn("Fusion des données de cible.db annulée", str(ctx.exception))
+        # Rollback complet : aucune ligne de table_a n'a été ajoutée.
+        self.assertEqual(self._hash(cible), hash_avant)
+        self.assertEqual(self._lignes(cible, "table_a"), [(1, "source-a")])
+        self.assertEqual(self._lignes(cible, "table_b"), [(1, "source-b")])
+
+    def _preparer_bascule_avec_ecart(self):
+        rel, nom = DATA_DIRS["fabhome"]
+        beta = Path(self.beta, rel, nom)
+        conn = sqlite3.connect(beta)
+        try:
+            conn.execute(
+                "INSERT OR IGNORE INTO fiches (id, nom) VALUES (4, 'beta-only')"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return beta
+
+    def _verifieur_migration(self):
+        def verifieur(_dossier, _env):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = Path(self.beta, rel, nom)
+                conn = sqlite3.connect(chemin)
+                try:
+                    if app == "fabinventory":
+                        conn.execute("UPDATE schema_version SET version = 7")
+                    else:
+                        conn.execute("PRAGMA user_version = 7")
+                    conn.commit()
+                finally:
+                    conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+        return verifieur
+
+    def test_basculer_fusion_compteurs_fin_union_et_journal(self):
+        beta = self._preparer_bascule_avec_ecart()
+        etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        self.assertTrue(etat["changements"]["donnees"]["fusion_proposee"])
+        config = dict(self.config, fusion_donnees=True)
+        journal = []
+        resultat = bascule.basculer(
+            config,
+            runner=lambda commande: (journal.append(commande), (0, "ok"))[1],
+            verifieur=self._verifieur_migration(),
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["canal"], "beta")
+        self.assertEqual(
+            [nom for (_id, nom) in self._lignes(beta, "fiches")],
+            ["a", "b", "c", "beta-only"],
+        )
+        texte_journal = "\n".join(resultat["journal"])
+        self.assertIn("fusion des donnees terminee", texte_journal)
+        self.assertIn("fiches", texte_journal)
+        self.assertIn("ajoutée(s)", texte_journal)
+        # Sans l'option fusion, le comportement actuel reste : la source seule.
+        beta2 = self._preparer_bascule_avec_ecart()
+        resultat_sans = bascule.basculer(
+            self.config,
+            runner=self._runner_vide(),
+            verifieur=self._verifieur_migration(),
+        )
+        self.assertTrue(resultat_sans["ok"], resultat_sans)
+        self.assertEqual(
+            [nom for (_id, nom) in self._lignes(beta2, "fiches")],
+            ["a", "b", "c"],
+        )
+
+    def _runner_vide(self):
+        return lambda commande: (0, "ok")
+
+    def test_basculer_fusion_refuse_si_une_table_perd_une_ligne(self):
+        beta = self._preparer_bascule_avec_ecart()
+        lignes_avant = self._lignes(beta, "fiches")
+
+        def verifieur(_dossier, _env):
+            # Simule une migration qui supprime une ligne fusionnée.
+            conn = sqlite3.connect(beta)
+            try:
+                conn.execute("DELETE FROM fiches WHERE nom = 'beta-only'")
+                conn.commit()
+            finally:
+                conn.close()
+            return {
+                app: {"ok": True, "version": "1"} for app in bascule.APPS
+            }
+
+        config = dict(self.config, fusion_donnees=True)
+        resultat = bascule.basculer(
+            config, runner=self._runner_vide(), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        message = resultat["message"]
+        self.assertIn("fiches", message)
+        self.assertIn("au lieu de 4", message)
+        self.assertIn("total attendu après fusion", message)
+        # Retour arrière : la cible retrouve exactement ses lignes d'avant.
+        self.assertEqual(self._lignes(beta, "fiches"), lignes_avant)
+
+    def test_worker_gui_transmet_l_option_fusion(self):
+        self.assertTrue(
+            "--fusion-donnees" in Path(ROOT / "fabsuite_ssh_gui.py").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertTrue(
+            "--fusion-donnees" in Path(ROOT / "fabsuite_bascule.py").read_text(
+                encoding="utf-8"
+            )
+        )
 
 
 class CopieTest(BasculeBase):

@@ -55,7 +55,7 @@ VERSION_FICHIER = {
     for app_id, chemin in modes.APP_VERSION_FILES.items()
 }
 PORTS = dict(modes.PORTS_PAR_APP)
-TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
+TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version", "app_meta")
 ETAT_BASCULE_NOM = "bascule-etat.json"
 VERROU_BASCULE_NOM = "bascule.lock"
 # Regle de droits attendue sur les dossiers de donnees du serveur.
@@ -712,30 +712,765 @@ def compteurs_tables(db_path, config=None, app=None):
     return _lire_base_sqlite(db_path, _lire, config=config, app=app)
 
 
-# Noms lisibles des tables principales pour les messages de bascule.
-LIBELLES_TABLES = {
-    "annuaire_humains": ("humain", "humains"),
-    "personnes": ("personne", "personnes"),
-    "fiches": ("fiche", "fiches"),
-    "parametres": ("paramètre", "paramètres"),
-    "prets": ("prêt", "prêts"),
-    "pret_materiels": ("prêt de matériel", "prêts de matériel"),
-    "reservations": ("réservation", "réservations"),
-    "inventaire": ("matériel d'inventaire", "matériels d'inventaire"),
-    "machines": ("machine", "machines"),
-    "consommations": ("consommation", "consommations"),
-    "missions": ("mission", "missions"),
-    "widgets_disponibles": ("widget", "widgets"),
+# Correspondance unique table -> libellé simple, endroit dans l'application
+# et nom de l'application. Clé (app, table), ou (None, table) pour un usage
+# commun. Fallback lisible pour une table inconnue.
+TABLE_LIBELLES = {
+    ("fabhome", "annuaire_humains"): (
+        "humain",
+        "humains",
+        "annuaire",
+        "Annuaire",
+    ),
+    ("fabhome", "annuaire_types"): (
+        "type d'humain",
+        "types d'humains",
+        "annuaire",
+        "Annuaire",
+    ),
+    ("fabhome", "annuaire_profils_autorisations"): (
+        "profil d'autorisation",
+        "profils d'autorisation",
+        "annuaire",
+        "Annuaire",
+    ),
+    ("fabhome", "annuaire_profils_droits"): (
+        "droit de profil",
+        "droits de profil",
+        "annuaire",
+        "Annuaire",
+    ),
+    ("fabhome", "annuaire_annees"): (
+        "année scolaire",
+        "années scolaires",
+        "annuaire",
+        "Annuaire",
+    ),
+    ("fabhome", "pages"): ("page", "pages", "pages", "FabHome"),
+    ("fabhome", "services"): ("service", "services", "services", "FabHome"),
+    ("fabhome", "links"): ("lien", "liens", "accueil", "FabHome"),
+    ("fabhome", "shortcuts"): (
+        "raccourci",
+        "raccourcis",
+        "accueil",
+        "FabHome",
+    ),
+    ("fabhome", "suite_apps"): (
+        "application du tableau de bord",
+        "applications du tableau de bord",
+        "tableau de bord",
+        "FabHome",
+    ),
+    ("fabhome", "settings"): (
+        "réglage",
+        "réglages",
+        "réglages",
+        "FabHome",
+    ),
+    ("fabboard", "parametres"): (
+        "paramètre",
+        "paramètres",
+        "tableau de bord",
+        "FabBoard",
+    ),
+    ("fabboard", "widgets_disponibles"): (
+        "widget",
+        "widgets",
+        "tableau de bord",
+        "FabBoard",
+    ),
+    ("fabboard", "slides"): (
+        "diapositive",
+        "diapositives",
+        "tableau de bord",
+        "FabBoard",
+    ),
+    ("fabboard", "slide_widgets"): (
+        "widget de diapositive",
+        "widgets de diapositive",
+        "tableau de bord",
+        "FabBoard",
+    ),
+    ("fabboard", "sources"): (
+        "source de données",
+        "sources de données",
+        "tableau de bord",
+        "FabBoard",
+    ),
+    ("fabtrack", "machines"): (
+        "machine",
+        "machines",
+        "parc machines",
+        "Fabtrack",
+    ),
+    ("fabtrack", "consommations"): (
+        "consommation",
+        "consommations",
+        "suivi des consommations",
+        "Fabtrack",
+    ),
+    ("fabtrack", "missions"): (
+        "mission",
+        "missions",
+        "missions",
+        "Fabtrack",
+    ),
+    ("fabtrack", "stock_articles"): (
+        "article en stock",
+        "articles en stock",
+        "stock",
+        "Fabtrack",
+    ),
+    ("fabtrack", "preparateurs"): (
+        "préparateur",
+        "préparateurs",
+        "préparateurs",
+        "Fabtrack",
+    ),
+    ("fabtrack", "materiaux"): (
+        "matériau",
+        "matériaux",
+        "matériaux",
+        "Fabtrack",
+    ),
+    ("pretgo", "personnes"): (
+        "personne",
+        "personnes",
+        "annuaire",
+        "PretGo",
+    ),
+    ("pretgo", "prets"): ("prêt", "prêts", "prêts", "PretGo"),
+    ("pretgo", "pret_materiels"): (
+        "prêt de matériel",
+        "prêts de matériel",
+        "prêts",
+        "PretGo",
+    ),
+    ("pretgo", "reservations"): (
+        "réservation",
+        "réservations",
+        "réservations",
+        "PretGo",
+    ),
+    ("pretgo", "inventaire"): (
+        "matériel d'inventaire",
+        "matériels d'inventaire",
+        "inventaire",
+        "PretGo",
+    ),
+    ("pretgo", "parametres"): (
+        "paramètre",
+        "paramètres",
+        "réglages",
+        "PretGo",
+    ),
+    ("pretgo", "lieux"): ("lieu", "lieux", "lieux", "PretGo"),
+    ("fabinventory", "logiciels"): (
+        "fiche de logiciel",
+        "fiches de logiciels",
+        "inventaire",
+        "FabInventory",
+    ),
+    ("fabinventory", "masters"): (
+        "master",
+        "masters",
+        "inventaire",
+        "FabInventory",
+    ),
+    ("fabinventory", "logiciel_versions"): (
+        "version de logiciel",
+        "versions de logiciels",
+        "inventaire",
+        "FabInventory",
+    ),
+    ("fabinventory", "logiciel_plugins"): (
+        "plugin de logiciel",
+        "plugins de logiciels",
+        "inventaire",
+        "FabInventory",
+    ),
+    ("fabinventory", "demandes"): (
+        "demande",
+        "demandes",
+        "demandes",
+        "FabInventory",
+    ),
+    ("fabinventory", "audit_log"): (
+        "entrée du journal d'audit",
+        "entrées du journal d'audit",
+        "journal d'audit",
+        "FabInventory",
+    ),
+    (None, "fiches"): ("fiche", "fiches", "fiches", None),
+    (None, "parametres"): (
+        "paramètre",
+        "paramètres",
+        "réglages",
+        None,
+    ),
+    (None, "widgets_disponibles"): (
+        "widget",
+        "widgets",
+        "tableau de bord",
+        None,
+    ),
 }
 
 
-def differences_donnees(compteurs_source, compteurs_cible):
-    """Tables où la cible a plus de lignes que la source.
+def _table_technique(table):
+    return str(table).startswith("sqlite_") or table in TABLE_IGNOREES
 
-    La bascule copie la source vers la cible : chaque table listée ferait
-    reculer la cible (des lignes présentes dans la cible seraient remplacées
-    par moins de lignes venues de la source).
+
+def libelle_table(app, table):
+    """Libellé simple, endroit et application d'une table (source unique)."""
+    app = str(app or "").lower()
+    entree = TABLE_LIBELLES.get((app, table))
+    if entree is None:
+        entree = TABLE_LIBELLES.get((None, table))
+    if entree is None:
+        propre = str(table or "données").replace("_", " ").strip() or "données"
+        singulier = "ligne"
+        pluriel = "lignes"
+        endroit = propre
+        nom_app = NOMS.get(app, app)
+    else:
+        singulier, pluriel, endroit, nom_app = entree
+        if not nom_app:
+            nom_app = NOMS.get(app, app)
+    return {
+        "singulier": singulier,
+        "pluriel": pluriel,
+        "endroit": endroit,
+        "application": nom_app,
+    }
+
+
+def _ident_sql(nom):
+    return '"' + str(nom).replace('"', '""') + '"'
+
+
+def _colonnes_cles(conn, table):
+    """Clé primaire, sinon premier index unique, sinon toutes les colonnes."""
+    qtable = _ident_sql(table)
+    colonnes = conn.execute(f"PRAGMA table_info({qtable})").fetchall()
+    pk = sorted(
+        (int(row[5]), str(row[1]))
+        for row in colonnes
+        if int(row[5] or 0) > 0
+    )
+    if pk:
+        return [nom for _ordre, nom in pk]
+    try:
+        indexs = conn.execute(f"PRAGMA index_list({qtable})").fetchall()
+    except sqlite3.Error:
+        indexs = []
+    for index in indexs:
+        if len(index) > 4 and int(index[2] or 0) and not int(index[4] or 0):
+            noms = []
+            try:
+                infos = conn.execute(
+                    f"PRAGMA index_info({_ident_sql(index[1])})"
+                ).fetchall()
+            except sqlite3.Error:
+                continue
+            for info in infos:
+                if info[2] in (None, ""):
+                    noms = []
+                    break
+                noms.append(str(info[2]))
+            if noms:
+                return noms
+    return [str(row[1]) for row in colonnes]
+
+
+def _operation_cles_base(conn):
+    """Clés et nombre de lignes de chaque table métier d'une base."""
+    tables = [
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    ]
+    resultat = {}
+    for table in sorted(tables):
+        if _table_technique(table):
+            continue
+        colonnes = _colonnes_cles(conn, table)
+        if not colonnes:
+            continue
+        expression = ", ".join(_ident_sql(nom) for nom in colonnes)
+        lignes = conn.execute(
+            f"SELECT {expression} FROM {_ident_sql(table)}"
+        ).fetchall()
+        cles = set()
+        for ligne in lignes:
+            try:
+                cles.add(tuple(ligne))
+            except TypeError:
+                cles.add(tuple(str(v) for v in ligne))
+        resultat[table] = {
+            "colonnes": colonnes,
+            "lignes": len(lignes),
+            "cles": cles,
+        }
+    return resultat
+
+
+def lire_cles_base(db_path, config=None, app=None):
+    """Lit les clés des tables métier via une copie temporaire (aucune écriture)."""
+    if not db_path or not os.path.isfile(db_path):
+        return {}
+    return _lire_base_sqlite(
+        db_path, _operation_cles_base, config=config, app=app
+    )
+
+
+def comparer_cles_donnees(cles_source, cles_cible):
+    """Écarts table par table entre deux jeux de clés."""
+    ecarts = []
+    tables = set(cles_source or {}) | set(cles_cible or {})
+    for table in sorted(tables):
+        info_src = (cles_source or {}).get(table) or {
+            "lignes": 0,
+            "cles": set(),
+        }
+        info_cib = (cles_cible or {}).get(table) or {
+            "lignes": 0,
+            "cles": set(),
+        }
+        cles_src = info_src.get("cles") or set()
+        cles_cib = info_cib.get("cles") or set()
+        source_seul = len(cles_src - cles_cib)
+        cible_seul = len(cles_cib - cles_src)
+        lignes_src = int(info_src.get("lignes") or 0)
+        lignes_cib = int(info_cib.get("lignes") or 0)
+        if (
+            lignes_src == lignes_cib
+            and not source_seul
+            and not cible_seul
+        ):
+            continue
+        ecarts.append(
+            {
+                "table": table,
+                "source": lignes_src,
+                "cible": lignes_cib,
+                "source_seul": source_seul,
+                "cible_seul": cible_seul,
+            }
+        )
+    return ecarts
+
+
+def comparer_bases_donnees(source_base, cible_base, config=None, app=None):
+    """Écarts de données entre une base source et une base cible."""
+    return comparer_cles_donnees(
+        lire_cles_base(source_base, config=config, app=app),
+        lire_cles_base(cible_base, config=config, app=app),
+    )
+
+
+def compter_union_bases(source_base, cible_base, config=None, app=None):
+    """Nombre de lignes attendu par table dans l'union des deux bases."""
+    cles_src = lire_cles_base(source_base, config=config, app=app)
+    cles_cib = lire_cles_base(cible_base, config=config, app=app)
+    union = {}
+    for table in set(cles_src) | set(cles_cib):
+        cles = set((cles_src.get(table) or {}).get("cles") or set()) | set(
+            (cles_cib.get(table) or {}).get("cles") or set()
+        )
+        union[table] = len(cles)
+    return union
+
+
+def _copier_base_lisible(db_path, dest, config=None, app=None):
+    """Copie une base et ses compagnons dans un fichier temporaire lisible."""
+    dossier = os.path.dirname(dest)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    try:
+        _copier_fichiers_lecture_hote(db_path, dest)
+    except PermissionError:
+        for suffixe in ("", "-wal", "-shm", "-journal"):
+            restant = dest + suffixe
+            if os.path.isfile(restant):
+                try:
+                    os.remove(restant)
+                except OSError:
+                    pass
+        _copier_base_par_conteneur(
+            db_path, dossier or ".", config, app
+        )
+        # `_copier_base_par_conteneur` garde le nom d'origine.
+        copie = os.path.join(dossier, os.path.basename(db_path))
+        if copie != dest and os.path.isfile(copie):
+            shutil.copyfile(copie, dest)
+    if not os.path.isfile(dest):
+        raise RuntimeError(f"copie temporaire de {os.path.basename(db_path)} absente")
+
+
+def _total_lignes_base(conn):
+    """Total des lignes des tables métier (pour choisir la base la plus fournie)."""
+    tables = [
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+        if not _table_technique(str(r[0]))
+    ]
+    total = 0
+    for table in tables:
+        total += int(
+            conn.execute(
+                f"SELECT COUNT(*) FROM {_ident_sql(table)}"
+            ).fetchone()[0]
+            or 0
+        )
+    return total
+
+
+def _remplacer_base_cible(base_cible, fichier_fusion, config=None, app=None):
+    """Remplace la base cible par la base fusionnée, hôte ou conteneur."""
+    executeur = _executeur_copie(config) if config is not None else None
+    if executeur is not None:
+        dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-fusion-")
+        try:
+            nom = os.path.basename(base_cible)
+            copie = os.path.join(dossier_tmp, nom)
+            shutil.copyfile(fichier_fusion, copie)
+            plan = {
+                "actions": [
+                    {
+                        "op": "copier_donnees",
+                        "src": "/bascule/fusion",
+                        "dst": "/bascule/dst",
+                    }
+                ],
+                "montages": [
+                    {
+                        "hote": dossier_tmp,
+                        "conteneur": "/bascule/fusion",
+                        "mode": "ro",
+                    },
+                    {
+                        "hote": os.path.dirname(os.path.abspath(base_cible)),
+                        "conteneur": "/bascule/dst",
+                        "mode": "rw",
+                    },
+                ],
+            }
+            executeur(plan)
+            return
+        finally:
+            shutil.rmtree(dossier_tmp, ignore_errors=True)
+    dossier = os.path.dirname(os.path.abspath(base_cible))
+    temporaire = base_cible + ".fusion-tmp"
+    shutil.copyfile(fichier_fusion, temporaire)
+    os.replace(temporaire, base_cible)
+    for suffixe in ("-wal", "-shm", "-journal"):
+        compagnon = base_cible + suffixe
+        if os.path.isfile(compagnon):
+            try:
+                os.remove(compagnon)
+            except OSError:
+                pass
+    try:
+        os.chmod(base_cible, 0o600)
+    except OSError:
+        pass
+
+
+def fusionner_base(
+    base_cible,
+    source_base,
+    ancienne_cible,
+    config=None,
+    app=None,
+    journal=None,
+    log=None,
+):
+    """Fusionne la base cible et la sauvegarde d'avant bascule.
+
+    La base la plus fournie (total des lignes métier) sert de base. Les lignes
+    de l'autre jeu qui n'y sont pas sont ajoutées avec INSERT OR IGNORE dans
+    une transaction explicite. Aucune ligne n'est supprimée ni modifiée ; la
+    source n'est lue que par copie temporaire.
     """
+    nom = os.path.basename(base_cible)
+    if not os.path.isfile(base_cible):
+        raise RuntimeError(f"base cible absente pour la fusion : {nom}")
+    if not ancienne_cible or not os.path.isfile(ancienne_cible):
+        return {
+            "base": nom,
+            "app": app,
+            "base_choisie": "cible",
+            "details": [],
+            "ajoutees": 0,
+            "ignorees": 0,
+            "journal": [],
+        }
+    dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-fusion-")
+    connexions = []
+    try:
+        copie_source = os.path.join(dossier_tmp, "source", nom)
+        copie_ancienne = os.path.join(dossier_tmp, "ancienne", nom)
+        _copier_base_lisible(source_base, copie_source, config, app)
+        _copier_base_lisible(ancienne_cible, copie_ancienne, config, app)
+        conn_source = sqlite3.connect(copie_source)
+        conn_ancienne = sqlite3.connect(copie_ancienne)
+        connexions.extend([conn_source, conn_ancienne])
+        total_source = _total_lignes_base(conn_source)
+        total_ancienne = _total_lignes_base(conn_ancienne)
+        if total_ancienne > total_source:
+            base_choisie = "ancienne_cible"
+            conn_base = conn_ancienne
+            conn_autre = conn_source
+        else:
+            base_choisie = "source"
+            conn_base = conn_source
+            conn_autre = conn_ancienne
+        fichier_fusion = os.path.join(dossier_tmp, "fusion.db")
+        # Copie SQLite (et non fichier brut) pour inclure un éventuel WAL.
+        conn_fusion = sqlite3.connect(fichier_fusion)
+        connexions.append(conn_fusion)
+        conn_base.backup(conn_fusion)
+        conn_fusion.close()
+        connexions.remove(conn_fusion)
+        conn_fusion = sqlite3.connect(fichier_fusion, isolation_level=None)
+        connexions.append(conn_fusion)
+        conn_fusion.execute("PRAGMA journal_mode=DELETE")
+        conn_fusion.execute("PRAGMA foreign_keys=OFF")
+        tables_autre = [
+            str(r[0])
+            for r in conn_autre.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+            if not _table_technique(str(r[0]))
+        ]
+        tables_base = {
+            str(r[0])
+            for r in conn_fusion.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        tables = sorted(set(tables_autre) | {
+            t for t in tables_base if not _table_technique(t)
+        })
+        details = []
+        total_ajoutees = 0
+        total_ignorees = 0
+        lignes_journal = []
+        try:
+            conn_fusion.execute("BEGIN IMMEDIATE")
+            for table in tables:
+                if table not in tables_autre:
+                    details.append(
+                        {
+                            "table": table,
+                            "ajoutees": 0,
+                            "ignorees": 0,
+                        }
+                    )
+                    continue
+                infos_autre = conn_autre.execute(
+                    f"PRAGMA table_info({_ident_sql(table)})"
+                ).fetchall()
+                colonnes_autre = [str(r[1]) for r in infos_autre]
+                if table not in tables_base:
+                    sql_create = conn_autre.execute(
+                        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                        (table,),
+                    ).fetchone()
+                    if not sql_create or not sql_create[0]:
+                        details.append(
+                            {
+                                "table": table,
+                                "ajoutees": 0,
+                                "ignorees": 0,
+                            }
+                        )
+                        continue
+                    conn_fusion.execute(sql_create[0])
+                    colonnes_communes = list(colonnes_autre)
+                else:
+                    colonnes_base = [
+                        str(r[1])
+                        for r in conn_fusion.execute(
+                            f"PRAGMA table_info({_ident_sql(table)})"
+                        ).fetchall()
+                    ]
+                    colonnes_communes = [
+                        c for c in colonnes_autre if c in set(colonnes_base)
+                    ]
+                if not colonnes_communes:
+                    details.append(
+                        {
+                            "table": table,
+                            "ajoutees": 0,
+                            "ignorees": 0,
+                        }
+                    )
+                    continue
+                cles_autre = _colonnes_cles(conn_autre, table)
+                cles_communes = [
+                    c for c in cles_autre if c in set(colonnes_communes)
+                ] or list(colonnes_communes)
+                positions_cles = [
+                    colonnes_communes.index(c) for c in cles_communes
+                ]
+                expr = ", ".join(
+                    _ident_sql(c) for c in colonnes_communes
+                )
+                deja = set()
+                for ligne in conn_fusion.execute(
+                    f"SELECT {expr} FROM {_ident_sql(table)}"
+                ).fetchall():
+                    try:
+                        deja.add(
+                            tuple(ligne[i] for i in positions_cles)
+                        )
+                    except TypeError:
+                        deja.add(
+                            tuple(str(ligne[i]) for i in positions_cles)
+                        )
+                marqueurs = ", ".join("?" for _ in colonnes_communes)
+                requete = (
+                    f"INSERT OR IGNORE INTO {_ident_sql(table)} "
+                    f"({expr}) VALUES ({marqueurs})"
+                )
+                ajoutees = 0
+                ignorees = 0
+                lignes_autre = conn_autre.execute(
+                    f"SELECT {expr} FROM {_ident_sql(table)}"
+                ).fetchall()
+                for ligne in lignes_autre:
+                    try:
+                        cle = tuple(ligne[i] for i in positions_cles)
+                    except TypeError:
+                        cle = tuple(str(ligne[i]) for i in positions_cles)
+                    if cle in deja:
+                        ignorees += 1
+                        continue
+                    curseur = conn_fusion.execute(requete, ligne)
+                    if curseur.rowcount and curseur.rowcount > 0:
+                        ajoutees += 1
+                        deja.add(cle)
+                    else:
+                        ignorees += 1
+                details.append(
+                    {
+                        "table": table,
+                        "ajoutees": ajoutees,
+                        "ignorees": ignorees,
+                    }
+                )
+                total_ajoutees += ajoutees
+                total_ignorees += ignorees
+                if ajoutees or ignorees:
+                    lignes_journal.append(
+                        f"{nom} / {table} : {ajoutees} ajoutée(s), "
+                        f"{ignorees} ignorée(s)"
+                    )
+            conn_fusion.execute("COMMIT")
+        except Exception:
+            try:
+                conn_fusion.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        _remplacer_base_cible(base_cible, fichier_fusion, config, app)
+        resultat = {
+            "base": nom,
+            "app": app,
+            "base_choisie": base_choisie,
+            "details": details,
+            "ajoutees": total_ajoutees,
+            "ignorees": total_ignorees,
+            "journal": lignes_journal,
+        }
+        if log is not None:
+            log(
+                f"fusion {app} {nom} : base {base_choisie}, "
+                f"{total_ajoutees} ligne(s) ajoutée(s), "
+                f"{total_ignorees} ignorée(s)"
+            )
+            for ligne in lignes_journal:
+                log("fusion: " + ligne)
+        if journal is not None:
+            journal.append(resultat)
+        return resultat
+    except Exception as exc:
+        raise RuntimeError(
+            f"Fusion des données de {nom} annulée : {exc}"
+        ) from exc
+    finally:
+        for conn in reversed(connexions):
+            try:
+                conn.close()
+            except Exception:
+                pass
+        shutil.rmtree(dossier_tmp, ignore_errors=True)
+
+
+def fusionner_donnees(config, rollback_dir, journal=None, log=None):
+    """Fusionne toutes les bases métier après la copie normale."""
+    source = dossiers_donnees(config["dossier_source"], config["env_source"])
+    cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
+    resultats = []
+    for cle, app_dossier, _defaut, _base in DONNEES:
+        if not _base:
+            continue
+        app = app_dossier.lower()
+        for base in _bases(source[cle], app):
+            nom = os.path.basename(base)
+            base_cible = os.path.join(cible[cle], nom)
+            ancienne = os.path.join(rollback_dir, cle, nom)
+            if not os.path.isfile(ancienne):
+                continue
+            resultat = fusionner_base(
+                base_cible,
+                base,
+                ancienne,
+                config=config,
+                app=app,
+                journal=journal,
+                log=log,
+            )
+            resultats.append(resultat)
+    return resultats
+
+
+def phrases_ecart_donnees(app, ecart, nom_source, nom_cible):
+    """Phrases simples d'un écart : nombre, sens et endroit dans l'app."""
+    infos = libelle_table(app, ecart.get("table"))
+    endroit = infos["endroit"]
+    application = infos["application"]
+    phrases = []
+    for cote, nombre, nom_cote in (
+        ("source", int(ecart.get("source_seul") or 0), nom_source),
+        ("cible", int(ecart.get("cible_seul") or 0), nom_cible),
+    ):
+        if nombre > 0:
+            unite = infos["singulier"] if nombre == 1 else infos["pluriel"]
+            phrases.append(
+                f"{nombre} {unite} de plus dans {nom_cote} "
+                f"({endroit}, {application})"
+            )
+    if not phrases:
+        difference = int(ecart.get("source") or 0) - int(ecart.get("cible") or 0)
+        if difference:
+            nombre = abs(difference)
+            nom_cote = nom_source if difference > 0 else nom_cible
+            unite = infos["singulier"] if nombre == 1 else infos["pluriel"]
+            phrases.append(
+                f"{nombre} {unite} de plus dans {nom_cote} "
+                f"({endroit}, {application})"
+            )
+    return phrases
+
+
+def differences_donnees(compteurs_source, compteurs_cible):
+    """Tables où la cible a plus de lignes que la source (compatibilité)."""
     regressions = []
     tables = set(compteurs_source or {}) | set(compteurs_cible or {})
     for table in sorted(tables):
@@ -754,14 +1489,15 @@ def differences_donnees(compteurs_source, compteurs_cible):
 
 
 def phrase_difference_donnees(app, table, source, cible, nom_source, nom_cible):
-    """Phrase simple : « la bêta a 1 humain de plus que la stable »."""
-    singulier, pluriel = LIBELLES_TABLES.get(table, ("ligne", "lignes"))
+    """Phrase simple d'un écart de compteurs (compatibilité)."""
     ecart = int(cible) - int(source)
-    unite = singulier if ecart == 1 else pluriel
-    libelle = NOMS.get(app, app)
+    infos = libelle_table(app, table)
+    nombre = abs(ecart)
+    unite = infos["singulier"] if nombre == 1 else infos["pluriel"]
+    nom_cote = nom_source if ecart > 0 else nom_cible
     return (
-        f"{libelle} : {nom_cible} a {ecart} {unite} de plus que {nom_source} "
-        f"({int(cible)} contre {int(source)}, table {table})"
+        f"{nombre} {unite} de plus dans {nom_cote} "
+        f"({infos['endroit']}, {infos['application']})"
     )
 
 
@@ -1238,7 +1974,9 @@ def _relever_empreintes(config, module, dossier, env):
     return module.relever(dossier, None, _sources_empreintes(donnees))
 
 
-def comparer_empreintes_bascule(avant, apres, tables_sans_digest=()):
+def comparer_empreintes_bascule(
+    avant, apres, tables_sans_digest=(), verifier_contenu=True
+):
     """Compare les empreintes source avant et cible après (ajouts tolérés)."""
     erreurs = []
     avertissements = []
@@ -1280,6 +2018,10 @@ def comparer_empreintes_bascule(avant, apres, tables_sans_digest=()):
                 erreurs.append(
                     f"Empreintes : {cle} : la table {table} a disparu après la bascule."
                 )
+                continue
+            if not verifier_contenu:
+                # Fusion : le total attendu (union des deux côtés) est
+                # vérifié table par table dans le contrôle des compteurs.
                 continue
             lignes_avant = int(ref_table.get("lignes") or 0)
             lignes_apres = int(table_apres.get("lignes") or 0)
@@ -1434,6 +2176,7 @@ def preflight(config):
         etats_bases = []
         modes_ecriture = []
         bases_details = []
+        ecarts_donnees = []
         regressions_donnees = []
         messages_donnees = []
         etat_donnees = "inconnu"
@@ -1480,44 +2223,39 @@ def preflight(config):
                             f"{NOMS[app]} : structure de {nom_base} non comparée "
                             f"({exc})."
                         )
-                    # La copie remplace la cible par la source. Si la cible a
-                    # plus de lignes que la source, la bascule ferait reculer
-                    # les données : on compare table par table avant d'agir.
+                    # Les écarts de données ne bloquent plus : on décrit
+                    # précisément les lignes présentes d'un seul côté et la
+                    # fusion est proposée avec confirmation.
                     try:
-                        compteurs_src = compteurs_tables(
-                            base, config=config, app=app
+                        ecarts_base = comparer_bases_donnees(
+                            base, cible_base, config=config, app=app
                         )
-                        compteurs_cib = compteurs_tables(
-                            cible_base, config=config, app=app
-                        )
-                        regressions = differences_donnees(
-                            compteurs_src, compteurs_cib
-                        )
-                        tables = set(compteurs_src) | set(compteurs_cib)
-                        if regressions:
-                            etat_donnees = "cible_plus_fournie"
-                        elif any(
-                            int(compteurs_src.get(table, 0) or 0)
-                            > int(compteurs_cib.get(table, 0) or 0)
-                            for table in tables
-                        ):
-                            etat_donnees = "source_plus_fournie"
-                        else:
+                        if ecarts_base:
+                            etat_donnees = "fusion_proposee"
+                        elif etat_donnees == "inconnu":
                             etat_donnees = "egales"
-                        for regression in regressions:
-                            regressions_donnees.append(
-                                {"base": nom_base, **regression}
-                            )
-                            messages_donnees.append(
-                                phrase_difference_donnees(
-                                    app,
-                                    regression["table"],
-                                    regression["source"],
-                                    regression["cible"],
-                                    nom_source,
-                                    nom_cible,
+                        for ecart in ecarts_base:
+                            infos = libelle_table(app, ecart["table"])
+                            detail = {
+                                "base": nom_base,
+                                "table": ecart["table"],
+                                "source": ecart["source"],
+                                "cible": ecart["cible"],
+                                "source_seul": ecart["source_seul"],
+                                "cible_seul": ecart["cible_seul"],
+                                "singulier": infos["singulier"],
+                                "pluriel": infos["pluriel"],
+                                "endroit": infos["endroit"],
+                                "application": infos["application"],
+                            }
+                            ecarts_donnees.append(detail)
+                            if ecart["cible_seul"] > 0:
+                                regressions_donnees.append(detail)
+                            messages_donnees.extend(
+                                phrase + "."
+                                for phrase in phrases_ecart_donnees(
+                                    app, ecart, nom_source, nom_cible
                                 )
-                                + "."
                             )
                     except Exception as exc:
                         avertissements.append(
@@ -1604,13 +2342,6 @@ def preflight(config):
                         f"{NOMS[app]} : la base source sera mise à niveau par "
                         f"la version cible ({'; '.join(raisons_structure)})."
                     )
-        if messages_donnees:
-            erreurs.append(
-                " ; ".join(messages_donnees)
-                + f" La bascule remplacerait ces données plus fournies par "
-                f"celles de {nom_source}. Refusée pour ne pas faire reculer "
-                f"{nom_cible} ; rien n'a été copié."
-            )
         app_info = {
             "source_dir": dossier,
             "schema_source": schema_source,
@@ -1627,6 +2358,7 @@ def preflight(config):
             "etat_bases": etat_bases,
             "ecriture": mode_ecriture,
             "etat_donnees": etat_donnees,
+            "donnees_ecarts": ecarts_donnees,
             "donnees_regressions": regressions_donnees,
             "donnees_changements": messages_donnees,
         }
@@ -1681,13 +2413,15 @@ def preflight(config):
             for app, info in apps.items()
         },
         "donnees": {
-            "bascule_refusee": any(
-                list(info.get("donnees_changements") or [])
+            "bascule_refusee": False,
+            "fusion_proposee": any(
+                list(info.get("donnees_ecarts") or [])
                 for info in apps.values()
             ),
             "apps": {
                 app: {
                     "etat": info.get("etat_donnees", "inconnu"),
+                    "ecarts": list(info.get("donnees_ecarts") or []),
                     "regressions": list(info.get("donnees_regressions") or []),
                     "messages": list(info.get("donnees_changements") or []),
                 }
@@ -2633,6 +3367,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
             "message": etat_pre.get("message", ""),
             "journal": journal,
         }
+    fusion_active = bool(config.get("fusion_donnees")) and bool(
+        (etat_pre.get("changements") or {}).get("donnees", {}).get(
+            "fusion_proposee"
+        )
+    )
 
     etat_bascule = {
         "version": 1,
@@ -2771,7 +3510,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
     marquer("preparation_copie", 50, "Version de départ arrêtée. Préparation de la copie…")
     # 3. Compteurs et empreintes de la source avant copie.
     donnees_source = dossiers_donnees(config["dossier_source"], config["env_source"])
+    donnees_cible_avant = dossiers_donnees(
+        config["dossier_cible"], config["env_cible"]
+    )
     compteurs_avant = {}
+    unions_attendues = {}
     fichiers_avant = {}
     notes_empreintes = []
     module_empreintes = _charger_module_empreintes(config)
@@ -2795,9 +3538,18 @@ def _executer_bascule(config, runner=None, verifieur=None):
             if not _base:
                 fichiers_avant[cle] = _liste_fichiers(donnees_source[cle])
             for base in _bases(donnees_source[cle], app):
-                compteurs_avant[(app, os.path.basename(base))] = compteurs_tables(
+                nom_base = os.path.basename(base)
+                compteurs_avant[(app, nom_base)] = compteurs_tables(
                     base, config=config, app=app
                 )
+                if fusion_active:
+                    cible_base = os.path.join(
+                        donnees_cible_avant[cle], nom_base
+                    )
+                    if os.path.isfile(cible_base):
+                        unions_attendues[(app, nom_base)] = compter_union_bases(
+                            base, cible_base, config=config, app=app
+                        )
     except Exception as exc:
         log(f"lecture des compteurs source impossible: {exc}")
         relancer_source()
@@ -2827,6 +3579,37 @@ def _executer_bascule(config, runner=None, verifieur=None):
             "detail": str(exc)[:300],
             "journal": journal,
         }
+
+    resultats_fusion = []
+    if fusion_active:
+        marquer(
+            "fusion",
+            62,
+            "Copie terminée. Fusion des données des deux versions…",
+        )
+        try:
+            resultats_fusion = fusionner_donnees(
+                config, rollback_dir, journal=None, log=log
+            )
+            log(
+                f"fusion des donnees terminee: "
+                f"{len(resultats_fusion)} base(s)"
+            )
+        except Exception as exc:
+            _nettoyer_conteneurs_bascule(config)
+            restaurer_cible(config, rollback_dir)
+            relancer_source()
+            return {
+                "ok": False,
+                "etape": "fusion",
+                "message": (
+                    "La fusion des données a échoué ; rien n'a été ajouté "
+                    "et les données d'avant la bascule ont été restaurées. "
+                    f"{NOM_CHANNEL[source]} a été relancée."
+                ),
+                "detail": str(exc)[:300],
+                "journal": journal,
+            }
 
     # Réécriture des tuiles FabHome vers les ports de la cible.
     donnees_cible = dossiers_donnees(config["dossier_cible"], config["env_cible"])
@@ -2924,27 +3707,42 @@ def _executer_bascule(config, runner=None, verifieur=None):
                                 f"{NOMS[app]} : la version cible ne peut pas utiliser "
                                 f"la base ({raison})"
                             )
-                    avant = compteurs_avant.get((app, os.path.basename(base)))
-                    if avant is not None:
+                    cle_base = (app, os.path.basename(base))
+                    attendu_union = unions_attendues.get(cle_base) if fusion_active else None
+                    avant = compteurs_avant.get(cle_base)
+                    reference = attendu_union if attendu_union is not None else avant
+                    if reference is not None:
                         apres = compteurs_tables(base, config=config, app=app)
-                        for table, nombre in avant.items():
+                        for table, nombre in reference.items():
                             if table not in apres:
                                 erreurs.append(
                                     f"{NOMS[app]} : la table {table} a disparu après la bascule"
                                 )
                             elif apres[table] < nombre:
-                                erreurs.append(
-                                    f"{NOMS[app]} : la table {table} a {apres[table]} "
-                                    f"lignes au lieu de {nombre}"
-                                )
+                                if attendu_union is not None:
+                                    erreurs.append(
+                                        f"{NOMS[app]} : la table {table} a "
+                                        f"{apres[table]} lignes au lieu de {nombre} "
+                                        "(total attendu après fusion)"
+                                    )
+                                else:
+                                    erreurs.append(
+                                        f"{NOMS[app]} : la table {table} a {apres[table]} "
+                                        f"lignes au lieu de {nombre}"
+                                    )
                             elif apres[table] > nombre:
                                 # Une migration de la version cible peut ajouter
                                 # des lignes de reference (ex. widgets FabBoard) :
-                                # on compare a la source et on accepte l'ajout.
+                                # on compare a la reference et on accepte l'ajout.
+                                source_reference = (
+                                    "le total attendu après fusion"
+                                    if attendu_union is not None
+                                    else "la source"
+                                )
                                 note = (
                                     f"{NOMS[app]} : la table {table} a "
                                     f"{apres[table]} lignes contre {nombre} dans "
-                                    "la source (lignes ajoutées par la version cible)"
+                                    f"{source_reference} (lignes ajoutées par la version cible)"
                                 )
                                 avertissements.append(note)
                                 log("avertissement: " + note)
@@ -2968,6 +3766,7 @@ def _executer_bascule(config, runner=None, verifieur=None):
                     empreintes_avant,
                     empreintes_apres,
                     tables_sans_digest={("FabHome/fabhome.db", "suite_apps")},
+                    verifier_contenu=not fusion_active,
                 )
                 erreurs.extend(erreurs_empreintes)
                 for note in avert_empreintes:
@@ -3269,6 +4068,11 @@ def main(argv=None):
     parseur.add_argument("--fiche", default="")
     parseur.add_argument("--racine-etat", default="")
     parseur.add_argument("--sans-http", action="store_true")
+    parseur.add_argument(
+        "--fusion-donnees",
+        action="store_true",
+        help="Après la copie, fusionner les lignes de l'autre jeu de données",
+    )
     args = parseur.parse_args(argv)
 
     if args.action in ("preflight", "basculer"):
@@ -3308,6 +4112,7 @@ def main(argv=None):
         "marqueur": args.marqueur,
         "fiche": args.fiche,
         "racine_etat": args.racine_etat,
+        "fusion_donnees": bool(args.fusion_donnees),
     }
     if args.action == "reparer":
         return _sortie(reparer(config))

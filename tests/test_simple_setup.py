@@ -299,15 +299,34 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertIn("Sauvegarde", corps)
         self.assertIn("Basculer sur la bêta ?", corps)
 
-    def test_apercu_js_annonce_les_donnees_remplacees(self):
+    def test_apercu_js_annonce_les_ecarts_et_propose_la_fusion(self):
         texte = self.mesures["basculeDonnees"]
-        self.assertIn("Données :", texte)
+        self.assertIn("Écarts de données :", texte)
         self.assertIn(
-            "FabHome : la stable a 1 humain de plus que la bêta "
-            "(3030 contre 3029, table annuaire_humains).",
+            "1 humain de plus dans la stable (annuaire, Annuaire)", texte
+        )
+        self.assertIn(
+            "6 paramètres de plus dans la stable (tableau de bord, FabBoard)",
             texte,
         )
+        self.assertIn(
+            "425 fiches de logiciels de plus dans la stable "
+            "(inventaire, FabInventory)",
+            texte,
+        )
+        self.assertIn("Deux choix sont possibles", texte)
+        self.assertIn("Garder les données de la source", texte)
+        self.assertIn("Fusionner les deux données", texte)
         self.assertIn("Revenir à la stable ?", texte)
+
+    def test_apercu_js_choix_fusion_explicite_envoie_le_choix(self):
+        fusion = self.mesures["basculeFusion"]
+        self.assertEqual(fusion["appel"], ["beta", True])
+        self.assertEqual(fusion["boutonSource"], "Garder les données de la source")
+        self.assertEqual(fusion["boutonFusion"], "Fusionner les deux données")
+        self.assertIn("1 humain de plus dans la stable", fusion["corps"])
+        self.assertTrue(fusion["apercuAppele"])
+        self.assertFalse(fusion["sansChoixAppele"])
 
     def test_apercu_js_affiche_l_espace_disque_chiffre(self):
         texte = self.mesures["basculeDonnees"]
@@ -1380,55 +1399,89 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 
-    def test_apercu_bascule_refuse_si_cible_plus_fournie(self):
+    def test_apercu_bascule_propose_fusion_sans_refus(self):
         captures = []
-        phrase = (
-            "FabHome : la bêta a 1 humain de plus que la stable "
-            "(3030 contre 3029, table annuaire_humains)."
-        )
-        erreurs = [
-            phrase
-            + " La bascule remplacerait ces données plus fournies par celles "
-            "de la stable. Refusée pour ne pas faire reculer la bêta ; rien "
-            "n'a été copié."
+        phrases = [
+            "1 humain de plus dans la bêta (annuaire, Annuaire).",
+            "6 paramètres de plus dans la bêta (tableau de bord, FabBoard).",
         ]
         donnees = {
-            "bascule_refusee": True,
+            "bascule_refusee": False,
+            "fusion_proposee": True,
             "apps": {
                 "fabhome": {
-                    "etat": "cible_plus_fournie",
-                    "regressions": [
+                    "etat": "fusion_proposee",
+                    "ecarts": [
                         {
                             "base": "fabhome.db",
                             "table": "annuaire_humains",
                             "source": 3029,
                             "cible": 3030,
-                            "ecart": 1,
+                            "source_seul": 0,
+                            "cible_seul": 1,
+                            "endroit": "annuaire",
+                            "application": "Annuaire",
                         }
                     ],
-                    "messages": [phrase],
-                }
+                    "messages": [phrases[0]],
+                },
+                "fabboard": {
+                    "etat": "fusion_proposee",
+                    "ecarts": [
+                        {
+                            "base": "fabboard.db",
+                            "table": "parametres",
+                            "source": 24,
+                            "cible": 30,
+                            "source_seul": 0,
+                            "cible_seul": 6,
+                            "endroit": "tableau de bord",
+                            "application": "FabBoard",
+                        }
+                    ],
+                    "messages": [phrases[1]],
+                },
             },
-            "messages": [phrase],
+            "messages": phrases,
         }
-        reponses = [
-            (1, self._apercu_bascule(ok=False, erreurs=erreurs, donnees=donnees))
-        ]
+        reponses = [(0, self._apercu_bascule(ok=True, donnees=donnees))]
         backend = self._backend_bascule(captures, reponses)
         backend.beta_status = lambda: self._etat(active_channel="stable")
         resultat = backend.simple_switch_preview("beta")
-        self.assertFalse(resultat["ok"])
-        self.assertIn("Changement refusé", resultat["titre"])
-        self.assertIn("1 humain de plus que la stable", resultat["message"])
-        self.assertIn("3030 contre 3029", resultat["message"])
-        self.assertIn("Refusée pour ne pas faire reculer la bêta", resultat["message"])
-        self.assertEqual(
-            resultat["preflight"]["donnees"],
-            [phrase],
-        )
-        self.assertTrue(resultat["preflight"]["donnees_bloquees"])
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(resultat["fusion_proposee"])
+        self.assertFalse(resultat["donnees_bloquees"])
+        self.assertEqual(resultat["donnees"], phrases)
+        self.assertEqual(len(resultat["ecarts"]), 2)
+        self.assertEqual(resultat["ecarts"][1]["application"], "FabBoard")
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
+
+    def test_worker_transmet_le_choix_fusion(self):
+        captures = []
+        reponses = [
+            (0, '[bascule] JSON: {"ok": true, "message": "La bêta est active."}\n')
+        ]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self._etat(active_channel="stable")
+        backend._simple_switch_worker("beta", True)
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        basculer = [c for c in commandes if " basculer " in c]
+        self.assertTrue(basculer, commandes)
+        self.assertIn("--fusion-donnees", basculer[-1])
+
+    def test_worker_sans_fusion_ne_transmet_pas_l_option(self):
+        captures = []
+        reponses = [
+            (0, '[bascule] JSON: {"ok": true, "message": "La bêta est active."}\n')
+        ]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self._etat(active_channel="stable")
+        backend._simple_switch_worker("beta")
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        basculer = [c for c in commandes if " basculer " in c]
+        self.assertTrue(basculer, commandes)
+        self.assertNotIn("--fusion-donnees", basculer[-1])
 
     def test_apercu_bascule_expose_espace_disque_et_secrets(self):
         charge = {
