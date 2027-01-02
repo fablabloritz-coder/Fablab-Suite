@@ -4346,6 +4346,12 @@ function simpleSwitchApercuTexte(apercu, versBeta) {
     } else {
       lignes.push("- compatibilité non vérifiée");
     }
+    const donneesRemplacees = donnees.donnees || [];
+    if (donneesRemplacees.length) {
+      lignes.push("");
+      lignes.push("Données :");
+      donneesRemplacees.forEach(texte => lignes.push(`- ${texte}`));
+    }
     const messages = donnees.messages || [];
     if (messages.length) {
       lignes.push("");

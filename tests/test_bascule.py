@@ -392,6 +392,104 @@ class PreflightChangementsTest(BasculeBase):
         )
 
 
+class PreflightDonneesTest(BasculeBase):
+    """La bascule ne doit pas remplacer des données plus fournies que la source."""
+
+    def _remplir(self, dossier, app, noms):
+        rel, nom = DATA_DIRS[app]
+        schema = 5 if dossier == self.stable else 7
+        chemin = Path(dossier, rel, nom)
+        if chemin.exists():
+            chemin.unlink()
+        _creer_base(chemin, noms, schema, app)
+
+    def _ajouter_table(self, dossier, app, table, nombre):
+        rel, nom = DATA_DIRS[app]
+        conn = sqlite3.connect(Path(dossier, rel, nom))
+        try:
+            conn.execute(
+                f'CREATE TABLE IF NOT EXISTS "{table}" (id INTEGER PRIMARY KEY)'
+            )
+            conn.executemany(
+                f'INSERT INTO "{table}" (id) VALUES (?)',
+                [(i,) for i in range(1, nombre + 1)],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_cible_plus_fournie_refusee_avant_toute_action(self):
+        # Cas réel : la bêta (cible) a 1 humain et 6 paramètres FabBoard de
+        # plus que la stable (source). Copier la stable ferait reculer la bêta.
+        self._remplir(self.stable, "fabhome", ["a"])
+        self._remplir(self.beta, "fabhome", ["x"])
+        self._ajouter_table(self.stable, "fabhome", "annuaire_humains", 3029)
+        self._ajouter_table(self.beta, "fabhome", "annuaire_humains", 3030)
+        self._remplir(self.stable, "fabboard", ["a"])
+        self._remplir(self.beta, "fabboard", ["x"])
+        self._ajouter_table(self.stable, "fabboard", "parametres", 24)
+        self._ajouter_table(self.beta, "fabboard", "parametres", 30)
+        etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"], etat)
+        message = " ".join(etat["errors"])
+        self.assertIn(
+            "FabHome : la bêta a 1 humain de plus que la stable "
+            "(3030 contre 3029, table annuaire_humains)",
+            message,
+        )
+        self.assertIn(
+            "FabBoard : la bêta a 6 paramètres de plus que la stable "
+            "(30 contre 24, table parametres)",
+            message,
+        )
+        self.assertIn("Refusée pour ne pas faire reculer la bêta", message)
+        donnees = etat["changements"]["donnees"]
+        self.assertTrue(donnees["bascule_refusee"])
+        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "cible_plus_fournie")
+        self.assertEqual(
+            donnees["apps"]["fabboard"]["regressions"][0]["table"], "parametres"
+        )
+        self.assertEqual(donnees["apps"]["fabboard"]["regressions"][0]["ecart"], 6)
+        self.assertIn("1 humain de plus", " ".join(donnees["messages"]))
+        self.assertFalse(etat["changements"]["compatible"])
+        journal = []
+
+        def runner(commande):
+            journal.append(commande)
+            return 0, "ok"
+
+        resultat = bascule.basculer(self.config, runner=runner)
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "preflight")
+        self.assertEqual(journal, [])
+        self.assertEqual(self._compteurs(self.beta, "fabhome")["fiches"], 1)
+        self.assertEqual(
+            bascule.compteurs_tables(
+                os.path.join(self.beta, DATA_DIRS["fabhome"][0], DATA_DIRS["fabhome"][1])
+            )["annuaire_humains"],
+            3030,
+        )
+
+    def test_source_plus_fournie_autorisee(self):
+        # Fixture par défaut : la stable a 3 fiches, la bêta 1.
+        etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        donnees = etat["changements"]["donnees"]
+        self.assertFalse(donnees["bascule_refusee"])
+        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "source_plus_fournie")
+        self.assertEqual(donnees["messages"], [])
+
+    def test_donnees_egales_autorisees(self):
+        for app, (rel, nom) in DATA_DIRS.items():
+            self._remplir(self.beta, app, ["x", "y", "z"])
+        etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        donnees = etat["changements"]["donnees"]
+        self.assertFalse(donnees["bascule_refusee"])
+        self.assertEqual(donnees["apps"]["fabhome"]["etat"], "egales")
+        self.assertEqual(donnees["messages"], [])
+
+
 class CopieTest(BasculeBase):
     def test_copie_donnees_et_sauvegarde_cible(self):
         rollback = str(self.root / "rollback")
@@ -1506,6 +1604,13 @@ class BasculerTest(BasculeBase):
         # Cas reel : la beta tourne, la stable est arretee. La sauvegarde
         # automatique de la stable exige ses conteneurs : la bascule la demarre
         # juste pour la sauvegarde, puis l'arrete avant la copie.
+        # Les deux canaux ont les memes compteurs : le controle des donnees
+        # autorise la copie beta -> stable (la cible n'est pas plus fournie).
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.stable, rel, nom)
+            if chemin.exists():
+                chemin.unlink()
+            _creer_base(chemin, ["a"], 5, app)
         config = self._config_beta_vers_stable()
         config["etat_conteneurs"] = lambda _config, canal: canal == "beta"
         journal = []
@@ -1854,6 +1959,13 @@ class BasculeInterrompueTest(BasculeBase):
         self.assertFalse(self._chemin_etat().exists())
 
     def test_interruption_beta_vers_stable_restaure_la_stable(self):
+        # La beta source a plus de lignes que la stable cible (5 contre 3) :
+        # le controle des donnees autorise le passage beta -> stable.
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.beta, rel, nom)
+            if chemin.exists():
+                chemin.unlink()
+            _creer_base(chemin, ["x", "y", "z", "u", "v"], 7, app)
         config = dict(
             self.config,
             source="beta",
@@ -1880,13 +1992,13 @@ class BasculeInterrompueTest(BasculeBase):
                     runner=self._runner([]),
                     verifieur=self._verifieur_ok(),
                 )
-        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 1})
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 5})
         journal = []
         with mock.patch.object(bascule, "_nettoyer_conteneurs_bascule"):
             resultat = bascule.reparer(config, runner=self._runner(journal))
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
-        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 5})
         textes = [" ".join(c) for c in journal]
         self.assertTrue(any("fabsuite-ubuntu.sh stop" in t for t in textes))
         self.assertTrue(any("fabsuite_beta.sh start" in t for t in textes))
